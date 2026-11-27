@@ -87,7 +87,10 @@ internal sealed class FormDraftProposalService(IAssistantProposalLookup lookup, 
         var (proposal, reading) = created;
         var catalogs = await CheckCatalogsAsync(actor, proposal, ct);
         if (catalogs.IsFailure) return catalogs.Error;
-        if (await reader.ExistsDefinitionNameAsync(proposal.Culture, proposal.Name, ct)) return FieldErrors.On(FormDefinitionErrors.NameTaken, "name");
+        // The name is looked at before the request's lock: the name in use can be that of the draft the other tap of two at once saved
+        // after this one found nothing created, and then that draft is the answer.
+        if (await reader.ExistsDefinitionNameAsync(proposal.Culture, proposal.Name, ct))
+            return await CreatedAsync(actor, observed.Id, ct) is { } meanwhile ? meanwhile : FieldErrors.On(FormDefinitionErrors.NameTaken, "name");
         var evidence = new FormDraftProposalEvidence(asProposed.Culture, actor, provenance.OccurredAtUtc, observed.TurnId,
             observed.Capability.Id, observed.Capability.Version, provenance, asProposed, requestedIn, reading is null ? null : true);
         // The proposal is also the request of its draft change: two taps at once wait for each other and get the same draft.

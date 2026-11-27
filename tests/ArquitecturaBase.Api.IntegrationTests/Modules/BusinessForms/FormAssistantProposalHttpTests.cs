@@ -75,6 +75,35 @@ public sealed class FormAssistantProposalHttpTests(ApiFactory factory)
         }
     }
 
+    // The order two taps at once met in CI (2026-11-27): the slow one saw nothing created and, while it read the proposal, the
+    // other saved the draft; the slow one then finds that same draft's name in use.
+    [Fact]
+    public async Task A_tap_that_meets_the_draft_the_other_tap_just_saved_gets_that_draft()
+    {
+        await using var scenario = await FormAssistantProposalScenario.CreateAsync(factory, Ct);
+        var request = scenario.Form("Cruce " + scenario.Suffix, scenario.Prefix);
+        using var slow = scenario.Client(scenario.AuthorId);
+        using var fast = scenario.Client(scenario.AuthorId);
+        var hold = scenario.Lookup.HoldNextRead();
+        var pending = slow.PostAsJsonAsync(Definitions, request, Ct);
+        try
+        {
+            Assert.Same(hold.Reached, await Task.WhenAny(hold.Reached, pending));
+            using var saved = await fast.PostAsJsonAsync(Definitions, request, Ct);
+            Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+            var definitionId = (await saved.ReadJsonAsync()).GetProperty("definitionId").GetGuid();
+            hold.Release();
+            using var late = await pending;
+            Assert.Equal(HttpStatusCode.Created, late.StatusCode);
+            Assert.Equal(definitionId, (await late.ReadJsonAsync()).GetProperty("definitionId").GetGuid());
+            Assert.Equal(1, await scenario.CountDefinitionsAsync(request.ProposalId!.Value, Ct));
+        }
+        finally
+        {
+            hold.Release();
+        }
+    }
+
     [Fact]
     public async Task A_name_or_prefix_in_use_or_a_replaced_or_unknown_proposal_creates_nothing()
     {

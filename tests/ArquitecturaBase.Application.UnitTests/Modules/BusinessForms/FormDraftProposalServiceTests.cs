@@ -112,6 +112,22 @@ public sealed class FormDraftProposalServiceTests
         Assert.Empty(host.Drafts.Created);
     }
 
+    // Two taps at once: this one saw nothing created and, while it read the proposal, the other saved its draft with that name.
+    [Fact]
+    public async Task A_name_in_use_by_the_draft_the_other_tap_saved_meanwhile_gives_that_draft()
+    {
+        var host = new Host();
+        var definitionId = Guid.NewGuid();
+        host.Lookup.OnRead = () =>
+        {
+            host.Authoring.Reader.CreatedDefinitions[host.ProposalId] = new(definitionId, host.Evidence(host.Authoring.Actor));
+            host.Authoring.Reader.NamesInUse.Add("control de carga");
+        };
+        var result = await host.Service.CreateAsync(host.Request, Ct);
+        Assert.Equal(new FormDraftAssistantProposalResponse(host.ProposalId, definitionId), result.Value);
+        Assert.Empty(host.Drafts.Created);
+    }
+
     [Theory]
     [InlineData("inactive")]
     [InlineData("unreadable")]
