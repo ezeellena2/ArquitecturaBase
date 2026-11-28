@@ -164,3 +164,17 @@ una empresa.
 
 Hoy, con La Clementina, el panel y los filtros quedan en grises fríos (salen del azul) al lado de los encabezados crema, y
 con un panel abierto el menú no se contrae: hay que cerrar el panel, contraer y volver a abrirlo.
+
+**Respuesta del titular (2026-11-28) y lo que falta, en orden.** No eligió ninguna de las cuatro: quiere revisar más
+piezas (también los botones secundarios y «muchas más cosas») y que la apariencia sea lo más personalizable posible; del
+menú le sirve poder contraerlo con un panel abierto, pero no necesariamente abajo ni con texto: unas flechitas en algún
+lugar o la hamburguesa, que es lo típico. Se frenó acá con el cupo semanal al 94 %.
+1. **Inventario de colores:** listar cada rol de color que dibuja la app (`index.css` y `appearanceVariables`): menú, panel,
+   barra superior, encabezados, botones primarios, secundarios y de contorno, enlaces, foco, campos (fondo y borde),
+   filtros, pestañas, lo elegido (OE1-A), tablas (encabezado, filas alternadas, fila bajo el mouse), líneas y avisos.
+2. **Tablero ME10 · Personalización completa:** Apariencia con los colores básicos de hoy y, debajo, «Colores por pieza»
+   agrupados como el inventario; cada pieza en «Automático» (el derivado de hoy) o con su color, con la regla de contraste
+   de cada una y una vista previa más completa. Comparar con ME9-A (sólo derivar mejor) para que el titular elija.
+3. **Tablero MC2 · Dónde va el control del menú:** la hamburguesa ☰ en la barra superior (la misma del teléfono) contra
+   unas flechas en la banda de arriba del menú, las dos con un panel abierto; la flecha del panel sigue cerrando sólo el panel.
+4. Elegidos, programarlos como T14 (colores) y T15 (menú), con su diseño en `docs/design` del front.
