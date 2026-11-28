@@ -221,5 +221,6 @@ panel sigue cerrando sólo el panel. Se programa como T15, con ME10 (T14), y su 
 `AddAppearanceOverrides`) y en el front (`1676fde7`). Pasaron Domain, Application y ArchitectureTests enteros, la integración
 de configuración y OpenAPI, los tests de `src/shared`, `src/layouts`, `src/features/settings` y arquitectura del front, y las
 escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo día (corrida 46172429980, back
-`37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests). Falta la prueba a mano en
-dev (AB-118).
+`37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests) y probado a mano ahí:
+piezas propias del panel, el bloqueo por contraste, ↺, «Todos en automático» y las flechas con y sin panel; dev quedó sin
+piezas propias (AB-118, cerrado). Sigue publicarlo en La Clementina cuando el titular lo pida.
