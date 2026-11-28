@@ -201,3 +201,8 @@ que aparece al pasar el mouse por el borde del menú.
 logo en la banda del menú (contraído, queda sola); MC3-B, la flecha redonda del borde del menú también con un panel
 abierto, pero abajo, a la altura de Administración; MC3-C, la flecha que aparece al pasar el mouse por el borde del menú
 (con Tab también; en pantallas táctiles, siempre).
+
+**Elegido por el titular el 2026-11-28: MC3-D** (su idea, tablero «MC3-D · Las flechas al lado de Inicio»): tres
+flechitas «⋘» en el renglón de Inicio, contra el borde derecho del menú («Contraer el menú»); contraído, «⋙» debajo del
+ícono de Inicio («Expandir el menú»). Se ven con o sin panel y reemplazan a la flecha redonda del borde del menú; la del
+panel sigue cerrando sólo el panel. Se programa como T15, con ME10 (T14), y su diseño va a `docs/design` del front.
