@@ -206,3 +206,13 @@ abierto, pero abajo, a la altura de Administración; MC3-C, la flecha que aparec
 flechitas «⋘» en el renglón de Inicio, contra el borde derecho del menú («Contraer el menú»); contraído, «⋙» debajo del
 ícono de Inicio («Expandir el menú»). Se ven con o sin panel y reemplazan a la flecha redonda del borde del menú; la del
 panel sigue cerrando sólo el panel. Se programa como T15, con ME10 (T14), y su diseño va a `docs/design` del front.
+
+**Programación (el titular dijo «programalas» el 2026-11-28), en este orden:**
+- T15 (front): en `Sidebar.tsx`, un `IconButton` con un ícono de tres chevrones en el renglón de Inicio (expandido, a la
+  derecha; contraído, debajo del ícono), con las etiquetas de hoy `layout.sidebar.collapse` y `layout.sidebar.expand`, que
+  llama a `onToggleCollapsed`; se quita la flecha redonda del borde del menú (`sidebarEdgeToggleClassName` queda sólo para la
+  del panel). Tests de `Sidebar` y escenas visuales que muestran el menú.
+- T14 (back): `SystemSettings.AppearanceOverrides` (jsonb, rol → `#RRGGBB`) con una lista cerrada de roles en Domain
+  (`AppearanceRole`), validación de formato y de contraste por rol, `appearance.overrides` en el PATCH y en la presentación;
+  migración. (front): `appearanceVariables` aplica cada override sobre el derivado; Apariencia suma «Colores por pieza» como
+  el tablero ME10 (grupos plegables, «Automático»/«Propio», ↺), con la vista previa ampliada.
