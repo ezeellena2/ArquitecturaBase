@@ -93,13 +93,14 @@ internal sealed partial class SystemSettingsReader(RedisCache cache, Application
             {
                 settings.DefaultCulture, settings.DefaultTimeZoneId, settings.DefaultPageSize, settings.PrimaryColor, settings.MenuColor,
                 settings.HeaderColor, settings.AlternateRowColor, settings.MenuAccentColor, settings.Font, settings.AppName,
-                settings.LogoFileKey, settings.IconFileKey,
+                settings.LogoFileKey, settings.IconFileKey, settings.AppearanceOverrides,
             })
             .FirstOrDefaultAsync(cancellationToken);
         if (row is null) return SystemPresentationResponse.Defaults;
         var brand = SystemBrandingResponse.Of(row.AppName, string.Empty, row.LogoFileKey, row.IconFileKey);
         return new SystemPresentationResponse(row.DefaultCulture, row.DefaultTimeZoneId, row.DefaultPageSize,
-            SystemAppearanceResponse.Of(row.PrimaryColor, row.MenuColor, row.HeaderColor, row.AlternateRowColor, row.MenuAccentColor, row.Font),
+            SystemAppearanceResponse.Of(row.PrimaryColor, row.MenuColor, row.HeaderColor, row.AlternateRowColor, row.MenuAccentColor, row.Font,
+                row.AppearanceOverrides),
             new SystemPresentationBrandResponse(row.AppName, brand.LogoVersion, brand.IconVersion));
     }
 

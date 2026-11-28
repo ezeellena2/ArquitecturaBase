@@ -25,6 +25,7 @@ public sealed class PresentationSettingsTests(ApiFactory factory)
         {
             primaryColor = "#335F85", menuColor = "#243B53", headerColor = "#D9E8F5", alternateRowColor = "#EEF4FA",
             menuAccentColor = "#FFC10E", font = "inter",
+            overrides = new Dictionary<string, string>(StringComparer.Ordinal) { ["panelSurface"] = "#FBF9F4" },
         };
         try
         {
@@ -120,8 +121,11 @@ public sealed class PresentationSettingsTests(ApiFactory factory)
     [InlineData("{\"expectedRevision\":1,\"defaultCulture\":\"en\",\"defaultPageSize\":25}")]
     [InlineData("{\"expectedRevision\":1,\"appearance\":null}")]
     [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#FFFFFF\"}}")]
-    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#FFFFFF\",\"menuColor\":null,\"headerColor\":\"#FFFFFF\",\"alternateRowColor\":\"#FFFFFF\",\"menuAccentColor\":\"#000000\",\"font\":\"inter\"}}")]
-    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#FFFFFF\",\"menuColor\":\"#FFFFFF\",\"headerColor\":\"#FFFFFF\",\"alternateRowColor\":\"#FFFFFF\",\"menuAccentColor\":\"#000000\",\"font\":\"inter\",\"extra\":true}}")]
+    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#FFFFFF\",\"menuColor\":null,\"headerColor\":\"#FFFFFF\",\"alternateRowColor\":\"#FFFFFF\",\"menuAccentColor\":\"#000000\",\"font\":\"inter\",\"overrides\":{}}}")]
+    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#2B4150\",\"menuColor\":\"#223340\",\"headerColor\":\"#F6F2E9\",\"alternateRowColor\":\"#FBF7EE\",\"menuAccentColor\":\"#FFC10E\",\"font\":\"inter\"}}")]
+    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#2B4150\",\"menuColor\":\"#223340\",\"headerColor\":\"#F6F2E9\",\"alternateRowColor\":\"#FBF7EE\",\"menuAccentColor\":\"#FFC10E\",\"font\":\"inter\",\"overrides\":{\"unknownPiece\":\"#FFFFFF\"}}}")]
+    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#2B4150\",\"menuColor\":\"#223340\",\"headerColor\":\"#F6F2E9\",\"alternateRowColor\":\"#FBF7EE\",\"menuAccentColor\":\"#FFC10E\",\"font\":\"inter\",\"overrides\":{\"primaryText\":\"#2B4150\"}}}")]
+    [InlineData("{\"expectedRevision\":1,\"appearance\":{\"primaryColor\":\"#FFFFFF\",\"menuColor\":\"#FFFFFF\",\"headerColor\":\"#FFFFFF\",\"alternateRowColor\":\"#FFFFFF\",\"menuAccentColor\":\"#000000\",\"font\":\"inter\",\"overrides\":{},\"extra\":true}}")]
     public async Task Patch_rejects_invalid_changes(string json)
     {
         using var client = factory.CreateClient();
@@ -144,7 +148,8 @@ public sealed class PresentationSettingsTests(ApiFactory factory)
         using var response = await PatchAsync(client, tokens.AccessToken, new
         {
             expectedRevision = before.GetProperty("revision").GetInt64(), defaultCulture = "en",
-            appearance = new { primaryColor = "#FFFFFF", menuColor = "url(invalid)", headerColor = "#000000", alternateRowColor = "#FFFFFF", menuAccentColor = "#000000", font = "inter" },
+            appearance = new { primaryColor = "#FFFFFF", menuColor = "url(invalid)", headerColor = "#000000", alternateRowColor = "#FFFFFF", menuAccentColor = "#000000", font = "inter",
+                overrides = new { } },
         });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.ReadJsonAsync();

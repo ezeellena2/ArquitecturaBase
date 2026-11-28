@@ -47,6 +47,8 @@ public static class ValidationMessages
     public static string SettingsNameInvalid => Get(nameof(SettingsNameInvalid));
     public static string SettingsMenuAccentContrast => Get(nameof(SettingsMenuAccentContrast));
     public static string SettingsFontInvalid => Get(nameof(SettingsFontInvalid));
+    public static string SettingsPieceUnknown => Get(nameof(SettingsPieceUnknown));
+    public static string SettingsPieceContrast => Get(nameof(SettingsPieceContrast));
 
     /// <summary>A whole number out of its range, with the range in the request's language ({From:N0} and {To:N0}).</summary>
     public static string NumberBetween => Get(nameof(NumberBetween));

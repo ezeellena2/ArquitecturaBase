@@ -54,6 +54,10 @@ public sealed class SystemSettings : Entity, IAuditable
 
     public string Font { get; private set; } = AppearanceFont.Initial;
 
+    /// <summary>ME10: the own color of each piece set by hand (<see cref="AppearanceRole"/>), in upper case; the rest is automatic.</summary>
+    public IReadOnlyDictionary<string, string> AppearanceOverrides { get; private set; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     public string AppName { get; private set; } = SystemBranding.InitialAppName;
     public string EmailSenderName { get; private set; } = SystemBranding.InitialEmailSenderName;
 
@@ -151,6 +155,8 @@ public sealed class SystemSettings : Entity, IAuditable
             HeaderColor = appearance.HeaderColor.ToUpperInvariant();
             AlternateRowColor = appearance.AlternateRowColor.ToUpperInvariant();
             MenuAccentColor = appearance.MenuAccentColor.ToUpperInvariant();
+            AppearanceOverrides = (appearance.Overrides ?? new Dictionary<string, string>())
+                .ToDictionary(own => own.Key, own => own.Value.ToUpperInvariant(), StringComparer.Ordinal);
         }
 
         if (font is not null) Font = font;

@@ -33,7 +33,7 @@ internal sealed class SystemSettingsService(
                 : new SystemSettingsResponse(settings.RegistrationMode, settings.DefaultCulture,
                     settings.DefaultTimeZoneId, settings.DefaultPageSize, settings.Revision,
                     new SystemAppearanceResponse(settings.PrimaryColor, settings.MenuColor, settings.HeaderColor, settings.AlternateRowColor,
-                        settings.EffectiveMenuAccentColor, settings.Font),
+                        settings.EffectiveMenuAccentColor, settings.Font, settings.AppearanceOverrides),
                     SystemBrandingResponse.Of(settings.AppName, settings.EmailSenderName, settings.LogoFileKey, settings.IconFileKey),
                     new IdentityRetentionResponse(settings.LoginAuditRetentionMonths, settings.LoginCodeRetentionDays,
                         settings.InvitationRetentionDays));
@@ -79,7 +79,7 @@ internal sealed class SystemSettingsService(
 
                 var appearance = request.Appearance is { } colors
                     ? new AppearancePalette(colors.PrimaryColor, colors.MenuColor, colors.HeaderColor, colors.AlternateRowColor,
-                        colors.MenuAccentColor)
+                        colors.MenuAccentColor, colors.Overrides)
                     : null;
                 var branding = request.Branding is { } presented
                     ? new SystemBranding(presented.AppName, presented.EmailSenderName)

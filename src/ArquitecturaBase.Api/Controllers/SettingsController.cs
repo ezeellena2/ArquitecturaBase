@@ -46,7 +46,8 @@ public sealed class SettingsController(ISystemSettingsService service, IBrandIma
             request.ExpectedRevision, request.DefaultCulture, request.DefaultTimeZoneId,
             request.DefaultPageSize, request.RegistrationMode,
             request.Appearance is { } appearance ? new SystemAppearanceRequest(appearance.PrimaryColor,
-                appearance.MenuColor, appearance.HeaderColor, appearance.AlternateRowColor, appearance.MenuAccentColor, appearance.Font) : null,
+                appearance.MenuColor, appearance.HeaderColor, appearance.AlternateRowColor, appearance.MenuAccentColor, appearance.Font,
+                appearance.Overrides) : null,
             request.Branding is { } branding ? new SystemBrandingRequest(branding.AppName, branding.EmailSenderName) : null,
             request.Retention is { } retention ? new IdentityRetentionRequest(retention.LoginAuditMonths, retention.LoginCodeDays,
                 retention.InvitationDays) : null), cancellationToken)).ToActionResult(this);

@@ -6,10 +6,11 @@ namespace ArquitecturaBase.Domain.Settings;
 /// <summary>
 /// The five installation colors. Text and interaction colors are derived by the shared UI; the menu accent (ME3-B) marks the
 /// current item of the main menu, its focus and its avatar, and paints the current item's text, so it must read as text on
-/// the menu color.
+/// the menu color. ME10: the own colors of the pieces (<see cref="AppearanceRole"/>) travel with them; without one, a piece is
+/// automatic.
 /// </summary>
 public sealed record AppearancePalette(string PrimaryColor, string MenuColor, string HeaderColor, string AlternateRowColor,
-    string MenuAccentColor)
+    string MenuAccentColor, IReadOnlyDictionary<string, string>? Overrides = null)
 {
     private static readonly SearchValues<char> HexDigits = SearchValues.Create("0123456789abcdefABCDEF");
     public const int ColorLength = 7;
@@ -28,7 +29,8 @@ public sealed record AppearancePalette(string PrimaryColor, string MenuColor, st
         && color[0] == '#' && color.AsSpan(1).IndexOfAnyExcept(HexDigits) < 0;
 
     public bool IsValid => IsValidColor(PrimaryColor) && IsValidColor(MenuColor)
-        && IsValidColor(HeaderColor) && IsValidColor(AlternateRowColor) && HasReadableMenuAccent(MenuAccentColor, MenuColor);
+        && IsValidColor(HeaderColor) && IsValidColor(AlternateRowColor) && HasReadableMenuAccent(MenuAccentColor, MenuColor)
+        && AppearanceRole.AreValid(this);
 
     /// <summary>Both colors well formed and the accent at least <see cref="MinimumMenuAccentContrast"/> against the menu.</summary>
     public static bool HasReadableMenuAccent(string? accent, string? menu) =>

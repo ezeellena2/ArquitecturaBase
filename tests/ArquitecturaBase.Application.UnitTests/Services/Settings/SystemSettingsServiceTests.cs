@@ -291,6 +291,51 @@ public sealed class SystemSettingsServiceTests
         Assert.Equal(["commit", "invalidate"], fixture.Events);
     }
 
+    [Fact]
+    public async Task Own_piece_colors_are_saved_with_the_palette()
+    {
+        var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
+
+        var result = await fixture.Service.UpdateSectionAsync(new(1, Appearance: new("#2b4150", "#223340", "#f6f2e9", "#fbf7ee",
+            "#ffc10e", "hanken-grotesk", new Dictionary<string, string>(StringComparer.Ordinal) { ["panelSurface"] = "#fbf9f4" })), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("#FBF9F4", Assert.Single(fixture.Settings.AppearanceOverrides).Value);
+    }
+
+    [Fact]
+    public async Task Get_returns_the_own_piece_colors()
+    {
+        var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
+        fixture.Settings.Update(null, null, null, null, new AppearancePalette("#2B4150", "#223340", "#F6F2E9", "#FBF7EE", "#FFC10E",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["panelSelected"] = "#ECE8E0" }));
+
+        var result = await fixture.Service.GetAsync(Ct);
+
+        Assert.Equal(new Dictionary<string, string>(StringComparer.Ordinal) { ["panelSelected"] = "#ECE8E0" }, result.Value.Appearance.Overrides);
+    }
+
+    [Theory]
+    [InlineData("es", "Elegí una pieza de la lista.", "Elegí un color en formato #RRGGBB.", "Elegí un color con más contraste: así no se lee.")]
+    [InlineData("en", "Choose a piece from the list.", "Choose a color in #RRGGBB format.", "Choose a color with more contrast: this one does not read.")]
+    public async Task Each_wrong_piece_reports_its_own_problem(string culture, string unknown, string format, string contrast)
+    {
+        using var cultureScope = new CultureScope(culture);
+        var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
+
+        var result = await fixture.Service.UpdateSectionAsync(new(1, Appearance: new("#2B4150", "#223340", "#F6F2E9", "#FBF7EE",
+            "#FFC10E", "inter", new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["unknownPiece"] = "#FFFFFF", ["panelSurface"] = "FBF9F4", ["primaryText"] = "#2B4150",
+            })), Ct);
+
+        var error = Assert.IsType<ValidationError>(result.Error);
+        Assert.Equal([unknown], error.Errors["appearance.overrides.unknownPiece"]);
+        Assert.Equal([format], error.Errors["appearance.overrides.panelSurface"]);
+        Assert.Equal([contrast], error.Errors["appearance.overrides.primaryText"]);
+        Assert.Equal(0, fixture.UnitOfWork.Transactions);
+    }
+
     [Theory]
     [InlineData("es", "Elegí un acento que se lea sobre el color del menú.", "Elegí una letra de la lista.")]
     [InlineData("en", "Choose an accent that reads on the menu color.", "Choose a font from the list.")]

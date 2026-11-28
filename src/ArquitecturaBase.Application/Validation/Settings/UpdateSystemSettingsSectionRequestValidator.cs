@@ -38,6 +38,8 @@ internal sealed class UpdateSystemSettingsSectionRequestValidator : AbstractVali
                 .WithMessage(_ => ValidationMessages.SettingsMenuAccentContrast);
             RuleFor(request => request.Appearance!.Font).Must(AppearanceFont.IsSupported)
                 .WithMessage(_ => ValidationMessages.SettingsFontInvalid);
+            // ME10: each own piece says its problem in its row.
+            RuleFor(request => request.Appearance!).Custom(ValidateOverrides);
         });
         // RC6-B: each field says its own problem; the domain repeats the rules before changing anything.
         When(request => request.Branding is not null, () =>
@@ -64,6 +66,25 @@ internal sealed class UpdateSystemSettingsSectionRequestValidator : AbstractVali
                 .InclusiveBetween(IdentityRetentionPeriods.MinInvitationDays, IdentityRetentionPeriods.MaxInvitationDays)
                 .WithMessage(_ => ValidationMessages.NumberBetween);
         });
+    }
+
+    private static void ValidateOverrides(SystemAppearanceRequest appearance, ValidationContext<UpdateSystemSettingsSectionRequest> context)
+    {
+        var overrides = appearance.Overrides ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, color) in overrides)
+        {
+            if (!AppearanceRole.IsKey(key)) context.AddFailure($"Appearance.Overrides.{key}", ValidationMessages.SettingsPieceUnknown);
+            else if (!AppearancePalette.IsValidColor(color)) context.AddFailure($"Appearance.Overrides.{key}", ValidationMessages.SettingsColorInvalid);
+        }
+
+        var palette = new AppearancePalette(appearance.PrimaryColor, appearance.MenuColor, appearance.HeaderColor,
+            appearance.AlternateRowColor, appearance.MenuAccentColor,
+            overrides.Where(own => AppearanceRole.IsKey(own.Key) && AppearancePalette.IsValidColor(own.Value))
+                .ToDictionary(own => own.Key, own => own.Value, StringComparer.Ordinal));
+        foreach (var key in AppearanceRole.UnreadableKeys(palette))
+        {
+            context.AddFailure($"Appearance.Overrides.{key}", ValidationMessages.SettingsPieceContrast);
+        }
     }
 
     private static bool HasSettings(UpdateSystemSettingsSectionRequest request) =>

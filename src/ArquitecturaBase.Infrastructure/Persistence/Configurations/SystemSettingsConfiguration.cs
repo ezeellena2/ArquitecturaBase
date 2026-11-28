@@ -1,5 +1,7 @@
+using System.Text.Json;
 using ArquitecturaBase.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ArquitecturaBase.Infrastructure.Persistence.Configurations;
@@ -32,6 +34,15 @@ internal sealed class SystemSettingsConfiguration : IEntityTypeConfiguration<Sys
         builder.Property(settings => settings.MenuAccentColor).HasMaxLength(AppearancePalette.ColorLength);
         builder.Property(settings => settings.Font).HasMaxLength(AppearanceFont.MaxLength).HasDefaultValue(AppearanceFont.Initial);
         builder.Ignore(settings => settings.EffectiveMenuAccentColor);
+        // ME10: the own piece colors as a jsonb object; the row saved before reads none (every piece automatic).
+        builder.Property(settings => settings.AppearanceOverrides).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(
+                value => JsonSerializer.Serialize(value, JsonOptions),
+                value => Read(value),
+                new ValueComparer<IReadOnlyDictionary<string, string>>(
+                    (left, right) => JsonSerializer.Serialize(left, JsonOptions) == JsonSerializer.Serialize(right, JsonOptions),
+                    value => JsonSerializer.Serialize(value, JsonOptions).GetHashCode(StringComparison.Ordinal),
+                    value => new Dictionary<string, string>(value, StringComparer.Ordinal)));
         // RC6-B and RC1-A: the row saved before reads the values the installation had in its configuration.
         builder.Property(settings => settings.AppName).HasMaxLength(SystemBranding.MaxNameLength).HasDefaultValue(SystemBranding.InitialAppName);
         builder.Property(settings => settings.EmailSenderName).HasMaxLength(SystemBranding.MaxNameLength).HasDefaultValue(SystemBranding.InitialEmailSenderName);
@@ -45,4 +56,9 @@ internal sealed class SystemSettingsConfiguration : IEntityTypeConfiguration<Sys
             SingleRowConstraintName,
             "\"Id\" = '" + SystemSettings.SingletonIdValue + "'"));
     }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static Dictionary<string, string> Read(string json) =>
+        new Dictionary<string, string>(JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions)!, StringComparer.Ordinal);
 }
