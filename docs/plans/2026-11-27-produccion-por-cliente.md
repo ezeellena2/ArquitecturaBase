@@ -220,5 +220,6 @@ panel sigue cerrando sólo el panel. Se programa como T15, con ME10 (T14), y su 
 **Hecho el 2026-11-28, sin subir:** T15 en el front (`26bae55b`) y T14 en el back (`ab8646b1`, migración
 `AddAppearanceOverrides`) y en el front (`1676fde7`). Pasaron Domain, Application y ArchitectureTests enteros, la integración
 de configuración y OpenAPI, los tests de `src/shared`, `src/layouts`, `src/features/settings` y arquitectura del front, y las
-escenas de Apariencia (nuevas: `appearance-pieces*`). Faltan el push (publica en dev), la prueba a mano en dev y la
-corrida completa del día.
+escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo día (corrida 46172429980, back
+`37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests). Falta la prueba a mano en
+dev (AB-118).
