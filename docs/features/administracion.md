@@ -169,6 +169,13 @@ Cada empresa tiene su instalación y le pone su marca desde Apariencia, sin cód
   dar 4,5:1 contra `menuColor` (`AppearancePalette.HasReadableMenuAccent`): si no, 400 en `appearance.menuAccentColor`. La
   columna admite nulo, que significa «el derivado del menú» (`AppearancePalette.DeriveMenuAccent`, la mezcla de siempre
   llevada a 4,5:1): la migración no cambia ninguna instalación y la API responde siempre el efectivo (`#D3D7D5` con Campo).
+- **Colores por pieza (ME10, 2026-11-28).** `appearance.overrides` es un objeto pieza → `#RRGGBB`, obligatorio en el `PATCH`
+  (vacío: todas automáticas) y presente en la lectura y la presentación. Las 60 piezas son la lista cerrada de
+  `AppearanceRole` (Domain), con los pares de contraste de cada una (4,5:1 texto; 3:1 borde de campo, foco y gráficos). Una
+  pieza desconocida, un color mal formado o un par que no se lee responden 400 en `appearance.overrides.<pieza>`. El servidor
+  revisa un par sólo si conoce sus dos colores sin derivarlos (otra propia, un color básico o la página blanca); la pantalla
+  revisa todos con lo que pinta. Se guardan en mayúsculas en la columna jsonb `AppearanceOverrides` (`'{}'` por defecto, así
+  que la migración no cambia ninguna instalación) y la presentación cacheada pasó a `settings:presentation:v4`.
 - **Letra (ME4).** `appearance.font` es un código de una lista cerrada (`AppearanceFont`: `public-sans`, la inicial, `inter`,
   `ibm-plex-sans`, `source-sans-3`, `hanken-grotesk` y `nunito-sans`); otro responde 400 en `appearance.font`. El front
   trae las familias y carga sólo la elegida. Los correos y el PDF siguen con la suya.

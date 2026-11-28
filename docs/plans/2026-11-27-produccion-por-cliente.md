@@ -216,3 +216,9 @@ panel sigue cerrando sólo el panel. Se programa como T15, con ME10 (T14), y su 
   (`AppearanceRole`), validación de formato y de contraste por rol, `appearance.overrides` en el PATCH y en la presentación;
   migración. (front): `appearanceVariables` aplica cada override sobre el derivado; Apariencia suma «Colores por pieza» como
   el tablero ME10 (grupos plegables, «Automático»/«Propio», ↺), con la vista previa ampliada.
+
+**Hecho el 2026-11-28, sin subir:** T15 en el front (`26bae55b`) y T14 en el back (`ab8646b1`, migración
+`AddAppearanceOverrides`) y en el front (`1676fde7`). Pasaron Domain, Application y ArchitectureTests enteros, la integración
+de configuración y OpenAPI, los tests de `src/shared`, `src/layouts`, `src/features/settings` y arquitectura del front, y las
+escenas de Apariencia (nuevas: `appearance-pieces*`). Faltan el push (publica en dev), la prueba a mano en dev y la
+corrida completa del día.
