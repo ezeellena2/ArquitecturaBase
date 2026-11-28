@@ -76,27 +76,32 @@ public sealed class FormAssistantProposalHttpTests(ApiFactory factory)
     }
 
     // The order two taps at once met in CI (2026-11-27): the slow one saw nothing created and, while it read the proposal, the
-    // other saved the draft; the slow one then finds that same draft's name in use.
-    [Fact]
-    public async Task A_tap_that_meets_the_draft_the_other_tap_just_saved_gets_that_draft()
+    // other created the draft or the Manual catalog; the slow one then finds that same name in use.
+    [Theory]
+    [InlineData("form")]
+    [InlineData("catalog")]
+    public async Task A_tap_that_meets_what_the_other_tap_just_created_gets_the_same(string kind)
     {
         await using var scenario = await FormAssistantProposalScenario.CreateAsync(factory, Ct);
-        var request = scenario.Form("Cruce " + scenario.Suffix, scenario.Prefix);
+        var (route, property, request) = kind == "form"
+            ? (Definitions, "definitionId", scenario.Form("Cruce " + scenario.Suffix, scenario.Prefix))
+            : (Catalogs, "catalogId", scenario.Catalog("Cruce " + scenario.Suffix));
         using var slow = scenario.Client(scenario.AuthorId);
         using var fast = scenario.Client(scenario.AuthorId);
         var hold = scenario.Lookup.HoldNextRead();
-        var pending = slow.PostAsJsonAsync(Definitions, request, Ct);
+        var pending = slow.PostAsJsonAsync(route, request, Ct);
         try
         {
             Assert.Same(hold.Reached, await Task.WhenAny(hold.Reached, pending));
-            using var saved = await fast.PostAsJsonAsync(Definitions, request, Ct);
+            using var saved = await fast.PostAsJsonAsync(route, request, Ct);
             Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
-            var definitionId = (await saved.ReadJsonAsync()).GetProperty("definitionId").GetGuid();
+            var createdId = (await saved.ReadJsonAsync()).GetProperty(property).GetGuid();
             hold.Release();
             using var late = await pending;
             Assert.Equal(HttpStatusCode.Created, late.StatusCode);
-            Assert.Equal(definitionId, (await late.ReadJsonAsync()).GetProperty("definitionId").GetGuid());
-            Assert.Equal(1, await scenario.CountDefinitionsAsync(request.ProposalId!.Value, Ct));
+            Assert.Equal(createdId, (await late.ReadJsonAsync()).GetProperty(property).GetGuid());
+            Assert.Equal(1, kind == "form" ? await scenario.CountDefinitionsAsync(request.ProposalId!.Value, Ct)
+                : await scenario.CountCatalogsAsync(request.ProposalId!.Value, Ct));
         }
         finally
         {

@@ -14,7 +14,9 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 // The catalog of a Home or channel proposal: a Manual one is created here, inactive and pending like H4's; a people catalog (H4)
-// goes through its own acceptance. What the proposal already created is looked up before reading the proposal again.
+// goes through its own acceptance. What the proposal already created is looked up before reading the proposal again. The name is
+// looked at before the proposal's lock: a name in use can be that of the catalog the other tap of two at once created after this
+// one found nothing created, and then that catalog is the answer.
 internal sealed class FormCatalogAssistantProposalService(IAssistantProposalLookup lookup, IFormAuthoringReader reader,
     IFormCatalogRepository repository, IStructuredCatalogProposalSink people, FormCatalogAccessGuard accessGuard, IUnitOfWork unitOfWork)
     : IFormCatalogAssistantProposalService
@@ -69,7 +71,8 @@ internal sealed class FormCatalogAssistantProposalService(IAssistantProposalLook
         if (manual is not null) return await CreateManualAsync(actor, proposal, manual, provenance, requestedIn, requestId, cancellationToken);
         if (proposal is not { Capability: { Id: BusinessFormCatalogAssistantCapabilitySource.ProposeId, Version: 1 }, Payload: FormCatalogProposalPayload filters })
             return FormCatalogErrors.ProposalUnavailable;
-        if (await reader.ExistsCatalogNameAsync(context.Culture, filters.Name, cancellationToken)) return FieldErrors.On(FormCatalogErrors.NameTaken, "name");
+        if (await reader.ExistsCatalogNameAsync(context.Culture, filters.Name, cancellationToken))
+            return await CreatedAsync(actor, proposal.Id, cancellationToken) is { } meanwhile ? meanwhile : FieldErrors.On(FormCatalogErrors.NameTaken, "name");
         var accepted = await people.AcceptAsync(new StructuredCatalogProposalAcceptanceRequest(context, proposal, provenance), cancellationToken);
         return accepted.IsFailure ? accepted.Error : new FormCatalogAssistantProposalResponse(proposal.Id, accepted.Value.CatalogId);
     }
@@ -77,7 +80,8 @@ internal sealed class FormCatalogAssistantProposalService(IAssistantProposalLook
     private async Task<Result<FormCatalogAssistantProposalResponse>> CreateManualAsync(Guid actor, AssistantObservedProposal observed,
         FormAuthoringCatalogProposal proposal, AssistantOperationProvenance provenance, string? requestedIn, Guid? requestId, CancellationToken cancellationToken)
     {
-        if (await reader.ExistsCatalogNameAsync(proposal.Culture, proposal.Name, cancellationToken)) return FieldErrors.On(FormCatalogErrors.NameTaken, "name");
+        if (await reader.ExistsCatalogNameAsync(proposal.Culture, proposal.Name, cancellationToken))
+            return await CreatedAsync(actor, observed.Id, cancellationToken) is { } meanwhile ? meanwhile : FieldErrors.On(FormCatalogErrors.NameTaken, "name");
         var evidence = JsonSerializer.Serialize(new FormCatalogProposalEvidence(proposal.Culture, actor, provenance.OccurredAtUtc,
             observed.TurnId, observed.Capability.Id, observed.Capability.Version, provenance, null, 0, proposal, requestedIn, requestId),
             JsonSerializerOptions.Web);

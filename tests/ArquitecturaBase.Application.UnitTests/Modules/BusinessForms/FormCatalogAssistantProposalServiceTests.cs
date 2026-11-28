@@ -132,17 +132,31 @@ public sealed class FormCatalogAssistantProposalServiceTests
         Assert.Equal(1, host.Lookup.Reads);
     }
 
+    // Two taps at once: this one saw nothing created and, while it read the proposal, the other created its catalog with that name.
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("people")]
+    public async Task A_name_in_use_by_the_catalog_the_other_tap_created_meanwhile_gives_that_catalog(string kind)
+    {
+        var host = new Host();
+        if (kind == "people") host.ProposePeople();
+        var catalogId = Guid.NewGuid();
+        host.Lookup.OnRead = () =>
+        {
+            host.Reader.CreatedCatalogs[host.ProposalId] = new(catalogId, host.Evidence());
+            host.Reader.NamesInUse.Add(kind == "people" ? CatalogAssistantFixture.Proposal.Name : host.Manual.Name);
+        };
+        var result = await host.Service.CreateAsync(host.Request, Ct);
+        Assert.Equal(new FormCatalogAssistantProposalResponse(host.ProposalId, catalogId), result.Value);
+        Assert.Empty(host.Catalogs.Catalogs);
+        Assert.Equal(0, host.Catalogs.Uow.Commits);
+    }
+
     [Fact]
     public async Task A_people_proposal_from_Home_goes_through_its_own_acceptance()
     {
         var host = new Host();
-        var assistant = host.Catalogs.Assistant;
-        host.Lookup.Response = host.Lookup.Response! with
-        {
-            Context = assistant.Context with { ChannelId = "home", SubjectUserId = null, InteractionMode = AssistantInteractionMode.Unspecified },
-            Proposal = new(assistant.TurnId, host.ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal)
-                { ObservedReads = [assistant.Observed()] },
-        };
+        host.ProposePeople();
         var result = await host.Service.CreateAsync(host.Request, Ct);
         Assert.True(result.IsSuccess);
         var catalog = Assert.Single(host.Catalogs.Catalogs);
@@ -273,6 +287,23 @@ public sealed class FormCatalogAssistantProposalServiceTests
         }
 
         public CreateFromAssistantProposalRequest Request => new(Lookup.RequestId, ProposalId);
+
+        // A people catalog (H4) proposed in Home.
+        public void ProposePeople()
+        {
+            var assistant = Catalogs.Assistant;
+            Lookup.Response = Lookup.Response! with
+            {
+                Context = assistant.Context with { ChannelId = "home", SubjectUserId = null, InteractionMode = AssistantInteractionMode.Unspecified },
+                Proposal = new(assistant.TurnId, ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal)
+                    { ObservedReads = [assistant.Observed()] },
+            };
+        }
+
+        // What a catalog this person's proposal created keeps of who asked for it.
+        public string Evidence() => JsonSerializer.Serialize(new FormCatalogProposalEvidence("es", Catalogs.Assistant.Actor,
+            Lookup.Response!.Provenance.OccurredAtUtc, Catalogs.Assistant.TurnId, Lookup.Response.Proposal.Capability.Id,
+            Lookup.Response.Proposal.Capability.Version, Lookup.Response.Provenance, null, 0, Manual, "app"), JsonSerializerOptions.Web);
 
         // WhatsApp's own conversation, where the person is both Actor and Subject, in the assistant mode.
         public StructuredAuthoringProposalRequest ChannelRequest() => new(Lookup.RequestId, Catalogs.Assistant.Context, Lookup.Response!.Proposal,

@@ -94,6 +94,9 @@ internal sealed class FormAssistantProposalScenario(ApiFactory factory, WebAppli
     public Task<int> CountDefinitionsAsync(Guid proposalId, CancellationToken ct) => factory.ExecuteScopeAsync(services =>
         services.GetRequiredService<ApplicationDbContext>().Set<BusinessFormDefinition>().CountAsync(definition => definition.ProposalId == proposalId, ct));
 
+    public Task<int> CountCatalogsAsync(Guid proposalId, CancellationToken ct) => factory.ExecuteScopeAsync(services =>
+        services.GetRequiredService<ApplicationDbContext>().Set<BusinessFormCatalog>().CountAsync(catalog => catalog.ProposalId == proposalId, ct));
+
     public ValueTask DisposeAsync() => host.DisposeAsync();
 
     private CreateFromAssistantProposalRequest Hand(AssistantCapabilityReference capability, AssistantCapabilityPayload payload, bool current)
