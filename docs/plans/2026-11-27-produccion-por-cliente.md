@@ -190,3 +190,9 @@ lugar o la hamburguesa, que es lo típico. Se frenó acá con el cupo semanal al
 | MC2-B | Flechas en la banda de arriba del menú; contraído, la flecha ocupa el lugar del ícono | MC2 · Contraer el menú con la hamburguesa o con flechas |
 
 En las dos del menú, la flecha del panel sigue cerrando sólo el panel y el botón reemplaza a la flecha del borde del menú.
+
+**Elegido el 2026-11-28: ME10** (se programa como T14). **MC2 sigue abierto:** al titular no lo convencen ni la
+hamburguesa en la barra superior ni las flechas en la banda del menú. Próximo tablero (MC3, después del reinicio del cupo
+el 2/12), con otros lugares: la hamburguesa a la izquierda del logo, en la banda del menú (contraído, queda sólo ella);
+la flecha redonda del borde del menú, visible también con un panel abierto y a otra altura que la del panel; y la flecha
+que aparece al pasar el mouse por el borde del menú.
