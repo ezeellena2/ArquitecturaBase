@@ -330,7 +330,9 @@ public sealed class IdentityRetentionTests(ApiFactory factory)
         factory.ExecuteDbContextAsync(db => db.LoginCodes.AsNoTracking().CountAsync(code => codeIds.Contains(code.Id), Ct));
 
     // EXPLAIN de las consultas que de verdad arma el repositorio, con sus parámetros, sin recorridos secuenciales: así el
-    // plan dice qué índice puede usar, aunque la tabla de los tests sea chica.
+    // plan dice qué índice puede usar, aunque la tabla de los tests sea chica. Antes, un día de códigos enviados por muchas
+    // cuentas, dentro de la transacción que se deshace: con la tabla casi vacía los dos índices de los envíos cuestan lo
+    // mismo y el planificador elegía según el tamaño que les dejaron los demás tests (falló en CI el 2026-11-28).
     private Task<List<string>> ExplainAsync(Func<ApplicationDbContext, Task> queries) => factory.ExecuteScopeAsync(async services =>
     {
         var capture = new PlanCapture();
@@ -339,6 +341,16 @@ public sealed class IdentityRetentionTests(ApiFactory factory)
             .Options;
         await using var db = new ApplicationDbContext(options);
         await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        for (var index = 0; index < 400; index++)
+        {
+            var sent = LoginCode.Issue(LoginCodeDestination.ForEmail(Email.Create(TestEmails.Unique("plan")).Value),
+                LoginCodePurpose.VerifyDestination, Guid.CreateVersion7(), Guid.NewGuid().ToString("N"), Now.AddHours(-1),
+                TimeSpan.FromMinutes(10), maxAttempts: 5);
+            sent.MarkSent(Now.AddHours(-1));
+            db.LoginCodes.Add(sent);
+        }
+
+        await db.SaveChangesAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("ANALYZE \"LoginCodes\"", Ct);
         await db.Database.ExecuteSqlRawAsync("ANALYZE \"LoginAudits\"", Ct);
         await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off", Ct);
