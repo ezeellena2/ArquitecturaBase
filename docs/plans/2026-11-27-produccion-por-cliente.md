@@ -178,3 +178,15 @@ lugar o la hamburguesa, que es lo típico. Se frenó acá con el cupo semanal al
 3. **Tablero MC2 · Dónde va el control del menú:** la hamburguesa ☰ en la barra superior (la misma del teléfono) contra
    unas flechas en la banda de arriba del menú, las dos con un panel abierto; la flecha del panel sigue cerrando sólo el panel.
 4. Elegidos, programarlos como T14 (colores) y T15 (menú), con su diseño en `docs/design` del front.
+
+**Hecho el 2026-11-28 (pasos 1 a 3), para elegir:** el inventario da unos 60 colores: 38 salen hoy de los cinco básicos
+(`appearanceVariables`) y el resto (avisos, gráficos, chat de WhatsApp y página pública) son fijos del CSS. En la fila
+«Colores por pieza y control del menú» del lienzo:
+
+| # | Opción | Tablero |
+|---|---|---|
+| ME10 | «Colores básicos y letra» como hoy y, debajo, «Colores por pieza» en nueve grupos plegables (menú y panel, botones y enlaces, campos y filtros, tablas y lo elegido, líneas y superficies, avisos, gráficos, chat, página pública). Cada pieza dice su color y su origen: al cambiarla pasa a «Propio» y ↺ la vuelve a «Automático»; las que llevan texto revisan su contraste. Vista previa más completa | ME10 · Colores por pieza: automáticos o propios |
+| MC2-A | La hamburguesa ☰ en la barra superior, a la izquierda de las migas (la misma del teléfono) | MC2 · Contraer el menú con la hamburguesa o con flechas |
+| MC2-B | Flechas en la banda de arriba del menú; contraído, la flecha ocupa el lugar del ícono | MC2 · Contraer el menú con la hamburguesa o con flechas |
+
+En las dos del menú, la flecha del panel sigue cerrando sólo el panel y el botón reemplaza a la flecha del borde del menú.
