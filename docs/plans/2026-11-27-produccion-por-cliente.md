@@ -152,3 +152,15 @@ Se descartaron ME1-B (el logo en la barra superior) y ME3-A (sólo los cuatro co
 
 T9 y T10 van primero porque fijan el contrato; T11 y T12 después, en paralelo. Nada de esto entra en código propio de
 una empresa.
+
+**Para elegir (2026-11-28)**, con La Clementina ya cargada, en las filas «Tonos suaves» y «Contraer el menú» del lienzo:
+
+| # | Opción | Tablero |
+|---|---|---|
+| ME9-A (recomendada) | El panel del menú, su renglón elegido, la barra de filtros, la fila bajo el mouse y las líneas salen del color de los encabezados, como las bandas, en vez del menú y de los botones. Sin campos nuevos; la paleta inicial no cambia | ME9-A · Los tonos suaves salen del color de los encabezados |
+| ME9-B | Dos colores más en Apariencia: «Panel del menú» y «Barra de filtros» | ME9-B · Dos colores más en Apariencia |
+| MC1-A (recomendada) | El menú tiene su propio botón, abajo, arriba de la cuenta («Contraer el menú» / «Expandir el menú»), que sirve con un panel abierto; la flecha del panel sigue cerrando sólo el panel | MC1-A · Cada uno con su botón |
+| MC1-B | Al abrir un panel, el menú pasa solo a íconos y vuelve al cerrarlo | MC1-B · Al abrir un panel, el menú se contrae solo |
+
+Hoy, con La Clementina, el panel y los filtros quedan en grises fríos (salen del azul) al lado de los encabezados crema, y
+con un panel abierto el menú no se contrae: hay que cerrar el panel, contraer y volver a abrirlo.
