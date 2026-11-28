@@ -196,3 +196,8 @@ hamburguesa en la barra superior ni las flechas en la banda del menú. Próximo 
 el 2/12), con otros lugares: la hamburguesa a la izquierda del logo, en la banda del menú (contraído, queda sólo ella);
 la flecha redonda del borde del menú, visible también con un panel abierto y a otra altura que la del panel; y la flecha
 que aparece al pasar el mouse por el borde del menú.
+
+**MC3 dibujado el 2026-11-28** (tablero «MC3 · Tres lugares más»), para elegir: MC3-A, la hamburguesa a la izquierda del
+logo en la banda del menú (contraído, queda sola); MC3-B, la flecha redonda del borde del menú también con un panel
+abierto, pero abajo, a la altura de Administración; MC3-C, la flecha que aparece al pasar el mouse por el borde del menú
+(con Tab también; en pantallas táctiles, siempre).
