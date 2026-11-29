@@ -1,8 +1,8 @@
 # Bot de desarrollo: del ticket de Jira al PR, con agentes en GitHub Actions
 
 Estado: **diseño acordado con el titular el 2026-11-29, y el bot programado en el repo el mismo día, sin subir** (T4, T5 y
-la parte de T3 que vive en el repo). Jira quedó armado el mismo día (T2), con sus dos reglas sin activar. Faltan el token
-fino que el titular pega en esas reglas y `BOT_JIRA_EMAIL` (T1), la regla de `main` de cada repo y el push, que decide el
+la parte de T3 que vive en el repo). Jira quedó armado el mismo día (T2), con sus dos reglas activas y el token fino del
+titular validado contra GitHub. Faltan `BOT_JIRA_EMAIL` (T1), la regla de `main` de cada repo y el push, que decide el
 titular porque publica en dev. Después va el piloto con la fecha al pie del visor de fotos (O21). El primer
 uso grande es la fase 1 de [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se
 usa: [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
@@ -252,8 +252,8 @@ el sí del titular.
 
 | # | Qué | Quién | Estado |
 |---|---|---|---|
-| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), un token de Jira de su cuenta (no una cuenta aparte, que suma una licencia) y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | La App, `BOT_CLAUDE_TOKEN` y `BOT_JIRA_TOKEN`, cargados el 2026-11-29; faltan `BOT_JIRA_EMAIL` y el token fino |
-| T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Hecha el 2026-11-29: las columnas, entre «To Do» y «In Progress», y las reglas «Bot · Planificar» y «Bot · Programar», guardadas sin activar hasta que el titular pegue el token. Cualquiera mueve la tarjeta, pero las reglas sólo disparan si la movió el titular |
+| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), un token de Jira de su cuenta (no una cuenta aparte, que suma una licencia) y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | La App, `BOT_CLAUDE_TOKEN`, `BOT_JIRA_TOKEN` y el token fino de las reglas, cargados el 2026-11-29; falta `BOT_JIRA_EMAIL` |
+| T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Hecha el 2026-11-29: las columnas, entre «To Do» y «In Progress», y las reglas «Bot · Planificar» y «Bot · Programar», activas con el token oculto. Validadas desde Jira: GitHub responde 404 (autentica; los workflows todavía no están subidos). Cualquiera mueve la tarjeta, pero las reglas sólo disparan si la movió el titular |
 | T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
 | T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir |
 | T5 | Las reglas: la del bot en su carpeta (`.github/bot/AGENTS.md`; la raíz no se agrandó porque su cadena más larga ya está al borde de los 30 KB y `AGENTS.md` admite la rama como «pedido explícito»), su carpeta en el mapa, la [guía](../guides/bot-de-desarrollo.md) y el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md) | Claude | Hecha el 2026-11-29 |
