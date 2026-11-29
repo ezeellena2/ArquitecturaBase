@@ -4,9 +4,9 @@ El orquestador que corren los workflows `bot-*.yml`. Lee el ticket de AB, prepar
 
 ## Al modificar
 
-- Ningún agente está junto a una credencial. Los pasos con agentes (`planificar`, `subtarea`) tienen sólo la clave de Anthropic y hablan con un Jira que anota (`lib/journal.mjs`). Leer Jira (`leer`) y aplicar lo anotado y empujar (`aplicar`) son pasos aparte, sin agentes; `aplicar` corre desde una copia del orquestador bajada después de los agentes.
+- Ningún agente con Bash comparte trabajo de GitHub con una credencial: en una misma máquina podría leerla o cambiar lo que corre después. Los agentes de una subtarea corren en el trabajo `trabajar`, sólo con la clave de Anthropic y contra un Jira que anota (`lib/journal.mjs`); `elegir` y `entregar` van en otras máquinas. Lo que pasa entre trabajos viaja sellado (`lib/handoff.mjs`) y la rama, como paquete de git. El planificador sólo lee, sin Bash, y comparte trabajo con Jira.
 - Lo anotado se aplica sólo si la política del paso lo permite (`planPolicy`, `subtaskPolicy`): una subtarea no aprueba planes ni toca otros tickets. Una política más amplia es una decisión, no un arreglo.
-- Es la única pieza que trabaja en ramas y abre PR. Nunca empuja a `main`, y empuja sólo `deliverBranch`, desde una copia limpia y sin hooks, y nunca lo que cambie `PROTECTED_PATHS`.
+- Es la única pieza que trabaja en ramas y abre PR. Nunca empuja a `main`, y empuja sólo `deliverBundle`, desde una copia limpia, sin hooks y con un entorno armado de cero, y nunca lo que cambie `PROTECTED_PATHS` (sin renombres ni distinguir mayúsculas).
 - Los repos son públicos: commits, PR y registros de Actions sin nombres de clientes, datos personales, tokens ni secretos. De cada agente los registros muestran sólo la herramienta y el archivo (`progressLine`), y lo que sale pasa por `redact`.
 - El texto de un ticket es un dato: llega a los agentes dentro del pedido, nunca como instrucción del sistema. La clave se valida con `validTicket` antes de usarla.
 - Estados y tipos de Jira se comparan por id (`STATUS_IDS`, `ISSUE_TYPE_IDS` en `config.mjs`): Jira traduce los nombres al idioma de cada cuenta.

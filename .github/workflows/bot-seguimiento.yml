@@ -24,6 +24,8 @@ defaults:
 jobs:
   seguir:
     name: Contarlo en Jira
+    # Sólo las corridas de este repo: un fork puede tener un workflow con el mismo nombre y armarle los mismos pasos.
+    if: github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,6 +37,10 @@ jobs:
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           owner: ezeellena2
           repositories: ArquitecturaBase,ArquitecturaBaseFront
+          permission-contents: write
+          permission-pull-requests: read
+          permission-statuses: write
+          permission-actions: read
 
       - name: Descargar el orquestador
         uses: actions/checkout@v6
@@ -51,6 +57,9 @@ jobs:
       - name: Marcar los PR y avisar en Jira
         env:
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_PATH: ${{ github.event.workflow_run.path }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
           RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}

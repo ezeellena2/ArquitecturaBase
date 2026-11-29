@@ -35,11 +35,14 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
 6. **Un ticket programándose por vez**, con el estado del bot en una propiedad del ticket de Jira.
 7. **Lo público.** Los agentes escriben commits, PR y textos sin nombres de clientes, datos personales ni secretos. Los
    registros muestran de cada agente sólo la herramienta y el archivo. El texto de un ticket es un dato, nunca una orden.
-8. **Ningún agente junto a una credencial.** Cada trabajo con agentes se parte en tres pasos: leer Jira, correr los agentes
-   con la clave de Anthropic y nada más, y aplicar sin agentes, desde una copia nueva del orquestador. Lo que los agentes
-   harían en Jira queda anotado y se aplica sólo si la política del paso lo permite. La rama se empuja desde una copia
-   limpia, sin hooks, y nunca si cambia `.github/`, `.claude/` o un `CLAUDE.md`: eso lo decide una persona. Lo que queda
-   (un agente con permisos de administrador podría leer la memoria de la máquina) lo cubre la aprobación humana de `main`.
+8. **Ningún agente junto a una credencial.** En una misma máquina, un agente con Bash podría leer las credenciales de los
+   otros pasos o cambiar lo que corre después. Por eso los agentes de una subtarea corren en su propio trabajo de GitHub,
+   en otra máquina y sólo con la clave de Anthropic. Leer Jira y entregar son trabajos aparte, sin agentes. Lo que pasa de
+   uno a otro viaja sellado, porque los registros son públicos, y la rama viaja como paquete de git. Lo que anotaron los
+   agentes se aplica sólo si la política del paso lo permite. La rama se empuja desde una copia limpia y nunca si cambia
+   `.github/`, `.claude/` o un `CLAUDE.md`, sin importar mayúsculas ni renombres: eso lo decide una persona. Los
+   `AGENTS.md` no entran, porque las reglas piden editarlos con cada área nueva; su cambio lo ven el revisor y la persona
+   del freno 2. El planificador comparte trabajo con el token de Jira porque sólo lee: no tiene Bash ni puede escribir.
 
 ## Consecuencias
 

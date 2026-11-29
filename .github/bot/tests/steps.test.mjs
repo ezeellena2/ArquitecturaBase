@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choose, close, follow, plan, reportCrash, workSubtask } from '../lib/steps.mjs';
+import { choose, close, follow, keepActiveMoving, plan, releaseQueue, reportCrash, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, failed, fakeAgent, fakeGit, ok, publishedJob } from './fakes.mjs';
 
 function setup({ jira = new FakeJira(), agent = [], github = new FakeGitHub(), git = fakeGit(), healthy = true, byBot = false } = {}) {
@@ -157,6 +157,34 @@ test('a halted ticket is resumed by a person, never by a run the bot dispatched'
   assert.match(byBot.reason, /frenado: lo retoma una persona/);
   assert.equal(byPerson.action, 'subtask');
   assert.equal(jira.issues['AB-1'].state.halted, false);
+});
+
+test('a halted ticket that a person resumes waits for the active one and lets go of the lock', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true, halted: true } });
+  jira.add('AB-8', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-80'], programming: true, halted: false } });
+  jira.searchResults = [{ key: 'AB-8', status: 'En curso', labels: ['bot'] }];
+  const deps = setup({ jira, byBot: false });
+
+  const choice = await choose('AB-1', deps);
+
+  assert.equal(choice.action, 'none');
+  assert.deepEqual(deps.dispatcher.dispatches.map(({ inputs }) => inputs.ticket), ['AB-8']);
+  assert.deepEqual([jira.issues['AB-1'].state.queued, jira.issues['AB-1'].state.programming, jira.issues['AB-1'].state.halted], [true, false, false]);
+});
+
+test('a halt lets the next approved ticket run, and an idle run keeps the active one moving', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true, halted: true } });
+  jira.add('AB-6', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-60'], halted: true } });
+  jira.add('AB-7', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-70'], queued: true, programming: false } });
+  jira.add('AB-8', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-80'], programming: true, halted: false } });
+  jira.searchResults = [{ key: 'AB-6' }, { key: 'AB-7' }, { key: 'AB-8' }];
+  const deps = setup({ jira });
+
+  assert.equal(await releaseQueue('AB-1', deps), 'AB-7');
+  assert.equal(await keepActiveMoving('AB-1', deps), 'AB-8');
+  assert.deepEqual(deps.dispatcher.dispatches.map(({ inputs }) => inputs.ticket), ['AB-7', 'AB-8']);
 });
 
 test('choose does nothing for a ticket that is not in progress or has no plan', async () => {
@@ -358,13 +386,13 @@ test('close opens a pull request per changed repo, starts the full suite and fre
 
   const state = jira.issues['AB-1'].state;
   assert.deepEqual(state.prs.map(({ repo, sha }) => [repo, sha]), [['back', 'backsha'], ['front', 'frontsha']]);
-  assert.deepEqual(state.suite, { sha: 'backsha', front: 'bot/AB-1' });
+  assert.deepEqual(state.suite, { sha: 'backsha', front: 'frontsha' });
   assert.equal(state.programming, false);
   assert.equal(jira.issues['AB-1'].status, 'En revisión');
   assert.deepEqual(github.statuses.map(({ repo, sha, state: value }) => [repo, sha, value]), [['ArquitecturaBase', 'backsha', 'pending'], ['ArquitecturaBaseFront', 'frontsha', 'pending']]);
   assert.match(github.pulls['ArquitecturaBase#10'].title, /^AB-1 · Fecha al pie del visor$/);
   assert.deepEqual(deps.dispatcher.dispatches, [
-    { repo: 'ArquitecturaBase', workflow: 'deploy.yml', ref: 'bot/AB-1', inputs: { ticket: 'AB-1', frontend_ref: 'bot/AB-1' } },
+    { repo: 'ArquitecturaBase', workflow: 'deploy.yml', ref: 'bot/AB-1', inputs: { ticket: 'AB-1', frontend_ref: 'frontsha' } },
     { repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-7' } },
   ]);
   assert.match(jira.commentsOn('AB-1').at(-1), /suite completa[\s\S]*freno 2[\s\S]*US\$12,50/);
@@ -383,8 +411,8 @@ test('a front-only ticket runs the suite from a back branch equal to main now', 
 
   assert.equal(github.branches['ArquitecturaBase:bot/AB-1'], 'mainsha');
   assert.deepEqual(jira.issues['AB-1'].state.prs.map(({ repo }) => repo), ['front']);
-  assert.deepEqual(jira.issues['AB-1'].state.suite, { sha: 'mainsha', front: 'bot/AB-1' });
-  assert.deepEqual(deps.dispatcher.dispatches[0].inputs, { ticket: 'AB-1', frontend_ref: 'bot/AB-1' });
+  assert.deepEqual(jira.issues['AB-1'].state.suite, { sha: 'mainsha', front: 'frontsha' });
+  assert.deepEqual(deps.dispatcher.dispatches[0].inputs, { ticket: 'AB-1', frontend_ref: 'frontsha' });
 });
 
 test('an old back branch without commits is moved to main before the suite', async () => {
@@ -446,7 +474,7 @@ test('a red suite blocks the merge and marks the ticket as stuck', async () => {
   assert.match(jira.commentsOn('AB-1').at(-1), /falló[\s\S]*no se puede unir/);
 });
 
-test('a suite that did not test what the bot asked for, or was cancelled, does not count', async () => {
+test('a suite that did not test what the bot asked for does not count, and a cancelled one only warns', async () => {
   const jira = new FakeJira();
   approved(jira, { state: suiteState([{ repo: 'back', number: 11, url: 'u', sha: 'backsha' }]) });
   const github = new FakeGitHub();
@@ -455,10 +483,13 @@ test('a suite that did not test what the bot asked for, or was cancelled, does n
 
   await follow(suiteRun({ branch: 'main' }), deps);
   await follow(suiteRun({ headSha: 'othersha' }), deps);
+  assert.equal(jira.comments.length, 0);
   await follow(suiteRun({ conclusion: 'cancelled' }), deps);
 
   assert.equal(github.statuses.length, 0);
-  assert.equal(jira.comments.length, 0);
+  assert.equal(jira.comments.length, 1);
+  assert.match(jira.commentsOn('AB-1')[0], /no terminó[\s\S]*Re-run/);
+  assert.ok(!jira.issues['AB-1'].labels.includes('bot-trabado'));
 });
 
 test('a dev deploy that published the merged pull requests asks for the manual test', async () => {

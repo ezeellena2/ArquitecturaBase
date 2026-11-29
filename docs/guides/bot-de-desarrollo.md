@@ -79,16 +79,18 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 
 Los repos son públicos y un agente corre comandos, así que ningún agente está nunca junto a una credencial:
 
-- Cada trabajo con agentes se parte en tres pasos. Primero se lee Jira, con su token. Después corren los agentes, con la
-  clave de Anthropic y nada más; lo que harían en Jira queda anotado en un archivo. Al final, sin agentes, una copia nueva
-  del orquestador empuja la rama y aplica lo anotado.
+- Los agentes de una subtarea corren en su propio trabajo de GitHub, en otra máquina y sólo con la clave de Anthropic.
+  Elegir el paso y leer Jira es un trabajo; entregar es otro, sin agentes. Lo que pasa de uno a otro viaja sellado, porque
+  los registros son públicos, y la rama viaja como paquete de git. El planificador sólo lee, sin Bash, y por eso comparte
+  trabajo con el token de Jira.
 - Lo anotado se aplica sólo si el paso podía hacerlo: una subtarea no puede aprobar un plan, tocar otro ticket ni pedir otra
   corrida. Si algo no cumple, no se aplica nada y el bot frena.
-- La rama se empuja desde una copia limpia, sin los hooks ni la configuración de la copia donde trabajaron los agentes, y
-  nunca si cambia `.github/`, `.claude/` o un `CLAUDE.md`.
+- La rama se empuja desde una copia limpia y un entorno armado de cero, y nunca si cambia `.github/`, `.claude/` o un
+  `CLAUDE.md`, aunque sea con otras mayúsculas o renombrándolo. Los `AGENTS.md` sí se pueden cambiar, porque las reglas
+  lo piden con cada área nueva: ese cambio se mira en el PR.
 - El token de la App se pide justo antes de usarlo, porque vence a la hora.
-- Lo que queda: un agente con permisos de administrador en la máquina podría leer su memoria. Por eso entrar a `main` pide
-  la aprobación de una persona, y la clave de Anthropic del bot va aparte y con tope de gasto.
+- Lo que queda: los agentes necesitan la clave de Anthropic, así que un agente engañado podría usarla. Por eso va aparte,
+  sólo para el bot y con tope de gasto. Y entrar a `main` pide siempre la aprobación de una persona.
 
 ## Límites
 

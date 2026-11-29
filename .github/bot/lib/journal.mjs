@@ -64,9 +64,20 @@ const subsetOf = (values, allowed) => Array.isArray(values) && values.every((val
 const isText = (value) => typeof value === 'string';
 
 // Lo que puede anotar el planificador: sus subtareas y su comentario, y mover el ticket a «Plan por aprobar» o de vuelta.
+// El estado que guarda es el de un plan nuevo: sus subtareas recién creadas, sin PR, sin suite y con la cola libre.
 export function planPolicy({ ticket, subtasks }) {
-  let creations = 0;
+  const created = [];
   const own = (key) => key === ticket || subtasks.includes(key);
+  const freshPlan = (set) => Object.entries(set).every(([field, value]) => {
+    switch (field) {
+      case 'title': case 'summary': case 'plan': return isText(value);
+      case 'subtasks': return Array.isArray(value) && value.length === created.length && value.every((key, index) => key === created[index]);
+      case 'prs': return Array.isArray(value) && value.length === 0;
+      case 'suite': return value === null;
+      case 'programming': case 'halted': case 'queued': return value === false;
+      default: return false;
+    }
+  });
   return (op) => {
     switch (op.op) {
       case 'comment': return own(op.key) && isText(op.text);
@@ -74,26 +85,31 @@ export function planPolicy({ ticket, subtasks }) {
       case 'labels': return op.key === ticket
         ? subsetOf(op.add, [LABELS.bot]) && subsetOf(op.remove, [LABELS.stuck, LABELS.question, LABELS.inDev])
         : subtasks.includes(op.key) && subsetOf(op.add, [LABELS.discarded]) && subsetOf(op.remove, []);
-      case 'create': return op.parent === ticket && op.type === ISSUE_TYPES.subtask && ++creations <= LIMITS.subtasks
-        && subsetOf(op.labels, [LABELS.bot, LABELS.back, LABELS.front, LABELS.risk]) && isText(op.summary) && isText(op.description);
-      case 'state': return op.key === ticket && subsetOf(Object.keys(op.set), ['title', 'summary', 'plan', 'subtasks', 'programming', 'halted', 'queued', 'prs', 'suite']) && numbers(op.addCosts);
+      case 'create': {
+        const fits = op.parent === ticket && op.type === ISSUE_TYPES.subtask && created.length < LIMITS.subtasks && /^AB-NUEVA-\d+$/.test(op.placeholder ?? '')
+          && subsetOf(op.labels, [LABELS.bot, LABELS.back, LABELS.front, LABELS.risk]) && isText(op.summary) && isText(op.description);
+        if (fits) created.push(op.placeholder);
+        return fits;
+      }
+      case 'state': return op.key === ticket && op.set && typeof op.set === 'object' && freshPlan(op.set) && numbers(op.addCosts);
       default: return false;
     }
   };
 }
 
-// Lo que puede anotar una subtarea: moverse a sí misma, frenarse, comentar, cargar un Error y pedir la corrida siguiente
-// del mismo ticket. Nunca mover el ticket principal: aprobar un plan es de una persona.
+// Lo que puede anotar una subtarea: moverse a sí misma, frenarse, comentar, cargar un Error y pedir una vez la corrida
+// siguiente del mismo ticket. Nunca mover el ticket principal: aprobar un plan es de una persona.
 export function subtaskPolicy({ ticket, subtask }) {
   let creations = 0;
+  let dispatches = 0;
   return (op) => {
     switch (op.op) {
       case 'comment': return [ticket, subtask].includes(op.key) && isText(op.text);
       case 'move': return op.key === subtask && [STATUS.inProgress, STATUS.inReview, STATUS.done].includes(op.status);
       case 'labels': return op.key === subtask && subsetOf(op.add, [LABELS.stuck, LABELS.question]) && subsetOf(op.remove, []);
       case 'create': return !op.parent && op.type === ISSUE_TYPES.bug && ++creations <= 1 && subsetOf(op.labels, [LABELS.bot]) && isText(op.summary) && isText(op.description);
-      case 'state': return op.key === ticket && subsetOf(Object.keys(op.set), ['halted']) && numbers(op.addCosts);
-      case 'dispatch': return op.repo === REPOS.back && op.workflow === WORKFLOWS.program && op.ref === 'main' && op.inputs?.ticket === ticket && Object.keys(op.inputs).length === 1;
+      case 'state': return op.key === ticket && op.set && typeof op.set === 'object' && subsetOf(Object.keys(op.set), ['halted']) && Object.values(op.set).every((value) => typeof value === 'boolean') && numbers(op.addCosts);
+      case 'dispatch': return op.repo === REPOS.back && op.workflow === WORKFLOWS.program && op.ref === 'main' && op.inputs?.ticket === ticket && Object.keys(op.inputs).length === 1 && ++dispatches <= 1;
       default: return false;
     }
   };

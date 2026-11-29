@@ -79,16 +79,39 @@ test('a subtask journal may not approve a plan, touch another ticket or ask for 
 
 test('a plan journal may not dispatch, start the work or create more than eight subtasks', () => {
   const allowed = planPolicy({ ticket: 'AB-1', subtasks: ['AB-2'] });
-  const subtask = { op: 'create', parent: 'AB-1', type: 'Subtask', summary: 's', description: 'd', labels: ['bot', 'front'] };
+  const subtask = (n) => ({ op: 'create', placeholder: `AB-NUEVA-${n}`, parent: 'AB-1', type: 'Subtask', summary: 's', description: 'd', labels: ['bot', 'front'] });
 
   assert.equal(allowed({ op: 'move', key: 'AB-1', status: 'Plan por aprobar' }), true);
   assert.equal(allowed({ op: 'move', key: 'AB-1', status: 'En curso' }), false);
   assert.equal(allowed({ op: 'move', key: 'AB-2', status: 'Finalizada' }), true);
   assert.equal(allowed({ op: 'labels', key: 'AB-1', add: ['bot'], remove: ['bot-en-dev'] }), true);
   assert.equal(allowed({ op: 'dispatch', repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } }), false);
-  assert.equal(allowed({ ...subtask, parent: 'AB-5' }), false);
-  for (let index = 0; index < 8; index += 1) assert.equal(allowed(subtask), true);
-  assert.equal(allowed(subtask), false);
+  assert.equal(allowed({ ...subtask(1), parent: 'AB-5' }), false);
+  for (let n = 1; n <= 8; n += 1) assert.equal(allowed(subtask(n)), true);
+  assert.equal(allowed(subtask(9)), false);
+});
+
+test('a plan journal saves only a fresh plan with the subtasks it created', () => {
+  const allowed = planPolicy({ ticket: 'AB-1', subtasks: [] });
+  allowed({ op: 'create', placeholder: 'AB-NUEVA-1', parent: 'AB-1', type: 'Subtask', summary: 's', description: 'd', labels: ['bot', 'back'] });
+  const fresh = { title: 't', summary: 's', plan: 'p', subtasks: ['AB-NUEVA-1'], programming: false, halted: false, queued: false, prs: [], suite: null };
+  const state = (set) => ({ op: 'state', key: 'AB-1', set, addCosts: { planner: 1, total: 1 } });
+
+  assert.equal(allowed(state(fresh)), true);
+  assert.equal(allowed(state({})), true);
+  assert.equal(allowed(state({ ...fresh, subtasks: ['AB-77'] })), false);
+  assert.equal(allowed(state({ ...fresh, programming: true })), false);
+  assert.equal(allowed(state({ ...fresh, prs: [{ repo: 'back', number: 1 }] })), false);
+  assert.equal(allowed(state({ ...fresh, suite: { sha: 'x' } })), false);
+  assert.equal(allowed(state({ ...fresh, extra: 1 })), false);
+});
+
+test('a subtask journal asks for the next run only once', () => {
+  const allowed = subtaskPolicy({ ticket: 'AB-1', subtask: 'AB-2' });
+  const next = { op: 'dispatch', repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } };
+
+  assert.equal(allowed(next), true);
+  assert.equal(allowed(next), false);
 });
 
 test('a journal with one refused operation applies nothing', async () => {

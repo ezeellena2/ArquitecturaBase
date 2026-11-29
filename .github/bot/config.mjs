@@ -46,8 +46,10 @@ export const STATE_PROPERTY = 'ab-bot';
 export const SUITE_CONTEXT = 'bot/suite-completa';
 export const SUITE_TITLE = /^Suite completa (AB-[1-9]\d{0,5})$/;
 
-// Lo que gobierna al bot y a los agentes: una subtarea que lo cambia frena y lo decide una persona.
-export const PROTECTED_PATHS = /^(\.github\/|\.claude\/)|(^|\/)CLAUDE\.md$/;
+// Lo que gobierna al bot y a los agentes: una subtarea que lo cambia frena y lo decide una persona. Sin distinguir
+// mayúsculas, porque en Windows `.Claude` y `.claude` son la misma carpeta. Los `AGENTS.md` no entran: las reglas piden
+// editarlos con cada área nueva, y su cambio lo ven el revisor y la persona del freno 2 (ADR 0035).
+export const PROTECTED_PATHS = /^(\.github\/|\.claude\/)|(^|\/)claude\.md$/i;
 
 const READ = ['Read', 'Grep', 'Glob'];
 const WRITE = [...READ, 'Edit', 'Write', 'Bash'];

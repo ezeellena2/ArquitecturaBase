@@ -93,7 +93,7 @@ export function runAgent({ role, prompt, cwd, schema, extraDir, spawn = nodeSpaw
       }
       if (event.type === 'result') results.push(event);
       const progress = progressLine(event, cwd);
-      if (progress) log(progress);
+      if (progress) log(redact(progress));
     };
     const finish = () => {
       if (!ended || !closed) return;

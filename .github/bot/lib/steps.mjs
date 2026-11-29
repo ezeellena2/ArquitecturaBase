@@ -97,15 +97,15 @@ export async function choose(ticket, deps) {
   if (state.halted && byBot) return none(`${ticket} está frenado: lo retoma una persona, desde Actions.`);
 
   // Un ticket programándose por vez: dos ramas abiertas a la vez chocan en migraciones y archivos compartidos.
-  if (!state.programming) {
+  if (!state.programming || state.halted) {
     const active = await findTicket(ticket, jira, (other) => other.programming && !other.halted);
     if (active) {
       await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: active });
-      if (!state.queued) {
+      if (!state.queued || state.programming || state.halted) {
         await jira.comment(ticket, `En cola: el bot termina primero ${active} y después sigue con este.`);
-        await jira.updateState(ticket, { set: { queued: true } });
+        await jira.updateState(ticket, { set: { queued: true, programming: false, halted: false } });
       }
-      return none(`${ticket} espera a ${active}.`);
+      return { ...none(`${ticket} espera a ${active}.`), waiting: true };
     }
   }
 
@@ -289,7 +289,7 @@ export async function close(ticket, deps) {
       if (await github.branchSha(REPOS.back, branch)) await github.updateBranch(REPOS.back, branch, sha);
       else await github.createBranch(REPOS.back, branch, sha);
     }
-    suite = { sha, front: prs.some((pr) => pr.repo === 'front') ? branch : 'main' };
+    suite = { sha, front: prs.find((pr) => pr.repo === 'front')?.sha ?? 'main' };
     for (const pr of prs) {
       await github.setStatus(REPOS[pr.repo], pr.sha, { state: 'pending', description: 'Corre la suite completa', targetUrl: `https://github.com/${OWNER}/${REPOS.back}/actions/workflows/${WORKFLOWS.suite}` });
     }
@@ -323,10 +323,13 @@ export async function follow(run, deps) {
 
 // Una corrida cancelada no probó nada, y una que no corrió desde la rama y el commit que se pidieron no cuenta.
 async function suiteFinished(ticket, run, { jira, github, log }) {
-  if (!['success', 'failure'].includes(run.conclusion)) return ignore(log, `La suite de ${ticket} terminó «${run.conclusion}»: no la cuento.`);
   const state = await jira.state(ticket);
   if (!state?.prs?.length || !state.suite) return { ignored: true };
   if (run.branch !== branchFor(ticket) || run.headSha !== state.suite.sha) return ignore(log, `La suite de ${ticket} no corrió sobre lo que pidió el bot: no la cuento.`);
+  if (!['success', 'failure', 'timed_out', 'startup_failure'].includes(run.conclusion)) {
+    await jira.comment(ticket, `La suite completa no terminó («${run.conclusion}», ${run.url}): el PR sigue sin su marca. Volvé a correrla desde Actions (Re-run).`);
+    return ignore(log, `La suite de ${ticket} terminó «${run.conclusion}»: no la cuento.`);
+  }
 
   const green = run.conclusion === 'success';
   for (const pr of state.prs) {
@@ -395,6 +398,18 @@ async function haltSubtask({ ticket, subtask, reason, label, spent, jira, log })
   await jira.updateState(ticket, { set: { halted: true }, addCosts: spent });
   log(`Frené en ${subtask}.`);
   return { halted: subtask };
+}
+
+export async function releaseQueue(ticket, { jira, dispatcher }) {
+  const next = await findTicket(ticket, jira, (other) => other.subtasks?.length && !other.halted && !other.programming);
+  if (next) await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: next });
+  return next;
+}
+
+export async function keepActiveMoving(ticket, { jira, dispatcher }) {
+  const active = await findTicket(ticket, jira, (other) => other.programming && !other.halted);
+  if (active) await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: active });
+  return active;
 }
 
 async function findTicket(ticket, jira, accept) {

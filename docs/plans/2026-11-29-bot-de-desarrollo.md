@@ -159,7 +159,7 @@ Además de las de `AGENTS.md`:
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con la cuenta del bot, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 71 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con la cuenta del bot, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 84 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
 | Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
 | Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
 | Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas, otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
@@ -171,10 +171,14 @@ Además de las de `AGENTS.md`:
   `--effort` (alto, y bajo en el verificador), `--max-turns` (de 40 a 150), `--permission-mode dontAsk` con las
   herramientas de su rol y `--json-schema` para el resumen. El pedido entra por la entrada estándar, y su entorno no lleva
   nada que parezca una credencial salvo la clave de Anthropic.
-- **Ningún agente junto a una credencial** (lo pidió la revisión adversarial del armado). Cada trabajo con agentes tiene
-  tres pasos: `leer` (con el token de Jira), `planificar` o `subtarea` (sólo con la clave de Anthropic, contra un Jira que
-  anota) y `aplicar` (sin agentes, desde una copia nueva del orquestador). `aplicar` empuja la rama desde una copia limpia y
-  sin hooks, y aplica lo anotado si la política del paso lo permite. Por eso Jira se entera de cada subtarea al terminarla.
+- **Ningún agente junto a una credencial** (lo pidieron las dos revisiones adversariales del armado). En una misma máquina
+  un agente con Bash puede leer las credenciales de los otros pasos o cambiar lo que corre después (`$GITHUB_ENV`,
+  `$GITHUB_PATH`, un proceso que queda vivo). Por eso «Bot · Programar» tiene tres trabajos en máquinas distintas: `elegir`
+  (Jira y la App, sella lo que la subtarea necesita), `trabajar` (sólo la clave de Anthropic: los agentes anotan lo que
+  harían en Jira y la rama sale como paquete de git) y `entregar` (sin agentes: abre el sobre, empuja el paquete desde una
+  copia limpia y aplica lo anotado si la política lo permite). Los sobres van sellados con AES-GCM porque GitHub imprime el
+  entorno de cada paso en registros públicos. El planificador sólo lee y queda en un solo trabajo. Jira se entera de cada
+  subtarea al terminarla.
 - **Una sola identidad para escribir en GitHub:** la App del bot, pedida justo antes de cada uso porque su token vence a la
   hora. Los `bot-*.yml` no usan el `GITHUB_TOKEN` de la corrida para escribir.
 - **Jira dispara con `workflow_dispatch`**, que pide un token con Actions en escritura y nada más. Con `repository_dispatch`

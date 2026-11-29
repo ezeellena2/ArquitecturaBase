@@ -14,7 +14,7 @@
 - Los secretos salen de GitHub/Azure; no escribir conexiones o credenciales reales en YAML ni logs. La identidad de Azure usa OIDC. Las migraciones leen el secreto `db-connection` de la Container App (el mismo de la Api) y lo enmascaran; GitHub no guarda la conexión.
 - Los valores de conexión de diseño del bundle permiten construir el contexto; no sustituyen las conexiones de ejecución de PostgreSQL y Redis.
 - Si se abre el firewall del runner, el cierre corre también al fallar. Revisá la documentación de despliegue junto a cambios del workflow.
-- En los `bot-*.yml`, el paso con agentes lleva sólo la clave de Anthropic: Jira y la App del bot van en los pasos de leer y de aplicar, y el token de la App se pide justo antes de usarlo. Ninguno escribe con el `GITHUB_TOKEN`.
+- En `bot-programar.yml`, los agentes corren en el trabajo `trabajar`, que no nombra otro secreto que la clave de Anthropic: Jira y la App van en `elegir` y `entregar`, en otras máquinas, con el token de la App pedido con los permisos justos. Ningún `bot-*.yml` escribe con el `GITHUB_TOKEN`.
 - `deploy.yml` con `ticket` es la suite completa de un ticket del bot: prueba el front de `frontend_ref`, corre desde la rama `bot/AB-<n>` en el grupo `suite-<ticket>`, no guarda el paquete y no publica. Se llama «Suite completa AB-n», que es lo que busca `bot-seguimiento.yml`.
 
 ## Referencias
