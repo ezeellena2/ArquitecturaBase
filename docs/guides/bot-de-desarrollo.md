@@ -67,13 +67,16 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 - **La App de GitHub del bot** está instalada en los dos repos con Contents, Pull requests, Commit statuses y Actions en
   lectura y escritura, y Metadata en lectura. No tiene el permiso Workflows, así que el bot no puede cambiar workflows. Es
   la única identidad con la que el bot escribe en GitHub: los `bot-*.yml` no usan el `GITHUB_TOKEN` de la corrida.
-- **En Jira**: las columnas «Para el bot» y «Plan por aprobar» en AB, y dos reglas de automatización que sólo corren
-  cuando la tarjeta la movió el titular (la suscripción es para su uso). Al pasar a «Para el
-  bot», la primera llama a `bot-planificar.yml`; de «Plan por aprobar» a «En curso», la segunda llama a
-  `bot-programar.yml`. Las dos usan «Send web request» a
+- **En Jira**: las columnas «Para el bot» y «Plan por aprobar» en AB, entre «To Do» y «In Progress», y dos reglas de
+  automatización del espacio (Configuración del espacio › Automatización), «Bot · Planificar» y «Bot · Programar», que
+  sólo corren cuando la tarjeta la movió el titular (la suscripción es para su uso). Al pasar a «Para el bot», la primera
+  llama a `bot-planificar.yml`; de «Plan por aprobar» a «En curso», la segunda llama a `bot-programar.yml`. Las dos usan
+  «Enviar una solicitud web» (POST) a
   `https://api.github.com/repos/ezeellena2/ArquitecturaBase/actions/workflows/<workflow>/dispatches`, con el cuerpo
-  `{"ref":"main","inputs":{"ticket":"{{issue.key}}"}}`. El token es uno fino del titular, sólo para este repo y sólo con
-  Actions en escritura, guardado como secreto de la automatización.
+  `{"ref":"main","inputs":{"ticket":"{{issue.key}}"}}` y los encabezados `Accept: application/vnd.github+json`,
+  `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, `User-Agent: ab-bot-jira` y
+  `Authorization: Bearer <token>`, marcado «Oculto». El token es uno fino del titular, sólo para este repo y sólo con
+  Actions en escritura. Cuando vence, las reglas fallan (Jira le escribe al propietario) y se pega uno nuevo en las dos.
 - **En los dos repos**, una regla sobre `main`: se entra por PR con la aprobación de una persona y la marca
   `bot/suite-completa` en verde. El titular conserva el push directo; la App del bot no está en esa excepción.
 
