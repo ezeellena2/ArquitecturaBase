@@ -56,5 +56,6 @@ Las siete primeras salen de las decisiones D1 a D7 del plan de estandarización 
 | [0033](0033-motores-configurables-para-procesos.md) | Los procesos se arman con motores configurables, a mano o con la IA | Propuesta, 2026-11-19; sale de [procesos del campo](../plans/2026-11-19-procesos-del-campo.md); su punto 4 sigue al [0034](0034-acciones-del-asistente.md) |
 | [0034](0034-acciones-del-asistente.md) | Acciones del asistente: la IA prepara y la pantalla de siempre confirma | Aceptada, 2026-11-19; rige desde la etapa 1 de [su plan](../plans/2026-11-19-procesos-del-campo.md#acciones-del-asistente); enmienda el 0020 |
 | [0035](0035-bot-de-desarrollo-en-github-actions.md) | Un bot de desarrollo en GitHub Actions lleva un ticket de Jira a sus PR | Aceptada, 2026-11-29; rige desde el piloto de [su plan](../plans/2026-11-29-bot-de-desarrollo.md); su rama y su PR son el «pedido explícito» que admite `AGENTS.md` |
+| [0036](0036-soporte-como-modulo-opcional.md) | Soporte es un módulo opcional y su conexión con Jira la fija el despliegue, con una sola cuenta | Aceptada, 2026-11-29; rige desde la fase 1 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) |
 
 Un enlace a un plan dice desde cuándo rige; al retirar ese plan, la auditoría documental lo cambia por la regla que quedó en `features` o en la arquitectura.

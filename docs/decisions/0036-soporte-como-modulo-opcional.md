@@ -1,0 +1,107 @@
+# ADR 0036: Soporte como módulo opcional, con Jira fijado por el despliegue
+
+## Estado
+
+**Aceptada**, 2026-11-29, por el titular. Recoge lo que decidió en
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) (JT8 a JT15) y en el diseño de
+la fase 1 (los tableros SO1 a SO3 y SO5, [registrados en el front](../../../ArquitecturaBaseFront/docs/design/soporte.md)),
+y rige desde esa fase. Sigue el modelo de módulos de los ADR [0007](0007-whatsapp-como-modulo-opcional.md),
+[0010](0010-catalogo-de-permisos-extensible.md) y [0013](0013-composicion-de-modulos-en-tests.md), y el
+[0018](0018-robustez-proporcional-al-efecto.md) para el efecto en Jira.
+
+## Contexto
+
+Hasta el multitenant, cada empresa tiene su instalación
+([producción por cliente](../plans/2026-11-27-produccion-por-cliente.md), PR1). Quien provee la app quiere ver en su
+Jira lo que le piden todas, separado por empresa (JT8), y que la persona lo pida desde una sección «Soporte», con «Nuevo
+pedido» y «Mis pedidos». Crear un ticket es un efecto fuera del sistema y Jira no lo hace idempotente. Un proyecto
+derivado puede no tener un soporte en Jira.
+
+## Decisión
+
+1. **Módulo opcional `Helpdesk`** (la sección «Soporte»), en `Modules/Helpdesk` de cada capa, como ARCA
+   ([ADR 0023](0023-arca-como-modulo-opcional.md)). No se llama `Support` porque los tests ya usan ese nombre para sus
+   ayudantes (`tests/*/Support`):
+   - ni el núcleo ni los otros módulos lo nombran; sus migraciones van en la cadena única, sus reglas en
+     `docs/features/soporte.md` y tiene su guía para quitarlo;
+   - suma dos permisos con `IPermissionCatalogSource`: `helpdesk.request` («Pedir ayuda al soporte»: enviar pedidos y
+     ver los propios) y `helpdesk.readall` («Ver los pedidos de la empresa»), que incluye al primero;
+   - el cliente de Jira (la API REST v3 de Jira Cloud) vive en su Infrastructure, sin loggers ni reintentos automáticos
+     de HTTP, como el de ARCA. No hay un puerto neutral de tickets ni un módulo `Integrations`: el motor de formularios
+     no usa Soporte (JT11), y el 0023 los dejaba para un segundo proveedor de ese motor.
+2. **La conexión la fija el despliegue (JT9).** `Helpdesk:Jira` lleva la dirección de la API, la clave del proyecto,
+   los ids de los tipos «Error» (un problema) y «Tarea» (una mejora), y el correo y el token de la cuenta.
+   `Helpdesk:CustomerLabel` lleva la etiqueta `cliente-<nombre corto>` (JT10). `provision-azure.sh` los carga en la
+   Container App, con el token como secreto; no hay pantalla de configuración ni nada en la base.
+   - La dirección prende el módulo, como el número a WhatsApp. Con ella, un validador de las opciones exige el resto y
+     la forma de la etiqueta: si falta algo, la Api no arranca.
+   - Apagado, una convención saca sus rutas, como las de WhatsApp, e `installedFeatures` no trae `helpdesk`.
+3. **Una sola cuenta de Jira para todas las instalaciones (JT14),** propia del soporte y nunca la de una persona: una
+   cuenta de servicio de Atlassian o, si el sitio no las tiene, un usuario común. Sólo puede ver, crear, comentar y
+   adjuntar en el proyecto `SOP` (JT13). El token no sale del servidor: ni en logs, ni en respuestas, ni en el ticket.
+4. **El pedido (`HelpdeskRequest`)** se guarda en la base de la instalación con `ExecuteInTransactionAsync`: el tipo
+   (problema o mejora), el título, la descripción y quién lo pidió.
+   - Las capturas suben antes de la transacción y quedan como `StoredFile` confirmados en el mismo límite, como las
+     fotos de un formulario. Se conservan con el pedido. Sin almacenamiento privado, el tope de capturas es cero.
+   - El cliente manda sólo la pantalla anterior a Soporte (su nombre y su dirección, sin la consulta) y el `traceId`
+     del último error, validados por su forma. El nombre y el correo salen de la cuenta. La versión es el commit que
+     Source Link le suma a la versión informativa de la Api, y la lee el módulo. Nunca teléfonos, códigos ni tokens.
+   - Un `GET` le da al diálogo los topes de las capturas, los largos del título y la descripción, y la versión.
+   - El tope de pedidos por persona es una política de rate limit por actor, con su valor en `appsettings` porque es
+     un límite de abuso, y responde 429.
+   - El alta no lleva un id del cliente: ante un 5xx, la pantalla dice que no se sabe si se guardó y vuelve a leer la
+     lista.
+5. **El ticket se crea fuera de la transacción y sin duplicarse** (ADR 0018). La fila del pedido es su cola, no
+   `QueuedDeliveries`, que vence al día y no reintenta lo reservado:
+   - el alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria, como
+     `IWhatsAppInboundSignal`, y espera unos segundos leyendo la fila para devolver el número si ya llegó. La revisión
+     periódica del worker encuentra lo que el aviso no despertó;
+   - el worker separa la reserva (dueño y vencimiento en la fila), el efecto y la confirmación en scopes nuevos, sin
+     transacción durante el HTTP, como los de ARCA y Formularios;
+   - el ticket lleva las etiquetas `cliente-<nombre corto>` y `pedido-<id>`, y arriba de la descripción quién lo pidió
+     (nombre y correo), la pantalla, la versión y el último error. Su clave se guarda apenas existe; las capturas suben
+     después como adjuntos, y un reintento lee las del ticket antes de volver a subirlas;
+   - si el alta del ticket quedó incierta, el intento siguiente busca `pedido-<id>` antes de crear otro, y la busca
+     después de una espera, porque la búsqueda de Jira tarda en ver lo recién creado;
+   - el pedido queda «Recibido» cuando el ticket y sus capturas están en Jira. Lo que falla se reintenta con una espera
+     creciente. Después de unos intentos el pedido se ve «No se pudo enviar» y `/health` queda en Degraded, nunca en
+     Unhealthy, porque la Readiness lo mira. Se sigue intentando, así que se reenvía solo cuando se arregla la conexión;
+   - las esperas, los intentos y los topes son técnicos y van en el código.
+6. **«Mis pedidos»** lee sólo la base de la instalación: los de quien entra y, con `helpdesk.readall`, «De todos», con
+   quién lo pidió. Muestra el número del ticket, el tipo, el título, la fecha de envío y el estado del envío
+   («Enviando», «Recibido» o «No se pudo enviar»). El estado del ticket en Jira y sus comentarios llegan con la fase 2.
+7. **El pedido desde el asistente** (SO4, JT12) es una acción declarada del
+   [ADR 0034](0034-acciones-del-asistente.md) y entra cuando esté la primera etapa de su motor.
+
+## Consecuencias
+
+- **El titular** crea el proyecto `SOP`, la cuenta con permisos sólo ahí y su token. Un usuario común ocupa una
+  licencia del plan. El alta de un cliente suma sus valores para `provision-azure.sh`, con la misma cuenta y su propia
+  etiqueta.
+- **El riesgo aceptado (JT14):** una instalación comprometida puede leer, crear y comentar los pedidos de todas las
+  empresas en `SOP`, y nada fuera de ese proyecto. Cambiar el token es cambiar el secreto en todas las instalaciones.
+- **Lo que llega a Jira:** el nombre y el correo de quien pidió, la pantalla, la versión y el último error. El diálogo
+  lo dice antes de enviar.
+- **Pruebas:** un Jira simulado en los tests, con dos hosts sobre el mismo pedido, la respuesta perdida y la búsqueda
+  que todavía no ve el ticket (ADR 0018). Contra el Jira real lo prueba el titular en dev.
+- **Multitenant:** la cuenta sigue siendo una y la etiqueta pasa a ser por organización (JT8).
+- **Fase 2:** la ida y vuelta (un webhook o una consulta periódica, filtrados por la etiqueta) y qué comentario le
+  llega a la persona (la parte de Software de JT3) se deciden con su tablero.
+
+## Alternativas descartadas
+
+- **En el núcleo:** nombraría a un proveedor, y un proyecto derivado no siempre lo quiere.
+- **La conexión en «Configuración → Jira»** (JT4): la reemplazó JT9; el cliente no la ve ni la cambia.
+- **El token cifrado en la base con un anillo propio,** como ARCA o la IA: sirve cuando una persona lo carga en la app.
+  Acá lo pone el despliegue, como la contraseña del correo.
+- **Una cuenta por instalación con un nivel de seguridad:** cada una vería sólo lo que creó, pero el titular eligió una
+  sola cuenta (JT14).
+- **El token del titular,** como el bot: le daría a cada instalación todo el sitio de Jira, no sólo `SOP`.
+- **Jira Service Management** (JT13): crear pedidos por la API como cliente no está documentado y no deja poner
+  etiquetas.
+- **La acción de regla y el estándar «Ticket de Jira»** de G.3: los reemplazó la sección (JT11).
+- **Llamar a Jira dentro del alta:** sumaría límites al método que guarda ([ADR 0001](0001-transaccion-explicita-por-caso-de-uso.md))
+  y ataría la respuesta de la pantalla a la de Jira.
+- **El worker sin aviso ni espera:** el aviso de la pantalla casi nunca traería el número (SO3).
+- **Un id del pedido que manda el cliente para reintentar sin duplicar:** un pedido repetido es un ticket de más que
+  el soporte cierra, y la pantalla vuelve a leer la lista antes de que se reintente.
