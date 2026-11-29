@@ -193,7 +193,7 @@ Además de las de `AGENTS.md`:
   de otro ticket encuentra al activo, lo vuelve a disparar y espera. Al cerrar, el bot dispara el próximo aprobado que no
   esté frenado, y un ticket frenado lo retoma una persona, nunca una corrida que disparó el bot.
 - **Estados y tipos por id**, porque Jira traduce los nombres al idioma de cada cuenta: `STATUS_IDS` y `ISSUE_TYPE_IDS` en
-  `config.mjs`. Los ids de «Para el bot» y «Plan por aprobar» se suman cuando se creen las columnas (T2).
+  `config.mjs`. «Para el bot» es 10006 y «Plan por aprobar», 10007 (T2), en todos los tipos de ticket.
 
 Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando

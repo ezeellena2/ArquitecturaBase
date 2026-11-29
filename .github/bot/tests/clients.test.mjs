@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { STATUS, STATUS_IDS } from '../config.mjs';
 import { Jira } from '../lib/jira.mjs';
 import { GitHub } from '../lib/github.mjs';
 
@@ -23,10 +24,14 @@ const jira = (routes) => {
 };
 const at = (status) => ({ body: { fields: { status } } });
 
-test('Jira moves an issue by the target status, by name while the status has no id', async () => {
+test('Every column of the board has its status id, so no lookup depends on the language of the account', () => {
+  for (const name of Object.values(STATUS)) assert.match(STATUS_IDS[name] ?? '', /^\d+$/, name);
+});
+
+test('Jira moves an issue through the transition that reaches the target status', async () => {
   const { client, calls } = jira({
-    'GET /rest/api/2/issue/AB-1': at({ id: '10003', name: 'Tareas por hacer' }),
-    'GET /rest/api/2/issue/AB-1/transitions': { body: { transitions: [{ id: '11', to: { id: '10003', name: 'Tareas por hacer' } }, { id: '61', to: { id: '10100', name: 'Plan por aprobar' } }] } },
+    'GET /rest/api/2/issue/AB-1': at({ id: '10006', name: 'Para el bot' }),
+    'GET /rest/api/2/issue/AB-1/transitions': { body: { transitions: [{ id: '11', to: { id: '10003', name: 'Tareas por hacer' } }, { id: '61', to: { id: '10007', name: 'Plan por aprobar' } }] } },
     'POST /rest/api/2/issue/AB-1/transitions': { status: 204 },
   });
 

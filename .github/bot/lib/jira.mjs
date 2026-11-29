@@ -58,8 +58,7 @@ export class Jira {
     const current = await this.request('GET', `/rest/api/2/issue/${key}?fields=status`);
     if (statusName(current.fields.status) === status) return;
     const { transitions } = await this.request('GET', `/rest/api/2/issue/${key}/transitions`);
-    const id = STATUS_IDS[status];
-    const transition = transitions.find((candidate) => (id ? candidate.to?.id === id : candidate.to?.name === status));
+    const transition = transitions.find((candidate) => candidate.to?.id === STATUS_IDS[status]);
     if (!transition) throw new Error(`${key} has no transition to "${status}".`);
     await this.request('POST', `/rest/api/2/issue/${key}/transitions`, { transition: { id: transition.id } });
   }

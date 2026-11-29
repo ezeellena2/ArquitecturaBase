@@ -17,9 +17,11 @@ export const STATUS = {
   done: 'Finalizada',
 };
 
-// «Para el bot» y «Plan por aprobar» se suman cuando se creen en AB (T2); hasta entonces se buscan por el nombre.
+// Los ids de los estados de AB, los mismos para todos los tipos de ticket. Una columna nueva suma acá su id.
 export const STATUS_IDS = {
   [STATUS.todo]: '10003',
+  [STATUS.forBot]: '10006',
+  [STATUS.planReview]: '10007',
   [STATUS.inProgress]: '3',
   [STATUS.inReview]: '10005',
   [STATUS.done]: '10004',
@@ -64,4 +66,4 @@ export const ROLES = {
 };
 
 export const branchFor = (ticket) => `bot/${ticket}`;
-export const statusClause = (name) => (STATUS_IDS[name] ? `status = ${STATUS_IDS[name]}` : `status = "${name}"`);
+export const statusClause = (name) => `status = ${STATUS_IDS[name]}`;
