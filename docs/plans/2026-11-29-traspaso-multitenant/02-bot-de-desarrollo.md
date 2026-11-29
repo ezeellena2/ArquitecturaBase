@@ -9,7 +9,7 @@ El 29/11 el titular pidió un «bot» que haga cada paso de un desarrollo:
 
 Lo quiere fuera de su PC, porque va a ser trabajo en equipo: alguien crea el ticket en Jira y el resto sale solo, con tres
 frenos en los que decide una persona. Se diseñó conversando, un tema por vez, y quedó programado y armado en Jira el
-mismo día. Todavía no corrió el piloto.
+mismo día. El piloto corrió esa noche hasta el freno 2 (sección 8).
 
 **Las fuentes**, que mandan sobre este resumen:
 - el [plan](../2026-11-29-bot-de-desarrollo.md), con las decisiones BD1 a BD10, los agentes, el costo y las tareas T1 a T8;
@@ -183,19 +183,16 @@ Los dos repos son públicos y un agente corre comandos. Lo pidieron las dos revi
 
 ## 6. Costo y tiempo
 
-- **Claude:** la suscripción Max del titular (BD9). No se paga aparte, pero gasta de las mismas ventanas de 5 horas y
-  semanal que sus chats. A precio de la API (Opus 5.5: US$4 por millón de entrada, US$20 de salida y US$0,20 de lectura de
-  caché), las referencias son:
-  - una subtarea, unos US$14;
-  - un ticket chico, de US$10 a 30;
-  - la fase 1 de Soporte, unos US$100 (entre 60 y 160).
+Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de documentación en el back.
 
-  Casi todo es del programador, que relee lo que hizo en cada paso. El costo real lo mide el piloto.
+- **Claude:** la suscripción Max del titular (BD9). No se paga aparte, pero gasta de las mismas ventanas de 5 horas y
+  semanal que sus chats. Se cuenta en porcentaje de ese cupo, nunca en dólares: el piloto entero usó unos 3 puntos del
+  cupo semanal, contando los chats que corrían a la vez.
 - **GitHub:** nada, porque en un repo público los minutos de Actions no se cobran.
 - **Tiempo:**
-  - una subtarea, de 45 a 80 minutos;
-  - la fase 1 de Soporte, de 6 a 9 horas de bot sin nadie mirando;
-  - la suite completa, unos 13 minutos (13 trabajos en paralelo), y el despliegue, unos 8 más.
+  - el plan, 2 minutos;
+  - la subtarea del front, 74 minutos antes del arreglo de velocidad; con el arreglo, la de documentación tardó 8;
+  - la suite completa, 17 minutos (14 trabajos en paralelo), y el despliegue, unos 8 más.
 
 ## 7. Lo que necesita para andar
 
@@ -216,21 +213,22 @@ Los dos repos son públicos y un agente corre comandos. Lo pidieron las dos revi
     del 29/11, `BOT_JIRA_EMAIL`.
 
   El push de `0e8def2c` subió todo a GitHub y publicó en dev, en verde (corrida 46298675060).
+- **El piloto 1 con O21 (T6), hasta el freno 2:** el plan de AB-88 con dos subtareas (AB-122 en el front y AB-123 en la
+  documentación del back), un comentario por agente y los dos PR, con la suite completa en verde. En el camino arregló cinco cosas,
+  cada una con su test; están en el plan.
 - **Falta:**
+  - unir los PR del piloto y probarlo en dev (T6);
   - la regla de `main` de cada repo (T3): al 29/11 ninguno de los dos tiene protección;
-  - el piloto 1 con O21 (T6);
   - el piloto 2, del back con datos o permisos (T7);
   - la fase 1 de Soporte (T8), que antes registra su diseño en `docs/design` del front.
-- **Lo que confirma el piloto:**
-  - que «Enviar una solicitud web» de Jira llame a GitHub con el token oculto;
-  - si Jira deja limitar quién mueve una tarjeta a «Para el bot»;
-  - que los registros públicos muestren sólo las líneas de avance;
-  - que una corrida de `main` siga llamándose por su commit;
-  - el costo y el tiempo reales.
+- **Lo que confirmó el piloto:** «Enviar una solicitud web» llama a GitHub con el token oculto. Quién mueve una tarjeta
+  no se limitó: las reglas disparan sólo si la movió el titular. Los registros públicos muestran de cada agente
+  sólo la herramienta y el archivo, y una corrida de `main` sigue llamándose por su commit.
 - **Para después del piloto:**
   - que una suite roja vuelva sola al arreglador;
   - volver a revisar lo que cambió el arreglador en una subtarea con `riesgo`;
-  - programar el back y el front en paralelo cuando no dependen entre sí.
+  - programar el back y el front en paralelo cuando no dependen entre sí;
+  - los cinco ajustes chicos que dejó el piloto, en el plan.
 
 **Lo que se descartó:**
 - **Un workflow de Claude Code en la PC del titular:** corre en su PC y desde un chat.

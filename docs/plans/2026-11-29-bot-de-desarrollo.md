@@ -1,11 +1,11 @@
 # Bot de desarrollo: del ticket de Jira al PR, con agentes en GitHub Actions
 
-Estado: **diseño acordado con el titular el 2026-11-29, y el bot programado en el repo el mismo día, sin subir** (T4, T5 y
-la parte de T3 que vive en el repo). Jira quedó armado el mismo día (T2), con sus dos reglas activas y el token fino del
-titular validado contra GitHub. Faltan `BOT_JIRA_EMAIL` (T1), la regla de `main` de cada repo y el push, que decide el
-titular porque publica en dev. Después va el piloto con la fecha al pie del visor de fotos (O21). El primer
-uso grande es la fase 1 de [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se
-usa: [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
+Estado: **diseño acordado con el titular el 2026-11-29; el bot, programado y subido el mismo día**, con las credenciales
+(T1) y Jira (T2) listos. El piloto con la fecha al pie del visor de fotos (O21, AB-88) llegó el mismo día hasta el freno 2:
+el plan, sus dos subtareas y los dos PR, con la suite completa en verde. Faltan unir los PR, la prueba en dev y la regla de `main` de
+cada repo (T3). El primer uso grande es la fase 1 de
+[Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se usa:
+[guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
 El titular pidió un «bot» que haga cada paso de un desarrollo: tomar el ticket, detallar las tareas, pasarlo a En curso,
 programar, pasarlo a En revisión, que otro agente revise y se arregle lo necesario, y que otro publique y verifique. Lo
@@ -128,24 +128,23 @@ El trabajo del bot no espera la [corrida del día](../guides/validar-un-cambio.m
 
 ## Costo y tiempo
 
-Estimaciones del diseño; el costo real lo mide el piloto.
+Medido en el piloto O21 (AB-88, 2026-11-29): una tarea chica del front con un paso de documentación en el back.
 
 - **Claude, con la suscripción del titular** (decidido el 2026-11-29: «no me puedo gastar 10 o 30 dólares para un
   desarrollo… ¿no se puede usar mi suscripción?»). La CLI usa el token de su plan Max (`claude setup-token`): no se paga
-  aparte y gasta de las mismas ventanas de 5 horas y semanal que sus chats. Cuánto de ese cupo usa un ticket lo mide el
-  piloto. Lo que sigue es lo que costaría a precio de la API (Opus 5.5: US$4 por millón de tokens de entrada, US$20 de
-  salida y US$0,20 de lectura de caché, al 2026-11-03): sirve de referencia del consumo. Casi todo es del programador,
-  que relee lo que ya hizo en cada paso.
-  - Una subtarea: unos US$14. El programador, unos US$7,5 (unos 120 pasos con un contexto medio de 90.000 tokens); el
-    revisor, de US$1 a 2,5; el arreglador, unos US$3,5 por vuelta; el verificador, alrededor de US$1 por corrida.
-  - Un ticket chico, de una o dos subtareas: de US$10 a 30. La fase 1 de Soporte, con unas 7 subtareas: unos US$100,
-    entre 60 y 160.
-  - Las dos vueltas y el tope de subtareas por ticket ponen techo: el peor caso ronda el doble del estimado.
-- **GitHub: nada.** Los dos repos son públicos, y en un repo público los minutos de Actions no se cobran.
-- **Tiempo:** una subtarea, de 45 a 80 minutos (programar 20 a 40, revisar 5 a 10, arreglar 10 a 20 si hace falta y
-  verificar 10 a 15). La fase 1 de Soporte, de 6 a 9 horas de bot sin nadie mirando. La suite completa del PR, unos 13
-  minutos (13 trabajos en paralelo, medido el 2026-11-28), y el despliegue, unos 8 más. Si hace falta ir más rápido, el
-  back y el front pueden ir en paralelo cuando no dependen entre sí; queda para después del piloto.
+  aparte y gasta de las mismas ventanas de 5 horas y semanal que sus chats. El consumo se cuenta en porcentaje de ese
+  cupo, nunca en dólares: los comentarios no muestran costos (lo pidió el titular el mismo día). El piloto entero usó unos
+  3 puntos del cupo semanal (del 3 % al 6 %), contando los chats que corrían a la vez: el plan, cerca de 1; la subtarea del
+  front, unos 2; la de documentación, menos de 1.
+- **GitHub: nada.** Los dos repos son públicos, y en un repo público los minutos de Actions no se cobran. El piloto usó
+  unos 60 minutos de Linux y 103 de Windows: 74 de la subtarea del front antes del arreglo y 29 de las capturas de la
+  suite.
+- **Tiempo:** el plan, 2 minutos. La subtarea del front tardó 74 minutos antes del arreglo de velocidad (5dea0c46):
+  programar 21,5, revisar 12 y verificar 39, con pruebas repetidas, el build entero y esperas en segundo plano. Con el
+  arreglo, la de documentación tardó 8 (programar 1,5, revisar 0,3 y verificar 4,5) y abrir los PR, medio minuto. Falta medir una
+  subtarea del front con el arreglo; el diseño estimaba de 45 a 80 minutos por subtarea. La suite completa del piloto
+  tardó 17 minutos (14 trabajos en paralelo) y el despliegue suma unos 8. Si hace falta ir más rápido, el back y el front
+  pueden ir en paralelo cuando no dependen entre sí.
 
 ## Reglas para el bot
 
@@ -166,7 +165,7 @@ Además de las de `AGENTS.md`:
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 84 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 89 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
 | Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
 | Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
 | Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas, otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
@@ -198,7 +197,15 @@ Además de las de `AGENTS.md`:
 
 Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
-no dependen entre sí.
+no dependen entre sí. El piloto sumó cinco ajustes chicos (AB-126):
+
+- El auditor documental no corre en la rama del bot, porque exige `main`: en AB-123 el programador revisó los enlaces a
+  mano.
+- Pasar a `--tools` las herramientas de cada rol. Con `--allowedTools` el planificador ve Bash: lo intentó una vez y
+  `dontAsk` se lo rechazó.
+- El nombre de un trabajo salteado de «Bot · Programar» muestra la expresión `${{ … }}` en vez de la subtarea.
+- El paquete de la rama lleva el repo entero (153 MB en el front): podría llevar sólo lo nuevo.
+- `actions/create-github-app-token@v2` avisa que corre con Node 20, ya en retiro.
 
 ## Lo confirmado y lo que confirma el piloto
 
@@ -222,14 +229,21 @@ Confirmado en la documentación oficial el 2026-11-29:
 - GitHub recibe el aviso con `POST /repos/{owner}/{repo}/dispatches`: `event_type` obligatorio y `client_payload` de
   hasta 10 propiedades ([repository dispatch](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)).
 
-Lo que confirma el piloto:
+Lo que confirmó el piloto (2026-11-29):
 
-- Que la acción «Send web request» de Jira Automation llame a GitHub con el token oculto. Lo dicen fuentes de la
-  comunidad; la página oficial de Atlassian no abrió.
-- Si Jira deja limitar quién mueve una tarjeta a «Para el bot».
-- Que los registros de Actions, públicos, muestren de cada agente sólo sus líneas de avance.
-- Que una corrida de `main` siga llamándose por su commit: `deploy.yml` deja el nombre vacío fuera de la suite.
-- El costo y el tiempo reales.
+- La acción «Enviar una solicitud web» de Jira Automation llama a GitHub con el token oculto. Mover AB-88 a «Para el
+  bot» disparó el plan, y aprobarlo, la programación.
+- Quién mueve una tarjeta no se limitó: las reglas disparan sólo si la movió el titular.
+- Los registros de Actions, públicos, muestran de cada agente sólo la herramienta y el archivo. En los del plan, las dos
+  subtareas y el cierre no hay tokens, claves, correos ni teléfonos; figura la dirección del sitio de Jira, que ya está en
+  `CLAUDE.md`.
+- Una corrida de `main` sigue llamándose por su commit, y la de un ticket, «Suite completa AB-88».
+- El costo y el tiempo, en [Costo y tiempo](#costo-y-tiempo).
+
+Lo que arregló, todo con su test: la épica llega a Jira como `parent` y el planificador salteaba el ticket (125c1ef7); un
+error de la API llega con `subtype: success` (ae58c26d); un token partido por un espacio da «Not logged in» (95250d2f y
+8b2971f1); una subtarea del front tardaba 74 minutos (5dea0c46), y los comentarios mostraban costos en dólares
+(549f5e24).
 
 ## Alternativas descartadas
 
@@ -252,11 +266,11 @@ el sí del titular.
 
 | # | Qué | Quién | Estado |
 |---|---|---|---|
-| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), un token de Jira de su cuenta (no una cuenta aparte, que suma una licencia) y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | La App, `BOT_CLAUDE_TOKEN`, `BOT_JIRA_TOKEN` y el token fino de las reglas, cargados el 2026-11-29; falta `BOT_JIRA_EMAIL` |
-| T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Hecha el 2026-11-29: las columnas, entre «To Do» y «In Progress», y las reglas «Bot · Planificar» y «Bot · Programar», activas con el token oculto. Validadas desde Jira: GitHub responde 404 (autentica; los workflows todavía no están subidos). Cualquiera mueve la tarjeta, pero las reglas sólo disparan si la movió el titular |
+| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), un token de Jira de su cuenta (no una cuenta aparte, que suma una licencia) y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Hecha el 2026-11-29: la App, `BOT_CLAUDE_TOKEN`, `BOT_JIRA_EMAIL`, `BOT_JIRA_TOKEN` y el token fino de las reglas |
+| T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Hecha el 2026-11-29: las columnas, entre «To Do» y «In Progress», y las reglas «Bot · Planificar» y «Bot · Programar», activas con el token oculto. Validadas desde Jira antes del push (GitHub respondía 404: el token autentica) y probadas en el piloto. Cualquiera mueve la tarjeta, pero las reglas sólo disparan si la movió el titular |
 | T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
-| T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir |
+| T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha y subida el 2026-11-29, con los cinco arreglos del piloto |
 | T5 | Las reglas: la del bot en su carpeta (`.github/bot/AGENTS.md`; la raíz no se agrandó porque su cadena más larga ya está al borde de los 30 KB y `AGENTS.md` admite la rama como «pedido explícito»), su carpeta en el mapa, la [guía](../guides/bot-de-desarrollo.md) y el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md) | Claude | Hecha el 2026-11-29 |
-| T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Pendiente |
+| T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Hasta el freno 2 el 2026-11-29: el disparo solo, el plan con AB-122 (front) y AB-123 (docs del back), un comentario por agente, [ArquitecturaBase#1](https://github.com/ezeellena2/ArquitecturaBase/pull/1) y [ArquitecturaBaseFront#1](https://github.com/ezeellena2/ArquitecturaBaseFront/pull/1) con la suite en verde, y nada sensible en GitHub; el cupo y el tiempo, en [Costo y tiempo](#costo-y-tiempo). Faltan unir los PR (freno 2) y la prueba en dev (freno 3) |
 | T7 | Piloto 2: una tarea del back que toque datos o permisos, para la revisión a fondo | A elegir | Pendiente |
 | T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para el bot». SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |

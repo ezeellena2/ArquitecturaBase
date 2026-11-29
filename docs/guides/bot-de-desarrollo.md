@@ -22,7 +22,7 @@ aprobar el plan, unir el PR y probar a mano en dev. Qué se decidió y por qué 
 | **Freno 1** | Una persona lee el plan. Para aprobarlo, pasa el ticket a «En curso». Para cambiarlo, comenta qué cambiar y lo devuelve a «Para el bot» | Jira |
 | Programar | Por cada subtarea, en orden: el programador, el revisor (a fondo si tiene `riesgo`), hasta dos vueltas del arreglador y el verificador. La subtarea pasa a «En curso» al empezar; al terminar se empuja la rama y aparecen juntos los comentarios de cada agente y el estado final | Mientras trabaja, en Actions, «Bot · Programar AB-n», con una línea por cada herramienta que usa el agente; al terminar, en la subtarea de Jira |
 | Cerrar | Abre un PR por repo que cambió y pide la suite completa del back y del front. Deja el ticket en «En revisión» | GitHub, Pull requests; en Actions, «Suite completa AB-n» |
-| **Freno 2** | Cuando el PR tiene la marca `bot/suite-completa` en verde, una persona lo revisa, lo aprueba y lo une. Sin esa aprobación no se puede unir. Si `main` cambió mientras tanto, se pone al día con «Update branch» del PR. Unirlo publica en Azure dev | GitHub |
+| **Freno 2** | Cuando el PR tiene la marca `bot/suite-completa` en verde, una persona lo revisa, lo aprueba y lo une con «Create a merge commit»: con squash o rebase cambian los hashes, y los docs pueden citar uno de la rama. Sin esa aprobación no se puede unir. Si `main` cambió mientras tanto, se pone al día con «Update branch» del PR. Unirlo publica en Azure dev | GitHub |
 | Seguimiento | Cuando el despliegue de dev incluye lo unido, comenta en el ticket y le pone `bot-en-dev` | Jira; en Actions, «Bot · Seguimiento» |
 | **Freno 3** | Una persona prueba en dev, y puede hacerlo con Claude en su Chrome. Si anda, pasa el ticket a «Finalizada». Si algo falla, comenta qué y lo devuelve a «Para el bot» | La app en dev |
 
@@ -36,7 +36,8 @@ aprobar el plan, unir el PR y probar a mano en dev. Qué se decidió y por qué 
   [front](https://github.com/ezeellena2/ArquitecturaBaseFront/pulls), para el freno 2.
 - **La app en Azure dev**, para el freno 3.
 - **El uso de tu plan de Claude** (en claude.ai, Settings › Usage): el bot usa tu suscripción, así que gasta de las mismas
-  ventanas de 5 horas y semanal que tus chats. Cada ticket dice además en Jira cuánto habría costado a precio de la API.
+  ventanas de 5 horas y semanal que tus chats, sin costo aparte. El piloto, un ticket chico con dos subtareas, usó unos 3
+  puntos del cupo semanal.
 
 ## Cuando frena
 
@@ -77,6 +78,8 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
   `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, `User-Agent: ab-bot-jira` y
   `Authorization: Bearer <token>`, marcado «Oculto». El token es uno fino del titular, sólo para este repo y sólo con
   Actions en escritura. Cuando vence, las reglas fallan (Jira le escribe al propietario) y se pega uno nuevo en las dos.
+  «Valida la configuración de tu solicitud web» manda la solicitud de verdad: con el bot subido dispara una corrida, así
+  que no se usa para probar.
 - **En los dos repos**, una regla sobre `main`: se entra por PR con la aprobación de una persona y la marca
   `bot/suite-completa` en verde. El titular conserva el push directo; la App del bot no está en esa excepción.
 

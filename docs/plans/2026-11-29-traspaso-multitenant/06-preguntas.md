@@ -41,8 +41,9 @@ Las que hablan de Azure o de GitHub, verificalas en su documentación antes de d
     - b) Sólo la vista de la plataforma.
 95. **El bot de desarrollo en el multitenant** ([02](02-bot-de-desarrollo.md)).
     - a) Esperar los dos pilotos de acá (la fecha del visor de fotos y una tarea del back con datos o permisos) y recién ahí
-      armarlo en tu repo, con KAN y el diseño del ADR 0035. Recomendada: el bot todavía no corrió nunca. Los pilotos dicen
-      el costo, el tiempo y lo que falta, y el bot gasta de la misma suscripción que los chats.
+      armarlo en tu repo, con KAN y el diseño del ADR 0035. Recomendada: el primer piloto llegó al freno 2 el 29/11 y
+      dejó cinco arreglos; falta el del back. Los pilotos dicen el costo, el tiempo y lo que falta, y el bot gasta de la
+      misma suscripción que los chats.
     - b) Armarlo ya, en paralelo con los pilotos.
     - c) No usarlo allá y seguir con las etapas desde los chats.
 96. **Los repos privados y GitHub.** Acá los repos son públicos: los minutos de Actions no se cobran, y la regla de `main`
@@ -50,7 +51,8 @@ Las que hablan de Azure o de GitHub, verificalas en su documentación antes de d
     GitHub Free (P7).
     - a) Decidirlo con números: medir en los pilotos de acá cuántos minutos gastan la suite y un ticket del bot, y
       compararlo con un plan pago de GitHub. Hasta entonces, la promoción manual de tu E10, sin ambientes protegidos.
-      Recomendada: todavía no hay un dato del costo real.
+      Recomendada: el primer piloto dio un dato, unos 60 minutos de Linux y 103 de Windows (74 de una subtarea del
+      front antes del arreglo de velocidad), y falta el del back.
     - b) Pasar ya a un plan pago de GitHub.
     - c) Hacer públicos los repos, como acá. Cambia P7.
 97. **La marca de cada organización** ([03](03-apariencia-y-marca.md)).
