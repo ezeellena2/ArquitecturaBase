@@ -115,10 +115,22 @@ test('runAgent sends the prompt by stdin, prints progress and returns the result
   };
   const logs = [];
 
-  const result = await runAgent({ role: 'verifier', prompt: 'corré las pruebas', cwd: '/w/repo', schema, spawn, log: (line) => logs.push(line), binary: 'claude' });
+  const env = { CLAUDE_CODE_OAUTH_TOKEN: 'suscripcion', PATH: '/bin' };
+
+  const result = await runAgent({ role: 'verifier', prompt: 'corré las pruebas', cwd: '/w/repo', schema, env, spawn, log: (line) => logs.push(line), binary: 'claude' });
 
   assert.deepEqual(result, { ok: true, output: { ok: true }, cost: 0.5, turns: 3 });
   assert.equal(prompt, 'corré las pruebas');
   assert.equal(spawned[0].options.cwd, '/w/repo');
+  assert.deepEqual(spawned[0].options.env, env);
   assert.deepEqual(logs, ['    · Read a.md']);
+});
+
+test('an agent without the Claude credential stops at once and says which secret is empty', async () => {
+  let spawned = false;
+
+  const result = await runAgent({ role: 'planner', prompt: 'p', cwd: '/w', schema, env: { CLAUDE_CODE_OAUTH_TOKEN: ' \n', PATH: '/bin' }, spawn: () => { spawned = true; }, binary: 'claude' });
+
+  assert.equal(spawned, false);
+  assert.deepEqual(result, { ok: false, error: 'Falta la credencial de Claude: el secreto BOT_CLAUDE_TOKEN está vacío.', cost: 0, turns: 0 });
 });

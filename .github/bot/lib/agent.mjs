@@ -78,9 +78,13 @@ export function agentEnv(env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => CLAUDE_CREDENTIALS.includes(name) || !SECRET_NAME.test(name)));
 }
 
-export function runAgent({ role, prompt, cwd, schema, extraDir, spawn = nodeSpawn, log = console.log, binary = claudeBinary() }) {
+export function runAgent({ role, prompt, cwd, schema, extraDir, env = process.env, spawn = nodeSpawn, log = console.log, binary = claudeBinary() }) {
+  // Sin credencial, el CLI sólo dice «Not logged in»: mejor decir qué secreto falta, y no lanzarlo.
+  if (!CLAUDE_CREDENTIALS.some((name) => env[name]?.trim())) {
+    return Promise.resolve({ ok: false, error: 'Falta la credencial de Claude: el secreto BOT_CLAUDE_TOKEN está vacío.', cost: 0, turns: 0 });
+  }
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: agentEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: agentEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
     const results = [];
     let buffer = '';
     let stderr = '';

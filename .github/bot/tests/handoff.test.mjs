@@ -26,4 +26,5 @@ test('an envelope does not open with another key, for another purpose or after a
 
 test('sealing needs the key', () => {
   assert.throws(() => seal({}, { secret: '', purpose: 'x' }), /Claude credential/);
+  assert.throws(() => seal({}, { secret: ' \n', purpose: 'x' }), /Claude credential/);
 });

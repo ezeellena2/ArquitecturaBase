@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 const ALGORITHM = 'aes-256-gcm';
 
 function keyFor(secret, purpose) {
-  if (!secret) throw new Error('Sealing needs the Claude credential of the bot.');
+  if (!String(secret ?? '').trim()) throw new Error('Sealing needs the Claude credential of the bot.');
   return Buffer.from(hkdfSync('sha256', secret, 'ab-bot-sobre', purpose, 32));
 }
 
