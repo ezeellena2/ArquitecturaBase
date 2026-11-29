@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { agentEnv, buildArgs, claudeBinary, finalResult, progressLine, runAgent } from '../lib/agent.mjs';
+
+const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+
+test('the programmer runs with Opus, its turn limit, an allowlist and the other repo', () => {
+  const args = buildArgs({ role: 'programmer', schema, extraDir: '/w/ArquitecturaBase' });
+
+  const value = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(args[0], '-p');
+  assert.equal(value('--model'), 'claude-opus-5-5');
+  assert.equal(value('--effort'), 'high');
+  assert.equal(value('--max-turns'), '150');
+  assert.equal(value('--permission-mode'), 'dontAsk');
+  assert.equal(value('--allowedTools'), 'Read,Grep,Glob,Edit,Write,Bash');
+  assert.equal(value('--output-format'), 'stream-json');
+  assert.ok(args.includes('--verbose'));
+  assert.deepEqual(JSON.parse(value('--json-schema')), schema);
+  assert.equal(value('--add-dir'), '/w/ArquitecturaBase');
+});
+
+test('the planner only reads and the verifier spends little effort', () => {
+  const planner = buildArgs({ role: 'planner', schema });
+  const verifier = buildArgs({ role: 'verifier', schema });
+
+  assert.equal(planner[planner.indexOf('--allowedTools') + 1], 'Read,Grep,Glob');
+  assert.ok(!planner.includes('--add-dir'));
+  assert.equal(verifier[verifier.indexOf('--effort') + 1], 'low');
+});
+
+test('a progress line names the tool and the file, never the content', () => {
+  const event = {
+    type: 'assistant',
+    message: {
+      content: [
+        { type: 'text', text: 'Pienso en el cliente La Empresa' },
+        { type: 'tool_use', name: 'Edit', input: { file_path: 'D:\\a\\w\\ArquitecturaBaseFront\\src\\shared\\ui\\PhotoViewer.tsx', old_string: 'x', new_string: 'secreto' } },
+        { type: 'tool_use', name: 'Bash', input: { command: 'npx vitest related --run src/a.tsx' } },
+        { type: 'tool_use', name: 'Bash', input: { command: 'echo "La Empresa" > nota.txt' } },
+        { type: 'tool_use', name: 'Grep', input: { pattern: 'La Empresa' } },
+        { type: 'tool_use', name: 'StructuredOutput', input: { ok: true } },
+      ],
+    },
+  };
+
+  const line = progressLine(event, 'D:\\a\\w\\ArquitecturaBaseFront');
+
+  assert.equal(line, [
+    '    · Edit src/shared/ui/PhotoViewer.tsx',
+    '    · Bash npx vitest',
+    '    · Bash echo',
+    '    · Grep',
+  ].join('\n'));
+  assert.doesNotMatch(line, /Empresa|secreto/);
+});
+
+test('events without tools print nothing', () => {
+  assert.equal(progressLine({ type: 'user', message: { content: [] } }), null);
+  assert.equal(progressLine({ type: 'assistant', message: { content: [{ type: 'text', text: 'hola' }] } }), null);
+});
+
+test('the final result takes the structured output, the cost and the turns', () => {
+  const result = finalResult([{ type: 'system' }, { type: 'result', subtype: 'success', is_error: false, num_turns: 12, total_cost_usd: 1.25, structured_output: { ok: true } }]);
+
+  assert.deepEqual(result, { ok: true, output: { ok: true }, cost: 1.25, turns: 12 });
+});
+
+test('a run that hit its limit or gave no summary is a failure', () => {
+  assert.equal(finalResult([{ type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: 150, total_cost_usd: 9 }]).ok, false);
+  assert.match(finalResult([{ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 1 }]).error, /resumen/);
+  assert.match(finalResult([]).error, /sin resultado/);
+});
+
+test('an agent gets the Anthropic key and the environment it works with, never another credential', () => {
+  const env = agentEnv({
+    ANTHROPIC_API_KEY: 'clave', PATH: '/bin', HOME: '/home/runner', DOTNET_ROOT: '/dotnet', RUNNER_TEMP: '/tmp',
+    BOT_APP_TOKEN: 'a', GITHUB_TOKEN: 'b', JIRA_TOKEN: 'c', JIRA_EMAIL: 'd', BOT_APP_PRIVATE_KEY: 'e', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'f', NPM_TOKEN: 'g', DB_PASSWORD: 'h',
+  });
+
+  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'DOTNET_ROOT', 'HOME', 'PATH', 'RUNNER_TEMP']);
+});
+
+test('the claude binary can be fixed by CLAUDE_BIN, and outside Windows it is claude', () => {
+  assert.equal(claudeBinary({ CLAUDE_BIN: '/opt/claude' }, 'linux'), '/opt/claude');
+  assert.equal(claudeBinary({}, 'linux'), 'claude');
+});
+
+test('runAgent sends the prompt by stdin, prints progress and returns the result', async () => {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  let prompt = '';
+  const stdin = new PassThrough();
+  stdin.on('data', (chunk) => { prompt += chunk; });
+  const child = Object.assign(new EventEmitter(), { stdout, stderr, stdin });
+  const spawned = [];
+  const spawn = (binary, args, options) => {
+    spawned.push({ binary, args, options });
+    setImmediate(() => {
+      stdout.write(`${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/w/repo/a.md' } }] } })}\n`);
+      stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, total_cost_usd: 0.5, structured_output: { ok: true } })}`);
+      stdout.end();
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  const logs = [];
+
+  const result = await runAgent({ role: 'verifier', prompt: 'corré las pruebas', cwd: '/w/repo', schema, spawn, log: (line) => logs.push(line), binary: 'claude' });
+
+  assert.deepEqual(result, { ok: true, output: { ok: true }, cost: 0.5, turns: 3 });
+  assert.equal(prompt, 'corré las pruebas');
+  assert.equal(spawned[0].options.cwd, '/w/repo');
+  assert.deepEqual(logs, ['    · Read a.md']);
+});

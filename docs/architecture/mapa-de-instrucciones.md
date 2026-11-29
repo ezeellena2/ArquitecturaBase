@@ -2,7 +2,7 @@
 
 El 2026-10-02 los ámbitos existentes de `Application/Channels`, `Interfaces/Channels`, `Infrastructure/Caching` y los módulos WhatsApp amplían responsabilidades: catálogo de permisos compuesto, lease exclusiva de envío, bandeja y salida manual durable. Sus guías enlazan el [ADR 0010](../decisions/0010-catalogo-de-permisos-extensible.md) y la [fuente funcional](../features/whatsapp.md#chat-de-atención--2026-10-02). El área productiva del front está en `src/features/whatsapp`, con guía propia en su mapa.
 
-Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **137 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluido el arnés documental. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
+Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **138 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluidos el arnés documental y, desde el 2026-11-29, el bot de desarrollo. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
 
 ## Cómo entrar a un desarrollo
 
@@ -17,7 +17,8 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | Ámbito | Para qué sirve |
 |---|---|
 | [`./`](../../AGENTS.md) | Reglas de la plantilla, comandos, capas y dónde ubicar cada pieza. |
-| [`.github/workflows/`](../../.github/workflows/AGENTS.md) | Verifica ambos repositorios, empaqueta SPA/API y bundle, y publica con OIDC y comprobación de la revisión: en Azure dev con cada push y en cada cliente con aprobación del titular. |
+| [`.github/bot/`](../../.github/bot/AGENTS.md) | El bot de desarrollo: el orquestador de los `bot-*.yml`, que lleva un ticket de AB de «Para el bot» a sus PR con un agente de Claude por paso, sus pedidos y sus tests. |
+| [`.github/workflows/`](../../.github/workflows/AGENTS.md) | Verifica ambos repositorios, empaqueta SPA/API y bundle, y publica con OIDC y comprobación de la revisión: en Azure dev con cada push y en cada cliente con aprobación del titular. También corre el bot de desarrollo y la suite completa de sus tickets. |
 | [`docs/`](../AGENTS.md) | Arquitectura y premisas, reglas funcionales, guías y auditoría documental, ADR, planes pendientes y procedencia recuperable desde Git; diseños y materiales de operación. |
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |

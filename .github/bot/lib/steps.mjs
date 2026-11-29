@@ -1,0 +1,446 @@
+// Los pasos del bot de desarrollo (docs/plans/2026-11-29-bot-de-desarrollo.md, ADR 0035). Cada uno recibe lo que usa
+// para que los tests lo prueben con dobles. `plan` y `workSubtask` corren con agentes: en la corrida real reciben un Jira
+// que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
+
+import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, PROTECTED_PATHS, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
+import { prompt } from './prompts.mjs';
+import { SCHEMAS } from './schemas.mjs';
+import { bullets, lastPart, redact, truncate, usd, validTicket } from './text.mjs';
+
+const MAIN_TICKETS = `project = ${PROJECT} AND labels = "${LABELS.bot}" AND issuetype not in subTaskIssueTypes()`;
+
+// Freno 1: el planificador lee y propone; la persona aprueba pasando el ticket a «En curso».
+export async function plan(ticket, deps) {
+  const { jira, agent, dirs, log } = deps;
+  validTicket(ticket);
+  const issue = await jira.issue(ticket);
+  if (issue.project !== PROJECT || issue.parent) return skip(log, `${ticket} no es un ticket principal de ${PROJECT}.`);
+  if (issue.status !== STATUS.forBot) return skip(log, `${ticket} está en «${issue.status}», no en «${STATUS.forBot}».`);
+
+  await jira.labels(ticket, { add: [LABELS.bot], remove: [LABELS.stuck, LABELS.question, LABELS.inDev] });
+  const existing = await Promise.all(issue.subtasks.map((key) => jira.issue(key)));
+  log(`Planificador: ${ticket}`);
+  const result = await agent.run({
+    role: 'planner',
+    cwd: dirs.back,
+    extraDir: dirs.front,
+    schema: SCHEMAS.planner,
+    prompt: prompt('planner', {
+      ticket,
+      titulo: issue.summary,
+      descripcion: truncate(issue.description || '(sin descripción)', 15000),
+      comentarios: commentsText(issue),
+      subtareas: existing.length ? bullets(existing.map((subtask) => `${subtask.key} «${subtask.summary}» (${subtask.status})`)) : '- (ninguna)',
+    }),
+  });
+  const spent = addCost({}, 'planner', result.cost);
+  if (!result.ok) return backToTodo(ticket, jira, spent, `El planificador no terminó: ${result.error}`);
+
+  const output = result.output;
+  if (output.estado !== 'plan') return backToTodo(ticket, jira, spent, output.explicacion);
+  if (!output.subtareas.length || output.subtareas.length > LIMITS.subtasks) {
+    return backToTodo(ticket, jira, spent, `El plan tiene ${output.subtareas.length} subtareas y el tope es ${LIMITS.subtasks}: conviene partir el ticket en varios.`);
+  }
+
+  // Un plan nuevo reemplaza lo que el anterior dejó sin hacer; lo terminado queda.
+  for (const old of existing.filter((subtask) => subtask.labels.includes(LABELS.bot) && subtask.status !== STATUS.done)) {
+    await jira.labels(old.key, { add: [LABELS.discarded] });
+    await jira.comment(old.key, 'Descartada: el plan nuevo la reemplaza.');
+    await jira.moveTo(old.key, STATUS.done);
+  }
+  const keys = [];
+  for (const subtask of output.subtareas) {
+    keys.push(await jira.create({
+      parent: ticket,
+      type: ISSUE_TYPES.subtask,
+      summary: subtask.titulo,
+      description: `${subtask.descripcion}\n\nCriterios:\n${bullets(subtask.criterios)}`,
+      labels: [LABELS.bot, subtask.repo, ...(subtask.riesgo ? [LABELS.risk] : [])],
+    }));
+  }
+  await jira.updateState(ticket, {
+    set: {
+      title: redact(output.titulo_publico),
+      summary: redact(output.resumen_publico),
+      plan: truncate(output.plan, 8000),
+      subtasks: keys,
+      programming: false,
+      halted: false,
+      queued: false,
+      prs: [],
+      suite: null,
+    },
+    addCosts: spent,
+  });
+  await jira.comment(ticket, [
+    'Plan del bot para aprobar (freno 1).',
+    output.plan,
+    `Subtareas, en orden:\n${bullets(output.subtareas.map((subtask, index) => `${keys[index]} [${subtask.repo}] ${subtask.titulo}${subtask.riesgo ? ' (con riesgo)' : ''}`))}`,
+    `Para aprobarlo, pasá el ticket a «${STATUS.inProgress}» y el bot empieza a programar. Para cambiarlo, comentá qué cambiar y devolvelo a «${STATUS.forBot}».`,
+    `Costo de planificar: ${usd(result.cost)}.`,
+  ].join('\n\n'));
+  await jira.moveTo(ticket, STATUS.planReview);
+  log(`Plan listo: ${keys.length} subtareas. ${ticket} queda en «${STATUS.planReview}».`);
+  return { planned: keys };
+}
+
+// Qué toca en la próxima corrida de «Bot · Programar»: una subtarea, abrir los PR o nada. Un ticket frenado lo retoma una
+// persona (Jira o Actions), nunca una corrida que disparó el mismo bot.
+export async function choose(ticket, deps) {
+  const { jira, dispatcher, byBot = false } = deps;
+  validTicket(ticket);
+  const issue = await jira.issue(ticket);
+  if (issue.project !== PROJECT || issue.parent) return none(`${ticket} no es un ticket principal de ${PROJECT}.`);
+  if (issue.status !== STATUS.inProgress) return none(`${ticket} está en «${issue.status}», no en «${STATUS.inProgress}».`);
+  const state = await jira.state(ticket);
+  if (!state?.subtasks?.length) return none(`${ticket} no tiene un plan del bot.`);
+  if (state.halted && byBot) return none(`${ticket} está frenado: lo retoma una persona, desde Actions.`);
+
+  // Un ticket programándose por vez: dos ramas abiertas a la vez chocan en migraciones y archivos compartidos.
+  if (!state.programming) {
+    const active = await findTicket(ticket, jira, (other) => other.programming && !other.halted);
+    if (active) {
+      await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: active });
+      if (!state.queued) {
+        await jira.comment(ticket, `En cola: el bot termina primero ${active} y después sigue con este.`);
+        await jira.updateState(ticket, { set: { queued: true } });
+      }
+      return none(`${ticket} espera a ${active}.`);
+    }
+  }
+
+  for (const key of state.subtasks) {
+    const subtask = await jira.issue(key);
+    if (subtask.labels.includes(LABELS.discarded)) continue;
+    const stop = [LABELS.stuck, LABELS.question].find((label) => subtask.labels.includes(label));
+    if (stop) {
+      if (!state.halted) await jira.updateState(ticket, { set: { halted: true } });
+      return none(`${key} está frenada (${stop}).`);
+    }
+    if (subtask.status !== STATUS.done) {
+      if (!state.programming || state.halted || state.queued) await jira.updateState(ticket, { set: { programming: true, halted: false, queued: false } });
+      return { action: 'subtask', subtask: key, repo: subtask.labels.includes(LABELS.front) ? 'front' : 'back' };
+    }
+  }
+  return { action: 'close' };
+}
+
+// Una subtarea entera: programar, revisar, hasta dos vueltas de arreglo y verificar (BD2, BD6). Los commits quedan en la
+// copia; los empuja el paso de entrega, que no corre agentes.
+export async function workSubtask(ticket, subtaskKey, deps) {
+  const { jira, git, agent, dispatcher, dirs, log } = deps;
+  validTicket(ticket);
+  validTicket(subtaskKey);
+  const parent = await jira.issue(ticket);
+  const subtask = await jira.issue(subtaskKey);
+  if (subtask.parent !== ticket) throw new Error(`${subtaskKey} is not a subtask of ${ticket}.`);
+
+  const state = (await jira.state(ticket)) ?? {};
+  const spent = {};
+  const repo = subtask.labels.includes(LABELS.front) ? 'front' : 'back';
+  const cwd = dirs[repo];
+  const extraDir = dirs[repo === 'front' ? 'back' : 'front'];
+  const branch = branchFor(ticket);
+  const run = async (role, data) => {
+    const result = await agent.run({ role, cwd, extraDir, schema: SCHEMAS[role], prompt: prompt(role, data) });
+    addCost(spent, role, result.cost);
+    return result;
+  };
+  // Revisor y verificador no escriben: lo que dejen se descarta.
+  const readOnly = async (role, data) => {
+    const before = git.head(cwd);
+    try {
+      return await run(role, data);
+    } finally {
+      git.discard(cwd, before);
+    }
+  };
+  const halt = (reason, label = LABELS.stuck) => haltSubtask({ ticket, subtask: subtaskKey, reason, label, spent, jira, log });
+  const protectedChange = (base) => {
+    const touched = git.changedFiles(cwd, base).filter((file) => PROTECTED_PATHS.test(file));
+    return touched.length ? `La subtarea cambió archivos que gobiernan al bot o a los agentes (${touched.join(', ')}): eso lo decide una persona.` : null;
+  };
+
+  try {
+    git.prepareBranch(cwd, REPOS[repo], branch);
+  } catch (error) {
+    return halt(`No pude preparar la rama ${branch}: ${error.message}`);
+  }
+  const base = git.head(cwd);
+  const data = {
+    ticket,
+    subtarea: subtaskKey,
+    titulo: subtask.summary,
+    descripcion: truncate(subtask.description || '(sin descripción)', 15000),
+    repo: REPOS[repo],
+    rama: branch,
+    base,
+    plan: truncate(state.plan ?? state.summary ?? '', 8000),
+  };
+
+  await jira.moveTo(subtaskKey, STATUS.inProgress);
+  log(`Programador: ${subtaskKey}`);
+  const programmed = await run('programmer', data);
+  if (!programmed.ok || !programmed.output.hecho) {
+    git.commitPending(cwd, `wip(bot): lo que dejó el programador en ${subtaskKey}`);
+    return halt(`El programador no terminó: ${programmed.ok ? programmed.output.motivo : programmed.error}`);
+  }
+  git.commitPending(cwd, `chore(bot): cambios sin commitear de ${subtaskKey}`);
+  const guarded = protectedChange(base);
+  if (guarded) return halt(guarded, LABELS.question);
+  await jira.comment(subtaskKey, [
+    `Programador: listo (${usd(programmed.cost)}, ${programmed.turns} turnos).`,
+    programmed.output.resumen,
+    `Commits:\n${bullets(git.log(cwd, base))}`,
+    `Tests:\n${bullets(programmed.output.tests)}`,
+  ].join('\n\n'));
+
+  await jira.moveTo(subtaskKey, STATUS.inReview);
+  const deep = subtask.labels.includes(LABELS.risk);
+  const level = deep ? 'a fondo' : 'liviano';
+  log(`Revisor (${level}): ${subtaskKey}`);
+  const reviewed = await readOnly('reviewer', { ...data, nivel: level });
+  if (!reviewed.ok) return halt(`El revisor no terminó: ${reviewed.error}`);
+  const { errores, sugerencias, choques } = reviewed.output;
+  await jira.comment(subtaskKey, [
+    `Revisor (${level}): ${count(errores.length, 'error', 'errores', 'sin errores')}${sugerencias.length ? ` y ${count(sugerencias.length, 'sugerencia', 'sugerencias')}` : ''} (${usd(reviewed.cost)}).`,
+    ...(errores.length ? [`Errores:\n${bullets(errores.map(formatError))}`] : []),
+    ...(sugerencias.length ? [`Sugerencias, sin arreglo:\n${bullets(sugerencias)}`] : []),
+  ].join('\n\n'));
+  if (choques.length) {
+    return halt([
+      'El revisor encontró algo que choca con una decisión ya tomada:',
+      bullets(choques.map((clash) => `${clash.decision}: ${clash.explicacion}`)),
+      'No lo arreglo: lo decide una persona. Contestá acá qué hacer.',
+    ].join('\n\n'), LABELS.question);
+  }
+
+  let pending = errores.map(formatError);
+  let rounds = 0;
+  for (;;) {
+    if (pending.length) {
+      if (rounds === LIMITS.fixRounds) return halt(`Agoté las ${LIMITS.fixRounds} vueltas de arreglo. Lo que sigue fallando:\n${bullets(pending)}`);
+      rounds += 1;
+      log(`Arreglador, vuelta ${rounds}: ${subtaskKey}`);
+      const fixed = await run('fixer', { ...data, vuelta: rounds, pendientes: bullets(pending) });
+      git.commitPending(cwd, `fix(bot): arreglos de la vuelta ${rounds} de ${subtaskKey}`);
+      if (!fixed.ok || !fixed.output.hecho) return halt(`El arreglador no terminó: ${fixed.ok ? fixed.output.motivo : fixed.error}`);
+      const fixedGuard = protectedChange(base);
+      if (fixedGuard) return halt(fixedGuard, LABELS.question);
+      await jira.comment(subtaskKey, `Arreglador, vuelta ${rounds}: ${fixed.output.resumen} (${usd(fixed.cost)}).\n\nCorregido:\n${bullets(fixed.output.corregidos)}`);
+    }
+
+    log(`Verificador: ${subtaskKey}`);
+    const verified = await readOnly('verifier', data);
+    if (!verified.ok) return halt(`El verificador no terminó: ${verified.error}`);
+    const { ok, corrido, fallas, ajenas } = verified.output;
+    await jira.comment(subtaskKey, [
+      `Verificador: ${ok ? 'todo en verde' : 'falló'} (${usd(verified.cost)}).`,
+      `Corrió:\n${bullets(corrido)}`,
+      ...(fallas.length ? [`Falló:\n${bullets(fallas.map((failure) => failure.prueba))}`] : []),
+    ].join('\n\n'));
+    if (ajenas.length) {
+      const bug = await jira.create({
+        type: ISSUE_TYPES.bug,
+        summary: `Falla también en main: ${ajenas[0].prueba}`,
+        description: `La encontró el verificador del bot en ${subtaskKey}, y falla igual en main:\n\n${bullets(ajenas.map((foreign) => `${foreign.prueba}: ${foreign.evidencia}`))}`,
+        labels: [LABELS.bot],
+      });
+      return halt(`La falla no es de esta subtarea: también pasa en main. La cargué en ${bug}.`);
+    }
+    if (ok) break;
+    pending = fallas.length ? fallas.map((failure) => `${failure.prueba}: ${truncate(failure.salida, 1500)}`) : ['El verificador no dio verde y no dijo qué falló.'];
+  }
+
+  await jira.moveTo(subtaskKey, STATUS.done);
+  if (parent.labels.includes(LABELS.pilot)) {
+    await jira.updateState(ticket, { set: { halted: true }, addCosts: spent });
+    await jira.comment(ticket, `Piloto: frené después de ${subtaskKey}, como estaba previsto. Para seguir, corré «Bot · Programar» con ${ticket} desde Actions.`);
+    log(`${subtaskKey} terminada. Piloto: el bot espera.`);
+    return { done: subtaskKey, paused: true };
+  }
+  await jira.updateState(ticket, { addCosts: spent });
+  await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket });
+  log(`${subtaskKey} terminada. Sigue el próximo paso de ${ticket}.`);
+  return { done: subtaskKey };
+}
+
+// Todas las subtareas terminaron: un PR por repo que cambió y la suite completa en deploy.yml (freno 2).
+export async function close(ticket, deps) {
+  const { jira, github, dispatcher, log } = deps;
+  validTicket(ticket);
+  const state = (await jira.state(ticket)) ?? {};
+  const branch = branchFor(ticket);
+  const prs = [];
+  for (const repo of ['back', 'front']) {
+    if (!(await github.branchSha(REPOS[repo], branch)) || (await github.aheadBy(REPOS[repo], branch)) === 0) continue;
+    const pr = await github.openPullRequest(REPOS[repo], { head: branch, title: redact(`${ticket} · ${state.title || ticket}`), body: redact(pullRequestBody(ticket, state)) });
+    prs.push({ repo, number: pr.number, url: pr.html_url, sha: pr.head.sha });
+  }
+
+  let suite = null;
+  if (prs.length) {
+    // La suite corre desde una rama del back: la del ticket o, si sólo cambió el front, una igual a main de ahora. Así
+    // nunca parece una corrida de main que se pueda publicar en un cliente.
+    const backPr = prs.find((pr) => pr.repo === 'back');
+    let sha = backPr?.sha;
+    if (!backPr) {
+      sha = await github.branchSha(REPOS.back, 'main');
+      if (await github.branchSha(REPOS.back, branch)) await github.updateBranch(REPOS.back, branch, sha);
+      else await github.createBranch(REPOS.back, branch, sha);
+    }
+    suite = { sha, front: prs.some((pr) => pr.repo === 'front') ? branch : 'main' };
+    for (const pr of prs) {
+      await github.setStatus(REPOS[pr.repo], pr.sha, { state: 'pending', description: 'Corre la suite completa', targetUrl: `https://github.com/${OWNER}/${REPOS.back}/actions/workflows/${WORKFLOWS.suite}` });
+    }
+  }
+  await jira.updateState(ticket, { set: { programming: false, halted: false, queued: false, prs, suite } });
+
+  if (!prs.length) {
+    await jira.comment(ticket, `Las subtareas terminaron sin cambios en el código: no hay PR que unir. Revisalo y, si está bien, pasalo a «${STATUS.done}».`);
+  } else {
+    await dispatcher.dispatch(REPOS.back, WORKFLOWS.suite, branch, { ticket, frontend_ref: suite.front });
+    await jira.comment(ticket, [
+      `Abrí ${prs.map((pr) => pr.url).join(' y ')}.`,
+      'Ahora corre la suite completa del back y del front. Cuando dé verde, revisá el PR y aprobalo y unilo (freno 2): unirlo publica en Azure dev.',
+      `Costo del bot en este ticket: ${usd(state.costs?.total)}.`,
+    ].join('\n\n'));
+  }
+  await jira.moveTo(ticket, STATUS.inReview);
+  const next = await findTicket(ticket, jira, (other) => other.subtasks?.length && !other.halted);
+  if (next) await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: next });
+  log(`${ticket} queda en «${STATUS.inReview}» con ${prs.length} PR.`);
+  return { prs };
+}
+
+// Lo que termina en deploy.yml: la suite de un ticket o un despliegue de main en dev.
+export async function follow(run, deps) {
+  const suite = SUITE_TITLE.exec(run.title ?? '');
+  if (suite) return suiteFinished(suite[1], run, deps);
+  if (run.branch === 'main') return devDeployFinished(run, deps);
+  return { ignored: true };
+}
+
+// Una corrida cancelada no probó nada, y una que no corrió desde la rama y el commit que se pidieron no cuenta.
+async function suiteFinished(ticket, run, { jira, github, log }) {
+  if (!['success', 'failure'].includes(run.conclusion)) return ignore(log, `La suite de ${ticket} terminó «${run.conclusion}»: no la cuento.`);
+  const state = await jira.state(ticket);
+  if (!state?.prs?.length || !state.suite) return { ignored: true };
+  if (run.branch !== branchFor(ticket) || run.headSha !== state.suite.sha) return ignore(log, `La suite de ${ticket} no corrió sobre lo que pidió el bot: no la cuento.`);
+
+  const green = run.conclusion === 'success';
+  for (const pr of state.prs) {
+    const current = await github.pullRequest(REPOS[pr.repo], pr.number);
+    if (current?.state !== 'open') continue;
+    await github.setStatus(REPOS[pr.repo], pr.sha, { state: green ? 'success' : 'failure', description: green ? 'La suite completa dio verde' : 'La suite completa falló', targetUrl: run.url });
+  }
+  if (green) {
+    await jira.comment(ticket, `La suite completa dio verde (${run.url}). El PR está listo: revisalo, aprobalo y unilo (freno 2). Unirlo publica en Azure dev.`);
+  } else {
+    await jira.labels(ticket, { add: [LABELS.stuck] });
+    await jira.comment(ticket, `La suite completa falló (${run.url}): el PR no se puede unir. Mirá qué trabajo falló; para que el bot lo arregle, comentá lo que haga falta y devolvé el ticket a «${STATUS.forBot}».`);
+  }
+  log(`Suite de ${ticket}: ${green ? 'verde' : 'roja'}.`);
+  return { suite: green ? 'success' : 'failure' };
+}
+
+// Freno 3: cuando dev ya tiene lo unido, la persona prueba a mano y cierra el ticket. Un despliegue que se omitió por
+// superado o se canceló no cuenta: publish-azure.yml termina en verde sin crear la revisión.
+async function devDeployFinished(run, { jira, github, health, devUrl, log }) {
+  const jobs = await github.jobs(REPOS.back, run.id);
+  const deployed = jobs.some((job) => job.name.startsWith('Publicar en Azure dev') && job.conclusion === 'success'
+    && (job.steps ?? []).some((step) => step.name === 'Crear revisión de la aplicación' && step.conclusion === 'success'));
+  const failed = run.conclusion === 'failure';
+  if (!deployed && !failed) return { ignored: true };
+
+  const tickets = await jira.search(`${MAIN_TICKETS} AND ${statusClause(STATUS.inReview)} AND labels not in ("${LABELS.inDev}")`);
+  for (const { key } of tickets) {
+    const state = await jira.state(key);
+    if (!state?.prs?.length) continue;
+    const pulls = await Promise.all(state.prs.map((pr) => github.pullRequest(REPOS[pr.repo], pr.number)));
+    if (!pulls.every((pull) => pull?.merged_at) || pulls.some((pull) => new Date(pull.merged_at) > new Date(run.createdAt))) continue;
+    if (failed) {
+      await jira.comment(key, `El despliegue en dev que incluye este cambio falló (${run.url}). No revierto nada: puede ser este cambio u otro que entró a la vez. Revisalo; si es de este ticket, comentá qué pasó y devolvelo a «${STATUS.forBot}».`);
+      continue;
+    }
+    const healthy = await health();
+    const checked = healthy === null ? '' : healthy ? ` y /health responde bien (${devUrl})` : `, pero /health no respondió bien (${devUrl}): revisalo antes de probar`;
+    await jira.labels(key, { add: [LABELS.inDev] });
+    await jira.comment(key, `Se publicó en dev${checked}. Falta la prueba a mano (freno 3): si anda, pasá el ticket a «${STATUS.done}»; si algo falla, comentá qué y devolvelo a «${STATUS.forBot}».`);
+    if (!state.prs.some((pr) => pr.repo === 'back')) await github.deleteBranch(REPOS.back, branchFor(key));
+    log(`${key} quedó en dev.`);
+  }
+  return { checked: tickets.length };
+}
+
+// Si un paso se corta sin dejar lo suyo, el ticket lo dice y no traba la cola de los demás.
+export async function reportCrash(ticket, step, reason, { jira, subtask = null }) {
+  validTicket(ticket);
+  const text = `El bot se cortó en «${step}»: ${truncate(reason, 500)}\n\nCuando esté resuelto, se puede volver a correr desde Actions.`;
+  if (subtask) {
+    await jira.labels(subtask, { add: [LABELS.stuck] });
+    await jira.comment(subtask, text);
+  }
+  await jira.comment(ticket, text);
+  if (await jira.state(ticket)) await jira.updateState(ticket, { set: { halted: true } });
+}
+
+async function haltSubtask({ ticket, subtask, reason, label, spent, jira, log }) {
+  await jira.labels(subtask, { add: [label] });
+  const resume = `Para que el bot siga, sacá la etiqueta ${label} y corré «Bot · Programar» con ${ticket} desde Actions.`;
+  await jira.comment(subtask, label === LABELS.question
+    ? `${reason}\n\n${resume}`
+    : `${reason}\n\nFrené esta subtarea con la etiqueta ${label}. Una persona decide: arreglarlo en un chat, cambiar el plan o partir la subtarea. ${resume}`);
+  await jira.comment(ticket, `Frené en ${subtask}: ${reason.split('\n')[0]}`);
+  await jira.updateState(ticket, { set: { halted: true }, addCosts: spent });
+  log(`Frené en ${subtask}.`);
+  return { halted: subtask };
+}
+
+async function findTicket(ticket, jira, accept) {
+  const candidates = await jira.search(`${MAIN_TICKETS} AND ${statusClause(STATUS.inProgress)} AND key != ${ticket} ORDER BY updated ASC`);
+  for (const candidate of candidates) {
+    if (accept((await jira.state(candidate.key)) ?? {})) return candidate.key;
+  }
+  return null;
+}
+
+async function backToTodo(ticket, jira, spent, reason) {
+  await jira.updateState(ticket, { addCosts: spent });
+  await jira.comment(ticket, `${reason}\n\nLo devuelvo a «${STATUS.todo}». Cuando esté resuelto, pasalo otra vez a «${STATUS.forBot}».`);
+  await jira.moveTo(ticket, STATUS.todo);
+  return { returned: true };
+}
+
+function pullRequestBody(ticket, state) {
+  return [
+    state.summary ?? '',
+    `Ticket ${ticket} del tablero AB. Subtareas: ${(state.subtasks ?? []).join(', ')}.`,
+    'Lo armó el bot de desarrollo: cada subtarea pasó por programador, revisor y verificador. La suite completa corre aparte y deja su marca acá. Unirlo publica en Azure dev.',
+  ].join('\n\n');
+}
+
+function commentsText(issue) {
+  if (!issue.comments.length) return '(sin comentarios)';
+  return lastPart(issue.comments.map((comment) => `[${comment.created}] ${comment.author}:\n${comment.body}`).join('\n\n'), 15000);
+}
+
+function addCost(costs, role, cost = 0) {
+  costs[role] = (costs[role] ?? 0) + cost;
+  costs.total = (costs.total ?? 0) + cost;
+  return costs;
+}
+
+function skip(log, reason) {
+  log(reason);
+  return { skipped: true, reason };
+}
+
+function ignore(log, reason) {
+  log(reason);
+  return { ignored: true, reason };
+}
+
+const none = (reason) => ({ action: 'none', reason });
+const count = (n, one, many, zero = `0 ${many}`) => (n === 0 ? zero : `${n} ${n === 1 ? one : many}`);
+const formatError = (error) => `${error.archivo}: ${error.problema} (${error.por_que})`;

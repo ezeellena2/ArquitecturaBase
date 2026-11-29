@@ -1,0 +1,221 @@
+name: Bot · Programar
+run-name: Bot · Programar ${{ inputs.ticket }}
+
+# Lo dispara la regla de Jira al aprobar el plan («Plan por aprobar» → «En curso») y después se dispara solo: una corrida
+# por subtarea, porque un trabajo de GitHub corta a las 6 horas. Cuando no quedan subtareas abre los PR y pide la suite
+# completa a deploy.yml. Para seguir después de un freno se corre a mano desde Actions: una corrida que disparó el mismo
+# bot no retoma un ticket frenado. Guía: docs/guides/bot-de-desarrollo.md.
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Ticket de AB aprobado, en «En curso» (por ejemplo, AB-123)
+        required: true
+        type: string
+
+# Ramas, PR, marcas y disparos van con la App del bot, que se pide en cada paso que la usa: su token vence a la hora.
+permissions:
+  contents: read
+
+# Un ticket programándose por vez (el orquestador además lo controla en Jira).
+concurrency:
+  group: bot-programar
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.316
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+  TICKET: ${{ inputs.ticket }}
+
+jobs:
+  elegir:
+    name: Elegir el paso de ${{ inputs.ticket }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.choose.outputs.action }}
+      subtask: ${{ steps.choose.outputs.subtask }}
+      repo: ${{ steps.choose.outputs.repo }}
+    steps:
+      - name: Pedir el token de la App del bot
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ezeellena2
+          repositories: ArquitecturaBase,ArquitecturaBaseFront
+
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Elegir qué sigue
+        id: choose
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+          BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
+          TRIGGER_ACTOR: ${{ github.triggering_actor }}
+        run: node bot/.github/bot/bot.mjs elegir
+
+  # Las subtareas del front corren en Windows, como las referencias de las capturas; las del back, en Ubuntu, que tiene
+  # Docker para la integración. Los agentes corren en un paso que sólo tiene la clave de Anthropic.
+  subtarea:
+    name: Subtarea ${{ needs.elegir.outputs.subtask }}
+    needs: elegir
+    if: needs.elegir.outputs.action == 'subtask'
+    runs-on: ${{ needs.elegir.outputs.repo == 'front' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 300
+    env:
+      SUBTAREA: ${{ needs.elegir.outputs.subtask }}
+      PASO: subtarea
+      BOT_BACK_DIR: ${{ github.workspace }}/ArquitecturaBase
+      BOT_FRONT_DIR: ${{ github.workspace }}/ArquitecturaBaseFront
+    steps:
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Descargar el backend
+        uses: actions/checkout@v6
+        with:
+          path: ArquitecturaBase
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Descargar el front
+        uses: actions/checkout@v6
+        with:
+          repository: ezeellena2/ArquitecturaBaseFront
+          path: ArquitecturaBaseFront
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Instalar .NET
+        if: needs.elegir.outputs.repo == 'back'
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: ArquitecturaBase/global.json
+
+      # Como en deploy.yml: la imagen de la Api trae los nombres viejos de zona, que el runner tiene en tzdata-legacy.
+      - name: Instalar las zonas horarias de la imagen
+        if: needs.elegir.outputs.repo == 'back'
+        run: sudo apt-get update -q && sudo apt-get install -y -q tzdata-legacy
+
+      - name: Preparar el backend
+        if: needs.elegir.outputs.repo == 'back'
+        working-directory: ArquitecturaBase
+        run: dotnet restore ArquitecturaBase.slnx
+
+      - name: Preparar el front
+        if: needs.elegir.outputs.repo == 'front'
+        working-directory: ArquitecturaBaseFront
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      - name: Leer la subtarea en Jira
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+        run: node bot/.github/bot/bot.mjs leer
+
+      - name: Instalar Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - name: Firmar los commits como el bot
+        run: |
+          git config --global user.name "Bot de desarrollo"
+          git config --global user.email "bot-de-desarrollo@users.noreply.github.com"
+
+      - name: Programar, revisar y verificar
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+        run: node bot/.github/bot/bot.mjs subtarea
+
+      # Lo que sigue no corre agentes: una copia nueva del orquestador empuja la rama y aplica en Jira lo anotado.
+      - name: Descargar el orquestador para entregar
+        if: always()
+        uses: actions/checkout@v6
+        with:
+          path: bot-aplicar
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Pedir el token de la App del bot
+        if: always()
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ezeellena2
+          repositories: ArquitecturaBase,ArquitecturaBaseFront
+
+      - name: Empujar la rama y contarlo en Jira
+        if: always()
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+          BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: node bot-aplicar/.github/bot/bot.mjs aplicar
+
+  cerrar:
+    name: Abrir los PR de ${{ inputs.ticket }}
+    needs: elegir
+    if: needs.elegir.outputs.action == 'close'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Pedir el token de la App del bot
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ezeellena2
+          repositories: ArquitecturaBase,ArquitecturaBaseFront
+
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Abrir los PR y pedir la suite completa
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+          BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: node bot/.github/bot/bot.mjs cerrar

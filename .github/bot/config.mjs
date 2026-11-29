@@ -1,0 +1,65 @@
+// Lo fijo del bot de desarrollo: el proyecto de Jira, los repos, los estados, las etiquetas y los topes.
+// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD8) y en el ADR 0035.
+
+export const PROJECT = 'AB';
+export const OWNER = 'ezeellena2';
+export const REPOS = { back: 'ArquitecturaBase', front: 'ArquitecturaBaseFront' };
+export const WORKFLOWS = { program: 'bot-programar.yml', suite: 'deploy.yml' };
+
+// Los nombres de las columnas del tablero AB. El bot habla con nombres; el cliente de Jira los cambia por ids, que no
+// dependen del idioma de la cuenta.
+export const STATUS = {
+  todo: 'Tareas por hacer',
+  forBot: 'Para el bot',
+  planReview: 'Plan por aprobar',
+  inProgress: 'En curso',
+  inReview: 'En revisión',
+  done: 'Finalizada',
+};
+
+// «Para el bot» y «Plan por aprobar» se suman cuando se creen en AB (T2); hasta entonces se buscan por el nombre.
+export const STATUS_IDS = {
+  [STATUS.todo]: '10003',
+  [STATUS.inProgress]: '3',
+  [STATUS.inReview]: '10005',
+  [STATUS.done]: '10004',
+};
+
+export const ISSUE_TYPES = { subtask: 'Subtask', bug: 'Error' };
+export const ISSUE_TYPE_IDS = { [ISSUE_TYPES.subtask]: '10009', [ISSUE_TYPES.bug]: '10013' };
+
+export const LABELS = {
+  bot: 'bot',
+  back: 'back',
+  front: 'front',
+  risk: 'riesgo',
+  stuck: 'bot-trabado',
+  question: 'bot-pregunta',
+  pilot: 'bot-piloto',
+  discarded: 'bot-descartada',
+  inDev: 'bot-en-dev',
+};
+
+export const LIMITS = { fixRounds: 2, subtasks: 8 };
+export const MODEL = 'claude-opus-5-5';
+export const STATE_PROPERTY = 'ab-bot';
+export const SUITE_CONTEXT = 'bot/suite-completa';
+export const SUITE_TITLE = /^Suite completa (AB-[1-9]\d{0,5})$/;
+
+// Lo que gobierna al bot y a los agentes: una subtarea que lo cambia frena y lo decide una persona.
+export const PROTECTED_PATHS = /^(\.github\/|\.claude\/)|(^|\/)CLAUDE\.md$/;
+
+const READ = ['Read', 'Grep', 'Glob'];
+const WRITE = [...READ, 'Edit', 'Write', 'Bash'];
+
+// El tope de turnos acota cada agente (unos 150 pasos para programar); el verificador sólo corre comandos (BD7).
+export const ROLES = {
+  planner: { maxTurns: 60, effort: 'high', tools: READ },
+  programmer: { maxTurns: 150, effort: 'high', tools: WRITE },
+  reviewer: { maxTurns: 60, effort: 'high', tools: [...READ, 'Bash'] },
+  fixer: { maxTurns: 80, effort: 'high', tools: WRITE },
+  verifier: { maxTurns: 40, effort: 'low', tools: [...READ, 'Bash'] },
+};
+
+export const branchFor = (ticket) => `bot/${ticket}`;
+export const statusClause = (name) => (STATUS_IDS[name] ? `status = ${STATUS_IDS[name]}` : `status = "${name}"`);

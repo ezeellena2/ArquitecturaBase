@@ -1,0 +1,95 @@
+name: Bot · Planificar
+run-name: Bot · Planificar ${{ inputs.ticket }}
+
+# Lo dispara la regla de Jira cuando una tarjeta de AB pasa a «Para el bot»; también se corre a mano desde Actions.
+# El planificador sólo lee: propone el plan y las subtareas, y el ticket queda en «Plan por aprobar». El agente corre en
+# un paso que sólo tiene la clave de Anthropic; Jira se lee antes y se escribe después. Guía: docs/guides/bot-de-desarrollo.md.
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Ticket de AB en «Para el bot» (por ejemplo, AB-123)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-planificar-${{ inputs.ticket }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.316
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+  TICKET: ${{ inputs.ticket }}
+  PASO: planificar
+
+jobs:
+  planificar:
+    name: Planificar ${{ inputs.ticket }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Descargar el backend
+        uses: actions/checkout@v6
+        with:
+          path: ArquitecturaBase
+          persist-credentials: false
+
+      - name: Descargar el front
+        uses: actions/checkout@v6
+        with:
+          repository: ezeellena2/ArquitecturaBaseFront
+          path: ArquitecturaBaseFront
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Leer el ticket en Jira
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+        run: node bot/.github/bot/bot.mjs leer
+
+      - name: Instalar Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - name: Planificar con el agente
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          BOT_BACK_DIR: ${{ github.workspace }}/ArquitecturaBase
+          BOT_FRONT_DIR: ${{ github.workspace }}/ArquitecturaBaseFront
+        run: node bot/.github/bot/bot.mjs planificar
+
+      # Una copia nueva del orquestador, bajada después de que corrió el agente, es la que toca Jira.
+      - name: Descargar el orquestador para aplicar
+        if: always()
+        uses: actions/checkout@v6
+        with:
+          path: bot-aplicar
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Contarlo en Jira
+        if: always()
+        env:
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+        run: node bot-aplicar/.github/bot/bot.mjs aplicar

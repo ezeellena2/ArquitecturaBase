@@ -1,13 +1,27 @@
 name: Verificar y desplegar Azure dev
+# La suite completa de un ticket del bot se llama «Suite completa AB-n»: así la encuentra bot-seguimiento.yml.
+run-name: ${{ inputs.ticket && format('Suite completa {0}', inputs.ticket) || '' }}
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ticket:
+        description: Ticket del bot cuya suite completa se corre (vacío = verificar y desplegar)
+        required: false
+        type: string
+        default: ''
+      frontend_ref:
+        description: Rama del front que prueba la suite de un ticket (sin ticket, siempre main)
+        required: false
+        type: string
+        default: main
 
-# Un despliegue activo; GitHub conserva solo la última ejecución pendiente.
+# Un despliegue activo; GitHub conserva solo la última ejecución pendiente. La suite de un ticket del bot va en su propio
+# grupo: no guarda el paquete ni publica, así que no compite con los despliegues.
 concurrency:
-  group: azure-dev
+  group: ${{ inputs.ticket && format('suite-{0}', inputs.ticket) || 'azure-dev' }}
   cancel-in-progress: false
 
 permissions:
@@ -40,7 +54,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FRONTEND_REPOSITORY }}
-          ref: main
+          ref: ${{ inputs.ticket && inputs.frontend_ref || 'main' }}
           path: frontend
           token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
           persist-credentials: false
@@ -94,7 +108,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FRONTEND_REPOSITORY }}
-          ref: main
+          ref: ${{ inputs.ticket && inputs.frontend_ref || 'main' }}
           path: frontend
           token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
           persist-credentials: false
@@ -195,7 +209,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FRONTEND_REPOSITORY }}
-          ref: main
+          ref: ${{ inputs.ticket && inputs.frontend_ref || 'main' }}
           path: frontend
           token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
           persist-credentials: false
@@ -308,7 +322,9 @@ jobs:
             echo "- Azure se actualiza solo con DEV_DEPLOY_ENABLED=true."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # La suite de un ticket del bot no guarda el paquete: sólo se publica lo que pasó por main.
       - name: Guardar paquete
+        if: ${{ !inputs.ticket }}
         uses: actions/upload-artifact@v4
         with:
           name: azure-dev-package
@@ -321,7 +337,7 @@ jobs:
   deploy:
     name: Publicar en Azure dev
     needs: build
-    if: github.ref == 'refs/heads/main' && vars.DEV_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.DEV_DEPLOY_ENABLED == 'true' && !inputs.ticket
     permissions:
       contents: read
       id-token: write

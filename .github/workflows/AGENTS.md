@@ -1,6 +1,6 @@
 # Workflows: build y despliegue
 
-`deploy.yml` obtiene ambos repositorios, verifica React y .NET, genera una imagen conjunta y el bundle EF, y despliega a Azure dev solo con DEV_DEPLOY_ENABLED=true. `publish-azure.yml` es el paso que publica un paquete en una instalación, compartido por dev y por `deploy-production.yml`, que promueve a un cliente (`prod-<cliente>`, con aprobación del titular) el paquete de una corrida verde de dev, sin compilar. Es configuración de operación del backend; el workflow del front solo solicita `deploy.yml`.
+`deploy.yml` obtiene ambos repositorios, verifica React y .NET, genera una imagen conjunta y el bundle EF, y despliega a Azure dev solo con DEV_DEPLOY_ENABLED=true. `publish-azure.yml` es el paso que publica un paquete en una instalación, compartido por dev y por `deploy-production.yml`, que promueve a un cliente (`prod-<cliente>`, con aprobación del titular) el paquete de una corrida verde de dev, sin compilar. Es configuración de operación del backend; el workflow del front solo solicita `deploy.yml`. Los `bot-*.yml` son el [bot de desarrollo](../bot/AGENTS.md): planifican, programan una subtarea por corrida y siguen la suite y el despliegue, sin publicar.
 
 ## Al modificar
 
@@ -14,6 +14,8 @@
 - Los secretos salen de GitHub/Azure; no escribir conexiones o credenciales reales en YAML ni logs. La identidad de Azure usa OIDC. Las migraciones leen el secreto `db-connection` de la Container App (el mismo de la Api) y lo enmascaran; GitHub no guarda la conexión.
 - Los valores de conexión de diseño del bundle permiten construir el contexto; no sustituyen las conexiones de ejecución de PostgreSQL y Redis.
 - Si se abre el firewall del runner, el cierre corre también al fallar. Revisá la documentación de despliegue junto a cambios del workflow.
+- En los `bot-*.yml`, el paso con agentes lleva sólo la clave de Anthropic: Jira y la App del bot van en los pasos de leer y de aplicar, y el token de la App se pide justo antes de usarlo. Ninguno escribe con el `GITHUB_TOKEN`.
+- `deploy.yml` con `ticket` es la suite completa de un ticket del bot: prueba el front de `frontend_ref`, corre desde la rama `bot/AB-<n>` en el grupo `suite-<ticket>`, no guarda el paquete y no publica. Se llama «Suite completa AB-n», que es lo que busca `bot-seguimiento.yml`.
 
 ## Referencias
 

@@ -22,6 +22,10 @@ Para quien despliega la Api fuera de Development: en qué orden sale cada cosa, 
 14. [Logs, trazas y alertas](#logs-trazas-y-alertas)
 15. [Lista antes del primer despliegue](#lista-antes-del-primer-despliegue)
 
+**La suite completa de un ticket del bot.** `deploy.yml` también corre a pedido del
+[bot de desarrollo](bot-de-desarrollo.md), con `ticket` y `frontend_ref`: prueba la rama del front del ticket desde una
+rama `bot/AB-<n>` del back, en su propio grupo, y no guarda el paquete ni publica.
+
 El [registro de preparación](../plans/verificacion-y-produccion.md) conserva los recorridos
 manuales, las dependencias externas y los pendientes de privacidad rescatados de planes cerrados.
 No se consideran completados por pasar las suites automáticas.

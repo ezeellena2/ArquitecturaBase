@@ -1,0 +1,65 @@
+name: Bot · Seguimiento
+run-name: Bot · Seguimiento de «${{ github.event.workflow_run.display_title }}»
+
+# Cuando termina deploy.yml: si era la suite completa de un ticket, marca sus PR en verde o en rojo; si era un despliegue
+# de main que publicó en dev lo que unió el bot, pide la prueba a mano en Jira. No llama a ningún agente.
+# Guía: docs/guides/bot-de-desarrollo.md.
+on:
+  workflow_run:
+    workflows: [Verificar y desplegar Azure dev]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# Un grupo por corrida seguida: con uno solo, GitHub guarda una pendiente y descartaría avisos.
+concurrency:
+  group: bot-seguimiento-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  seguir:
+    name: Contarlo en Jira
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pedir el token de la App del bot
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ezeellena2
+          repositories: ArquitecturaBase,ArquitecturaBaseFront
+
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Marcar los PR y avisar en Jira
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+          BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
+          BOT_DEV_URL: ${{ vars.BOT_DEV_URL }}
+        run: node bot/.github/bot/bot.mjs seguimiento

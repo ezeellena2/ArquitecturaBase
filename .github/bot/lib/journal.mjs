@@ -1,0 +1,134 @@
+// En los pasos con agentes no hay credenciales: el orquestador habla con un Jira de mentira que anota lo que haría
+// (`JournalJira`) y un paso posterior, sin agentes, lo aplica (`replay`). Lo anotado llega desde una máquina donde
+// corrió un agente, así que se aplica sólo lo que la política de ese paso permite.
+
+import { ISSUE_TYPES, LABELS, LIMITS, REPOS, STATUS, WORKFLOWS } from '../config.mjs';
+
+const PLACEHOLDER = /AB-NUEVA-\d+/g;
+
+export class JournalJira {
+  constructor(snapshot) {
+    this.snapshot = snapshot;
+    this.ops = [];
+    this.created = 0;
+  }
+
+  async issue(key) {
+    const issue = this.snapshot.issues?.[key];
+    if (!issue) throw new Error(`${key} is not in the snapshot.`);
+    return structuredClone(issue);
+  }
+
+  async state(key) {
+    return structuredClone(this.snapshot.states?.[key] ?? null);
+  }
+
+  async comment(key, text) {
+    this.ops.push({ op: 'comment', key, text });
+  }
+
+  async moveTo(key, status) {
+    this.ops.push({ op: 'move', key, status });
+  }
+
+  async labels(key, { add = [], remove = [] }) {
+    this.ops.push({ op: 'labels', key, add, remove });
+  }
+
+  async create({ parent = null, type, summary, description, labels }) {
+    const placeholder = `AB-NUEVA-${++this.created}`;
+    this.ops.push({ op: 'create', placeholder, parent, type, summary, description, labels });
+    return placeholder;
+  }
+
+  async updateState(key, { set = {}, addCosts = {} }) {
+    this.ops.push({ op: 'state', key, set, addCosts });
+  }
+
+  async search() {
+    throw new Error('A step with agents cannot search Jira.');
+  }
+}
+
+export class JournalDispatcher {
+  constructor(ops) {
+    this.ops = ops;
+  }
+
+  async dispatch(repo, workflow, ref, inputs) {
+    this.ops.push({ op: 'dispatch', repo, workflow, ref, inputs });
+  }
+}
+
+const subsetOf = (values, allowed) => Array.isArray(values) && values.every((value) => allowed.includes(value));
+const isText = (value) => typeof value === 'string';
+
+// Lo que puede anotar el planificador: sus subtareas y su comentario, y mover el ticket a «Plan por aprobar» o de vuelta.
+export function planPolicy({ ticket, subtasks }) {
+  let creations = 0;
+  const own = (key) => key === ticket || subtasks.includes(key);
+  return (op) => {
+    switch (op.op) {
+      case 'comment': return own(op.key) && isText(op.text);
+      case 'move': return (op.key === ticket && [STATUS.todo, STATUS.planReview].includes(op.status)) || (subtasks.includes(op.key) && op.status === STATUS.done);
+      case 'labels': return op.key === ticket
+        ? subsetOf(op.add, [LABELS.bot]) && subsetOf(op.remove, [LABELS.stuck, LABELS.question, LABELS.inDev])
+        : subtasks.includes(op.key) && subsetOf(op.add, [LABELS.discarded]) && subsetOf(op.remove, []);
+      case 'create': return op.parent === ticket && op.type === ISSUE_TYPES.subtask && ++creations <= LIMITS.subtasks
+        && subsetOf(op.labels, [LABELS.bot, LABELS.back, LABELS.front, LABELS.risk]) && isText(op.summary) && isText(op.description);
+      case 'state': return op.key === ticket && subsetOf(Object.keys(op.set), ['title', 'summary', 'plan', 'subtasks', 'programming', 'halted', 'queued', 'prs', 'suite']) && numbers(op.addCosts);
+      default: return false;
+    }
+  };
+}
+
+// Lo que puede anotar una subtarea: moverse a sí misma, frenarse, comentar, cargar un Error y pedir la corrida siguiente
+// del mismo ticket. Nunca mover el ticket principal: aprobar un plan es de una persona.
+export function subtaskPolicy({ ticket, subtask }) {
+  let creations = 0;
+  return (op) => {
+    switch (op.op) {
+      case 'comment': return [ticket, subtask].includes(op.key) && isText(op.text);
+      case 'move': return op.key === subtask && [STATUS.inProgress, STATUS.inReview, STATUS.done].includes(op.status);
+      case 'labels': return op.key === subtask && subsetOf(op.add, [LABELS.stuck, LABELS.question]) && subsetOf(op.remove, []);
+      case 'create': return !op.parent && op.type === ISSUE_TYPES.bug && ++creations <= 1 && subsetOf(op.labels, [LABELS.bot]) && isText(op.summary) && isText(op.description);
+      case 'state': return op.key === ticket && subsetOf(Object.keys(op.set), ['halted']) && numbers(op.addCosts);
+      case 'dispatch': return op.repo === REPOS.back && op.workflow === WORKFLOWS.program && op.ref === 'main' && op.inputs?.ticket === ticket && Object.keys(op.inputs).length === 1;
+      default: return false;
+    }
+  };
+}
+
+function numbers(costs) {
+  return costs && typeof costs === 'object' && Object.values(costs).every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+}
+
+// Aplica lo anotado en orden. Las claves AB-NUEVA-n se cambian por las que dio Jira al crear. Si algo no lo permite la
+// política, no se aplica nada.
+export async function replay(ops, { jira, dispatcher }, allowed) {
+  if (!Array.isArray(ops)) throw new Error('The journal is not a list.');
+  const refused = ops.filter((op) => !allowed(op));
+  if (refused.length) throw new Error(`The journal has ${refused.length} operation(s) this step may not do: ${refused.map((op) => op.op).join(', ')}.`);
+
+  const created = new Map();
+  const resolve = (value) => {
+    if (typeof value === 'string') return value.replace(PLACEHOLDER, (placeholder) => created.get(placeholder) ?? placeholder);
+    if (Array.isArray(value)) return value.map(resolve);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, resolve(inner)]));
+    return value;
+  };
+
+  for (const raw of ops) {
+    const op = resolve(raw);
+    switch (op.op) {
+      case 'comment': await jira.comment(op.key, op.text); break;
+      case 'move': await jira.moveTo(op.key, op.status); break;
+      case 'labels': await jira.labels(op.key, { add: op.add, remove: op.remove }); break;
+      case 'create': created.set(raw.placeholder, await jira.create({ parent: op.parent, type: op.type, summary: op.summary, description: op.description, labels: op.labels })); break;
+      case 'state': await jira.updateState(op.key, { set: op.set, addCosts: op.addCosts }); break;
+      case 'dispatch': await dispatcher.dispatch(op.repo, op.workflow, op.ref, op.inputs); break;
+      default: throw new Error(`Unknown journal operation: ${op.op}`);
+    }
+  }
+  return { applied: ops.length, created: Object.fromEntries(created) };
+}

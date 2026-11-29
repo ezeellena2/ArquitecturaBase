@@ -1,0 +1,130 @@
+// Cada agente es Claude Code sin pantalla (`claude -p`): el pedido entra por la entrada estándar, la respuesta sale
+// como eventos JSON y el resumen final con el esquema de su rol. Los registros de Actions son públicos: de cada
+// evento se imprime sólo la herramienta y el archivo, nunca el contenido.
+
+import { execSync, spawn as nodeSpawn } from 'node:child_process';
+import path from 'node:path';
+import { MODEL, ROLES } from '../config.mjs';
+import { redact } from './text.mjs';
+
+export function buildArgs({ role, schema, extraDir }) {
+  const { maxTurns, effort, tools } = ROLES[role];
+  const args = [
+    '-p',
+    '--model', MODEL,
+    '--effort', effort,
+    '--max-turns', String(maxTurns),
+    '--permission-mode', 'dontAsk',
+    '--allowedTools', tools.join(','),
+    '--output-format', 'stream-json',
+    '--verbose',
+    '--json-schema', JSON.stringify(schema),
+  ];
+  if (extraDir) args.push('--add-dir', extraDir);
+  return args;
+}
+
+const SUBCOMMAND = /^[a-z][a-z0-9:._-]*$/;
+
+export function progressLine(event, root = '') {
+  if (event?.type !== 'assistant') return null;
+  const lines = [];
+  for (const block of event.message?.content ?? []) {
+    if (block.type !== 'tool_use' || block.name === 'StructuredOutput') continue;
+    const input = block.input ?? {};
+    let detail = '';
+    if (typeof input.file_path === 'string') detail = shortPath(input.file_path, root);
+    else if (block.name === 'Bash' && typeof input.command === 'string') {
+      const [command, subcommand] = input.command.trim().split(/\s+/);
+      detail = SUBCOMMAND.test(subcommand ?? '') ? `${command} ${subcommand}` : command;
+    }
+    lines.push(`    · ${block.name}${detail ? ` ${detail}` : ''}`);
+  }
+  return lines.length ? lines.join('\n') : null;
+}
+
+function shortPath(file, root) {
+  const normalized = file.replaceAll('\\', '/');
+  const base = root.replaceAll('\\', '/').replace(/\/+$/, '');
+  return base && normalized.startsWith(`${base}/`) ? normalized.slice(base.length + 1) : path.posix.basename(normalized);
+}
+
+export function finalResult(events) {
+  const result = [...events].reverse().find((event) => event.type === 'result');
+  if (!result) return { ok: false, error: 'Claude terminó sin resultado.', cost: 0, turns: 0 };
+  const base = { cost: result.total_cost_usd ?? 0, turns: result.num_turns ?? 0 };
+  if (result.is_error || result.subtype !== 'success') return { ok: false, error: `Claude terminó con «${result.subtype ?? 'error'}».`, ...base };
+  if (!result.structured_output) return { ok: false, error: 'Claude no devolvió su resumen.', ...base };
+  return { ok: true, output: result.structured_output, ...base };
+}
+
+// En Windows el paquete de npm trae un claude.exe, que se lanza sin pasar por una consola.
+export function claudeBinary(env = process.env, platform = process.platform) {
+  if (env.CLAUDE_BIN) return env.CLAUDE_BIN;
+  if (platform !== 'win32') return 'claude';
+  const root = execSync('npm root -g', { encoding: 'utf8' }).trim();
+  return path.join(root, '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+}
+
+// Un agente no recibe nada que parezca una credencial, salvo la clave de Anthropic, que su CLI necesita. Los pasos con
+// agentes ya corren sin las otras: esto cuida que tampoco aparezcan si alguien las agrega al entorno por error.
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|^JIRA_|^BOT_APP|^ACTIONS_/i;
+
+export function agentEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name === 'ANTHROPIC_API_KEY' || !SECRET_NAME.test(name)));
+}
+
+export function runAgent({ role, prompt, cwd, schema, extraDir, spawn = nodeSpawn, log = console.log, binary = claudeBinary() }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: agentEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const results = [];
+    let buffer = '';
+    let stderr = '';
+    let ended = false;
+    let closed = false;
+
+    const take = (line) => {
+      if (!line.trim()) return;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (event.type === 'result') results.push(event);
+      const progress = progressLine(event, cwd);
+      if (progress) log(progress);
+    };
+    const finish = () => {
+      if (!ended || !closed) return;
+      const result = finalResult(results);
+      if (!result.ok && stderr) log(`    ! ${redact(stderr.trim().split('\n').slice(-3).join(' | '))}`);
+      resolve(result);
+    };
+
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        take(buffer.slice(0, index));
+        buffer = buffer.slice(index + 1);
+      }
+    });
+    child.stdout.on('end', () => {
+      take(buffer);
+      ended = true;
+      finish();
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-2000);
+    });
+    child.on('error', reject);
+    child.on('close', () => {
+      closed = true;
+      finish();
+    });
+    child.stdin.end(prompt);
+  });
+}

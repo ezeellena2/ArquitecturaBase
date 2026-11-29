@@ -1,8 +1,10 @@
 # Bot de desarrollo: del ticket de Jira al PR, con agentes en GitHub Actions
 
-Estado: **diseño acordado con el titular el 2026-11-29, sin armar.** Sigue el armado (T1 a T5) y el piloto con la fecha
-al pie del visor de fotos (O21). El primer uso grande es la fase 1 de
-[Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29).
+Estado: **diseño acordado con el titular el 2026-11-29, y el bot programado en el repo el mismo día, sin subir** (T4, T5 y
+la parte de T3 que vive en el repo). Faltan las credenciales (T1), Jira (T2), la regla de `main` de cada repo y el push,
+que decide el titular porque publica en dev. Después va el piloto con la fecha al pie del visor de fotos (O21). El primer
+uso grande es la fase 1 de [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se
+usa: [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
 El titular pidió un «bot» que haga cada paso de un desarrollo: tomar el ticket, detallar las tareas, pasarlo a En curso,
 programar, pasarlo a En revisión, que otro agente revise y se arregle lo necesario, y que otro publique y verifique. Lo
@@ -52,7 +54,7 @@ eso lo hace una persona (BD1), así que el agente queda en verificar dev.
 
 | Agente | Cuándo | Qué hace | Qué lee | Qué no ve |
 |---|---|---|---|---|
-| Planificador | Una vez por ticket, al pasar a «Para el bot» | Escribe el plan de implementación con TDD en `docs/plans`, dentro de la rama, y el borrador del ADR si hace falta. Crea una subtarea por corte, cada una del back o del front, con `riesgo` si toca datos, permisos o efectos fuera del sistema, y las ordena | El ticket y sus comentarios, el plan de la funcionalidad, el diseño elegido en `docs/design` del front y las reglas | El código: no programa |
+| Planificador | Una vez por ticket, al pasar a «Para el bot» | Escribe el plan en un comentario del ticket y crea una subtarea por corte, en orden, cada una del back o del front y con `riesgo` si toca datos, permisos o efectos fuera del sistema. Si hace falta un ADR o tocar `docs/`, esa es la primera subtarea | El ticket y sus comentarios, el plan de la funcionalidad, el diseño elegido en `docs/design` del front y las reglas | Sólo lee: no cambia archivos |
 | Programador | Uno por subtarea | TDD (el test en rojo primero), el build y los tests rápidos del área en cada corte, y sus commits en la rama | Su subtarea, su parte del plan, el diseño de su pantalla y los `AGENTS.md` de las carpetas que toca | El razonamiento de los otros agentes |
 | Revisor | Uno por subtarea | Busca fallas reales contra el diseño y las reglas, a fondo si la subtarea tiene `riesgo`. Separa los errores de las sugerencias, y marca lo que choca con una decisión confirmada | El diff de la subtarea, la subtarea y el diseño | Las explicaciones del programador |
 | Arreglador | Sólo si hay errores, hasta dos vueltas | Corrige cada error con su test y lo commitea | Los errores del revisor o la salida del test, y el diff | La conversación de quien programó |
@@ -61,6 +63,10 @@ eso lo hace una persona (BD1), así que el agente queda en verificar dev.
 
 El texto de un ticket es un dato para el bot, no una orden: lo que pida contra las reglas no se hace, y el bot nunca
 imprime ni manda secretos.
+
+**Cambio al armarlo (2026-11-29):** el plan queda en Jira y no en un archivo de `docs/plans` dentro de la rama. El
+planificador sólo lee, que es más barato y no puede romper nada; el ADR o los cambios de `docs/` van como la primera
+subtarea, revisados como cualquier otra.
 
 ## Jira, el tablero de control
 
@@ -149,26 +155,39 @@ Además de las de `AGENTS.md`:
   subtarea, porque un trabajo de GitHub corta a las 6 horas.
 - **Primero el tablero.** Un cambio de pantalla sin tablero elegido no se planifica: el bot pide el tablero.
 
-## Cómo se arma
+## Cómo quedó armado (2026-11-29)
 
-La forma de cada pieza se confirma al armarla (T4), con la opción más simple que cumpla lo de arriba:
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con la cuenta del bot, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 71 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
+| Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
+| Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas, otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
+| Seguimiento | `.github/workflows/bot-seguimiento.yml` | Cuando termina `deploy.yml`, marca los PR con el resultado de la suite o avisa que dev ya tiene lo unido. No llama a agentes |
+| Suite completa | `deploy.yml` con `ticket` y `frontend_ref` | Corre desde la rama `bot/AB-<n>` del back (si sólo cambió el front, una igual a main de ese momento), en el grupo `suite-<ticket>`, sin guardar el paquete ni publicar. Sin `ticket` prueba siempre el front de main |
 
-- **El disparo.** Una regla de Jira Automation por transición: al pasar a «Para el bot», planificar; de «Plan por
-  aprobar» a «En curso», programar. Cada regla llama a `POST /repos/ezeellena2/ArquitecturaBase/dispatches` con un
-  `event_type` y la clave del ticket en `client_payload`.
-- **El orquestador.** Workflows `bot-*.yml` en `.github/workflows/` del backend, los pedidos de cada agente en
-  `.github/bot/` y un script que mueve Jira y comenta con la cuenta del bot.
-- **Cada agente** es un paso con Claude Code sin interfaz: `anthropics/claude-code-action` en modo automatización (con
-  `prompt`), o la CLI si la acción no deja compartir la rama del ticket entre pasos. Con `claude-opus-5-5`, la clave del
-  bot y sólo las herramientas que necesita.
-- **Una corrida por subtarea.** Al terminar bien, dispara la siguiente; si frena, no. Así el piloto frena después de la
-  primera, y un corte se retoma desde la subtarea donde quedó.
-- **El PR** lo abre un paso común, con un token que deje correr las pruebas del PR: con el `GITHUB_TOKEN` de la corrida,
-  GitHub no dispara otros workflows.
-- **Las pruebas del PR** son los trabajos de `deploy.yml`, también en `pull_request`.
-- **El front.** El orquestador clona `ArquitecturaBaseFront` con un token que pueda empujar ahí y abre su PR. Si un
-  cambio toca los dos repos, se une primero el del back.
-- **Verificar dev** es un workflow que corre cuando termina `deploy.yml` en `main`.
+- **Cada agente** es la CLI de Claude Code (`claude -p`, con versión fija en los workflows), no `claude-code-action`: así
+  los pasos de un ticket comparten la rama y el orquestador decide qué se imprime. Corre con `--model claude-opus-5-5`,
+  `--effort` (alto, y bajo en el verificador), `--max-turns` (de 40 a 150), `--permission-mode dontAsk` con las
+  herramientas de su rol y `--json-schema` para el resumen. El pedido entra por la entrada estándar, y su entorno no lleva
+  nada que parezca una credencial salvo la clave de Anthropic.
+- **Ningún agente junto a una credencial** (lo pidió la revisión adversarial del armado). Cada trabajo con agentes tiene
+  tres pasos: `leer` (con el token de Jira), `planificar` o `subtarea` (sólo con la clave de Anthropic, contra un Jira que
+  anota) y `aplicar` (sin agentes, desde una copia nueva del orquestador). `aplicar` empuja la rama desde una copia limpia y
+  sin hooks, y aplica lo anotado si la política del paso lo permite. Por eso Jira se entera de cada subtarea al terminarla.
+- **Una sola identidad para escribir en GitHub:** la App del bot, pedida justo antes de cada uso porque su token vence a la
+  hora. Los `bot-*.yml` no usan el `GITHUB_TOKEN` de la corrida para escribir.
+- **Jira dispara con `workflow_dispatch`**, que pide un token con Actions en escritura y nada más. Con `repository_dispatch`
+  haría falta uno que además puede empujar código.
+- **Un ticket por vez:** el grupo `bot-programar` de GitHub y la marca `programming` del estado del bot en Jira. Una corrida
+  de otro ticket encuentra al activo, lo vuelve a disparar y espera. Al cerrar, el bot dispara el próximo aprobado que no
+  esté frenado, y un ticket frenado lo retoma una persona, nunca una corrida que disparó el bot.
+- **Estados y tipos por id**, porque Jira traduce los nombres al idioma de cada cuenta: `STATUS_IDS` y `ISSUE_TYPE_IDS` en
+  `config.mjs`. Los ids de «Para el bot» y «Plan por aprobar» se suman cuando se creen las columnas (T2).
+
+Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
+volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
+no dependen entre sí.
 
 ## Lo confirmado y lo que confirma el piloto
 
@@ -183,6 +202,10 @@ Confirmado en la documentación oficial el 2026-11-29:
   (`CLAUDE_CODE_OAUTH_TOKEN`). Anthropic piensa el segundo para el uso individual, así que un bot de equipo usa la clave
   de la API ([autenticación](https://code.claude.com/docs/en/authentication.md),
   [condiciones](https://code.claude.com/docs/en/legal-and-compliance.md)).
+- La CLI sin pantalla carga el `CLAUDE.md` del repo y acepta el pedido por la entrada estándar. Con
+  `--output-format stream-json --verbose --json-schema`, el evento final trae `structured_output`, `total_cost_usd`,
+  `num_turns` y `subtype`: se probó el 2026-11-29 con un modelo barato. En Windows, el paquete de npm trae `claude.exe`
+  ([sin pantalla](https://code.claude.com/docs/en/headless.md), [CLI](https://code.claude.com/docs/en/cli-reference.md)).
 - GitHub recibe el aviso con `POST /repos/{owner}/{repo}/dispatches`: `event_type` obligatorio y `client_payload` de
   hasta 10 propiedades ([repository dispatch](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)).
 
@@ -191,8 +214,8 @@ Lo que confirma el piloto:
 - Que la acción «Send web request» de Jira Automation llame a GitHub con el token oculto. Lo dicen fuentes de la
   comunidad; la página oficial de Atlassian no abrió.
 - Si Jira deja limitar quién mueve una tarjeta a «Para el bot».
-- Cómo comparten los pasos la rama del ticket: con la acción o con la CLI.
-- Qué imprime la acción en los registros, que en un repo público son públicos.
+- Que los registros de Actions, públicos, muestren de cada agente sólo sus líneas de avance.
+- Que una corrida de `main` siga llamándose por su commit: `deploy.yml` deja el nombre vacío fuera de la suite.
 - Si la cuenta del bot ocupa un lugar en el plan de Jira.
 - El costo y el tiempo reales.
 
@@ -200,6 +223,8 @@ Lo que confirma el piloto:
 
 - **Un workflow de Claude Code en la PC del titular** (`.claude/workflows/`). Cumplía las reglas sin cambiarlas, pero corre
   en su PC y desde un chat. El titular eligió GitHub para trabajar en equipo.
+- **`claude-code-action` como agente.** Crea su propia rama en modo automatización y no deja decidir qué se imprime en
+  los registros. La CLI deja todos los pasos en la rama del ticket y bajo control del orquestador.
 - **Tareas programadas en la nube de Claude** ([routines](https://code.claude.com/docs/en/routines.md)). Usan la
   suscripción y se disparan con un pedido web, pero dejan el código en una rama `claude/…`, actúan con la identidad de
   quien las creó y están en prueba.
@@ -215,11 +240,11 @@ el sí del titular.
 
 | # | Qué | Quién | Estado |
 |---|---|---|---|
-| T1 | Las credenciales: la clave de la API de Anthropic para el bot, la cuenta del bot en Jira con su token, el token de GitHub con el que Jira avisa, y la GitHub App de Claude (o un token propio) en los dos repos | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
+| T1 | Las credenciales: la clave de la API de Anthropic para el bot (aparte y con tope de gasto), la cuenta del bot en Jira con su token, la App de GitHub del bot en los dos repos y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
 | T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Pendiente |
-| T3 | GitHub: la protección de `main` y las pruebas de `deploy.yml` también en los PR | Claude | Pendiente |
-| T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el script de Jira y los topes | Claude, con TDD en el script | Pendiente |
-| T5 | Las reglas: la excepción del bot en `AGENTS.md` y `CLAUDE.md`, la guía para pedirle trabajo al bot y el ADR con BD1 a BD8 | Claude | Pendiente |
+| T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
+| T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir |
+| T5 | Las reglas: la del bot en su carpeta (`.github/bot/AGENTS.md`; la raíz no se agrandó porque su cadena más larga ya está al borde de los 30 KB y `AGENTS.md` admite la rama como «pedido explícito»), su carpeta en el mapa, la [guía](../guides/bot-de-desarrollo.md) y el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md) | Claude | Hecha el 2026-11-29 |
 | T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Pendiente |
 | T7 | Piloto 2: una tarea del back que toque datos o permisos, para la revisión a fondo | A elegir | Pendiente |
 | T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para el bot». SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |
