@@ -79,9 +79,12 @@ export function agentEnv(env = process.env) {
 }
 
 export function runAgent({ role, prompt, cwd, schema, extraDir, env = process.env, spawn = nodeSpawn, log = console.log, binary = claudeBinary() }) {
-  // Sin credencial, el CLI sólo dice «Not logged in»: mejor decir qué secreto falta, y no lanzarlo.
-  if (!CLAUDE_CREDENTIALS.some((name) => env[name]?.trim())) {
-    return Promise.resolve({ ok: false, error: 'Falta la credencial de Claude: el secreto BOT_CLAUDE_TOKEN está vacío.', cost: 0, turns: 0 });
+  // Sin credencial, o con un espacio en el medio, el CLI sólo dice «Not logged in»: mejor decir qué pasa con el secreto, y
+  // no lanzarlo. Los espacios de los bordes los recorta el CLI.
+  const credential = CLAUDE_CREDENTIALS.map((name) => env[name]?.trim()).find(Boolean);
+  if (!credential) return Promise.resolve({ ok: false, error: 'Falta la credencial de Claude: el secreto BOT_CLAUDE_TOKEN está vacío.', cost: 0, turns: 0 });
+  if (/\s/.test(credential)) {
+    return Promise.resolve({ ok: false, error: 'El secreto BOT_CLAUDE_TOKEN tiene un espacio o un salto de línea en el medio: cargalo de nuevo en una sola línea.', cost: 0, turns: 0 });
   }
   return new Promise((resolve, reject) => {
     const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: agentEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });

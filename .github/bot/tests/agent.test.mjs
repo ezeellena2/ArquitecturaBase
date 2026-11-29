@@ -134,3 +134,14 @@ test('an agent without the Claude credential stops at once and says which secret
   assert.equal(spawned, false);
   assert.deepEqual(result, { ok: false, error: 'Falta la credencial de Claude: el secreto BOT_CLAUDE_TOKEN está vacío.', cost: 0, turns: 0 });
 });
+
+// Copiado de una terminal que lo partió en dos renglones, el token queda con un espacio y el CLI sólo dice «Not logged in».
+test('an agent with a Claude credential broken by a space or a line break stops and says so', async () => {
+  let spawned = false;
+  const run = (token) => runAgent({ role: 'planner', prompt: 'p', cwd: '/w', schema, env: { CLAUDE_CODE_OAUTH_TOKEN: token }, spawn: () => { spawned = true; }, binary: 'claude' });
+  const broken = { ok: false, error: 'El secreto BOT_CLAUDE_TOKEN tiene un espacio o un salto de línea en el medio: cargalo de nuevo en una sola línea.', cost: 0, turns: 0 };
+
+  assert.deepEqual(await run('sk-ant-oat01-abc def'), broken);
+  assert.deepEqual(await run('sk-ant-oat01-abc\ndef\n'), broken);
+  assert.equal(spawned, false);
+});
