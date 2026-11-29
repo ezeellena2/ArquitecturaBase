@@ -77,8 +77,9 @@ no tiene código. El 18 decía que seguías en `c339b58d`: era una lectura vieja
 
 - **En la PC del usuario:** `C:\Users\ezequ\source\repos\ArquitecturaBase` y `C:\Users\ezequ\source\repos\ArquitecturaBaseFront`.
 - **En otra PC:** en GitHub, `ezeellena2/ArquitecturaBase` y `ezeellena2/ArquitecturaBaseFront`, rama `main`. El front con todo
-  lo que cita este traspaso está en GitHub (hasta `45c5115f`), y el backend hasta `76bca76d`; este paquete todavía no: se sube
-  cuando el usuario lo pida.
+  lo que cita este traspaso está en GitHub (hasta `45c5115f`), y el backend hasta `76bca76d`. Este paquete está en GitHub
+  desde el 2026-11-29, con el push del backend hasta `0e8def2c`. Su prompt lo reemplaza el del
+  [traspaso 20](../2026-11-29-traspaso-multitenant/README.md).
 
 ## Prompt para el chat guía del multitenant: incorporar del 16 al 19
 
