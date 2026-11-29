@@ -54,7 +54,7 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
 - No se paga aparte: gasta del cupo de la suscripción del titular, que se mide en el piloto
   ([estimación](../plans/2026-11-29-bot-de-desarrollo.md#costo-y-tiempo)). Los minutos de Actions no se cobran porque los
   repos son públicos.
-- Hay piezas que se configuran fuera del repo: la App de GitHub, la cuenta del bot en Jira, dos reglas de automatización y
+- Hay piezas que se configuran fuera del repo: la App de GitHub, el token de Jira del titular, dos reglas de automatización y
   la regla de `main` de cada repo ([guía](../guides/bot-de-desarrollo.md#lo-que-necesita-para-andar)).
 - El bot no cambia workflows, porque su App no tiene ese permiso; no prueba a mano, no revierte un despliegue ni arregla
   solo una suite roja.

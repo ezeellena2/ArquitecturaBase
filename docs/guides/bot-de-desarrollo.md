@@ -59,7 +59,7 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 | Nombre | Tipo | Qué es |
 |---|---|---|
 | `BOT_CLAUDE_TOKEN` | Secreto | El token de tu suscripción de Claude, generado con `claude setup-token` (dura un año) |
-| `BOT_JIRA_EMAIL` y `BOT_JIRA_TOKEN` | Secretos | La cuenta del bot en Jira y su token |
+| `BOT_JIRA_EMAIL` y `BOT_JIRA_TOKEN` | Secretos | El correo de Atlassian del titular y un token de su cuenta, común y sin scopes. Lo que hace el bot sale a su nombre, y cada comentario empieza con «[Bot de desarrollo]» |
 | `BOT_JIRA_URL` | Variable | La dirección del sitio de Jira (`https://<sitio>.atlassian.net`) |
 | `BOT_APP_ID` y `BOT_APP_PRIVATE_KEY` | Variable y secreto | La App de GitHub del bot y su clave privada |
 | `BOT_DEV_URL` | Variable | La dirección de Azure dev, para mirar `/health` |

@@ -65,12 +65,12 @@ test('Jira fails clearly when the status cannot be reached', async () => {
   await assert.rejects(client.moveTo('AB-1', 'Finalizada'), /AB-1 has no transition to "Finalizada"/);
 });
 
-test('Jira comments are redacted before they leave', async () => {
+test('Jira comments carry the mark of the bot and are redacted before they leave', async () => {
   const { client, calls } = jira({ 'POST /rest/api/2/issue/AB-1/comment': { status: 201, body: {} } });
 
   await client.comment('AB-1', 'listo con sk-ant-api03-abcdefghijk');
 
-  assert.equal(calls[0].body.body, 'listo con [oculto]');
+  assert.equal(calls[0].body.body, '[Bot de desarrollo] listo con [oculto]');
 });
 
 test('Jira creates a subtask by the id of its type, under its parent and with its labels', async () => {

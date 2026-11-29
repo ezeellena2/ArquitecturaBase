@@ -44,6 +44,7 @@ unen el PR, y prueban en dev.
 | BD7 | Opus 5.5 (`claude-opus-5-5`) en todos los agentes, con menos esfuerzo en el verificador y en el verificador de dev | El programador es casi todo el gasto, y uno menos capaz necesita más vueltas; es la opción más robusta |
 | BD8 | El piloto es la fecha al pie del visor de fotos (O21): el titular crea el ticket con sus palabras y el bot frena también después de la primera subtarea. Después va un piloto del back que toque datos o permisos, y recién entonces la fase 1 de Soporte | Prueba la cadena con algo chico, ya dibujado (DL), con test y visible en dev |
 | BD9 | Los agentes usan la suscripción del titular (el token de `claude setup-token`), no una clave de la API. Las reglas de Jira disparan el bot sólo cuando la tarjeta la movió el titular (decidido el 2026-11-29, «Sí, mi suscripción») | Pagar por consumo en cada desarrollo era caro. Anthropic piensa la suscripción para el uso individual: si otras personas le piden trabajo al bot, se pasa a la API |
+| BD10 | El bot usa un token de Jira de la cuenta del titular, no una cuenta propia. Cada comentario empieza con «[Bot de desarrollo]» (decidido el 2026-11-29, «mi propio token») | El plan Standard de Jira cobra cada usuario por mes; la marca alcanza para distinguir lo del bot. Reemplaza la cuenta propia que proponía el tema 4 |
 
 ## Los agentes
 
@@ -94,7 +95,8 @@ Subtareas (AB-124, AB-125…), las mueve el bot
   revisor, sus hallazgos o «sin hallazgos», con el nivel (a fondo o liviano); el del arreglador, lo que corrigió, y el
   del verificador, lo que corrió y cómo salió. En el ticket principal quedan el plan, el enlace al PR y el estado de dev.
   Nunca se comentan secretos, tokens ni datos personales.
-- **El bot tiene su propia cuenta de Jira**, para distinguir lo que hizo el bot de lo que hizo una persona. Las movidas
+- **El bot usa el token de Jira del titular** (BD10): una cuenta aparte sumaba una licencia del plan Standard. Lo que hace
+  sale a su nombre, y cada comentario empieza con «[Bot de desarrollo]» para distinguirlo. Las movidas
   y los comentarios los hace el orquestador con esa cuenta, con el resumen que devuelve cada agente: no gastan tokens
   y no se olvidan.
 - **Escucha sólo a AB**, donde está el equipo. Los pedidos de Soporte de los clientes van a otro proyecto y nunca lo
@@ -163,7 +165,7 @@ Además de las de `AGENTS.md`:
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con la cuenta del bot, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 84 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 84 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
 | Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
 | Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
 | Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas, otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
@@ -226,7 +228,6 @@ Lo que confirma el piloto:
 - Si Jira deja limitar quién mueve una tarjeta a «Para el bot».
 - Que los registros de Actions, públicos, muestren de cada agente sólo sus líneas de avance.
 - Que una corrida de `main` siga llamándose por su commit: `deploy.yml` deja el nombre vacío fuera de la suite.
-- Si la cuenta del bot ocupa un lugar en el plan de Jira.
 - El costo y el tiempo reales.
 
 ## Alternativas descartadas
@@ -250,7 +251,7 @@ el sí del titular.
 
 | # | Qué | Quién | Estado |
 |---|---|---|---|
-| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), la cuenta del bot en Jira con su token y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
+| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), un token de Jira de su cuenta (no una cuenta aparte, que suma una licencia) y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
 | T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Pendiente |
 | T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
 | T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir |

@@ -6,6 +6,8 @@ import { redact, truncate } from './text.mjs';
 
 const FIELDS = 'summary,description,status,labels,parent,subtasks,project,comment';
 const NAME_BY_ID = new Map(Object.entries(STATUS_IDS).map(([name, id]) => [id, name]));
+// El bot usa el token del titular (BD10): sus comentarios salen a su nombre, y esta marca los distingue.
+export const COMMENT_MARK = '[Bot de desarrollo]';
 
 export const statusName = (status) => NAME_BY_ID.get(status?.id) ?? status?.name ?? '';
 
@@ -63,7 +65,7 @@ export class Jira {
   }
 
   async comment(key, text) {
-    await this.request('POST', `/rest/api/2/issue/${key}/comment`, { body: truncate(redact(text), 30000) });
+    await this.request('POST', `/rest/api/2/issue/${key}/comment`, { body: truncate(redact(`${COMMENT_MARK} ${text}`), 30000) });
   }
 
   async labels(key, { add = [], remove = [] }) {
