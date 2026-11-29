@@ -4,7 +4,7 @@
 import { ISSUE_TYPE_IDS, PROJECT, STATE_PROPERTY, STATUS_IDS } from '../config.mjs';
 import { redact, truncate } from './text.mjs';
 
-const FIELDS = 'summary,description,status,labels,parent,subtasks,project,comment';
+const FIELDS = 'summary,description,status,labels,parent,subtasks,project,comment,issuetype';
 const NAME_BY_ID = new Map(Object.entries(STATUS_IDS).map(([name, id]) => [id, name]));
 // El bot usa el token del titular (BD10): sus comentarios salen a su nombre, y esta marca los distingue.
 export const COMMENT_MARK = '[Bot de desarrollo]';
@@ -46,7 +46,8 @@ export class Jira {
       description: fields.description ?? '',
       status: statusName(fields.status),
       labels: fields.labels ?? [],
-      parent: fields.parent?.key ?? null,
+      // En AB la épica también llega como `parent`: el padre que cuenta es sólo el ticket de una subtarea.
+      parent: fields.issuetype?.subtask ? fields.parent?.key ?? null : null,
       subtasks: (fields.subtasks ?? []).map((subtask) => subtask.key),
       comments: (fields.comment?.comments ?? []).map((comment) => ({ author: comment.author?.displayName ?? '', body: comment.body ?? '', created: comment.created })),
     };

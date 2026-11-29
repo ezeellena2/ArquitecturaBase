@@ -100,6 +100,20 @@ test('Jira reads an issue with its status in the names of the board, and changes
   assert.deepEqual(calls[1].body, { update: { labels: [{ add: 'bot-trabado' }, { remove: 'bot-pregunta' }] } });
 });
 
+test('Jira reads a ticket under an epic as a main ticket, and a subtask with its ticket as parent', async () => {
+  const { client, calls } = jira({
+    'GET /rest/api/2/issue/AB-88': { body: { key: 'AB-88', fields: { project: { key: 'AB' }, issuetype: { id: '10010', subtask: false }, parent: { key: 'AB-7' }, status: { id: '10006' } } } },
+    'GET /rest/api/2/issue/AB-90': { body: { key: 'AB-90', fields: { project: { key: 'AB' }, issuetype: { id: '10009', subtask: true }, parent: { key: 'AB-88' }, status: { id: '10003' } } } },
+  });
+
+  const ticket = await client.issue('AB-88');
+  const subtask = await client.issue('AB-90');
+
+  assert.equal(ticket.parent, null);
+  assert.equal(subtask.parent, 'AB-88');
+  assert.match(calls[0].path, /fields=[^&]*issuetype/);
+});
+
 test('Jira keeps the bot state in an issue property, reads a missing one as empty and adds up costs', async () => {
   let stored = null;
   const { client, calls } = jira({
