@@ -55,6 +55,8 @@ test('plan creates the subtasks in order, saves the state and waits for approval
   const [comment] = jira.commentsOn('AB-1');
   assert.match(comment, /freno 1/);
   assert.match(comment, /AB-900 \[front\] Pasar la fecha al visor/);
+  // Con la suscripción no hay un costo por ticket: el equivalente en dólares de la API sólo confunde.
+  assert.doesNotMatch(comment, /US\$|[Cc]osto/);
   assert.match(comment, /AB-901 \[back\] Guardar la fecha \(con riesgo\)/);
   assert.equal(deps.agent.calls[0].cwd, '/w/ArquitecturaBase');
   assert.equal(deps.agent.calls[0].extraDir, '/w/ArquitecturaBaseFront');
@@ -239,6 +241,7 @@ test('a clean subtask is programmed, reviewed, verified, finished and the next r
   assert.match(comments[0], /Programador[\s\S]*abc1234/);
   assert.match(comments[1], /Revisor \(liviano\): sin errores/);
   assert.match(comments[2], /Verificador: todo en verde/);
+  for (const text of comments) assert.doesNotMatch(text, /US\$|[Cc]osto/);
   assert.equal(jira.issues['AB-1'].state.costs.total, 3);
 });
 
@@ -395,7 +398,8 @@ test('close opens a pull request per changed repo, starts the full suite and fre
     { repo: 'ArquitecturaBase', workflow: 'deploy.yml', ref: 'bot/AB-1', inputs: { ticket: 'AB-1', frontend_ref: 'frontsha' } },
     { repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-7' } },
   ]);
-  assert.match(jira.commentsOn('AB-1').at(-1), /suite completa[\s\S]*freno 2[\s\S]*US\$12,50/);
+  assert.match(jira.commentsOn('AB-1').at(-1), /suite completa[\s\S]*freno 2/);
+  assert.doesNotMatch(jira.commentsOn('AB-1').at(-1), /US\$|[Cc]osto/);
 });
 
 test('a front-only ticket runs the suite from a back branch equal to main now', async () => {

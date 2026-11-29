@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bullets, redact, truncate, usd, validTicket } from '../lib/text.mjs';
+import { bullets, redact, truncate, validTicket } from '../lib/text.mjs';
 
 test('redact hides API keys, tokens and private keys', () => {
   const text = [
@@ -30,9 +30,7 @@ test('a ticket key must be an AB key and nothing else', () => {
   }
 });
 
-test('bullets and usd format what the comments show', () => {
+test('bullets format the lists the comments show', () => {
   assert.equal(bullets(['uno', 'dos']), '- uno\n- dos');
   assert.equal(bullets([]), '- (nada)');
-  assert.equal(usd(1.5), 'US$1,50');
-  assert.equal(usd(undefined), 'US$0,00');
 });

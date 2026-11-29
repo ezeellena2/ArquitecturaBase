@@ -33,7 +33,3 @@ export function validTicket(value) {
 export function bullets(items) {
   return items.length ? items.map((item) => `- ${item}`).join('\n') : '- (nada)';
 }
-
-export function usd(value) {
-  return `US$${(value ?? 0).toFixed(2).replace('.', ',')}`;
-}

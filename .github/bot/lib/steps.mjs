@@ -5,7 +5,7 @@
 import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, PROTECTED_PATHS, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
 import { prompt } from './prompts.mjs';
 import { SCHEMAS } from './schemas.mjs';
-import { bullets, lastPart, redact, truncate, usd, validTicket } from './text.mjs';
+import { bullets, lastPart, redact, truncate, validTicket } from './text.mjs';
 
 const MAIN_TICKETS = `project = ${PROJECT} AND labels = "${LABELS.bot}" AND issuetype not in subTaskIssueTypes()`;
 
@@ -77,7 +77,6 @@ export async function plan(ticket, deps) {
     output.plan,
     `Subtareas, en orden:\n${bullets(output.subtareas.map((subtask, index) => `${keys[index]} [${subtask.repo}] ${subtask.titulo}${subtask.riesgo ? ' (con riesgo)' : ''}`))}`,
     `Para aprobarlo, pasá el ticket a «${STATUS.inProgress}» y el bot empieza a programar. Para cambiarlo, comentá qué cambiar y devolvelo a «${STATUS.forBot}».`,
-    `Costo de planificar: ${usd(result.cost)}.`,
   ].join('\n\n'));
   await jira.moveTo(ticket, STATUS.planReview);
   log(`Plan listo: ${keys.length} subtareas. ${ticket} queda en «${STATUS.planReview}».`);
@@ -189,7 +188,7 @@ export async function workSubtask(ticket, subtaskKey, deps) {
   const guarded = protectedChange(base);
   if (guarded) return halt(guarded, LABELS.question);
   await jira.comment(subtaskKey, [
-    `Programador: listo (${usd(programmed.cost)}, ${programmed.turns} turnos).`,
+    `Programador: listo (${programmed.turns} turnos).`,
     programmed.output.resumen,
     `Commits:\n${bullets(git.log(cwd, base))}`,
     `Tests:\n${bullets(programmed.output.tests)}`,
@@ -203,7 +202,7 @@ export async function workSubtask(ticket, subtaskKey, deps) {
   if (!reviewed.ok) return halt(`El revisor no terminó: ${reviewed.error}`);
   const { errores, sugerencias, choques } = reviewed.output;
   await jira.comment(subtaskKey, [
-    `Revisor (${level}): ${count(errores.length, 'error', 'errores', 'sin errores')}${sugerencias.length ? ` y ${count(sugerencias.length, 'sugerencia', 'sugerencias')}` : ''} (${usd(reviewed.cost)}).`,
+    `Revisor (${level}): ${count(errores.length, 'error', 'errores', 'sin errores')}${sugerencias.length ? ` y ${count(sugerencias.length, 'sugerencia', 'sugerencias')}` : ''}.`,
     ...(errores.length ? [`Errores:\n${bullets(errores.map(formatError))}`] : []),
     ...(sugerencias.length ? [`Sugerencias, sin arreglo:\n${bullets(sugerencias)}`] : []),
   ].join('\n\n'));
@@ -227,7 +226,7 @@ export async function workSubtask(ticket, subtaskKey, deps) {
       if (!fixed.ok || !fixed.output.hecho) return halt(`El arreglador no terminó: ${fixed.ok ? fixed.output.motivo : fixed.error}`);
       const fixedGuard = protectedChange(base);
       if (fixedGuard) return halt(fixedGuard, LABELS.question);
-      await jira.comment(subtaskKey, `Arreglador, vuelta ${rounds}: ${fixed.output.resumen} (${usd(fixed.cost)}).\n\nCorregido:\n${bullets(fixed.output.corregidos)}`);
+      await jira.comment(subtaskKey, `Arreglador, vuelta ${rounds}: ${fixed.output.resumen}\n\nCorregido:\n${bullets(fixed.output.corregidos)}`);
     }
 
     log(`Verificador: ${subtaskKey}`);
@@ -235,7 +234,7 @@ export async function workSubtask(ticket, subtaskKey, deps) {
     if (!verified.ok) return halt(`El verificador no terminó: ${verified.error}`);
     const { ok, corrido, fallas, ajenas } = verified.output;
     await jira.comment(subtaskKey, [
-      `Verificador: ${ok ? 'todo en verde' : 'falló'} (${usd(verified.cost)}).`,
+      `Verificador: ${ok ? 'todo en verde' : 'falló'}.`,
       `Corrió:\n${bullets(corrido)}`,
       ...(fallas.length ? [`Falló:\n${bullets(fallas.map((failure) => failure.prueba))}`] : []),
     ].join('\n\n'));
@@ -303,7 +302,6 @@ export async function close(ticket, deps) {
     await jira.comment(ticket, [
       `Abrí ${prs.map((pr) => pr.url).join(' y ')}.`,
       'Ahora corre la suite completa del back y del front. Cuando dé verde, revisá el PR y aprobalo y unilo (freno 2): unirlo publica en Azure dev.',
-      `Costo del bot en este ticket: ${usd(state.costs?.total)}.`,
     ].join('\n\n'));
   }
   await jira.moveTo(ticket, STATUS.inReview);
