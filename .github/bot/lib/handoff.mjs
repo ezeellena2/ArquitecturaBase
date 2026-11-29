@@ -1,6 +1,6 @@
 // Lo que pasa de un trabajo de GitHub al siguiente (lo leído de Jira, lo que anotaron los agentes) viaja como salida
 // del trabajo, y GitHub imprime en el registro público el entorno de cada paso. Por eso va sellado con AES-256-GCM, con
-// una clave que sale de la clave de Anthropic del bot y del destino del sobre. Sellar no lo hace confiable: quien tiene
+// una clave que sale de la credencial de Claude del bot y del destino del sobre. Sellar no lo hace confiable: quien tiene
 // la clave puede armar otro sobre, y por eso lo anotado igual se aplica con la política de su paso.
 
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 const ALGORITHM = 'aes-256-gcm';
 
 function keyFor(secret, purpose) {
-  if (!secret) throw new Error('Sealing needs the Anthropic key of the bot.');
+  if (!secret) throw new Error('Sealing needs the Claude credential of the bot.');
   return Buffer.from(hkdfSync('sha256', secret, 'ab-bot-sobre', purpose, 32));
 }
 

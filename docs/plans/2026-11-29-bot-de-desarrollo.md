@@ -43,6 +43,7 @@ unen el PR, y prueban en dev.
 | BD6 | Dos vueltas de arreglo por subtarea, sumando las de la revisión y las de los tests. Después, el bot frena con la etiqueta `bot-trabado` y un resumen | Con una sola frena por lo que un segundo intento resuelve; con más, suele dar vueltas en círculo y gastar |
 | BD7 | Opus 5.5 (`claude-opus-5-5`) en todos los agentes, con menos esfuerzo en el verificador y en el verificador de dev | El programador es casi todo el gasto, y uno menos capaz necesita más vueltas; es la opción más robusta |
 | BD8 | El piloto es la fecha al pie del visor de fotos (O21): el titular crea el ticket con sus palabras y el bot frena también después de la primera subtarea. Después va un piloto del back que toque datos o permisos, y recién entonces la fase 1 de Soporte | Prueba la cadena con algo chico, ya dibujado (DL), con test y visible en dev |
+| BD9 | Los agentes usan la suscripción del titular (el token de `claude setup-token`), no una clave de la API. Las reglas de Jira disparan el bot sólo cuando la tarjeta la movió el titular (decidido el 2026-11-29, «Sí, mi suscripción») | Pagar por consumo en cada desarrollo era caro. Anthropic piensa la suscripción para el uso individual: si otras personas le piden trabajo al bot, se pasa a la API |
 
 ## Los agentes
 
@@ -126,9 +127,12 @@ El trabajo del bot no espera la [corrida del día](../guides/validar-un-cambio.m
 
 Estimaciones del diseño; el costo real lo mide el piloto.
 
-- **Anthropic**, con una clave de la API aparte para el bot, que se cobra por consumo y no entra en el plan Max. Opus 5.5
-  cuesta US$4 por millón de tokens de entrada, US$20 de salida y US$0,20 de lectura de caché (precios de la API al
-  2026-11-03). Casi todo el gasto es del programador, que relee lo que ya hizo en cada paso.
+- **Claude, con la suscripción del titular** (decidido el 2026-11-29: «no me puedo gastar 10 o 30 dólares para un
+  desarrollo… ¿no se puede usar mi suscripción?»). La CLI usa el token de su plan Max (`claude setup-token`): no se paga
+  aparte y gasta de las mismas ventanas de 5 horas y semanal que sus chats. Cuánto de ese cupo usa un ticket lo mide el
+  piloto. Lo que sigue es lo que costaría a precio de la API (Opus 5.5: US$4 por millón de tokens de entrada, US$20 de
+  salida y US$0,20 de lectura de caché, al 2026-11-03): sirve de referencia del consumo. Casi todo es del programador,
+  que relee lo que ya hizo en cada paso.
   - Una subtarea: unos US$14. El programador, unos US$7,5 (unos 120 pasos con un contexto medio de 90.000 tokens); el
     revisor, de US$1 a 2,5; el arreglador, unos US$3,5 por vuelta; el verificador, alrededor de US$1 por corrida.
   - Un ticket chico, de una o dos subtareas: de US$10 a 30. La fase 1 de Soporte, con unas 7 subtareas: unos US$100,
@@ -170,11 +174,11 @@ Además de las de `AGENTS.md`:
   los pasos de un ticket comparten la rama y el orquestador decide qué se imprime. Corre con `--model claude-opus-5-5`,
   `--effort` (alto, y bajo en el verificador), `--max-turns` (de 40 a 150), `--permission-mode dontAsk` con las
   herramientas de su rol y `--json-schema` para el resumen. El pedido entra por la entrada estándar, y su entorno no lleva
-  nada que parezca una credencial salvo la clave de Anthropic.
+  nada que parezca una credencial salvo el token de Claude.
 - **Ningún agente junto a una credencial** (lo pidieron las dos revisiones adversariales del armado). En una misma máquina
   un agente con Bash puede leer las credenciales de los otros pasos o cambiar lo que corre después (`$GITHUB_ENV`,
   `$GITHUB_PATH`, un proceso que queda vivo). Por eso «Bot · Programar» tiene tres trabajos en máquinas distintas: `elegir`
-  (Jira y la App, sella lo que la subtarea necesita), `trabajar` (sólo la clave de Anthropic: los agentes anotan lo que
+  (Jira y la App, sella lo que la subtarea necesita), `trabajar` (sólo el token de Claude: los agentes anotan lo que
   harían en Jira y la rama sale como paquete de git) y `entregar` (sin agentes: abre el sobre, empuja el paquete desde una
   copia limpia y aplica lo anotado si la política lo permite). Los sobres van sellados con AES-GCM porque GitHub imprime el
   entorno de cada paso en registros públicos. El planificador sólo lee y queda en un solo trabajo. Jira se entera de cada
@@ -203,8 +207,10 @@ Confirmado en la documentación oficial el 2026-11-29:
   [uso](https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md),
   [seguridad](https://github.com/anthropics/claude-code-action/blob/main/docs/security.md))
 - La credencial puede ser una clave de la API (`ANTHROPIC_API_KEY`, por consumo) o el token de una suscripción
-  (`CLAUDE_CODE_OAUTH_TOKEN`). Anthropic piensa el segundo para el uso individual, así que un bot de equipo usa la clave
-  de la API ([autenticación](https://code.claude.com/docs/en/authentication.md),
+  (`CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`, que dura un año): «runs use your Claude subscription instead of API
+  billing». Anthropic piensa la suscripción para el uso individual: el bot usa la del titular y lo disparan sólo sus
+  movimientos en Jira; si se suman personas, va la clave de la API
+  ([autenticación](https://code.claude.com/docs/en/authentication.md),
   [condiciones](https://code.claude.com/docs/en/legal-and-compliance.md)).
 - La CLI sin pantalla carga el `CLAUDE.md` del repo y acepta el pedido por la entrada estándar. Con
   `--output-format stream-json --verbose --json-schema`, el evento final trae `structured_output`, `total_cost_usd`,
@@ -244,7 +250,7 @@ el sí del titular.
 
 | # | Qué | Quién | Estado |
 |---|---|---|---|
-| T1 | Las credenciales: la clave de la API de Anthropic para el bot (aparte y con tope de gasto), la cuenta del bot en Jira con su token, la App de GitHub del bot en los dos repos y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
+| T1 | Las credenciales: la App de GitHub del bot en los dos repos (hecha el 2026-11-29), el token de la suscripción del titular (`claude setup-token`), la cuenta del bot en Jira con su token y el token fino con el que Jira avisa | El titular, guiado paso a paso: Claude no escribe claves ni tokens | Pendiente |
 | T2 | Jira: las columnas «Para el bot» y «Plan por aprobar» en AB, las dos reglas que avisan a GitHub y, si se puede, quién mueve a «Para el bot» | Claude en el Chrome del titular y con su permiso; el token lo pega él | Pendiente |
 | T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
 | T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir |

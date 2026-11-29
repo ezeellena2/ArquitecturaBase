@@ -6,7 +6,7 @@ run-name: Bot · Programar ${{ inputs.ticket }}
 # completa a deploy.yml. Para seguir después de un freno se corre a mano desde Actions: una corrida que disparó el mismo
 # bot no retoma un ticket frenado. Guía: docs/guides/bot-de-desarrollo.md.
 #
-# Los agentes corren en su propio trabajo, en otra máquina y sólo con la clave de Anthropic: en una misma máquina, un
+# Los agentes corren en su propio trabajo, en otra máquina y sólo con el token de Claude: en una misma máquina, un
 # agente con Bash podría leer las credenciales de los otros pasos o cambiar lo que corre después. Lo que pasa de un
 # trabajo al otro viaja sellado (los registros son públicos) y la rama, como paquete de git.
 on:
@@ -74,12 +74,12 @@ jobs:
           JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
           JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
           BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
-          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
           TRIGGER_ACTOR: ${{ github.triggering_actor }}
         run: node bot/.github/bot/bot.mjs elegir
 
   # Las subtareas del front corren en Windows, como las referencias de las capturas; las del back, en Ubuntu, que tiene
-  # Docker para la integración. Este trabajo no nombra otro secreto que la clave de Anthropic.
+  # Docker para la integración. Este trabajo no nombra otro secreto que el token de Claude.
   trabajar:
     name: Subtarea ${{ needs.elegir.outputs.subtask }}
     needs: elegir
@@ -155,14 +155,14 @@ jobs:
       - name: Programar, revisar y verificar
         env:
           SOBRE: ${{ needs.elegir.outputs.sobre }}
-          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
         run: node bot/.github/bot/bot.mjs subtarea
 
       - name: Sellar lo anotado y empaquetar la rama
         id: sellar
         if: always()
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
         run: node bot/.github/bot/bot.mjs sellar
 
       - name: Guardar la rama para la entrega
@@ -218,7 +218,7 @@ jobs:
       - name: Empujar la rama y contarlo en Jira
         env:
           ANOTADO: ${{ needs.trabajar.outputs.anotado }}
-          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
           JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
           JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
           JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}

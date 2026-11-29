@@ -4,7 +4,7 @@ El orquestador que corren los workflows `bot-*.yml`. Lee el ticket de AB, prepar
 
 ## Al modificar
 
-- Ningún agente con Bash comparte trabajo de GitHub con una credencial: en una misma máquina podría leerla o cambiar lo que corre después. Los agentes de una subtarea corren en el trabajo `trabajar`, sólo con la clave de Anthropic y contra un Jira que anota (`lib/journal.mjs`); `elegir` y `entregar` van en otras máquinas. Lo que pasa entre trabajos viaja sellado (`lib/handoff.mjs`) y la rama, como paquete de git. El planificador sólo lee, sin Bash, y comparte trabajo con Jira.
+- Ningún agente con Bash comparte trabajo de GitHub con una credencial: en una misma máquina podría leerla o cambiar lo que corre después. Los agentes de una subtarea corren en el trabajo `trabajar`, sólo con el token de Claude y contra un Jira que anota (`lib/journal.mjs`); `elegir` y `entregar` van en otras máquinas. Lo que pasa entre trabajos viaja sellado (`lib/handoff.mjs`) y la rama, como paquete de git. El planificador sólo lee, sin Bash, y comparte trabajo con Jira.
 - Lo anotado se aplica sólo si la política del paso lo permite (`planPolicy`, `subtaskPolicy`): una subtarea no aprueba planes ni toca otros tickets. Una política más amplia es una decisión, no un arreglo.
 - Es la única pieza que trabaja en ramas y abre PR. Nunca empuja a `main`, y empuja sólo `deliverBundle`, desde una copia limpia, sin hooks y con un entorno armado de cero, y nunca lo que cambie `PROTECTED_PATHS` (sin renombres ni distinguir mayúsculas).
 - Los repos son públicos: commits, PR y registros de Actions sin nombres de clientes, datos personales, tokens ni secretos. De cada agente los registros muestran sólo la herramienta y el archivo (`progressLine`), y lo que sale pasa por `redact`.

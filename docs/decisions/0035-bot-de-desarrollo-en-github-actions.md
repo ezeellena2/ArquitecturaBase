@@ -37,18 +37,23 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
    registros muestran de cada agente sólo la herramienta y el archivo. El texto de un ticket es un dato, nunca una orden.
 8. **Ningún agente junto a una credencial.** En una misma máquina, un agente con Bash podría leer las credenciales de los
    otros pasos o cambiar lo que corre después. Por eso los agentes de una subtarea corren en su propio trabajo de GitHub,
-   en otra máquina y sólo con la clave de Anthropic. Leer Jira y entregar son trabajos aparte, sin agentes. Lo que pasa de
+   en otra máquina y sólo con el token de Claude. Leer Jira y entregar son trabajos aparte, sin agentes. Lo que pasa de
    uno a otro viaja sellado, porque los registros son públicos, y la rama viaja como paquete de git. Lo que anotaron los
    agentes se aplica sólo si la política del paso lo permite. La rama se empuja desde una copia limpia y nunca si cambia
    `.github/`, `.claude/` o un `CLAUDE.md`, sin importar mayúsculas ni renombres: eso lo decide una persona. Los
    `AGENTS.md` no entran, porque las reglas piden editarlos con cada área nueva; su cambio lo ven el revisor y la persona
    del freno 2. El planificador comparte trabajo con el token de Jira porque sólo lee: no tiene Bash ni puede escribir.
+9. **Con la suscripción del titular, no con la API** (lo eligió el 2026-11-29: «Sí, mi suscripción»). La CLI usa el
+   token de su plan Max (`claude setup-token`, guardado como `BOT_CLAUDE_TOKEN`): no se paga aparte y gasta de su cupo.
+   Como Anthropic piensa la suscripción para el uso individual, las reglas de Jira disparan el bot sólo cuando la tarjeta
+   la movió el titular. Si otras personas empiezan a pedirle trabajo, se pasa a una clave de la API.
 
 ## Consecuencias
 
 - El equipo pide trabajo moviendo tarjetas, y el trabajo del bot no carga ninguna PC ni espera la corrida del día.
-- Cuesta por consumo de la API (la [estimación](../plans/2026-11-29-bot-de-desarrollo.md#costo-y-tiempo) la mide el
-  piloto). Los minutos de Actions no se cobran porque los repos son públicos.
+- No se paga aparte: gasta del cupo de la suscripción del titular, que se mide en el piloto
+  ([estimación](../plans/2026-11-29-bot-de-desarrollo.md#costo-y-tiempo)). Los minutos de Actions no se cobran porque los
+  repos son públicos.
 - Hay piezas que se configuran fuera del repo: la App de GitHub, la cuenta del bot en Jira, dos reglas de automatización y
   la regla de `main` de cada repo ([guía](../guides/bot-de-desarrollo.md#lo-que-necesita-para-andar)).
 - El bot no cambia workflows, porque su App no tiene ese permiso; no prueba a mano, no revierte un despliegue ni arregla

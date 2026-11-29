@@ -66,12 +66,14 @@ export function claudeBinary(env = process.env, platform = process.platform) {
   return path.join(root, '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
 }
 
-// Un agente no recibe nada que parezca una credencial, salvo la clave de Anthropic, que su CLI necesita. Los pasos con
+// Un agente no recibe nada que parezca una credencial, salvo la de Claude (el token de la suscripción del titular o, si
+// algún día se cambia, una clave de la API), que su CLI necesita. Los pasos con
 // agentes ya corren sin las otras: esto cuida que tampoco aparezcan si alguien las agrega al entorno por error.
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|^JIRA_|^BOT_APP|^ACTIONS_/i;
+const CLAUDE_CREDENTIALS = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
 
 export function agentEnv(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name === 'ANTHROPIC_API_KEY' || !SECRET_NAME.test(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => CLAUDE_CREDENTIALS.includes(name) || !SECRET_NAME.test(name)));
 }
 
 export function runAgent({ role, prompt, cwd, schema, extraDir, spawn = nodeSpawn, log = console.log, binary = claudeBinary() }) {

@@ -74,13 +74,13 @@ test('a run that hit its limit or gave no summary is a failure', () => {
   assert.match(finalResult([]).error, /sin resultado/);
 });
 
-test('an agent gets the Anthropic key and the environment it works with, never another credential', () => {
+test('an agent gets the Claude credential and the environment it works with, never another credential', () => {
   const env = agentEnv({
-    ANTHROPIC_API_KEY: 'clave', PATH: '/bin', HOME: '/home/runner', DOTNET_ROOT: '/dotnet', RUNNER_TEMP: '/tmp',
+    CLAUDE_CODE_OAUTH_TOKEN: 'suscripcion', ANTHROPIC_API_KEY: 'clave', PATH: '/bin', HOME: '/home/runner', DOTNET_ROOT: '/dotnet', RUNNER_TEMP: '/tmp',
     BOT_APP_TOKEN: 'a', GITHUB_TOKEN: 'b', JIRA_TOKEN: 'c', JIRA_EMAIL: 'd', BOT_APP_PRIVATE_KEY: 'e', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'f', NPM_TOKEN: 'g', DB_PASSWORD: 'h',
   });
 
-  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'DOTNET_ROOT', 'HOME', 'PATH', 'RUNNER_TEMP']);
+  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'DOTNET_ROOT', 'HOME', 'PATH', 'RUNNER_TEMP']);
 });
 
 test('the claude binary can be fixed by CLAUDE_BIN, and outside Windows it is claude', () => {

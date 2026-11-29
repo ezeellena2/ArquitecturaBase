@@ -4,7 +4,7 @@
 // Un agente con Bash nunca comparte trabajo de GitHub con una credencial: en una misma máquina podría leerla o cambiar lo
 // que corre después. «Bot · Programar» tiene tres trabajos, cada uno en su máquina:
 //   elegir    (Jira y la App)                  decide el paso y sella lo que la subtarea necesita del ticket;
-//   trabajar  (sólo la clave de Anthropic)     `subtarea` corre los agentes y `sellar` sella lo anotado y empaqueta la rama;
+//   trabajar  (sólo el token de Claude)        `subtarea` corre los agentes y `sellar` sella lo anotado y empaqueta la rama;
 //   entregar  (Jira y la App, sin agentes)     abre el sobre, empuja el paquete y aplica lo anotado si su política lo permite.
 // El planificador sólo lee y no tiene Bash: su trabajo lee Jira, corre el agente y aplica (`leer`, `planificar`, `aplicar`).
 // cerrar y seguimiento no corren agentes.
@@ -32,7 +32,7 @@ const bundlePath = work('rama.bundle');
 const dirs = () => ({ back: path.resolve(env.BOT_BACK_DIR), front: path.resolve(env.BOT_FRONT_DIR) });
 const jira = () => new Jira({ baseUrl: env.JIRA_BASE_URL, email: env.JIRA_EMAIL, token: env.JIRA_TOKEN });
 const github = () => new GitHub({ token: env.BOT_APP_TOKEN });
-const sealing = (purpose) => ({ secret: env.ANTHROPIC_API_KEY, purpose: `${env.GITHUB_RUN_ID}:${purpose}` });
+const sealing = (purpose) => ({ secret: env.CLAUDE_CODE_OAUTH_TOKEN || env.ANTHROPIC_API_KEY, purpose: `${env.GITHUB_RUN_ID}:${purpose}` });
 const writeJson = (name, value) => {
   mkdirSync(workDir, { recursive: true });
   writeFileSync(work(name), JSON.stringify(value));

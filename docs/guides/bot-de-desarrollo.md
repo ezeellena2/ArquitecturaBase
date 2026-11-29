@@ -35,7 +35,8 @@ aprobar el plan, unir el PR y probar a mano en dev. Qué se decidió y por qué 
 - **Los Pull requests** del [backend](https://github.com/ezeellena2/ArquitecturaBase/pulls) y del
   [front](https://github.com/ezeellena2/ArquitecturaBaseFront/pulls), para el freno 2.
 - **La app en Azure dev**, para el freno 3.
-- **La consola de Anthropic, Usage**: el gasto de la clave del bot. Cada ticket dice además su costo en Jira.
+- **El uso de tu plan de Claude** (en claude.ai, Settings › Usage): el bot usa tu suscripción, así que gasta de las mismas
+  ventanas de 5 horas y semanal que tus chats. Cada ticket dice además en Jira cuánto habría costado a precio de la API.
 
 ## Cuando frena
 
@@ -57,7 +58,7 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 
 | Nombre | Tipo | Qué es |
 |---|---|---|
-| `BOT_ANTHROPIC_API_KEY` | Secreto | La clave de la API de Anthropic del bot, aparte de las demás para ver su gasto |
+| `BOT_CLAUDE_TOKEN` | Secreto | El token de tu suscripción de Claude, generado con `claude setup-token` (dura un año) |
 | `BOT_JIRA_EMAIL` y `BOT_JIRA_TOKEN` | Secretos | La cuenta del bot en Jira y su token |
 | `BOT_JIRA_URL` | Variable | La dirección del sitio de Jira (`https://<sitio>.atlassian.net`) |
 | `BOT_APP_ID` y `BOT_APP_PRIVATE_KEY` | Variable y secreto | La App de GitHub del bot y su clave privada |
@@ -66,7 +67,8 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 - **La App de GitHub del bot** está instalada en los dos repos con Contents, Pull requests, Commit statuses y Actions en
   lectura y escritura, y Metadata en lectura. No tiene el permiso Workflows, así que el bot no puede cambiar workflows. Es
   la única identidad con la que el bot escribe en GitHub: los `bot-*.yml` no usan el `GITHUB_TOKEN` de la corrida.
-- **En Jira**: las columnas «Para el bot» y «Plan por aprobar» en AB, y dos reglas de automatización. Al pasar a «Para el
+- **En Jira**: las columnas «Para el bot» y «Plan por aprobar» en AB, y dos reglas de automatización que sólo corren
+  cuando la tarjeta la movió el titular (la suscripción es para su uso). Al pasar a «Para el
   bot», la primera llama a `bot-planificar.yml`; de «Plan por aprobar» a «En curso», la segunda llama a
   `bot-programar.yml`. Las dos usan «Send web request» a
   `https://api.github.com/repos/ezeellena2/ArquitecturaBase/actions/workflows/<workflow>/dispatches`, con el cuerpo
@@ -79,7 +81,7 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 
 Los repos son públicos y un agente corre comandos, así que ningún agente está nunca junto a una credencial:
 
-- Los agentes de una subtarea corren en su propio trabajo de GitHub, en otra máquina y sólo con la clave de Anthropic.
+- Los agentes de una subtarea corren en su propio trabajo de GitHub, en otra máquina y sólo con el token de Claude.
   Elegir el paso y leer Jira es un trabajo; entregar es otro, sin agentes. Lo que pasa de uno a otro viaja sellado, porque
   los registros son públicos, y la rama viaja como paquete de git. El planificador sólo lee, sin Bash, y por eso comparte
   trabajo con el token de Jira.
@@ -89,8 +91,9 @@ Los repos son públicos y un agente corre comandos, así que ningún agente est�
   `CLAUDE.md`, aunque sea con otras mayúsculas o renombrándolo. Los `AGENTS.md` sí se pueden cambiar, porque las reglas
   lo piden con cada área nueva: ese cambio se mira en el PR.
 - El token de la App se pide justo antes de usarlo, porque vence a la hora.
-- Lo que queda: los agentes necesitan la clave de Anthropic, así que un agente engañado podría usarla. Por eso va aparte,
-  sólo para el bot y con tope de gasto. Y entrar a `main` pide siempre la aprobación de una persona.
+- Lo que queda: los agentes necesitan el token de Claude, así que un agente engañado podría llevárselo y usar tu
+  suscripción hasta que lo revoques. Si pasa, se genera otro con `claude setup-token` y se cambia el secreto. Y entrar a
+  `main` pide siempre la aprobación de una persona.
 
 ## Límites
 

@@ -3,7 +3,7 @@ run-name: Bot · Planificar ${{ inputs.ticket }}
 
 # Lo dispara la regla de Jira cuando una tarjeta de AB pasa a «Para el bot»; también se corre a mano desde Actions.
 # El planificador sólo lee: propone el plan y las subtareas, y el ticket queda en «Plan por aprobar». El agente corre en
-# un paso que sólo tiene la clave de Anthropic; Jira se lee antes y se escribe después. Guía: docs/guides/bot-de-desarrollo.md.
+# un paso que sólo tiene el token de Claude; Jira se lee antes y se escribe después. Guía: docs/guides/bot-de-desarrollo.md.
 on:
   workflow_dispatch:
     inputs:
@@ -72,7 +72,7 @@ jobs:
 
       - name: Planificar con el agente
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.BOT_ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
           BOT_BACK_DIR: ${{ github.workspace }}/ArquitecturaBase
           BOT_FRONT_DIR: ${{ github.workspace }}/ArquitecturaBaseFront
         run: node bot/.github/bot/bot.mjs planificar
