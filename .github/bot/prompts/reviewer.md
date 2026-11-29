@@ -14,7 +14,8 @@ Lo que cambió es `git diff {{base}}..HEAD`. Revisión: **{{nivel}}**.
 
 Reglas:
 
-- Un error es una falla real que hay que corregir: algo que no cumple la subtarea, rompe una regla del repo o falla. Señalá el archivo y explicá por qué. Podés compilar o correr un test sólo para confirmarlo.
+- Un error es una falla real que hay que corregir: algo que no cumple la subtarea, rompe una regla del repo o falla. Señalá el archivo y explicá por qué.
+- No compiles ni corras pruebas: las corre el verificador después de vos. Para confirmar algo, leé el código (`git diff`, `git show`, `grep`).
 - Una sugerencia es una mejora que no hace falta para cerrar: no la presentes como error.
 - Si algo del cambio contradice una decisión ya tomada (`docs/decisions`, `docs/features`, el plan), va en `choques`: eso lo decide una persona.
 - No cambies archivos.

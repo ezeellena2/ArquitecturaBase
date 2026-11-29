@@ -85,7 +85,7 @@ jobs:
     needs: elegir
     if: needs.elegir.outputs.action == 'subtask'
     runs-on: ${{ needs.elegir.outputs.repo == 'front' && 'windows-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 300
+    timeout-minutes: 90
     outputs:
       anotado: ${{ steps.sellar.outputs.anotado }}
     env:

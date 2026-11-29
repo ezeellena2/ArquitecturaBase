@@ -19,6 +19,8 @@ export function buildArgs({ role, schema, extraDir }) {
     '--output-format', 'stream-json',
     '--verbose',
     '--json-schema', JSON.stringify(schema),
+    // Sin Monitor el agente no se queda mirando la salida de un comando: lo corre y espera (ver BASH_SETTINGS).
+    '--disallowedTools', 'Monitor',
   ];
   if (extraDir) args.push('--add-dir', extraDir);
   return args;
@@ -72,6 +74,9 @@ export function claudeBinary(env = process.env, platform = process.platform) {
 // algún día se cambia, una clave de la API), que su CLI necesita. Los pasos con
 // agentes ya corren sin las otras: esto cuida que tampoco aparezcan si alguien las agrega al entorno por error.
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|^JIRA_|^BOT_APP|^ACTIONS_/i;
+// Un comando espera en primer plano hasta 10 minutos y nunca pasa a segundo plano: en el piloto, el build y las escenas
+// iban a segundo plano y el agente los esperaba con `sleep` y Monitor, turno tras turno (docs: env-vars y tools-reference).
+const BASH_SETTINGS = { BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' };
 const CLAUDE_CREDENTIALS = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
 
 export function agentEnv(env = process.env) {
@@ -87,7 +92,7 @@ export function runAgent({ role, prompt, cwd, schema, extraDir, env = process.en
     return Promise.resolve({ ok: false, error: 'El secreto BOT_CLAUDE_TOKEN tiene un espacio o un salto de línea en el medio: cargalo de nuevo en una sola línea.', cost: 0, turns: 0 });
   }
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: agentEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(binary, buildArgs({ role, schema, extraDir }), { cwd, env: { ...agentEnv(env), ...BASH_SETTINGS }, stdio: ['pipe', 'pipe', 'pipe'] });
     const results = [];
     let buffer = '';
     let stderr = '';

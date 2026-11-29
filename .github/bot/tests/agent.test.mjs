@@ -122,7 +122,8 @@ test('runAgent sends the prompt by stdin, prints progress and returns the result
   assert.deepEqual(result, { ok: true, output: { ok: true }, cost: 0.5, turns: 3 });
   assert.equal(prompt, 'corré las pruebas');
   assert.equal(spawned[0].options.cwd, '/w/repo');
-  assert.deepEqual(spawned[0].options.env, env);
+  assert.deepEqual(spawned[0].options.env, { ...env, BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' });
+  assert.deepEqual(spawned[0].args.slice(spawned[0].args.indexOf('--disallowedTools'), spawned[0].args.indexOf('--disallowedTools') + 2), ['--disallowedTools', 'Monitor']);
   assert.deepEqual(logs, ['    · Read a.md']);
 });
 
