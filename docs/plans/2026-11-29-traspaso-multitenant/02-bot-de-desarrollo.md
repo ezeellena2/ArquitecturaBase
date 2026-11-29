@@ -215,7 +215,7 @@ Los dos repos son públicos y un agente corre comandos. Lo pidieron las dos revi
   - las credenciales (T1): la App, `BOT_CLAUDE_TOKEN`, `BOT_JIRA_TOKEN`, el token fino de las reglas y, desde la tarde
     del 29/11, `BOT_JIRA_EMAIL`.
 
-  El push de `0e8def2c` subió todo a GitHub y disparó una publicación en dev, que al escribir esto seguía en curso.
+  El push de `0e8def2c` subió todo a GitHub y publicó en dev, en verde (corrida 46298675060).
 - **Falta:**
   - la regla de `main` de cada repo (T3): al 29/11 ninguno de los dos tiene protección;
   - el piloto 1 con O21 (T6);

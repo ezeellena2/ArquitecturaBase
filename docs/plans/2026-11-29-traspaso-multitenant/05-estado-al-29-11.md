@@ -20,7 +20,7 @@ Con eso llegaron cuatro desarrollos nuevos:
 
 | Repo | `main` | En GitHub |
 | --- | --- | --- |
-| Backend | `0e8def2c` (29/11), 52 commits desde el 19 (`76bca76d..0e8def2c`; el primero, `e6c04e3f`, es el 19 mismo) | Hasta `0e8def2c`. Ese push publicó en Azure dev: la corrida 46298675060 seguía en curso al escribir esto. Este traspaso todavía no está subido |
+| Backend | `0e8def2c` (29/11), 52 commits desde el 19 (`76bca76d..0e8def2c`; el primero, `e6c04e3f`, es el 19 mismo) | Hasta `0e8def2c`, que publicó en Azure dev en verde (corrida 46298675060). Este traspaso está en GitHub desde el 2026-11-29, en un push aparte |
 | Front | `52b8a46b` (29/11), 16 commits desde el 19 (`45c5115f..52b8a46b`) | Hasta `1676fde7`. Faltan los dos de NB1-C (`be7e663b` y `52b8a46b`), que son sólo documentación |
 
 El traspaso 19 quedó en GitHub con el push del backend del 29/11.

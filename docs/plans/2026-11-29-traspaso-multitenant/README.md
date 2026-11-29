@@ -73,8 +73,7 @@ cambió desde el 19. El 15 está adentro, con tus decisiones 224 a 259, y del 16
 - **En otra PC:** en GitHub, `ezeellena2/ArquitecturaBase` y `ezeellena2/ArquitecturaBaseFront`, rama `main`.
   - El backend está en GitHub hasta `0e8def2c`, con el 19 adentro.
   - El front está hasta `1676fde7`: le faltan los dos commits de NB1-C, que son sólo documentación.
-  - Este paquete todavía no está subido: se sube cuando el usuario lo pida. Un push a `main` del backend también publica en
-    Azure dev.
+  - Este paquete está en GitHub desde el 2026-11-29.
 
 ## Prompt para el chat guía del multitenant: incorporar del 16 al 20
 
