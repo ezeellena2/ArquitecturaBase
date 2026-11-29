@@ -5,7 +5,7 @@
 import { execSync, spawn as nodeSpawn } from 'node:child_process';
 import path from 'node:path';
 import { MODEL, ROLES } from '../config.mjs';
-import { redact } from './text.mjs';
+import { redact, truncate } from './text.mjs';
 
 export function buildArgs({ role, schema, extraDir }) {
   const { maxTurns, effort, tools } = ROLES[role];
@@ -53,7 +53,9 @@ export function finalResult(events) {
   const result = [...events].reverse().find((event) => event.type === 'result');
   if (!result) return { ok: false, error: 'Claude terminó sin resultado.', cost: 0, turns: 0 };
   const base = { cost: result.total_cost_usd ?? 0, turns: result.num_turns ?? 0 };
-  if (result.is_error || result.subtype !== 'success') return { ok: false, error: `Claude terminó con «${result.subtype ?? 'error'}».`, ...base };
+  if (result.subtype !== 'success') return { ok: false, error: `Claude terminó con «${result.subtype ?? 'error'}».`, ...base };
+  // Un error de la API (la credencial, el cupo, el modelo) llega como «success» con is_error: el texto dice cuál fue.
+  if (result.is_error) return { ok: false, error: `Claude respondió con un error: «${truncate(redact(result.result ?? ''), 300)}».`, ...base };
   if (!result.structured_output) return { ok: false, error: 'Claude no devolvió su resumen.', ...base };
   return { ok: true, output: result.structured_output, ...base };
 }

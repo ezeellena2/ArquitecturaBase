@@ -74,6 +74,13 @@ test('a run that hit its limit or gave no summary is a failure', () => {
   assert.match(finalResult([]).error, /sin resultado/);
 });
 
+test('a run that Claude answered with an error says which error, without a credential in it', () => {
+  const result = finalResult([{ type: 'result', subtype: 'success', is_error: true, num_turns: 0, total_cost_usd: 0, result: 'Invalid API key sk-ant-oat01-abcdefghijk · Please run /login' }]);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Claude respondió con un error: «Invalid API key [oculto] · Please run /login».');
+});
+
 test('an agent gets the Claude credential and the environment it works with, never another credential', () => {
   const env = agentEnv({
     CLAUDE_CODE_OAUTH_TOKEN: 'suscripcion', ANTHROPIC_API_KEY: 'clave', PATH: '/bin', HOME: '/home/runner', DOTNET_ROOT: '/dotnet', RUNNER_TEMP: '/tmp',
