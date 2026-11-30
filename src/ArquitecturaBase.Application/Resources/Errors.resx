@@ -665,4 +665,9 @@
   <data name="Helpdesk.Request.TicketKeyInvalid" xml:space="preserve"><value>Jira devolvió una clave de ticket que no se reconoce.</value></data>
   <data name="Helpdesk.Request.TicketAlreadyRecorded" xml:space="preserve"><value>Este pedido ya tiene otro ticket.</value></data>
   <data name="Helpdesk.Request.TicketMissing" xml:space="preserve"><value>Este pedido todavía no tiene ticket.</value></data>
+  <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>El título tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>La descripción tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>Adjuntaste la misma captura dos veces.</value></data>
+  <data name="Helpdesk.Request.ScreenInvalid" xml:space="preserve"><value>No se pudo registrar la pantalla desde la que escribís.</value></data>
+  <data name="Helpdesk.Request.TraceIdInvalid" xml:space="preserve"><value>No se pudo registrar el último error de la pantalla.</value></data>
 </root>

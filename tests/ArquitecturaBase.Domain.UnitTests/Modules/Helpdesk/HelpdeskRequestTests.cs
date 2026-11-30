@@ -73,6 +73,78 @@ public sealed class HelpdeskRequestTests
         Assert.Equal(HelpdeskRequestErrors.TooManyAttachments, Create(attachments: files).Error);
     }
 
+    // Las mitades sueltas de un emoji se arman acá: los datos de una teoría se serializan y las cambian por U+FFFD.
+    [Fact]
+    public void A_title_or_a_description_that_cannot_be_stored_is_rejected()
+    {
+        const string valid = "Al tocar Guardar.";
+
+        Assert.Equal(HelpdeskRequestErrors.TitleInvalid, Create(title: "No guarda\0").Error);
+        Assert.Equal(HelpdeskRequestErrors.TitleInvalid, Create(title: "No guarda " + '\ud83d').Error);
+        Assert.Equal(HelpdeskRequestErrors.DescriptionInvalid, Create(description: "Al tocar\0 " + valid).Error);
+        Assert.Equal(HelpdeskRequestErrors.DescriptionInvalid, Create(description: "Al tocar " + '\udc00' + valid).Error);
+    }
+
+    [Fact]
+    public void A_title_with_a_whole_emoji_is_stored()
+    {
+        Assert.Equal("No guarda 😀", Create(title: "No guarda 😀").Value.Title);
+    }
+
+    [Fact]
+    public void The_same_screenshot_twice_is_rejected()
+    {
+        var file = Guid.CreateVersion7();
+
+        Assert.Equal(HelpdeskRequestErrors.AttachmentRepeated, Create(attachments: [file, Guid.CreateVersion7(), file]).Error);
+    }
+
+    [Theory]
+    [InlineData(HelpdeskRequest.MaxScreenNameLength + 1, 1, 1, "Helpdesk.Request.ScreenInvalid")]
+    [InlineData(1, HelpdeskRequest.MaxScreenPathLength + 1, 1, "Helpdesk.Request.ScreenInvalid")]
+    [InlineData(1, 1, HelpdeskRequest.MaxTraceIdLength + 1, "Helpdesk.Request.TraceIdInvalid")]
+    public void What_the_screen_sends_beyond_its_length_is_a_validation_error(int screenName, int screenPath, int traceId, string code)
+    {
+        var result = Create(
+            screenName: new string('s', screenName),
+            screenPath: new string('p', screenPath),
+            lastTraceId: new string('0', traceId));
+
+        Assert.Equal(code, result.Error.Code);
+        Assert.Equal(ErrorType.Validation, result.Error.Type);
+    }
+
+    [Fact]
+    public void What_the_screen_sends_at_its_maximum_length_is_kept()
+    {
+        var request = Create(
+            screenName: new string('s', HelpdeskRequest.MaxScreenNameLength),
+            screenPath: new string('p', HelpdeskRequest.MaxScreenPathLength),
+            lastTraceId: new string('0', HelpdeskRequest.MaxTraceIdLength)).Value;
+
+        Assert.Equal(HelpdeskRequest.MaxScreenPathLength, request.ScreenPath.Length);
+    }
+
+    [Theory]
+    [InlineData("/forms\0", null, "Helpdesk.Request.ScreenInvalid")]
+    [InlineData("/forms", "abc\0", "Helpdesk.Request.TraceIdInvalid")]
+    public void What_the_screen_sends_that_cannot_be_stored_is_a_validation_error(string screenPath, string? lastTraceId, string code)
+    {
+        Assert.Equal(code, Create(screenPath: screenPath, lastTraceId: lastTraceId).Error.Code);
+    }
+
+    [Fact]
+    public void What_the_server_puts_beyond_its_length_is_a_bug()
+    {
+        var tooLongName = new string('n', HelpdeskRequest.MaxRequesterNameLength + 1);
+        var tooLongEmail = new string('e', HelpdeskRequest.MaxRequesterEmailLength + 1);
+        var tooLongVersion = new string('v', HelpdeskRequest.MaxAppVersionLength + 1);
+
+        Assert.ThrowsAny<ArgumentException>(() => Create(requesterName: tooLongName));
+        Assert.ThrowsAny<ArgumentException>(() => Create(requesterEmail: tooLongEmail));
+        Assert.ThrowsAny<ArgumentException>(() => Create(appVersion: tooLongVersion));
+    }
+
     [Fact]
     public void A_due_request_is_reserved_until_the_given_time()
     {
@@ -88,16 +160,93 @@ public sealed class HelpdeskRequestTests
     }
 
     [Fact]
-    public void A_current_reservation_of_another_owner_is_rejected_and_an_expired_one_is_taken()
+    public void A_current_reservation_of_another_owner_is_rejected()
     {
         var request = Create().Value;
         request.Reserve(Owner, Now.AddMinutes(2), Now);
 
         Assert.Equal(HelpdeskRequestErrors.Reserved, request.Reserve(OtherOwner, Now.AddMinutes(3), Now.AddMinutes(1)).Error);
         Assert.Equal(Owner, request.LeaseOwner);
+        Assert.Equal(0, request.Attempts);
+    }
 
-        Assert.True(request.Reserve(OtherOwner, Now.AddMinutes(4), Now.AddMinutes(2)).IsSuccess);
-        Assert.Equal(OtherOwner, request.LeaseOwner);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_expired_reservation_without_a_ticket_counts_an_uncertain_attempt_and_is_taken_after_the_wait(bool sameOwner)
+    {
+        var request = Create().Value;
+        request.Reserve(Owner, Now.AddMinutes(2), Now);
+        var next = sameOwner ? Owner : OtherOwner;
+        var expired = Now.AddMinutes(2);
+
+        Assert.Equal(HelpdeskRequestErrors.NotDue, request.Reserve(next, expired.AddMinutes(2), expired).Error);
+
+        Assert.Equal(1, request.Attempts);
+        Assert.True(request.LastAttemptUncertain);
+        Assert.Equal(expired.Add(HelpdeskRequest.SearchDelay), request.NextAttemptAtUtc);
+        Assert.Null(request.LeaseOwner);
+        Assert.Null(request.LeaseExpiresAtUtc);
+        Assert.Equal(HelpdeskRequestErrors.NotDue, request.Reserve(next, expired.AddMinutes(3), expired.AddSeconds(59)).Error);
+        Assert.Equal(1, request.Attempts);
+
+        var due = expired.Add(HelpdeskRequest.SearchDelay);
+        Assert.True(request.Reserve(next, due.AddMinutes(2), due).IsSuccess);
+        Assert.Equal(next, request.LeaseOwner);
+        Assert.True(request.LastAttemptUncertain);
+    }
+
+    [Fact]
+    public void An_expired_reservation_with_a_ticket_counts_a_failure_without_marking_it_uncertain()
+    {
+        var request = Create().Value;
+        request.Reserve(Owner, Now.AddMinutes(2), Now);
+        request.RecordTicket("SOP-12");
+
+        Assert.Equal(HelpdeskRequestErrors.NotDue, request.Reserve(OtherOwner, Now.AddMinutes(4), Now.AddMinutes(2)).Error);
+
+        Assert.Equal(1, request.Attempts);
+        Assert.False(request.LastAttemptUncertain);
+        Assert.Equal(Now.AddMinutes(3), request.NextAttemptAtUtc);
+        Assert.Null(request.LeaseOwner);
+        Assert.Equal("SOP-12", request.TicketKey);
+    }
+
+    [Fact]
+    public void A_host_that_falls_on_every_attempt_takes_the_request_to_failed_from_the_fifth_and_keeps_it_scheduled()
+    {
+        var request = Create().Value;
+        var states = new List<HelpdeskRequestState>();
+
+        for (var i = 0; i < 6; i++)
+        {
+            var due = request.NextAttemptAtUtc!.Value;
+            Assert.True(request.Reserve(Owner, due.AddMinutes(2), due).IsSuccess);
+
+            // El host se cae: nadie confirma, y la reserva vence.
+            request.Reserve(OtherOwner, due.AddMinutes(4), due.AddMinutes(2));
+            states.Add(request.State);
+        }
+
+        Assert.Equal(6, request.Attempts);
+        Assert.True(request.LastAttemptUncertain);
+        Assert.NotNull(request.NextAttemptAtUtc);
+        Assert.Equal(
+            [
+                HelpdeskRequestState.Sending, HelpdeskRequestState.Sending, HelpdeskRequestState.Sending,
+                HelpdeskRequestState.Sending, HelpdeskRequestState.Failed, HelpdeskRequestState.Failed,
+            ],
+            states);
+    }
+
+    [Fact]
+    public void A_reservation_that_does_not_end_after_now_is_a_bug_of_the_caller()
+    {
+        var request = Create().Value;
+
+        Assert.ThrowsAny<ArgumentException>(() => request.Reserve(Owner, Now, Now));
+        Assert.ThrowsAny<ArgumentException>(() => request.Reserve(Owner, Now.AddSeconds(-1), Now));
+        Assert.Null(request.LeaseOwner);
     }
 
     [Fact]
@@ -141,6 +290,15 @@ public sealed class HelpdeskRequestTests
     [InlineData("-12")]
     [InlineData("SOP-12a")]
     [InlineData("SOP-99999999999")]
+    [InlineData("sop-12")]
+    [InlineData("Sop-12")]
+    [InlineData("1SOP-12")]
+    [InlineData("_SOP-12")]
+    [InlineData("SO P-12")]
+    [InlineData("SO-P-12")]
+    [InlineData("SÓP-12")]
+    [InlineData("SOP--12")]
+    [InlineData("SOP-+12")]
     public void A_key_without_a_project_and_a_number_is_not_recorded(string key)
     {
         var request = Create().Value;
@@ -148,6 +306,31 @@ public sealed class HelpdeskRequestTests
         Assert.Equal(HelpdeskRequestErrors.TicketKeyInvalid, request.RecordTicket(key).Error);
         Assert.Null(request.TicketKey);
         Assert.Null(request.TicketNumber);
+    }
+
+    [Theory]
+    [InlineData("SOP-1", 1)]
+    [InlineData("S-100", 100)]
+    [InlineData("SOP2-7", 7)]
+    [InlineData("SOP_DEV-42", 42)]
+    public void A_key_with_the_form_of_jira_is_recorded(string key, int number)
+    {
+        var request = Create().Value;
+
+        Assert.True(request.RecordTicket(key).IsSuccess);
+        Assert.Equal(number, request.TicketNumber);
+    }
+
+    [Fact]
+    public void An_uncertain_attempt_with_a_ticket_counts_without_marking_it_uncertain()
+    {
+        var request = Create().Value;
+        request.RecordTicket("SOP-7");
+
+        request.RecordUncertain(Now);
+
+        Assert.Equal(1, request.Attempts);
+        Assert.False(request.LastAttemptUncertain);
     }
 
     [Fact]
@@ -242,7 +425,7 @@ public sealed class HelpdeskRequestTests
             request.RecordFailure(Now);
         }
 
-        request.Reserve(Owner, Now.AddMinutes(2), Now.AddHours(1));
+        Assert.True(request.Reserve(Owner, Now.AddHours(1).AddMinutes(2), Now.AddHours(1)).IsSuccess);
         request.RecordTicket("SOP-99");
 
         Assert.True(request.MarkReceived().IsSuccess);
@@ -276,18 +459,24 @@ public sealed class HelpdeskRequestTests
         HelpdeskRequestType type = HelpdeskRequestType.Problem,
         string title = "No guarda el formulario",
         string description = "Al tocar Guardar aparece un error.",
-        IReadOnlyList<Guid>? attachments = null) =>
+        IReadOnlyList<Guid>? attachments = null,
+        string requesterName = "Ana Pruebas",
+        string requesterEmail = "ana@example.com",
+        string screenName = "Formularios",
+        string screenPath = "/forms/123",
+        string? lastTraceId = "0123456789abcdef0123456789abcdef",
+        string appVersion = "abc1234") =>
         HelpdeskRequest.Create(
             type,
             title,
             description,
             Requester,
-            "Ana Pruebas",
-            "ana@example.com",
-            "Formularios",
-            "/forms/123",
-            "0123456789abcdef0123456789abcdef",
-            "abc1234",
+            requesterName,
+            requesterEmail,
+            screenName,
+            screenPath,
+            lastTraceId,
+            appVersion,
             attachments ?? [],
             Now);
 }

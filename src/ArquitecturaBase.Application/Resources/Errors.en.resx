@@ -665,4 +665,9 @@
   <data name="Helpdesk.Request.TicketKeyInvalid" xml:space="preserve"><value>Jira returned a ticket key that is not recognized.</value></data>
   <data name="Helpdesk.Request.TicketAlreadyRecorded" xml:space="preserve"><value>This request already has another ticket.</value></data>
   <data name="Helpdesk.Request.TicketMissing" xml:space="preserve"><value>This request has no ticket yet.</value></data>
+  <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>The title has characters that cannot be saved.</value></data>
+  <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>The description has characters that cannot be saved.</value></data>
+  <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>You attached the same screenshot twice.</value></data>
+  <data name="Helpdesk.Request.ScreenInvalid" xml:space="preserve"><value>The screen you are writing from could not be recorded.</value></data>
+  <data name="Helpdesk.Request.TraceIdInvalid" xml:space="preserve"><value>The last error of the screen could not be recorded.</value></data>
 </root>

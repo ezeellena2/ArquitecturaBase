@@ -111,17 +111,29 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         ArgumentNullException.ThrowIfNull(appVersion);
         ArgumentNullException.ThrowIfNull(attachmentFileIds);
 
+        // Lo que pone el servidor (la cuenta y la versión de la Api) no se pasa de largo: si pasa, es un bug.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(requesterName.Length, MaxRequesterNameLength, nameof(requesterName));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(requesterEmail.Length, MaxRequesterEmailLength, nameof(requesterEmail));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(appVersion.Length, MaxAppVersionLength, nameof(appVersion));
+
         if (!Enum.IsDefined(type)) return HelpdeskRequestErrors.TypeInvalid;
 
         var trimmedTitle = title?.Trim() ?? "";
         if (trimmedTitle.Length == 0) return HelpdeskRequestErrors.TitleRequired;
         if (trimmedTitle.Length > MaxTitleLength) return HelpdeskRequestErrors.TitleTooLong;
+        if (!StorableText.IsStorable(trimmedTitle)) return HelpdeskRequestErrors.TitleInvalid;
 
         var trimmedDescription = description?.Trim() ?? "";
         if (trimmedDescription.Length == 0) return HelpdeskRequestErrors.DescriptionRequired;
         if (trimmedDescription.Length > MaxDescriptionLength) return HelpdeskRequestErrors.DescriptionTooLong;
+        if (!StorableText.IsStorable(trimmedDescription)) return HelpdeskRequestErrors.DescriptionInvalid;
+
+        // Lo que manda la pantalla da un error de validación, no un 500 de la base.
+        if (!Fits(screenName, MaxScreenNameLength) || !Fits(screenPath, MaxScreenPathLength)) return HelpdeskRequestErrors.ScreenInvalid;
+        if (lastTraceId is not null && !Fits(lastTraceId, MaxTraceIdLength)) return HelpdeskRequestErrors.TraceIdInvalid;
 
         if (attachmentFileIds.Count > MaxAttachments) return HelpdeskRequestErrors.TooManyAttachments;
+        if (attachmentFileIds.Distinct().Count() != attachmentFileIds.Count) return HelpdeskRequestErrors.AttachmentRepeated;
 
         var request = new HelpdeskRequest
         {
@@ -148,12 +160,24 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>
     /// Toma el pedido hasta <paramref name="untilUtc"/> si le toca un intento y nadie más lo tiene: una reserva vigente de otro
-    /// dueño lo deja afuera; la propia se renueva y una vencida se toma.
+    /// dueño lo deja afuera y la propia se renueva. Una reserva vencida, propia o de otro, es un intento que quedó a medias
+    /// (ADR 0018): sin clave del ticket se registra como un alta incierta (<see cref="RecordUncertain"/>), porque el host pudo
+    /// crearlo antes de caerse; con clave, como un fallo (<see cref="RecordFailure"/>). En los dos casos no se toma y devuelve
+    /// <see cref="HelpdeskRequestErrors.NotDue"/>: la reserva siguiente, pasada la espera, lo toma y busca antes de crear.
+    /// Como cambia el pedido aunque devuelva un error, quien reserva guarda con <c>CommitPolicy.OnAnyResult</c>.
     /// </summary>
     public Result Reserve(Guid owner, DateTime untilUtc, DateTime nowUtc)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(owner, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(untilUtc, nowUtc);
         if (LeaseOwner is { } current && current != owner && LeaseExpiresAtUtc > nowUtc) return HelpdeskRequestErrors.Reserved;
+        if (LeaseOwner is not null && LeaseExpiresAtUtc <= nowUtc)
+        {
+            if (TicketKey is null) RecordUncertain(nowUtc);
+            else RecordFailure(nowUtc);
+            return HelpdeskRequestErrors.NotDue;
+        }
+
         if (NextAttemptAtUtc is not { } next || next > nowUtc) return HelpdeskRequestErrors.NotDue;
 
         LeaseOwner = owner;
@@ -182,11 +206,11 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>
     /// El alta no respondió con certeza: cuenta como un intento fallido y el siguiente espera, por lo menos, a que la búsqueda
-    /// de Jira vea lo recién creado.
+    /// de Jira vea lo recién creado. Con la clave ya guardada no hay nada que buscar: no se marca incierto.
     /// </summary>
     public void RecordUncertain(DateTime nowUtc)
     {
-        LastAttemptUncertain = true;
+        if (TicketKey is null) LastAttemptUncertain = true;
         Fail(nowUtc, SearchDelay);
     }
 
@@ -228,12 +252,17 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         return delay < MaxRetryDelay ? delay : MaxRetryDelay;
     }
 
-    // La clave de Jira es el proyecto, un guion y el número: SOP-132.
+    // La clave de Jira es el proyecto (una mayúscula y después mayúsculas, dígitos o _), un guion y el número: SOP-132.
     private static int? TicketNumberOf(string? key)
     {
-        if (string.IsNullOrEmpty(key) || key.Length > MaxTicketKeyLength) return null;
-        var dash = key.LastIndexOf('-');
+        if (string.IsNullOrEmpty(key) || key.Length > MaxTicketKeyLength || !char.IsAsciiLetterUpper(key[0])) return null;
+        var dash = key.IndexOf('-');
         if (dash <= 0 || dash == key.Length - 1) return null;
+        foreach (var character in key.AsSpan(1, dash - 1))
+        {
+            if (!char.IsAsciiLetterUpper(character) && !char.IsAsciiDigit(character) && character != '_') return null;
+        }
+
         var digits = key.AsSpan(dash + 1);
         foreach (var digit in digits)
         {
@@ -242,6 +271,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
     }
+
+    private static bool Fits(string value, int maxLength) => value.Length <= maxLength && StorableText.IsStorable(value);
 
     private void ReleaseLease()
     {
