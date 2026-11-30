@@ -23,7 +23,7 @@ internal static class DictationOfflineChecks
     }
     private static HomeCase[] Dictated() => Cases().Where(testCase => testCase.Audio is not null).ToArray();
     private static DictationAudioFixture Sample() => new("authoring-es.webm", "audio/webm", 44183, new string('a', 64),
-        "Armame un formulario que se llame Parte de lluvias.", ["formulario", "lluvias"]);
+        "Armame un formulario que se llame Lectura de medidores.", ["formulario", "medidores"]);
 
     public static void Dictated_cases_cover_both_browser_formats_in_both_cultures()
     {
@@ -135,8 +135,8 @@ internal static class DictationOfflineChecks
         Require(Accepted(completed, Normalized()));
         Require(!Accepted(completed with { State = "failed" }, Normalized()));
         Require(!Accepted(completed with { Transcript = null }, Normalized()));
-        Require(!Accepted(completed with { Transcript = "Armame un formulario que se llame Parte de lluvias." }, Normalized()));
-        Require(!Accepted(completed with { Transcript = "Build me a form named Rain report, with these questions: Place, short text, required; and Rainfall, number, required." }, Normalized()));
+        Require(!Accepted(completed with { Transcript = "Armame un formulario que se llame Lectura de medidores." }, Normalized()));
+        Require(!Accepted(completed with { Transcript = "Build me a form named Meter reading, with these questions: Place, short text, required; and Reading, number, required." }, Normalized()));
         Require(!Accepted(completed, Normalized(profile: "openai-stt-candidate")));
         Require(!Accepted(completed, Normalized(channel: "whatsapp-manual")));
         Require(!Accepted(completed, Normalized() with { ProviderSteps = 2 }));
@@ -147,7 +147,7 @@ internal static class DictationOfflineChecks
 
     public static void Dictated_turn_requires_the_server_transcript()
     {
-        var audioRequestId = Guid.NewGuid();const string transcript = "Armame un formulario que se llame Parte de lluvias.";
+        var audioRequestId = Guid.NewGuid();const string transcript = "Armame un formulario que se llame Lectura de medidores.";
         var result = new AiAssistantTurnResponse(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, 1, 1, "completed", "completed", "allowed", "",
             new AiAssistantAnswer("proposal", "Texto ficticio.", []), [], null, null, "es", "America/Argentina/Buenos_Aires", DateTime.UnixEpoch, DateTime.UnixEpoch, 2)
         { Audio = new AiAssistantTurnAudioResponse(audioRequestId, transcript) };

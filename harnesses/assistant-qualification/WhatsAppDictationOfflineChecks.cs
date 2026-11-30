@@ -28,7 +28,7 @@ internal static class WhatsAppDictationOfflineChecks
     private static ChannelCase[] Dictated() => Cases().Where(testCase => testCase.Audio is not null).ToArray();
     private static ChannelCase Dictated(string culture) => Dictated().Single(testCase => testCase.Culture == culture);
     private static DictationAudioFixture Sample() => new("authoring-es.ogg", "audio/ogg", 41334, new string('a', 64),
-        "Armame un formulario que se llame Parte de lluvias.", ["formulario", "lluvias"]);
+        "Armame un formulario que se llame Lectura de medidores.", ["formulario", "medidores"]);
 
     public static void WhatsApp_dictated_cases_cover_one_voice_note_per_culture()
     {
@@ -138,7 +138,7 @@ internal static class WhatsAppDictationOfflineChecks
         }
         Require(Accepted(completed, Normalized(subject)));
         Require(!Accepted(completed with { State = "failed" }, Normalized(subject)) && !Accepted(completed with { NormalizedAudio = null }, Normalized(subject)));
-        Require(!Accepted(completed with { NormalizedAudio = new("Armame un formulario que se llame Parte de lluvias.", ["es"]) }, Normalized(subject)));
+        Require(!Accepted(completed with { NormalizedAudio = new("Armame un formulario que se llame Lectura de medidores.", ["es"]) }, Normalized(subject)));
         Require(!Accepted(completed with { NormalizedAudio = new(Dictated("en").Audio!.ExpectedTranscript, ["en"]) }, Normalized(subject)));
         Require(!Accepted(completed, Normalized(subject, profile: "openai-stt-browser-candidate")));
         Require(!Accepted(completed, Normalized(subject, channel: "whatsapp-manual")) && !Accepted(completed, Normalized(subject, channel: "home-audio")));
@@ -156,7 +156,7 @@ internal static class WhatsAppDictationOfflineChecks
     public static void WhatsApp_interpretation_takes_the_server_transcript()
     {
         var testCase = Dictated("es");var subject = Guid.NewGuid();var interpretation = Guid.NewGuid();var noteConversation = Guid.NewGuid();
-        const string heard = "armame un formulario que se llame parte de lluvias con estas preguntas lugar texto corto obligatoria y milimetros numero obligatoria";
+        const string heard = "armame un formulario que se llame lectura de medidores con estas preguntas lugar texto corto obligatoria y lectura numero obligatoria";
         var normalization = new AudioObservation(new AssistantOperationResponse(Guid.NewGuid(), "completed", null, null, null) { NormalizedAudio = new(heard, ["es"]) },
             Normalized(subject) with { ConversationId = noteConversation }, 2, [], new(null, null));
         // What the engine sealed for the interpretation: the same person's automatic conversation, a first turn of its own.
