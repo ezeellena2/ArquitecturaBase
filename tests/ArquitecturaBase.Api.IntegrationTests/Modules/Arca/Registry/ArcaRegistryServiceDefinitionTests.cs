@@ -37,7 +37,7 @@ public sealed class ArcaRegistryServiceDefinitionTests(ApiFactory factory) : IDi
             var check = await CheckAsync(certificate);
             Assert.Equal((FakeArca.RegistryService, ArcaServiceCheckStatus.Ready), (check.Service, check.Status));
             Assert.NotNull(check.TicketExpiresAtUtc);
-            Assert.Equal(new ArcaRegistryCompanyRow("Campo SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 400, Marcos Juárez, CORDOBA"),
+            Assert.Equal(new ArcaRegistryCompanyRow("Ejemplo SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 400, Marcos Juárez, CORDOBA"),
                 await FindCompanyAsync(certificate));
 
             arca.Person = FakeArca.Company with { TaxIds = [], Monotax = true };

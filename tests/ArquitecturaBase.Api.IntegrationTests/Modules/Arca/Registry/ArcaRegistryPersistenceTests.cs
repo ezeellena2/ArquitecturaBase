@@ -21,7 +21,7 @@ public sealed class ArcaRegistryPersistenceTests(ApiFactory factory)
             await factory.InTransactionAsync(services =>
             {
                 services.GetRequiredService<IArcaRegistryRepository>()
-                    .Add(ArcaRegistryCompany.Create(connectionId, "Campo SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 400"));
+                    .Add(ArcaRegistryCompany.Create(connectionId, "Ejemplo SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 400"));
                 return Task.CompletedTask;
             });
 
@@ -35,11 +35,11 @@ public sealed class ArcaRegistryPersistenceTests(ApiFactory factory)
             await factory.InTransactionAsync(async services =>
             {
                 var company = await services.GetRequiredService<IArcaRegistryRepository>().GetCompanyAsync(connectionId, ct);
-                company!.Update("Campo y Hacienda SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 401");
+                company!.Update("Servicios y Comercio SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 401");
             });
 
             var row = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IArcaRegistryReader>().FindCompanyAsync(connectionId, ct));
-            Assert.Equal(new ArcaRegistryCompanyRow("Campo y Hacienda SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 401"), row);
+            Assert.Equal(new ArcaRegistryCompanyRow("Servicios y Comercio SA", ArcaVatCondition.RegisteredTaxpayer, "Ruta 9 km 401"), row);
         }
         finally
         {

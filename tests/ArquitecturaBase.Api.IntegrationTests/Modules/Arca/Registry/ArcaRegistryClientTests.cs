@@ -24,7 +24,7 @@ public sealed class ArcaRegistryClientTests(ApiFactory factory)
 
         Assert.Equal(ArcaServiceCheckStatus.Ready, reply.Status);
         var person = reply.Value!;
-        Assert.Equal(("Campo SA", null, null), (person.LegalName, person.FirstName, person.LastName));
+        Assert.Equal(("Ejemplo SA", null, null), (person.LegalName, person.FirstName, person.LastName));
         Assert.Equal(new ArcaRegistryAddress("Ruta 9 km 400", "Marcos Juárez", "CORDOBA", "2580"), person.FiscalAddress);
         Assert.Equal([30], person.TaxIds);
         Assert.False(person.IsMonotax);

@@ -36,7 +36,7 @@ internal sealed class FakeArca(TimeProvider time)
     public const string InvoicingService = "wsfe";
     public const string RegistryService = "ws_sr_constancia_inscripcion";
 
-    public static readonly FakeArcaPerson Company = new("Campo SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
+    public static readonly FakeArcaPerson Company = new("Ejemplo SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
 
     private static readonly XNamespace Soap = "http://schemas.xmlsoap.org/soap/envelope/";
     private static readonly XNamespace Wsaa = "http://wsaa.view.sua.dvadac.desein.afip.gov";

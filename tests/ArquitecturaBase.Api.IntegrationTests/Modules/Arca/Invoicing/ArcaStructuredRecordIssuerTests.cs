@@ -61,7 +61,7 @@ public sealed class ArcaStructuredRecordIssuerTests(ApiFactory factory) : IDispo
             // The zone «Comprobante» of the detail: the date, the customer, its document and its VAT condition, as the fiscal PDF says them.
             var values = issued.Result.Values.ToDictionary(value => value.Key, value => value.Value);
             Assert.Equal((ArcaIssueDateWindow.Today(factory.Clock.GetUtcNow().UtcDateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    "Agro del Sur S.A.", "CUIT 30-71234567-1", "IVA Responsable Inscripto"),
+                    "Comercial del Sur S.A.", "CUIT 30-71234567-1", "IVA Responsable Inscripto"),
                 (values["issuedOn"], values["customer"], values["customerDocument"], values["customerVatCondition"]));
             Assert.True(files.Objects.ContainsKey(issued.Document!.StorageKey));
             Assert.Equal("Factura C 00004-00000001.pdf", issued.Document.Name);
@@ -293,7 +293,7 @@ public sealed class ArcaStructuredRecordIssuerTests(ApiFactory factory) : IDispo
     [Fact]
     public async Task A_long_legal_name_reaches_the_stored_voucher_and_its_fiscal_document_whole_and_comes_back_whole_for_the_customers()
     {
-        const string legalName = "Cooperativa Agrícola Ganadera y de Consumo Limitada del Sur de Santa Fe";
+        const string legalName = "Cooperativa Eléctrica Popular y de Consumo Limitada del Sur de Santa Fe";
         var ct = TestContext.Current.CancellationToken;
         var arca = factory.Services.GetRequiredService<FakeArca>();
         arca.Reset();
@@ -350,12 +350,12 @@ public sealed class ArcaStructuredRecordIssuerTests(ApiFactory factory) : IDispo
 
     private static StructuredIssueRequest Request(Guid runId) => new(runId, Guid.CreateVersion7(),
     [
-        new("customer", Guid.NewGuid().ToString("D"), "Agro del Sur S.A.",
+        new("customer", Guid.NewGuid().ToString("D"), "Comercial del Sur S.A.",
             new Dictionary<string, string> { ["tax_id"] = "30-71234567-1", ["vat_condition"] = "1", ["address"] = "Ruta 8 km 225" }),
         new("concept", "1", "Productos"),
         new("items", null, Items:
         [
-            [new("description", "Semilla de soja"), new("quantity", "2"), new("unitPrice", "600.25")],
+            [new("description", "Tóner negro 85A"), new("quantity", "2"), new("unitPrice", "600.25")],
             [new("description", "Flete"), new("quantity", "1"), new("unitPrice", "100")],
         ]),
         new("total", "1300.5"),

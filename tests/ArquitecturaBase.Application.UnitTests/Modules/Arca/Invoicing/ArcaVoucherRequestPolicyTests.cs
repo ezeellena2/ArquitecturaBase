@@ -122,8 +122,8 @@ public sealed class ArcaVoucherRequestPolicyTests
 
     internal static (ArcaVoucher Voucher, ArcaVoucherPayload Payload) Invoice()
     {
-        ArcaVoucherLine[] lines = [new ArcaVoucherLine("Semilla de soja", 10m, 52000m, 520000m), new ArcaVoucherLine("Flete", 1m, 85500m, 85500m)];
-        var payload = new ArcaVoucherPayload(ArcaVoucherPayload.CurrentVersion, new ArcaVoucherParty(80, 30712345671, "Agro del Sur S.A.", 1, "Ruta 8 km 225"),
+        ArcaVoucherLine[] lines = [new ArcaVoucherLine("Tóner negro 85A", 10m, 52000m, 520000m), new ArcaVoucherLine("Flete", 1m, 85500m, 85500m)];
+        var payload = new ArcaVoucherPayload(ArcaVoucherPayload.CurrentVersion, new ArcaVoucherParty(80, 30712345671, "Comercial del Sur S.A.", 1, "Ruta 8 km 225"),
             null, null, null, lines, ArcaVoucherRequestPolicy.Amounts(ArcaVoucherClass.C, lines, false),
             new ArcaVoucherIssuer("Lucía Fernández", "Av. San Martín 1250, Pergamino", ArcaTaxStatus.Monotax, "27-28765433-8", new DateOnly(2019, 3, 1)), null, false);
         var voucher = ArcaVoucher.Create(Guid.CreateVersion7(), ArcaEnvironment.Testing, Guid.CreateVersion7(), ArcaVoucherClass.C, ArcaVoucherKind.Invoice,
@@ -133,11 +133,11 @@ public sealed class ArcaVoucherRequestPolicyTests
 
     internal static (ArcaVoucher Voucher, ArcaVoucherPayload Payload) Invoice(ArcaVoucherClass voucherClass, bool pricesIncludeVat)
     {
-        var receiver = voucherClass == ArcaVoucherClass.A ? new ArcaVoucherParty(80, 30712345671, "Agro del Sur S.A.", 1, "Ruta 8 km 225")
+        var receiver = voucherClass == ArcaVoucherClass.A ? new ArcaVoucherParty(80, 30712345671, "Comercial del Sur S.A.", 1, "Ruta 8 km 225")
             : new ArcaVoucherParty(99, 0, "Consumidor final", 5, null);
         ArcaVoucherLine[] lines =
         [
-            new ArcaVoucherLine("Semilla de soja", 10m, 52000m, 520000m, new(ArcaVatTreatmentKind.Taxed, 5)),
+            new ArcaVoucherLine("Tóner negro 85A", 10m, 52000m, 520000m, new(ArcaVatTreatmentKind.Taxed, 5)),
             new ArcaVoucherLine("Flete", 1.5m, 0.125m, 0.19m, new(ArcaVatTreatmentKind.Taxed, 4)),
         ];
         var amounts = ArcaVoucherRequestPolicy.Amounts(voucherClass, lines, pricesIncludeVat);

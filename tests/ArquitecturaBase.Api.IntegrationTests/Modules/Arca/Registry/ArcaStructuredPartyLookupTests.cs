@@ -34,7 +34,7 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         try
         {
             // The whole legal name also goes in its own field: the text of an option of «Clientes» admits 30 characters.
-            const string legalName = "Cooperativa Agrícola Ganadera y de Consumo Limitada del Sur de Córdoba";
+            const string legalName = "Cooperativa Eléctrica Popular y de Consumo Limitada del Sur de Córdoba";
             arca.Person = new FakeArcaPerson(legalName, null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
             var found = await FindAsync("30-50001091-2");
             Assert.Equal(legalName, found.Name);
@@ -46,7 +46,7 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
             Assert.Equal("Arca.Registry.PersonNotFound", (await FindAsync("20123456786")).FailureCode);
 
             // B3: with errors in what decides the VAT condition it is not inferred (it would be a B instead of an A), and asks to check.
-            arca.Person = new FakeArcaPerson("Agro del Sur S.A.", null, null, "Ruta 8 km 225", "Pergamino", "BUENOS AIRES", [], false, [],
+            arca.Person = new FakeArcaPerson("Comercial del Sur S.A.", null, null, "Ruta 8 km 225", "Pergamino", "BUENOS AIRES", [], false, [],
                 ["No cumple con las condiciones para enviar datos del regimen general"]);
             Assert.Equal("Arca.Registry.VatConditionUnclear", (await FindAsync("30712345671")).FailureCode);
 
@@ -70,11 +70,11 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         scenario.Arca.Relations = [ArcaPersistenceScenario.PlatformCuit];
         await scenario.StartAsync([FakeArca.InvoicingService], mode: "PlatformDelegation");
         await scenario.UploadAsync();
-        scenario.Arca.Person = new FakeArcaPerson("Agro del Sur SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
+        scenario.Arca.Person = new FakeArcaPerson("Comercial del Sur SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
 
         var found = await FindAsync("30-50001091-2");
 
-        Assert.Equal(("Agro del Sur SA", null), (found.Name, found.FailureCode));
+        Assert.Equal(("Comercial del Sur SA", null), (found.Name, found.FailureCode));
         var consulted = scenario.Arca.LastRequest("getPersona_v2")!;
         Assert.Equal((ArcaPersistenceScenario.PlatformCuit, "30500010912"), (consulted.Element("cuitRepresentada")?.Value, consulted.Element("idPersona")?.Value));
     }
@@ -88,16 +88,16 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         try
         {
             // Another CUIT first, so the ticket of the constancia is ready and the failure falls on the registry.
-            arca.Person = new FakeArcaPerson("Agro del Sur SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
+            arca.Person = new FakeArcaPerson("Comercial del Sur SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
             Assert.Null((await FindAsync("20-12345678-6")).FailureCode);
             arca.Fail(FakeArca.RegistryService, FakeArcaFailure.ServiceUnavailable);
             Assert.Equal("Arca.Connection.Unavailable", (await FindAsync("30-50001091-2")).FailureCode);
 
-            Assert.Equal("Agro del Sur SA", (await FindAsync("30500010912")).Name);
+            Assert.Equal("Comercial del Sur SA", (await FindAsync("30500010912")).Name);
             var calls = arca.Calls("getPersona_v2", FakeArca.RegistryService);
             arca.Person = new FakeArcaPerson("Otra razón social SA", null, null, null, null, null, [30], false, []);
 
-            Assert.Equal("Agro del Sur SA", (await FindAsync("30-50001091-2")).Name);
+            Assert.Equal("Comercial del Sur SA", (await FindAsync("30-50001091-2")).Name);
             Assert.Equal(calls, arca.Calls("getPersona_v2", FakeArca.RegistryService));
         }
         finally

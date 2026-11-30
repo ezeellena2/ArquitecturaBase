@@ -94,7 +94,7 @@ public sealed class ArcaConnectionEndpointsTests(ApiFactory factory) : IDisposab
         Assert.All(tested.GetProperty("checks").EnumerateArray(), check => Assert.Equal("Ready", check.GetProperty("status").GetString()));
         Assert.Equal("Unverified", tested.GetProperty("connection").GetProperty("status").GetString());
         var company = await scenario.ReadAsync(await scenario.Client.GetAsync("/api/arca/registry/company", Ct), HttpStatusCode.OK);
-        Assert.Equal(("Campo SA", "RegisteredTaxpayer"), (company.GetProperty("legalName").GetString(), company.GetProperty("vatCondition").GetString()));
+        Assert.Equal(("Ejemplo SA", "RegisteredTaxpayer"), (company.GetProperty("legalName").GetString(), company.GetProperty("vatCondition").GetString()));
 
         scenario.Arca.PointsOfSale = [new FakeArcaPointOfSale(5, "CAE - Factura", "N", "NULL")];
         var points = await scenario.ReadAsync(await scenario.Client.GetAsync("/api/arca/invoicing/points-of-sale", Ct), HttpStatusCode.OK);

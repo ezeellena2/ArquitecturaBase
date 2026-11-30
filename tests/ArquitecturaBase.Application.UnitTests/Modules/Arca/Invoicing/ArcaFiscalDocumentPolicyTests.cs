@@ -91,7 +91,7 @@ public sealed class ArcaFiscalDocumentPolicyTests
 
         var document = ArcaFiscalDocumentPolicy.Build(Authorized(voucher), payload);
 
-        Assert.Equal([new ArcaFiscalLine("Semilla de soja", 10m, 52000m, 520000m), new ArcaFiscalLine("Flete", 1m, 85500m, 85500m)], document.Lines);
+        Assert.Equal([new ArcaFiscalLine("Tóner negro 85A", 10m, 52000m, 520000m), new ArcaFiscalLine("Flete", 1m, 85500m, 85500m)], document.Lines);
         Assert.Empty(document.Subtotals);
         Assert.Equal(((decimal?)null, (string?)null), (document.VatContained, document.Legend));
     }
@@ -104,7 +104,7 @@ public sealed class ArcaFiscalDocumentPolicyTests
         var document = ArcaFiscalDocumentPolicy.Build(Authorized(voucher), payload);
 
         Assert.Equal(("A", "COD. 01", 629200.21m), (document.ClassLetter, document.TypeCode, document.Total));
-        Assert.Equal([new ArcaFiscalLine("Semilla de soja", 10m, 52000m, 520000m, "21%"), new ArcaFiscalLine("Flete", 1.5m, 0.125m, 0.19m, "10,5%")],
+        Assert.Equal([new ArcaFiscalLine("Tóner negro 85A", 10m, 52000m, 520000m, "21%"), new ArcaFiscalLine("Flete", 1.5m, 0.125m, 0.19m, "10,5%")],
             document.Lines);
         Assert.Equal([new ArcaFiscalAmount("Importe neto gravado", 520000.19m), new ArcaFiscalAmount("IVA 10,5%", 0.02m), new ArcaFiscalAmount("IVA 21%", 109200m)],
             document.Subtotals);
@@ -131,7 +131,7 @@ public sealed class ArcaFiscalDocumentPolicyTests
 
         var document = ArcaFiscalDocumentPolicy.Build(Authorized(voucher), payload);
 
-        Assert.Equal([new ArcaFiscalLine("Semilla de soja", 10m, 42975.21m, 429752.07m, "21%"), new ArcaFiscalLine("Flete", 1.5m, 0.11m, 0.17m, "10,5%")],
+        Assert.Equal([new ArcaFiscalLine("Tóner negro 85A", 10m, 42975.21m, 429752.07m, "21%"), new ArcaFiscalLine("Flete", 1.5m, 0.11m, 0.17m, "10,5%")],
             document.Lines);
         Assert.Equal([new ArcaFiscalAmount("Importe neto gravado", 429752.24m), new ArcaFiscalAmount("IVA 10,5%", 0.02m), new ArcaFiscalAmount("IVA 21%", 90247.93m)],
             document.Subtotals);
@@ -184,7 +184,7 @@ public sealed class ArcaFiscalDocumentPolicyTests
         var document = ArcaFiscalDocumentPolicy.Build(Authorized(voucher), payload);
 
         Assert.Equal(("B", "COD. 06", 629200.21m), (document.ClassLetter, document.TypeCode, document.Total));
-        Assert.Equal([new ArcaFiscalLine("Semilla de soja", 10m, 62920m, 629200m), new ArcaFiscalLine("Flete", 1.5m, 0.14m, 0.21m)], document.Lines);
+        Assert.Equal([new ArcaFiscalLine("Tóner negro 85A", 10m, 62920m, 629200m), new ArcaFiscalLine("Flete", 1.5m, 0.14m, 0.21m)], document.Lines);
         Assert.Empty(document.Subtotals);
         Assert.Equal(((decimal?)109200.02m, (string?)null), (document.VatContained, document.Legend));
     }

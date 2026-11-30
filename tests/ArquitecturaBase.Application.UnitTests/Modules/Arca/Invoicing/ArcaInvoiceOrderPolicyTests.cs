@@ -32,7 +32,7 @@ public sealed class ArcaInvoiceOrderPolicyTests
     [Fact]
     public void The_receiver_name_is_the_legal_name_field_and_not_the_option_text_cut_at_30_characters()
     {
-        const string legalName = "Cooperativa Agrícola Ganadera y de Consumo Limitada del Sur de Santa Fe";
+        const string legalName = "Cooperativa Eléctrica Popular y de Consumo Limitada del Sur de Santa Fe";
         var customer = Customer("30-71234567-1", "1", null);
         var fields = new Dictionary<string, string>(customer.Fields!) { ["legal_name"] = legalName };
 
@@ -63,7 +63,7 @@ public sealed class ArcaInvoiceOrderPolicyTests
         {
             Items =
             [
-                [new("description", "Semilla"), new("quantity", "10"), new("unitPrice", "52000"), new("vatRate", "5")],
+                [new("description", "Tóner"), new("quantity", "10"), new("unitPrice", "52000"), new("vatRate", "5")],
                 [new("description", "Manual"), new("quantity", "1"), new("unitPrice", "15000"), new("vatRate", "exempt")],
                 [new("description", "Sellado"), new("quantity", "1"), new("unitPrice", "500"), new("vatRate", "not-taxed")],
             ],
@@ -79,7 +79,7 @@ public sealed class ArcaInvoiceOrderPolicyTests
     {
         var order = Order(data => data.Select(datum => datum.Key == "items" ? datum with
         {
-            Items = [[new("description", "Semilla"), new("quantity", "10"), new("unitPrice", "52000")]],
+            Items = [[new("description", "Tóner"), new("quantity", "10"), new("unitPrice", "52000")]],
         } : datum)).Value;
 
         Assert.Equal(new ArcaVoucherVat(ArcaVatTreatmentKind.Taxed, 5), Assert.Single(order.Items).Vat);
@@ -93,7 +93,7 @@ public sealed class ArcaInvoiceOrderPolicyTests
     {
         var result = Order(data => data.Select(datum => datum.Key == "items" ? datum with
         {
-            Items = [[new("description", "Semilla"), new("quantity", "1"), new("unitPrice", "100"), new("vatRate", vatRate)]],
+            Items = [[new("description", "Tóner"), new("quantity", "1"), new("unitPrice", "100"), new("vatRate", vatRate)]],
         } : datum));
 
         Assert.Equal(ArcaInvoicingErrors.ItemsInvalid, result.Error);

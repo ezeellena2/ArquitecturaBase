@@ -879,7 +879,7 @@ public sealed class ArcaVoucherQueueTests(ApiFactory factory) : IDisposable
             {
                 Items =
                 [
-                    new ArcaVoucherOrderItem("Semilla de soja", 10m, 52000m, new(ArcaVatTreatmentKind.Taxed, 5)),
+                    new ArcaVoucherOrderItem("Tóner negro 85A", 10m, 52000m, new(ArcaVatTreatmentKind.Taxed, 5)),
                     new ArcaVoucherOrderItem("Flete", 1m, 85500m, new(ArcaVatTreatmentKind.Taxed, 4)),
                 ],
                 // The form's «Total» is the sum of the items, without the VAT that the A adds.

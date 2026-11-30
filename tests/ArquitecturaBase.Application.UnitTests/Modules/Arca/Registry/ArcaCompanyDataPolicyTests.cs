@@ -47,18 +47,18 @@ public sealed class ArcaCompanyDataPolicyTests
     {
         Assert.Equal("Ruta 9 km 400, Marcos Juárez, CORDOBA", ArcaCompanyDataPolicy.FiscalAddress(Person()));
         Assert.Equal("Ruta 9 km 400, CORDOBA", ArcaCompanyDataPolicy.FiscalAddress(Person(address: Address with { Locality = " " })));
-        Assert.Equal(string.Empty, ArcaCompanyDataPolicy.FiscalAddress(new ArcaRegistryPerson("Campo SA", null, null, null, [], false, [])));
+        Assert.Equal(string.Empty, ArcaCompanyDataPolicy.FiscalAddress(new ArcaRegistryPerson("Ejemplo SA", null, null, null, [], false, [])));
     }
 
     [Fact]
     public void The_legal_name_is_the_business_name_or_the_first_and_last_name()
     {
-        Assert.Equal("Campo SA", ArcaCompanyDataPolicy.LegalName(Person(legalName: " Campo SA ")));
+        Assert.Equal("Ejemplo SA", ArcaCompanyDataPolicy.LegalName(Person(legalName: " Ejemplo SA ")));
         Assert.Equal("Juana Pérez", ArcaCompanyDataPolicy.LegalName(Person(legalName: null, firstName: "Juana", lastName: "Pérez")));
         Assert.Equal(string.Empty, ArcaCompanyDataPolicy.LegalName(Person(legalName: null)));
     }
 
-    private static ArcaRegistryPerson Person(string? legalName = "Campo SA", string? firstName = null, string? lastName = null,
+    private static ArcaRegistryPerson Person(string? legalName = "Ejemplo SA", string? firstName = null, string? lastName = null,
         ArcaRegistryAddress? address = null, int[]? taxIds = null, bool isMonotax = false) =>
         new(legalName, firstName, lastName, address ?? Address, taxIds ?? [], isMonotax, []);
 }

@@ -30,7 +30,7 @@ public sealed partial class ArcaFiscalPdfRendererTests
     [Fact]
     public void A_long_description_is_wrapped_and_not_lost()
     {
-        var longText = string.Join(' ', Enumerable.Repeat("Semilla de soja certificada", 7));
+        var longText = string.Join(' ', Enumerable.Repeat("Resma A4 de papel reciclado", 7));
         var document = Document(1) with { Lines = [new ArcaFiscalLine(longText, 1m, 1m, 1m)] };
 
         Assert.Equal(1, Pages(new ArcaFiscalPdfRenderer().Render(document)));
@@ -39,7 +39,7 @@ public sealed partial class ArcaFiscalPdfRendererTests
     [Fact]
     public void A_long_receiver_name_and_address_are_wrapped_into_lines_without_losing_anything()
     {
-        const string name = "Cooperativa Agrícola Ganadera y de Consumo Limitada del Sur de Santa Fe";
+        const string name = "Cooperativa Eléctrica Popular y de Consumo Limitada del Sur de Santa Fe";
         const string address = "Ruta Nacional 33 km 642, Parque Industrial Venado Tuerto, Lote 14, Venado Tuerto, SANTA FE";
         var document = Document(2) with { ReceiverName = name, ReceiverAddress = address };
 
@@ -94,7 +94,7 @@ public sealed partial class ArcaFiscalPdfRendererTests
 
     private static ArcaFiscalDocument Document(int lines) => new("Lucía Fernández", "Av. San Martín 1250, Pergamino", "Responsable Monotributo",
         "27-28765433-8", "27-28765433-8", new DateOnly(2019, 3, 1), "C", "COD. 11", "FACTURA", "00004-00000012", new DateOnly(2026, 11, 9),
-        "Agro del Sur S.A.", "CUIT 30-71234567-1", "IVA Responsable Inscripto", "Ruta 8 km 225", null, null, null,
+        "Comercial del Sur S.A.", "CUIT 30-71234567-1", "IVA Responsable Inscripto", "Ruta 8 km 225", null, null, null,
         [.. Enumerable.Range(1, lines).Select(index => new ArcaFiscalLine($"Ítem {index}", 1m, 100m, 100m))], 100m * lines, "76451234567890",
         new DateOnly(2026, 11, 19), "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9", null, [], null, null);
 }

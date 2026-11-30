@@ -9,10 +9,10 @@ public sealed class ArcaRegistryCompanyTests
     {
         var connectionId = Guid.CreateVersion7();
 
-        var company = ArcaRegistryCompany.Create(connectionId, "  Agropecuaria Los Tilos S.A. ", ArcaVatCondition.RegisteredTaxpayer, " Ruta 8 km 612 ");
+        var company = ArcaRegistryCompany.Create(connectionId, "  Comercial Los Tilos S.A. ", ArcaVatCondition.RegisteredTaxpayer, " Ruta 8 km 612 ");
 
         Assert.Equal(connectionId, company.ConnectionId);
-        Assert.Equal("Agropecuaria Los Tilos S.A.", company.LegalName);
+        Assert.Equal("Comercial Los Tilos S.A.", company.LegalName);
         Assert.Equal(ArcaVatCondition.RegisteredTaxpayer, company.VatCondition);
         Assert.Equal("Ruta 8 km 612", company.FiscalAddress);
     }

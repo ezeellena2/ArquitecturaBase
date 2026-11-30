@@ -14,7 +14,7 @@ public sealed class ArcaVoucherOrderPolicyTests
     {
         var lines = ArcaVoucherOrderPolicy.Lines(Order(), Today);
 
-        Assert.Equal([new ArcaVoucherLine("Semilla de soja", 10m, 52000m, 520000m), new ArcaVoucherLine("Flete", 1.5m, 0.125m, 0.19m)], lines.Value);
+        Assert.Equal([new ArcaVoucherLine("Tóner negro 85A", 10m, 52000m, 520000m), new ArcaVoucherLine("Flete", 1.5m, 0.125m, 0.19m)], lines.Value);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public sealed class ArcaVoucherOrderPolicyTests
     [InlineData(1, 30712345671L, 1)]
     public void A_receiver_with_an_invalid_document_is_rejected(int documentType, long number, int condition)
     {
-        var order = Order() with { Receiver = new(documentType, number, "Agro del Sur S.A.", condition, null) };
+        var order = Order() with { Receiver = new(documentType, number, "Comercial del Sur S.A.", condition, null) };
 
         Assert.Equal(ArcaInvoicingErrors.ReceiverInvalid, ArcaVoucherOrderPolicy.Lines(order, Today).Error);
     }
@@ -102,7 +102,7 @@ public sealed class ArcaVoucherOrderPolicyTests
         Assert.Equal(ArcaInvoicingErrors.AmountTooLarge, ArcaVoucherOrderPolicy.Lines(twoLines, Today).Error);
 
         // The A adds the VAT to the net: a net that fits can go above with it.
-        var nearMax = Order() with { Items = [new ArcaVoucherOrderItem("Campo", 1m, 9_000_000_000_000m, Rate(5))], ExpectedTotal = null };
+        var nearMax = Order() with { Items = [new ArcaVoucherOrderItem("Maquinaria", 1m, 9_000_000_000_000m, Rate(5))], ExpectedTotal = null };
         Assert.True(ArcaVoucherOrderPolicy.Lines(nearMax, Today).IsSuccess);
         Assert.Equal(ArcaInvoicingErrors.AmountTooLarge, ForClass(ArcaVoucherClass.A, nearMax).Error);
     }
@@ -120,7 +120,7 @@ public sealed class ArcaVoucherOrderPolicyTests
     {
         var lines = ArcaVoucherOrderPolicy.Lines(Taxed(Order()), Today);
 
-        Assert.Equal([new ArcaVoucherLine("Semilla de soja", 10m, 52000m, 520000m, Rate(5)), new ArcaVoucherLine("Flete", 1.5m, 0.125m, 0.19m, Rate(4))],
+        Assert.Equal([new ArcaVoucherLine("Tóner negro 85A", 10m, 52000m, 520000m, Rate(5)), new ArcaVoucherLine("Flete", 1.5m, 0.125m, 0.19m, Rate(4))],
             lines.Value);
     }
 
@@ -223,6 +223,6 @@ public sealed class ArcaVoucherOrderPolicyTests
     private static ArcaVoucherOrder Taxed(ArcaVoucherOrder order) =>
         order with { Items = [order.Items[0] with { Vat = Rate(5) }, order.Items[1] with { Vat = Rate(4) }] };
 
-    private static ArcaVoucherOrder Order() => new(Guid.CreateVersion7(), new ArcaVoucherParty(80, 30712345671, "Agro del Sur S.A.", 1, "Ruta 8 km 225"),
-        1, Today, null, null, null, [new ArcaVoucherOrderItem("Semilla de soja", 10m, 52000m), new ArcaVoucherOrderItem("Flete", 1.5m, 0.125m)], 520000.19m);
+    private static ArcaVoucherOrder Order() => new(Guid.CreateVersion7(), new ArcaVoucherParty(80, 30712345671, "Comercial del Sur S.A.", 1, "Ruta 8 km 225"),
+        1, Today, null, null, null, [new ArcaVoucherOrderItem("Tóner negro 85A", 10m, 52000m), new ArcaVoucherOrderItem("Flete", 1.5m, 0.125m)], 520000.19m);
 }

@@ -40,8 +40,8 @@ internal static class ArcaVoucherScenario
     }
 
     public static ArcaVoucherOrder Order(DateOnly issueOn, Guid? requestKey = null, long documentNumber = 30712345671) => new(
-        requestKey ?? Guid.CreateVersion7(), new ArcaVoucherParty(80, documentNumber, "Agro del Sur S.A.", 1, "Ruta 8 km 225"), 1, issueOn, null, null, null,
-        [new ArcaVoucherOrderItem("Semilla de soja", 10m, 52000m), new ArcaVoucherOrderItem("Flete", 1m, 85500m)], 605500m);
+        requestKey ?? Guid.CreateVersion7(), new ArcaVoucherParty(80, documentNumber, "Comercial del Sur S.A.", 1, "Ruta 8 km 225"), 1, issueOn, null, null, null,
+        [new ArcaVoucherOrderItem("Tóner negro 85A", 10m, 52000m), new ArcaVoucherOrderItem("Flete", 1m, 85500m)], 605500m);
 
     public static ArcaVoucherSequenceRow Sequence(int voucherType = 11) =>
         new(ArcaEnvironment.Testing, ArcaPersistenceScenario.Cuit, PointOfSale, voucherType);
