@@ -9,7 +9,7 @@ El 29/11 el titular pidió un «bot» que haga cada paso de un desarrollo:
 
 Lo quiere fuera de su PC, porque va a ser trabajo en equipo: alguien crea el ticket en Jira y el resto sale solo, con tres
 frenos en los que decide una persona. Se diseñó conversando, un tema por vez, y quedó programado y armado en Jira el
-mismo día. El piloto corrió esa noche hasta el freno 3 (sección 8).
+mismo día. El piloto se cerró esa noche (sección 8).
 
 **Las fuentes**, que mandan sobre este resumen:
 - el [plan](../2026-11-29-bot-de-desarrollo.md), con las decisiones BD1 a BD10, los agentes, el costo y las tareas T1 a T8;
@@ -213,11 +213,11 @@ Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de doc
     del 29/11, `BOT_JIRA_EMAIL`.
 
   El push de `0e8def2c` subió todo a GitHub y publicó en dev, en verde (corrida 46298675060).
-- **El piloto 1 con O21 (T6), hasta el freno 3:** el plan de AB-88 con dos subtareas (AB-122 en el front y AB-123 en la
-  documentación del back), un comentario por agente y los dos PR, con la suite completa en verde y unidos el 29/11. En el camino arregló cinco cosas,
+- **El piloto 1 con O21 (T6), cerrado el 29/11:** el plan de AB-88 con dos subtareas (AB-122 en el front y AB-123 en la
+  documentación del back), un comentario por agente, los dos PR con la suite completa en verde, unidos con merge commit, y
+  la prueba en dev. En el camino arregló cinco cosas,
   cada una con su test; están en el plan.
 - **Falta:**
-  - probar el piloto en dev (T6);
   - la regla de `main` de cada repo (T3): al 29/11 ninguno de los dos tiene protección;
   - el piloto 2, del back con datos o permisos (T7);
   - la fase 1 de Soporte (T8), que antes registra su diseño en `docs/design` del front.
@@ -228,7 +228,9 @@ Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de doc
   - que una suite roja vuelva sola al arreglador;
   - volver a revisar lo que cambió el arreglador en una subtarea con `riesgo`;
   - programar el back y el front en paralelo cuando no dependen entre sí;
-  - los cinco ajustes chicos que dejó el piloto, en el plan.
+  - los cinco ajustes chicos que dejó el piloto, en el plan;
+  - un revisor final del PR entero, back y front juntos, que pidió el titular el 29/11: CodeRabbit no revisa los PR del bot
+    porque los repos son de una cuenta personal.
 
 **Lo que se descartó:**
 - **Un workflow de Claude Code en la PC del titular:** corre en su PC y desde un chat.

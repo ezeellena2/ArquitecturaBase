@@ -1,9 +1,9 @@
 # Bot de desarrollo: del ticket de Jira al PR, con agentes en GitHub Actions
 
 Estado: **diseño acordado con el titular el 2026-11-29; el bot, programado y subido el mismo día**, con las credenciales
-(T1) y Jira (T2) listos. El piloto con la fecha al pie del visor de fotos (O21, AB-88) llegó el mismo día al freno 3:
-el plan, sus dos subtareas y los dos PR, con la suite completa en verde, unidos con merge commit. Faltan la prueba en dev y
-la regla de `main` de cada repo (T3). El primer uso grande es la fase 1 de
+(T1) y Jira (T2) listos. El piloto con la fecha al pie del visor de fotos (O21, AB-88) se cerró el mismo día: el plan,
+sus dos subtareas, los dos PR con la suite completa en verde, unidos con merge commit, y la prueba en dev. Faltan la regla de
+`main` de cada repo (T3) y el revisor final del PR entero que pidió el titular. El primer uso grande es la fase 1 de
 [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se usa:
 [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
@@ -197,7 +197,9 @@ Además de las de `AGENTS.md`:
 
 Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
-no dependen entre sí. El piloto sumó cinco ajustes chicos (AB-126):
+no dependen entre sí. El titular pidió además un revisor final del PR entero, back y front juntos (2026-11-29, AB-127): CodeRabbit
+no revisa los PR del bot, porque los repos son de una cuenta personal y no deja darle un asiento. Se diseña con él antes de
+armarlo. El piloto sumó cinco ajustes chicos (AB-126):
 
 - El auditor documental no corre en la rama del bot, porque exige `main`: en AB-123 el programador revisó los enlaces a
   mano.
@@ -271,6 +273,6 @@ el sí del titular.
 | T3 | GitHub: la regla de `main` de cada repo (PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo) y la suite completa de un ticket en `deploy.yml` | Claude, con el permiso del titular para la regla | La suite, en el repo el 2026-11-29; falta la regla |
 | T4 | El bot: los workflows `bot-*.yml`, los pedidos de cada agente, el orquestador y los topes | Claude, con TDD en el orquestador | Hecha y subida el 2026-11-29, con los cinco arreglos del piloto |
 | T5 | Las reglas: la del bot en su carpeta (`.github/bot/AGENTS.md`; la raíz no se agrandó porque su cadena más larga ya está al borde de los 30 KB y `AGENTS.md` admite la rama como «pedido explícito»), su carpeta en el mapa, la [guía](../guides/bot-de-desarrollo.md) y el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md) | Claude | Hecha el 2026-11-29 |
-| T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Hasta el freno 3 el 2026-11-29: el disparo solo, el plan con AB-122 (front) y AB-123 (docs del back), un comentario por agente, [ArquitecturaBase#1](https://github.com/ezeellena2/ArquitecturaBase/pull/1) y [ArquitecturaBaseFront#1](https://github.com/ezeellena2/ArquitecturaBaseFront/pull/1) con la suite en verde y unidos con merge commit (front a182077f, back 218a0e97), y nada sensible en GitHub; el cupo y el tiempo, en [Costo y tiempo](#costo-y-tiempo). Falta la prueba en dev (freno 3) |
+| T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Hecha el 2026-11-29: el disparo solo, el plan con AB-122 (front) y AB-123 (docs del back), un comentario por agente, [ArquitecturaBase#1](https://github.com/ezeellena2/ArquitecturaBase/pull/1) y [ArquitecturaBaseFront#1](https://github.com/ezeellena2/ArquitecturaBaseFront/pull/1) con la suite en verde y unidos con merge commit (front a182077f, back 218a0e97), dev sano, y nada sensible en GitHub; el cupo y el tiempo, en [Costo y tiempo](#costo-y-tiempo). La prueba en dev la hizo Claude en el Chrome del titular: con un formulario de prueba, el visor muestra la fecha en el detalle, la pestaña Fotos y la planilla |
 | T7 | Piloto 2: una tarea del back que toque datos o permisos, para la revisión a fondo | A elegir | Pendiente |
 | T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para el bot». SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |

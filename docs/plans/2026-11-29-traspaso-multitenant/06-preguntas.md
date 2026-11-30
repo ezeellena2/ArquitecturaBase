@@ -41,7 +41,7 @@ Las que hablan de Azure o de GitHub, verificalas en su documentación antes de d
     - b) Sólo la vista de la plataforma.
 95. **El bot de desarrollo en el multitenant** ([02](02-bot-de-desarrollo.md)).
     - a) Esperar los dos pilotos de acá (la fecha del visor de fotos y una tarea del back con datos o permisos) y recién ahí
-      armarlo en tu repo, con KAN y el diseño del ADR 0035. Recomendada: el primer piloto llegó al freno 3 el 29/11 y
+      armarlo en tu repo, con KAN y el diseño del ADR 0035. Recomendada: el primer piloto se cerró el 29/11 y
       dejó cinco arreglos; falta el del back. Los pilotos dicen el costo, el tiempo y lo que falta, y el bot gasta de la
       misma suscripción que los chats.
     - b) Armarlo ya, en paralelo con los pilotos.
