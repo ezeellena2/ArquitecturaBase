@@ -125,6 +125,18 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api.IntegrationTests/TestFeatures/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Arca/AGENTS.md) | Escenario de persistencia y dobles de ARCA, sin red. |
 | [ArchitectureTests/Modules/Arca](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Arca/AGENTS.md) | Frontera entre familias: cada una usa sólo `Connection`; dueño y prefijos de los locks. |
 
+El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md)) agrega estos ámbitos:
+
+| Ámbito | Responsabilidad |
+| --- | --- |
+| [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos y, con el pedido, entidades y errores. |
+| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk` y la conexión por despliegue con su validación al arrancar. |
+| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones; con su desarrollo, la persistencia, el cliente de Jira y el worker del envío. |
+| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; sus controllers y contratos. |
+| [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos. |
+| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad y validador de la conexión. |
+| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias. |
+
 Domain/Common, Results y ValueObjects siguen Domain. Application/Configuration y los subgrupos de modelos y validadores siguen su capa y área; las reglas técnicas de Json, Localization, RateLimiting y OpenApi están en Api. Templates, recursos de correo y persistencia de módulos siguen su adaptador o módulo. Los detalles de docs siguen docs/AGENTS.md.
 
 No se crean pares en `bin`, `obj`, `node_modules`, `dist`, `artifacts`, archivos individuales ni carpetas vacías. Un subámbito nuevo se justifica por una responsabilidad o riesgo que el padre no explica suficientemente.

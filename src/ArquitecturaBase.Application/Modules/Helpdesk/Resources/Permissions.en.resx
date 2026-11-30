@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Area.helpdesk" xml:space="preserve"><value>Support</value></data>
+  <data name="Permission.helpdesk.request" xml:space="preserve"><value>Ask support for help</value></data>
+  <data name="PermissionDescription.helpdesk.request" xml:space="preserve"><value>Report a problem or ask the app's support for an improvement, and see your own requests.</value></data>
+  <data name="Permission.helpdesk.readall" xml:space="preserve"><value>View the company's requests</value></data>
+  <data name="PermissionDescription.helpdesk.readall" xml:space="preserve"><value>See the support requests of everyone in the company, with who made each one.</value></data>
+</root>
