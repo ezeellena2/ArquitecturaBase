@@ -123,7 +123,9 @@ la integración, `vitest` y Playwright completos, los arneses y las bisecciones,
 
 La corrida completa va una vez por día, o antes de publicar, para todo lo que entró
 ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)): build sin advertencias y `dotnet test`
-completo para backend, con integración Docker; `npm run build`, `npm run lint`, `npm run test` y
+completo para backend, con integración Docker, más el build y el `--self-test` del
+[arnés de calificación](../../harnesses/assistant-qualification/README.md), que está fuera de la solución y
+no lo compila ningún otro paso; `npm run build`, `npm run lint`, `npm run test` y
 `npm run test:visual` para front. No se corre una por chat, por tarea ni por desarrollo: la corre una sola
 sesión, por el carril y con la PC quieta. Un desarrollo se cierra cuando lo incluye una corrida completa en
 verde. Lo que se usa desde el celular (cámara, toque, fotos sobre una red lenta) se prueba además una vez
