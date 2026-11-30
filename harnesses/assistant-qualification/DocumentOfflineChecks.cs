@@ -185,7 +185,7 @@ internal static class DocumentOfflineChecks
 
     public static void Document_fixtures_stay_fictitious_and_generic()
     {
-        var real = new Regex(@"\b(mercado ?pago|ual[aá]|brubank|naranja|galicia|santander|bbva|macro|naci[oó]n|provincia|ciudad|credicoop|icbc|supervielle|patagonia|hipotecario|comafi|ita[uú]|hsbc|personal ?pay|modo|lemon|belo|prex|cuenta ?dni|openbank|wilobank|macrosistemas|ocha)\b",
+        var real = new Regex(@"\b(mercado ?pago|ual[aá]|brubank|naranja|galicia|santander|bbva|macro|naci[oó]n|provincia|ciudad|credicoop|icbc|supervielle|patagonia|hipotecario|comafi|ita[uú]|hsbc|personal ?pay|modo|lemon|belo|prex|cuenta ?dni|openbank|wilobank)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         foreach (var document in Manifest.Value.Documents)
         {

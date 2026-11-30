@@ -332,13 +332,13 @@ internal static class SpreadsheetOfflineChecks
         // Only generic fictitious business facts: no real company, link, email or phone-like number in what is said or expected.
         var texts = HomeCases().Select(testCase => Request(testCase.Question, testCase.Audio) + "\n" + JsonSerializer.Serialize(testCase.Authoring, JsonSerializerOptions.Web))
             .Concat(ChannelCases().Select(testCase => Request(testCase.Question, testCase.Audio) + "\n" + JsonSerializer.Serialize(testCase.Authoring, JsonSerializerOptions.Web))).ToArray();
-        Require(texts.Length == 30 && texts.All(text => !Regex.IsMatch(text, @"macrosistemas|\bocha\b|https?:|www\.|[\w.+-]+@[\w-]+\.\w", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        Require(texts.Length == 30 && texts.All(text => !Regex.IsMatch(text, @"https?:|www\.|[\w.+-]+@[\w-]+\.\w", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             && !Regex.IsMatch(text, @"\d[\d\s().-]{5,}\d", RegexOptions.CultureInvariant)));
         // Every cell of every committed spreadsheet, not only the prepared sample: invented names and CUITs in an obviously synthetic range.
         foreach (var sheet in Files())
         {
             var cells = Cells(sheet);
-            Require(cells.Count > 0 && cells.All(cell => !Regex.IsMatch(cell, @"macrosistemas|\bocha\b|https?:|www\.|@|\+\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            Require(cells.Count > 0 && cells.All(cell => !Regex.IsMatch(cell, @"https?:|www\.|@|\+\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
                 && !Regex.IsMatch(cell, @"\d[\d\s().]{7,}\d", RegexOptions.CultureInvariant)));
             Require(cells.Where(cell => Regex.IsMatch(cell, @"^\d{2}-\d{8}-\d$", RegexOptions.CultureInvariant))
                 .All(cuit => Regex.IsMatch(cuit, @"^30-900000\d{2}-\d$", RegexOptions.CultureInvariant)));

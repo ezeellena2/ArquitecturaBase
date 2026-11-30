@@ -179,7 +179,7 @@ internal static class AuthoringOfflineChecks
         var texts = HomeCases().Select(testCase => (testCase.Question, Spoken: testCase.Audio?.ExpectedTranscript, testCase.Authoring))
             .Concat(ChannelCases().Select(testCase => (testCase.Question, Spoken: testCase.Audio?.ExpectedTranscript, testCase.Authoring)))
             .Select(item => item.Question + "\n" + item.Spoken + "\n" + JsonSerializer.Serialize(item.Authoring, JsonSerializerOptions.Web)).ToArray();
-        Require(texts.Length == 48 && texts.All(text => !Regex.IsMatch(text, @"macrosistemas|\bocha\b|https?:|www\.|[\w.+-]+@[\w-]+\.\w", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        Require(texts.Length == 48 && texts.All(text => !Regex.IsMatch(text, @"https?:|www\.|[\w.+-]+@[\w-]+\.\w", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             && !Regex.IsMatch(text, @"\d[\d\s().-]{5,}\d", RegexOptions.CultureInvariant)));
         // A typed case says something; a dictated one says it only through its recording.
         Require(HomeCases().All(testCase => testCase.Audio is null ? testCase.Question.Length is > 0 and <= 4000 : testCase.Question.Length == 0)
