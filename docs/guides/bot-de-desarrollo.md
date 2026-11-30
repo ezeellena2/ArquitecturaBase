@@ -48,7 +48,7 @@ El bot no adivina ni insiste: deja escrito por qué frenó, y Jira le avisa a qu
 |---|---|---|
 | El ticket vuelve a «Tareas por hacer» | Faltaba información, faltaba el tablero o hacían falta más de 8 subtareas | Completar lo que dice el comentario y pasarlo otra vez a «Para el bot» |
 | `bot-trabado` en una subtarea | Agotó las dos vueltas, un agente no terminó, la rama chocaba con main o una prueba falla también en main (con su ticket de Error) | Arreglarlo en un chat, cambiar el plan o partir la subtarea. Después, sacar la etiqueta y, en Actions, abrir «Bot · Programar», elegir **Run workflow** y poner el ticket |
-| `bot-pregunta` en una subtarea | El revisor encontró algo que choca con una decisión ya tomada, o la subtarea cambió `.github/`, `.claude/` o un `CLAUDE.md`, que gobiernan al bot y a los agentes | Contestar en la subtarea o hacer ese cambio a mano, sacar la etiqueta y correr «Bot · Programar» como arriba |
+| `bot-pregunta` en una subtarea | El revisor encontró algo que choca con una decisión ya tomada, o la subtarea cambió `.github/`, `.claude/` o un `CLAUDE.md` que ya existía, que gobiernan al bot y a los agentes | Contestar en la subtarea o hacer ese cambio a mano, sacar la etiqueta y correr «Bot · Programar» como arriba |
 | `bot-trabado` en el ticket, con un comentario de la revisión final | La revisión final agotó sus dos vueltas o no terminó | Cambiar el plan, comentando qué cambiar y devolviendo el ticket a «Para el bot», o seguir: sacar la etiqueta y correr «Bot · Programar» desde Actions. Si agotó las vueltas, el bot abre los PR igual y lo pendiente queda en el comentario para el freno 2; si no terminó, la revisión corre de nuevo |
 | `bot-pregunta` en el ticket | La revisión final encontró algo que choca con una decisión ya tomada. El revisor no lee los comentarios, así que volver a revisar daría lo mismo | Si el choque está bien visto, comentar qué cambiar y devolver el ticket a «Para el bot». Si no, sacar la etiqueta y correr «Bot · Programar»: el bot abre los PR igual y el choque queda en el comentario para el freno 2 |
 | «Piloto: frené después de…» | Es un piloto (`bot-piloto`) | Mirar lo que dejó y correr «Bot · Programar» para seguir |
@@ -97,8 +97,9 @@ Los repos son públicos y un agente corre comandos, así que ningún agente est�
 - Lo anotado se aplica sólo si el paso podía hacerlo: una subtarea no puede aprobar un plan, tocar otro ticket ni pedir otra
   corrida. Si algo no cumple, no se aplica nada y el bot frena.
 - La rama se empuja desde una copia limpia y un entorno armado de cero, y nunca si cambia `.github/`, `.claude/` o un
-  `CLAUDE.md`, aunque sea con otras mayúsculas o renombrándolo. Los `AGENTS.md` sí se pueden cambiar, porque las reglas
-  lo piden con cada área nueva: ese cambio se mira en el PR.
+  `CLAUDE.md`, aunque sea con otras mayúsculas, renombrándolo o con tildes en la ruta. Los `AGENTS.md` sí se pueden
+  cambiar, porque las reglas lo piden con cada área nueva: ese cambio se mira en el PR. Por lo mismo, una carpeta nueva
+  puede llevar su `CLAUDE.md` si es un archivo común, dice sólo `@AGENTS.md` y tiene ese `AGENTS.md` al lado.
 - El token de la App se pide justo antes de usarlo, porque vence a la hora.
 - Lo que queda: los agentes necesitan el token de Claude, así que un agente engañado podría llevárselo y usar tu
   suscripción hasta que lo revoques. Si pasa, se genera otro con `claude setup-token` y se cambia el secreto. Y entrar a

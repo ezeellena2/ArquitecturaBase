@@ -171,7 +171,8 @@ Los dos repos son públicos y un agente corre comandos. Lo pidieron las dos revi
 - **Los sobres van sellados** (AES-GCM), porque GitHub imprime el entorno de cada paso en registros públicos.
 - **Lo que no se empuja nunca:** un cambio en `.github/`, `.claude/` o un `CLAUDE.md`, sin importar las mayúsculas ni los
   renombres: eso lo decide una persona. Los `AGENTS.md` sí entran, porque las reglas piden editarlos con cada área nueva, y
-  su cambio se mira en el PR.
+  su cambio se mira en el PR. Desde el 30/11 también entra el `CLAUDE.md` nuevo de una carpeta si sólo importa su
+  `AGENTS.md`.
 - **La App del bot** tiene Contents, Pull requests, Commit statuses y Actions en escritura, y Metadata en lectura, sin el
   permiso Workflows: no puede cambiar workflows. Su token se pide justo antes de usarlo, porque vence a la hora, y los
   `bot-*.yml` no escriben con el `GITHUB_TOKEN`.

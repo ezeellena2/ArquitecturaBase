@@ -44,7 +44,7 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
    agentes se aplica sólo si la política del paso lo permite. La rama se empuja desde una copia limpia y nunca si cambia
    `.github/`, `.claude/` o un `CLAUDE.md`, sin importar mayúsculas ni renombres: eso lo decide una persona. Los
    `AGENTS.md` no entran, porque las reglas piden editarlos con cada área nueva; su cambio lo ven el revisor y la persona
-   del freno 2. El planificador comparte trabajo con el token de Jira porque sólo lee: no tiene Bash ni puede escribir.
+   del freno 2. Por lo mismo, desde el 2026-11-30 entra el `CLAUDE.md` nuevo de una carpeta si sólo importa su `AGENTS.md`. El planificador comparte trabajo con el token de Jira porque sólo lee: no tiene Bash ni puede escribir.
    La revisión final tiene Bash, así que sigue el corte de las subtareas: su propio trabajo, sólo con el token de Claude,
    y lo que anota lo aplica otro trabajo con su política (comentar y frenar el ticket y crear las subtareas de arreglo).
 9. **Con la suscripción del titular, no con la API** (lo eligió el 2026-11-29: «Sí, mi suscripción»). La CLI usa el
