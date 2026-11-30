@@ -67,15 +67,18 @@ la descripción y las capturas son constantes de la entidad.
 | Dato | De dónde sale | Regla |
 | --- | --- | --- |
 | Tipo | La persona | «Problema» (`problem`) o «Mejora» (`improvement`). En Jira, un problema va como «Error» y una mejora como «Tarea» |
-| Título | La persona | Obligatorio, hasta 120 caracteres |
-| Descripción | La persona | Obligatoria, hasta 4000 caracteres |
-| Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado |
+| Título | La persona | Obligatorio, hasta 120 caracteres, sin caracteres que Postgres no guarda (el nulo, medio emoji) |
+| Descripción | La persona | Obligatoria, hasta 4000 caracteres, sin caracteres que Postgres no guarda |
+| Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado. La misma no va dos veces |
 | Pantalla | El front | La anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`. Validada por su forma |
 | Último error | El front | El `traceId` del último error que vio la persona, si hubo uno, con la forma que le da `ProblemDetailsMapper` |
 | Nombre y correo | El servidor | Los de la cuenta de quien pide, copiados en la fila al crear: es lo que vio el diálogo y lo que llega a Jira |
 | Versión | El servidor | El commit que Source Link suma después del `+` de la versión informativa de la Api; la lee el módulo |
 | Quién pidió y cuándo | El servidor | El id de la cuenta y la fecha del `TimeProvider` (`CreatedAtUtc`) |
 
+- **Los largos** son constantes de la entidad: la pantalla 120 y su dirección 512, el último error 64 y la versión 64; el
+  nombre y el correo, los de la cuenta. Lo que manda el front fuera de su largo, o con caracteres que Postgres no guarda,
+  es un error de validación (400), no un 500 de la base. Lo que pone el servidor fuera de su largo es un bug y lanza.
 - **Nunca viajan** teléfonos, códigos, tokens ni enlaces de ingreso: el pedido no tiene dónde llevarlos y los logs del
   módulo no escriben el título, la descripción, el nombre ni el correo. El contrato de entrada sobrescribe `ToString()`.
 - **Las capturas** suben antes de la transacción con `IPrivateFileStore` y quedan como `StoredFile` confirmados en el
@@ -105,7 +108,12 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    reinicio).
 2. **La reserva, el efecto y la confirmación**, cada uno en un scope nuevo, como los workers de ARCA y Formularios. La
    reserva pone dueño y vencimiento en la fila; el HTTP corre sin transacción; la confirmación guarda el resultado sólo si
-   la reserva sigue siendo suya. Dos hosts nunca envían el mismo pedido a la vez.
+   la reserva sigue siendo suya. Dos hosts nunca envían el mismo pedido a la vez. Una reserva vencida es un intento que
+   quedó a medias: el host pudo crear el ticket y caerse antes de guardar la clave. Por eso la reserva siguiente no la
+   toma: sin clave la registra como un alta incierta y con clave, como un fallo; cuenta el intento, programa la próxima
+   vuelta y la suelta. Pasada la espera, se toma y, si quedó incierta, se busca antes de crear. Un pedido que tira el
+   host en cada intento llega así a «No se pudo enviar». Como la reserva cambia el pedido aunque no lo tome, ese paso
+   guarda con `CommitPolicy.OnAnyResult`.
 3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
    `cliente-<nombre corto>` y `pedido-<id>` (el id del pedido). Arriba de la descripción va quién lo pidió (nombre y
    correo), la pantalla, la versión y el último error. Su clave (`SOP-132`) y su número entero se guardan apenas existe.
