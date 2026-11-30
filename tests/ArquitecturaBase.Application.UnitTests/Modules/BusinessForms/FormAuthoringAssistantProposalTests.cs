@@ -13,7 +13,7 @@ public sealed class FormAuthoringAssistantProposalTests
 {
     private const string ProposeForm = BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId;
     private const string ProposeCatalog = BusinessFormAuthoringAssistantCapabilitySource.ProposeCatalogId;
-    private static readonly Guid Campos = new("0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d6e");
+    private static readonly Guid Clientes = new("0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d6e");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 
@@ -22,8 +22,8 @@ public sealed class FormAuthoringAssistantProposalTests
 
     private static string Form(string name = "Control de carga de camiones", string prefix = "ccc ", string submitLabel = "", params object[] questions) =>
         Json(new { name, prefix, submitLabel, questions = questions.Length == 0
-            ? new[] { Question("Fecha de carga", "date", true), Question("Campo", "catalog", true, catalogId: Campos),
-                Question("Destino", "choice", true, ["Puerto", "Acopio", "Planta"]), Question("Kilos brutos", "number", true),
+            ? new[] { Question("Fecha de carga", "date", true), Question("Cliente", "catalog", true, catalogId: Clientes),
+                Question("Destino", "choice", true, ["Puerto", "Depósito", "Planta"]), Question("Kilos brutos", "number", true),
                 Question("Foto del ticket", "photo"), Question("Observaciones", "longText") }
             : questions });
 
@@ -31,10 +31,10 @@ public sealed class FormAuthoringAssistantProposalTests
         Json(new { name, description = "", valueType = "text", code, option,
             fields = fields.Length == 0 ? new object[] { new { name = "Rubro", type = "text" }, new { name = "Zona", type = "text" } } : fields });
 
-    private static AuthoringAssistantFixture WithCampos(string[]? permissions = null, bool active = true)
+    private static AuthoringAssistantFixture WithClientes(string[]? permissions = null, bool active = true)
     {
         var host = new AuthoringAssistantFixture(permissions);
-        host.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(Campos, "Campos", active: active));
+        host.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(Clientes, "Clientes", active: active));
         return host;
     }
 
@@ -55,25 +55,25 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task A_form_proposal_is_normalized_with_the_catalog_it_uses_and_the_default_button()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form()), Ct);
         Assert.True(result.IsSuccess);
         Assert.Equal("proposed", result.Value.State);
         var proposal = Assert.IsType<FormAuthoringFormProposal>(result.Value.Payload);
         Assert.Equal(("es", "Control de carga de camiones", "CCC", "Enviar"), (proposal.Culture, proposal.Name, proposal.Prefix, proposal.SubmitLabel));
-        Assert.Equal(new FormAuthoringProposedCatalog(Campos, "Campos"), proposal.Questions[1].Catalog);
-        Assert.Equal(["Puerto", "Acopio", "Planta"], proposal.Questions[2].Options);
+        Assert.Equal(new FormAuthoringProposedCatalog(Clientes, "Clientes"), proposal.Questions[1].Catalog);
+        Assert.Equal(["Puerto", "Depósito", "Planta"], proposal.Questions[2].Options);
         Assert.Equal(6, proposal.Questions.Count);
     }
 
     [Fact]
     public async Task The_proposal_becomes_the_same_draft_the_editor_would_save()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form()), Ct);
         var draft = FormAuthoringProposalPolicy.Draft(Guid.NewGuid(), Assert.IsType<FormAuthoringFormProposal>(result.Value.Payload));
         Assert.Equal(["date", "choice", "choice", "decimal", "photo", "longText"], draft.Draft.Fields.Select(field => field.Type));
-        Assert.Equal(Campos, draft.Draft.Fields[1].Source!.Catalog);
+        Assert.Equal(Clientes, draft.Draft.Fields[1].Source!.Catalog);
         Assert.Null(draft.Draft.Fields[1].Options);
         Assert.Equal(new FormFileSettings(0, 1, "cameraOrGallery"), draft.Draft.Fields[4].Files);
         Assert.Equal("Enviar", draft.Draft.SubmitLabel!["es"]);
@@ -82,8 +82,8 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task A_required_multiple_choice_asks_for_at_least_one_of_its_options()
     {
-        var host = WithCampos();
-        var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(questions: Question("Granos", "multiChoice", true, ["Soja", "Maíz"]))), Ct);
+        var host = WithClientes();
+        var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(questions: Question("Envases", "multiChoice", true, ["Cajas", "Pallets"]))), Ct);
         var draft = FormAuthoringProposalPolicy.Draft(Guid.NewGuid(), Assert.IsType<FormAuthoringFormProposal>(result.Value.Payload));
         Assert.Equal(new FormSelectionSettings(1, 2), draft.Draft.Fields[0].Selection);
     }
@@ -100,7 +100,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [InlineData("PREFIJODEMASIADOLARGO")]
     public async Task A_proposal_that_breaks_an_authoring_rule_comes_back_rejected_with_the_path_to_fix(string prefix)
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(prefix: prefix)), Ct);
         Assert.Equal([new FormAuthoringIssue("prefix", "invalid")], Rejected(result).Issues);
     }
@@ -108,7 +108,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task More_than_forty_questions_are_rejected_without_trimming()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var questions = Enumerable.Range(1, 41).Select(index => Question("Pregunta " + index, "shortText")).ToArray();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(questions: questions)), Ct);
         Assert.Equal([new FormAuthoringIssue("questions", "invalid")], Rejected(result).Issues);
@@ -119,7 +119,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [InlineData(false)]
     public async Task A_catalog_question_needs_an_existing_active_catalog(bool exists)
     {
-        var host = exists ? WithCampos(active: false) : new AuthoringAssistantFixture();
+        var host = exists ? WithClientes(active: false) : new AuthoringAssistantFixture();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form()), Ct);
         Assert.Equal([new FormAuthoringIssue("questions[1].catalogId", "catalogUnavailable")], Rejected(result).Issues);
     }
@@ -127,7 +127,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task Using_a_catalog_requires_reading_catalogs()
     {
-        var host = WithCampos([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage]);
+        var host = WithClientes([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage]);
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form()), Ct);
         Assert.Equal([new FormAuthoringIssue("questions[1].catalogId", "catalogNotReadable")], Rejected(result).Issues);
     }
@@ -137,7 +137,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [InlineData("shortText", true)]
     public async Task Options_belong_only_to_choices(string type, bool withOptions)
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(questions: Question("Destino", type, options: withOptions ? ["Puerto"] : []))), Ct);
         Assert.Equal([new FormAuthoringIssue("questions[0].options", "invalid")], Rejected(result).Issues);
     }
@@ -145,7 +145,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task A_rejection_names_every_question_the_validator_rejects()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form(questions:
             [Question("Destino", "choice", options: ["Puerto", "puerto"]), Question(new string('x', 200), "shortText")])), Ct);
         Assert.Equal([new FormAuthoringIssue("questions[0]", "invalid"), new FormAuthoringIssue("questions[1]", "invalid")], Rejected(result).Issues);
@@ -156,7 +156,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [InlineData(ProposeCatalog, BusinessFormsPermissions.CatalogsRead)]
     public async Task Proposing_requires_the_manage_permission_of_its_area(string capability, string readOnly)
     {
-        var host = WithCampos([readOnly]);
+        var host = WithClientes([readOnly]);
         var result = await host.Source.ExecuteAsync(host.Request(capability, capability == ProposeForm ? Form() : Catalog()), Ct);
         Assert.Equal(FormDefinitionErrors.Forbidden, result.Error);
         Assert.Equal(0, host.Reader.Reads);
@@ -165,7 +165,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task Unknown_members_are_rejected()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var json = Form().Replace("\"name\"", "\"publish\":true,\"name\"", StringComparison.Ordinal);
         var result = await host.Source.ExecuteAsync(host.Request(ProposeForm, json), Ct);
         Assert.Equal(FormDefinitionErrors.ContentInvalid, result.Error);
@@ -215,7 +215,7 @@ public sealed class FormAuthoringAssistantProposalTests
     [Fact]
     public async Task The_owner_codec_reads_back_both_proposals()
     {
-        var host = WithCampos();
+        var host = WithClientes();
         var form = await host.Source.ExecuteAsync(host.Request(ProposeForm, Form()), Ct);
         var catalog = await host.Source.ExecuteAsync(host.Request(ProposeCatalog, Catalog()), Ct);
         var formJson = Json(form.Value.Payload as FormAuthoringFormProposal);

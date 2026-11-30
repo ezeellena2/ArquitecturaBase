@@ -170,7 +170,7 @@ public sealed class FormCatalogAssistantImportHttpTests(ApiFactory factory)
         await using var scenario = await FormCatalogAssistantImportScenario.CreateAsync(factory, Ct);
         using var author = scenario.Client(scenario.AuthorId);
         author.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
-        var name = "Acopios " + scenario.Suffix;
+        var name = "Depósitos " + scenario.Suffix;
         var request = scenario.MappedCatalog(name, Csv, "transportistas.csv", 2);
         using var created = await author.PostAsJsonAsync(Proposals, request, Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

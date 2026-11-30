@@ -196,7 +196,7 @@ public sealed class FormCatalogExportServiceTests
 
     [Theory]
     [InlineData("en", """{"es":"Rubros"}""", "Rubros.xlsx")]
-    [InlineData("es", """{"es":"Lotes 2025/26"}""", "Lotes 2025-26.xlsx")]
+    [InlineData("es", """{"es":"Precios 2025/26"}""", "Precios 2025-26.xlsx")]
     public async Task The_file_name_falls_back_to_the_other_language_and_replaces_characters_a_file_cannot_have(string culture,
         string name, string expected)
     {

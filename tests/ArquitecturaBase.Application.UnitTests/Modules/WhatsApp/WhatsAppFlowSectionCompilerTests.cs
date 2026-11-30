@@ -54,20 +54,20 @@ public sealed class WhatsAppFlowSectionCompilerTests
     [Fact]
     public void Each_title_is_a_subtitle_right_before_the_first_question_of_its_section()
     {
-        StructuredFormQuestion[] questions = [Question("shortText", "Lote"), Question("decimal", "Hectáreas"), Question("shortText", "Producto"), Question("decimal", "Dosis")];
-        var request = Request([Section(0, "Lote", "Lot"), Section(2, "Productos", "Products")], questions);
+        StructuredFormQuestion[] questions = [Question("shortText", "Cliente"), Question("decimal", "Metros"), Question("shortText", "Producto"), Question("decimal", "Cantidad")];
+        var request = Request([Section(0, "Cliente", "Client"), Section(2, "Productos", "Products")], questions);
 
         var spanish = Assert.Single(Screens(Flow(request)));
         var english = Assert.Single(Screens(Flow(request, "en")));
 
-        Assert.Equal(["# Lote", questions[0].Key, questions[1].Key, "# Productos", questions[2].Key, questions[3].Key, "Footer"], Children(spanish));
-        Assert.Equal(["# Lot", questions[0].Key, questions[1].Key, "# Products", questions[2].Key, questions[3].Key, "Footer"], Children(english));
+        Assert.Equal(["# Cliente", questions[0].Key, questions[1].Key, "# Productos", questions[2].Key, questions[3].Key, "Footer"], Children(spanish));
+        Assert.Equal(["# Client", questions[0].Key, questions[1].Key, "# Products", questions[2].Key, questions[3].Key, "Footer"], Children(english));
     }
 
     [Fact]
     public void Without_titles_the_flow_keeps_its_bytes()
     {
-        StructuredFormQuestion[] questions = [Question("shortText", "Lote"), Question("photo", "Foto")];
+        StructuredFormQuestion[] questions = [Question("shortText", "Cliente"), Question("photo", "Foto")];
 
         var without = Flow(Request(null, questions));
         var empty = Flow(Request([], questions));
@@ -80,12 +80,12 @@ public sealed class WhatsAppFlowSectionCompilerTests
     [Fact]
     public void A_title_before_a_photo_goes_on_the_photo_screen()
     {
-        var lot = Question("shortText", "Lote");
-        var photo = Question("photo", "Fotos del lote");
+        var client = Question("shortText", "Cliente");
+        var photo = Question("photo", "Fotos del cliente");
 
-        var screens = Screens(Flow(Request([Section(1, "Fotos", "Photos")], lot, photo)));
+        var screens = Screens(Flow(Request([Section(1, "Fotos", "Photos")], client, photo)));
 
-        Assert.Equal([lot.Key, "Footer"], Children(screens[0]));
+        Assert.Equal([client.Key, "Footer"], Children(screens[0]));
         Assert.Equal(["# Fotos", photo.Key, "Footer"], Children(screens[1]));
     }
 
@@ -110,9 +110,9 @@ public sealed class WhatsAppFlowSectionCompilerTests
     [Fact]
     public void A_title_without_its_translation_or_too_long_is_an_issue_at_its_path()
     {
-        var question = Question("shortText", "Lote");
-        var missing = WhatsAppFlowCompiler.Compile(Request([new(0, new Dictionary<string, string> { ["es"] = "Lote" })], question));
-        var tooLong = WhatsAppFlowCompiler.Compile(Request([Section(0, new string('a', 81), "Lot")], question));
+        var question = Question("shortText", "Cliente");
+        var missing = WhatsAppFlowCompiler.Compile(Request([new(0, new Dictionary<string, string> { ["es"] = "Cliente" })], question));
+        var tooLong = WhatsAppFlowCompiler.Compile(Request([Section(0, new string('a', 81), "Client")], question));
 
         var issue = Assert.Single(missing.Issues);
         Assert.Equal(("draft.sections[0].title.en", FlowErrors.MissingTranslation.Code), (issue.Path, issue.Error.Code));
@@ -156,8 +156,8 @@ public sealed class WhatsAppFlowSectionCompilerTests
     [Fact]
     public void A_diagnostic_on_a_subtitle_points_to_its_title_and_the_questions_after_it_keep_their_place()
     {
-        StructuredFormQuestion[] questions = [Question("shortText", "Lote"), Question("shortText", "Producto")];
-        var projection = Projection(Flow(Request([Section(0, "Lote", "Lot"), Section(1, "Productos", "Products")], questions)));
+        StructuredFormQuestion[] questions = [Question("shortText", "Cliente"), Question("shortText", "Producto")];
+        var projection = Projection(Flow(Request([Section(0, "Cliente", "Client"), Section(1, "Productos", "Products")], questions)));
 
         Assert.Equal("draft.sections[1].title.es", WhatsAppFlowDispatchService.Map(new(2, null, "text"), projection).Path);
         Assert.Equal("draft.fields[1].label.es", WhatsAppFlowDispatchService.Map(new(3, null, "label"), projection).Path);

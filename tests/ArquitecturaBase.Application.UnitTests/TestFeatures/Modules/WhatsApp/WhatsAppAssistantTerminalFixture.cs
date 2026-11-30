@@ -25,7 +25,7 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
     public DateTime OccurredAtUtc { get; } = new(2026, 10, 17, 15, 0, 0, DateTimeKind.Utc);
     public Uri? Value { get; set; } = new("https://business.example.test/");
     // What the owner summarizes; it never creates from a terminal, only from the button.
-    public StructuredAuthoringSummary? Summary { get; set; } = new(StructuredAuthoringKind.Form, "Parte de lluvias · LLU", ["1. Milímetros · número"], 0);
+    public StructuredAuthoringSummary? Summary { get; set; } = new(StructuredAuthoringKind.Form, "Lectura de medidores · LEC", ["1. Lectura · número"], 0);
     public int SummaryCalls { get; private set; }
     public StructuredMissingFormRequestCaptureRequest? MissingRequest { get; private set; }
     public int MissingCalls { get; private set; }

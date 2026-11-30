@@ -75,7 +75,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             new { fieldId = groupId, rows = new[] { Item("2"), Item("3") } }]);
         var photo = new ByteArrayContent(new FormPdfRendererFixture().PhotoContent);
         photo.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        content.Add(photo, "files", "lote.jpg");
+        content.Add(photo, "files", "sucursal.jpg");
         content.Add(new StringContent(photosId.ToString("D")), "fileFieldIds");
         using var sent = await first.PostAsync($"/api/forms/entries/{scenario.DefinitionId}", content, Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
@@ -117,7 +117,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.All(rows, row => Assert.Equal((productId, "Proveedor Centro"), (row[0].GetProperty("fieldId").GetGuid(),
             row[0].GetProperty("options")[0].GetProperty("title").GetString())));
         var file = Assert.Single(entry.GetProperty("files").EnumerateArray());
-        Assert.Equal((photosId, "lote.jpg", "image/jpeg"), (file.GetProperty("fieldId").GetGuid(), file.GetProperty("name").GetString(),
+        Assert.Equal((photosId, "sucursal.jpg", "image/jpeg"), (file.GetProperty("fieldId").GetGuid(), file.GetProperty("name").GetString(),
             file.GetProperty("contentType").GetString()));
     }
 

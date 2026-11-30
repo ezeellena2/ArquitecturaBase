@@ -20,17 +20,17 @@ public sealed class FormCatalogGroupedOfferTests
     public async Task Each_option_carries_its_value_and_the_values_come_in_order_with_those_without_one_last(string culture, string label, string none)
     {
         var f = new FormCatalogPreparationFixture(groupByType: "text");
-        var glyphosate = Add(f, "Glifosato 66,2 %", 1, "Herbicidas");
-        var cypermethrin = Add(f, "Cipermetrina 25 %", 2, "Insecticidas");
+        var bleach = Add(f, "Lavandina 5 L", 1, "Limpieza");
+        var perfume = Add(f, "Perfume 100 ml", 2, "Perfumería");
         var unclassified = Add(f, "Sin clasificar", 3, null);
-        var dicamba = Add(f, "Dicamba 57,7 %", 4, "Herbicidas");
+        var sponge = Add(f, "Esponja doble faz", 4, "Limpieza");
 
         var result = await f.Policy.PrepareAsync(Guid.NewGuid(), culture, f.DefinitionId, f.Version.Id, true, Ct);
 
         var offer = Assert.Single(result.Catalogs);
         Assert.Equal(label, offer.Grouping!.Label);
-        Assert.Equal([new StructuredFormCatalogGroup("Herbicidas", "Herbicidas"), new("Insecticidas", "Insecticidas"), new(null, none)], offer.Grouping.Groups);
-        Assert.Equal([(glyphosate.Id, "Herbicidas"), (cypermethrin.Id, "Insecticidas"), (unclassified.Id, null), (dicamba.Id, "Herbicidas")],
+        Assert.Equal([new StructuredFormCatalogGroup("Limpieza", "Limpieza"), new("Perfumería", "Perfumería"), new(null, none)], offer.Grouping.Groups);
+        Assert.Equal([(bleach.Id, "Limpieza"), (perfume.Id, "Perfumería"), (unclassified.Id, null), (sponge.Id, "Limpieza")],
             offer.Options.Select(option => (option.Id, option.Group)));
     }
 
@@ -38,7 +38,7 @@ public sealed class FormCatalogGroupedOfferTests
     public async Task A_question_that_does_not_choose_first_keeps_its_offer_as_it_was()
     {
         var f = new FormCatalogPreparationFixture();
-        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "L7", "Lote 7", null, null, null, 1));
+        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "S7", "Sucursal 7", null, null, null, 1));
 
         var offer = Assert.Single((await f.Policy.PrepareAsync(Guid.NewGuid(), "es", f.DefinitionId, f.Version.Id, true, Ct)).Catalogs);
 
@@ -51,26 +51,26 @@ public sealed class FormCatalogGroupedOfferTests
     [InlineData(150, 150, 1, null)]
     [InlineData(201, 1, 1, "Forms.Record.CatalogTooLarge")]
     [InlineData(1, 1, 199, "Forms.Record.CatalogTooLarge")]
-    public async Task The_limit_of_two_hundred_is_for_each_value_and_for_the_list_of_values(int herbicides, int insecticides, int others, string? issue)
+    public async Task The_limit_of_two_hundred_is_for_each_value_and_for_the_list_of_values(int cleaning, int perfumery, int others, string? issue)
     {
         var f = new FormCatalogPreparationFixture(groupByType: "text");
         var position = 0;
-        for (var index = 0; index < herbicides; index++) Add(f, "Herbicida " + index, ++position, "Herbicidas");
-        for (var index = 0; index < insecticides; index++) Add(f, "Insecticida " + index, ++position, "Insecticidas");
+        for (var index = 0; index < cleaning; index++) Add(f, "Artículo de limpieza " + index, ++position, "Limpieza");
+        for (var index = 0; index < perfumery; index++) Add(f, "Artículo de perfumería " + index, ++position, "Perfumería");
         // Each of the others is a value of its own: with 199 of them the list holds 201 values.
         for (var index = 0; index < others; index++) Add(f, "Otro " + index, ++position, "Otro " + index);
 
         var result = await f.Policy.PrepareAsync(Guid.NewGuid(), "es", f.DefinitionId, f.Version.Id, true, Ct);
 
         Assert.Equal(issue, result.Issues.SingleOrDefault()?.Code);
-        if (issue is null) Assert.Equal(herbicides + insecticides + others, Assert.Single(result.Catalogs).Options.Count);
+        if (issue is null) Assert.Equal(cleaning + perfumery + others, Assert.Single(result.Catalogs).Options.Count);
     }
 
     [Fact]
     public async Task Without_its_field_the_question_cannot_be_prepared()
     {
         var f = new FormCatalogPreparationFixture(groupByType: "text");
-        Add(f, "Glifosato 66,2 %", 1, "Herbicidas");
+        Add(f, "Lavandina 5 L", 1, "Limpieza");
         Assert.True(f.Catalog.SetFields([new(f.GroupFieldId, "rubro", FormCatalogPreparationFixture.GroupNames, "text", null, false, false, null, null, 300, "data", 0, false)],
             null).IsSuccess);
 

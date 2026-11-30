@@ -309,7 +309,7 @@ public abstract class FormEndpointsTestBase
     private protected sealed record RowsItem(string Option, string Quantity, string? Note = null);
 
     /// <summary>The form of the block and its captured responses; `Keys` holds the key of each question by its FieldId.</summary>
-    private protected sealed record RowsReadForm(Guid DefinitionId, Guid Supplier, Guid Group, Guid Item, Guid Quantity, Guid Note, Guid Seed, Guid Fertilizer,
+    private protected sealed record RowsReadForm(Guid DefinitionId, Guid Supplier, Guid Group, Guid Item, Guid Quantity, Guid Note, Guid Screws, Guid Paint,
         IReadOnlyList<Guid> Records, Guid VersionId, IReadOnlyDictionary<Guid, string> Keys);
 
     /// <summary>A form with a block of 0 to 3 items (an option of a catalog, a quantity and a long note) and its responses, captured for real.</summary>
@@ -322,8 +322,8 @@ public abstract class FormEndpointsTestBase
             name = new { es = "Insumos " + Guid.NewGuid().ToString("N"), en = "Supplies" }, description = new { es = "Lista", en = "List" },
             items = new[]
             {
-                new { localId = "seed", code = "SEED", text = new { es = "Semilla", en = "Seed" }, isActive = true },
-                new { localId = "fertilizer", code = "FERT", text = new { es = "Fertilizante", en = "Fertilizer" }, isActive = true },
+                new { localId = "screws", code = "SCREWS", text = new { es = "Tornillos", en = "Screws" }, isActive = true },
+                new { localId = "paint", code = "PAINT", text = new { es = "Pintura", en = "Paint" }, isActive = true },
             },
         }, Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -338,7 +338,7 @@ public abstract class FormEndpointsTestBase
         var fields = new[] { supplier, group, item, quantity, note };
         var form = await SeedVersionAsync(actorId, fields);
         var rows = new RowsReadForm(form.DefinitionId, supplier.FieldId, group.FieldId, item.FieldId, quantity.FieldId, note.FieldId,
-            options.GetProperty("seed").GetGuid(), options.GetProperty("fertilizer").GetGuid(), [], form.VersionId,
+            options.GetProperty("screws").GetGuid(), options.GetProperty("paint").GetGuid(), [], form.VersionId,
             fields.ToDictionary(field => field.FieldId, field => field.Key));
         return rows with { Records = await CaptureRowsAsync(reader, rows, responses) };
     }
@@ -350,7 +350,7 @@ public abstract class FormEndpointsTestBase
     private protected async Task<IReadOnlyList<Guid>> CaptureRowsAsync(HttpClient reader, RowsReadForm rows, params RowsItem[][] responses)
     {
         var actorId = Guid.Parse(reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader).Single());
-        var options = new Dictionary<string, Guid> { ["seed"] = rows.Seed, ["fertilizer"] = rows.Fertilizer };
+        var options = new Dictionary<string, Guid> { ["screws"] = rows.Screws, ["paint"] = rows.Paint };
         var records = new List<Guid>();
         foreach (var response in responses)
         {

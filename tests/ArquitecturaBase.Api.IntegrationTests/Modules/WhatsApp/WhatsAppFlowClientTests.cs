@@ -354,8 +354,8 @@ public sealed class WhatsAppFlowClientTests
         const string origin = "https://business.facebook.com/wa/manage/flows/333/preview/?token=private";
         using var handler = PreviewHandler(origin);
         var provider = PreviewProvider(handler);
-        var shown = new StructuredFormCatalogOption(Guid.CreateVersion7(), "Glifosato", "Herbicida", Shown: new("GLIFOSATO 64%", "Bidón de 20 L"));
-        var plain = new StructuredFormCatalogOption(Guid.CreateVersion7(), "Urea", null);
+        var shown = new StructuredFormCatalogOption(Guid.CreateVersion7(), "Alcohol", "Limpieza", Shown: new("ALCOHOL 70%", "Bidón de 5 L"));
+        var plain = new StructuredFormCatalogOption(Guid.CreateVersion7(), "Lavandina", null);
         var result = await provider.GetPreviewAsync(Account(Settings()), "333", new("FORM", [Offer("articulo", [shown, plain])]), TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
         Assert.StartsWith(origin + "&interactive=true&flow_action=navigate&flow_action_payload=", result.Value.Url, StringComparison.Ordinal);
@@ -366,8 +366,8 @@ public sealed class WhatsAppFlowClientTests
         Assert.Equal("FORM", (string?)payload["screen"]);
         var options = payload["data"]!["articulo_options"]!.AsArray();
         Assert.Equal([shown.Id.ToString("D"), plain.Id.ToString("D")], options.Select(option => (string?)option!["id"]));
-        Assert.Equal(["GLIFOSATO 64%", "Urea"], options.Select(option => (string?)option!["title"]));
-        Assert.Equal("Bidón de 20 L", (string?)options[0]!["description"]);
+        Assert.Equal(["ALCOHOL 70%", "Lavandina"], options.Select(option => (string?)option!["title"]));
+        Assert.Equal("Bidón de 5 L", (string?)options[0]!["description"]);
         Assert.Null(options[1]!["description"]);
     }
 
@@ -401,14 +401,14 @@ public sealed class WhatsAppFlowClientTests
     {
         using var handler = PreviewHandler("https://business.facebook.com/wa/manage/flows/333/preview/?token=private");
         var provider = PreviewProvider(handler);
-        var option = new StructuredFormCatalogOption(Guid.CreateVersion7(), "2 4 D 100%", "ATRAZINA 90 % (bidón)");
+        var option = new StructuredFormCatalogOption(Guid.CreateVersion7(), "Alcohol en gel 70%", "ALCOHOL 96 % (bidón)");
         var result = await provider.GetPreviewAsync(Account(Settings()), "333", new("FORM", [Offer("articulo", [option])]), TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
         var once = HttpUtility.ParseQueryString(result.Value.Url[(result.Value.Url.IndexOf('?', StringComparison.Ordinal) + 1)..])["flow_action_payload"]!;
         Assert.DoesNotContain('%', once);
         var item = JsonNode.Parse(once)!["data"]!["articulo_options"]![0]!;
-        Assert.Equal("2 4 D 100%", (string?)item["title"]);
-        Assert.Equal("ATRAZINA 90 % (bidón)", (string?)item["description"]);
+        Assert.Equal("Alcohol en gel 70%", (string?)item["title"]);
+        Assert.Equal("ALCOHOL 96 % (bidón)", (string?)item["description"]);
     }
 
     private static StubFlowHttpHandler PreviewHandler(string origin) => new(_ => new(HttpStatusCode.OK) { Content = new StringContent(

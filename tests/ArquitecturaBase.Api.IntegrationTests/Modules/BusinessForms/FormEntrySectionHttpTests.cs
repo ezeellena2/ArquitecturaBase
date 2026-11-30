@@ -21,15 +21,15 @@ public sealed class FormEntrySectionHttpTests(ApiFactory factory)
         await scenario.SaveDraftAsync(payload =>
         {
             var fields = payload["draft"]!["fields"]!.AsArray();
-            fields.Add(new JsonObject { ["localId"] = "lote", ["type"] = "shortText", ["label"] = new JsonObject { ["es"] = "Lote", ["en"] = "Lot" } });
-            fields.Add(new JsonObject { ["localId"] = "dosis", ["type"] = "decimal", ["label"] = new JsonObject { ["es"] = "Dosis", ["en"] = "Dose" } });
+            fields.Add(new JsonObject { ["localId"] = "cliente", ["type"] = "shortText", ["label"] = new JsonObject { ["es"] = "Cliente", ["en"] = "Client" } });
+            fields.Add(new JsonObject { ["localId"] = "cantidad", ["type"] = "decimal", ["label"] = new JsonObject { ["es"] = "Cantidad", ["en"] = "Quantity" } });
             payload["draft"]!["sections"] = new JsonArray(
-                new JsonObject { ["start"] = 1, ["title"] = new JsonObject { ["es"] = "Lote", ["en"] = "Lot" } },
+                new JsonObject { ["start"] = 1, ["title"] = new JsonObject { ["es"] = "Cliente", ["en"] = "Client" } },
                 new JsonObject { ["start"] = 2, ["title"] = new JsonObject { ["es"] = "Productos", ["en"] = "Products" } });
         }, Ct);
         await scenario.PublishForPreparationAsync(factory, Ct);
 
-        foreach (var (culture, titles) in new[] { ("es", new[] { "Lote", "Productos" }), ("en", ["Lot", "Products"]) })
+        foreach (var (culture, titles) in new[] { ("es", new[] { "Cliente", "Productos" }), ("en", ["Client", "Products"]) })
         {
             using var client = scenario.Client(culture, scenario.FirstId);
             using var entry = await client.GetAsync($"/api/forms/entries/{scenario.DefinitionId}", Ct);

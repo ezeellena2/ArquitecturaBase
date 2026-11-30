@@ -42,10 +42,10 @@ internal sealed class AuthoringAssistantFixture
     public static readonly string[][] ContractorRows =
     [
         ["CUIT", "Razón social", "Rubro", "Zona"],
-        ["20-11111111-1", "Transportes Sur", "Cereales", "Norte"],
+        ["20-11111111-1", "Transportes Sur", "Fletes", "Norte"],
         ["20-22222222-2", "Logística Pampa", "", "Sur"],
-        ["20-33333333-3", "Acopio Centro", "Hacienda", "Centro"],
-        ["20-44444444-4", "Fletes del Oeste", "Cereales", "Oeste"],
+        ["20-33333333-3", "Depósito Centro", "Mensajería", "Centro"],
+        ["20-44444444-4", "Fletes del Oeste", "Fletes", "Oeste"],
     ];
 
     public static StructuredSpreadsheet Sheet(int rowCount = 87, string[][]? rows = null)

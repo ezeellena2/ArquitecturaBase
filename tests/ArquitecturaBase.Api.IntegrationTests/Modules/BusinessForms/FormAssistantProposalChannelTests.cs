@@ -29,7 +29,7 @@ public sealed class FormAssistantProposalChannelTests(ApiFactory factory)
         await using var scenario = await FormAssistantProposalScenario.CreateAsync(factory, Ct);
         var provenance = new AssistantOperationProvenance("fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant");
         var form = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1),
-            new FormAuthoringFormProposal("es", "Canal " + scenario.Suffix, scenario.Prefix, "Enviar", [new("Fecha", "date", true, [], null), new("Milímetros", "number", true, [], null)]));
+            new FormAuthoringFormProposal("es", "Canal " + scenario.Suffix, scenario.Prefix, "Enviar", [new("Fecha", "date", true, [], null), new("Lectura", "number", true, [], null)]));
         var created = await CreateAsync(new(Guid.NewGuid(), Context(scenario.AuthorId), form, provenance));
         Assert.True(created.IsSuccess);
         Assert.Equal((StructuredAuthoringKind.Form, "Canal " + scenario.Suffix, $"/formularios/{created.Value.Id:D}"), (created.Value.Kind, created.Value.Name, created.Value.AppPath));

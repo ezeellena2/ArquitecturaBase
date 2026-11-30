@@ -134,7 +134,7 @@ public sealed class FormDraftProposalServiceTests
     public async Task A_catalog_that_is_no_longer_usable_creates_nothing(string kind)
     {
         var host = new Host();
-        if (kind == "inactive") host.Authoring.Reader.Catalogs[0] = AuthoringAssistantFixture.Catalog(CatalogId, "Campos", active: false);
+        if (kind == "inactive") host.Authoring.Reader.Catalogs[0] = AuthoringAssistantFixture.Catalog(CatalogId, "Clientes", active: false);
         else host.Authoring.Permissions.Permissions[host.Authoring.Actor] = [BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage];
         var result = await host.Service.CreateAsync(host.Request, Ct);
         Assert.Equal(FormDefinitionErrors.CatalogUnavailable.Code, result.Error.Code);
@@ -262,13 +262,13 @@ public sealed class FormDraftProposalServiceTests
         public FakeCurrentUser Current { get; } = new();
         public Guid ProposalId { get; } = Guid.NewGuid();
         public FormAuthoringFormProposal Proposal { get; } = new("es", "Control de carga", "CCC", "Enviar",
-            [new("Patente", "shortText", true, [], null), new("Campo", "catalog", true, [], new(CatalogId, "Campos"))]);
+            [new("Patente", "shortText", true, [], null), new("Cliente", "catalog", true, [], new(CatalogId, "Clientes"))]);
         public FormDraftProposalService Service { get; }
 
         public Host()
         {
             Current.UserId = Authoring.Actor;
-            Authoring.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(CatalogId, "Campos"));
+            Authoring.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(CatalogId, "Clientes"));
             Lookup.OwnerUserId = Authoring.Actor;
             Lookup.Response = new AssistantProposalLookupResponse(Authoring.Context,
                 new(Authoring.TurnId, ProposalId, new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1), Proposal),
@@ -282,7 +282,7 @@ public sealed class FormDraftProposalServiceTests
         public AssistantObservedProposal DocumentProposal(FormAuthoringProposedReading? reading) => new(Authoring.TurnId, ProposalId,
             new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion),
             new FormAuthoringDocumentFormProposal("es", "Control de carga", "CCC", "Enviar",
-                [new("Patente", "shortText", true, [], null, "AB 123 CD"), new("Campo", "catalog", true, [], new(CatalogId, "Campos"), null)],
+                [new("Patente", "shortText", true, [], null, "AB 123 CD"), new("Cliente", "catalog", true, [], new(CatalogId, "Clientes"), null)],
                 reading, new("forms.transfer-receipt", "Comprobante de transferencia")));
 
         // WhatsApp's own conversation: the person is both Actor and Subject, in the assistant mode.

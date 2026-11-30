@@ -36,7 +36,7 @@ public sealed class WhatsAppAssistantAuthoringIntegrationTests(ApiFactory factor
         Assert.Equal(WhatsAppAssistantRequestState.Sent, summary.State);
         var buttons = await OutgoingAsync(host, summary.OutgoingId!.Value);
         Assert.Equal(WhatsAppOutgoingMessageKind.QuickReplies, buttons.Kind);
-        Assert.StartsWith("Te propongo este formulario:\n*Parte de lluvias · LLU*", buttons.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Te propongo este formulario:\n*Lectura de medidores · LEC*", buttons.Body, StringComparison.Ordinal);
         Assert.Equal(["Crear borrador", "Cambiar algo"], buttons.QuickReplies.Select(reply => reply.Title));
         var day = host.Clock.GetUtcNow().UtcDateTime.Date;
         var reads = await host.ScopeAsync(async services =>
@@ -51,7 +51,7 @@ public sealed class WhatsAppAssistantAuthoringIntegrationTests(ApiFactory factor
         await ProcessTapAsync(host, contact.ContactId);
         Assert.Equal(summary.ProposalId, Assert.Single(owner.Created).Proposal.Id);
         var created = (await ReplyAsync(host, contact.ContactId, create)).Body!;
-        Assert.StartsWith("Listo: armé el borrador Parte de lluvias. Revisalo y publicalo desde la app: http", created, StringComparison.Ordinal);
+        Assert.StartsWith("Listo: armé el borrador Lectura de medidores. Revisalo y publicalo desde la app: http", created, StringComparison.Ordinal);
         Assert.EndsWith($"/formularios/{owner.DefinitionId:D}", created, StringComparison.Ordinal);
         Assert.DoesNotContain(contact.ContactId, await PendingAsync(host));
         Assert.NotNull(await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppMessage>().AsNoTracking()
@@ -192,7 +192,7 @@ public sealed class WhatsAppAssistantAuthoringIntegrationTests(ApiFactory factor
         var summary = await ReferenceAsync(host, (await SummaryAsync(host, contact.ContactId, version: 2)).RequestId);
         Assert.Equal(WhatsAppAssistantRequestState.Sent, summary.State);
         var buttons = await OutgoingAsync(host, summary.OutgoingId!.Value);
-        Assert.StartsWith("Te propongo este formulario:\n*Parte de lluvias · LLU*", buttons.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Te propongo este formulario:\n*Lectura de medidores · LEC*", buttons.Body, StringComparison.Ordinal);
         Assert.Equal(["Crear borrador", "Cambiar algo"], buttons.QuickReplies.Select(reply => reply.Title));
     }
 

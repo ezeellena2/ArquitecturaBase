@@ -39,11 +39,11 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal("Padrón de prueba", offer.GetProperty("name").GetProperty("es").GetString());
         var cuitField = offer.GetProperty("fieldId").GetGuid();
 
-        lookup.Next = new("Agro del Sur S.A.", new Dictionary<string, string> { ["cuit"] = "30500010912", ["unknown"] = "x" });
+        lookup.Next = new("Comercial del Sur S.A.", new Dictionary<string, string> { ["cuit"] = "30500010912", ["unknown"] = "x" });
         using var found = await managing.PostAsJsonAsync($"/api/forms/catalogs/{catalogId}/lookup", new { taxId = " 30-50001091-2 " }, Ct);
         Assert.Equal(HttpStatusCode.OK, found.StatusCode);
         var party = await found.ReadJsonAsync();
-        Assert.Equal("Agro del Sur S.A.", party.GetProperty("text").GetString());
+        Assert.Equal("Comercial del Sur S.A.", party.GetProperty("text").GetString());
         var value = Assert.Single(party.GetProperty("fields").EnumerateArray());
         Assert.Equal((cuitField, "30500010912"), (value.GetProperty("fieldId").GetGuid(), value.GetProperty("value").GetString()));
         Assert.Equal("30-50001091-2", Assert.Single(lookup.Asked));

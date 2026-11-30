@@ -17,7 +17,7 @@ internal sealed class WhatsAppAuthoringChannelDouble : IStructuredAuthoringPropo
     // A decline here is always «it is not clear what to build», the one that asks and waits.
     public StructuredAuthoringSummary? Summarize(Guid requestId, AssistantObservedProposal proposal, string culture) => proposal.Capability.Id switch
     {
-        ProposeFormId => new(StructuredAuthoringKind.Form, "Parte de lluvias · LLU", ["1. Fecha · fecha", "2. Milímetros · número"], 0),
+        ProposeFormId => new(StructuredAuthoringKind.Form, "Lectura de medidores · LEC", ["1. Fecha · fecha", "2. Lectura · número"], 0),
         DeclineId => new(StructuredAuthoringKind.Declined, "", [], 0) { Reason = "unclear" },
         _ => null,
     };
@@ -25,7 +25,7 @@ internal sealed class WhatsAppAuthoringChannelDouble : IStructuredAuthoringPropo
     public Task<Result<StructuredAuthoringCreatedResponse>> CreateAsync(StructuredAuthoringProposalRequest request, CancellationToken cancellationToken)
     {
         lock (Created) Created.Add(request);
-        return Task.FromResult(Result.Success(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, DefinitionId, "Parte de lluvias",
+        return Task.FromResult(Result.Success(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, DefinitionId, "Lectura de medidores",
             $"/formularios/{DefinitionId:D}")));
     }
 }

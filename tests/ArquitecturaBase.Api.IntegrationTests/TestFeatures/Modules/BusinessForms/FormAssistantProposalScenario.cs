@@ -82,7 +82,7 @@ internal sealed class FormAssistantProposalScenario(ApiFactory factory, WebAppli
             new FormAuthoringMappedCatalogProposal("es", name, "Empresas de transporte ficticias", "text", "CUIT", "Razón social",
                 [new("Razón social", "text"), new("Teléfono", "text")], new("transportistas.xlsx", "Hoja1", 86, true,
                     [new("code", null, null, "A", "CUIT"), new("option", null, null, "B", "Razón social"), new("field", "Teléfono", null, "C", "Teléfono")],
-                    [["20-11111111-1", "Transportes Sur", "11 5555-0001"], ["20-22222222-2", "Logística Pampa", ""], ["20-33333333-3", "Acopio Centro", "11 5555-0003"]])),
+                    [["20-11111111-1", "Transportes Sur", "11 5555-0001"], ["20-22222222-2", "Logística Pampa", ""], ["20-33333333-3", "Depósito Centro", "11 5555-0003"]])),
             true);
 
     public Task<BusinessFormCatalog> CatalogAsync(Guid id, CancellationToken ct) => factory.ExecuteScopeAsync(services =>

@@ -13,12 +13,12 @@ public sealed class FormEntryCaptureTests
         var fixture = new BusinessFormCaptureFixture("choice", true, catalog);
         var item = Guid.NewGuid();
         var fieldId = Guid.ParseExact(fixture.Key[6..], "N");
-        var offer = new StructuredFormCatalogOffer(fieldId, fixture.Key, "Lote", catalog, 3, "Manual", "Lotes", [new(item, "Lote 7", "Soja")]);
+        var offer = new StructuredFormCatalogOffer(fieldId, fixture.Key, "Sucursal", catalog, 3, "Manual", "Sucursales", [new(item, "Sucursal 7", "Zona Norte")]);
         var request = fixture.Request(new Dictionary<string, string> { [fixture.Key] = item.ToString("D") }) with { Catalogs = [offer] };
 
         var first = await fixture.Sink.CaptureEntryAsync(request, CancellationToken.None);
         // The server rebuilds the offer on every send: a renamed option must not turn the same send into a conflict.
-        var renamed = request with { Catalogs = [offer with { Revision = 4, Options = [new(item, "Lote 7 · 48 ha", "Soja")] }] };
+        var renamed = request with { Catalogs = [offer with { Revision = 4, Options = [new(item, "Sucursal 7 · Planta baja", "Zona Norte")] }] };
         var replay = await fixture.Sink.CaptureEntryAsync(renamed, CancellationToken.None);
         var existing = await fixture.Sink.FindExistingEntryAsync(renamed, CancellationToken.None);
 
@@ -33,7 +33,7 @@ public sealed class FormEntryCaptureTests
     public async Task A_channel_capture_is_not_marked_and_cannot_be_recovered_as_an_entry()
     {
         var fixture = new BusinessFormCaptureFixture("shortText", true);
-        var request = fixture.Request(new Dictionary<string, string> { [fixture.Key] = "Lluvia" });
+        var request = fixture.Request(new Dictionary<string, string> { [fixture.Key] = "Lectura" });
 
         var captured = await fixture.Sink.CaptureAsync(request, CancellationToken.None);
 

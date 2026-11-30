@@ -52,11 +52,11 @@ public sealed class FormCatalogExportWorkbookTests
     {
         var catalogId = Guid.CreateVersion7();
         var sourceId = Guid.CreateVersion7();
-        // The source repeats «Insumos» between two active options and «Granos» between a deactivated option and an active one.
+        // The source repeats «Insumos» between two active options and «Limpieza» between a deactivated option and an active one.
         FormCatalogStoredItemRow supplies = Option(sourceId, "INS-1", "Insumos", "Supplies", 0, true), inputs = Option(sourceId, "INS-2", "Insumos", "Inputs", 1, true),
-            seeds = Option(sourceId, "SEM", "Semillas", "Seeds", 2, false), oldGrains = Option(sourceId, "GRA-OLD", "Granos", "Grains", 3, false),
-            grains = Option(sourceId, "GRA", "Granos", "Grains", 4, true);
-        var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>> { [sourceId] = [supplies, inputs, seeds, oldGrains, grains] };
+            stationery = Option(sourceId, "LIB", "Librería", "Stationery", 2, false), oldCleaning = Option(sourceId, "LIM-OLD", "Limpieza", "Cleaning", 3, false),
+            cleaning = Option(sourceId, "LIM", "Limpieza", "Cleaning", 4, true);
+        var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>> { [sourceId] = [supplies, inputs, stationery, oldCleaning, cleaning] };
         var fields = new[]
         {
             Field("tipo", "catalog", "Tipo de producto", "Product type", 0) with { SourceCatalogId = sourceId }, Field("stock", "integer", "Stock", "Stock", 1),
@@ -68,9 +68,9 @@ public sealed class FormCatalogExportWorkbookTests
             Item(catalogId, "A", 0, true, "1500.25", Values(fields, supplies.Id, 1500L, "1234.5", "2026-10-22", true, "=2+2")),
             Item(catalogId, "B", 1, false, "0.1234567890123456789012345678",
                 Values(fields, inputs.Id, 123456789012345678L, "12345678.123456789", "1850-05-01", false, null)),
-            Item(catalogId, "C", 2, true, "-7", Values(fields, seeds.Id, -42L, "0.001", "2000-02-29", null, "Texto")),
-            Item(catalogId, "D", 3, true, "0", Values(fields, oldGrains.Id)),
-            Item(catalogId, "E", 4, true, "1", Values(fields, grains.Id)),
+            Item(catalogId, "C", 2, true, "-7", Values(fields, stationery.Id, -42L, "0.001", "2000-02-29", null, "Texto")),
+            Item(catalogId, "D", 3, true, "0", Values(fields, oldCleaning.Id)),
+            Item(catalogId, "E", 4, true, "1", Values(fields, cleaning.Id)),
         ];
         var columns = FormCatalogExportPolicy.Columns(BusinessFormCatalogValueType.Decimal, culture, "es", fields, translation: culture != "es");
         var rows = FormCatalogExportPolicy.Rows(columns, items, BusinessFormCatalogValueType.Decimal, "es", fields, sources, culture);
@@ -91,11 +91,11 @@ public sealed class FormCatalogExportWorkbookTests
             // Beyond 15 digits, or before 1900, Excel cannot hold the value: the cell is its exact text.
             Assert.Equal(["0.1234567890123456789012345678", culture == "es" ? "Insumos" : "Inputs", "123456789012345678", "12345678.123456789",
                 "1850-05-01", "No", ""], Shown(3));
-            Assert.Equal(culture == "es" ? ["-7", "Semillas", "-42", "0,001", "29/02/2000", "", "Texto"]
-                : ["-7", "Seeds", "-42", "0.001", "02/29/2000", "", "Texto"], Shown(4));
-            // Its text would name the active «Granos»: the deactivated option goes by its code.
-            Assert.Equal("GRA-OLD", sheet.Cell(5, width - 5).GetString());
-            Assert.Equal(culture == "es" ? "Granos" : "Grains", sheet.Cell(6, width - 5).GetString());
+            Assert.Equal(culture == "es" ? ["-7", "Librería", "-42", "0,001", "29/02/2000", "", "Texto"]
+                : ["-7", "Stationery", "-42", "0.001", "02/29/2000", "", "Texto"], Shown(4));
+            // Its text would name the active «Limpieza»: the deactivated option goes by its code.
+            Assert.Equal("LIM-OLD", sheet.Cell(5, width - 5).GetString());
+            Assert.Equal(culture == "es" ? "Limpieza" : "Cleaning", sheet.Cell(6, width - 5).GetString());
             Assert.Equal([XLDataType.Number, XLDataType.Text, XLDataType.Number, XLDataType.Number, XLDataType.DateTime, XLDataType.Text],
                 sheet.Row(2).Cells(width - 6, width - 1).Select(cell => cell.DataType));
             Assert.All(sheet.CellsUsed(), cell => Assert.False(cell.HasFormula));

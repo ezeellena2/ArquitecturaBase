@@ -50,8 +50,8 @@ public sealed class FormRecordRowsPresentationTests
         Field(GroupId, "group", "Artículos", false, new(0, 3)),
         Field(ItemId, "choice", "Artículo", repeated: true) with
         {
-            Options = [new(First, new Dictionary<string, string> { ["es"] = "Semilla", ["en"] = "Seed" }),
-                new(Second, new Dictionary<string, string> { ["es"] = "Fertilizante", ["en"] = "Fertilizer" })],
+            Options = [new(First, new Dictionary<string, string> { ["es"] = "Tornillos", ["en"] = "Screws" }),
+                new(Second, new Dictionary<string, string> { ["es"] = "Pintura", ["en"] = "Paint" })],
         },
         Field(QuantityId, "decimal", "Cantidad", repeated: true),
         Field(GoodId, "boolean", "¿Llegó bien?", repeated: true),
@@ -113,8 +113,8 @@ public sealed class FormRecordRowsPresentationTests
     }
 
     [Theory]
-    [InlineData("es", "Llegó de Proveedor del norte: \n1. Semilla · 200,5 · Sí · Sin daños\n2. Semilla · 100 · No\n3. Fertilizante · 7 · Sí")]
-    [InlineData("en", "Llegó de Proveedor del norte: \n1. Seed · 200.5 · Yes · Sin daños\n2. Seed · 100 · No\n3. Fertilizer · 7 · Yes")]
+    [InlineData("es", "Llegó de Proveedor del norte: \n1. Tornillos · 200,5 · Sí · Sin daños\n2. Tornillos · 100 · No\n3. Pintura · 7 · Sí")]
+    [InlineData("en", "Llegó de Proveedor del norte: \n1. Screws · 200.5 · Yes · Sin daños\n2. Screws · 100 · No\n3. Paint · 7 · Yes")]
     public void A_rule_message_writes_the_block_with_one_numbered_item_per_line_and_its_answers_in_order(string culture, string expected) =>
         Assert.Equal(expected, Message(culture, $"Llegó de {{{SupplierId:D}}}: {{{GroupId:D}}}",
             Arrived(First, 200.5m, true, "Sin daños"), Arrived(First, 100m, false), Arrived(Second, 7m, true)));
@@ -122,8 +122,8 @@ public sealed class FormRecordRowsPresentationTests
     private static readonly Guid DueId = Guid.Parse("00000000-0000-7000-8000-0000000000a6");
 
     [Theory]
-    [InlineData("es", "Llegó: \n1. Semilla · 1 · Sí · 03/11/2026")]
-    [InlineData("en", "Llegó: \n1. Seed · 1 · Yes · 11/03/2026")]
+    [InlineData("es", "Llegó: \n1. Tornillos · 1 · Sí · 03/11/2026")]
+    [InlineData("en", "Llegó: \n1. Screws · 1 · Yes · 11/03/2026")]
     public void A_date_in_a_rule_message_goes_with_numbers_only_and_two_digits_in_the_order_of_the_language(string culture, string expected)
     {
         var schema = new FormVersionSchema(1, [.. MessageSchema.Questions, Field(DueId, "date", "Vence", false, repeated: true)]);
@@ -135,9 +135,9 @@ public sealed class FormRecordRowsPresentationTests
     public void The_first_item_starts_on_a_new_line_unless_the_message_starts_there_or_after_a_line_break()
     {
         var item = Arrived(First, 1m, true);
-        Assert.Equal("1. Semilla · 1 · Sí", Message("es", $"{{{GroupId:D}}}", item));
-        Assert.Equal("Llegó:\n1. Semilla · 1 · Sí", Message("es", $"Llegó:\n{{{GroupId:D}}}", item));
-        Assert.Equal("Llegó: \n1. Semilla · 1 · Sí\nGracias", Message("es", $"Llegó: {{{GroupId:D}}}\nGracias", item));
+        Assert.Equal("1. Tornillos · 1 · Sí", Message("es", $"{{{GroupId:D}}}", item));
+        Assert.Equal("Llegó:\n1. Tornillos · 1 · Sí", Message("es", $"Llegó:\n{{{GroupId:D}}}", item));
+        Assert.Equal("Llegó: \n1. Tornillos · 1 · Sí\nGracias", Message("es", $"Llegó: {{{GroupId:D}}}\nGracias", item));
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class FormRecordRowsPresentationTests
     {
         var template = $"Llegó: {{{GroupId:D}}}";
         Assert.Equal("Llegó: ", Message("es", template));
-        Assert.Equal("Llegó: \n1. Semilla · 1 · Sí\n2.", Message("es", template, Arrived(First, 1m, true), []));
+        Assert.Equal("Llegó: \n1. Tornillos · 1 · Sí\n2.", Message("es", template, Arrived(First, 1m, true), []));
         Assert.Equal("Llegó: ", Message("es", template, new FormVersionSchema(1, [MessageSchema.Questions[0]]), null));
     }
 

@@ -22,7 +22,7 @@ public sealed class FormRowsExportTests
     private static readonly Guid Quantity = Guid.NewGuid();
     private static readonly Guid Note = Guid.NewGuid();
     private static readonly Guid Catalog = Guid.NewGuid();
-    private static readonly Guid Seed = Guid.NewGuid();
+    private static readonly Guid Screws = Guid.NewGuid();
     private static readonly Guid Days = Guid.NewGuid();
 
     [Theory]
@@ -45,7 +45,7 @@ public sealed class FormRowsExportTests
         Assert.Equal(["T-000001", "T-000001", "T-000002", "T-000003"], sheet.Rows.Select(row => row[0].Value));
         Assert.All(sheet.Rows, row => Assert.Equal("Proveedor del norte", row[5].Value));
         Assert.Equal([1L, 2L, null, 1L], sheet.Rows.Select(row => row[6].Value));
-        Assert.Equal(["Semilla", "Semilla", null, "Semilla"], sheet.Rows.Select(row => row[7].Value));
+        Assert.Equal(["Tornillos", "Tornillos", null, "Tornillos"], sheet.Rows.Select(row => row[7].Value));
         Assert.Equal([1.5m, 1.5m, null, 1.5m], sheet.Rows.Select(row => row[8].Value));
         Assert.Equal([30L, 30L, null, 30L], sheet.Rows.Select(row => row[9].Value));
         Assert.Equal([200.5m, 100m, null, 7m], sheet.Rows.Select(row => row[10].Value));
@@ -155,8 +155,8 @@ public sealed class FormRowsExportTests
             CatalogFields: new Dictionary<Guid, IReadOnlyList<FormResponseCatalogFieldRow>> { [Catalog] = [new(Days, "days", Text("Días", "Days"), "integer", "data")] });
         var fields = FormDraftPolicy.Serialize(new[] { new FormCatalogCapturedField(Days, "days", Text("Días", "Days"), "integer", "data", JsonSerializer.SerializeToElement(30)) });
         object[] Answer(decimal amount, string? text = null) => text is null
-            ? [new { fieldId = Item, value = Seed }, new { fieldId = Quantity, value = amount }]
-            : [new { fieldId = Item, value = Seed }, new { fieldId = Quantity, value = amount }, new { fieldId = Note, value = text }];
+            ? [new { fieldId = Item, value = Screws }, new { fieldId = Quantity, value = amount }]
+            : [new { fieldId = Item, value = Screws }, new { fieldId = Quantity, value = amount }, new { fieldId = Note, value = text }];
         var answers = new[] { new[] { Answer(200.5m, "Sin daños"), Answer(100m) }, [], blockInFirstVersion ? new[] { Answer(7m) } : [] };
         reader.ExportRows = reader.ExportRows.Select((row, index) =>
         {
@@ -168,7 +168,7 @@ public sealed class FormRowsExportTests
             {
                 VersionId = version.Id, VersionNumber = version.Number, SchemaJson = version.SchemaJson,
                 ValuesJson = JsonSerializer.Serialize(values),
-                References = answers[index].Select((_, position) => new FormRecordReferenceRow(row.Record.RecordId, Item, Catalog, 1, Seed, "Semilla", null, "Insumos",
+                References = answers[index].Select((_, position) => new FormRecordReferenceRow(row.Record.RecordId, Item, Catalog, 1, Screws, "Tornillos", null, "Insumos",
                     Value: "1.5", ValueType: "Decimal", FieldValuesJson: fields, Row: position)).ToArray(),
             } };
         }).ToArray();

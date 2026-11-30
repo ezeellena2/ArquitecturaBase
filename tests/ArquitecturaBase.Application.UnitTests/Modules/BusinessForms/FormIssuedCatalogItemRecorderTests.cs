@@ -22,7 +22,7 @@ public sealed class FormIssuedCatalogItemRecorderTests
         await scene.Recorder().AddAsync(Party(), CancellationToken.None);
 
         var added = Assert.Single(scene.Repository.Items);
-        Assert.Equal(("30500010912", "Agro del Sur S.A.", true, 1), (added.Code, added.TextEs, added.IsActive, added.Position));
+        Assert.Equal(("30500010912", "Comercial del Sur S.A.", true, 1), (added.Code, added.TextEs, added.IsActive, added.Position));
         Assert.Null(added.DetailEs);
         var values = JsonDocument.Parse(added.FieldValuesJson).RootElement;
         Assert.Equal("30500010912", values.GetProperty(scene.TaxId.Id.ToString("D")).GetString());
@@ -41,7 +41,7 @@ public sealed class FormIssuedCatalogItemRecorderTests
         Assert.Single(byCode.Repository.Items);
 
         var byCuit = new Scene();
-        var written = byCuit.Catalog.AddManualItem("agro", "Agro", null, null, null, 1).Value;
+        var written = byCuit.Catalog.AddManualItem("comercial", "Comercial", null, null, null, 1).Value;
         Assert.True(byCuit.Catalog.SetManualItemFields(written, JsonSerializer.Serialize(new Dictionary<string, string>
             { [byCuit.TaxId.Id.ToString("D")] = "30-50001091-2" }, JsonSerializerOptions.Web)).IsSuccess);
         byCuit.Repository.Items.Add(written);
@@ -78,7 +78,7 @@ public sealed class FormIssuedCatalogItemRecorderTests
     public async Task A_long_name_keeps_its_first_thirty_characters_as_the_text_and_goes_whole_in_the_detail_and_values_that_do_not_fit_are_dropped()
     {
         var scene = new Scene();
-        const string name = "Cooperativa Agrícola Ganadera del Sudoeste Limitada";
+        const string name = "Cooperativa Eléctrica Popular del Sudoeste Limitada";
 
         await scene.Recorder().AddAsync(Party() with
         {
@@ -92,7 +92,7 @@ public sealed class FormIssuedCatalogItemRecorderTests
         Assert.Equal(["30500010912"], values.EnumerateObject().Select(value => value.Value.GetString()));
     }
 
-    private static StructuredIssueCatalogItem Party() => new(Key, "30500010912", "Agro del Sur S.A.",
+    private static StructuredIssueCatalogItem Party() => new(Key, "30500010912", "Comercial del Sur S.A.",
         new Dictionary<string, string> { ["tax_id"] = "30500010912", ["vat_condition"] = "6", ["address"] = "Ruta 8 km 225" }, "tax_id");
 
     private static BusinessFormCatalogField Field(string key, string type, Guid? source = null, int? maxLength = null) =>

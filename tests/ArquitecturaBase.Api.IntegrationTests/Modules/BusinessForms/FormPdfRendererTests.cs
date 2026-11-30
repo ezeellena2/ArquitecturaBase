@@ -230,29 +230,29 @@ public sealed class FormPdfRendererTests
     public async Task A_catalog_question_of_the_block_puts_each_datum_in_a_column_right_after_it()
     {
         var fixture = new FormPdfRendererFixture(); var original = fixture.Snapshot.Response.Record;
-        var catalog = Guid.NewGuid(); var herbicide = Guid.NewGuid(); var glyphosate = Guid.NewGuid();
+        var catalog = Guid.NewGuid(); var alcohol = Guid.NewGuid(); var bleach = Guid.NewGuid();
         static Dictionary<string, string> Text(string es, string en) => new() { ["es"] = es, ["en"] = en };
         var group = new CanonicalFormField(Guid.NewGuid(), "items", "group", Text("Artículos", "Items"), null, false, null, null, Rows: new(0, 99));
         var product = new CanonicalFormField(Guid.NewGuid(), "product", "choice", Text("Artículo", "Item"), null, true, null, null, Source: new(catalog), Repeated: true);
         var quantity = new CanonicalFormField(Guid.NewGuid(), "quantity", "decimal", Text("Cantidad", "Quantity"), null, true, null, null, Repeated: true);
-        var category = new FormCatalogCapturedField(Guid.NewGuid(), "category", Text("Rubro", "Category"), "text", "data", JsonSerializer.SerializeToElement("Herbicidas"));
-        var kind = new FormCatalogCapturedField(Guid.NewGuid(), "kind", Text("Tipo", "Kind"), "text", "data", JsonSerializer.SerializeToElement("Agroquímicos"));
-        var dose = new FormCatalogCapturedField(Guid.NewGuid(), "dose", Text("Dosis", "Dose"), "decimal", "data", JsonSerializer.SerializeToElement("1.5"));
-        var use = new FormCatalogCapturedField(Guid.NewGuid(), "use", Text("Uso", "Use"), "text", "filter", JsonSerializer.SerializeToElement("Campo"));
+        var category = new FormCatalogCapturedField(Guid.NewGuid(), "category", Text("Rubro", "Category"), "text", "data", JsonSerializer.SerializeToElement("Limpieza"));
+        var kind = new FormCatalogCapturedField(Guid.NewGuid(), "kind", Text("Tipo", "Kind"), "text", "data", JsonSerializer.SerializeToElement("Consumibles"));
+        var content = new FormCatalogCapturedField(Guid.NewGuid(), "content", Text("Contenido", "Content"), "decimal", "data", JsonSerializer.SerializeToElement("1.5"));
+        var use = new FormCatalogCapturedField(Guid.NewGuid(), "use", Text("Uso", "Use"), "text", "filter", JsonSerializer.SerializeToElement("Hogar"));
         static string Captured(params FormCatalogCapturedField[] fields) => JsonSerializer.Serialize(fields, JsonSerializerOptions.Web);
         var record = original with
         {
             SchemaJson = FormDraftPolicy.Serialize(new FormVersionSchema(1, [group, product, quantity])),
             ValuesJson = JsonSerializer.Serialize(new[] { new { fieldId = group.FieldId, value = new[]
             {
-                new object[] { new { fieldId = product.FieldId, value = herbicide }, new { fieldId = quantity.FieldId, value = 2m } },
-                new object[] { new { fieldId = product.FieldId, value = glyphosate }, new { fieldId = quantity.FieldId, value = 3m } },
+                new object[] { new { fieldId = product.FieldId, value = alcohol }, new { fieldId = quantity.FieldId, value = 2m } },
+                new object[] { new { fieldId = product.FieldId, value = bleach }, new { fieldId = quantity.FieldId, value = 3m } },
             } } }),
             Files = [],
             References =
             [
-                new(original.RecordId, product.FieldId, catalog, 1, herbicide, "2 4 D 100%", null, "Artículos", FieldValuesJson: Captured(category, kind, dose, use)),
-                new(original.RecordId, product.FieldId, catalog, 1, glyphosate, "Glifosato", null, "Artículos", FieldValuesJson: Captured(category), Row: 1),
+                new(original.RecordId, product.FieldId, catalog, 1, alcohol, "Alcohol 70%", null, "Artículos", FieldValuesJson: Captured(category, kind, content, use)),
+                new(original.RecordId, product.FieldId, catalog, 1, bleach, "Lavandina", null, "Artículos", FieldValuesJson: Captured(category), Row: 1),
             ],
         };
         var request = fixture.Snapshot with
@@ -263,10 +263,10 @@ public sealed class FormPdfRendererTests
 
         var table = Table(request, "es");
 
-        Assert.Equal(["Artículo", "Artículo · Rubro", "Artículo · Tipo", "Artículo · Dosis", "Cantidad"], table.Headers);
+        Assert.Equal(["Artículo", "Artículo · Rubro", "Artículo · Tipo", "Artículo · Contenido", "Cantidad"], table.Headers);
         Assert.Equal([false, false, false, true, true], table.Numeric);
-        Assert.Equal(["2 4 D 100%", "Herbicidas", "Agroquímicos", "1,50", "2"], table.Rows[0]);
-        Assert.Equal(["Glifosato", "Herbicidas", "", "", "3"], table.Rows[1]);
+        Assert.Equal(["Alcohol 70%", "Limpieza", "Consumibles", "1,50", "2"], table.Rows[0]);
+        Assert.Equal(["Lavandina", "Limpieza", "", "", "3"], table.Rows[1]);
         var bytes = await fixture.Renderer.RenderAsync(request, "es", false, TestContext.Current.CancellationToken);
         Assert.Equal(1, Regex.Count(Encoding.Latin1.GetString(bytes), @"/Type\s*/Page\b"));
         await fixture.ExportAsync(bytes, "block-catalog-es");

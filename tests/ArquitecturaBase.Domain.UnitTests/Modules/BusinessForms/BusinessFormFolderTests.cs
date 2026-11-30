@@ -9,11 +9,11 @@ public sealed class BusinessFormFolderTests
     [Fact]
     public void A_folder_keeps_its_trimmed_name_and_compares_it_without_case_or_repeated_spaces()
     {
-        var folder = BusinessFormFolder.Create(null, "  Siembra   y cosecha  ", "leaf").Value;
+        var folder = BusinessFormFolder.Create(null, "  Mantenimiento   y obras  ", "leaf").Value;
 
-        Assert.Equal("Siembra   y cosecha", folder.Name);
-        Assert.Equal("SIEMBRA Y COSECHA", folder.NormalizedName);
-        Assert.Equal(BusinessFormFolder.NormalizeName("siembra y COSECHA"), folder.NormalizedName);
+        Assert.Equal("Mantenimiento   y obras", folder.Name);
+        Assert.Equal("MANTENIMIENTO Y OBRAS", folder.NormalizedName);
+        Assert.Equal(BusinessFormFolder.NormalizeName("mantenimiento y OBRAS"), folder.NormalizedName);
         Assert.Null(folder.ParentId);
         Assert.Null(folder.SystemKey);
         Assert.Equal("leaf", folder.MenuIcon);

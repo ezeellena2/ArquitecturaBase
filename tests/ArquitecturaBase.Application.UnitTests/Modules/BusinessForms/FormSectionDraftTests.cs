@@ -31,12 +31,12 @@ public sealed class FormSectionDraftTests
         return result.Value;
     }
 
-    private static readonly FormFieldInput[] Four = [Question("lote"),Question("hectareas","decimal"),Question("producto"),Question("dosis","decimal")];
+    private static readonly FormFieldInput[] Four = [Question("cliente"),Question("metros","decimal"),Question("producto"),Question("cantidad","decimal")];
 
     [Fact]
     public void Titles_are_saved_apart_from_the_questions_with_where_they_start()
     {
-        var request = Request([new(0,Title("Lote")),new(2,Title("Productos","Products"))],Four);
+        var request = Request([new(0,Title("Cliente")),new(2,Title("Productos","Products"))],Four);
         Assert.Empty(Errors(request));
 
         var draft = Resolve(request).Draft;
@@ -46,7 +46,7 @@ public sealed class FormSectionDraftTests
         Assert.Equal("Productos",draft.Sections![1].Title["es"]);
         Assert.Equal("Products",draft.Sections![1].Title["en"]);
         var schema = FormDraftPolicy.Serialize(new FormQuestionSchema(1,draft.Fields,draft.Sections));
-        Assert.Contains("\"sections\":[{\"start\":0,\"title\":{\"es\":\"Lote\"}}",schema,StringComparison.Ordinal);
+        Assert.Contains("\"sections\":[{\"start\":0,\"title\":{\"es\":\"Cliente\"}}",schema,StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,28 +82,28 @@ public sealed class FormSectionDraftTests
         Assert.Contains("draft.sections[0].title.es",Errors(Request([new(0,Title(" "))],Four)));
         Assert.Contains("draft.sections[0].title.es",Errors(Request([new(0,new Dictionary<string,string> { ["en"]="Products" })],Four)));
         Assert.Contains("draft.sections[0].title.es",Errors(Request([new(0,Title(new string('a',81)))],Four)));
-        Assert.Contains("draft.sections[0].title.fr",Errors(Request([new(0,new Dictionary<string,string> { ["es"]="Lote", ["fr"]="Lot" })],Four)));
+        Assert.Contains("draft.sections[0].title.fr",Errors(Request([new(0,new Dictionary<string,string> { ["es"]="Cliente", ["fr"]="Client" })],Four)));
         Assert.Empty(Errors(Request([new(0,Title(new string('a',80)))],Four)));
-        Assert.Empty(Errors(Request([new(0,Title("Lote",""))],Four)));
+        Assert.Empty(Errors(Request([new(0,Title("Cliente",""))],Four)));
     }
 
     [Theory]
     [InlineData(-1)]
     [InlineData(5)]
     public void A_title_starts_among_the_questions(int start) =>
-        Assert.Contains("draft.sections[0].start",Errors(Request([new(start,Title("Lote"))],Four)));
+        Assert.Contains("draft.sections[0].start",Errors(Request([new(start,Title("Cliente"))],Four)));
 
     [Fact]
     public void Titles_go_in_the_order_of_the_questions()
     {
-        Assert.Contains("draft.sections[1].start",Errors(Request([new(2,Title("Productos")),new(1,Title("Lote"))],Four)));
-        Assert.Contains("draft.sections[1]",Errors(Request([new(0,Title("Lote")),null!],Four)));
+        Assert.Contains("draft.sections[1].start",Errors(Request([new(2,Title("Productos")),new(1,Title("Cliente"))],Four)));
+        Assert.Contains("draft.sections[1]",Errors(Request([new(0,Title("Cliente")),null!],Four)));
     }
 
     [Fact]
     public void A_title_at_the_end_or_right_after_another_is_saved_and_publishing_decides()
     {
-        var request = Request([new(0,Title("Lote")),new(0,Title("Otra")),new(4,Title("Al final"))],Four);
+        var request = Request([new(0,Title("Cliente")),new(0,Title("Otra")),new(4,Title("Al final"))],Four);
 
         Assert.Empty(Errors(request));
         Assert.Equal(new[] { 0,0,4 },Resolve(request).Draft.Sections!.Select(section => section.Start));
@@ -121,7 +121,7 @@ public sealed class FormSectionDraftTests
 
     [Fact]
     public void A_form_has_at_most_forty_titles() =>
-        Assert.Contains("draft.sections",Errors(Request(Enumerable.Range(0,41).Select(_ => new FormSection(0,Title("Lote"))).ToArray(),Four)));
+        Assert.Contains("draft.sections",Errors(Request(Enumerable.Range(0,41).Select(_ => new FormSection(0,Title("Cliente"))).ToArray(),Four)));
 
     [Fact]
     public void Checking_publication_requires_the_saved_titles()

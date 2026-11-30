@@ -139,7 +139,7 @@ public sealed class FormDocumentRowPreparationTests
     [Fact]
     public void Building_or_importing_with_a_sample_to_load_keeps_the_first_sheet_on_its_card()
     {
-        var prepared = PrepareRows(Sheet("Clientes", Row(1, "CUIT", "Razón social"), Row(2, "30-71234567-8", "Agro Sur")),
+        var prepared = PrepareRows(Sheet("Clientes", Row(1, "CUIT", "Razón social"), Row(2, "30-71234567-8", "Comercial Sur")),
             Sheet("Bajas", Row(1, "CUIT", "Motivo"), Row(2, "20-12345678-6", "Cerrada")));
         var columns = FormAuthoringSpreadsheetPolicy.Map(prepared, "", "A", "B", null, null, "text", []).Columns;
 
@@ -147,7 +147,7 @@ public sealed class FormDocumentRowPreparationTests
 
         Assert.Equal(("Clientes", 1), (summary.SheetName, summary.RowCount));
         Assert.Equal(["CUIT", "Razón social"], summary.Columns.Select(column => column.Header));
-        Assert.Equal(["30-71234567-8", "Agro Sur"], Assert.Single(summary.Sample));
+        Assert.Equal(["30-71234567-8", "Comercial Sur"], Assert.Single(summary.Sample));
     }
 
     private static StructuredSpreadsheet PrepareRows(params FormSpreadsheet[] sheets)

@@ -61,7 +61,7 @@ public sealed class FormAuthoringImportProposalTests
         Assert.Equal(("contratistas.xlsx", "Hoja1", 86, true), (sheet.FileName, sheet.SheetName, sheet.RowCount, sheet.HasHeaders));
         Assert.Equal([new FormAuthoringMappedColumn("code", null, null, "A", "CUIT"), new("option", null, null, "B", "Razón social"),
             new("field", "Rubro", "rubro", "C", "Rubro"), new("field", "Zona", "zona", "D", "Zona")], sheet.Columns);
-        Assert.Equal(["20-11111111-1|Transportes Sur|Cereales|Norte", "20-22222222-2|Logística Pampa||Sur", "20-33333333-3|Acopio Centro|Hacienda|Centro"],
+        Assert.Equal(["20-11111111-1|Transportes Sur|Fletes|Norte", "20-22222222-2|Logística Pampa||Sur", "20-33333333-3|Depósito Centro|Mensajería|Centro"],
             sheet.Sample.Select(row => string.Join("|", row)));
     }
 

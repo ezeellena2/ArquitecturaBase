@@ -20,7 +20,7 @@ public sealed class FormDashboardPolicyTests
         var paidOn = Field("date", "Fecha de pago", "Payment date");
         var block = Field("group", "Artículos", "Items") with { Rows = new FormRowSettings(1, 5) };
         var quantity = Field("decimal", "Cantidad", "Quantity") with { Repeated = true };
-        var item = Field("choice", "Artículo", "Item") with { Repeated = true, Options = [new(Guid.NewGuid(), Text("Semilla", "Seed"))] };
+        var item = Field("choice", "Artículo", "Item") with { Repeated = true, Options = [new(Guid.NewGuid(), Text("Tornillos", "Screws"))] };
         var delivered = Field("date", "Entrega", "Delivery") with { Repeated = true };
         var definition = Definition(amount, currency, several, paid, client, paidOn, block, quantity, item, delivered, Field("location", "Lugar", "Place"),
             Field("shortText", "Nota", "Note"));

@@ -50,10 +50,10 @@ public sealed class FormCatalogPreviewOptionsTests
     public async Task A_preview_offers_a_list_that_depends_on_another_answer_without_that_filter()
     {
         var f = new FormCatalogPreparationFixture(dependsOnAnswer: true);
-        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "OMBU", "El Ombú", null, null, null, 1));
+        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "ESQUINA", "Almacén La Esquina", null, null, null, 1));
         var offers = await new FormCatalogOptionsPolicy(f, f, new FormCatalogPersonReader()).PreviewAsync(Guid.CreateVersion7(), "es", Schema(f), "es", Ct);
         Assert.Equal(2, offers.Count);
-        Assert.All(offers, offer => Assert.Equal("El Ombú", Assert.Single(offer.Options).Text));
+        Assert.All(offers, offer => Assert.Equal("Almacén La Esquina", Assert.Single(offer.Options).Text));
     }
 
     [Fact]
@@ -81,9 +81,9 @@ public sealed class FormCatalogPreviewOptionsTests
     public async Task A_preview_reads_the_sealed_version_of_its_own_form()
     {
         var f = new FormCatalogPreparationFixture();
-        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "OMBU", "El Ombú", null, null, null, 1));
+        f.Items.Add(BusinessFormCatalogItem.Create(f.Catalog.Id, "ESQUINA", "Almacén La Esquina", null, null, null, 1));
         var offer = Assert.Single(await f.Policy.PreviewAsync(Guid.CreateVersion7(), "es", f.DefinitionId, f.Version.Id, Ct));
-        Assert.Equal("El Ombú", Assert.Single(offer.Options).Text);
+        Assert.Equal("Almacén La Esquina", Assert.Single(offer.Options).Text);
         Assert.Empty(await f.Policy.PreviewAsync(Guid.CreateVersion7(), "es", Guid.NewGuid(), f.Version.Id, Ct));
         Assert.Empty(await f.Policy.PreviewAsync(Guid.CreateVersion7(), "es", f.DefinitionId, Guid.NewGuid(), Ct));
     }

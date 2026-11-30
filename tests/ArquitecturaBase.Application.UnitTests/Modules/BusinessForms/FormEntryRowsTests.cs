@@ -110,18 +110,18 @@ public sealed class FormEntryRowsTests
         var catalog = fixture.Catalogs.Catalog.Id;
         fixture.SchemaJson = Schema([Field(GroupId, "group", rows: new(1, 3)), Field(answer, "choice", false, repeated: true, source: new(catalog)),
             Field(fixture.FieldId, "choice", repeated: true, source: new(catalog, [new(fixture.Catalogs.FilterFieldId, QuestionId: answer)]))]);
-        var ombu = fixture.AddItem("El Ombú", 1);
-        var ceibo = fixture.AddItem("El Ceibo", 2);
-        var north = fixture.AddItem("Lote norte", 3, answer: ombu);
-        var south = fixture.AddItem("Lote sur", 4, answer: ceibo);
+        var corner = fixture.AddItem("Almacén La Esquina", 1);
+        var kiosk = fixture.AddItem("Kiosco Central", 2);
+        var north = fixture.AddItem("Sucursal norte", 3, answer: corner);
+        var south = fixture.AddItem("Sucursal sur", 4, answer: kiosk);
 
         var mismatched = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Rows(
-            [Item(answer, ombu.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
-            [Item(answer, ceibo.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))])), Ct);
+            [Item(answer, corner.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
+            [Item(answer, kiosk.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))])), Ct);
         Assert.Empty(fixture.Captures);
         var sent = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Rows(
-            [Item(answer, ombu.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
-            [Item(answer, ceibo.Id.ToString("D")), Item(fixture.FieldId, south.Id.ToString("D"))])), Ct);
+            [Item(answer, corner.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
+            [Item(answer, kiosk.Id.ToString("D")), Item(fixture.FieldId, south.Id.ToString("D"))])), Ct);
 
         var error = Assert.IsType<ValidationError>(mismatched.Error);
         Assert.Equal(FormRecordErrors.CatalogItemInactive.Code, error.Code);
@@ -129,7 +129,7 @@ public sealed class FormEntryRowsTests
         Assert.True(sent.IsSuccess);
         var offers = Assert.Single(fixture.Captures).Catalogs!;
         Assert.Equal(new[] { north.Id, south.Id }.Order(), Assert.Single(offers, offer => offer.FieldId == fixture.FieldId).Options.Select(option => option.Id).Order());
-        Assert.Equal(new[] { ombu.Id, ceibo.Id }.Order(), Assert.Single(offers, offer => offer.FieldId == answer).Options.Select(option => option.Id).Order());
+        Assert.Equal(new[] { corner.Id, kiosk.Id }.Order(), Assert.Single(offers, offer => offer.FieldId == answer).Options.Select(option => option.Id).Order());
     }
 
     [Fact]
@@ -140,16 +140,16 @@ public sealed class FormEntryRowsTests
         var catalog = fixture.Catalogs.Catalog.Id;
         fixture.SchemaJson = Schema([Field(GroupId, "group", rows: new(1, 3)), Field(answer, "choice", false, repeated: true, source: new(catalog)),
             Field(fixture.FieldId, "choice", repeated: true, source: new(catalog, [new(fixture.Catalogs.FilterFieldId, QuestionId: answer)]))]);
-        var ombu = fixture.AddItem("El Ombú", 1);
-        var ceibo = fixture.AddItem("El Ceibo", 2);
-        var north = fixture.AddItem("Lote norte", 3, answer: ombu);
-        var east = fixture.AddItem("Lote este", 4, answer: ombu);
-        var south = fixture.AddItem("Lote sur", 5, answer: ceibo);
+        var corner = fixture.AddItem("Almacén La Esquina", 1);
+        var kiosk = fixture.AddItem("Kiosco Central", 2);
+        var north = fixture.AddItem("Sucursal norte", 3, answer: corner);
+        var east = fixture.AddItem("Sucursal este", 4, answer: corner);
+        var south = fixture.AddItem("Sucursal sur", 5, answer: kiosk);
 
         var sent = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Rows(
-            [Item(answer, ombu.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
-            [Item(answer, ombu.Id.ToString("D")), Item(fixture.FieldId, east.Id.ToString("D"))],
-            [Item(answer, ceibo.Id.ToString("D")), Item(fixture.FieldId, south.Id.ToString("D"))])), Ct);
+            [Item(answer, corner.Id.ToString("D")), Item(fixture.FieldId, north.Id.ToString("D"))],
+            [Item(answer, corner.Id.ToString("D")), Item(fixture.FieldId, east.Id.ToString("D"))],
+            [Item(answer, kiosk.Id.ToString("D")), Item(fixture.FieldId, south.Id.ToString("D"))])), Ct);
 
         Assert.True(sent.IsSuccess);
         // The list without a filter is read once with every option chosen; the dependent one, once per answer of its items.
@@ -167,14 +167,14 @@ public sealed class FormEntryRowsTests
         var catalog = fixture.Catalogs.Catalog.Id;
         fixture.SchemaJson = Schema([Field(answer, "choice", false, source: new(catalog)), Field(GroupId, "group", rows: new(1, 3)),
             Field(fixture.FieldId, "choice", repeated: true, source: new(catalog, [new(fixture.Catalogs.FilterFieldId, QuestionId: answer)]))]);
-        var ombu = fixture.AddItem("El Ombú", 1);
-        var ceibo = fixture.AddItem("El Ceibo", 2);
-        var north = fixture.AddItem("Lote norte", 3, answer: ombu);
-        var south = fixture.AddItem("Lote sur", 4, answer: ceibo);
+        var corner = fixture.AddItem("Almacén La Esquina", 1);
+        var kiosk = fixture.AddItem("Kiosco Central", 2);
+        var north = fixture.AddItem("Sucursal norte", 3, answer: corner);
+        var south = fixture.AddItem("Sucursal sur", 4, answer: kiosk);
 
-        var outside = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Item(answer, ombu.Id.ToString("D")),
+        var outside = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Item(answer, corner.Id.ToString("D")),
             Rows([Item(fixture.FieldId, north.Id.ToString("D"))], [Item(fixture.FieldId, south.Id.ToString("D"))])), Ct);
-        var sent = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Item(answer, ombu.Id.ToString("D")),
+        var sent = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(Item(answer, corner.Id.ToString("D")),
             Rows([Item(fixture.FieldId, north.Id.ToString("D"))], [Item(fixture.FieldId, north.Id.ToString("D"))])), Ct);
 
         Assert.Equal([$"answers.{GroupId:D}.1.{fixture.FieldId:D}"], Assert.IsType<ValidationError>(outside.Error).Errors.Keys);
@@ -214,7 +214,7 @@ public sealed class FormEntryRowsTests
             },
         }, JsonSerializerOptions.Web);
         var recordId = Guid.NewGuid();
-        fixture.Responses.ExportRows = [new(new(Guid.NewGuid(), recordId, 7, fixture.Catalogs.DefinitionId, "SIE", Guid.NewGuid(), 1,
+        fixture.Responses.ExportRows = [new(new(Guid.NewGuid(), recordId, 7, fixture.Catalogs.DefinitionId, "VIS", Guid.NewGuid(), 1,
             """{"es":"Recepción"}""", recordSchema, values, []), new DateTime(2026, 11, 7, 12, 0, 0, DateTimeKind.Utc), new(fixture.Actor, "Autor"))];
 
         var correction = await fixture.Service.GetCorrectionAsync(fixture.Catalogs.DefinitionId, recordId, Ct);

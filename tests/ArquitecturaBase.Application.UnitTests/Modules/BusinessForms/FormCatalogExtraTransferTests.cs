@@ -100,7 +100,7 @@ public sealed class FormCatalogExtraTransferTests
                 Field("zona_a", "text", ("es", "Zona"), ("en", "Zone")) with { Position = 1 },
                 Field("zona_b", "text", ("es", "Zona"), ("en", "Zone")) with { Position = 2 },
                 Field("region", "text", ("es", "ciudad"), ("en", "City")) with { Position = 3 },
-                Field("ciudad", "text", ("es", "Ciudad del lote"), ("en", "Lot city")) with { Position = 4 },
+                Field("ciudad", "text", ("es", "Ciudad de la sucursal"), ("en", "Branch city")) with { Position = 4 },
                 Field("importe", "text", ("es", "Valor (USD)"), ("en", "Value (USD)")) with { Position = 5 },
             };
             reader.Catalog = reader.Catalog! with { FieldsJson = JsonSerializer.Serialize(fields, JsonSerializerOptions.Web) };
@@ -112,8 +112,8 @@ public sealed class FormCatalogExtraTransferTests
             Assert.True(result.IsSuccess);
             var workbook = writer.Request!.Sheets[0];
             Assert.Equal(culture == "es"
-                ? ["Detalle [campo]", "zona_a", "zona_b", "ciudad [campo]", "Ciudad del lote", "Valor (USD) [campo]"]
-                : ["Detail [field]", "zona_a", "zona_b", "City", "Lot city", "Value (USD) [field]"], workbook.Headers.TakeLast(6));
+                ? ["Detalle [campo]", "zona_a", "zona_b", "ciudad [campo]", "Ciudad de la sucursal", "Valor (USD) [campo]"]
+                : ["Detail [field]", "zona_a", "zona_b", "City", "Branch city", "Value (USD) [field]"], workbook.Headers.TakeLast(6));
             var imported = FormCatalogImportPolicy.Build(new(id, reader.Catalog.Revision, BusinessFormCatalogValueType.Text, reader.Catalog.OriginalCulture,
                 reader.Items, Fields: fields), FormCatalogExportSheet.Read(workbook), FormCatalogImportMode.Replace, culture);
             Assert.True(imported.IsSuccess);
@@ -168,10 +168,10 @@ public sealed class FormCatalogExtraTransferTests
             var sourceId = Guid.CreateVersion7();
             var field = Field("tipo", "catalog", ("es", "Tipo de producto"), ("en", "Product type")) with { SourceCatalogId = sourceId };
             FormCatalogStoredItemRow supplies = Option(sourceId, "INS-1", "Insumos", "Supplies", 0, true),
-                inputs = Option(sourceId, "INS-2", "Insumos", "Inputs", 1, true), seeds = Option(sourceId, "SEM", "Semillas", "Seeds", 2, false),
-                oldGrains = Option(sourceId, "GRA-OLD", "Granos", "Grains", 3, false), grains = Option(sourceId, "GRA", "Granos", "Grains", 4, true),
-                hidden = Option(sourceId, "Granos", "Granos", "Grains", 5, false);
-            FormCatalogStoredItemRow[] options = [supplies, inputs, seeds, oldGrains, grains, hidden];
+                inputs = Option(sourceId, "INS-2", "Insumos", "Inputs", 1, true), stationery = Option(sourceId, "LIB", "Librería", "Stationery", 2, false),
+                oldCleaning = Option(sourceId, "LIM-OLD", "Limpieza", "Cleaning", 3, false), cleaning = Option(sourceId, "LIM", "Limpieza", "Cleaning", 4, true),
+                hidden = Option(sourceId, "Limpieza", "Limpieza", "Cleaning", 5, false);
+            FormCatalogStoredItemRow[] options = [supplies, inputs, stationery, oldCleaning, cleaning, hidden];
             reader.SourceItems[sourceId] = options;
             reader.Catalog = reader.Catalog! with { FieldsJson = JsonSerializer.Serialize(new[] { field }, JsonSerializerOptions.Web) };
             var id = reader.Catalog.Id;
@@ -182,8 +182,8 @@ public sealed class FormCatalogExtraTransferTests
             Assert.True(result.IsSuccess);
             var workbook = writer.Request!.Sheets[0];
             Assert.Equal(culture == "es" ? "Tipo de producto" : "Product type", workbook.Headers[^1]);
-            Assert.Equal(culture == "es" ? ["Insumos", "Insumos", "Semillas", "GRA-OLD", "Granos", hidden.Id.ToString("D")]
-                : ["Supplies", "Inputs", "Seeds", "GRA-OLD", "Grains", hidden.Id.ToString("D")], workbook.Rows.Select(row => row[^1].Value));
+            Assert.Equal(culture == "es" ? ["Insumos", "Insumos", "Librería", "LIM-OLD", "Limpieza", hidden.Id.ToString("D")]
+                : ["Supplies", "Inputs", "Stationery", "LIM-OLD", "Cleaning", hidden.Id.ToString("D")], workbook.Rows.Select(row => row[^1].Value));
             var imported = FormCatalogImportPolicy.Build(new(id, reader.Catalog.Revision, BusinessFormCatalogValueType.Text, reader.Catalog.OriginalCulture,
                 reader.Items, Fields: [field], Sources: reader.SourceItems), FormCatalogExportSheet.Read(workbook), FormCatalogImportMode.Replace, culture);
             Assert.True(imported.IsSuccess);

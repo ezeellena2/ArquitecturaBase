@@ -57,7 +57,7 @@ public sealed class FormRuleOptionsPolicyTests
             var article = new CanonicalFormField(Guid.NewGuid(), "article", "choice", Label("Artículo"), null, true, null, null, new(catalogId), Repeated: true);
             var quantity = new CanonicalFormField(Guid.NewGuid(), "quantity", "decimal", Label("Cantidad"), null, true, null, null, Repeated: true);
             fixture.Catalogs[catalogId] = new(catalogId, "manual", "{}", "{}", "es", "Manual", 1, true, default, null, null, null, 2);
-            fixture.ManualItems[catalogId] = [Item("SEM", "Semilla", 1), Item("FER", "Fertilizante", 2)];
+            fixture.ManualItems[catalogId] = [Item("TOR", "Tornillos", 1), Item("PIN", "Pintura", 2)];
             Assert.True(fixture.Definition.SetDraft(fixture.Definition.Revision, fixture.Definition.Name, fixture.Definition.NameJson,
                 fixture.Definition.Prefix, fixture.Definition.Culture, fixture.Definition.SubmitLabelJson,
                 FormDraftPolicy.Serialize(new FormQuestionSchema(1, [remito, block, article, quantity])), 3, false).IsSuccess);
@@ -68,7 +68,7 @@ public sealed class FormRuleOptionsPolicyTests
             Assert.Equal([remito.FieldId, block.FieldId, article.FieldId, quantity.FieldId], result.Value.Questions.Select(question => question.FieldId));
             Assert.Equal(new FormRowSettings(1, 10), result.Value.Questions[1].Rows);
             Assert.All(result.Value.Questions.Skip(2), question => Assert.True(question.Repeated));
-            Assert.Equal(["Semilla", "Fertilizante"], result.Value.ConditionChoices[article.FieldId].Select(choice => choice.Label));
+            Assert.Equal(["Tornillos", "Pintura"], result.Value.ConditionChoices[article.FieldId].Select(choice => choice.Label));
         }
         finally { CultureInfo.CurrentUICulture = previousCulture; }
     }

@@ -42,7 +42,7 @@ public sealed class FormAuthoringAssistantReadTests
         var host = new AuthoringAssistantFixture();
         host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Control de carga", "CCC", published: true, inactive: false,
             ("Patente", "shortText"), ("Kilos", "decimal")));
-        host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Parte de lluvias", "LLU", published: true, inactive: true));
+        host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Lectura de medidores", "LEC", published: true, inactive: true));
         host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Recepción", "REC"));
         var result = await host.Source.ExecuteAsync(host.Request(Forms), Ct);
         Assert.True(result.IsSuccess);
@@ -67,7 +67,7 @@ public sealed class FormAuthoringAssistantReadTests
         host.Reader.Definitions.Add(new(FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Registrar mantenimiento", ["en"] = "Register maintenance" }),
             "es", "MAN", true, false, FormDraftPolicy.Serialize(new FormQuestionSchema(1, [new CanonicalFormField(Guid.NewGuid(), "q0", "shortText",
                 new Dictionary<string, string> { ["es"] = "Equipo", ["en"] = "Equipment" }, null, false, null, null)]))));
-        host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Parte de lluvias", "LLU", questions: [("Milímetros", "decimal")]));
+        host.Reader.Definitions.Add(AuthoringAssistantFixture.Definition("Lectura de medidores", "LEC", questions: [("Lectura", "decimal")]));
         host.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(Guid.NewGuid(), "Colores") with
             { NameJson = FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Colores", ["en"] = "Colors" }) });
         host.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(Guid.NewGuid(), "Zonas"));
@@ -76,8 +76,8 @@ public sealed class FormAuthoringAssistantReadTests
         var forms = Assert.IsType<FormAuthoringFormsPayload>((await host.Source.ExecuteAsync(host.Request(Forms) with { Context = context }, Ct)).Value.Payload);
         var catalogs = Assert.IsType<FormAuthoringCatalogsPayload>((await host.Source.ExecuteAsync(host.Request(Catalogs) with { Context = context }, Ct)).Value.Payload);
 
-        Assert.Equal([form, "Parte de lluvias"], forms.Forms.Select(row => row.Name));
-        Assert.Equal([question, "Milímetros"], forms.Forms.Select(row => row.Questions[0].Label));
+        Assert.Equal([form, "Lectura de medidores"], forms.Forms.Select(row => row.Name));
+        Assert.Equal([question, "Lectura"], forms.Forms.Select(row => row.Questions[0].Label));
         Assert.Equal([catalog, "Zonas"], catalogs.Catalogs.Select(row => row.Name));
     }
 

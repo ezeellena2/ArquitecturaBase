@@ -119,7 +119,7 @@ public sealed class FormIssueActionServiceTests
         var channel = new FakeFormActionChannel();
         var (service, issuer, work) = Arrange(channel: channel);
         channel.Reachable.Add(Author);
-        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura C", ["en"] = "Invoice C" }, "Agro SA", "1210");
+        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura C", ["en"] = "Invoice C" }, "Comercial SA", "1210");
         var saved = new StructuredIssuePreview(null, null, null) { FailureCode = "test.issue.registryDown" };
 
         var outcome = await service.ExecuteAsync(work with { RecordEnteredInApp = false, PriorPreview = saved }, CancellationToken.None);
@@ -134,7 +134,7 @@ public sealed class FormIssueActionServiceTests
         var channel = new FakeFormActionChannel();
         var (service, issuer, work) = Arrange(channel: channel);
         channel.Reachable.Add(Author);
-        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura A", ["en"] = "Invoice A" }, "Agro SA", "1210")
+        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura A", ["en"] = "Invoice A" }, "Comercial SA", "1210")
         {
             Date = new DateOnly(2026, 11, 9),
             Amounts =
@@ -146,7 +146,7 @@ public sealed class FormIssueActionServiceTests
 
         await service.ExecuteAsync(work with { RecordEnteredInApp = false }, CancellationToken.None);
 
-        Assert.Equal("Invoice A for Agro SA, $ 1,210.00 (Taxed net amount: $ 1,000.00; VAT 21%: $ 210.00), dated 11/09/2026.\nShall I issue it?", Assert.Single(channel.Messages).Body);
+        Assert.Equal("Invoice A for Comercial SA, $ 1,210.00 (Taxed net amount: $ 1,000.00; VAT 21%: $ 210.00), dated 11/09/2026.\nShall I issue it?", Assert.Single(channel.Messages).Body);
     }
 
     // Decision 4: a summary that fails (the registry does not have the CUIT of a new customer, or does not answer) tells whoever
@@ -193,12 +193,12 @@ public sealed class FormIssueActionServiceTests
         Assert.Equal(FormIssueConfirmationPolicy.MessageId(work.RunId, 2), failure.RunId);
         Assert.Equal("I can't issue it yet: ARCA did not answer. Try again in a few minutes.", failure.Body);
 
-        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura C", ["en"] = "Invoice C" }, "Agro SA", "1210");
+        issuer.Preview = new(new Dictionary<string, string> { ["es"] = "Factura C", ["en"] = "Invoice C" }, "Comercial SA", "1210");
         var asked = await service.ExecuteAsync(retry with { DeliveryReview = new StructuredRecordActionReview(5, true, Author, Now) }, CancellationToken.None);
 
         Assert.Equal((FormActionRunState.Uncertain, "Forms.Action.AwaitingConfirmation", null), (asked.State, asked.FailureCode, asked.IssuePreview!.FailureCode));
         var question = channel.Messages[1];
-        Assert.Equal((FormIssueConfirmationPolicy.MessageId(work.RunId, 5), "Invoice C for Agro SA, $ 1,210.00.\nShall I issue it?"), (question.RunId, question.Body));
+        Assert.Equal((FormIssueConfirmationPolicy.MessageId(work.RunId, 5), "Invoice C for Comercial SA, $ 1,210.00.\nShall I issue it?"), (question.RunId, question.Body));
         Assert.All(question.Choices!, choice => Assert.True(FormIssueConfirmationPolicy.TryReadChoice(question.RunId, choice.Id, out var named, out _) && named == work.RunId));
         Assert.Empty(issuer.Requests);
 

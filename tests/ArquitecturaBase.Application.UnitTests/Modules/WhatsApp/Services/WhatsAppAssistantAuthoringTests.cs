@@ -61,7 +61,7 @@ public sealed class WhatsAppAssistantAuthoringTests
         Assert.Equal((WhatsAppAssistantRequestState.Sent, (Guid?)null), (reply.State, reply.ChangeRequestId));
         var outgoing = arranged.Host.Conversation.Outgoing.Single(row => row.Id == reply.OutgoingId);
         Assert.Equal(WhatsAppOutgoingMessageKind.Text, outgoing.Kind);
-        Assert.Equal($"Listo: armé el borrador Parte de lluvias. Revisalo y publicalo desde la app: https://business.example.test/formularios/{arranged.Owner.CreatedId:D}", outgoing.Body);
+        Assert.Equal($"Listo: armé el borrador Lectura de medidores. Revisalo y publicalo desde la app: https://business.example.test/formularios/{arranged.Owner.CreatedId:D}", outgoing.Body);
     }
 
     [Fact]
@@ -216,14 +216,14 @@ public sealed class WhatsAppAssistantAuthoringTests
             proposal.Capability.Id == "forms.authoring.propose-import"
                 ? new(StructuredAuthoringKind.Import, "Clientes", ["el código de la columna A (CUIT) y cada opción de la columna B (Razón social)"], 0)
                     { RowCount = 2, AppPath = $"/catalogos/{CatalogId:D}?pedido={requestId:N}&propuesta={proposal.Id:N}" }
-                : new(StructuredAuthoringKind.Form, "Parte de lluvias · LLU", ["1. Milímetros · número"], 0);
+                : new(StructuredAuthoringKind.Form, "Lectura de medidores · LEC", ["1. Lectura · número"], 0);
         public Task<Result<StructuredAuthoringCreatedResponse>> CreateAsync(StructuredAuthoringProposalRequest request, CancellationToken ct)
         {
             Assert.False(host.UnitOfWork.InTransaction);
             if (Refusal is { } refusal) return Task.FromResult(Result.Failure<StructuredAuthoringCreatedResponse>(refusal));
             if (Failure) return Task.FromResult(Result.Failure<StructuredAuthoringCreatedResponse>(WhatsAppAssistantErrors.Unavailable));
             Created.Add(request);
-            return Task.FromResult(Result.Success(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, CreatedId, "Parte de lluvias", $"/formularios/{CreatedId:D}")));
+            return Task.FromResult(Result.Success(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, CreatedId, "Lectura de medidores", $"/formularios/{CreatedId:D}")));
         }
         public Task<Result<StructuredMissingFormRequestCaptureResponse>> CaptureAsync(StructuredMissingFormRequestCaptureRequest request, CancellationToken ct) =>
             throw new NotSupportedException();

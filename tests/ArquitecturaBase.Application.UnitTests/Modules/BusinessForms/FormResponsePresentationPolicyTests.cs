@@ -26,7 +26,7 @@ public sealed class FormResponsePresentationPolicyTests
         var block = Field("group", "Artículos", "Items") with { Rows = new FormRowSettings(1, 10) };
         var quantity = Field("decimal", "Cantidad", "Quantity") with { Repeated = true };
         var lot = Field("shortText", "Lote", "Lot") with { Repeated = true };
-        var item = Field("choice", "Artículo", "Item") with { Repeated = true, Options = [new(Guid.NewGuid(), Text("Semilla", "Seed"))] };
+        var item = Field("choice", "Artículo", "Item") with { Repeated = true, Options = [new(Guid.NewGuid(), Text("Tornillos", "Screws"))] };
         var old = Version(1, [supplier, block, quantity, lot]);
         var active = Version(2, [supplier, block, item, quantity]);
 
@@ -40,7 +40,7 @@ public sealed class FormResponsePresentationPolicyTests
         Assert.Equal(new[] { item.FieldId, quantity.FieldId, lot.FieldId }, group.Questions!.Select(column => column.FieldId));
         Assert.Equal(new[] { "Item", "Quantity", "Lot" }, group.Questions!.Select(column => column.Label));
         Assert.Equal(new long[] { 2, 1, 1 }, group.Questions!.Select(column => column.IntroducedInVersion));
-        Assert.Equal("Seed", Assert.Single(group.Questions![0].Options).Label);
+        Assert.Equal("Screws", Assert.Single(group.Questions![0].Options).Label);
         Assert.All(group.Questions!, column => Assert.Null(column.Questions));
     }
     [Fact]
@@ -65,8 +65,8 @@ public sealed class FormResponsePresentationPolicyTests
             new(Guid.NewGuid(), "decimal", "Cantidad", 1, []), new(Guid.NewGuid(), "shortText", "Lote", 2, [])]);
         var (item, quantity) = (block.Questions![0].FieldId, block.Questions[1].FieldId);
         // The version of this response had no «Lote» in its block.
-        var rows = new StructuredRecordReadRow[] { new([Value(item, "shortText", "Semilla"), Value(quantity, "decimal", "0")]),
-            new([Value(item, "shortText", "Fertilizante"), Value(quantity, "decimal", null)]) };
+        var rows = new StructuredRecordReadRow[] { new([Value(item, "shortText", "Tornillos"), Value(quantity, "decimal", "0")]),
+            new([Value(item, "shortText", "Pintura"), Value(quantity, "decimal", null)]) };
 
         var cell = Assert.Single(FormResponsePresentationPolicy.Cells([block], Reply(Value(block.FieldId, "group", rows))));
 
@@ -77,7 +77,7 @@ public sealed class FormResponsePresentationPolicyTests
         Assert.Equal(new[] { "Answered", "Unanswered", "NotAsked" }, items[1].Cells.Select(value => value.State));
         Assert.Equal("0", items[0].Cells[1].Value);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(cell, JsonSerializerOptions.Web));
-        Assert.Equal("Fertilizante", json.RootElement.GetProperty("value")[1].GetProperty("cells")[0].GetProperty("value").GetString());
+        Assert.Equal("Pintura", json.RootElement.GetProperty("value")[1].GetProperty("cells")[0].GetProperty("value").GetString());
     }
     [Fact]
     public void A_block_without_items_is_unanswered_and_a_version_without_it_was_not_asked()

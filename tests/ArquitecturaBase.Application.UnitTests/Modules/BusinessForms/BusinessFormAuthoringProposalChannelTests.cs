@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 public sealed class BusinessFormAuthoringProposalChannelTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly FormAuthoringFormProposal Form = new("es", "Parte de lluvias", "LLU", "Enviar", [new("Milímetros", "number", true, [], null)]);
+    private static readonly FormAuthoringFormProposal Form = new("es", "Lectura de medidores", "LEC", "Enviar", [new("Lectura", "number", true, [], null)]);
     private static readonly FormAuthoringCatalogProposal Manual = new("es", "Contratistas", "Empresas.", "text", "el CUIT", "la razón social", []);
 
     private static AssistantObservedProposal Observed(string capability, AssistantCapabilityPayload payload) =>
@@ -41,7 +41,7 @@ public sealed class BusinessFormAuthoringProposalChannelTests
         var catalogs = new Catalogs();
         var channel = new BusinessFormAuthoringProposalChannel(drafts, catalogs);
         var form = await channel.CreateAsync(Request(Observed(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, Form)), Ct);
-        Assert.Equal(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, drafts.Id, "Parte de lluvias", $"/formularios/{drafts.Id:D}"), form.Value);
+        Assert.Equal(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, drafts.Id, "Lectura de medidores", $"/formularios/{drafts.Id:D}"), form.Value);
         var catalog = await channel.CreateAsync(Request(Observed(BusinessFormAuthoringAssistantCapabilitySource.ProposeCatalogId, Manual)), Ct);
         Assert.Equal(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Catalog, catalogs.Id, "Contratistas", $"/catalogos/{catalogs.Id:D}"), catalog.Value);
         catalogs.Outcome = FormCatalogErrors.NameTaken;
@@ -107,8 +107,8 @@ public sealed class BusinessFormAuthoringProposalChannelTests
     }
 
     // Stage 3: version 2 of a form, with or without a reading, has IA3-A's summary byte for byte and is created the same way.
-    private static FormAuthoringDocumentFormProposal Document(FormAuthoringProposedReading? reading) => new("es", "Parte de lluvias", "LLU", "Enviar",
-        [new("Milímetros", "number", true, [], null, reading is null ? null : "12,5")], reading, reading is null ? null : new("forms.rain", "Lluvias"));
+    private static FormAuthoringDocumentFormProposal Document(FormAuthoringProposedReading? reading) => new("es", "Lectura de medidores", "LEC", "Enviar",
+        [new("Lectura", "number", true, [], null, reading is null ? null : "12,5")], reading, reading is null ? null : new("forms.meter", "Lecturas"));
 
     private static AssistantObservedProposal Version2(AssistantCapabilityPayload payload) =>
         new(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion), payload);
@@ -121,7 +121,7 @@ public sealed class BusinessFormAuthoringProposalChannelTests
         var channel = new BusinessFormAuthoringProposalChannel(new Drafts(), new Catalogs());
         var first = System.Text.Json.JsonSerializer.Serialize(channel.Summarize(Guid.NewGuid(), Observed(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, Form), culture),
             System.Text.Json.JsonSerializerOptions.Web);
-        foreach (var reading in new FormAuthoringProposedReading?[] { null, new("Partes diarios de lluvia de cada campo.") })
+        foreach (var reading in new FormAuthoringProposedReading?[] { null, new("Lecturas diarias de cada sucursal.") })
             Assert.Equal(first, System.Text.Json.JsonSerializer.Serialize(channel.Summarize(Guid.NewGuid(), Version2(Document(reading)), culture),
                 System.Text.Json.JsonSerializerOptions.Web));
         // Each version reads only its own payload.
@@ -134,8 +134,8 @@ public sealed class BusinessFormAuthoringProposalChannelTests
     {
         var drafts = new Drafts();
         var created = await new BusinessFormAuthoringProposalChannel(drafts, new Catalogs())
-            .CreateAsync(Request(Version2(Document(new("Partes diarios de lluvia de cada campo.")))), Ct);
-        Assert.Equal(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, drafts.Id, "Parte de lluvias", $"/formularios/{drafts.Id:D}"), created.Value);
+            .CreateAsync(Request(Version2(Document(new("Lecturas diarias de cada sucursal.")))), Ct);
+        Assert.Equal(new StructuredAuthoringCreatedResponse(StructuredAuthoringKind.Form, drafts.Id, "Lectura de medidores", $"/formularios/{drafts.Id:D}"), created.Value);
     }
 
     [Fact]

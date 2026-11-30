@@ -56,7 +56,7 @@ public sealed class FormRecordVoidServiceTests
         var record = fixture.Record(Guid.NewGuid(), pending: true);
         record.CompleteApproval(true);
 
-        var result = await fixture.Service.VoidAsync(fixture.Repository.DefinitionId, record.Id, new("Lote equivocado"), CancellationToken.None);
+        var result = await fixture.Service.VoidAsync(fixture.Repository.DefinitionId, record.Id, new("Sucursal equivocada"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(FormRecordState.Voided, record.State);

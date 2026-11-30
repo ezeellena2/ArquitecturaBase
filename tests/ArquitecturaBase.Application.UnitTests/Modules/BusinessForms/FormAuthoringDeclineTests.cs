@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 public sealed class FormAuthoringDeclineTests
 {
     private const string Decline = BusinessFormAuthoringAssistantCapabilitySource.DeclineId;
-    private static readonly Guid Rains = new("0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d6f");
+    private static readonly Guid Readings = new("0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d6f");
     private static readonly Guid Contractors = new("0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d70");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Json(string reason, string? prefix = null, string? catalogId = null) =>
@@ -22,7 +22,7 @@ public sealed class FormAuthoringDeclineTests
     private static AuthoringAssistantFixture Host(string[]? permissions = null)
     {
         var host = new AuthoringAssistantFixture(permissions);
-        host.Reader.DefinitionsByPrefix["LLU"] = new(Rains, FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Parte de lluvias" }), "es");
+        host.Reader.DefinitionsByPrefix["LEC"] = new(Readings, FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Lectura de medidores" }), "es");
         host.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(Contractors, "Contratistas"));
         return host;
     }
@@ -34,8 +34,8 @@ public sealed class FormAuthoringDeclineTests
         var cannot = await withoutManage.Source.ExecuteAsync(withoutManage.Request(Decline, Json("noPermission")), Ct);
         Assert.Equal(("proposed", new FormAuthoringDecline("noPermission", null, null, "")), (cannot.Value.State, (FormAuthoringDecline)cannot.Value.Payload));
         var host = Host();
-        var form = await host.Source.ExecuteAsync(host.Request(Decline, Json("formExists", " llu ")), Ct);
-        Assert.Equal(new FormAuthoringDecline("formExists", Rains, null, "Parte de lluvias"), form.Value.Payload);
+        var form = await host.Source.ExecuteAsync(host.Request(Decline, Json("formExists", " lec ")), Ct);
+        Assert.Equal(new FormAuthoringDecline("formExists", Readings, null, "Lectura de medidores"), form.Value.Payload);
         var catalog = await host.Source.ExecuteAsync(host.Request(Decline, Json("catalogExists", catalogId: Contractors.ToString())), Ct);
         Assert.Equal(new FormAuthoringDecline("catalogExists", null, Contractors, "Contratistas"), catalog.Value.Payload);
     }
@@ -44,23 +44,23 @@ public sealed class FormAuthoringDeclineTests
     public async Task What_already_exists_is_named_in_the_conversation_language_or_in_its_original()
     {
         var host = Host();
-        host.Reader.DefinitionsByPrefix["LLU"] = new(Rains,
-            FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Parte de lluvias", ["en"] = "Rain report" }), "es");
+        host.Reader.DefinitionsByPrefix["LEC"] = new(Readings,
+            FormDraftPolicy.Serialize(new Dictionary<string, string> { ["es"] = "Lectura de medidores", ["en"] = "Meter reading" }), "es");
         var english = host.Context with { Culture = "en" };
-        var form = await host.Source.ExecuteAsync(host.Request(Decline, Json("formExists", "LLU")) with { Context = english }, Ct);
+        var form = await host.Source.ExecuteAsync(host.Request(Decline, Json("formExists", "LEC")) with { Context = english }, Ct);
         var catalog = await host.Source.ExecuteAsync(host.Request(Decline, Json("catalogExists", catalogId: Contractors.ToString())) with { Context = english }, Ct);
-        Assert.Equal(new FormAuthoringDecline("formExists", Rains, null, "Rain report"), form.Value.Payload);
+        Assert.Equal(new FormAuthoringDecline("formExists", Readings, null, "Meter reading"), form.Value.Payload);
         Assert.Equal(new FormAuthoringDecline("catalogExists", null, Contractors, "Contratistas"), catalog.Value.Payload);
     }
 
     [Theory]
     [InlineData("noPermission", null, null, "reason", "permissionGranted")]
-    [InlineData("noPermission", "LLU", null, "prefix", "invalid")]
+    [InlineData("noPermission", "LEC", null, "prefix", "invalid")]
     [InlineData("formExists", "OTR", null, "prefix", "notFound")]
-    [InlineData("formExists", "LLU", "0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d70", "catalogId", "invalid")]
+    [InlineData("formExists", "LEC", "0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d70", "catalogId", "invalid")]
     [InlineData("catalogExists", null, "not-an-id", "catalogId", "notFound")]
-    [InlineData("catalogExists", "LLU", null, "prefix", "invalid")]
-    [InlineData("unclear", "LLU", null, "prefix", "invalid")]
+    [InlineData("catalogExists", "LEC", null, "prefix", "invalid")]
+    [InlineData("unclear", "LEC", null, "prefix", "invalid")]
     [InlineData("unclear", null, "0193f2c4-7a1e-7c10-9d4e-2b1f3a4c5d70", "catalogId", "invalid")]
     public async Task A_wrong_reason_comes_back_rejected_with_the_path_to_fix(string reason, string? prefix, string? catalogId, string path, string code)
     {
@@ -74,7 +74,7 @@ public sealed class FormAuthoringDeclineTests
     public async Task Something_that_exists_is_named_only_to_whoever_can_read_it()
     {
         var host = Host([BusinessFormsPermissions.Manage, BusinessFormsPermissions.CatalogsManage]);
-        foreach (var json in new[] { Json("formExists", "LLU"), Json("catalogExists", catalogId: Contractors.ToString()) })
+        foreach (var json in new[] { Json("formExists", "LEC"), Json("catalogExists", catalogId: Contractors.ToString()) })
         {
             var response = await host.Source.ExecuteAsync(host.Request(Decline, json), Ct);
             Assert.Equal(new FormAuthoringIssue("reason", "notReadable"), Assert.Single(((FormAuthoringRejection)response.Value.Payload).Issues));
@@ -118,9 +118,9 @@ public sealed class FormAuthoringDeclineTests
         var definition = source.Definitions.Single(item => item.Id == Decline);
         Assert.Equal((AssistantCapabilityKind.Proposal, false), (definition.Kind, definition.OfferedInHome));
         Assert.Empty(definition.RequiredPermissions.Actor);
-        var stored = JsonSerializer.Serialize(new FormAuthoringDecline("formExists", Rains, null, "Parte de lluvias"), JsonSerializerOptions.Web);
-        Assert.Equal(new FormAuthoringDecline("formExists", Rains, null, "Parte de lluvias"), source.ParseOutput(new(Decline, 1), stored).Value);
-        var mixed = JsonSerializer.Serialize(new FormAuthoringDecline("noPermission", Rains, null, ""), JsonSerializerOptions.Web);
+        var stored = JsonSerializer.Serialize(new FormAuthoringDecline("formExists", Readings, null, "Lectura de medidores"), JsonSerializerOptions.Web);
+        Assert.Equal(new FormAuthoringDecline("formExists", Readings, null, "Lectura de medidores"), source.ParseOutput(new(Decline, 1), stored).Value);
+        var mixed = JsonSerializer.Serialize(new FormAuthoringDecline("noPermission", Readings, null, ""), JsonSerializerOptions.Web);
         Assert.True(source.ParseOutput(new(Decline, 1), mixed).IsFailure);
         var unclear = JsonSerializer.Serialize(new FormAuthoringDecline("unclear", null, null, ""), JsonSerializerOptions.Web);
         Assert.Equal(new FormAuthoringDecline("unclear", null, null, ""), source.ParseOutput(new(Decline, 1), unclear).Value);
@@ -131,8 +131,8 @@ public sealed class FormAuthoringDeclineTests
     [Fact]
     public void The_summary_carries_the_reason_and_the_app_path_of_what_exists()
     {
-        var form = FormAuthoringSummaryPolicy.Declined(new("formExists", Rains, null, "Parte de lluvias"));
-        Assert.Equal((StructuredAuthoringKind.Declined, "Parte de lluvias", "formExists", $"/formularios/{Rains:D}"), (form.Kind, form.Title, form.Reason, form.AppPath));
+        var form = FormAuthoringSummaryPolicy.Declined(new("formExists", Readings, null, "Lectura de medidores"));
+        Assert.Equal((StructuredAuthoringKind.Declined, "Lectura de medidores", "formExists", $"/formularios/{Readings:D}"), (form.Kind, form.Title, form.Reason, form.AppPath));
         Assert.Equal($"/catalogos/{Contractors:D}", FormAuthoringSummaryPolicy.Declined(new("catalogExists", null, Contractors, "Contratistas")).AppPath);
         Assert.Null(FormAuthoringSummaryPolicy.Declined(new("noPermission", null, null, "")).AppPath);
     }

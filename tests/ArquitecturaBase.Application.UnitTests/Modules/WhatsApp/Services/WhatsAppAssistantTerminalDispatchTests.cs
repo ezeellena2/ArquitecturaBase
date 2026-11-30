@@ -117,7 +117,7 @@ public sealed class WhatsAppAssistantTerminalDispatchTests
         public StructuredAuthoringSummary? Summarize(Guid requestId,AssistantObservedProposal proposal,string culture)
         {Summaries++;return proposal.Capability.Id switch
         {
-            "forms.authoring.propose-form"=>new(StructuredAuthoringKind.Form,"Parte de lluvias · LLU",["1. Milímetros · número"],0),
+            "forms.authoring.propose-form"=>new(StructuredAuthoringKind.Form,"Lectura de medidores · LEC",["1. Lectura · número"],0),
             "forms.authoring.decline"=>new(StructuredAuthoringKind.Declined,"",[],0){Reason="unclear"},
             _=>new(StructuredAuthoringKind.Catalog,"Contratistas",["el código es el CUIT y cada opción la razón social"],0),
         };}

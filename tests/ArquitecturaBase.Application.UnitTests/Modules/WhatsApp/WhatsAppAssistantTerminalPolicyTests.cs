@@ -14,8 +14,8 @@ public sealed class WhatsAppAssistantTerminalPolicyTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("es", "Te propongo este formulario:\n*Parte de lluvias · LLU*\n1. Milímetros · número\ny 3 preguntas más\n¿Lo armo?", "Crear borrador", "Cambiar algo")]
-    [InlineData("en", "I propose this form:\n*Parte de lluvias · LLU*\n1. Milímetros · número\nand 3 more questions\nShall I build it?", "Create draft", "Change something")]
+    [InlineData("es", "Te propongo este formulario:\n*Lectura de medidores · LEC*\n1. Lectura · número\ny 3 preguntas más\n¿Lo armo?", "Crear borrador", "Cambiar algo")]
+    [InlineData("en", "I propose this form:\n*Lectura de medidores · LEC*\n1. Lectura · número\nand 3 more questions\nShall I build it?", "Create draft", "Change something")]
     public async Task A_form_proposal_is_summarized_with_its_two_buttons_and_creates_nothing(string culture, string body, string create, string change)
     {
         var host = new WhatsAppAssistantTerminalFixture { CapabilityId = "forms.authoring.propose-form", Culture = culture };
@@ -153,7 +153,7 @@ public sealed class WhatsAppAssistantTerminalPolicyTests
     public async Task A_link_needs_the_public_web_origin_and_a_summary_the_installed_owner()
     {
         var host = new WhatsAppAssistantTerminalFixture { CapabilityId = "forms.authoring.decline", Value = null,
-            Summary = new(StructuredAuthoringKind.Declined, "Parte de lluvias", [], 0) { Reason = "formExists", AppPath = "/formularios/x" } };
+            Summary = new(StructuredAuthoringKind.Declined, "Lectura de medidores", [], 0) { Reason = "formExists", AppPath = "/formularios/x" } };
         Assert.Equal(WhatsAppAssistantErrors.Unavailable, (await host.Policy.ApplyAsync(host.Reference, host.Source, host.Operation, Ct)).Error);
         host.Summary = null;
         Assert.Equal(WhatsAppAssistantErrors.Unavailable, (await host.Policy.ApplyAsync(host.Reference, host.Source, host.Operation, Ct)).Error);

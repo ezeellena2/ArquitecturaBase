@@ -26,7 +26,7 @@ public sealed partial class FormResponseEndpointsTests
         var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
         issuer.Next = new(StructuredIssueState.Pending)
         {
-            CatalogItem = new(key, "30500010912", "Agro del Sur S.A.",
+            CatalogItem = new(key, "30500010912", "Comercial del Sur S.A.",
                 new Dictionary<string, string> { ["tax_id"] = "30500010912", ["vat_condition"] = "6", ["address"] = "Ruta 8 km 225" }, "tax_id"),
         };
 
@@ -38,7 +38,7 @@ public sealed partial class FormResponseEndpointsTests
             await db.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => item.CatalogId == customers.CatalogId).ToListAsync(Ct),
             await db.Set<BusinessFormCatalog>().Where(catalog => catalog.Id == customers.CatalogId).Select(catalog => catalog.Revision).SingleAsync(Ct)));
         var added = Assert.Single(items);
-        Assert.Equal(("30500010912", "Agro del Sur S.A.", true, 2L), (added.Code, added.TextEs, added.IsActive, revision));
+        Assert.Equal(("30500010912", "Comercial del Sur S.A.", true, 2L), (added.Code, added.TextEs, added.IsActive, revision));
         var values = JsonDocument.Parse(added.FieldValuesJson).RootElement;
         Assert.Equal(2, values.EnumerateObject().Count());
         Assert.Equal(("30500010912", customers.Monotributo.ToString("D")), (values.GetProperty(customers.TaxIdField.ToString("D")).GetString(),
@@ -48,7 +48,7 @@ public sealed partial class FormResponseEndpointsTests
     [Fact]
     public async Task A_long_name_of_an_issued_customer_is_kept_whole_in_its_text_field_though_the_option_text_is_cut()
     {
-        const string legalName = "Cooperativa Agrícola Ganadera y de Consumo Limitada del Sur de Santa Fe";
+        const string legalName = "Cooperativa Eléctrica Popular y de Consumo Limitada del Sur de Santa Fe";
         using var manager = await OperatorAsync([BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RulesManage]);
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);

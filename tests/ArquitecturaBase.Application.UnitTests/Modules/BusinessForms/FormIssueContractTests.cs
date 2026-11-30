@@ -18,13 +18,13 @@ public sealed class FormIssueContractTests
     [Fact]
     public void The_workflow_its_confirmation_and_the_preview_do_not_print_the_receiver_nor_the_amounts()
     {
-        var confirmation = new FormIssueConfirmationResponse(Guid.NewGuid(), Text("Factura A", "Invoice A"), "Agro del Sur S.A.", "1210")
+        var confirmation = new FormIssueConfirmationResponse(Guid.NewGuid(), Text("Factura A", "Invoice A"), "Comercial del Sur S.A.", "1210")
         {
             Date = Day,
             Amounts = [new(Text("IVA 21%", "VAT 21%"), "210")],
         };
         var workflow = new FormWorkflowResponse(Guid.NewGuid(), "Received", null, null, [], []) { Confirmation = confirmation };
-        var preview = new FormIssuePreviewResponse(Text("Factura A", "Invoice A"), "Agro del Sur S.A.", "1210") { Date = Day };
+        var preview = new FormIssuePreviewResponse(Text("Factura A", "Invoice A"), "Comercial del Sur S.A.", "1210") { Date = Day };
 
         Assert.Equal("FormIssueConfirmationResponse { Content = [REDACTED] }", confirmation.ToString());
         Assert.Equal("FormWorkflowResponse { Content = [REDACTED] }", workflow.ToString());

@@ -32,15 +32,15 @@ public sealed partial class FormDraftEndpointsTests
         using var client = DeactivationClient(host, writer, "es");
         var form = Payload("Sections " + Guid.NewGuid().ToString("N")[..10]);
         var fields = form["draft"]!["fields"]!.AsArray();
-        fields.Add(SectionQuestion("lote", "Lote", "Lot"));
+        fields.Add(SectionQuestion("cliente", "Cliente", "Client"));
         fields.Add(SectionQuestion("producto", "Producto", "Product"));
-        form["draft"]!["sections"] = new JsonArray(SectionTitle(1, "Lote", "Lot"), SectionTitle(3, "Vacío", "Empty"));
+        form["draft"]!["sections"] = new JsonArray(SectionTitle(1, "Cliente", "Client"), SectionTitle(3, "Vacío", "Empty"));
         using var created = await client.PostAsJsonAsync("/api/forms/definitions", form, Ct);
         var saved = await CaptureContractAsync(created, HttpStatusCode.Created, "sections", "draft");
         var id = saved.GetProperty("definition").GetProperty("id").GetGuid();
         var sections = saved.GetProperty("definition").GetProperty("draft").GetProperty("sections");
         Assert.Equal([1, 3], sections.EnumerateArray().Select(section => section.GetProperty("start").GetInt32()));
-        Assert.Equal("Lot", sections[0].GetProperty("title").GetProperty("en").GetString());
+        Assert.Equal("Client", sections[0].GetProperty("title").GetProperty("en").GetString());
         Assert.Equal(3, saved.GetProperty("definition").GetProperty("draft").GetProperty("fields").GetArrayLength());
 
         using var checkedDraft = await client.PostAsJsonAsync($"/api/forms/definitions/{id}/publication-checks", CheckPayload(saved), Ct);
@@ -52,7 +52,7 @@ public sealed partial class FormDraftEndpointsTests
         Assert.Equal(JsonValueKind.Null, issue.GetProperty("fieldId").ValueKind);
 
         var edit = EditPayload(saved);
-        edit["draft"]!["sections"] = new JsonArray(SectionTitle(1, "Lote", "Lot"), SectionTitle(2, "Productos", "Products"));
+        edit["draft"]!["sections"] = new JsonArray(SectionTitle(1, "Cliente", "Client"), SectionTitle(2, "Productos", "Products"));
         using var fixedDraft = await client.PutAsJsonAsync($"/api/forms/definitions/{id}/draft", edit, Ct);
         Assert.Equal(HttpStatusCode.OK, fixedDraft.StatusCode);
         var publishable = await fixedDraft.ReadJsonAsync();
@@ -75,8 +75,8 @@ public sealed partial class FormDraftEndpointsTests
     {
         using var client = await AdminAsync();
         var draft = Payload("Invalid sections " + Guid.NewGuid().ToString("N"));
-        draft["draft"]!["fields"]!.AsArray().Add(SectionQuestion("lote", "Lote", "Lot"));
-        draft["draft"]!["sections"] = new JsonArray(SectionTitle(3, "Lejos", "Far"), new JsonObject { ["start"] = 1, ["title"] = new JsonObject { ["en"] = "Lot" } });
+        draft["draft"]!["fields"]!.AsArray().Add(SectionQuestion("cliente", "Cliente", "Client"));
+        draft["draft"]!["sections"] = new JsonArray(SectionTitle(3, "Lejos", "Far"), new JsonObject { ["start"] = 1, ["title"] = new JsonObject { ["en"] = "Client" } });
 
         using var response = await client.PostAsJsonAsync("/api/forms/definitions", draft, Ct);
 

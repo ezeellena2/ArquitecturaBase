@@ -198,9 +198,9 @@ public sealed class WhatsAppFlowChooseFirstCompilerTests
         var flow = Flow(WhatsAppFlowCompiler.Compile(Request(supplier, article)));
         var projection = Projection(flow);
 
-        var prefilled = WhatsAppFlowPrefillPolicy.Build(projection, new Dictionary<string, string> { [supplier.Key] = "Agro" });
+        var prefilled = WhatsAppFlowPrefillPolicy.Build(projection, new Dictionary<string, string> { [supplier.Key] = "Comercial" });
 
-        Assert.Equal("Agro", prefilled.Value["prefill_FORM"][supplier.Key]);
+        Assert.Equal("Comercial", prefilled.Value["prefill_FORM"][supplier.Key]);
         Assert.True(WhatsAppFlowPrefillPolicy.Build(projection, new Dictionary<string, string> { [article.Key] = Guid.NewGuid().ToString("D") }).IsFailure);
         Assert.Equal([supplier.Key], Screens(flow)[0].GetProperty("data").GetProperty("prefill_FORM").GetProperty("properties").EnumerateObject().Select(property => property.Name));
     }

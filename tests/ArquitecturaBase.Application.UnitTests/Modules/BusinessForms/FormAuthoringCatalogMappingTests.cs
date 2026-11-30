@@ -56,7 +56,7 @@ public sealed class FormAuthoringCatalogMappingTests
         Assert.Equal(("contratistas.xlsx", "Hoja1", 86, true), (sheet.FileName, sheet.SheetName, sheet.RowCount, sheet.HasHeaders));
         Assert.Equal([new FormAuthoringMappedColumn("code", null, null, "A", "CUIT"), new("option", null, null, "B", "Razón social"),
             new("detail", null, null, "D", "Zona"), new("field", "Rubro", null, "C", "Rubro")], sheet.Columns);
-        Assert.Equal(["20-11111111-1|Transportes Sur|Norte|Cereales", "20-22222222-2|Logística Pampa|Sur|", "20-33333333-3|Acopio Centro|Centro|Hacienda"],
+        Assert.Equal(["20-11111111-1|Transportes Sur|Norte|Fletes", "20-22222222-2|Logística Pampa|Sur|", "20-33333333-3|Depósito Centro|Centro|Mensajería"],
             Rows(sheet));
     }
 
@@ -66,7 +66,7 @@ public sealed class FormAuthoringCatalogMappingTests
         var sheet = Proposed(await ProposeAsync(new AuthoringAssistantFixture(), Catalog(Mapping(hasHeaders: false)))).Spreadsheet!;
         Assert.Equal((87, false), (sheet.RowCount, sheet.HasHeaders));
         Assert.All(sheet.Columns, column => Assert.Null(column.Header));
-        Assert.Equal(["CUIT|Razón social|Rubro|Zona", "20-11111111-1|Transportes Sur|Cereales|Norte", "20-22222222-2|Logística Pampa||Sur"], Rows(sheet));
+        Assert.Equal(["CUIT|Razón social|Rubro|Zona", "20-11111111-1|Transportes Sur|Fletes|Norte", "20-22222222-2|Logística Pampa||Sur"], Rows(sheet));
     }
 
     // The prepared sheet skips empty rows: its first row with content holds the headers, also below an empty title row.
@@ -77,7 +77,7 @@ public sealed class FormAuthoringCatalogMappingTests
         var lower = AuthoringAssistantFixture.Sheet() with { Rows = [.. AuthoringAssistantFixture.Sheet().Rows.Select(row => row with { Number = row.Number + 2 })] };
         var sheet = Proposed(await host.Source.ExecuteAsync(host.Request(ProposeCatalog, Catalog(Mapping()), Mapped, lower), Ct)).Spreadsheet!;
         Assert.Equal(("CUIT", "Razón social", 86), (sheet.Columns[0].Header, sheet.Columns[1].Header, sheet.RowCount));
-        Assert.Equal("20-11111111-1|Transportes Sur|Cereales|Norte", Rows(sheet)[0]);
+        Assert.Equal("20-11111111-1|Transportes Sur|Fletes|Norte", Rows(sheet)[0]);
     }
 
     // Never trimmed: a summary that does not fit the proposal's budget is rejected, for the model to map less.

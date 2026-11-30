@@ -304,18 +304,18 @@ public sealed class FormEntryHttpTests(ApiFactory factory)
         var image = new FormPdfRendererFixture().PhotoContent;
 
         using var sent = await client.PostAsync($"/api/forms/entries/{definitionId}",
-            Send(Guid.NewGuid(), versionId, Text(textId, "Lote 7"), (photoId, "lote.jpg", "image/jpeg", image)), Ct);
+            Send(Guid.NewGuid(), versionId, Text(textId, "Sucursal 7"), (photoId, "sucursal.jpg", "image/jpeg", image)), Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
         var files = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecordFile>().Where(file => file.RecordId == recordId)
             .Join(db.Set<StoredFile>(), file => file.FileId, stored => stored.Id, (file, stored) => new { file.FieldId, stored.Name, stored.Size }).ToArrayAsync(Ct));
         var saved = Assert.Single(files);
         Assert.Equal(photoId, saved.FieldId);
-        Assert.Equal("lote.jpg", saved.Name);
+        Assert.Equal("sucursal.jpg", saved.Name);
         Assert.Equal(image.LongLength, saved.Size);
 
         using var rejected = await client.PostAsync($"/api/forms/entries/{definitionId}",
-            Send(Guid.NewGuid(), versionId, Text(textId, "Lote 8"), (photoId, "lote.jpg", "image/jpeg", "not a photo"u8.ToArray())), Ct);
+            Send(Guid.NewGuid(), versionId, Text(textId, "Sucursal 8"), (photoId, "sucursal.jpg", "image/jpeg", "not a photo"u8.ToArray())), Ct);
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         var problem = await rejected.ReadJsonAsync();
         Assert.Equal(FileErrors.InvalidType.Code, problem.GetProperty("code").GetString());
@@ -426,19 +426,19 @@ public sealed class FormEntryHttpTests(ApiFactory factory)
     {
         var textId = Guid.NewGuid();
         var photoId = Guid.NewGuid();
-        var labels = new Dictionary<string, string> { ["es"] = "Lote", ["en"] = "Field" };
+        var labels = new Dictionary<string, string> { ["es"] = "Sucursal", ["en"] = "Branch" };
         var fields = new[]
         {
             new CanonicalFormField(textId, "field_" + textId.ToString("N"), "shortText", labels, null, true, 80, null),
-            new CanonicalFormField(photoId, "field_" + photoId.ToString("N"), "photo", new Dictionary<string, string> { ["es"] = "Fotos del lote", ["en"] = "Field photos" },
+            new CanonicalFormField(photoId, "field_" + photoId.ToString("N"), "photo", new Dictionary<string, string> { ["es"] = "Fotos de la sucursal", ["en"] = "Branch photos" },
                 null, true, null, null, Files: new(1, 3, "cameraOrGallery")),
         };
         var definition = BusinessFormDefinition.Create();
         var version = BusinessFormVersion.Create(definition.Id, 1, new string('c', 64));
-        Assert.True(definition.SetDraft(1, "Siembra", "{\"es\":\"Siembra\",\"en\":\"Sowing\"}", "S" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), "es",
+        Assert.True(definition.SetDraft(1, "Visita técnica", "{\"es\":\"Visita técnica\",\"en\":\"Technical visit\"}", "S" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), "es",
             "{\"es\":\"Enviar\",\"en\":\"Submit\"}", JsonSerializer.Serialize(new FormQuestionSchema(1, fields), JsonSerializerOptions.Web), fields.Length, creating: true).IsSuccess);
         version.SealSchema(JsonSerializer.Serialize(new FormVersionSchema(1, fields), JsonSerializerOptions.Web));
-        version.SealPresentation("{\"es\":\"Siembra\",\"en\":\"Sowing\"}", "{\"es\":\"Enviar\",\"en\":\"Submit\"}", "es", fields.Length);
+        version.SealPresentation("{\"es\":\"Visita técnica\",\"en\":\"Technical visit\"}", "{\"es\":\"Enviar\",\"en\":\"Submit\"}", "es", fields.Length);
         await factory.ExecuteDbContextAsync(async db =>
         {
             db.Set<BusinessFormDefinition>().Add(definition);

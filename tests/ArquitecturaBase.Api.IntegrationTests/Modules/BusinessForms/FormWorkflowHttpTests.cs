@@ -374,13 +374,13 @@ public sealed partial class FormRuleEndpointsTests
         Assert.Single(channel.Reviews);
     }
 
-    // VF2-A: a notice to a role names the role it sealed, with its current name, so the activity says «Rol Agrónomo»; a role that no
+    // VF2-A: a notice to a role names the role it sealed, with its current name, so the activity says «Rol Supervisor»; a role that no
     // longer exists, a notice sealed before the run kept its role and any other action come without it.
     [Fact]
     public async Task A_role_notice_names_its_role_with_its_current_name_and_other_actions_omit_it()
     {
         using var reader = await OperatorAsync([BusinessFormsPermissions.RecordsRead]);
-        var name = "Agrónomo " + Guid.NewGuid().ToString("N")[..8];
+        var name = "Supervisor " + Guid.NewGuid().ToString("N")[..8];
         var roleId = await factory.ExecuteDbContextAsync(async db =>
         {
             var role = new ArquitecturaBase.Infrastructure.Identity.ApplicationRole(name) { NormalizedName = name.ToUpperInvariant() };

@@ -24,25 +24,25 @@ public sealed class WhatsAppChooseFirstPayloadTests
     [Fact]
     public void The_first_screen_gets_each_value_with_the_update_data_that_fills_its_list()
     {
-        var glifosato = Option("Glifosato", "valor-h", "Bidón de 20 L");
-        var atrazina = Option("Atrazina", "valor-h");
-        var cipermetrina = Option("Cipermetrina", "valor-i");
+        var lavandina = Option("Lavandina", "valor-h", "Bidón de 5 L");
+        var detergente = Option("Detergente", "valor-h");
+        var perfume = Option("Perfume", "valor-i");
         var loose = Option("Suelto", null);
-        var offer = Offer([glifosato, atrazina, cipermetrina, loose], "Rubro",
-            new("valor-h", "Herbicidas"), new("valor-i", "Insecticidas"), new(null, "Sin rubro"));
+        var offer = Offer([lavandina, detergente, perfume, loose], "Rubro",
+            new("valor-h", "Limpieza"), new("valor-i", "Perfumería"), new(null, "Sin rubro"));
 
         var data = WhatsAppFlowNavigation.Build("FORM", [offer], NoValues)["data"]!.AsObject();
 
         Assert.Equal([Key + "_groups", Key + "_group_label", Key + "_options", Key + "_visible"], data.Select(pair => pair.Key));
         var groups = data[Key + "_groups"]!.AsArray();
         Assert.Equal(["g1", "g2", "g3"], groups.Select(group => (string)group!["id"]!));
-        Assert.Equal(["Herbicidas", "Insecticidas", "Sin rubro"], groups.Select(group => (string)group!["title"]!));
+        Assert.Equal(["Limpieza", "Perfumería", "Sin rubro"], groups.Select(group => (string)group!["title"]!));
         var action = groups[0]!["on-select-action"]!;
         Assert.Equal("update_data", (string)action["name"]!);
-        Assert.Equal([glifosato.Id.ToString("D"), atrazina.Id.ToString("D")], Ids(action["payload"]![Key + "_options"]));
-        Assert.Equal("Bidón de 20 L", (string)action["payload"]![Key + "_options"]![0]!["description"]!);
+        Assert.Equal([lavandina.Id.ToString("D"), detergente.Id.ToString("D")], Ids(action["payload"]![Key + "_options"]));
+        Assert.Equal("Bidón de 5 L", (string)action["payload"]![Key + "_options"]![0]!["description"]!);
         Assert.True((bool)action["payload"]![Key + "_visible"]!);
-        Assert.Equal([cipermetrina.Id.ToString("D")], Ids(groups[1]!["on-select-action"]!["payload"]![Key + "_options"]));
+        Assert.Equal([perfume.Id.ToString("D")], Ids(groups[1]!["on-select-action"]!["payload"]![Key + "_options"]));
         Assert.Equal([loose.Id.ToString("D")], Ids(groups[2]!["on-select-action"]!["payload"]![Key + "_options"]));
         Assert.Equal("Rubro", (string)data[Key + "_group_label"]!);
         Assert.Empty(data[Key + "_options"]!.AsArray());

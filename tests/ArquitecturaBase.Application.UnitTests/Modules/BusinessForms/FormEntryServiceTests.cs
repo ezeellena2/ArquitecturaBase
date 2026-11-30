@@ -44,20 +44,20 @@ public sealed class FormEntryServiceTests
 
         Assert.Equal(culture, result.Value.Culture);
         Assert.Equal(fixture.Catalogs.Version.Id, result.Value.VersionId);
-        Assert.Equal("SIE", result.Value.Prefix);
+        Assert.Equal("VIS", result.Value.Prefix);
         Assert.Equal(label, Assert.Single(result.Value.Questions).Label);
     }
 
     [Theory]
-    [InlineData("es", "Datos del lote")]
-    [InlineData("en", "Lot data")]
+    [InlineData("es", "Datos de la sucursal")]
+    [InlineData("en", "Branch data")]
     public async Task The_question_where_a_section_starts_carries_its_title_in_the_content_language(string culture, string title)
     {
         using var fixture = new FormEntryFixture();
         var schema = FormDraftPolicy.Read<FormVersionSchema>(fixture.Catalogs.Version.SchemaJson);
         var second = schema.Questions[0] with { FieldId = Guid.CreateVersion7() };
         fixture.SchemaJson = FormDraftPolicy.Serialize(new FormVersionSchema(1, [schema.Questions[0], second],
-            [new FormSection(1, new Dictionary<string, string> { ["es"] = "Datos del lote", ["en"] = "Lot data" })]));
+            [new FormSection(1, new Dictionary<string, string> { ["es"] = "Datos de la sucursal", ["en"] = "Branch data" })]));
         using var scope = new CultureScope(culture);
 
         var questions = (await fixture.Service.GetAsync(fixture.Catalogs.DefinitionId, Ct)).Value.Questions;
@@ -80,13 +80,13 @@ public sealed class FormEntryServiceTests
     {
         using var fixture = new FormEntryFixture();
         var empty = Assert.Single((await fixture.Service.GetAsync(fixture.Catalogs.DefinitionId, Ct)).Value.Questions).Catalog!;
-        var only = fixture.AddItem("Lote 7", 1, "Soja 1ª");
+        var only = fixture.AddItem("Sucursal 7", 1, "Zona Norte");
         var single = Assert.Single((await fixture.Service.GetAsync(fixture.Catalogs.DefinitionId, Ct)).Value.Questions).Catalog!;
-        fixture.AddItem("Lote 17", 2);
+        fixture.AddItem("Sucursal 17", 2);
         var several = Assert.Single((await fixture.Service.GetAsync(fixture.Catalogs.DefinitionId, Ct)).Value.Questions).Catalog!;
 
         Assert.Equal(FormRecordErrors.CatalogEmpty.Code, empty.Issue);
-        Assert.Equal(new FormEntryOptionResponse(only.Id, "Lote 7", "Soja 1ª"), single.OnlyOption);
+        Assert.Equal(new FormEntryOptionResponse(only.Id, "Sucursal 7", "Zona Norte"), single.OnlyOption);
         Assert.Null(single.Issue);
         Assert.Null(several.OnlyOption);
     }
@@ -95,19 +95,19 @@ public sealed class FormEntryServiceTests
     public async Task Options_are_read_page_by_page_with_the_search_and_in_order()
     {
         using var fixture = new FormEntryFixture();
-        for (var position = 1; position <= 60; position++) fixture.AddItem("Lote " + position, position);
+        for (var position = 1; position <= 60; position++) fixture.AddItem("Sucursal " + position, position);
 
         var first = await fixture.Service.ListOptionsAsync(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.FieldId,
             new() { PageSize = 50 }, Ct);
         var search = await fixture.Service.ListOptionsAsync(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.FieldId,
-            new() { Search = "  lote 5 ", PageSize = 50 }, Ct);
+            new() { Search = "  sucursal 5 ", PageSize = 50 }, Ct);
 
         Assert.Equal(60, first.Value.TotalCount);
         Assert.Equal(50, first.Value.Items.Count);
-        Assert.Equal("Lote 1", first.Value.Items[0].Title);
-        Assert.Equal(["Lote 5", "Lote 50", "Lote 51", "Lote 52", "Lote 53", "Lote 54", "Lote 55", "Lote 56", "Lote 57", "Lote 58", "Lote 59"],
+        Assert.Equal("Sucursal 1", first.Value.Items[0].Title);
+        Assert.Equal(["Sucursal 5", "Sucursal 50", "Sucursal 51", "Sucursal 52", "Sucursal 53", "Sucursal 54", "Sucursal 55", "Sucursal 56", "Sucursal 57", "Sucursal 58", "Sucursal 59"],
             search.Value.Items.Select(option => option.Title));
-        Assert.Equal("lote 5", fixture.ItemQueries[^1].Search);
+        Assert.Equal("sucursal 5", fixture.ItemQueries[^1].Search);
     }
 
     // The options are read up to 50 at a time: a size outside that says so once, with those limits, and reads nothing.
@@ -134,7 +134,7 @@ public sealed class FormEntryServiceTests
         using var withValues = new FormEntryFixture(valueType: BusinessFormCatalogValueType.Decimal);
         withValues.AddItem("General", 1, value: "21");
         using var text = new FormEntryFixture();
-        text.AddItem("Lote 1", 1);
+        text.AddItem("Sucursal 1", 1);
 
         var rate = await withValues.Service.ListOptionsAsync(withValues.Catalogs.DefinitionId, withValues.Catalogs.Version.Id, withValues.FieldId, new() { PageSize = 50 }, Ct);
         var plain = await text.Service.ListOptionsAsync(text.Catalogs.DefinitionId, text.Catalogs.Version.Id, text.FieldId, new() { PageSize = 50 }, Ct);
@@ -147,8 +147,8 @@ public sealed class FormEntryServiceTests
     public async Task A_list_that_depends_on_another_answer_says_which_one_and_has_no_option_chosen_beforehand()
     {
         using var fixture = new FormEntryFixture(dependsOnAnswer: true);
-        var field = fixture.AddItem("El Ombú", 1);
-        fixture.AddItem("Lote 2", 2, answer: field);
+        var field = fixture.AddItem("Almacén La Esquina", 1);
+        fixture.AddItem("Sucursal 2", 2, answer: field);
 
         var questions = (await fixture.Service.GetAsync(fixture.Catalogs.DefinitionId, Ct)).Value.Questions;
 
@@ -164,20 +164,20 @@ public sealed class FormEntryServiceTests
     public async Task The_options_of_a_dependent_list_are_those_of_the_chosen_answer_and_wait_for_it()
     {
         using var fixture = new FormEntryFixture(dependsOnAnswer: true);
-        var ombu = fixture.AddItem("El Ombú", 1);
-        var esperanza = fixture.AddItem("La Esperanza", 2);
-        fixture.AddItem("Lote 2", 3, answer: ombu);
-        fixture.AddItem("Lote 5", 4, answer: esperanza);
-        fixture.AddItem("Lote 3", 5, answer: ombu);
+        var corner = fixture.AddItem("Almacén La Esquina", 1);
+        var kiosk = fixture.AddItem("Kiosco Central", 2);
+        fixture.AddItem("Sucursal 2", 3, answer: corner);
+        fixture.AddItem("Sucursal 5", 4, answer: kiosk);
+        fixture.AddItem("Sucursal 3", 5, answer: corner);
 
         var options = await fixture.Service.ListOptionsAsync(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.FieldId,
-            new() { PageSize = 50, Answers = new Dictionary<Guid, Guid> { [fixture.Catalogs.AnswerFieldId] = ombu.Id } }, Ct);
+            new() { PageSize = 50, Answers = new Dictionary<Guid, Guid> { [fixture.Catalogs.AnswerFieldId] = corner.Id } }, Ct);
         var waiting = await fixture.Service.ListOptionsAsync(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.FieldId,
             new() { PageSize = 50 }, Ct);
         var invalid = await fixture.Service.ListOptionsAsync(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.FieldId,
             new() { PageSize = 50, Answers = new Dictionary<Guid, Guid> { [fixture.Catalogs.AnswerFieldId] = Guid.Empty } }, Ct);
 
-        Assert.Equal(["Lote 2", "Lote 3"], options.Value.Items.Select(option => option.Title));
+        Assert.Equal(["Sucursal 2", "Sucursal 3"], options.Value.Items.Select(option => option.Title));
         Assert.Equal(FormRecordErrors.CatalogDependsOnAnswer, waiting.Error);
         Assert.IsType<ValidationError>(invalid.Error);
     }
@@ -186,18 +186,18 @@ public sealed class FormEntryServiceTests
     public async Task A_send_checks_that_the_chosen_option_belongs_to_the_answer_it_depends_on()
     {
         using var fixture = new FormEntryFixture(dependsOnAnswer: true);
-        var ombu = fixture.AddItem("El Ombú", 1);
-        var esperanza = fixture.AddItem("La Esperanza", 2);
-        var lot = fixture.AddItem("Lote 2", 3, answer: ombu);
+        var corner = fixture.AddItem("Almacén La Esquina", 1);
+        var kiosk = fixture.AddItem("Kiosco Central", 2);
+        var branch = fixture.AddItem("Sucursal 2", 3, answer: corner);
         var answer = fixture.Catalogs.AnswerFieldId;
 
         var otherField = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(
-            new FormEntryAnswer(answer, esperanza.Id.ToString("D"), null), new FormEntryAnswer(fixture.FieldId, lot.Id.ToString("D"), null)), Ct);
+            new FormEntryAnswer(answer, kiosk.Id.ToString("D"), null), new FormEntryAnswer(fixture.FieldId, branch.Id.ToString("D"), null)), Ct);
         var withoutField = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(
-            new FormEntryAnswer(fixture.FieldId, lot.Id.ToString("D"), null)), Ct);
+            new FormEntryAnswer(fixture.FieldId, branch.Id.ToString("D"), null)), Ct);
         Assert.Empty(fixture.Captures);
         var sent = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, fixture.Send(
-            new FormEntryAnswer(answer, ombu.Id.ToString("D"), null), new FormEntryAnswer(fixture.FieldId, lot.Id.ToString("D"), null)), Ct);
+            new FormEntryAnswer(answer, corner.Id.ToString("D"), null), new FormEntryAnswer(fixture.FieldId, branch.Id.ToString("D"), null)), Ct);
 
         Assert.All(new[] { otherField, withoutField }, rejected =>
         {
@@ -207,7 +207,7 @@ public sealed class FormEntryServiceTests
         });
         Assert.True(sent.IsSuccess);
         var offer = Assert.Single(Assert.Single(fixture.Captures).Catalogs!, offer => offer.FieldId == fixture.FieldId);
-        Assert.Equal(lot.Id, Assert.Single(offer.Options).Id);
+        Assert.Equal(branch.Id, Assert.Single(offer.Options).Id);
     }
 
     [Fact]
@@ -225,8 +225,8 @@ public sealed class FormEntryServiceTests
     {
         using var fixture = new FormEntryFixture();
         using var scope = new CultureScope("en");
-        fixture.AddItem("Lote 7", 1);
-        var chosen = fixture.AddItem("Lote 17", 2);
+        fixture.AddItem("Sucursal 7", 1);
+        var chosen = fixture.AddItem("Sucursal 17", 2);
 
         var result = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId,
             fixture.Send(new FormEntryAnswer(fixture.FieldId, chosen.Id.ToString("D"), null)), Ct);
@@ -238,14 +238,14 @@ public sealed class FormEntryServiceTests
         Assert.Equal("en", capture.PresentationCulture);
         Assert.Equal(fixture.Actor, capture.ActorUserId);
         Assert.Equal(chosen.Id.ToString("D"), capture.Answers["field_" + fixture.FieldId.ToString("N")]);
-        Assert.Equal(new FormEntrySubmitResponse(fixture.Captured.RecordId!.Value, "SIE-000042", "Received", fixture.Outcome.SubmittedAtUtc), result.Value);
+        Assert.Equal(new FormEntrySubmitResponse(fixture.Captured.RecordId!.Value, "VIS-000042", "Received", fixture.Outcome.SubmittedAtUtc), result.Value);
     }
 
     [Fact]
     public async Task An_option_that_is_no_longer_offered_to_the_person_is_marked_on_its_question_without_a_capture()
     {
         using var fixture = new FormEntryFixture();
-        fixture.AddItem("Lote 7", 1);
+        fixture.AddItem("Sucursal 7", 1);
 
         var result = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId,
             fixture.Send(new FormEntryAnswer(fixture.FieldId, Guid.NewGuid().ToString("D"), null)), Ct);
@@ -260,13 +260,13 @@ public sealed class FormEntryServiceTests
     public async Task A_repeated_send_returns_its_first_result_even_after_a_new_version_was_published()
     {
         using var fixture = new FormEntryFixture { ActiveVersionId = Guid.NewGuid() };
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
         fixture.Existing = new("Completed", Guid.NewGuid(), 7, null);
 
         var result = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId,
             fixture.Send(new FormEntryAnswer(fixture.FieldId, item.Id.ToString("D"), null)), Ct);
 
-        Assert.Equal("SIE-000007", result.Value.Number);
+        Assert.Equal("VIS-000007", result.Value.Number);
         Assert.Empty(fixture.Captures);
     }
 
@@ -274,7 +274,7 @@ public sealed class FormEntryServiceTests
     public async Task A_new_send_of_a_superseded_version_or_a_deactivated_form_is_a_conflict()
     {
         using var fixture = new FormEntryFixture { ActiveVersionId = Guid.NewGuid() };
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
         var request = fixture.Send(new FormEntryAnswer(fixture.FieldId, item.Id.ToString("D"), null));
 
         var superseded = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId, request, Ct);
@@ -291,7 +291,7 @@ public sealed class FormEntryServiceTests
     public async Task A_response_whose_rules_ask_for_approval_is_already_pending_approval()
     {
         using var fixture = new FormEntryFixture { Outcome = new(new DateTime(2026, 10, 30, 13, 58, 0, DateTimeKind.Utc), "Received", true) };
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
 
         var result = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId,
             fixture.Send(new FormEntryAnswer(fixture.FieldId, item.Id.ToString("D"), null)), Ct);
@@ -303,7 +303,7 @@ public sealed class FormEntryServiceTests
     public async Task A_rejected_file_is_reported_on_its_question()
     {
         using var fixture = new FormEntryFixture();
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
         var photo = Guid.NewGuid();
         fixture.Captured = new StructuredRecordCaptureResponse("Rejected", null, null, FileErrors.TooLarge.Code, photo);
 
@@ -320,9 +320,9 @@ public sealed class FormEntryServiceTests
     public async Task A_correction_the_capture_rejects_for_a_live_issuance_is_the_conflict_that_says_so()
     {
         using var fixture = new FormEntryFixture();
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
         var recordId = Guid.NewGuid();
-        fixture.Responses.ExportRows = [new(new(Guid.NewGuid(), recordId, 7, fixture.Catalogs.DefinitionId, "SIE", fixture.Catalogs.Version.Id, 1,
+        fixture.Responses.ExportRows = [new(new(Guid.NewGuid(), recordId, 7, fixture.Catalogs.DefinitionId, "VIS", fixture.Catalogs.Version.Id, 1,
             """{"es":"Recepción"}""", fixture.Catalogs.Version.SchemaJson, "[]", []), new DateTime(2026, 11, 7, 12, 0, 0, DateTimeKind.Utc), new(fixture.Actor, "Autor"))];
         fixture.Captured = new StructuredRecordCaptureResponse("Rejected", null, null, FormRecordErrors.IssuedNotAmendable.Code);
 
@@ -337,7 +337,7 @@ public sealed class FormEntryServiceTests
     public async Task Answers_to_unknown_questions_or_with_the_wrong_shape_are_rejected_without_a_capture()
     {
         using var fixture = new FormEntryFixture();
-        var item = fixture.AddItem("Lote 7", 1);
+        var item = fixture.AddItem("Sucursal 7", 1);
 
         var unknown = await fixture.Service.SubmitAsync(fixture.Catalogs.DefinitionId,
             fixture.Send(new FormEntryAnswer(Guid.NewGuid(), "x", null)), Ct);

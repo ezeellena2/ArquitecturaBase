@@ -13,13 +13,13 @@ public sealed class FormAuthoringSummaryPolicyTests
     [Fact]
     public void A_form_shows_its_name_and_prefix_and_up_to_ten_numbered_questions_with_their_type()
     {
-        var questions = new[] { Question("Fecha", "date"), Question("Milímetros", "number"), Question("Observaciones", "longText") }
+        var questions = new[] { Question("Fecha", "date"), Question("Lectura", "number"), Question("Observaciones", "longText") }
             .Concat(Enumerable.Range(4, 9).Select(index => Question($"Dato {index}", "shortText"))).ToArray();
-        var summary = FormAuthoringSummaryPolicy.Form(new("es", "Parte de lluvias", "LLU", "Enviar", questions), "es");
+        var summary = FormAuthoringSummaryPolicy.Form(new("es", "Lectura de medidores", "LEC", "Enviar", questions), "es");
         Assert.Equal(StructuredAuthoringKind.Form, summary.Kind);
-        Assert.Equal("Parte de lluvias · LLU", summary.Title);
+        Assert.Equal("Lectura de medidores · LEC", summary.Title);
         Assert.Equal(10, summary.Lines.Count);
-        Assert.Equal(["1. Fecha · fecha", "2. Milímetros · número", "3. Observaciones · texto largo"], summary.Lines.Take(3));
+        Assert.Equal(["1. Fecha · fecha", "2. Lectura · número", "3. Observaciones · texto largo"], summary.Lines.Take(3));
         Assert.Equal("10. Dato 10 · texto corto", summary.Lines[9]);
         Assert.Equal(2, summary.MoreCount);
     }

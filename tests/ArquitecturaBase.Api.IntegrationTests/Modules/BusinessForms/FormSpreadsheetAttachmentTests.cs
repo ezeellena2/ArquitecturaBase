@@ -85,7 +85,7 @@ public sealed class FormSpreadsheetAttachmentTests
             (prepared.FileName, prepared.Kind, prepared.MediaType, prepared.SheetName, prepared.RowCount, prepared.ColumnCount));
         Assert.Equal((bytes.LongLength, Convert.ToHexStringLower(SHA256.HashData(bytes))), (prepared.Size, prepared.Sha256));
         Assert.Equal(["CUIT", "Razón social", "Alta", "Saldo"], prepared.Rows[0].Cells.Values);
-        Assert.Equal(["30-71234567-8", "Agro Sur", "2026-11-09", "1500.25"], prepared.Rows[1].Cells.Values);
+        Assert.Equal(["30-71234567-8", "Comercial Sur", "2026-11-09", "1500.25"], prepared.Rows[1].Cells.Values);
         Assert.Equal(["A", "B", "C", "D"], prepared.Rows[1].Cells.Keys);
     }
 
@@ -197,7 +197,7 @@ public sealed class FormSpreadsheetAttachmentTests
     private static byte[] Workbook() => FormSpreadsheetFixture.Workbook(sheet =>
     {
         sheet.Cell(1, 1).Value = "CUIT"; sheet.Cell(1, 2).Value = "Razón social"; sheet.Cell(1, 3).Value = "Alta"; sheet.Cell(1, 4).Value = "Saldo";
-        sheet.Cell(2, 1).Value = "30-71234567-8"; sheet.Cell(2, 2).Value = "Agro Sur"; sheet.Cell(2, 3).Value = new DateTime(2026, 11, 9);
+        sheet.Cell(2, 1).Value = "30-71234567-8"; sheet.Cell(2, 2).Value = "Comercial Sur"; sheet.Cell(2, 3).Value = new DateTime(2026, 11, 9);
         sheet.Cell(2, 4).Value = 1500.25; sheet.Cell(2, 4).Style.NumberFormat.Format = "$ #,##0.00";
         sheet.Cell(3, 1).Value = "30-70000000-1"; sheet.Cell(3, 2).Value = "Campo Norte";
     });

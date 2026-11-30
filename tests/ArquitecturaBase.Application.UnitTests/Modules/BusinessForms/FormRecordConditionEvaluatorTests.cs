@@ -65,31 +65,31 @@ public sealed class FormRecordConditionEvaluatorTests
     [Fact]
     public void A_condition_on_a_question_of_the_block_is_met_by_any_item()
     {
-        var record = Received(Item(SeedId, 200.5m, "Sin daños"), Item(SeedId, 100m), Item(FertilizerId, 7m));
+        var record = Received(Item(ScrewsId, 200.5m, "Sin daños"), Item(ScrewsId, 100m), Item(PaintId, 7m));
         Assert.True(Matches(record, [new(Quantity.FieldId, "gte", ["150"])]));
-        Assert.True(Matches(record, [new(Article.FieldId, "in", [FertilizerId.ToString()])]));
+        Assert.True(Matches(record, [new(Article.FieldId, "in", [PaintId.ToString()])]));
         Assert.True(Matches(record, [new(Note.FieldId, "contains", ["SIN DAÑOS"])]));
         Assert.False(Matches(record, [new(Quantity.FieldId, "gte", ["500"])]));
     }
     [Fact]
     public void Conditions_on_questions_of_the_block_are_met_by_one_same_item()
     {
-        var record = Received(Item(SeedId, 200.5m, "Sin daños"), Item(SeedId, 100m), Item(FertilizerId, 7m));
-        Assert.True(Matches(record, [new(Article.FieldId, "in", [SeedId.ToString()]), new(Quantity.FieldId, "gte", ["200"])]));
-        Assert.False(Matches(record, [new(Article.FieldId, "in", [FertilizerId.ToString()]), new(Quantity.FieldId, "gte", ["200"])]));
+        var record = Received(Item(ScrewsId, 200.5m, "Sin daños"), Item(ScrewsId, 100m), Item(PaintId, 7m));
+        Assert.True(Matches(record, [new(Article.FieldId, "in", [ScrewsId.ToString()]), new(Quantity.FieldId, "gte", ["200"])]));
+        Assert.False(Matches(record, [new(Article.FieldId, "in", [PaintId.ToString()]), new(Quantity.FieldId, "gte", ["200"])]));
     }
     [Fact]
     public void A_condition_outside_the_block_is_met_apart_from_the_items()
     {
-        var record = Received(Item(SeedId, 200.5m, "Sin daños"), Item(SeedId, 100m), Item(FertilizerId, 7m));
+        var record = Received(Item(ScrewsId, 200.5m, "Sin daños"), Item(ScrewsId, 100m), Item(PaintId, 7m));
         Assert.True(Matches(record, [new(Remito.FieldId, "equals", ["0003-00004521"]), new(Quantity.FieldId, "gte", ["200"])]));
         Assert.False(Matches(record, [new(Remito.FieldId, "equals", ["0003-00000001"]), new(Quantity.FieldId, "gte", ["200"])]));
     }
     [Fact]
     public void Presence_on_a_question_of_the_block_looks_at_the_whole_response()
     {
-        Assert.Equal((true, false, false), Presence(Received(Item(SeedId, 200.5m, "Sin daños"), Item(FertilizerId, 7m)), Note));
-        Assert.Equal((false, true, false), Presence(Received(Item(SeedId, 100m), Item(FertilizerId, 7m)), Note));
+        Assert.Equal((true, false, false), Presence(Received(Item(ScrewsId, 200.5m, "Sin daños"), Item(PaintId, 7m)), Note));
+        Assert.Equal((false, true, false), Presence(Received(Item(ScrewsId, 100m), Item(PaintId, 7m)), Note));
         Assert.Equal((false, true, true), Presence(BeforeTheBlock(), Note));
     }
     [Fact]
@@ -99,13 +99,13 @@ public sealed class FormRecordConditionEvaluatorTests
         foreach (var record in new[] { Received(), withoutEntry, BeforeTheBlock() })
         {
             Assert.False(Matches(record, [new(Quantity.FieldId, "gte", ["0"])]));
-            Assert.False(Matches(record, [new(Article.FieldId, "in", [SeedId.ToString()])]));
+            Assert.False(Matches(record, [new(Article.FieldId, "in", [ScrewsId.ToString()])]));
             Assert.True(Matches(record, [new(Note.FieldId, "unanswered", null)]));
         }
     }
     // A block of rows (RG5-A): its questions are repeated, and each item holds their answers.
-    private static readonly Guid SeedId = Guid.NewGuid();
-    private static readonly Guid FertilizerId = Guid.NewGuid();
+    private static readonly Guid ScrewsId = Guid.NewGuid();
+    private static readonly Guid PaintId = Guid.NewGuid();
     private static readonly CanonicalFormField Remito = Field("shortText");
     private static readonly CanonicalFormField Block = Field("group") with { Rows = new(0, 10) };
     private static readonly CanonicalFormField Article = Field("choice") with { Repeated = true };

@@ -30,7 +30,7 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal(3, questions[1].GetProperty("rows").GetProperty("maxRows").GetInt32());
         Assert.All(questions[2..], question => Assert.True(question.GetProperty("repeated").GetBoolean()));
         Assert.False(questions[0].TryGetProperty("repeated", out _));
-        Assert.Equal(culture == "en" ? ["Seed", "Fertilizer"] : ["Semilla", "Fertilizante"], body.GetProperty("conditionChoices")
+        Assert.Equal(culture == "en" ? ["Screws", "Paint"] : ["Tornillos", "Pintura"], body.GetProperty("conditionChoices")
             .GetProperty(rows.Item.ToString("D")).EnumerateArray().Select(choice => choice.GetProperty("label").GetString()));
     }
 
@@ -53,8 +53,8 @@ public sealed partial class FormResponseEndpointsTests
                 },
             },
         };
-        // «Algún ítem con Artículo es Semilla y Cantidad desde 200»: both in one same item.
-        var sameItem = new[] { Condition(rows.Item, "in", rows.Seed.ToString("D")), Condition(rows.Quantity, "gte", "200") };
+        // «Algún ítem con Artículo es Tornillos y Cantidad desde 200»: both in one same item.
+        var sameItem = new[] { Condition(rows.Item, "in", rows.Screws.ToString("D")), Condition(rows.Quantity, "gte", "200") };
         var block = $"Llegó: {{{rows.Group:D}}}";
 
         using var onTheBlock = await reader.PostAsJsonAsync(route, Rules([Condition(rows.Group, "answered", null)], block), Ct);
@@ -70,15 +70,15 @@ public sealed partial class FormResponseEndpointsTests
 
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
         await FormRuleContractCapture.WriteAsync(saved, "rows-saved-es", Ct);
-        var records = (await CaptureRowsAsync(reader, rows, [new("seed", "200.5", "Sin daños"), new("seed", "100"), new("fertilizer", "7")],
-            [new("fertilizer", "200.5"), new("seed", "5", "Con daños")])).ToArray();
+        var records = (await CaptureRowsAsync(reader, rows, [new("screws", "200.5", "Sin daños"), new("screws", "100"), new("paint", "7")],
+            [new("paint", "200.5"), new("screws", "5", "Con daños")])).ToArray();
         var runs = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormActionRun>().Where(run => records.Contains(run.RecordId))
             .Select(run => new { run.RecordId, run.State, run.SnapshotJson }).ToArrayAsync(Ct));
         var notified = Assert.Single(runs, run => run.RecordId == records[0]);
         Assert.Equal(FormActionRunState.Waiting, notified.State);
-        Assert.Equal("Llegó: \n1. Semilla · 200,5 · Sin daños\n2. Semilla · 100\n3. Fertilizante · 7",
+        Assert.Equal("Llegó: \n1. Tornillos · 200,5 · Sin daños\n2. Tornillos · 100\n3. Pintura · 7",
             Assert.Single(FormDraftPolicy.Read<FormActionSnapshot>(notified.SnapshotJson).Recipients).Body);
-        // The second response has the seed and 200.5 in different items.
+        // The second response has the screws and 200.5 in different items.
         Assert.Equal(FormActionRunState.NotApplicable, Assert.Single(runs, run => run.RecordId == records[1]).State);
     }
 }

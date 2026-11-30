@@ -23,7 +23,7 @@ public sealed class BusinessFormAttachmentReaderTests
     private const string Catalogs = BusinessFormsPermissions.CatalogsRead + "," + BusinessFormsPermissions.CatalogsManage;
     private const string Forms = BusinessFormsPermissions.Read + "," + BusinessFormsPermissions.Manage;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly byte[] Content = Encoding.UTF8.GetBytes("CUIT;Razón social\n30-71234567-8;Agro Sur\n");
+    private static readonly byte[] Content = Encoding.UTF8.GetBytes("CUIT;Razón social\n30-71234567-8;Comercial Sur\n");
 
     [Theory]
     [InlineData("", false, false)]
@@ -456,7 +456,7 @@ public sealed class BusinessFormAttachmentReaderTests
         {
             (ReadBytes, ReadFormat) = (content, format);
             Result<FormSpreadsheet> result = Error is { } error ? error
-                : new FormSpreadsheet("", Sha, [new(1, [new("CUIT"), new("Razón social")]), new(2, [new("30-71234567-8"), new("Agro Sur")])]);
+                : new FormSpreadsheet("", Sha, [new(1, [new("CUIT"), new("Razón social")]), new(2, [new("30-71234567-8"), new("Comercial Sur")])]);
             return result;
         }
 

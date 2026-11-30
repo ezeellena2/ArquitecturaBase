@@ -134,7 +134,7 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
         var version = Catalogs.Version;
         var row = (versionId ?? ActiveVersionId) == version.Id
             ? new FormEntryVersionRow(version.Id, version.Number, version.NameJson!, version.SubmitLabelJson!, version.Culture!, SchemaJson ?? version.SchemaJson) : null;
-        return Task.FromResult<FormEntryDefinitionRow?>(new(definitionId, "SIE", ActiveVersionId, Deactivated, row));
+        return Task.FromResult<FormEntryDefinitionRow?>(new(definitionId, "VIS", ActiveVersionId, Deactivated, row));
     }
 
     public Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken ct)
