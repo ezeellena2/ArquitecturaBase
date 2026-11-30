@@ -376,7 +376,7 @@ tarjeta del chat, el Excel y el PDF. Los textos dicen «ítem» (RG12-A); el có
   preguntas unidas por FieldId entre las versiones que tuvieron ese bloque, primero en el orden de la activa; sus preguntas
   no tienen columna suelta. La celda es NotAsked, Unanswered (`[]`) o Answered con un `{ cells }` por ítem y una celda por
   pregunta de `questions` (NotAsked la que el bloque de su versión no tenía). No se ordena por el bloque ni por sus
-  preguntas (`Forms.Record.FilterInvalid`). El front muestra «3 · GLIFOSATO 64%, …»: la cantidad en gris y el primer valor
+  preguntas (`Forms.Record.FilterInvalid`). El front muestra «3 · LAVANDINA 5 L, …»: la cantidad en gris y el primer valor
   respondido de cada ítem.
 - **«Filtros».** Las preguntas del bloque filtran con los operadores de su tipo; el bloque mismo, no. Varias condiciones
   con valor sobre preguntas del bloque las tiene que cumplir un mismo ítem (RG5-A): un `EXISTS` sobre la respuesta con cada
@@ -1018,7 +1018,7 @@ Quien tiene «Completar formularios» (`formrecords.create`) carga una respuesta
 
 ### Cómo se arma el formulario en la app
 
-- El autor decide el contenido (orden, textos, ayuda, obligatoria, opciones, largo máximo, rango de «elegir varias» y límites de fotos) y la app la forma, con una tabla fija por tipo de pregunta (CW12 y CW16). La unidad va en la etiqueta que escribe el autor, «Densidad (kg/ha)», como en WhatsApp, la planilla, el Excel y el PDF (CW13-A).
+- El autor decide el contenido (orden, textos, ayuda, obligatoria, opciones, largo máximo, rango de «elegir varias» y límites de fotos) y la app la forma, con una tabla fija por tipo de pregunta (CW12 y CW16). La unidad va en la etiqueta que escribe el autor, «Consumo (kWh)», como en WhatsApp, la planilla, el Excel y el PDF (CW13-A).
 - En escritorio, cada zona es una grilla de tres columnas en el orden del editor; en tableta, dos; en el celular y en el panel, una. Las columnas salen del ancho de la zona y no del de la pantalla: una tableta con un panel del menú abierto usa una. Hay dos anchos (AR1-A, 2026-11-02). Lo que tiene un solo valor ocupa una columna: el número, la fecha, sí o no, el texto corto de hasta 80 caracteres, elegir una y elegir de un catálogo, de una o de varias. Lo que necesita espacio ocupa el renglón entero: el texto largo, el texto corto de más de 80 o sin largo máximo, elegir varias con opciones propias y los archivos. Una pregunta que no entra baja de renglón; nunca se reordena.
 - Elegir una muestra hasta cinco opciones en fila aunque sean largas, y las que no entran bajan; con más, una lista desplegable. Elegir varias reparte sus casillas de arriba abajo en tres columnas en escritorio, dos en tableta y en el panel y una en el celular.
 - «Datos» y «Fotos y documentos» se pliegan, también en el panel, con los archivos al final; arrancan abiertas y, plegadas, dicen cuántas preguntas se respondieron; la de los archivos dice lo que se adjuntó («3 fotos · 1 archivo»). Al enviar con algo para corregir, una zona plegada se abre sola y el foco va a la primera pregunta con error.
@@ -1044,7 +1044,7 @@ Una pregunta de catálogo puede filtrar sus opciones por la respuesta de otra pr
 
 ## Elegir primero por un campo — LD1-A, 2026-11-07
 
-Una pregunta de catálogo puede pedir primero el valor de un campo del mismo catálogo y después ofrecer sólo las opciones con ese valor (LD1-A): primero «Herbicidas» y después sus artículos. Es un ajuste de la pregunta, no un filtro ni otra pregunta, y se guarda sólo la opción. Están el backend, el editor y la carga en el front, el envío por WhatsApp (LD2-A, r11) y el resumen por valor del editor; las listas dependientes en los renglones (LD3-A) quedaron con la Etapa 2 de renglones, con su regla en [el bloque en la carga](#el-bloque-de-renglones-en-la-carga--rg2-a-y-rg3-a-2026-11-07). Las decisiones están en esta sección y en el diseño del front. Pantallas: [carga desde la app](../../../ArquitecturaBaseFront/docs/design/carga-desde-la-app.md#elegir-primero-por-un-campo-ld1-a-a-ld3-a--2026-11-07).
+Una pregunta de catálogo puede pedir primero el valor de un campo del mismo catálogo y después ofrecer sólo las opciones con ese valor (LD1-A): primero «Limpieza» y después sus artículos. Es un ajuste de la pregunta, no un filtro ni otra pregunta, y se guarda sólo la opción. Están el backend, el editor y la carga en el front, el envío por WhatsApp (LD2-A, r11) y el resumen por valor del editor; las listas dependientes en los renglones (LD3-A) quedaron con la Etapa 2 de renglones, con su regla en [el bloque en la carga](#el-bloque-de-renglones-en-la-carga--rg2-a-y-rg3-a-2026-11-07). Las decisiones están en esta sección y en el diseño del front. Pantallas: [carga desde la app](../../../ArquitecturaBaseFront/docs/design/carga-desde-la-app.md#elegir-primero-por-un-campo-ld1-a-a-ld3-a--2026-11-07).
 
 - **El borrador.** `source.groupBy` nombra el campo por su id y se omite cuando es null, así las preguntas publicadas y sus huellas no cambian. Guardar rechaza un id vacío y el ajuste en una pregunta de «elegir varias» (400 en `draft.fields[i].source.groupBy`).
 - **Publicar.** Frena `Forms.Publication.GroupByInvalid` en `draft.fields[i].source.groupBy` si el catálogo no es Manual o si el campo no existe, está dado de baja o no es de texto ni una opción de un catálogo; el papel del campo no importa.
@@ -1479,7 +1479,7 @@ bandeja, en [su sección](#la-bandeja-documentos-recibidos--doc5-a-2026-11-12).
   clave del mapa `standard.bound` de su copia y con el nombre de su pregunta en el idioma del menú) y `validations`
   (`[{ name, kind }]`), sólo en el estándar que los tiene, y `upcoming`: los estándares de las etapas siguientes, sin borrador,
   que la página muestra como «Próximamente» (nota de crédito o débito, recibo, remito, ticket de gasto, orden de compra,
-  presupuesto, cheque o eCheq, constancias, liquidaciones, carta de porte y DTE) y que un `IStructuredFormStandardSource` declara
+  presupuesto, cheque o eCheq, constancias y liquidaciones) y que un `IStructuredFormStandardSource` declara
   en `Upcoming`. Con formularios solo, «Biblioteca» ya aparece (`form-library`). Un estándar con una pregunta de foto o documento
   (el comprobante) se ofrece sólo con almacenamiento privado (`FormLibraryOfferPolicy`), sin el que su copia no se podría publicar:
   sin él no se lista y agregarlo da `Forms.Library.StandardNotFound`.

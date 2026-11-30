@@ -53,7 +53,7 @@ public sealed partial class FormResponseEndpointsTests
         // A standard that does not read documents keeps its bytes, and the next ones are listed without a draft.
         Assert.False(listed.GetProperty("standards").EnumerateArray().Single(item => item.GetProperty("key").GetString() == TestFormStandardSource.Key).TryGetProperty("reads", out _));
         var upcoming = listed.GetProperty("upcoming");
-        Assert.Equal(11, upcoming.GetArrayLength());
+        Assert.Equal(9, upcoming.GetArrayLength());
         Assert.Equal(("forms.credit-note", "Nota de crédito o débito"), (upcoming[0].GetProperty("key").GetString(), upcoming[0].GetProperty("name").GetString()));
 
         var prefix = "R" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
@@ -153,7 +153,7 @@ public sealed partial class FormResponseEndpointsTests
         var listed = await library.ReadJsonAsync();
         Assert.DoesNotContain(listed.GetProperty("standards").EnumerateArray(), item => item.GetProperty("key").GetString() == TransferReceipt);
         Assert.Contains(listed.GetProperty("standards").EnumerateArray(), item => item.GetProperty("key").GetString() == TestFormStandardSource.Key);
-        Assert.Equal(11, listed.GetProperty("upcoming").GetArrayLength());
+        Assert.Equal(9, listed.GetProperty("upcoming").GetArrayLength());
         var prefix = "R" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         using var added = await designer.PostAsJsonAsync($"/api/forms/library/{TransferReceipt}/copies",
             new { requestId = Guid.NewGuid(), name = new { es = "Pagos " + prefix }, prefix }, Ct);

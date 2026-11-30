@@ -94,30 +94,8 @@
       "en": "Settlements"
     },
     "description": {
-      "es": "Lee liquidaciones, como la de una tarjeta o la de granos: el período, los conceptos y el neto.",
-      "en": "Reads settlements, such as a card or a grain one: the period, the items and the net amount."
-    }
-  },
-  {
-    "key": "forms.waybill",
-    "name": {
-      "es": "Carta de porte",
-      "en": "Waybill"
-    },
-    "description": {
-      "es": "Lee una carta de porte: el titular, el transportista, la carga, el origen y el destino.",
-      "en": "Reads a waybill: the holder, the carrier, the load, the origin and the destination."
-    }
-  },
-  {
-    "key": "forms.dte",
-    "name": {
-      "es": "DTE",
-      "en": "DTE"
-    },
-    "description": {
-      "es": "Lee el documento de tránsito electrónico de hacienda: el origen, el destino, la especie y la cantidad.",
-      "en": "Reads the electronic livestock transit document: the origin, the destination, the species and the number of head."
+      "es": "Lee liquidaciones, como la de una tarjeta o la de una plataforma de cobros: el período, los conceptos y el neto.",
+      "en": "Reads settlements, such as a card or a payment platform one: the period, the items and the net amount."
     }
   }
 ]

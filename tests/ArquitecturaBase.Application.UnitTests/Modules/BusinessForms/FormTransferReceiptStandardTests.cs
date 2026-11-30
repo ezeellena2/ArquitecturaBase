@@ -124,7 +124,7 @@ public sealed class FormTransferReceiptStandardTests
     public void The_standards_of_the_next_stages_are_listed_without_a_draft()
     {
         var upcoming = Source.Upcoming;
-        Assert.Equal(11, upcoming.Count);
+        Assert.Equal(9, upcoming.Count);
         Assert.Equal(upcoming.Count, upcoming.Select(standard => standard.Key).Distinct(StringComparer.Ordinal).Count());
         Assert.All(upcoming, standard =>
         {
@@ -155,7 +155,7 @@ public sealed class FormTransferReceiptStandardTests
 
         Assert.Equal(["test.plain"], withoutStorage.Offered().Select(standard => standard.Key));
         Assert.Equal(["forms.transfer-receipt", "test.plain"], withStorage.Offered().Select(standard => standard.Key));
-        Assert.Equal(11, withoutStorage.Upcoming.Count);
+        Assert.Equal(9, withoutStorage.Upcoming.Count);
         Assert.Throws<InvalidOperationException>(() => new FormLibraryOfferPolicy([Source, Source], new MemoryPrivateFileStore(true)));
     }
 
