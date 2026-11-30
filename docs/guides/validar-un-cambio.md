@@ -31,7 +31,7 @@ el usuario y operación), seguí [revisar la arquitectura de un desarrollo](revi
    como los repositorios son públicos, tampoco los commits ni la documentación. Tampoco es de un rubro (decisión del
    usuario del 2026-11-30): el sistema es el mismo para todas las empresas, y ni el código, ni los ejemplos, ni los datos
    de prueba se escriben para una actividad. De los clientes se habla sólo para desplegar: cada empresa tiene su
-   instalación y su base, y ni las instalaciones ni sus claves llevan el nombre de un cliente.
+   instalación y su base, que en Azure y en GitHub llevan el nombre corto del cliente (aclarado el 2026-11-30).
 5. **Una regla de negocio ajustable va a Configuración** (2026-11-21): un tope, un plazo, un cupo o una espera que un
    administrador querría cambiar va a la configuración de su dueño, con su valor por defecto, y no a una constante. Lo
    que fija un proveedor o una norma y lo técnico quedan en el código

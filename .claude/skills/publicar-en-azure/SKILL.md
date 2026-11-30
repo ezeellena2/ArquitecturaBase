@@ -34,8 +34,9 @@ agrega sólo cómo hacerlo desde la PC del titular.
 
 Desde la raíz del repo, en Bash. Lee los user-secrets, arma las variables y el archivo de perfiles en el scratchpad, y
 los borra al terminar. Agregá las variables propias de la instalación (`INSTALLATION`, `CUSTOM_DOMAIN`,
-`EMAIL_DAILY_LIMIT`, `SEED_ADMIN_EMAIL` si el administrador no es el titular, y para dev `PG` y `ACA_ENV`). `INSTALLATION` es un
-código neutro (`inst01`), nunca el nombre de la empresa: el environment se ve en el repo público.
+`EMAIL_DAILY_LIMIT`, `SEED_ADMIN_EMAIL` si el administrador no es el titular, y para dev `PG` y `ACA_ENV`). `INSTALLATION` es el
+nombre corto del cliente, de 2 a 12 minúsculas y dígitos (por ejemplo `acme`): de ahí salen los nombres de los recursos y
+el environment `prod-<cliente>`, que se ve en el repo público. El nombre que ve la gente se carga en Apariencia.
 
 ```bash
 export PATH="/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin:$PATH"
