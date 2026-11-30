@@ -49,7 +49,7 @@ public sealed class ArcaConnectionTests
     [Fact]
     public void A_service_that_is_not_installed_cannot_be_chosen()
     {
-        var unknown = ArcaServiceCode.Create("wscpe")!.Value;
+        var unknown = ArcaServiceCode.Create("wscdc")!.Value;
 
         var start = ArcaConnection.Start("30710001231", ArcaEnvironment.Testing, [unknown], Installed, Required);
         Assert.Equal(ArcaConnectionErrors.ServiceNotInstalled, start.Error);
@@ -283,7 +283,7 @@ public sealed class ArcaConnectionTests
     [Fact]
     public void Starting_by_delegation_checks_the_company_cuit_and_the_services()
     {
-        var unknown = ArcaServiceCode.Create("wscpe")!.Value;
+        var unknown = ArcaServiceCode.Create("wscdc")!.Value;
 
         Assert.Equal(ArcaConnectionErrors.CuitInvalid,
             ArcaConnection.StartDelegated("30-71000123-2", "30719998883", ArcaEnvironment.Production, [Invoicing], Installed, Required).Error);

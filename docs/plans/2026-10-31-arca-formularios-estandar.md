@@ -19,13 +19,8 @@ el 2026-10-31:
 | Base | WSAA: ticket de acceso con certificado o delegación | La conexión; no es un formulario |
 | Consultas | Constancia de inscripción, padrón A4, A10 y A13, A100 (tablas), constatación de comprobantes (WSCDC) y apócrifos | Autocompletar y validar la CUIT, catálogos con datos de ARCA y verificar facturas recibidas |
 | Facturación | wsfev1 (A, B, C y M, sin ítems), wsmtxca (A y B con ítems), wsfexv1 (exportación), wsbfev1 (bienes de capital) y wsct (turismo) | Formularios de emisión |
-| Granos | WSCPE (carta de porte) y WSLPG (liquidación primaria) | Formularios de emisión |
-| Hacienda | WSLSP (bovinos, porcinos y aves; [manual 2.0.6 del 23/06/2026](https://www.afip.gob.ar/ws/WSLSP/manual_wslsp_2.0.6.pdf)) y WSREMCARNE ([remito cárnico](https://www.arca.gob.ar/actividadesAgropecuarias/sector-pecuario/), que se vincula con la factura) | Formularios de emisión |
-| Otros sectores | Lechería (WSLUM), tabaco (WSLTV), caña (WSLCA) y remitos de harina y de azúcar | Si un cliente los pide |
+| De un sector | Los de granos (WSCPE y WSLPG), hacienda (WSLSP y WSREMCARNE), lechería (WSLUM), tabaco (WSLTV), caña (WSLCA) y remitos de harina y de azúcar | Sólo con una decisión nueva y su ADR: el producto no es de ningún rubro (2026-11-30, AB-145) |
 | No aplica | Los 11 de Aduana y Grandes Operadores; los reservados a bancos u organismos (deuda, VEP, DNRPA y Mi Argentina); DDJJ, F931 y seguros de caución | Fuera |
-
-**El DT-e no es de ARCA:** lo emite SENASA en [SIGSA](https://www.argentina.gob.ar/node/150794). No encontramos un web
-service público documentado; se pide a SENASA y se trata como una integración aparte.
 
 **wsfev1 no recibe los ítems**, solo los totales y el IVA por alícuota. Los renglones hacen falta para el PDF, que tiene que
 describir lo vendido.
@@ -35,9 +30,8 @@ describir lo vendido.
 Cada familia nueva es una carpeta propia del módulo ([ADR 0025](../decisions/0025-familias-de-servicios-arca.md)) y tiene
 su diseño, sus tableros y su plan antes de programarse. De a una:
 
-- **Hacienda:** WSLSP con porcinos y el remito cárnico (WSREMCARNE), que se vincula con la factura.
-- **Granos:** la carta de porte (WSCPE) y la liquidación primaria (WSLPG).
 - **Consultas:** la constatación de facturas recibidas (WSCDC).
 - **Facturación:** la exportación (wsfexv1), la factura de crédito MiPyME, facturar al cobrar y cargar la factura por
   audio con la IA.
-- **Otros sectores**, si un cliente los pide.
+
+Los servicios de un sector no siguen: el producto no es de ningún rubro (2026-11-30, AB-145).

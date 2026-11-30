@@ -4,7 +4,7 @@ using ArquitecturaBase.Domain.Modules.Arca.Connection;
 namespace ArquitecturaBase.Application.Modules.Arca.Interfaces.Channels.Connection;
 
 /// <summary>
-/// Una familia de servicios de ARCA (padrón, facturación, granos…) presentada a la conexión, que no la nombra (ADR 0025).
+/// Una familia de servicios de ARCA (padrón, facturación, consultas…) presentada a la conexión, que no la nombra (ADR 0025).
 /// Es un puerto de la forma «todos avisados»: cada familia suma su adaptador, en <c>Channels/&lt;Familia&gt;</c>, con
 /// <c>TryAddEnumerable</c>. El adaptador no abre transacciones: lo que la familia guarde lo guarda su propio servicio.
 /// </summary>

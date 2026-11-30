@@ -7,7 +7,7 @@ public sealed class ArcaServiceCodeTests
     [Theory]
     [InlineData("wsfe")]
     [InlineData("ws_sr_constancia_inscripcion")]
-    [InlineData("wscpe")]
+    [InlineData("wscdc")]
     public void A_wsaa_service_name_is_a_valid_code(string value)
     {
         var code = ArcaServiceCode.Create(value);

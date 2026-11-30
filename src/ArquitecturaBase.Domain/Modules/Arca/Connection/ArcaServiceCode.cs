@@ -1,7 +1,7 @@
 namespace ArquitecturaBase.Domain.Modules.Arca.Connection;
 
 /// <summary>
-/// El código de un servicio de ARCA en el WSAA (WSN): "wsfe", "ws_sr_constancia_inscripcion", "wscpe". Lo declara cada
+/// El código de un servicio de ARCA en el WSAA (WSN): "wsfe", "ws_sr_constancia_inscripcion", "wscdc". Lo declara cada
 /// familia; la conexión no tiene una lista cerrada (ADR 0025).
 /// </summary>
 public readonly record struct ArcaServiceCode

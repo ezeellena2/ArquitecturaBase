@@ -3,14 +3,15 @@
 ## Estado
 
 **Aceptada**, 2026-11-04, por decisión del usuario. Rige desde la etapa 1 de ARCA. Complementa el
-[ADR 0023](0023-arca-como-modulo-opcional.md), que fija el módulo y sus credenciales.
+[ADR 0023](0023-arca-como-modulo-opcional.md), que fija el módulo y sus credenciales. Desde el 2026-11-30 sus ejemplos no
+nombran a un rubro (AB-145).
 
 ## Contexto
 
-ARCA publica unos 55 web services. Unos 25 sirven para formularios, agrupados en familias: padrón, facturación, granos,
-hacienda, lechería y otras ([hoja de ruta](../plans/2026-10-31-arca-formularios-estandar.md#qué-servicios-de-arca-entran)).
+ARCA publica unos 55 web services. Unos 25 sirven para formularios, agrupados en familias: padrón, facturación, consultas
+y las de un sector ([hoja de ruta](../plans/2026-10-31-arca-formularios-estandar.md#qué-servicios-de-arca-entran)).
 Todos comparten la conexión (certificado, clave, delegación y ticket de acceso por servicio), pero cada familia tiene sus
-propias operaciones, datos y pantallas. Cada empresa usa solo algunas: una de granos no necesita hacienda.
+propias operaciones, datos y pantallas. Cada empresa usa solo algunas: una que sólo factura no necesita las de un sector.
 
 Las reglas de arquitectura comparan cada clase quitándole el segmento `Modules.<M>`
 ([módulos opcionales](../architecture/backend.md#módulos-opcionales)). Por eso un servicio vive en `…/Services/…` y un
@@ -20,7 +21,7 @@ usar a otro.
 ## Decisión
 
 1. **Un solo módulo ARCA, con una carpeta por familia en cada capa,** como las áreas del núcleo: `Services/Invoicing/`,
-   `Models/Registry/`, `Persistence/Repositories/Grains/`, `Contracts/Livestock/`, y en el front `features/arca/<familia>/`.
+   `Models/Registry/`, `Persistence/Repositories/Registry/`, `Contracts/Invoicing/`, y en el front `features/arca/<familia>/`.
    `Connection` es la base común: conexión, certificados, tickets, anillo y el sobre SOAP. Las clases `*Errors` de cada
    familia van en la raíz de `Domain/Modules/Arca/`, porque ahí las exige la regla de errores.
 2. **Una familia usa solo `Connection`**, nunca a otra familia. `Connection` no nombra a ninguna familia. Lo verifica una
@@ -28,7 +29,7 @@ usar a otro.
 3. **Cada familia se presenta con `IArcaServiceDefinition`,** una interfaz de `Connection` que la familia implementa y
    registra con `TryAddEnumerable`. Es un puerto de `Interfaces/Channels/Connection`, y el adaptador de cada familia va
    en `Channels/<Familia>`. Declara:
-   - sus servicios de ARCA (el código WSN, como `wsfe` o `wscpe`) y su nombre;
+   - sus servicios de ARCA (el código WSN, como `wsfe` o `wscdc`) y su nombre;
    - cómo se prueba cada uno;
    - si su configuración propia está completa (Facturación, por ejemplo, necesita el punto de venta).
 
@@ -52,7 +53,7 @@ usar a otro.
   - `Registry`: el padrón y los datos de la empresa;
   - `Invoicing`: `FEDummy` y el punto de venta.
 
-  Granos, hacienda y las demás llegan con sus etapas, sin cambiar la base.
+  Las demás familias llegan con sus etapas, sin cambiar la base.
 - **Agregar una familia** es crear sus carpetas, implementar `IArcaServiceDefinition` y sumar su línea a cada registro.
 - **Las reglas:** `ArcaFamilyBoundaryTests` verifica que una familia use solo `Connection`, con casos de control. Las
   reglas que comparaban el namespace exacto de `Interfaces/Persistence`, `Interfaces/Services` (la de controllers) y
@@ -61,7 +62,7 @@ usar a otro.
 
 ## Alternativas descartadas
 
-- **Un módulo opcional por familia** (`Modules/ArcaInvoicing`, `Modules/ArcaGrains`): un módulo no puede usar a otro, así
+- **Un módulo opcional por familia** (`Modules/ArcaInvoicing`, `Modules/ArcaRegistry`): un módulo no puede usar a otro, así
   que la conexión tendría que ir al núcleo o duplicarse. Permitir módulos que dependen de otro cambia las reglas de todo
   el repo.
 - **La familia arriba de las carpetas de capa** (`Modules/Arca/Invoicing/Services`): las reglas de ubicación dejarían de
