@@ -53,6 +53,12 @@ export const SUITE_TITLE = /^Suite completa (AB-[1-9]\d{0,5})$/;
 // editarlos con cada área nueva, y su cambio lo ven el revisor y la persona del freno 2 (ADR 0035).
 export const PROTECTED_PATHS = /^(\.github\/|\.claude\/)|(^|\/)claude\.md$/i;
 
+// La excepción: una carpeta nueva lleva su guía, el `AGENTS.md` y un `CLAUDE.md` que sólo lo importa (receta de
+// instrucciones por carpeta). Ese `CLAUDE.md` nuevo, archivo común con su `AGENTS.md` al lado y fuera de `.github/` y
+// `.claude/`, no frena: no le da al agente nada que no pueda escribir en el `AGENTS.md`. Cambiar, borrar o mover uno
+// que existe sigue frenando.
+export const GUIDE_IMPORT = '@AGENTS.md';
+
 const READ = ['Read', 'Grep', 'Glob'];
 const WRITE = [...READ, 'Edit', 'Write', 'Bash'];
 

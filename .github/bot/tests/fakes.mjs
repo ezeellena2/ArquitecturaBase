@@ -141,7 +141,7 @@ export class FakeGitHub {
   }
 }
 
-export function fakeGit({ changed = [] } = {}) {
+export function fakeGit({ protectedFiles = [] } = {}) {
   const calls = [];
   return {
     calls,
@@ -153,7 +153,7 @@ export function fakeGit({ changed = [] } = {}) {
     },
     discard: (...args) => calls.push(['discard', ...args]),
     log: () => ['abc1234 feat(front): algo (AB-900)'],
-    changedFiles: () => changed,
+    protectedFiles: () => protectedFiles,
   };
 }
 

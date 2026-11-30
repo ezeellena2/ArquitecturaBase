@@ -360,14 +360,13 @@ test('a finding that contradicts a decision stops for a person, without fixing',
 test('a subtask that changes what governs the bot stops before the review', async () => {
   const jira = new FakeJira();
   approved(jira);
-  const deps = setup({ jira, git: fakeGit({ changed: ['src/a.tsx', '.github/workflows/deploy.yml', 'src/CLAUDE.md'] }), agent: [{ role: 'programmer', result: programmed }] });
+  const deps = setup({ jira, git: fakeGit({ protectedFiles: ['.github/workflows/deploy.yml', 'src/CLAUDE.md'] }), agent: [{ role: 'programmer', result: programmed }] });
 
   await workSubtask('AB-1', 'AB-2', deps);
 
   assert.equal(deps.agent.remaining(), 0);
   assert.ok(jira.issues['AB-2'].labels.includes('bot-pregunta'));
   assert.match(jira.commentsOn('AB-2').at(-1), /\.github\/workflows\/deploy\.yml, src\/CLAUDE\.md[\s\S]*lo decide una persona/);
-  assert.doesNotMatch(jira.commentsOn('AB-2').at(-1), /src\/a\.tsx/);
 });
 
 test('a test that also fails on main becomes an Error ticket and stops the subtask', async () => {

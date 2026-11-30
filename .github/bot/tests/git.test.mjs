@@ -54,7 +54,7 @@ test('a new ticket branch starts at main, and a read-only agent leaves nothing b
   w.git.discard(w.copy, after);
 
   assert.equal(run(w.copy, 'rev-parse', '--abbrev-ref', 'HEAD'), 'bot/AB-1');
-  assert.deepEqual(w.git.changedFiles(w.copy, base), ['nuevo.txt']);
+  assert.equal(run(w.copy, 'diff', '--name-only', `${base}..HEAD`), 'nuevo.txt');
   assert.equal(w.git.head(w.copy), after);
   assert.equal(existsSync(path.join(w.copy, 'basura.txt')), false);
   assert.deepEqual(w.git.log(w.copy, base).map((line) => line.split(' ').slice(1).join(' ')), ['feat: nuevo (AB-2)']);
@@ -68,7 +68,73 @@ test('renaming a CLAUDE.md counts as changing it', (t) => {
   run(w.copy, 'mv', 'CLAUDE.md', 'notas.md');
   run(w.copy, 'commit', '--quiet', '-m', 'docs: mover (AB-2)');
 
-  assert.deepEqual(w.git.changedFiles(w.copy, base).sort(), ['CLAUDE.md', 'notas.md']);
+  assert.deepEqual(w.git.protectedFiles(w.copy, base), ['CLAUDE.md']);
+});
+
+test('changing a CLAUDE.md that exists counts, whatever it says', (t) => {
+  const w = world();
+  t.after(w.cleanup);
+  w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+  const base = w.git.head(w.copy);
+  w.change('CLAUDE.md', '@AGENTS.md\n@notas.md\n', 'docs: otra regla (AB-2)');
+
+  assert.deepEqual(w.git.protectedFiles(w.copy, base), ['CLAUDE.md']);
+});
+
+// Una carpeta nueva lleva su guía: el AGENTS.md y un CLAUDE.md que sólo lo importa (receta de instrucciones por carpeta).
+test('a new guide, its AGENTS.md and a CLAUDE.md that only imports it, goes through', (t) => {
+  const w = world();
+  t.after(w.cleanup);
+  w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+  const base = w.git.head(w.copy);
+  w.change('src/Modulo/AGENTS.md', '# Módulo\n', 'docs: guía del módulo (AB-2)');
+  w.change('src/Modulo/CLAUDE.md', '@AGENTS.md\n', 'docs: la guía para Claude (AB-2)');
+
+  assert.deepEqual(w.git.protectedFiles(w.copy, base), []);
+  assert.deepEqual(w.deliver(), { pushed: true });
+});
+
+for (const [name, files] of [
+  ['says something else', { 'src/Modulo/AGENTS.md': '# Módulo\n', 'src/Modulo/CLAUDE.md': '@AGENTS.md\n@../notas.md\n' }],
+  ['has no AGENTS.md beside it', { 'src/Modulo/CLAUDE.md': '@AGENTS.md\n' }],
+  ['goes in the settings of the agents', { '.claude/reglas/AGENTS.md': '# Reglas\n', '.claude/reglas/CLAUDE.md': '@AGENTS.md\n' }],
+]) {
+  test(`a new CLAUDE.md that ${name} counts`, (t) => {
+    const w = world();
+    t.after(w.cleanup);
+    w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+    const base = w.git.head(w.copy);
+    for (const [file, content] of Object.entries(files)) w.change(file, content, 'docs: guía (AB-2)');
+    const claude = Object.keys(files).find((file) => file.endsWith('CLAUDE.md'));
+
+    assert.ok(w.git.protectedFiles(w.copy, base).includes(claude));
+    assert.ok(w.deliver().protected.includes(claude));
+  });
+}
+
+// Un enlace con el texto «@AGENTS.md» apunta a otro archivo, que nadie protege.
+test('a new CLAUDE.md that is a link counts', (t) => {
+  const w = world();
+  t.after(w.cleanup);
+  w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+  const base = w.git.head(w.copy);
+  w.change('src/Modulo/AGENTS.md', '# Módulo\n', 'docs: guía del módulo (AB-2)');
+  const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: w.copy, input: '@AGENTS.md', encoding: 'utf8' }).trim();
+  run(w.copy, 'update-index', '--add', '--cacheinfo', `120000,${target},src/Modulo/CLAUDE.md`);
+  run(w.copy, 'commit', '--quiet', '-m', 'docs: un enlace (AB-2)');
+
+  assert.deepEqual(w.git.protectedFiles(w.copy, base), ['src/Modulo/CLAUDE.md']);
+});
+
+// Git escribe entre comillas y con escapes una ruta con tildes: también tiene que contar.
+test('a protected file in a folder with an accent counts too', (t) => {
+  const w = world();
+  t.after(w.cleanup);
+  w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+  w.change('src/Módulo/CLAUDE.md', 'x', 'docs: guía (AB-2)');
+
+  assert.deepEqual(w.deliver(), { pushed: false, protected: ['src/Módulo/CLAUDE.md'] });
+  assert.throws(() => run(w.bare, 'rev-parse', '--verify', '--quiet', 'refs/heads/bot/AB-1'));
 });
 
 test('the delivery pushes the package from a clean copy, and the hooks of the agents copy never run', (t) => {

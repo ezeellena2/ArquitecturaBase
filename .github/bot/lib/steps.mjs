@@ -2,7 +2,7 @@
 // para que los tests lo prueben con dobles. `plan`, `workSubtask` y `finalReview` corren con agentes: en la corrida real
 // reciben un Jira que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
 
-import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, PROTECTED_PATHS, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
+import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
 import { prompt } from './prompts.mjs';
 import { SCHEMAS } from './schemas.mjs';
 import { bullets, lastPart, redact, truncate, validTicket } from './text.mjs';
@@ -171,7 +171,7 @@ export async function workSubtask(ticket, subtaskKey, deps) {
   };
   const halt = (reason, label = LABELS.stuck) => haltSubtask({ ticket, subtask: subtaskKey, reason, label, spent, jira, log });
   const protectedChange = (base) => {
-    const touched = git.changedFiles(cwd, base).filter((file) => PROTECTED_PATHS.test(file));
+    const touched = git.protectedFiles(cwd, base);
     return touched.length ? `La subtarea cambió archivos que gobiernan al bot o a los agentes (${touched.join(', ')}): eso lo decide una persona.` : null;
   };
 

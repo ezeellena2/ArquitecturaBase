@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { OWNER, PROTECTED_PATHS } from '../config.mjs';
+import { GUIDE_IMPORT, OWNER, PROTECTED_PATHS } from '../config.mjs';
 import { redact } from './text.mjs';
 
 const githubRemote = (repo, token) => (token ? `https://x-access-token:${token}@github.com/${OWNER}/${repo}.git` : `https://github.com/${OWNER}/${repo}.git`);
@@ -60,9 +60,36 @@ export function createGit({ run = execFileSync, remote = githubRemote } = {}) {
 
     log: (cwd, base) => git(cwd, ['log', '--format=%h %s', `${base}..HEAD`]).split('\n').filter(Boolean),
 
-    // Sin detectar renombres: mover un CLAUDE.md a otro nombre también lo cambia.
-    changedFiles: (cwd, base) => git(cwd, ['diff', '--no-renames', '--name-only', `${base}..HEAD`]).split('\n').filter(Boolean),
+    // Lo que gobierna al bot y cambió desde `base`, salvo la guía nueva de una carpeta.
+    protectedFiles: (cwd, base) => protectedIn(git, cwd, `${base}..HEAD`, 'HEAD'),
   };
+}
+
+// Lo protegido que cambia en `range`, menos la guía nueva de una carpeta (`GUIDE_IMPORT`). Sin detectar renombres, porque
+// mover un CLAUDE.md también lo cambia, y con `-z`, porque git pone entre comillas una ruta con tildes y la regla no la
+// vería.
+function protectedIn(git, cwd, range, head) {
+  const fields = git(cwd, ['diff', '--no-renames', '--name-status', '-z', range]).split('\0').filter(Boolean);
+  const changes = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) changes.push({ status: fields[i], file: fields[i + 1] });
+  return changes
+    .filter(({ status, file }) => PROTECTED_PATHS.test(file) && !(status === 'A' && isNewGuide(git, cwd, head, file)))
+    .map(({ file }) => file);
+}
+
+// Un CLAUDE.md agregado que es un archivo común (un enlace apuntaría a otro archivo), dice sólo `@AGENTS.md` y tiene ese
+// AGENTS.md al lado, fuera de `.github/` y `.claude/`.
+function isNewGuide(git, cwd, head, file) {
+  if (path.posix.basename(file) !== 'CLAUDE.md' || /^(\.github|\.claude)\//i.test(file)) return false;
+  try {
+    const [mode] = git(cwd, ['ls-tree', head, '--', file]).split(' ');
+    const guide = path.posix.join(path.posix.dirname(file), 'AGENTS.md');
+    return mode === '100644'
+      && git(cwd, ['show', `${head}:${file}`]) === GUIDE_IMPORT
+      && git(cwd, ['cat-file', '-t', `${head}:${guide}`]) === 'blob';
+  } catch {
+    return false;
+  }
 }
 
 // En el trabajo de los agentes: el paquete con la rama del ticket, si la copia está en ella.
@@ -89,7 +116,7 @@ export function deliverBundle({ bundle, repo, branch, token, temp, run = execFil
   git(clean, [...safe, 'fetch', '--quiet', bundle, `+refs/heads/${branch}:refs/heads/${branch}`]);
   git(clean, [...safe, 'fetch', '--quiet', remote(repo), '+refs/heads/main:refs/remotes/origin/main']);
 
-  const touched = git(clean, [...safe, 'diff', '--no-renames', '--name-only', `origin/main...${branch}`]).split('\n').filter((file) => file && PROTECTED_PATHS.test(file));
+  const touched = protectedIn((dir, args) => git(dir, [...safe, ...args]), clean, `origin/main...${branch}`, branch);
   if (touched.length) return { pushed: false, protected: touched };
   if (git(clean, [...safe, 'rev-list', '--count', `origin/main..${branch}`]) === '0') return { pushed: false, reason: 'sin cambios' };
 

@@ -20,6 +20,7 @@ El plan aprobado del ticket, para contexto:
 - Las reglas del repo valen enteras: `CLAUDE.md` y los `AGENTS.md` de las carpetas que tocás. Lo que cambia por correr acá:
   - Estás en la rama `{{rama}}`, que armó el orquestador: es la excepción del bot a «se trabaja en main». Commiteá ahí; no cambies de rama, no hagas push ni crees worktrees.
   - No hay carril, ni Aspire, ni navegador para recorrer la app, ni conectores: corré los comandos directo.
+  - No cambies `.github/`, `.claude/` ni un `CLAUDE.md` que ya existe: eso frena la subtarea. Una carpeta nueva que lleva guía tiene su `AGENTS.md` y un `CLAUDE.md` que dice sólo `@AGENTS.md`.
 - TDD donde hay lógica: el test en rojo primero. Probá sólo lo que tocaste: en el front, `npx vitest run <tests que escribiste o cambiaste>` y `npx tsc -b`; en el back, los tests de las clases que cambiaste. Los tests relacionados y el resto los corre el verificador: no los repitas.
 - Corré cada comando en primer plano y esperá a que termine: nada de segundo plano, `sleep` ni bucles que miren la salida. Las esperas gastan tiempo y turnos.
 - Hacé sólo esta subtarea. Si algo de afuera está roto, no lo arregles: contalo en `resumen`.
