@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
@@ -60,6 +61,7 @@ internal static class DocumentOfflineChecks
         services.AddScoped<QualificationCurrentUser>();
         services.AddScoped<ICurrentUser>(provider => provider.GetRequiredService<QualificationCurrentUser>());
         services.AddSingleton<IPermissionService>(new NoPermissions());
+        services.AddSingleton<IUserReader, QualificationActiveAccounts>();
         services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();

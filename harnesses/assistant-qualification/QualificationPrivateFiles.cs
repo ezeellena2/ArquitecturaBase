@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Models.Files;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 namespace AssistantQualification;
@@ -35,6 +36,14 @@ internal sealed class QualificationPrivateFiles : IPrivateFileStore
         return Task.FromResult<Stream?>(File.Exists(target)?new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read):null);
     }
     public Task DeleteAsync(string key,CancellationToken ct){ct.ThrowIfCancellationRequested();File.Delete(Resolve(key));return Task.CompletedTask;}
+    // The app's cleanup stays registered in the isolated host and deletes with the version ListAsync returned (N28): a local file's is its
+    // last write, so a copy written again with the same key after the listing is kept.
+    public Task DeleteIfUnchangedAsync(string key,string version,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();var target=Resolve(key);
+        if(File.Exists(target)&&Version(File.GetLastWriteTimeUtc(target))==version)File.Delete(target);
+        return Task.CompletedTask;
+    }
     public async IAsyncEnumerable<PrivateFileObjectRow> ListAsync(DateTime olderThanUtc,[EnumeratorCancellation]CancellationToken ct)
     {
         await Task.CompletedTask;
@@ -42,9 +51,10 @@ internal sealed class QualificationPrivateFiles : IPrivateFileStore
         {
             ct.ThrowIfCancellationRequested();var key=Path.GetRelativePath(directory,file).Replace(Path.DirectorySeparatorChar,'/');
             if(!ValidKey(key))continue;var modified=File.GetLastWriteTimeUtc(file);
-            if(modified<olderThanUtc)yield return new(key,modified);
+            if(modified<olderThanUtc)yield return new(key,modified,Version(modified));
         }
     }
+    private static string Version(DateTime modifiedUtc)=>modifiedUtc.Ticks.ToString(CultureInfo.InvariantCulture);
     private string Resolve(string key)
     {
         if(!ValidKey(key))throw new InvalidOperationException("Invalid isolated private audio key.");

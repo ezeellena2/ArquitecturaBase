@@ -22,7 +22,7 @@ internal static class FormSeedOfflineChecks
     private sealed class NoFlowAccount : IWhatsAppFlowEnvironment, IWhatsAppFlowPublicationService, IWhatsAppFlowStatusService
     {
         public bool IsConfigured => false;
-        public TimeSpan SessionLifetime => throw Unexpected();
+        public Task<TimeSpan> FindSessionLifetimeAsync(CancellationToken cancellationToken) => throw Unexpected();
         // As the installation without WhatsApp (DisabledWhatsAppFlowEnvironment): no account is configured.
         public Result<WhatsAppFlowAccountContext> ConfiguredAccount() => FlowErrors.AccountUnavailable;
         public Task<Result<WhatsAppFlowAccountContext>> VerifyAccountAsync(CancellationToken cancellationToken) => throw Unexpected();
