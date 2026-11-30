@@ -237,12 +237,13 @@ jobs:
             [[ "$tested" == "$packaged" ]] || { echo "::error::El front cambió entre sus pruebas (${file%/*}) y el paquete; repetir la ejecución."; exit 1; }
           done
 
+      # Sin caché de Actions: lo restaurado corre en el trabajo que arma lo que se publica, y un agente del bot puede
+      # escribir en el caché de main (AB-128).
       - name: Instalar Node
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
 
       - name: Instalar dependencias del front
         working-directory: frontend

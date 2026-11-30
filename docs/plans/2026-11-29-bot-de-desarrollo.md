@@ -217,11 +217,12 @@ sumó cinco ajustes chicos (AB-126):
 Las dos revisiones adversariales de BD11 cerraron, además, tres huecos que venían de antes. Una subtarea podía pedir la
 corrida siguiente sin terminarse, o volviendo atrás, y repetirse sin fin; también podía saltearse la pausa del piloto.
 Ahora su política lo impide, y la entrega avisa si no deja resultado. Los agentes ahora corren sin servidores MCP
-(`--strict-mcp-config`), así que no pueden usar los conectores de la cuenta. Encontraron también algo que viene de antes
-y se decide con el titular (AB-128). En los runners el
-usuario tiene `sudo`, así que un agente con Bash puede sacar de la memoria del runner el token de la corrida y escribir en
-el caché de Actions de `main`, que `deploy.yml` restaura al armar lo que se publica. Se cierra sin caché en esos
-trabajos, con el agente en un usuario sin `sudo` o disparando el bot sobre otra rama.
+(`--strict-mcp-config`), así que no pueden usar los conectores de la cuenta. Encontraron también algo que venía de antes
+(AB-128). En los runners el usuario tiene `sudo`, así que un agente con Bash puede sacar de la memoria del runner el token
+de la corrida y escribir en el caché de Actions de `main`, que `deploy.yml` restauraba al armar lo que se publica. El
+titular eligió el 2026-11-30 la primera de tres salidas (las otras eran el agente en un usuario sin `sudo` o el bot sobre
+otra rama): `build` ya no restaura caché, y los trabajos con credenciales nunca lo hicieron. Las pruebas lo conservan
+porque no publican.
 
 ## Lo confirmado y lo que confirma el piloto
 
