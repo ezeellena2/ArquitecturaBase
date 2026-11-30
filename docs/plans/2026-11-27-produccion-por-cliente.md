@@ -89,6 +89,26 @@ tenga los datos del primero. T6 a T8 van en paralelo, con los contratos fijados 
 - Compartir un servidor de PostgreSQL entre clientes para bajar el costo: se decide si el costo lo pide.
 - Red privada para la base y Key Vault: siguen en [verificación y producción](verificacion-y-produccion.md#despliegue-y-operación).
 
+## Clave neutra para la primera instalación
+
+Estado: **el titular tiene que decidir (2026-11-30, [AB-144](https://ezequielellena0003.atlassian.net/browse/AB-144)).** La primera
+instalación se creó antes de la regla de los códigos neutros, y su clave es el nombre de su cliente. Con esa clave se
+llaman su grupo, sus recursos, su FQDN y su environment de GitHub, con sus despliegues. También aparece en el registro de
+cada «Publicar en un cliente»: el job muestra en cada paso `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_APP` y
+`AZURE_POSTGRES_SERVER`, y el resumen muestra la URL. Cualquier cuenta de GitHub ve los registros de un repo público.
+Azure no renombra recursos, así que cambiar la clave obliga a recrear la instalación.
+
+| # | Opción | Costo | Corte | Riesgo y lo que queda |
+|---|---|---|---|---|
+| CN1-A (recomendada) | **Recrearla como `inst01`.** Correr `provision-azure.sh` con los mismos valores y copiar a la instalación nueva los nueve secretos que no se regeneran: los tres PFX con su contraseña, los dos anillos con su `InstallationId` y la clave de los códigos. En una ventana: apagar la vieja, pasar la base (`pg_dump` y `pg_restore`) y los archivos, y publicar en `prod-inst01` el mismo paquete que corre hoy. Esa publicación apunta el webhook del número, y el seed pasa el cliente `web` al origen nuevo. El redirect de Google se carga antes. Después, la gente del cliente recibe la dirección nueva. La vieja queda detenida una semana para poder volver atrás; pasada esa semana se borran su grupo, su environment con sus despliegues y corridas, y su redirect | Unos USD 5, por los días con las dos instalaciones. Media hora del titular: elegir la ventana, aprobar y avisar | Unos 30 minutos sin web ni WhatsApp; Meta reintenta las entregas hasta 7 días | Medio y acotado. Si faltara un anillo, lo cifrado no se puede leer, y «Probar conexión» lo muestra. Todos vuelven a entrar y los enlaces viejos dejan de andar. La clave no queda en ningún lado |
+| CN1-B | **Sólo GitHub.** Crear el environment `prod-inst01` con una credencial federada nueva en la identidad de hoy, y borrar el environment viejo, sus despliegues y sus corridas. Para que las corridas siguientes no muestren la clave, el grupo, la Container App y el servidor pasan a ser secretos del environment, que GitHub enmascara, y `publish-azure.yml` los lee de ahí antes que de las variables | USD 0, una hora y un push a `main`, que publica en dev | Ninguno | Bajo: si la credencial queda mal, sólo falla la publicación. La clave queda en Azure y en el FQDN en uso. La instalación queda como caso especial del script (`GITHUB_ENVIRONMENT`) y del workflow hasta el multitenant |
+| CN1-C | **Nada por ahora:** la clave se va cuando el cliente pase al multitenant | USD 0 | Ninguno | Cada publicación suma una corrida y un despliegue públicos con la clave. Recrearla después cuesta más, porque habrá más datos, más gente y más enlaces |
+
+Se descartaron dos caminos. Uno era crear una Container App y un entorno nuevos en el mismo grupo: no hace falta mudar
+los datos, pero hoy son pocos, y la clave sigue en el grupo, la base y el Storage, con el mismo caso especial que CN1-B. El
+otro era publicar en los clientes desde un repo privado: en un repo privado, los planes Free, Pro y Team no permiten
+revisores obligatorios en un environment.
+
 ## Marca por empresa (ME)
 
 Estado: **el titular eligió ME1-A y ME3-B el 2026-11-27. T9 a T12 están en `main` (back y front) con sus tests en verde,
