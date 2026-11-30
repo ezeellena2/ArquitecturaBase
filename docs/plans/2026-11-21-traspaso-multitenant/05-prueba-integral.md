@@ -62,6 +62,9 @@ está decidido ni programado.
 - **O27 (bloqueaba WhatsApp).** Desde el 9/11 Meta no mandaba nada al webhook de desarrollo: la suscripción de la app de Meta
   apuntaba a la dirección de otro sistema que usa la misma app. El 21/11 el usuario la pasó al túnel para la prueba; al
   terminar lo de WhatsApp vuelve a la de antes. Lo que llegó en el medio no se reenvía.
+- **O21 (menor).** El visor de fotos de Respuestas no mostraba la fecha, porque las pantallas no se la pasaban. Se arregló
+  el 29/11 en el front (`2f336608`): el formulario, la pestaña Fotos del detalle y la planilla le pasan la fecha de envío,
+  con día y hora en la zona del perfil, y el pie dice «86 KB · 09/11/2026, 14:00», como el chat de WhatsApp.
 - **O8 y O12.** El foco después de «Agregar subcarpeta» y un aviso de más después de borrar la carpeta elegida eran del panel
   de carpetas, que se fue con CM1 a CM6.
 
@@ -83,7 +86,6 @@ está decidido ni programado.
 | O18 | A 1024 px, la opción «Sólo en la app» queda cortada por el borde de su tarjeta (menor). | Formularios |
 | O19 | El cálculo en vivo de la carga no lee los números con la región: «1.500» da un importe como si fuera 1,5 antes de que la validación lo marque, y el resumen de después de enviar usa la misma cuenta. La base, la planilla y el detalle están bien (media). | Carga |
 | O20 | Al publicar otra versión del formulario sugerido, la sugerencia pasa a decir «Formulario de otra versión», sin nombrarlo ni decir qué hacer. | Formularios |
-| O21 | El visor de fotos no muestra la fecha, porque las pantallas no se la pasan (menor). | Respuestas |
 | O22 | El panel de revisar dice «1 de 2 por aprobar» y la pantalla completa dice «2 de 8», y sus flechas recorren todas las respuestas. | Respuestas |
 | O23 | La pantalla de enviada decía «Por aprobar» y la respuesta quedó «Por resolver», porque la regla falló. | Carga y reglas |
 | O24 | Después de importar en un catálogo que propuso la IA, la cabecera pasó a «Dado de baja» hasta recargar. | IA y catálogos |
