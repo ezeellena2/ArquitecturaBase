@@ -209,6 +209,8 @@ El código y la corrida completa del 2026-11-26 están en verde; queda mirarlos 
   configurada, con pago y número reales. Falta el número de producción y su PIN, las plantillas en su
   cuenta, HTTPS/webhook propio, secreto de la app requerido, monitoreo del token y del costo, y el
   control de cambio de identidad (un número reciclado llega con otro BSUID y no traslada la cuenta).
+- [ ] Los datos de ejemplo de dev y de la base local dejan de ser del agro (AB-146): un juego neutro con negocios
+  variados, como el de los tests y las escenas desde el 2026-11-30, sin perder lo que usan las pruebas a mano pendientes.
 
 ## Núcleo: lo que quedó fuera de los arreglos del 2026-11-14
 
@@ -447,6 +449,10 @@ La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-pe
   dice la [guía](../guides/despliegue.md#logs-trazas-y-alertas) (la consola ya escribe JSON con el `TraceId` y el
   `UserId`, N10), dos réplicas reales y apagado con turnos en curso (deben quedar Uncertain o Expired, sin reenviarse).
 
+- [ ] **Dictados del arnés sin rubro** (AB-145): los dictados «Parte de lluvias» de `home-authoring` y
+  `channel-authoring` (casos y seis audios) se graban de nuevo como «Lectura de medidores», con la receta del
+  [arnés](../../harnesses/assistant-qualification/README.md#audios-y-dictados), y se califican con una corrida real
+  que apruebe el titular, porque se paga por uso. Los chequeos offline ya usan la lectura.
 - [ ] **Casos del asistente** ([regla](../features/whatsapp.md#casos-del-asistente--2026-11-11)): por WhatsApp, «Hola, ¿a qué
   hora abren?» tiene que salir en dos acciones en orden («1 de 2» y «2 de 2»); en la prueba integral salió sólo el horario.
   Si el usuario pide la mezcla, también un formulario con un texto en la misma respuesta.
