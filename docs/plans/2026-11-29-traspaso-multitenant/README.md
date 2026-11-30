@@ -39,7 +39,7 @@ programa desde Jira y el diseño de un soporte para las empresas. Este traspaso 
 | Archivo | Qué cuenta | Tanda del 15 |
 | --- | --- | --- |
 | [01 · El despliegue en Azure](01-despliegue-en-azure.md) | Cómo quedó armada cada instalación, el script que la crea, la tubería de un push a dev, la producción por cliente (PR1 a PR11), lo que se configura afuera, el consumo (CO1-B) y lo que falta | 1 (arquitectura y despliegue), contra tu E10 |
-| [02 · El bot de desarrollo y Jira](02-bot-de-desarrollo.md) | El tablero AB, el flujo con los tres frenos, las decisiones BD1 a BD10, cómo quedó armado, la seguridad, el costo y lo que falta | 1 (forma de trabajo) |
+| [02 · El bot de desarrollo y Jira](02-bot-de-desarrollo.md) | El tablero AB, el flujo con los tres frenos, las decisiones BD1 a BD11, cómo quedó armado, la seguridad, el costo y lo que falta | 1 (forma de trabajo) |
 | [03 · La apariencia y la marca](03-apariencia-y-marca.md) | Un solo código, el logo, el ícono, el acento y la letra (ME1-A a ME8), los colores por pieza (ME10), el menú (MC3-D) y NB1-C | 1 (diseño para toda la app y el núcleo) |
 | [04 · Soporte](04-soporte-y-jira.md) | Un solo Jira del proveedor (JT8 a JT12), la sección «Soporte» (SO1 a SO7) y sus seis fases | 5 (tickets en Jira, tu decisión 76) |
 | [05 · El estado](05-estado-al-29-11.md) | Dónde está cada repo, cómo quedó cada desarrollo y los arreglos sueltos | — |

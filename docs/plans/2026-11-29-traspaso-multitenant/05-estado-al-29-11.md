@@ -34,7 +34,7 @@ El traspaso 19 quedó en GitHub con el push del backend del 29/11.
 | Consumo (CO1-B, PR12 a PR16) | En dev y en el primer cliente | Los precios de `gpt-6.1-sol`, que carga el titular; mirar los días del borde del mes |
 | Marca por empresa (ME1-A a ME10, MC3-D) | En dev y en el primer cliente, probada a mano en dev; NB1-C cargada en dev el 29/11 | El logo en el PDF de una respuesta; la migración que borra `EmailLogoUrl` |
 | Tablero AB en Jira | En uso desde el 27/11, con la regla del `CLAUDE.md` | — |
-| Bot de desarrollo (BD1 a BD10) | Programado, en GitHub y con Jira armado; las credenciales, completas | La regla de `main` de los dos repos y los dos pilotos; después, la fase 1 de Soporte |
+| Bot de desarrollo (BD1 a BD11) | Programado, en GitHub y con Jira armado; las credenciales, completas. El piloto 1 (AB-88) se cerró el 29/11 y el revisor final (BD11) quedó programado esa noche, sin subir | La regla de `main` de los dos repos y el piloto 2; después, la fase 1 de Soporte |
 | Soporte (JT8 a JT12) | Diseñado: fases 1 y 2 aprobadas con sus tableros | Todo: es el tercer piloto del bot |
 
 ## 4. Los arreglos sueltos

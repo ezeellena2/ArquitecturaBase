@@ -23,7 +23,9 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
 2. **Los agentes.** Cada uno es Claude Code sin pantalla (`claude -p`) con Opus 5.5, un tope de turnos, sólo las
    herramientas de su rol y un resumen con esquema. Empieza de cero: lo que pasa de uno a otro queda en la rama, en el plan y
    en Jira. El planificador sólo lee; el revisor va en todas las subtareas, a fondo si tienen `riesgo`; hay hasta dos
-   vueltas de arreglo por subtarea, y el verificador corre lo que `AGENTS.md` pide al terminar una tarea.
+   vueltas de arreglo por subtarea, y el verificador corre lo que `AGENTS.md` pide al terminar una tarea. Con más de una
+   subtarea, antes de abrir los PR, una revisión final mira el cambio entero, back y front juntos. Lo que encuentra va a
+   una subtarea de arreglo por repo, hasta dos vueltas, y frena el ticket si quedan errores (BD11, 2026-11-29).
 3. **Ramas y PR.** El bot trabaja en `bot/AB-<n>` y entra a `main` por un PR por repo, con la aprobación de una persona y
    la suite completa en verde (`bot/suite-completa`). Empuja con el token de una App de GitHub que no está en la excepción
    de la regla de `main` y no tiene el permiso de cambiar workflows. No le une `main` a su rama: ponerla al día es del PR.
@@ -43,6 +45,8 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
    `.github/`, `.claude/` o un `CLAUDE.md`, sin importar mayúsculas ni renombres: eso lo decide una persona. Los
    `AGENTS.md` no entran, porque las reglas piden editarlos con cada área nueva; su cambio lo ven el revisor y la persona
    del freno 2. El planificador comparte trabajo con el token de Jira porque sólo lee: no tiene Bash ni puede escribir.
+   La revisión final tiene Bash, así que sigue el corte de las subtareas: su propio trabajo, sólo con el token de Claude,
+   y lo que anota lo aplica otro trabajo con su política (comentar y frenar el ticket y crear las subtareas de arreglo).
 9. **Con la suscripción del titular, no con la API** (lo eligió el 2026-11-29: «Sí, mi suscripción»). La CLI usa el
    token de su plan Max (`claude setup-token`, guardado como `BOT_CLAUDE_TOKEN`): no se paga aparte y gasta de su cupo.
    Como Anthropic piensa la suscripción para el uso individual, las reglas de Jira disparan el bot sólo cuando la tarjeta

@@ -12,7 +12,7 @@ frenos en los que decide una persona. Se diseñó conversando, un tema por vez, 
 mismo día. El piloto se cerró esa noche (sección 8).
 
 **Las fuentes**, que mandan sobre este resumen:
-- el [plan](../2026-11-29-bot-de-desarrollo.md), con las decisiones BD1 a BD10, los agentes, el costo y las tareas T1 a T8;
+- el [plan](../2026-11-29-bot-de-desarrollo.md), con las decisiones BD1 a BD11, los agentes, el costo y las tareas T1 a T9;
 - el [ADR 0035](../../decisions/0035-bot-de-desarrollo-en-github-actions.md);
 - la [guía](../../guides/bot-de-desarrollo.md), para pedirle trabajo, seguirlo e intervenir;
 - las reglas de su carpeta, [`.github/bot/AGENTS.md`](../../../.github/bot/AGENTS.md);
@@ -97,7 +97,7 @@ El bot frena también si una revisión choca con una decisión confirmada (`bot-
 tablero (devuelve el ticket pidiéndolo) o si una subtarea agota sus dos vueltas (`bot-trabado`, con un resumen). Un
 ticket frenado lo retoma una persona.
 
-## 3. Las decisiones del titular (BD1 a BD10)
+## 3. Las decisiones del titular (BD1 a BD11)
 
 | # | Decisión | Por qué |
 | --- | --- | --- |
@@ -111,6 +111,7 @@ ticket frenado lo retoma una persona.
 | BD8 | El piloto es la fecha al pie del visor de fotos (O21), y el bot frena también después de la primera subtarea. Después, un piloto del back con datos o permisos, y recién entonces la fase 1 de Soporte | Prueba la cadena con algo chico, ya dibujado y visible en dev |
 | BD9 | Los agentes usan la suscripción del titular (`claude setup-token`), no una clave de la API. Las reglas de Jira disparan sólo si la tarjeta la movió el titular | Pagar por consumo en cada desarrollo era caro. Anthropic piensa la suscripción para el uso individual: si otras personas le piden trabajo, se pasa a la API |
 | BD10 | El bot usa un token de Jira de la cuenta del titular, y cada comentario empieza con «[Bot de desarrollo]» | Una cuenta aparte suma una licencia del plan Standard |
+| BD11 | Con más de una subtarea, antes de abrir los PR, una revisión final mira el cambio entero, back y front juntos. Lo que encuentra va a una subtarea de arreglo por repo, hasta dos vueltas; si quedan errores, frena el ticket (29/11, después del piloto) | Nadie miraba si el back y el front encajan ni si el ticket quedó cumplido entero, y CodeRabbit no revisa los PR del bot en una cuenta personal |
 
 **Un cambio al armarlo.** El plan queda en un comentario de Jira, no en un archivo de la rama. El planificador sólo lee,
 que es más barato y no puede romper nada.
@@ -217,6 +218,8 @@ Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de doc
   documentación del back), un comentario por agente, los dos PR con la suite completa en verde, unidos con merge commit, y
   la prueba en dev. En el camino arregló cinco cosas,
   cada una con su test; están en el plan.
+- **El revisor final del ticket entero (BD11, T9):** lo pidió el titular después del piloto y quedó programado esa noche,
+  sin subir. Lo prueba el primer ticket con más de una subtarea.
 - **Falta:**
   - la regla de `main` de cada repo (T3): al 29/11 ninguno de los dos tiene protección;
   - el piloto 2, del back con datos o permisos (T7);
@@ -228,9 +231,7 @@ Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de doc
   - que una suite roja vuelva sola al arreglador;
   - volver a revisar lo que cambió el arreglador en una subtarea con `riesgo`;
   - programar el back y el front en paralelo cuando no dependen entre sí;
-  - los cinco ajustes chicos que dejó el piloto, en el plan;
-  - un revisor final del PR entero, back y front juntos, que pidió el titular el 29/11: CodeRabbit no revisa los PR del bot
-    porque los repos son de una cuenta personal.
+  - los cinco ajustes chicos que dejó el piloto, en el plan.
 
 **Lo que se descartó:**
 - **Un workflow de Claude Code en la PC del titular:** corre en su PC y desde un chat.

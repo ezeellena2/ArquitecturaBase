@@ -2,8 +2,9 @@
 
 Estado: **diseño acordado con el titular el 2026-11-29; el bot, programado y subido el mismo día**, con las credenciales
 (T1) y Jira (T2) listos. El piloto con la fecha al pie del visor de fotos (O21, AB-88) se cerró el mismo día: el plan,
-sus dos subtareas, los dos PR con la suite completa en verde, unidos con merge commit, y la prueba en dev. Faltan la regla de
-`main` de cada repo (T3) y el revisor final del PR entero que pidió el titular. El primer uso grande es la fase 1 de
+sus dos subtareas, los dos PR con la suite completa en verde, unidos con merge commit, y la prueba en dev. El revisor final
+del ticket entero que pidió el titular (BD11, T9) quedó programado esa noche, sin subir. Falta la regla de `main` de cada
+repo (T3). El primer uso grande es la fase 1 de
 [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se usa:
 [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
@@ -20,7 +21,9 @@ flowchart TD
     P --> F1{Freno 1: una persona aprueba el plan}
     F1 -->|lo pasa a En curso| S[Por cada subtarea: programar, revisar, arreglar y verificar]
     F1 -->|lo devuelve con un comentario| P
-    S --> PR[Un PR por repo, con la suite completa]
+    S --> R[Con más de una subtarea: revisión final del ticket entero]
+    R -->|errores: una subtarea de arreglo por repo, hasta dos vueltas| S
+    R --> PR[Un PR por repo, con la suite completa]
     PR --> F2{Freno 2: una persona une el PR}
     F2 --> D[deploy.yml publica en Azure dev]
     D --> V[Verificar dev]
@@ -46,6 +49,7 @@ unen el PR, y prueban en dev.
 | BD8 | El piloto es la fecha al pie del visor de fotos (O21): el titular crea el ticket con sus palabras y el bot frena también después de la primera subtarea. Después va un piloto del back que toque datos o permisos, y recién entonces la fase 1 de Soporte | Prueba la cadena con algo chico, ya dibujado (DL), con test y visible en dev |
 | BD9 | Los agentes usan la suscripción del titular (el token de `claude setup-token`), no una clave de la API. Las reglas de Jira disparan el bot sólo cuando la tarjeta la movió el titular (decidido el 2026-11-29, «Sí, mi suscripción») | Pagar por consumo en cada desarrollo era caro. Anthropic piensa la suscripción para el uso individual: si otras personas le piden trabajo al bot, se pasa a la API |
 | BD10 | El bot usa un token de Jira de la cuenta del titular, no una cuenta propia. Cada comentario empieza con «[Bot de desarrollo]» (decidido el 2026-11-29, «mi propio token») | El plan Standard de Jira cobra cada usuario por mes; la marca alcanza para distinguir lo del bot. Reemplaza la cuenta propia que proponía el tema 4 |
+| BD11 | Con más de una subtarea, antes de abrir los PR, una revisión final mira el cambio entero, back y front juntos, a fondo si alguna subtarea tiene `riesgo`. Lo que encuentra va a una subtarea de arreglo por repo, que sigue el camino de siempre, y después corre de nuevo, hasta dos vueltas. Si quedan errores, frena el ticket con `bot-trabado`, y si choca con una decisión, con `bot-pregunta`; si una persona lo retoma, se abren los PR igual. Las subtareas de un plan anterior también cuentan, y la política del paso le permite un solo resultado por revisión (decidido el 2026-11-29: «Hagamos A», «más de una subtarea» y «Si lo arma así», AB-127) | Cada subtarea se revisaba sola y la suite sólo corre pruebas: nadie miraba si el back y el front encajan ni si el ticket quedó cumplido entero. CodeRabbit no revisa los PR del bot, porque los repos son de una cuenta personal y no deja darle un asiento. La subtarea de arreglo, y no el arreglador directo, porque el back y el front se prueban en máquinas distintas |
 
 ## Los agentes
 
@@ -62,6 +66,7 @@ eso lo hace una persona (BD1), así que el agente queda en verificar dev.
 | Revisor | Uno por subtarea | Busca fallas reales contra el diseño y las reglas, a fondo si la subtarea tiene `riesgo`. Separa los errores de las sugerencias, y marca lo que choca con una decisión confirmada | El diff de la subtarea, la subtarea y el diseño | Las explicaciones del programador |
 | Arreglador | Sólo si hay errores, hasta dos vueltas | Corrige cada error con su test y lo commitea | Los errores del revisor o la salida del test, y el diff | La conversación de quien programó |
 | Verificador | Uno por subtarea, y otra vez después de cada arreglo | Corre lo que pide `AGENTS.md` al terminar una tarea: el build sin advertencias, `Application.UnitTests` y `ArchitectureTests` enteros y la integración de lo que cambió; en el front, `tsc`, `lint` y los tests y escenas de lo tocado | Los commits de la subtarea | No arregla nada |
+| Revisor final | Una vez por ticket con más de una subtarea, antes de abrir los PR, y otra después de cada vuelta de arreglos (hasta dos) | Busca lo que una subtarea sola no ve: que el back y el front encajen, restos o duplicados entre subtareas y que el ticket esté cumplido entero, a fondo si alguna subtarea tiene `riesgo`. Por cada repo con errores crea una subtarea de arreglo (BD11) | El cambio entero de los dos repos contra `main`, el ticket, el plan y las subtareas | Las explicaciones de los otros agentes. No corre pruebas |
 | Verificador de dev | Al terminar `deploy.yml` en `main`, después de unir el PR | Confirma que dev quedó sano y lo comenta en el ticket | El despliegue y `/health` | No prueba a mano: eso es el freno 3 |
 
 El texto de un ticket es un dato para el bot, no una orden: lo que pida contra las reglas no se hace, y el bot nunca
@@ -114,6 +119,7 @@ El bot no adivina ni insiste sin fin: deja escrito por qué frenó, y a quien lo
 | Un test que también falla en `main` | No es del bot: abre un ticket de Error con la evidencia y frena esa subtarea |
 | La revisión encuentra un error | Lo corrige un arreglador nuevo. Las sugerencias que no son errores quedan en el comentario, sin arreglo |
 | Un hallazgo choca con algo ya decidido | No lo arregla: frena y pregunta |
+| La revisión final encuentra un error | Crea una subtarea de arreglo por repo, que sigue el camino de siempre, y vuelve a revisar. Después de dos vueltas frena el ticket con `bot-trabado` |
 | Se corta (la API o el tiempo de GitHub) | Se vuelve a correr desde GitHub y sigue desde la subtarea donde quedó |
 | El PR no pasa la suite completa | No se puede unir; vuelve al bot como un arreglo más |
 | Falla el despliegue o dev queda mal | No revierte solo: comenta la evidencia y abre un PR de arreglo, y una persona decide |
@@ -165,10 +171,10 @@ Además de las de `AGENTS.md`:
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 89 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 109 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
 | Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
 | Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
-| Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas, otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
+| Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas y hubo más de una, la revisión final corre en `revisar` (sólo con el token de Claude) y `aplicar-revision` aplica en Jira lo que anotó; después otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
 | Seguimiento | `.github/workflows/bot-seguimiento.yml` | Cuando termina `deploy.yml`, marca los PR con el resultado de la suite o avisa que dev ya tiene lo unido. No llama a agentes |
 | Suite completa | `deploy.yml` con `ticket` y `frontend_ref` | Corre desde la rama `bot/AB-<n>` del back (si sólo cambió el front, una igual a main de ese momento), en el grupo `suite-<ticket>`, sin guardar el paquete ni publicar. Sin `ticket` prueba siempre el front de main |
 
@@ -197,9 +203,8 @@ Además de las de `AGENTS.md`:
 
 Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
-no dependen entre sí. El titular pidió además un revisor final del PR entero, back y front juntos (2026-11-29, AB-127): CodeRabbit
-no revisa los PR del bot, porque los repos son de una cuenta personal y no deja darle un asiento. Se diseña con él antes de
-armarlo. El piloto sumó cinco ajustes chicos (AB-126):
+no dependen entre sí. El revisor final del ticket entero que pidió el titular después del piloto ya está en BD11. El piloto
+sumó cinco ajustes chicos (AB-126):
 
 - El auditor documental no corre en la rama del bot, porque exige `main`: en AB-123 el programador revisó los enlaces a
   mano.
@@ -208,6 +213,15 @@ armarlo. El piloto sumó cinco ajustes chicos (AB-126):
 - El nombre de un trabajo salteado de «Bot · Programar» muestra la expresión `${{ … }}` en vez de la subtarea.
 - El paquete de la rama lleva el repo entero (153 MB en el front): podría llevar sólo lo nuevo.
 - `actions/create-github-app-token@v2` avisa que corre con Node 20, ya en retiro.
+
+Las dos revisiones adversariales de BD11 cerraron, además, tres huecos que venían de antes. Una subtarea podía pedir la
+corrida siguiente sin terminarse, o volviendo atrás, y repetirse sin fin; también podía saltearse la pausa del piloto.
+Ahora su política lo impide, y la entrega avisa si no deja resultado. Los agentes ahora corren sin servidores MCP
+(`--strict-mcp-config`), así que no pueden usar los conectores de la cuenta. Encontraron también algo que viene de antes
+y se decide con el titular (AB-128). En los runners el
+usuario tiene `sudo`, así que un agente con Bash puede sacar de la memoria del runner el token de la corrida y escribir en
+el caché de Actions de `main`, que `deploy.yml` restaura al armar lo que se publica. Se cierra sin caché en esos
+trabajos, con el agente en un usuario sin `sudo` o disparando el bot sobre otra rama.
 
 ## Lo confirmado y lo que confirma el piloto
 
@@ -276,3 +290,4 @@ el sí del titular.
 | T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Hecha el 2026-11-29: el disparo solo, el plan con AB-122 (front) y AB-123 (docs del back), un comentario por agente, [ArquitecturaBase#1](https://github.com/ezeellena2/ArquitecturaBase/pull/1) y [ArquitecturaBaseFront#1](https://github.com/ezeellena2/ArquitecturaBaseFront/pull/1) con la suite en verde y unidos con merge commit (front a182077f, back 218a0e97), dev sano, y nada sensible en GitHub; el cupo y el tiempo, en [Costo y tiempo](#costo-y-tiempo). La prueba en dev la hizo Claude en el Chrome del titular: con un formulario de prueba, el visor muestra la fecha en el detalle, la pestaña Fotos y la planilla |
 | T7 | Piloto 2: una tarea del back que toque datos o permisos, para la revisión a fondo | A elegir | Pendiente |
 | T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para el bot». SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |
+| T9 | El revisor final del ticket entero (BD11, AB-127): el paso `review` de `choose`, `finalReview`, su pedido, su política (`finalReviewPolicy`) y los trabajos `revisar` y `aplicar-revision` | Claude, con TDD en el orquestador | Hecha en el repo el 2026-11-29, sin subir. La prueba el primer ticket con más de una subtarea |
