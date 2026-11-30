@@ -19,6 +19,24 @@ el usuario y operación), seguí [revisar la arquitectura de un desarrollo](revi
    consumidor real. No crear infraestructura futura, capas por simetría, copias locales de una
    pieza común ni contratos, permisos o estados del producto por suposición. Las decisiones
    nuevas se explicitan; un cambio de arquitectura requiere ADR y fuentes actualizadas.
+4. **El producto es genérico** (decisiones del usuario del 2026-10-31 y del 2026-11-19): la plantilla es una
+   plataforma para muchas empresas. El pedido de un cliente se resuelve con una capacidad general y configurable, que
+   cada empresa arma a mano o con la IA interna, nunca con código, pantallas o formularios para él: lo propio de una
+   empresa es configuración o datos. Un ejemplo del pedido («el alta de usuario», «cargar transportistas») es un caso de
+   una regla: se diseña la regla para los casos parecidos (crear, editar, eliminar) y el tablero muestra varios, como
+   las acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md); los motores para armar procesos son la
+   propuesta del [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md). Lo genérico no es
+   infraestructura por las dudas: la capacidad resuelve el pedido real, con los nombres del negocio en general. Ni el
+   código, ni los textos, ni los datos de ejemplo, ni los tests, ni las capturas nombran a un cliente o a sus sistemas;
+   como los repositorios son públicos, tampoco los commits ni la documentación nueva.
+5. **Una regla de negocio ajustable va a Configuración** (2026-11-21): un tope, un plazo, un cupo o una espera que un
+   administrador querría cambiar va a la configuración de su dueño, con su valor por defecto, y no a una constante. Lo
+   que fija un proveedor o una norma y lo técnico quedan en el código
+   ([detalle](../architecture/backend.md#reglas-de-negocio-en-configuración-2026-11-22)).
+6. **Entre opciones técnicas, la más correcta** (2026-11-11): la atómica, con la integridad en la base y sin estados a
+   medias, aunque cueste una migración o más pruebas. Si exige apartarse de una regla, la excepción queda acotada a ese
+   caso y escrita en la regla, nunca en silencio. La robustez de los efectos fuera del sistema sigue el
+   [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md).
 
 ## Durante el desarrollo
 
@@ -63,9 +81,9 @@ apliquen al cambio:
    (permiso, elegibilidad, tipo)?
 6. **Fallas:** ¿cada falla nueva tiene su clase y su test? Una permanente no se reintenta para siempre,
    una transitoria espera, una anterior al envío no queda incierta y una esperable es 4xx, no 500.
-7. **Topes y costo:** ¿cada tope sale de una sola constante que respetan todas las capas y se mide
-   antes de cargar o de pagarle al proveedor? Con el máximo permitido, ¿cada lectura está acotada en
-   SQL, sin una consulta por fila?
+7. **Topes y costo:** ¿cada tope sale de un solo lugar que respetan todas las capas (una constante si es técnico,
+   la configuración de su dueño si es una regla de negocio) y se mide antes de cargar o de pagarle al proveedor? Con
+   el máximo permitido, ¿cada lectura está acotada en SQL, sin una consulta por fila?
 8. **Uno malo no frena al resto:** si un elemento es inválido, enorme o falla siempre, ¿se excluye
    sólo ese, con su motivo?
 9. **Lo que ya existe:** ¿anda con los datos que ya hay (sellados, dados de baja, eliminados, de otro

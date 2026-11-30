@@ -5,6 +5,11 @@ Las reglas ya implementadas están en las [premisas de la plantilla](../architec
 y sus fuentes completas. El [auditor documental](../guides/auditar-documentacion.md) fija cuándo
 consolidar y retirar un plan; su antigüedad o una casilla sin marcar no deciden su estado.
 
+Antes de abrir un plan, buscá el tema (sus palabras, sinónimos y su nombre en inglés) en `plans` y en `features`. Si un
+plan ya lo nombra, aunque sea en una fila, se anexa ahí como una sección con sus decisiones y sus tareas, y su fila de
+este índice se amplía. Un plan aparte, sólo si el tema no se parece a nada de lo que hay (decisión del usuario,
+2026-11-10).
+
 La lista completa de lo que falta, con quién decide cada cosa, está en el [barrido documental del 2026-11-18](../reviews/2026-11-18-barrido-documental.md).
 
 | Trabajo | Estado y alcance |
