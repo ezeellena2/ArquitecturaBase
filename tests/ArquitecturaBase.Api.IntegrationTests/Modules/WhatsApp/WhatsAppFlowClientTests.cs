@@ -258,6 +258,8 @@ public sealed class WhatsAppFlowClientTests
     [Theory]
     [InlineData("AVAILABLE", "AVAILABLE", "111", true)]
     [InlineData("BLOCKED", "AVAILABLE", "111", false)]
+    [InlineData("AVAILABLE", "LIMITED", "111", true)]
+    [InlineData("LIMITED", "AVAILABLE", "111", false)]
     [InlineData("AVAILABLE", "BLOCKED", "111", false)]
     [InlineData(null, "AVAILABLE", "111", false)]
     [InlineData("AVAILABLE", null, "111", false)]

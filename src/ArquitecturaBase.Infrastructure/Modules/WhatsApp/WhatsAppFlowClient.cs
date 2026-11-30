@@ -105,7 +105,7 @@ internal sealed partial class WhatsAppFlowClient(HttpClient httpClient, IOptions
         using var phone = await ReadGraphAsync(options.Value.GraphApiVersion + "/" + Uri.EscapeDataString(account.PhoneNumberId)
             + "?fields=id,health_status", cancellationToken);
         var healthy = IsAvailable(root) && phone is not null && Text(phone.RootElement, "id") == account.PhoneNumberId
-            && IsAvailable(phone.RootElement);
+            && CanSend(phone.RootElement);
         var hashMatches = identityMatches && await AssetMatchesAsync(metaFlowId, expectedHash, cancellationToken);
         var status = Text(root, "status");
         return new(status == "PUBLISHED", status == "DRAFT", hashMatches, validated, healthy);
@@ -199,6 +199,9 @@ internal sealed partial class WhatsAppFlowClient(HttpClient httpClient, IOptions
         && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     private static bool IsAvailable(JsonElement root) => root.TryGetProperty("health_status", out var health)
         && Text(health, "can_send_message") == "AVAILABLE";
+    // A LIMITED number still sends, only with a lower daily cap (for example, while Meta reviews its display name).
+    private static bool CanSend(JsonElement root) => root.TryGetProperty("health_status", out var health)
+        && Text(health, "can_send_message") is "AVAILABLE" or "LIMITED";
     private static bool Recoverable(Exception exception, CancellationToken ct) => exception is HttpRequestException or IOException or JsonException or Polly.ExecutionRejectedException
         || exception is OperationCanceledException && !ct.IsCancellationRequested;
     private static WhatsAppFlowValidationPointer[] Pointers(JsonElement root)
