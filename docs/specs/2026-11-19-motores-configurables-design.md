@@ -2,7 +2,7 @@
 
 Borrador del 2026-11-19 para el [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md), que sigue en estado
 Propuesta. **No hay nada programado.** Baja el ADR a archivos, clases, tablas, tecnología y controles, para que se pueda revisar
-antes de escribir código. Los procesos que lo piden están en [procesos del campo](../plans/2026-11-19-procesos-del-campo.md). La
+antes de escribir código. Los procesos que lo piden están en [procesos cargados a mano](../plans/2026-11-19-procesos-cargados-a-mano.md). La
 investigación con fuentes está al final.
 
 ## 1. El problema
@@ -44,18 +44,18 @@ combinación de definiciones.
 | **Relaciones** | nuevo | Una pregunta que elige otra respuesta; un catálogo que sale de un formulario |
 | **Consultas** | nuevo | Una pregunta tipada sobre las respuestas o los saldos |
 
-Procesos de [procesos del campo](../plans/2026-11-19-procesos-del-campo.md) armados sólo con definiciones, sin código nuevo:
+Procesos de [ese plan](../plans/2026-11-19-procesos-cargados-a-mano.md) armados sólo con definiciones, sin código nuevo:
 
 | Proceso | Definiciones que lo arman |
 | --- | --- |
-| Salida de galpón que descuenta stock | Formulario «Salida» · catálogos Depósitos y Productos · saldo «Stock» (resta) · regla «bajo el mínimo, avisar» |
+| Salida de depósito que descuenta stock | Formulario «Salida» · catálogos Depósitos y Productos · saldo «Stock» (resta) · regla «bajo el mínimo, avisar» |
 | Orden de trabajo al contratista | Formulario «Orden» · flujo pendiente → asignada → ejecutada → confirmada · agenda «vence en 3 días» |
 | Salida repartida entre órdenes | Formulario «Salida» con un bloque cuya pregunta elige una «Orden» (relación) · saldo «Stock» |
-| Lluvia con resumen semanal | Formulario «Lluvia» · consulta «milímetros por campo y mes» · agenda «los lunes, mandar el resumen» |
-| Movimiento de hacienda | Formulario «Movimiento» · saldo «Hacienda» por potrero y categoría (suma en destino, resta en origen) |
-| Silobolsa armada y extraída | Formularios «Armado» y «Extracción» · saldo «Grano» por bolsa · catálogo «Bolsas activas» que sale del armado |
+| Lecturas con resumen semanal | Formulario «Lectura» · consulta «consumo por sucursal y mes» · agenda «los lunes, mandar el resumen» |
+| Traslado entre depósitos | Formulario «Traslado» · saldo «Stock» por depósito y categoría (suma en destino, resta en origen) |
+| Pallet armado y despachado | Formularios «Armado» y «Despacho» · saldo «Mercadería» por pallet · catálogo «Pallets activos» que sale del armado |
 | Vencimiento de un contrato | Catálogo «Contratos» con su fecha · agenda «30 días antes, avisar» |
-| «¿Cuánto glifosato queda?» por WhatsApp | La IA usa la capacidad de leer un saldo; no hay definición nueva |
+| «¿Cuánta lavandina queda?» por WhatsApp | La IA usa la capacidad de leer un saldo; no hay definición nueva |
 
 **Qué sí requiere código:** un concepto nuevo que ninguno de estos expresa, como los mapas o la carga sin conexión. Se decide como
 producto, se diseña una vez y queda para todos. Un pedido que no entra en un concepto existente se contesta «todavía no» y queda

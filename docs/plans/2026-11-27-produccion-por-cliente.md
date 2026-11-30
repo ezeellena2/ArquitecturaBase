@@ -115,7 +115,7 @@ El titular quiere que cada empresa vea el producto con su logo, sus colores y su
 por empresa y eligió un solo código: lo de todos va a `main` y lo de cada empresa son datos de su instalación, que
 carga su administrador en Configuración › Apariencia. Así se sigue publicando la misma imagen probada en dev (PR3) y los
 clientes pueden pasar al multitenant. Lo que sólo sirve a una empresa se convierte primero en una capacidad genérica
-([dinamismo para el campo](2026-11-19-procesos-del-campo.md)); si no se puede, va en un repo aparte que usa la API de su
+([procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md)); si no se puede, va en un repo aparte que usa la API de su
 instalación, nunca en una copia de este.
 
 Hoy cada instalación ya guarda cuatro colores, el nombre de la aplicación, el remitente y la dirección de un logo para

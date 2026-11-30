@@ -1,11 +1,11 @@
-# Procesos del campo: lo que hoy se carga a mano
+# Procesos que hoy se cargan a mano
 
-Propuesta del 2026-11-19, **sin programar**. Junta los procesos que las empresas del agro cargan a mano (en papel, en
-planillas, en un bot de WhatsApp, en un sistema de gestión agrícola o retipeando en el ERP) y las capacidades genéricas que le
-faltan a la plataforma para que cada cliente los arme solo, a mano o con la IA. Sale del relevamiento de dos empresas del agro
-que usan el mismo ERP. Desde el 2026-11-15 la lista está congelada hasta la prueba integral: esto se piensa ahora y se programa
-después. Ya está decidida una parte, las [acciones del asistente](#acciones-del-asistente), en el
-[ADR 0034](../decisions/0034-acciones-del-asistente.md).
+Propuesta del 2026-11-19, **sin programar**. Junta los procesos que las empresas cargan a mano (en papel, en planillas, en un
+bot de WhatsApp, en otro sistema de gestión o retipeando en el ERP) y las capacidades genéricas que le faltan a la plataforma
+para que cada empresa los arme sola, a mano o con la IA. Sale de un relevamiento en empresas que usan el mismo ERP. Desde el
+2026-11-15 la lista está congelada hasta la prueba integral: esto se piensa ahora y se programa después. Ya está decidida una
+parte, las [acciones del asistente](#acciones-del-asistente), en el [ADR 0034](../decisions/0034-acciones-del-asistente.md).
+El 2026-11-30 el plan dejó de ser de un rubro (AB-145): el mapa y los ejemplos sirven para cualquier empresa.
 
 ## Lo que decidió el usuario
 
@@ -13,50 +13,49 @@ No se vuelve a preguntar (2026-11-19):
 
 - **Nada por cliente.** No se hacen formularios ni desarrollos para una empresa: cada cliente configura su negocio.
 - **Si falta algo, se mejora la dinámica de la plataforma**, para que se pueda crear lo que cada negocio necesite.
-- **Todo lo que hacen los otros sistemas importa**, porque la idea es que los clientes se pasen: el sistema de gestión
-  agrícola, el bot de audio y las planillas que completan al ERP.
+- **Todo lo que hacen los otros sistemas importa**, porque la idea es que los clientes se pasen: otros sistemas de gestión,
+  un bot de audio y las planillas que completan al ERP.
 - **Cada proceso que hoy se carga a mano se automatiza** con un flujo sencillo de creación de datos.
 - **Todo se puede hacer con la IA interna o a mano.** Cada capacidad nueva trae su editor y su propuesta por chat, en Inicio y
   por WhatsApp; la IA propone y una persona aprueba ([ADR 0024](../decisions/0024-ia-arma-formularios-y-catalogos.md)).
+- **Ningún rubro** (2026-11-30): ni los procesos ni las capacidades se escriben para una actividad, y la biblioteca no trae
+  paquetes por rubro (C16).
 
 ## De dónde sale
 
-- Una acopiadora que vende insumos, tiene semillero y siembra unas 21.000 ha propias, y un productor agrícola y ganadero de
-  unas 5.000 ha.
-- Su ERP no tiene API, es de escritorio y se carga en la oficina. Lo que no entra ahí vive en planillas, en un sistema de
-  gestión agrícola o en un bot de WhatsApp.
+- Un relevamiento de noviembre de 2026 en empresas que usan el mismo ERP; sus datos no se guardan en el repo.
+- Ese ERP no tiene API, es de escritorio y se carga en la oficina. Lo que no entra ahí vive en planillas, en otro sistema de
+  gestión o en un bot de WhatsApp.
 - Lo que mostraron sus listas está en la [hoja de ruta de catálogos](2026-10-21-catalogos-con-origenes-externos.md#dos-bases-reales-del-mismo-erp-2026-11-19).
 
 ## Qué hacen los otros sistemas
 
-**Un sistema de gestión agrícola**, con app, web y API para terceros:
+**Un sistema de gestión**, con app, web y API para terceros:
 
-- órdenes de trabajo de aplicación, siembra, fertilización, cosecha y labores: lotes, insumos con dosis y totales, aplicador,
-  máquina y depósito, con los estados pendiente, ejecutada y confirmada; se le mandan al contratista por WhatsApp;
-- monitoreo de plagas, enfermedades y malezas con fotos, y estados fenológicos;
-- lotes con polígono, mapas de índice verde y una app que funciona sin conexión;
-- avances de siembra y cosecha, y el rinde estimado con imágenes satelitales;
-- silobolsas: código, largo, ubicación, extracción, semáforo y monitoreo;
-- clima: estaciones, lluvias, heladas y granizo, con alertas;
-- un catálogo de más de 30.000 productos comerciales con su principio activo.
+- órdenes de trabajo con dónde se hacen, los insumos con sus cantidades y totales, quién las ejecuta, la máquina y el
+  depósito, con los estados pendiente, ejecutada y confirmada; se le mandan al contratista por WhatsApp;
+- recorridas de control con fotos y el estado de lo revisado;
+- zonas con su polígono, mapas con capas satelitales y una app que funciona sin conexión;
+- el avance de cada trabajo contra lo planificado;
+- lo guardado en cada lugar de almacenamiento: código, ubicación, salidas y un semáforo;
+- lecturas de estaciones y sensores, con alertas;
+- un catálogo de decenas de miles de productos comerciales con sus datos técnicos.
 
-No guarda el stock de insumos ni el de granos, la hacienda ni la contabilidad.
+No guarda el stock ni la contabilidad.
 
-**Un bot de campo por WhatsApp**, para ganadería:
+**Un bot por WhatsApp:**
 
-- el peón o el encargado manda un audio o un texto y la IA lo convierte en un registro: movimientos entre lotes, nacimientos,
-  muertes, tratamientos, insumos usados (rollos, raciones) y lluvias;
+- quien está en la calle o en el depósito manda un audio o un texto y la IA lo convierte en un registro: movimientos entre
+  ubicaciones, altas, bajas, consumos y lecturas;
 - el bot confirma cada mensaje y deja corregir por WhatsApp;
-- muestra cómo deberían quedar los animales en cada lote y marca en rojo lo que no cierra;
-- contesta consultas («¿cuánto llovió en mayo?») y manda un resumen semanal con lo cargado, quién cargó y lo que está mal;
-- tiene una web con los lotes, la ficha de la hacienda, un mapa satelital y el historial, y exporta a Excel.
+- muestra cómo debería quedar cada ubicación y marca en rojo lo que no cierra;
+- contesta consultas («¿cuánto se consumió en mayo?») y manda un resumen semanal con lo cargado, quién cargó y lo que está mal;
+- tiene una web con las ubicaciones, la ficha de cada una, un mapa y el historial, y exporta a Excel.
 
-No tiene API. Una de las empresas también lo usa para las entradas y salidas de galpón, sin decir de qué galpón ni para qué
-orden.
+No tiene API. También se usa para las entradas y salidas de un depósito, sin decir de qué depósito ni para qué orden.
 
-**Las planillas y el ERP.** El plan de siembra, el presupuesto, el control de cosecha y embolsado, los precios de varios
-proveedores y los vencimientos se llevan en Excel o Google Sheets. Las órdenes, los remitos y las facturas se vuelven a tipear
-en el ERP.
+**Las planillas y el ERP.** La planificación, el presupuesto, los controles de producción, los precios de varios proveedores y
+los vencimientos se llevan en Excel o Google Sheets. Las órdenes, los remitos y las facturas se vuelven a tipear en el ERP.
 
 ## Mapa de procesos
 
@@ -64,63 +63,63 @@ en el ERP.
 Varios de estos procesos hoy se resuelven con pantallas hechas a medida para un cliente; la plataforma tendría que dejarlos
 armar por configuración.
 
-### Planificación y labores
+### Planificación y trabajos
 
 | Proceso | Hoy se carga en | Con la plataforma |
 | --- | --- | --- |
-| Plan de siembra por lote: cultivo, variedad, fecha y dosis previstas | Una planilla de muchas hojas | ✓ un catálogo de lotes de la campaña con sus campos; cargarlo en grilla y pasar de campaña: C4 |
-| Presupuesto y costo por lote y campaña | Planillas | C10 y C12 |
-| Arrendamientos: contratos en quintales o toneladas, cuotas y vencimientos | Planillas | ✓ un catálogo de contratos; el aviso antes de cada vencimiento: C8 |
-| Orden de trabajo de aplicación, siembra, fertilización o cosecha, con su receta | Sistema agrícola, papel y retipeo en el ERP | ✓ renglones, cálculos y el PDF al aprobar; asignarla al contratista y cerrarla con lo real: C6, C9 y C14 |
-| Parte diario: horas, gasoil y hectáreas | Papel | ✓ |
-| Registro de aplicación: clima, caudal y producto | Papel | ✓ con ubicación y foto |
-| Monitoreo de plagas, malezas y enfermedades | Sistema agrícola | ✓ catálogo de plagas, foto, ubicación y aviso por umbral; el mapa de puntos: C13; de la recorrida a la orden: C7 |
-| Avance de siembra y cosecha | Sistema agrícola o planilla | ✓ el registro; el plan contra lo hecho: C10 |
-| Lluvias, heladas y granizo | Bot de audio | ✓ con audio; confirmar en el chat, el resumen y consultar: C2, C8 y C11; estaciones: C15 |
+| Plan de trabajo por ubicación: qué se hace, con qué y cuándo | Una planilla de muchas hojas | ✓ un catálogo de ubicaciones del período con sus campos; cargarlo en grilla y pasar de período: C4 |
+| Presupuesto y costo por ubicación y período | Planillas | C10 y C12 |
+| Contratos de alquiler o de servicio: cuotas y vencimientos | Planillas | ✓ un catálogo de contratos; el aviso antes de cada vencimiento: C8 |
+| Orden de trabajo con su receta (insumos y cantidades) | Otro sistema, papel y retipeo en el ERP | ✓ renglones, cálculos y el PDF al aprobar; asignarla al contratista y cerrarla con lo real: C6, C9 y C14 |
+| Parte diario: horas, combustible y avance | Papel | ✓ |
+| Registro de un servicio: condiciones, consumo y producto usado | Papel | ✓ con ubicación y foto |
+| Recorridas de control: problemas encontrados y su gravedad | Otro sistema | ✓ catálogo de problemas, foto, ubicación y aviso por umbral; el mapa de puntos: C13; de la recorrida a la orden: C7 |
+| Avance de los trabajos | Otro sistema o planilla | ✓ el registro; el plan contra lo hecho: C10 |
+| Lecturas de medidores y sensores | Bot de audio | ✓ con audio; confirmar en el chat, el resumen y consultar: C2, C8 y C11; estaciones automáticas: C15 |
 | Combustible y mantenimiento de máquinas | Papel | ✓; el aviso por horas o fecha y el saldo: C8 y C10 |
 
-### Cosecha, granos y logística
+### Producción y logística
 
 | Proceso | Hoy se carga en | Con la plataforma |
 | --- | --- | --- |
-| Descargas de cosecha y embolsado | Planilla de cosecha en una carpeta compartida | ✓ el destino con una condición y la bolsa con ubicación y foto; el saldo de cada bolsa: C10; la bolsa como opción: C7 |
-| Monitoreo y extracción de silobolsas | Planilla o sistema agrícola | ✓; C7 y C10 |
-| Producción propia sin vender y ajustes de la posición de granos | Planillas | ✓ un formulario de ajuste; lo cosechado menos lo vendido: C10 y C15 |
-| Pedidos de cupo de los productores y su otorgamiento | Teléfono y la cabeza de quien otorga | ✓ el pedido; otorgar como un estado y avisarle al productor: C3, C6 y C9; los kilos por otorgar: C10 |
-| Cupos recibidos de la terminal y cargas a puerto: camión, patente, kilos y estado | Correo, WhatsApp y una planilla compartida | ✓ formularios; los estados de la carga y el cupo que la origina: C6 y C7; la planilla de hoy: C4 |
+| Ingresos de producción y su almacenamiento | Planilla en una carpeta compartida | ✓ el destino con una condición y el pallet con ubicación y foto; el saldo de cada pallet: C10; el pallet como opción: C7 |
+| Control y salida de lo almacenado | Planilla u otro sistema | ✓; C7 y C10 |
+| Producción sin vender y ajustes de la posición | Planillas | ✓ un formulario de ajuste; lo producido menos lo vendido: C10 y C15 |
+| Pedidos de cupo de los clientes y su otorgamiento | Teléfono y la cabeza de quien otorga | ✓ el pedido; otorgar como un estado y avisarle al cliente: C3, C6 y C9; lo que falta otorgar: C10 |
+| Turnos de carga recibidos y despachos: camión, patente, kilos y estado | Correo, WhatsApp y una planilla compartida | ✓ formularios; los estados de la carga y el turno que la origina: C6 y C7; la planilla de hoy: C4 |
 | Plan de carga para el cliente | PDF del ERP mandado a mano por WhatsApp | Mandarle el documento a un contacto: C3 y C9 |
 | Fletes: choferes, tarifas y liquidación | Planilla | ✓ catálogos con la tarifa; la liquidación: C12 y C14 |
-| Conciliación de entregas con corredores y exportadores | Planillas | C12 y C15 |
-| Stock por lote de semilla y órdenes de carga del semillero | Una herramienta casera | ✓ formularios; el saldo por lote: C10; la orden atada al pedido: C6 y C7 |
-| Declaración mensual de semilla fiscalizada | Exportaciones del ERP, una planilla y la carga en un portal | Exportar con el formato del portal: C4 |
+| Conciliación de entregas con intermediarios y compradores | Planillas | C12 y C15 |
+| Stock por lote de producción y órdenes de carga | Una herramienta casera | ✓ formularios; el saldo por lote: C10; la orden atada al pedido: C6 y C7 |
+| Declaración mensual ante un organismo | Exportaciones del ERP, una planilla y la carga en un portal | Exportar con el formato del portal: C4 |
 
 ### Insumos y stock
 
 | Proceso | Hoy se carga en | Con la plataforma |
 | --- | --- | --- |
 | Entrada con remito | Bot de audio y retipeo en el ERP | ✓ el remito se lee y el vencimiento por lote es una pregunta; los ítems del remito: C1 |
-| Salida de galpón para una o varias órdenes | Bot de audio | ✓ con el depósito obligatorio; repartirla entre órdenes: C7; el saldo: C10 |
+| Salida de depósito para una o varias órdenes | Bot de audio | ✓ con el depósito obligatorio; repartirla entre órdenes: C7; el saldo: C10 |
 | Transferencias, y lo comprado que sigue en el depósito del proveedor | Bot de audio y ERP | ✓; C10 |
 | Conteo e inventario | Planilla | ✓; el ajuste contra el saldo: C10 |
 | Stock con semáforos, mínimos y vencimientos | Exportación del ERP retocada a mano | C8, C10 y C12 |
-| Equivalencias de nombres entre sistemas | Planilla propia | ✓ catálogos con código; catálogos de referencia del rubro: C16 |
+| Equivalencias de nombres entre sistemas | Planilla propia | ✓ catálogos con código; los de otro sistema: C15 |
 | Precios de varios proveedores | Planillas | ✓ un formulario de cotización con renglones; compararlos: C12 |
 
-### Hacienda
+### Existencias por ubicación
 
 | Proceso | Hoy se carga en | Con la plataforma |
 | --- | --- | --- |
-| Movimientos entre potreros, nacimientos, muertes, compras, ventas y cambios de categoría | Bot de audio | ✓; existencias por potrero y categoría: C10; varias categorías en un audio: C1 |
-| Sanidad y su calendario | Bot de audio o papel | ✓; los recordatorios: C8 |
-| Pesadas, servicio, tacto y destete | Papel | ✓ |
-| Suplementación y reservas (rollos, raciones) | Bot de audio | ✓; C10 |
+| Movimientos entre ubicaciones, altas, bajas, compras, ventas y cambios de categoría | Bot de audio | ✓; existencias por ubicación y categoría: C10; varias categorías en un audio: C1 |
+| Controles periódicos y su calendario | Bot de audio o papel | ✓; los recordatorios: C8 |
+| Mediciones y controles puntuales | Papel | ✓ |
+| Consumo de reservas | Bot de audio | ✓; C10 |
 | Parte mensual de existencias | Planilla | C10 y C12 |
 
 ### Comercial
 
 | Proceso | Hoy se carga en | Con la plataforma |
 | --- | --- | --- |
-| Visita a clientes y su plan de siembra | Nada o planilla | ✓; con el CRM, una actividad |
+| Visita a clientes y su plan de compras | Nada o planilla | ✓; con el CRM, una actividad |
 | Cotización a un cliente, con precio y stock | ERP y WhatsApp, a ojo | ✓ renglones, cálculos y PDF; el stock y el precio al día: C10 y C15 |
 | Lista de precios y su envío a los clientes | Exportación del ERP retocada y mandada por WhatsApp o por correo | Un catálogo con precios desde el ERP: C15; mandarla sola: C8 |
 | Avance de cada vendedor contra su objetivo | Nadie (lo piden por correo semanal) | C8 y C12 |
@@ -134,17 +133,17 @@ armar por configuración.
 | Devoluciones de cobranza de cada vendedor sobre sus cuentas vencidas | Excel por correo, que después se reimporta | Una tarea por cuenta para cada vendedor: C6; los saldos del ERP: C15 |
 | Remitos y facturas de proveedores | Retipeo en el ERP | ✓ lectura de documentos; pasarlos al ERP: C15 |
 | Préstamos bancarios y sus cuotas | Planilla y el cuadro de marcha en PDF | ✓ un catálogo de préstamos; las cuotas desde el PDF: C1; los vencimientos: C8 |
-| Gastos de campo y comprobantes | Papel | ✓ documentos por WhatsApp |
+| Gastos en la calle y comprobantes | Papel | ✓ documentos por WhatsApp |
 | Vencimientos de contratos, seguros y documentos | Planillas | C8 |
 | Tablero de gestión y control del cierre de mes | Planillas o nadie | C6, C8, C12 y C15 |
 | Asistencia, horas, elementos de seguridad, capacitaciones y accidentes | Papel | ✓ |
-| Alta de peones y contratistas que sólo usan WhatsApp | — | C3 |
+| Alta de personal y contratistas que sólo usan WhatsApp | — | C3 |
 
 ### Lo que se repite
 
 - **Doble carga:** el mismo dato va a una planilla y después al ERP, o a dos sistemas que nadie cruza.
-- **El ERP llega tarde o no tiene el dato:** el galpón, el lote de un insumo, el cupo antes de la carga, el rinde.
-- **Nombres que no cruzan:** texto libre en lugar de una lista (campos, destinos, variedades, productos).
+- **El ERP llega tarde o no tiene el dato:** el depósito, el lote de un insumo, el cupo antes de la carga, el avance.
+- **Nombres que no cruzan:** texto libre en lugar de una lista (ubicaciones, destinos, variantes, productos).
 - **Exportar y retocar:** un reporte que pasa de PDF a Excel y se arregla a mano cada mes.
 - **Datos que circulan por Excel, WhatsApp y correo,** y planillas compartidas que pierden la historia.
 - **Datos que sólo están en una planilla o en la cabeza de alguien,** como el criterio para otorgar un cupo.
@@ -154,27 +153,27 @@ correcciones de cada respuesta, las aprobaciones y los avisos. Lo que falta est�
 
 ## Capacidades que faltan
 
-Todas son de la plataforma, sin nada del agro en el código: el rubro queda en la configuración y en los paquetes (C16).
+Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda en su configuración y en sus datos.
 
 **Para cargar**
 
-- **C1. Varios ítems de un solo mensaje.** «Saqué 400 l de glifosato para los lotes 1, 2, 6 y 7» llena un bloque de cuatro
+- **C1. Varios ítems de un solo mensaje.** «Saqué 40 cajas de guantes para las sucursales 1, 2, 6 y 7» llena un bloque de cuatro
   ítems, y la foto de un remito llena sus renglones. Hoy el asistente no prellena el bloque, «elegir varias», las preguntas con
   «elegir primero» ni las que tienen condición ([prellenado](../features/formularios.md#propuestas-de-prellenado--etapa-5)).
 - **C2. Confirmar y corregir en el chat.** En un formulario corto, el asistente contesta con un resumen y «Guardar» o
   «Corregir», sin abrir el formulario, y entiende «fueron 25, no 22» sobre la última respuesta. Hoy toda respuesta se confirma
   en el formulario de WhatsApp.
-- **C3. Personas de campo y terceros.** Dar de alta a un peón o a un contratista con su teléfono, su rol y sus datos (el campo
-  que atiende), desde la app o pidiéndoselo al asistente, con la confirmación de siempre
-  ([ADR 0011](../decisions/0011-separacion-acceso-y-atencion-whatsapp.md)). Y que un cliente, un productor o un transportista,
+- **C3. Personal en la calle y terceros.** Dar de alta a un empleado o a un contratista con su teléfono, su rol y sus datos (la
+  zona que atiende), desde la app o pidiéndoselo al asistente, con la confirmación de siempre
+  ([ADR 0011](../decisions/0011-separacion-acceso-y-atencion-whatsapp.md)). Y que un cliente, un proveedor o un transportista,
   que no es usuario, pueda pedir un cupo o recibir un documento. Se cruza con las
   [solicitudes de ingreso](2026-09-30-solicitudes-de-ingreso.md). El alta de personas, a mano y con el asistente, en Inicio y
   por WhatsApp, está decidida en [acciones del asistente](#acciones-del-asistente); lo de terceros sin cuenta sigue en esta
-  propuesta. Hoy «Nuevo usuario» pide los roles, y los datos de la persona (como el campo que atiende) sólo se cargan después,
+  propuesta. Hoy «Nuevo usuario» pide los roles, y los datos de la persona (como la zona que atiende) sólo se cargan después,
   en «Editar usuario»; con AU7-A entran en el alta.
 - **C4. Carga masiva, migración y formatos de otros.** Importar respuestas desde un Excel en la app, como hoy los catálogos,
   con la IA que mapea las columnas; cargar en grilla; traer el historial de otro sistema (la exportación del bot, la API del
-  sistema agrícola, el ERP), para que pasarse no empiece de cero; y exportar con el formato que pide un portal o el ERP.
+  otro sistema, el ERP), para que pasarse no empiece de cero; y exportar con el formato que pide un portal o el ERP.
 - **C5. Cargar sin conexión.** Completar en la app sin señal y enviar al volver, con los catálogos guardados en el teléfono.
   WhatsApp ya tolera la mala señal: el audio sale cuando vuelve.
 
@@ -186,7 +185,7 @@ Todas son de la plataforma, sin nada del agro en el código: el rubro queda en l
   Las tareas también se crean en lote desde una lista: una por cuenta vencida para cada vendedor, o una por depósito para
   contar el stock. Generaliza la aprobación de un nivel que hay hoy.
 - **C7. Relaciones entre formularios y catálogos vivos.** Una pregunta que elige una respuesta de otro formulario (las órdenes
-  pendientes de esa persona, las bolsas activas, los contratos vigentes) y trae sus datos; en un bloque, una salida se reparte
+  pendientes de esa persona, los pallets activos, los contratos vigentes) y trae sus datos; en un bloque, una salida se reparte
   entre varias órdenes, y se concilia en las dos direcciones. Una respuesta también puede crear o cambiar una opción de un
   catálogo: un alta de cliente aprobada suma el cliente.
 - **C8. Avisos programados y formularios periódicos.** Reglas por tiempo: unos días antes de una fecha de la respuesta o del
@@ -199,37 +198,36 @@ Todas son de la plataforma, sin nada del agro en el código: el rubro queda en l
 **Para saber cómo está**
 
 - **C10. Saldos a partir de movimientos.** Varios formularios suman o restan una cantidad en un mismo saldo, según uno o dos
-  datos: depósito y producto, potrero y categoría, bolsa, máquina, o lote contra el plan. El saldo se ve en el momento, marca
+  datos: depósito y producto, ubicación y categoría, pallet, máquina, o ubicación contra el plan. El saldo se ve en el momento, marca
   los negativos y los mínimos, avisa con una regla, muestra los movimientos que lo forman y se ajusta con un conteo.
-- **C11. Preguntar por los datos.** «¿Cuánto llovió en mayo en el campo 3?», «¿qué queda en el galpón?» o «¿qué órdenes tengo
+- **C11. Preguntar por los datos.** «¿Cuánto se consumió en mayo en la sucursal 3?», «¿qué queda en el depósito?» o «¿qué órdenes tengo
   pendientes?» se contestan desde las respuestas y los saldos, con los permisos de quien pregunta. Es la etapa de agentes de
   los [casos del asistente](2026-10-21-casos-del-asistente.md).
-- **C12. Tableros que cruzan formularios y otros datos.** Saldos, avances, costo por lote y campaña, comparación de precios,
+- **C12. Tableros que cruzan formularios y otros datos.** Saldos, avances, costo por ubicación y período, comparación de precios,
   avance contra objetivos, conciliaciones y el mapa de las respuestas con ubicación, también con datos que llegan del ERP
   (C15); se pueden mandar solos (C8). Hoy hay [un tablero por formulario](../features/formularios.md#tablero-por-formulario--doc7-a),
   sin renglones ni ubicación.
-- **C13. Mapas y lotes con forma.** Un campo de área en los catálogos (el polígono importado de KML, shapefile o GeoJSON, o
-  dibujado), las hectáreas calculadas y el mapa del lote con sus registros; después, capas satelitales.
+- **C13. Mapas y zonas con forma.** Un campo de área en los catálogos (el polígono importado de KML, shapefile o GeoJSON, o
+  dibujado), la superficie calculada y el mapa de la zona con sus registros; después, capas satelitales.
 
 **Para configurar**
 
 - **C14. Validaciones, cálculos y unidades.** Validar una CUIT, un rango o un formato en cualquier pregunta (hoy sólo en las
-  de un estándar); calcular entre el bloque y el resto (dosis por hectáreas); convertir unidades (bolsas a kilos); completar
+  de un estándar); calcular entre el bloque y el resto (cantidad por superficie); convertir unidades (cajas a unidades); completar
   desde un padrón al responder.
-- **C15. Integraciones.** Los catálogos desde la base o la API del cliente, las lluvias de una estación, las órdenes de otro
+- **C15. Integraciones.** Los catálogos desde la base o la API del cliente, las lecturas de una estación, las órdenes de otro
   sistema y devolver datos al ERP. Ya están en la [hoja de ruta de catálogos](2026-10-21-catalogos-con-origenes-externos.md) y en
   el [estudio de integraciones](integraciones/estudio-2026-10-22.md).
-- **C16. Paquetes por rubro.** Un paquete del campo en la [biblioteca](../features/formularios.md#biblioteca-de-estándares--bi1-a-2026-11-09):
-  formularios, catálogos, reglas, flujos, saldos y tableros listos, que el cliente agrega y adapta, más catálogos de
-  referencia que mantiene la plataforma (productos fitosanitarios con su principio activo, cultivos, plagas, categorías de
-  hacienda). Lo propio de un cliente también se puede guardar como estándar.
+- **C16. Estándares propios.** Lo que arma una empresa (formularios, catálogos, reglas, flujos, saldos y tableros) se guarda
+  como estándar suyo y se vuelve a agregar. La [biblioteca](../features/formularios.md#biblioteca-de-estándares--bi1-a-2026-11-09)
+  trae sólo estándares que sirven a cualquier empresa: no hay paquetes por rubro (PC4, 2026-11-30).
 - **C17. La IA arma procesos completos.** Hoy propone formularios y catálogos nuevos. Tiene que proponer también reglas,
-  flujos, saldos, tableros y datos de las personas, cambiar lo que existe («sumale la humedad al de cosecha») y armar un
+  flujos, saldos, tableros y datos de las personas, cambiar lo que existe («sumale la temperatura al de recepción») y armar un
   proceso entero desde una descripción o desde la planilla que el cliente ya usa.
 
 ## Cómo se construye
 
-La regla: **el código implementa conceptos, no procesos.** El proceso de un cliente, como una salida de galpón que descuenta
+La regla: **el código implementa conceptos, no procesos.** El proceso de un cliente, como una salida de depósito que descuenta
 stock, es una combinación de definiciones guardadas como datos. El código sólo crece cuando aparece un concepto nuevo, como un
 saldo o un flujo; no crece con cada cliente, cada proceso ni cada pregunta. Estas reglas están propuestas en el
 [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md), y el
@@ -430,7 +428,7 @@ Recomendadas; el orden lo decide el usuario (PC1).
 0. **Diseño, antes de programar:** el [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md), en borrador, con
    las reglas de arriba, y el esquema y los tableros de cada motor nuevo. Las acciones del asistente ya tienen su ADR, el
    [0034](../decisions/0034-acciones-del-asistente.md), y sus tableros.
-1. **Que se pasen:** C1, C2, C3, C4, C14 y el primer paquete del campo (C16). Reemplaza al bot de audio y a las planillas de
+1. **Que se pasen:** C1, C2, C3, C4, C14 y C16. Reemplaza al bot de audio y a las planillas de
    carga.
 2. **Saber cómo está:** C8, C9, C10, C11 y C12.
 3. **Ordenar el trabajo:** C6 y C7. Con esto las órdenes de trabajo quedan atadas al stock.
@@ -443,19 +441,19 @@ de C3 entra en la 2 y las respuestas de los formularios, a las que C1 les suma v
 
 ## Decisiones
 
-Recomendadas primero. Sólo está tomada una parte de PC2.
+Recomendadas primero. Están tomadas una parte de PC2 y PC4.
 
 - **PC1. El orden de las etapas.** El de arriba (recomendado: empieza por lo que se carga todos los días y no espera a Meta);
   las órdenes primero; o los saldos primero.
-- **PC2. Personas de campo (C3).** Ya está decidido que el asistente prepara el alta y se confirma en «Nuevo usuario», como el
+- **PC2. Personal en la calle (C3).** Ya está decidido que el asistente prepara el alta y se confirma en «Nuevo usuario», como el
   alta a mano ([acciones del asistente](#acciones-del-asistente), AU1-A). Falta cómo empieza a usarlo quien sólo tiene el
   teléfono: un alta guiada por teléfono (recomendado); como hoy, con la invitación y el ingreso por la web; o formularios
   abiertos a números sin cuenta, que cambia el ADR 0011.
 - **PC3. Confirmar en el chat (C2).** Sólo en los formularios que se marquen como cortos (recomendado), o siempre en el
   formulario de WhatsApp, como hoy. Es una excepción a la regla 6 de las [acciones del asistente](#acciones-del-asistente), que
   se decide acá.
-- **PC4. El paquete del campo (C16).** En la biblioteca, como datos que cada cliente adapta (recomendado); que la IA los arme a
-  pedido, sin paquete; o nada armado de antemano.
+- **PC4. Paquetes por rubro (C16).** Decidida el 2026-11-30 (AB-145): no hay paquetes por rubro; la biblioteca trae sólo
+  estándares que sirven a cualquier empresa y cada una guarda los suyos.
 - **PC5. Mapas y carga sin conexión (C5 y C13).** En la etapa 4 (recomendado), antes, junto con las órdenes, o fuera de la
   hoja.
 
@@ -465,21 +463,21 @@ Ejemplos de lo que un cliente configura hoy, sin programar:
 
 | Formulario | Qué usa |
 | --- | --- |
-| Registro de lluvia | Campo, fecha, milímetros y foto; un aviso si pasa un umbral |
+| Lectura de medidores | Sucursal, fecha, lectura y foto; un aviso si pasa un umbral |
 | Entrada de insumos | Depósito obligatorio, el remito como documento, renglones con producto, cantidad, lote y vencimiento, y «¿Llegó todo bien?» con un aviso si es No |
 | Salida de insumos | Depósito obligatorio, renglones con producto y cantidad, y los números de orden y los lotes como texto (hasta C7) |
-| Movimiento de hacienda | Tipo, categoría, cantidad y potreros de origen y de destino |
-| Control de cosecha | Campo y lote, cultivo, contratista, destino y, con una condición, la bolsa con su ubicación y su foto |
-| Monitoreo | Lote, plaga, severidad, estadio, foto y ubicación, con un aviso por umbral |
-| Visita comercial | El cliente filtrado por vendedor, el plan de siembra y los productos de interés en renglones, y el próximo paso |
+| Traslado entre depósitos | Tipo, categoría, cantidad y depósitos de origen y de destino |
+| Control de producción | Planta y línea, producto, contratista, destino y, con una condición, el pallet con su ubicación y su foto |
+| Recorrida de control | Lugar, problema, gravedad, estado, foto y ubicación, con un aviso por umbral |
+| Visita comercial | El cliente filtrado por vendedor, el plan de compras y los productos de interés en renglones, y el próximo paso |
 
 **Los catálogos**, por ahora, salen del ERP con consultas de sólo lectura, pasan a una planilla y entran con «Importar
-opciones», que reemplaza la lista: campos y lotes una vez por campaña, artículos y clientes una vez por mes. Después, con C15.
+opciones», que reemplaza la lista: las ubicaciones una vez por período, artículos y clientes una vez por mes. Después, con C15.
 
 ## Multitenant y módulos
 
-- Todo va por organización, como el resto de Formularios. Los paquetes y los catálogos de referencia (C16) los comparte la
-  plataforma entre organizaciones.
+- Todo va por organización, como el resto de Formularios. Los estándares de la biblioteca los comparte la plataforma entre
+  organizaciones; los propios (C16) son de cada una.
 - Con MO1-B el administrador prende y apaga cada módulo; estas capacidades se prenden con Formularios. MO1-B todavía no tiene
   documento ([Pr-4 del barrido del 18/11](../reviews/2026-11-18-barrido-documental.md#pr-4-crm-y-módulos-activables)).
 - La visita comercial se cruza con el CRM que se está diseñando: si el CRM registra actividades con clientes, la visita pasa a
@@ -489,8 +487,8 @@ opciones», que reemplaza la lista: campos y lotes una vez por campaña, artícu
 ## Relación con otros planes
 
 - [Catálogos: hoja de ruta](2026-10-21-catalogos-con-origenes-externos.md): el conector, la búsqueda en vivo y los tamaños de
-  las dos bases. Los catálogos `External` todavía no tienen campos, y una lista de lotes los necesita para elegir primero por
-  campo.
+  las dos bases. Los catálogos `External` todavía no tienen campos, y una lista de ubicaciones los necesita para elegir primero
+  por zona.
 - [WhatsApp](2026-10-01-bandeja-whatsapp.md#plantillas-de-meta): las plantillas de Meta (W-10), para C9.
 - [Casos del asistente](2026-10-21-casos-del-asistente.md): la etapa de agentes, para C11.
 - [Integraciones](integraciones/estudio-2026-10-22.md): «Ejecutar en un sistema externo», como descontar stock en el ERP, y los

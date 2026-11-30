@@ -121,7 +121,7 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 Responde la primera pregunta abierta. Se midieron dos bases del mismo ERP, en SQL Server 2022 y 2012, sólo con consultas
 de lectura y sin datos de personas. Las listas van de decenas a miles de filas; sus tamaños no se guardan en el repo porque
 son datos de esas empresas. Los procesos que se relevaron con ellas están en
-[procesos del campo](2026-11-19-procesos-del-campo.md).
+[procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md).
 
 Lo que deja para el diseño:
 
@@ -150,7 +150,7 @@ Lo que deja para el diseño:
 - El [ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md) sigue vigente para «Consulta» sobre nuestra base. Conectarse a la base del cliente necesita su propio ADR.
 - El [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5) sube de prioridad por los catálogos grandes.
 - Los [casos del asistente](2026-10-21-casos-del-asistente.md) comparten la idea de que la IA propone y el sistema ejecuta. MCP encaja en su etapa de agentes.
-- [Procesos del campo](2026-11-19-procesos-del-campo.md) usa estos catálogos y pide catálogos de referencia del rubro, mantenidos por la plataforma (C16), y las integraciones de C15.
+- [Procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md) usa estos catálogos y las integraciones de C15.
 - En el multitenant, todo va por organización.
 
 [0018]: ../decisions/0018-robustez-proporcional-al-efecto.md

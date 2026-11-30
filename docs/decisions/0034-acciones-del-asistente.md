@@ -3,7 +3,7 @@
 ## Estado
 
 **Aceptada**, 2026-11-19, por decisión del usuario sobre los tableros de
-[acciones del asistente](../plans/2026-11-19-procesos-del-campo.md#acciones-del-asistente) («Sí, quedan así»). Rige desde
+[acciones del asistente](../plans/2026-11-19-procesos-cargados-a-mano.md#acciones-del-asistente) («Sí, quedan así»). Rige desde
 la etapa 1 de esa sección (el motor, sin ofrecer), que se programa después de la prueba integral, cuando el usuario lo decida.
 Enmienda dos frases del [ADR 0020](0020-motor-unico-de-ia-con-capacidades.md), que se dicen en las consecuencias; el resto
 sigue vigente. El punto 4 del [ADR 0033](0033-motores-configurables-para-procesos.md), todavía en propuesta, se ajusta a esta

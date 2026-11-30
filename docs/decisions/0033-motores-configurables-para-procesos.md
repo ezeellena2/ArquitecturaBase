@@ -2,15 +2,16 @@
 
 ## Estado
 
-**Propuesta**, 2026-11-19. Sale de [procesos del campo](../plans/2026-11-19-procesos-del-campo.md#cómo-se-construye): el usuario
-decidió que no hay desarrollos por cliente y que la plataforma se vuelve más dinámica, para que cada empresa arme sus procesos a
-mano o con la IA interna. No se programa nada hasta que el usuario la acepte, y la lista sigue congelada hasta la prueba integral.
-Su punto 4 sigue al [ADR 0034](0034-acciones-del-asistente.md), aceptado el mismo día.
+**Propuesta**, 2026-11-19. Sale de [procesos cargados a mano](../plans/2026-11-19-procesos-cargados-a-mano.md#cómo-se-construye):
+el usuario decidió que no hay desarrollos por cliente y que la plataforma se vuelve más dinámica, para que cada empresa arme sus
+procesos a mano o con la IA interna. No se programa nada hasta que el usuario la acepte, y la lista sigue congelada hasta la
+prueba integral. Su punto 4 sigue al [ADR 0034](0034-acciones-del-asistente.md), aceptado el mismo día; su punto 7 dice desde
+el 2026-11-30 que no hay paquetes por rubro (AB-145).
 
 ## Contexto
 
-- Las empresas del agro cargan a mano decenas de procesos: órdenes de trabajo, movimientos de stock y de hacienda, lluvias,
-  cosecha, cupos y cargas. Hoy los llevan en papel, en planillas, en un bot de audio, en un sistema de gestión agrícola o
+- Las empresas cargan a mano decenas de procesos: órdenes de trabajo, movimientos de stock y de existencias, lecturas,
+  producción, cupos y cargas. Hoy los llevan en papel, en planillas, en un bot de audio, en otro sistema de gestión o
   retipeando en el ERP. Cada uno se podría resolver con pantallas a medida, como ya se hizo para un cliente; eso no escala y deja
   el código repartido.
 - Formularios ya funciona de otra manera. Un formulario, un catálogo o una regla son definiciones guardadas como datos, con
@@ -48,13 +49,14 @@ abajo, y ningún pedido de un cliente ni de un rubro se resuelve con código par
 6. **Los tokens tienen presupuesto.** Cada capacidad declara su presupuesto de entrada, salida, ítems y tiempo, y su costo se mide
    antes de habilitarla. Los resúmenes tienen tope y, para armar, no llevan respuestas ni datos de personas. Lo que no necesita
    entender lenguaje, como confirmar o elegir de una lista, no usa el modelo.
-7. **El rubro va en los datos.** Lo propio de un rubro llega en paquetes de la biblioteca (formularios, catálogos y definiciones de
-   cada motor) y en catálogos de referencia que mantiene la plataforma. Ningún motor nombra al agro.
+7. **Ningún rubro.** Lo propio de cada empresa va en sus definiciones y sus datos, y lo puede guardar como estándar suyo. La
+   biblioteca trae sólo estándares que sirven a cualquier empresa, sin paquetes por rubro (2026-11-30). Ningún motor ni estándar
+   nombra a una actividad.
 8. **Cada motor va en el lugar de siempre.** Es un área del módulo dueño (hoy Formularios), con sus capas, sus permisos, su editor,
    sus capacidades, sus acciones y sus tests. Los tests del motor corren sin IA; las capacidades tienen casos de ejemplo que se califican contra
    el modelo real (punto 6 del ADR 0020). Se prende y se apaga con su módulo (MO1-B) y, en el multitenant, va por organización.
 
-Procesos del campo pide cinco motores nuevos: saldos, flujos, agenda, relaciones y consultas. Cada uno se diseña con su esquema y
+Los procesos relevados piden cinco motores nuevos: saldos, flujos, agenda, relaciones y consultas. Cada uno se diseña con su esquema y
 sus tableros antes de programarse. El [diseño de referencia](../specs/2026-11-19-motores-configurables-design.md) baja estas reglas
 a archivos, tablas, tecnología y pruebas.
 
@@ -73,7 +75,7 @@ a archivos, tablas, tecnología y pruebas.
 ## Alternativas descartadas
 
 - **Pantallas y código por cliente o por proceso:** es más rápido la primera vez, pero no escala y deja el código repartido.
-- **Un módulo por rubro con entidades fijas** (campos, lotes, órdenes): sirve para un solo rubro y duplica lo que Formularios ya
+- **Un módulo por rubro con entidades fijas** (ubicaciones, existencias, órdenes): sirve para un solo rubro y duplica lo que Formularios ya
   hace.
 - **Que la IA genere SQL o código en el momento:** es impredecible, inseguro y caro, y contradice el ADR 0019.
 - **Que la IA conteste con texto que el backend interpreta:** es frágil y no hay esquema contra el cual validar.
