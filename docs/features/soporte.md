@@ -60,7 +60,9 @@ No hay pantalla de configuración ni nada en la base: el cliente no la ve ni la 
 
 ## El pedido
 
-`HelpdeskRequest` se guarda en la base de la instalación con `ExecuteInTransactionAsync`, en un solo límite.
+`HelpdeskRequest` se guarda en la base de la instalación con `ExecuteInTransactionAsync`, en un solo límite, en la
+tabla `HelpdeskRequests`, y sus capturas en `HelpdeskRequestAttachments` (el archivo y su orden). Los topes del título,
+la descripción y las capturas son constantes de la entidad.
 
 | Dato | De dónde sale | Regla |
 | --- | --- | --- |
@@ -115,7 +117,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    orden. Un reintento lee los adjuntos del ticket y sube sólo los que faltan: no se repiten.
 6. **Los reintentos.** Lo que falla, incierto o rechazado, se reintenta con una espera creciente de 1 minuto hasta 1 hora.
    Después del 5.º intento fallido el pedido se ve «No se pudo enviar», y se sigue intentando: cuando se arregla la
-   conexión, se reenvía solo.
+   conexión, se reenvía solo. Un intento incierto cuenta como fallido y espera, por lo menos, la búsqueda; un fallo posterior
+   no borra lo incierto, que sólo se limpia al guardar la clave del ticket.
 
 Las llamadas a Jira son `POST /rest/api/3/issue`, `POST /rest/api/3/search/jql`,
 `GET /rest/api/3/issue/{key}?fields=attachment` y `POST /rest/api/3/issue/{key}/attachments`, con el correo y el token

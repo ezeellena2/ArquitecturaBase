@@ -2,7 +2,7 @@
 
 El 2026-10-02 los ámbitos existentes de `Application/Channels`, `Interfaces/Channels`, `Infrastructure/Caching` y los módulos WhatsApp amplían responsabilidades: catálogo de permisos compuesto, lease exclusiva de envío, bandeja y salida manual durable. Sus guías enlazan el [ADR 0010](../decisions/0010-catalogo-de-permisos-extensible.md) y la [fuente funcional](../features/whatsapp.md#chat-de-atención--2026-10-02). El área productiva del front está en `src/features/whatsapp`, con guía propia en su mapa.
 
-Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **138 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluidos el arnés documental y, desde el 2026-11-29, el bot de desarrollo. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
+Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **139 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluidos el arnés documental y, desde el 2026-11-29, el bot de desarrollo. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
 
 ## Cómo entrar a un desarrollo
 
@@ -129,13 +129,14 @@ El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decision
 
 | Ámbito | Responsabilidad |
 | --- | --- |
-| [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos y, con el pedido, entidades y errores. |
-| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk` y la conexión por despliegue con su validación al arrancar. |
-| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones; con su desarrollo, la persistencia, el cliente de Jira y el worker del envío. |
+| [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos; el pedido (`HelpdeskRequest`), con sus capturas, su reserva, sus esperas y sus errores. |
+| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar y el contrato del repositorio del pedido. |
+| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones y la persistencia; con su desarrollo, el cliente de Jira y el worker del envío. |
+| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio sobre `Set<T>()`. |
 | [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; sus controllers y contratos. |
-| [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos. |
+| [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos y el pedido. |
 | [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad y validador de la conexión. |
-| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias. |
+| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido. |
 
 Domain/Common, Results y ValueObjects siguen Domain. Application/Configuration y los subgrupos de modelos y validadores siguen su capa y área; las reglas técnicas de Json, Localization, RateLimiting y OpenApi están en Api. Templates, recursos de correo y persistencia de módulos siguen su adaptador o módulo. Los detalles de docs siguen docs/AGENTS.md.
 
