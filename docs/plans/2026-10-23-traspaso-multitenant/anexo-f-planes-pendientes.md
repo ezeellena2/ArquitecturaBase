@@ -33,7 +33,7 @@ Son posteriores a los tableros de Casos (AS, 2026-10-21) y de Documentos (DOC, 2
 
 - **Idioma.** Lo que se crea en la web se escribe en el idioma elegido en el menú: es el original y el único obligatorio. La traducción es opcional y se carga cambiando el idioma del menú y editando lo mismo; no hay selector de idioma en las pantallas. Con el menú en el otro idioma se muestra la traducción si existe y, si no, el original como referencia, sin copiarlo.
 - **Botones.** Un botón está habilitado o deshabilitado, sin textos al lado ni debajo, y no cambia de lugar ni de forma con cada acción. Si el motivo no es obvio, va como tooltip. No se muestran «Cambios sin guardar» ni números de revisión; se conserva el aviso al salir con cambios. Las acciones van al borde derecho del encabezado, a la altura del título. Se valida al intentar guardar.
-- **Producto genérico.** Nada específico de un cliente. OCHA, Macrosistemas y La Clementina aparecen en las fuentes solo como ejemplo del primer caso real.
+- **Producto genérico.** Nada específico de un cliente. Los casos reales de las fuentes son solo ejemplos.
 
 **Dónde chocan con lo elegido.** Se corrige al construir, sin volver a preguntar. Es la aplicación directa de la regla; ninguno de estos tableros tiene una decisión propia que lo diga.
 
@@ -43,7 +43,7 @@ Son posteriores a los tableros de Casos (AS, 2026-10-21) y de Documentos (DOC, 2
 | AS3 | El panel Probar «avisa si hay cambios sin guardar» | Sin ese aviso visible. Probar usa lo guardado; si hace falta explicar por qué un botón está apagado, va como tooltip. |
 | AS1-A | «Un solo Guardar … con revisión y 409» | La revisión y el 409 siguen en el servidor; la pantalla no muestra el número. |
 | E2 implementado y la hoja de ruta de catálogos | Nombres de catálogos, campos y datos de las personas con «es obligatorio, en opcional», o bilingües | Idioma del menú como original (punto 35). Vale también para todo catálogo, campo o dato que traigan las fases siguientes y los orígenes externos. |
-| Hoja de ruta de catálogos | «Primer cliente: OCHA S.A.», «conector para Macrosistemas» | Se lee como «primer sistema externo conocido». El mecanismo es la plantilla de origen como datos, para cualquier sistema. |
+| Hoja de ruta de catálogos | Un caso real y el conector para su ERP | Se lee como «primer sistema externo conocido». El mecanismo es la plantilla de origen como datos, para cualquier sistema. |
 
 ## 2. Mapa: estado, orden y dependencias
 
@@ -558,7 +558,7 @@ Traer las listas de un sistema externo (proveedores, artículos, sucursales, cli
 ### Lo que definió el usuario
 
 No se vuelve a preguntar.
-- **Primer caso real:** un cliente con una base de un ERP conocido (en la fuente, OCHA S.A. con Macrosistemas, el mismo esquema que La Clementina). Hace falta traer sus listas y, más adelante, un conector a esa base.
+- **Primer caso real:** una empresa con la base de un ERP conocido. Hace falta traer sus listas y, más adelante, un conector a esa base.
 - **Primer paso: Excel con una plantilla definida por el catálogo.** Hecho en E1-A.
 - **Tipos de datos validados al cargar.** Hechos en E1-B y E2.
 - **Nada fijo en el código:** el catálogo, sus campos y sus tipos son configuración. En el código viven solo el conjunto de tipos y el mecanismo de importación y validación.

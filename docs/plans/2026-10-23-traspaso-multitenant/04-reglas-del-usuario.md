@@ -33,11 +33,11 @@ Quedó como regla en la [guía visual del front](../../../../ArquitecturaBaseFro
 
 ## 3. El producto es genérico (2026-10-21 y 2026-10-22)
 
-> «Olvidate específicamente de OCHA, yo necesito que este proyecto sea totalmente genérico.»
+> «Olvidate específicamente de [ese cliente], yo necesito que este proyecto sea totalmente genérico.»
 
 - Ningún cliente, tipo de documento ni respuesta va escrito en el código.
 - Lo particular de un cliente es configuración por organización: casos y perfil del asistente, formularios estándar, catálogos y campos.
-- Los ejemplos de los documentos (OCHA, Macrosistemas) son ilustrativos.
+- Los ejemplos de los documentos (un cliente y su ERP) son ilustrativos.
 
 ## 4. Soluciones simples
 

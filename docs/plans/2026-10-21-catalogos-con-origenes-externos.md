@@ -1,12 +1,12 @@
 # Catálogos: hoja de ruta
 
-**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumaron los tamaños de [dos bases reales del ERP](#dos-bases-reales-del-mismo-erp-2026-11-19).
+**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumó lo que mostraron [dos bases reales del mismo ERP](#dos-bases-reales-del-mismo-erp-2026-11-19).
 
 ## Lo que definió el usuario
 
 No se vuelve a preguntar.
 
-- **Primer cliente: OCHA S.A.** Usa una base con el esquema de **Macrosistemas**, el mismo que La Clementina. Hace falta traer sus listas (por ejemplo, proveedores) y, más adelante, un conector a esa base.
+- **Un caso real: listas que ya viven en el ERP de la empresa.** Hace falta traerlas (por ejemplo, proveedores) y, más adelante, un conector a esa base. El mismo ERP lo usan varias empresas.
 - **Primer paso: Excel, con una plantilla definida por el catálogo.** Implementado en [E1-A](../features/formularios.md#carga-de-catálogos-desde-una-planilla--e1-a-2026-10-22).
 - **Tipos de datos validados al cargar.** El tipo de valor de las opciones está implementado en [E1-B](../features/formularios.md#catálogos-con-tipo-de-valor--e1-b-2026-10-22); los tipos de los campos extra están implementados en [E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23).
 - **Nada fijo en el código:** el catálogo, sus campos y sus tipos son configuración. En el código vive solo el conjunto de tipos y el mecanismo de importación y validación.
@@ -16,7 +16,7 @@ No se vuelve a preguntar.
   - arma un catálogo a pedido y devuelve su plantilla;
   - lee el Excel que sube la persona, propone a qué catálogo va y cómo se mapea, y lo importa cuando la persona confirma;
   - en la sección Catálogos hay una entrada o una guía para usarlo.
-- **El sistema va a vivir en Azure.** Lo que se diseñe tiene que permitir que cualquier sistema se conecte, no solo Macrosistemas.
+- **El sistema va a vivir en Azure.** Lo que se diseñe tiene que permitir que cualquier sistema se conecte, no solo un ERP en particular.
 
 ## La idea central: el origen alimenta una copia local
 
@@ -53,7 +53,7 @@ reglas vigentes están en [formularios](../features/formularios.md#la-ia-arma-fo
 WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en elegir varias. Para catálogos grandes:
 - **Filtrar por persona,** con los campos extra de filtro (implementado en E2).
 - **Elegir primero por un campo,** con hasta 200 opciones por valor ([LD1-A y LD2-A](../features/formularios.md#elegir-primero-por-un-campo--ld1-a-2026-11-07), implementado).
-- **Búsqueda en vivo:** la persona escribe y WhatsApp consulta nuestras opciones. Necesita el [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5), que está pendiente. **Con las listas de OCHA, sube de prioridad.**
+- **Búsqueda en vivo:** la persona escribe y WhatsApp consulta nuestras opciones. Necesita el [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5), que está pendiente. **Con listas reales de miles de filas, sube de prioridad.**
 
 ## Los orígenes
 
@@ -65,7 +65,7 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 | **4. Lectura de su API** | Configuramos dirección, autenticación, paginación y mapeo, y el sistema la lee cada cierto tiempo. | Medio: guardamos una credencial suya. |
 | **5. Conexión directa a su base** | Solo si la app corre en su misma red. Consulta de solo lectura validada. | Alto. Necesita un ADR que amplíe el 0019. |
 
-**Plantillas de origen.** Para sistemas conocidos, como Macrosistemas, se guarda la consulta de proveedores y su mapeo, lista para reusar en La Clementina u otro cliente con el mismo sistema. Son datos que se cargan, no código.
+**Plantillas de origen.** Para un sistema conocido se guarda la consulta de proveedores y su mapeo, lista para reusar en otra instalación con el mismo sistema. Son datos que se cargan, no código.
 
 ## Conectividad: el servidor del cliente o Azure
 
@@ -100,7 +100,7 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 | Tabla | Qué guarda |
 | --- | --- |
 | `FormCatalogSources` (nueva) | Origen: tipo, configuración no secreta, secreto cifrado, frecuencia, estado, lease y fence. |
-| `FormCatalogSourceTemplates` (nueva) | Plantillas de origen, como «Macrosistemas · Proveedores». |
+| `FormCatalogSourceTemplates` (nueva) | Plantillas de origen, como «ERP · Proveedores». |
 | `FormCatalogSyncRuns` (nueva) | Una fila por sincronización: disparador, estado, contadores, hash del lote y motivo seguro. |
 | `FormCatalogSyncIssues` (nueva) | Filas con errores: fila, columna y motivo, con retención limitada. |
 | `FormCatalogSourceKeys` (nueva) | Claves de recepción y del conector, guardadas como hash. |
@@ -113,44 +113,35 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 | **2** | Campos extra, qué viaja a WhatsApp y filtrar por persona | [Implementada: reglas vigentes](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) |
 | **3** | Búsqueda en vivo con Meta | Por diseñar (intercambio cifrado) |
 | **4** | El asistente arma catálogos y mapea el Excel | Implementada en las etapas 1 y 2 de la IA ([reglas](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11)) |
-| **5** | Recepción por API, conector para Macrosistemas y plantillas de origen | Por diseñar |
+| **5** | Recepción por API, conector para un ERP conocido y plantillas de origen | Por diseñar |
 | **6** | Lectura de APIs; conexión directa solo si hace falta | Por diseñar |
 
 ## Dos bases reales del mismo ERP (2026-11-19)
 
-Responde la primera pregunta abierta con lo medido en dos bases del ERP, una en SQL Server 2022 y otra en SQL Server 2012, sólo
-con consultas de lectura y sin datos de personas. Una es de una acopiadora que vende insumos y tiene producción propia; la otra,
-de un productor agrícola y ganadero (medida el 2026-10-28). Sus procesos están en
+Responde la primera pregunta abierta. Se midieron dos bases del mismo ERP, en SQL Server 2022 y 2012, sólo con consultas
+de lectura y sin datos de personas. Las listas van de decenas a miles de filas; sus tamaños no se guardan en el repo porque
+son datos de esas empresas. Los procesos que se relevaron con ellas están en
 [procesos del campo](2026-11-19-procesos-del-campo.md).
-
-| Lista | Tabla | Acopiadora | Productor | En WhatsApp |
-| --- | --- | --- | --- | --- |
-| Campañas | `campanias` | 30 | 24 | Entra |
-| Campos | `CAMPOS`, una fila por campaña | 651 por campaña, 134 con siembra propia | 18 por campaña | Los propios entran. Nombres de hasta 38 caracteres, que se cortan a 30 |
-| Lotes | `Lotes`, una fila por campaña | 770 por campaña, 218 con siembra propia | 97 por campaña | Pasan de 200: elegir primero por campo. Muchos se llaman igual («LOTE 1»), así que el texto lleva el campo |
-| Cultivos | `cultivos` | 37, de los que se siembran 5 | 26 | Entra |
-| Artículos | `articulo`, por `rubro` | unos 720 insumos y 1.000 semillas vigentes, con descripciones de hasta 52 caracteres | 609, 271 sin rubro | Elegir primero por rubro, con el texto cortado a 30 y el nombre completo en el detalle |
-| Depósitos | Los códigos están en `stock`; `deposito` está vacía | 70 códigos con stock, de los que el negocio cuenta 8 | 23 códigos | Se cargan a mano: el ERP no tiene sus nombres |
-| Clientes | `Clientes`; activos con `motivo_baja = 'A'` | 5.819 activos, 460 con pedidos en el último año (hasta 119 por vendedor) | 165 | Los activos no entran ni filtrados por vendedor (uno tiene 2.004); los que compraron en el año, sí |
-| Proveedores | `proveedores`, por zona | 107 de insumos activos | 4.256 | Con un filtro por zona o rubro |
-| Contratistas y máquinas | `equipos` y `tractor` | 147 equipos por campaña | 142 tractores | Entran |
-| Labores | `laboreos`, por campaña | 15 por campaña | 424 | Entran, filtradas por campaña |
 
 Lo que deja para el diseño:
 
-- **Una campaña nueva reemplaza los campos y los lotes:** el catálogo lleva sólo la vigente, y se reimporta, o se sincroniza, al
-  cambiar de campaña.
-- **Los catálogos `External` necesitan campos** para servir de origen a estas listas: lotes por campo, artículos por rubro y
-  clientes por vendedor. Sin campos, el conector tendría que escribir en catálogos Manual por la importación.
+- **Una lista que el ERP renueva por período reemplaza a la anterior:** el catálogo lleva sólo la vigente, y se reimporta, o
+  se sincroniza, al cambiar de período.
+- **Muchas filas se llaman igual dentro de su grupo:** el texto que ve la persona lleva el grupo, y una lista de más de 200 se
+  elige primero por ese campo.
+- **Los nombres largos se cortan a 30 caracteres** en WhatsApp, con el nombre completo en el detalle.
+- **Algunos nombres no están en el ERP** (códigos sin su maestro): esas listas se cargan a mano.
+- **Los catálogos `External` necesitan campos** para servir de origen a listas agrupadas, como ítems por grupo o clientes por
+  vendedor. Sin campos, el conector tendría que escribir en catálogos Manual por la importación.
 - **La búsqueda en vivo** sigue siendo la salida para una lista grande sin un filtro natural, como todos los clientes activos de
   un vendedor.
-- **El ERP convive con aplicaciones que le escriben, aunque no tenga API:** la base de la acopiadora tiene tablas de
-  sincronización (`*_sincro`) y recibe las órdenes de trabajo de otra aplicación (`trabajos_bajada`, unas 1.600 por año).
+- **El ERP convive con aplicaciones que le escriben, aunque no tenga API:** tiene tablas de sincronización y recibe órdenes de
+  otra aplicación.
 
 ## Preguntas abiertas
 
-1. **Macrosistemas:** ¿qué motor y versión de base usa (SQL Server)? ¿Qué listas hacen falta primero (proveedores, artículos, sucursales, clientes) y cuántas filas tiene cada una? Respondida el 2026-11-19 en [dos bases reales](#dos-bases-reales-del-mismo-erp-2026-11-19).
-2. **Primera instalación de OCHA:** ¿servidor del cliente o Azure? Si es su servidor, ¿cómo llega WhatsApp y quién mantiene PostgreSQL y Redis?
+1. **El ERP:** ¿qué motor y versión de base usa (SQL Server)? ¿Qué listas hacen falta primero (proveedores, artículos, sucursales, clientes) y cuántas filas tiene cada una? Respondida el 2026-11-19 en [dos bases reales](#dos-bases-reales-del-mismo-erp-2026-11-19).
+2. **La primera instalación:** ¿servidor del cliente o Azure? Si es su servidor, ¿cómo llega WhatsApp y quién mantiene PostgreSQL y Redis?
 3. **Opciones que vienen de afuera:** ¿se pueden ocultar o renombrar localmente? Recomendado: solo ocultar.
 4. **Formularios:** al elegir una opción, ¿se completan otras preguntas con sus campos extra?
 

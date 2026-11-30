@@ -23,7 +23,7 @@
 
 ## 1. Objetivo
 
-Que un catálogo «Escritas a mano» sirva para las listas reales de OCHA S.A.: miles de filas, con tipo, con columnas propias y filtradas por persona.
+Que un catálogo «Escritas a mano» sirva para listas reales de una empresa: miles de filas, con tipo, con columnas propias y filtradas por persona.
 
 Terminada cuando, con la app local y el número de prueba:
 1. un catálogo de proveedores se pega, se exporta, se edita en Excel y se vuelve a importar, con errores por fila y cero diferencias al reimportar lo exportado;
@@ -77,7 +77,7 @@ Terminada cuando, con la app local y el número de prueba:
 
 - Búsqueda en vivo con Meta (más de 200 o 20 opciones sin filtrar).
 - El asistente que arma catálogos o mapea un Excel. Tampoco prellena ni mapea sugerencias en preguntas de varias.
-- Orígenes externos, conector a Macrosistemas y sincronización.
+- Orígenes externos, conector a un ERP y sincronización.
 - Completar otras preguntas con los datos de la opción elegida.
 - Varios valores de un dato por persona; operadores distintos de «es igual a»; rangos.
 - La columna de datos en la lista de usuarios.
@@ -1582,7 +1582,7 @@ Cierre de E2: lo de [«Cómo se cierra» del resumen](../features/formularios.md
 
 **Piloto real con Meta:**
 - **E1:**
-  - pegar y después importar un catálogo de proveedores de OCHA;
+  - pegar y después importar un catálogo real de proveedores;
   - un catálogo decimal;
   - mandar un formulario con una pregunta de varias y confirmar en el celular el formato del `nfm_reply` y el caso vacío;
   - verlo en la planilla, el Excel y el PDF.

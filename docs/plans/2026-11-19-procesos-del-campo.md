@@ -25,7 +25,7 @@ No se vuelve a preguntar (2026-11-19):
   unas 5.000 ha.
 - Su ERP no tiene API, es de escritorio y se carga en la oficina. Lo que no entra ahí vive en planillas, en un sistema de
   gestión agrícola o en un bot de WhatsApp.
-- Los tamaños de sus listas están en la [hoja de ruta de catálogos](2026-10-21-catalogos-con-origenes-externos.md#dos-bases-reales-del-mismo-erp-2026-11-19).
+- Lo que mostraron sus listas está en la [hoja de ruta de catálogos](2026-10-21-catalogos-con-origenes-externos.md#dos-bases-reales-del-mismo-erp-2026-11-19).
 
 ## Qué hacen los otros sistemas
 

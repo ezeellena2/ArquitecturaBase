@@ -59,11 +59,11 @@ Cronología de ArquitecturaBase desde el traspaso anterior. Cada punto remite a 
   - después: búsqueda en vivo, asistente que arma catálogos y catálogos desde una base externa.
 
   Hay [hoja de ruta](../2026-10-21-catalogos-con-origenes-externos.md), brief de cada etapa y una spec de 120 KB ([diseño histórico](../../specs/2026-10-21-catalogos-design.md)). Se eligieron los tableros CA1-A, CA2–CA6, CE1, CE2, CE3-B, CE4-A, CE5 y CE6.
-- **Conexión a la base de un cliente** (el primer cliente usa Macrosistemas):
+- **Conexión a una base externa** (el primer caso real es un ERP):
   - se descartaron un conector propio y Data Factory porque «es un lío»;
   - la propuesta es una VPN sitio a sitio, un usuario de solo lectura, «Conexiones externas» y un catálogo «Desde una base externa», sin que nadie escriba SQL;
   - queda pendiente.
-- **Regla del usuario:** el producto es **totalmente genérico**. Nada específico de un cliente; OCHA era solo un ejemplo.
+- **Regla del usuario:** el producto es **totalmente genérico**. Nada específico de un cliente; el caso real era solo un ejemplo.
 
 ## Miércoles 22
 
