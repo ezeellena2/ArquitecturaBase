@@ -19,10 +19,10 @@ public sealed class SystemSettingsTests
     public void Own_piece_colors_are_saved_in_upper_case_and_replace_the_previous_ones()
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
-        settings.Update(null, null, null, null, Clementina(new(StringComparer.Ordinal) { ["panelSurface"] = "#fbf9f4", ["panelSelected"] = "#ece8e0" }));
+        settings.Update(null, null, null, null, SampleBrand(new(StringComparer.Ordinal) { ["panelSurface"] = "#fbf9f4", ["panelSelected"] = "#ece8e0" }));
         var revision = settings.Revision;
 
-        var result = settings.Update(null, null, null, null, Clementina(new(StringComparer.Ordinal) { ["secondarySurface"] = "#f6f2e9" }));
+        var result = settings.Update(null, null, null, null, SampleBrand(new(StringComparer.Ordinal) { ["secondarySurface"] = "#f6f2e9" }));
 
         Assert.True(result.IsSuccess);
         Assert.Equal(new Dictionary<string, string>(StringComparer.Ordinal) { ["secondarySurface"] = "#F6F2E9" }, settings.AppearanceOverrides);
@@ -33,7 +33,7 @@ public sealed class SystemSettingsTests
     public void A_palette_without_own_pieces_leaves_every_piece_automatic()
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
-        settings.Update(null, null, null, null, Clementina(new(StringComparer.Ordinal) { ["panelSurface"] = "#FBF9F4" }));
+        settings.Update(null, null, null, null, SampleBrand(new(StringComparer.Ordinal) { ["panelSurface"] = "#FBF9F4" }));
 
         settings.Update(null, null, null, null, new AppearancePalette("#2B4150", "#223340", "#F6F2E9", "#FBF7EE", "#FFC10E"));
 
@@ -45,14 +45,14 @@ public sealed class SystemSettingsTests
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
 
-        var result = settings.Update(null, null, null, null, Clementina(new(StringComparer.Ordinal) { ["primaryText"] = "#2B4150" }));
+        var result = settings.Update(null, null, null, null, SampleBrand(new(StringComparer.Ordinal) { ["primaryText"] = "#2B4150" }));
 
         Assert.Equal(SettingsErrors.AppearanceInvalid, result.Error);
         Assert.Empty(settings.AppearanceOverrides);
         Assert.Equal(AppearancePalette.InitialPrimaryColor, settings.PrimaryColor);
     }
 
-    private static AppearancePalette Clementina(Dictionary<string, string> overrides) =>
+    private static AppearancePalette SampleBrand(Dictionary<string, string> overrides) =>
         new("#2B4150", "#223340", "#F6F2E9", "#FBF7EE", "#FFC10E", overrides);
 
     [Fact]
