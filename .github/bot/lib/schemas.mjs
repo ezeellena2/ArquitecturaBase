@@ -26,6 +26,11 @@ export const SCHEMAS = {
     choques: { type: 'array', items: object({ decision: text, explicacion: text }) },
   }),
   fixer: object({ hecho: { type: 'boolean' }, resumen: text, corregidos: texts, motivo: text }),
+  finalReviewer: object({
+    errores: { type: 'array', items: object({ repo: { type: 'string', enum: ['back', 'front'] }, archivo: text, problema: text, por_que: text }) },
+    sugerencias: texts,
+    choques: { type: 'array', items: object({ decision: text, explicacion: text }) },
+  }),
   verifier: object({
     ok: { type: 'boolean' },
     corrido: texts,

@@ -20,6 +20,9 @@ test('the programmer runs with Opus, its turn limit, an allowlist and the other 
   assert.ok(args.includes('--verbose'));
   assert.deepEqual(JSON.parse(value('--json-schema')), schema);
   assert.equal(value('--add-dir'), '/w/ArquitecturaBase');
+  // Ningún conector MCP de la cuenta: lo que el agente hace afuera pasa sólo por lo anotado y su política.
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.ok(!args.includes('--mcp-config'));
 });
 
 test('the planner only reads and the verifier spends little effort', () => {

@@ -2,8 +2,8 @@ name: Bot · Programar
 run-name: Bot · Programar ${{ inputs.ticket }}
 
 # Lo dispara la regla de Jira al aprobar el plan («Plan por aprobar» → «En curso») y después se dispara solo: una corrida
-# por subtarea, porque un trabajo de GitHub corta a las 6 horas. Cuando no quedan subtareas abre los PR y pide la suite
-# completa a deploy.yml. Para seguir después de un freno se corre a mano desde Actions: una corrida que disparó el mismo
+# por subtarea, porque un trabajo de GitHub corta a las 6 horas. Cuando no quedan subtareas, si el ticket tuvo más de
+# una, una corrida hace la revisión final del ticket entero; después abre los PR y pide la suite completa a deploy.yml. Para seguir después de un freno se corre a mano desde Actions: una corrida que disparó el mismo
 # bot no retoma un ticket frenado. Guía: docs/guides/bot-de-desarrollo.md.
 #
 # Los agentes corren en su propio trabajo, en otra máquina y sólo con el token de Claude: en una misma máquina, un
@@ -44,6 +44,7 @@ jobs:
       subtask: ${{ steps.choose.outputs.subtask }}
       repo: ${{ steps.choose.outputs.repo }}
       sobre: ${{ steps.choose.outputs.sobre }}
+      huella: ${{ steps.choose.outputs.huella }}
     steps:
       - name: Pedir el token de la App del bot
         id: app
@@ -224,6 +225,107 @@ jobs:
           JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
           BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
         run: node bot/.github/bot/bot.mjs entregar
+
+  # La revisión final del ticket entero, back y front juntos, cuando tuvo más de una subtarea (BD11). Sólo lee y no
+  # corre pruebas, así que va en Ubuntu sin preparar los repos. Como `trabajar`, no nombra otro secreto que el token de
+  # Claude.
+  revisar:
+    name: Revisión final de ${{ inputs.ticket }}
+    needs: elegir
+    if: needs.elegir.outputs.action == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      anotado: ${{ steps.sellar.outputs.anotado }}
+    env:
+      BOT_STEP: revision
+      BOT_BACK_DIR: ${{ github.workspace }}/ArquitecturaBase
+      BOT_FRONT_DIR: ${{ github.workspace }}/ArquitecturaBaseFront
+    steps:
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Descargar el backend
+        uses: actions/checkout@v6
+        with:
+          path: ArquitecturaBase
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Descargar el front
+        uses: actions/checkout@v6
+        with:
+          repository: ezeellena2/ArquitecturaBaseFront
+          path: ArquitecturaBaseFront
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Instalar Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - name: Revisar el cambio entero
+        env:
+          SOBRE: ${{ needs.elegir.outputs.sobre }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
+        run: node bot/.github/bot/bot.mjs revision
+
+      - name: Sellar lo anotado
+        id: sellar
+        if: always()
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
+        run: node bot/.github/bot/bot.mjs sellar
+
+  # Sin agentes, en una máquina nueva: abre el sobre y aplica en Jira lo anotado que permite la política de la revisión
+  # final. Corre aunque la revisión haya fallado, para que el ticket lo diga.
+  aplicar-revision:
+    name: Aplicar la revisión final de ${{ inputs.ticket }}
+    needs: [elegir, revisar]
+    if: always() && needs.elegir.outputs.action == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Pedir el token de la App del bot
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ezeellena2
+          repositories: ArquitecturaBase,ArquitecturaBaseFront
+          permission-actions: write
+
+      - name: Descargar el orquestador
+        uses: actions/checkout@v6
+        with:
+          path: bot
+          sparse-checkout: .github/bot
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Contarlo en Jira
+        env:
+          ANOTADO: ${{ needs.revisar.outputs.anotado }}
+          HUELLA: ${{ needs.elegir.outputs.huella }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.BOT_CLAUDE_TOKEN }}
+          JIRA_BASE_URL: ${{ vars.BOT_JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.BOT_JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.BOT_JIRA_TOKEN }}
+          BOT_APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: node bot/.github/bot/bot.mjs aplicar-revision
 
   cerrar:
     name: Abrir los PR de ${{ inputs.ticket }}

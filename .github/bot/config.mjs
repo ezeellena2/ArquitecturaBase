@@ -1,5 +1,5 @@
 // Lo fijo del bot de desarrollo: el proyecto de Jira, los repos, los estados, las etiquetas y los topes.
-// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD8) y en el ADR 0035.
+// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD11) y en el ADR 0035.
 
 export const PROJECT = 'AB';
 export const OWNER = 'ezeellena2';
@@ -56,13 +56,15 @@ export const PROTECTED_PATHS = /^(\.github\/|\.claude\/)|(^|\/)claude\.md$/i;
 const READ = ['Read', 'Grep', 'Glob'];
 const WRITE = [...READ, 'Edit', 'Write', 'Bash'];
 
-// El tope de turnos acota cada agente (unos 150 pasos para programar); el verificador sólo corre comandos (BD7).
+// El tope de turnos acota cada agente (unos 150 pasos para programar); el verificador sólo corre comandos (BD7). El
+// revisor final mira el cambio entero del ticket, back y front juntos, antes de abrir los PR (BD11).
 export const ROLES = {
   planner: { maxTurns: 60, effort: 'high', tools: READ },
   programmer: { maxTurns: 150, effort: 'high', tools: WRITE },
   reviewer: { maxTurns: 60, effort: 'high', tools: [...READ, 'Bash'] },
   fixer: { maxTurns: 80, effort: 'high', tools: WRITE },
   verifier: { maxTurns: 40, effort: 'low', tools: [...READ, 'Bash'] },
+  finalReviewer: { maxTurns: 80, effort: 'high', tools: [...READ, 'Bash'] },
 };
 
 export const branchFor = (ticket) => `bot/${ticket}`;

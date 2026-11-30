@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choose, close, follow, keepActiveMoving, plan, releaseQueue, reportCrash, workSubtask } from '../lib/steps.mjs';
+import { choose, close, finalReview, follow, keepActiveMoving, plan, releaseQueue, reportCrash, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, failed, fakeAgent, fakeGit, ok, publishedJob } from './fakes.mjs';
 
 function setup({ jira = new FakeJira(), agent = [], github = new FakeGitHub(), git = fakeGit(), healthy = true, byBot = false } = {}) {
@@ -58,6 +58,8 @@ test('plan creates the subtasks in order, saves the state and waits for approval
   // Con la suscripción no hay un costo por ticket: el equivalente en dólares de la API sólo confunde.
   assert.doesNotMatch(comment, /US\$|[Cc]osto/);
   assert.match(comment, /AB-901 \[back\] Guardar la fecha \(con riesgo\)/);
+  // Un plan nuevo empieza sin revisión final.
+  assert.equal(jira.issues['AB-1'].state.finalReview, null);
   assert.equal(deps.agent.calls[0].cwd, '/w/ArquitecturaBase');
   assert.equal(deps.agent.calls[0].extraDir, '/w/ArquitecturaBaseFront');
 });
@@ -134,6 +136,50 @@ test('choose closes the ticket when every subtask is finished or discarded', asy
   jira.issues['AB-3'].labels.push('bot-descartada');
 
   assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'close' });
+});
+
+test('choose asks for the final review when the ticket had more than one subtask', async () => {
+  const jira = new FakeJira();
+  approved(jira);
+  jira.issues['AB-2'].status = 'Finalizada';
+  jira.issues['AB-3'].status = 'Finalizada';
+
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'review' });
+  assert.equal(jira.issues['AB-1'].state.programming, true);
+});
+
+test('choose counts the finished subtasks of an earlier plan, but not the ones a person added', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { subtasks: ['AB-3'], programming: true } });
+  jira.issues['AB-2'].status = 'Finalizada';
+  jira.issues['AB-3'].status = 'Finalizada';
+
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'review' });
+
+  jira.issues['AB-2'].labels = [];
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'close' });
+});
+
+test('choose closes after a final review that passed, or that ran out of rounds or asked and a person resumed', async () => {
+  for (const finalReview of [{ rounds: 1, ok: true }, { rounds: 2, ok: false, exhausted: true }, { rounds: 0, ok: false, question: true }]) {
+    const jira = new FakeJira();
+    approved(jira, { state: { programming: true, finalReview } });
+    jira.issues['AB-2'].status = 'Finalizada';
+    jira.issues['AB-3'].status = 'Finalizada';
+
+    assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'close' }, JSON.stringify(finalReview));
+  }
+});
+
+test('choose stops while the ticket itself is stuck or waiting for an answer', async () => {
+  const jira = new FakeJira();
+  approved(jira, { labels: ['bot', 'bot-pregunta'], state: { programming: true } });
+
+  const choice = await choose('AB-1', setup({ jira }));
+
+  assert.equal(choice.action, 'none');
+  assert.match(choice.reason, /AB-1 está frenado \(bot-pregunta\)/);
+  assert.equal(jira.issues['AB-1'].state.halted, true);
 });
 
 test('choose stops while a subtask is stuck or waiting for an answer', async () => {
@@ -364,6 +410,164 @@ test('a pilot ticket pauses after each subtask', async () => {
   assert.match(jira.commentsOn('AB-1').at(-1), /Piloto: frené después de AB-2/);
 });
 
+// Las dos subtareas de approved(), terminadas: toca la revisión final del ticket entero.
+function finished(jira, options) {
+  approved(jira, options);
+  jira.issues['AB-2'].status = 'Finalizada';
+  jira.issues['AB-3'].status = 'Finalizada';
+}
+const finalClean = ok({ errores: [], sugerencias: ['Un solo nombre para la fecha'], choques: [] });
+const finalErrors = ok({
+  errores: [
+    { repo: 'back', archivo: 'src/ArquitecturaBase.Api/Contracts/Respuestas/RespuestaDto.cs', problema: 'manda la fecha sin zona', por_que: 'el front la espera en UTC' },
+    { repo: 'front', archivo: 'src/features/business-forms/api/schemas.ts', problema: 'el esquema no acepta null', por_que: 'la Api manda null sin foto' },
+  ],
+  sugerencias: [],
+  choques: [],
+});
+
+test('a clean final review looks at both repos and asks for the next run, which opens the pull requests', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true, plan: 'Pasar la fecha al visor y guardarla.' } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalClean }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { reviewed: 'AB-1' });
+
+  const [call] = deps.agent.calls;
+  assert.equal(call.cwd, '/w/ArquitecturaBase');
+  assert.equal(call.extraDir, '/w/ArquitecturaBaseFront');
+  assert.match(call.prompt, /Pasar la fecha al visor y guardarla\./);
+  assert.match(call.prompt, /AB-2 \[front\] Pasar la fecha al visor/);
+  assert.match(call.prompt, /AB-3 \[back\] Guardar la fecha/);
+  assert.deepEqual(deps.git.calls.filter(([name]) => name === 'prepare').map(([, cwd, repo, branch]) => [cwd, repo, branch]), [
+    ['/w/ArquitecturaBase', 'ArquitecturaBase', 'bot/AB-1'],
+    ['/w/ArquitecturaBaseFront', 'ArquitecturaBaseFront', 'bot/AB-1'],
+  ]);
+  // El revisor final no escribe: lo que deje se descarta en los dos repos.
+  assert.deepEqual(deps.git.calls.filter(([name]) => name === 'discard').map(([, cwd]) => cwd), ['/w/ArquitecturaBase', '/w/ArquitecturaBaseFront']);
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 0, ok: true });
+  const [comment] = jira.commentsOn('AB-1');
+  assert.match(comment, /Revisor final \(a fondo, revisión 1\): sin errores y 1 sugerencia/);
+  assert.match(comment, /Un solo nombre para la fecha/);
+  assert.doesNotMatch(comment, /US\$|[Cc]osto/);
+  assert.deepEqual(deps.dispatcher.dispatches, [{ repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } }]);
+});
+
+test('the final review is light when no subtask has risk', async () => {
+  const jira = new FakeJira();
+  finished(jira);
+  jira.issues['AB-3'].labels = ['bot', 'back'];
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalClean }] });
+
+  await finalReview('AB-1', deps);
+
+  assert.match(deps.agent.calls[0].prompt, /Revisión: \*\*liviano\*\*/);
+  assert.match(jira.commentsOn('AB-1')[0], /Revisor final \(liviano, revisión 1\)/);
+});
+
+test('the errors of the final review become one fix subtask per repo, and the review runs again after them', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalErrors }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { fixes: ['AB-900', 'AB-901'] });
+
+  assert.deepEqual(jira.issues['AB-1'].state.subtasks, ['AB-2', 'AB-3', 'AB-900', 'AB-901']);
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 1, ok: false });
+  assert.equal(jira.issues['AB-900'].parent, 'AB-1');
+  assert.deepEqual(jira.issues['AB-900'].labels, ['bot', 'back', 'riesgo']);
+  assert.deepEqual(jira.issues['AB-901'].labels, ['bot', 'front', 'riesgo']);
+  assert.match(jira.issues['AB-900'].description, /RespuestaDto\.cs: manda la fecha sin zona/);
+  assert.doesNotMatch(jira.issues['AB-900'].description, /schemas\.ts/);
+  assert.match(jira.issues['AB-901'].description, /schemas\.ts: el esquema no acepta null/);
+  assert.match(jira.commentsOn('AB-1').at(-1), /AB-900 y AB-901/);
+  assert.equal(deps.dispatcher.dispatches.length, 1);
+
+  // La próxima corrida programa el arreglo del back, por el camino de siempre.
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'subtask', subtask: 'AB-900', repo: 'back' });
+});
+
+test('after two rounds of fixes the final review stops the ticket, and a person resuming it gets the pull requests', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true, finalReview: { rounds: 2, ok: false } } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalErrors }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { halted: 'AB-1' });
+
+  assert.ok(jira.issues['AB-1'].labels.includes('bot-trabado'));
+  assert.equal(jira.issues['AB-1'].state.halted, true);
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 2, ok: false, exhausted: true });
+  assert.equal(jira.issues['AB-900'], undefined);
+  assert.equal(deps.dispatcher.dispatches.length, 0);
+  const comment = jira.commentsOn('AB-1').at(-1);
+  assert.match(comment, /Agoté las 2 vueltas de la revisión final/);
+  assert.match(comment, /el esquema no acepta null/);
+  assert.match(comment, /abre los PR igual/);
+
+  jira.issues['AB-1'].labels = ['bot'];
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'close' });
+});
+
+test('a final finding that contradicts a decision stops the ticket, and a person resuming it gets the pull requests', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true } });
+  const clash = ok({ errores: [finalErrors.output.errores[0]], sugerencias: [], choques: [{ decision: 'ADR 0002', explicacion: 'la entrada no es un HttpRequest' }] });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: clash }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { halted: 'AB-1' });
+
+  assert.ok(jira.issues['AB-1'].labels.includes('bot-pregunta'));
+  assert.equal(jira.issues['AB-1'].state.halted, true);
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 0, ok: false, question: true });
+  assert.equal(jira.issues['AB-900'], undefined);
+  assert.equal(deps.dispatcher.dispatches.length, 0);
+  const comment = jira.commentsOn('AB-1').at(-1);
+  assert.match(comment, /ADR 0002: la entrada no es un HttpRequest/);
+  assert.match(comment, /abre los PR igual/);
+
+  // El revisor no lee los comentarios: volver a revisar daría el mismo choque.
+  jira.issues['AB-1'].labels = ['bot'];
+  assert.deepEqual(await choose('AB-1', setup({ jira })), { action: 'close' });
+});
+
+test('the final review looks at every bot subtask of the ticket, also those of an earlier plan', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { subtasks: ['AB-3'], programming: true } });
+  jira.add('AB-4', { parent: 'AB-1', status: 'Finalizada', labels: [], summary: 'Una tarea a mano' });
+  jira.issues['AB-1'].subtasks.push('AB-4');
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalErrors }] });
+
+  await finalReview('AB-1', deps);
+
+  assert.match(deps.agent.calls[0].prompt, /AB-2 \[front\] Pasar la fecha al visor/);
+  assert.doesNotMatch(deps.agent.calls[0].prompt, /AB-4/);
+  assert.deepEqual(jira.issues['AB-1'].state.subtasks, ['AB-3', 'AB-900', 'AB-901']);
+});
+
+test('a final reviewer that does not finish stops the ticket as stuck', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: failed('Claude terminó con «error_max_turns».') }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { halted: 'AB-1' });
+
+  assert.ok(jira.issues['AB-1'].labels.includes('bot-trabado'));
+  assert.match(jira.commentsOn('AB-1').at(-1), /El revisor final no terminó/);
+});
+
+test('a pilot ticket pauses after the final review', async () => {
+  const jira = new FakeJira();
+  finished(jira, { labels: ['bot', 'bot-piloto'], state: { programming: true } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalClean }] });
+
+  await finalReview('AB-1', deps);
+
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 0, ok: true });
+  assert.equal(jira.issues['AB-1'].state.halted, true);
+  assert.equal(deps.dispatcher.dispatches.length, 0);
+  assert.match(jira.commentsOn('AB-1').at(-1), /Piloto: frené después de la revisión final/);
+});
+
 test('a subtask of another ticket is refused', async () => {
   const jira = new FakeJira();
   approved(jira);
@@ -446,6 +650,25 @@ test('pull request texts never carry a secret', async () => {
   await close('AB-1', deps);
 
   assert.doesNotMatch(`${github.pulls['ArquitecturaBase#10'].title} ${github.pulls['ArquitecturaBase#10'].body}`, /sk-ant|ghs_/);
+});
+
+test('the pull request says whether a final review looked at the whole change or left something open', async () => {
+  const cases = [
+    [{ rounds: 0, ok: true }, /una revisión final miró el cambio entero/],
+    [{ rounds: 2, ok: false, exhausted: true }, /La revisión final dejó algo sin resolver/],
+    [{ rounds: 0, ok: false, question: true }, /La revisión final dejó algo sin resolver/],
+  ];
+  for (const [finalReview, expected] of cases) {
+    const jira = new FakeJira();
+    approved(jira, { state: { programming: true, finalReview } });
+    const github = new FakeGitHub();
+    github.branches['ArquitecturaBase:bot/AB-1'] = 'backsha';
+    github.ahead['ArquitecturaBase:bot/AB-1'] = 1;
+
+    await close('AB-1', setup({ jira, github }));
+
+    assert.match(github.pulls['ArquitecturaBase#10'].body, expected);
+  }
 });
 
 const suiteState = (prs) => ({ prs, suite: { sha: 'backsha', front: 'bot/AB-1' } });

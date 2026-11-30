@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JournalDispatcher, JournalJira, planPolicy, replay, subtaskPolicy } from '../lib/journal.mjs';
-import { plan, workSubtask } from '../lib/steps.mjs';
+import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy } from '../lib/journal.mjs';
+import { finalReview, plan, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, fakeAgent, fakeGit, ok } from './fakes.mjs';
 
 const front = { titulo: 'Pasar la fecha al visor', repo: 'front', riesgo: false, descripcion: 'd', criterios: ['muestra la fecha'] };
@@ -104,14 +104,163 @@ test('a plan journal saves only a fresh plan with the subtasks it created', () =
   assert.equal(allowed(state({ ...fresh, prs: [{ repo: 'back', number: 1 }] })), false);
   assert.equal(allowed(state({ ...fresh, suite: { sha: 'x' } })), false);
   assert.equal(allowed(state({ ...fresh, extra: 1 })), false);
+  // Un plan nuevo empieza sin revisión final; no puede darla por hecha.
+  assert.equal(allowed(state({ ...fresh, finalReview: null })), true);
+  assert.equal(allowed(state({ ...fresh, finalReview: { rounds: 0, ok: true } })), false);
 });
 
-test('a subtask journal asks for the next run only once', () => {
+test('a final review run with agents is noted and then applied with the real keys', async () => {
+  const jira = new FakeJira();
+  jira.add('AB-1', { status: 'En curso', labels: ['bot'], subtasks: ['AB-2', 'AB-3'], state: { subtasks: ['AB-2', 'AB-3'], programming: true } });
+  jira.add('AB-2', { parent: 'AB-1', status: 'Finalizada', labels: ['bot', 'front'] });
+  jira.add('AB-3', { parent: 'AB-1', status: 'Finalizada', labels: ['bot', 'back'] });
+  const journal = new JournalJira(snapshotOf(jira, ['AB-1', 'AB-2', 'AB-3']));
+  const agent = fakeAgent([{ role: 'finalReviewer', result: ok({ errores: [{ repo: 'front', archivo: 'a.ts', problema: 'p', por_que: 'q' }], sugerencias: [], choques: [] }) }]);
+
+  await finalReview('AB-1', { jira: journal, dispatcher: new JournalDispatcher(journal.ops), git: fakeGit(), agent, dirs: { back: '/b', front: '/f' }, log: () => {} });
+  assert.equal(jira.comments.length, 0);
+  const dispatcher = new FakeGitHub();
+  await replay(JSON.parse(JSON.stringify(journal.ops)), { jira, dispatcher }, finalReviewPolicy({ ticket: 'AB-1', subtasks: ['AB-2', 'AB-3'], rounds: 0, deep: false, pilot: false }));
+
+  assert.deepEqual(jira.issues['AB-1'].state.subtasks, ['AB-2', 'AB-3', 'AB-900']);
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 1, ok: false });
+  assert.deepEqual(jira.issues['AB-900'].labels, ['bot', 'front']);
+  assert.doesNotMatch(jira.commentsOn('AB-1').join('\n'), /AB-NUEVA/);
+  assert.equal(dispatcher.dispatches.length, 1);
+});
+
+const review = (overrides = {}) => finalReviewPolicy({ ticket: 'AB-1', subtasks: ['AB-2', 'AB-3'], rounds: 1, deep: false, pilot: false, ...overrides });
+const fix = (n, labels) => ({ op: 'create', placeholder: `AB-NUEVA-${n}`, parent: 'AB-1', type: 'Subtask', summary: 's', description: 'd', labels });
+const reviewState = (set) => ({ op: 'state', key: 'AB-1', set, addCosts: { finalReviewer: 1, total: 1 } });
+const nextRun = { op: 'dispatch', repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } };
+
+test('a final review journal may only comment on and stop its own ticket', () => {
+  const allowed = review();
+
+  assert.equal(allowed({ op: 'comment', key: 'AB-1', text: 'x' }), true);
+  assert.equal(allowed({ op: 'comment', key: 'AB-2', text: 'x' }), false);
+  assert.equal(allowed({ op: 'labels', key: 'AB-1', add: ['bot-trabado'], remove: [] }), true);
+  assert.equal(allowed({ op: 'labels', key: 'AB-1', add: ['bot-piloto'], remove: [] }), false);
+  assert.equal(allowed({ op: 'labels', key: 'AB-1', add: [], remove: ['bot-trabado'] }), false);
+  assert.equal(allowed({ op: 'labels', key: 'AB-2', add: ['bot-trabado'], remove: [] }), false);
+  assert.equal(allowed({ op: 'move', key: 'AB-1', status: 'En revisión' }), false);
+  assert.equal(allowed({ op: 'move', key: 'AB-2', status: 'Tareas por hacer' }), false);
+  assert.equal(allowed({ op: 'create', parent: null, type: 'Error', summary: 's', description: 'd', labels: ['bot'] }), false);
+  assert.equal(allowed(reviewState({ halted: true })), true);
+  assert.equal(allowed({ ...reviewState({ halted: true }), key: 'AB-2' }), false);
+  assert.equal(allowed(reviewState({ halted: false })), false);
+  assert.equal(allowed(reviewState({ programming: false })), false);
+});
+
+test('a final review journal applies one outcome and asks for the next run only after it', () => {
+  let allowed = review();
+  assert.equal(allowed(nextRun), false);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 1, ok: true } })), true);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 1, ok: true } })), false);
+  assert.equal(allowed({ ...nextRun, workflow: 'deploy.yml', ref: 'bot/AB-1' }), false);
+  assert.equal(allowed({ ...nextRun, inputs: { ticket: 'AB-9' } }), false);
+  assert.equal(allowed(nextRun), true);
+  assert.equal(allowed(nextRun), false);
+
+  allowed = review();
+  assert.equal(allowed(fix(1, ['bot', 'back'])), true);
+  assert.equal(allowed(fix(2, ['bot', 'back'])), false);
+  assert.equal(allowed(fix(1, ['bot', 'front'])), false);
+  assert.equal(allowed(fix(3, ['bot', 'front'])), true);
+  assert.equal(allowed(reviewState({ subtasks: ['AB-2', 'AB-3', 'AB-NUEVA-1', 'AB-NUEVA-3'], finalReview: { rounds: 2, ok: false } })), true);
+  assert.equal(allowed(nextRun), true);
+});
+
+test('a final review journal refuses fixes without progress, a dropped subtask and a second outcome', () => {
+  const allowed = review();
+
+  assert.equal(allowed(reviewState({ subtasks: ['AB-2', 'AB-3'], finalReview: { rounds: 2, ok: false } })), false);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 1, ok: false } })), false);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 2, ok: true } })), false);
+  assert.equal(allowed(reviewState({ halted: true, finalReview: { rounds: 1, ok: false, exhausted: true } })), false);
+  assert.equal(allowed(fix(1, ['bot', 'back'])), true);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 1, ok: true } })), false);
+  assert.equal(allowed(reviewState({ subtasks: ['AB-3', 'AB-NUEVA-1'], finalReview: { rounds: 2, ok: false } })), false);
+  assert.equal(allowed(reviewState({ subtasks: ['AB-2', 'AB-3', 'AB-NUEVA-1'], finalReview: { rounds: 2, ok: false, extra: 1 } })), false);
+  assert.equal(allowed(reviewState({ subtasks: ['AB-2', 'AB-3', 'AB-NUEVA-1'], finalReview: { rounds: 2, ok: false } })), true);
+  assert.equal(allowed(fix(2, ['bot', 'front'])), false);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 2, ok: true } })), false);
+});
+
+test('at the cap the final review may only stop the ticket, and a stopped or pilot ticket gets no next run', () => {
+  let allowed = review({ rounds: 2 });
+  assert.equal(allowed(fix(1, ['bot', 'back'])), false);
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 2, ok: false, exhausted: true } })), false);
+  assert.equal(allowed(reviewState({ halted: true, finalReview: { rounds: 2, ok: false, exhausted: true } })), true);
+  assert.equal(allowed(nextRun), false);
+
+  allowed = review();
+  assert.equal(allowed(reviewState({ halted: true, finalReview: { rounds: 1, ok: false, question: true } })), true);
+  assert.equal(allowed(nextRun), false);
+
+  allowed = review({ pilot: true });
+  assert.equal(allowed(reviewState({ finalReview: { rounds: 1, ok: true } })), true);
+  assert.equal(allowed(nextRun), false);
+  assert.equal(allowed(reviewState({ halted: true })), true);
+});
+
+test('the fix subtasks carry riesgo exactly when the ticket has it, and one repo each', () => {
+  assert.equal(review({ deep: true })(fix(1, ['bot', 'back'])), false);
+  assert.equal(review({ deep: true })(fix(1, ['bot', 'back', 'riesgo'])), true);
+  assert.equal(review({ deep: false })(fix(1, ['bot', 'back', 'riesgo'])), false);
+  for (const labels of [['bot', 'back', 'front'], ['bot', 'front', 'bot-piloto'], ['front'], ['bot', 'bot', 'front']]) {
+    assert.equal(review()(fix(1, labels)), false, labels.join());
+  }
+  assert.equal(review()({ ...fix(1, ['bot', 'front']), parent: 'AB-5' }), false);
+});
+
+test('the fingerprint of a final review changes when the plan or the round changes', () => {
+  const base = { subtasks: ['AB-2', 'AB-3'], finalReview: { rounds: 1, ok: false }, programming: true };
+
+  assert.equal(reviewFingerprint(base), reviewFingerprint({ ...structuredClone(base), programming: false }));
+  assert.notEqual(reviewFingerprint(base), reviewFingerprint({ ...base, subtasks: ['AB-4'] }));
+  assert.notEqual(reviewFingerprint(base), reviewFingerprint({ ...base, finalReview: { rounds: 2, ok: false } }));
+  assert.notEqual(reviewFingerprint(base), reviewFingerprint({ ...base, finalReview: null }));
+  // Aplicada una revisión, la misma no se vuelve a aplicar.
+  assert.notEqual(reviewFingerprint(base), reviewFingerprint({ ...base, finalReview: { rounds: 1, ok: true } }));
+  assert.equal(reviewFingerprint(base), reviewFingerprint({ ...base, finalReview: { ok: false, rounds: 1 } }));
+});
+
+test('a subtask journal asks for the next run only once, and only after finishing its subtask', () => {
   const allowed = subtaskPolicy({ ticket: 'AB-1', subtask: 'AB-2' });
   const next = { op: 'dispatch', repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } };
 
+  assert.equal(allowed(next), false);
+  assert.equal(allowed({ op: 'move', key: 'AB-2', status: 'Finalizada' }), true);
+  // Terminada, no vuelve atrás: si no, la corrida siguiente la repetiría sin fin.
+  assert.equal(allowed({ op: 'move', key: 'AB-2', status: 'En curso' }), false);
   assert.equal(allowed(next), true);
   assert.equal(allowed(next), false);
+});
+
+test('a subtask journal of a pilot stops instead of asking for the next run, and never unhalts the ticket', () => {
+  const allowed = subtaskPolicy({ ticket: 'AB-1', subtask: 'AB-2', pilot: true });
+  const next = { op: 'dispatch', repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } };
+
+  assert.equal(allowed({ op: 'move', key: 'AB-2', status: 'Finalizada' }), true);
+  assert.equal(allowed(next), false);
+  assert.equal(allowed({ op: 'state', key: 'AB-1', set: { halted: true }, addCosts: {} }), true);
+  assert.equal(subtaskPolicy({ ticket: 'AB-1', subtask: 'AB-2' })({ op: 'state', key: 'AB-1', set: { halted: false }, addCosts: {} }), false);
+});
+
+test('a final review journal that creates fixes without saving them, or stops after asking for the next run, applies nothing', async () => {
+  const journals = [
+    [fix(1, ['bot', 'back']), reviewState({ halted: true })],
+    [fix(1, ['bot', 'back'])],
+    [reviewState({ finalReview: { rounds: 1, ok: true } }), nextRun, reviewState({ halted: true })],
+  ];
+  for (const ops of journals) {
+    const jira = new FakeJira();
+    jira.add('AB-1', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-2', 'AB-3'], finalReview: { rounds: 1, ok: false } } });
+
+    await assert.rejects(replay(ops, { jira, dispatcher: new FakeGitHub() }, review()), /does not end in an outcome/, JSON.stringify(ops));
+    assert.equal(jira.issues['AB-1'].subtasks.length, 0);
+  }
 });
 
 test('a journal with one refused operation applies nothing', async () => {

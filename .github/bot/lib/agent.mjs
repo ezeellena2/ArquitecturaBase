@@ -21,6 +21,8 @@ export function buildArgs({ role, schema, extraDir }) {
     '--json-schema', JSON.stringify(schema),
     // Sin Monitor el agente no se queda mirando la salida de un comando: lo corre y espera (ver BASH_SETTINGS).
     '--disallowedTools', 'Monitor',
+    // Ningún servidor MCP, tampoco los conectores de la cuenta: lo que el agente hace afuera pasa sólo por lo anotado.
+    '--strict-mcp-config',
   ];
   if (extraDir) args.push('--add-dir', extraDir);
   return args;

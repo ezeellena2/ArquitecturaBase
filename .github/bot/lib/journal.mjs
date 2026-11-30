@@ -73,7 +73,7 @@ export function planPolicy({ ticket, subtasks }) {
       case 'title': case 'summary': case 'plan': return isText(value);
       case 'subtasks': return Array.isArray(value) && value.length === created.length && value.every((key, index) => key === created[index]);
       case 'prs': return Array.isArray(value) && value.length === 0;
-      case 'suite': return value === null;
+      case 'suite': case 'finalReview': return value === null;
       case 'programming': case 'halted': case 'queued': return value === false;
       default: return false;
     }
@@ -97,22 +97,96 @@ export function planPolicy({ ticket, subtasks }) {
   };
 }
 
+const isNextRun = (op, ticket) => op.repo === REPOS.back && op.workflow === WORKFLOWS.program && op.ref === 'main' && op.inputs?.ticket === ticket && Object.keys(op.inputs).length === 1;
+
 // Lo que puede anotar una subtarea: moverse a sí misma, frenarse, comentar, cargar un Error y pedir una vez la corrida
-// siguiente del mismo ticket. Nunca mover el ticket principal: aprobar un plan es de una persona.
-export function subtaskPolicy({ ticket, subtask }) {
+// siguiente del mismo ticket. Esa corrida, sólo con la subtarea terminada, que ya no vuelve atrás, y nunca en un piloto:
+// si no, un agente engañado la repetiría sin fin o se saltearía la pausa. Nunca mover el ticket principal ni
+// destrabarlo: aprobar un plan y retomar son de una persona. `pilot` sale del Jira real.
+export function subtaskPolicy({ ticket, subtask, pilot = false }) {
   let creations = 0;
   let dispatches = 0;
+  let finished = false;
   return (op) => {
     switch (op.op) {
       case 'comment': return [ticket, subtask].includes(op.key) && isText(op.text);
-      case 'move': return op.key === subtask && [STATUS.inProgress, STATUS.inReview, STATUS.done].includes(op.status);
+      case 'move': {
+        const fits = !finished && op.key === subtask && [STATUS.inProgress, STATUS.inReview, STATUS.done].includes(op.status);
+        if (fits && op.status === STATUS.done) finished = true;
+        return fits;
+      }
       case 'labels': return op.key === subtask && subsetOf(op.add, [LABELS.stuck, LABELS.question]) && subsetOf(op.remove, []);
       case 'create': return !op.parent && op.type === ISSUE_TYPES.bug && ++creations <= 1 && subsetOf(op.labels, [LABELS.bot]) && isText(op.summary) && isText(op.description);
-      case 'state': return op.key === ticket && op.set && typeof op.set === 'object' && subsetOf(Object.keys(op.set), ['halted']) && Object.values(op.set).every((value) => typeof value === 'boolean') && numbers(op.addCosts);
-      case 'dispatch': return op.repo === REPOS.back && op.workflow === WORKFLOWS.program && op.ref === 'main' && op.inputs?.ticket === ticket && Object.keys(op.inputs).length === 1 && ++dispatches <= 1;
+      case 'state': return op.key === ticket && op.set && typeof op.set === 'object' && subsetOf(Object.keys(op.set), ['halted']) && Object.values(op.set).every((value) => value === true) && numbers(op.addCosts);
+      case 'dispatch': return finished && !pilot && isNextRun(op, ticket) && ++dispatches <= 1;
       default: return false;
     }
   };
+}
+
+// Lo que identifica la revisión final que eligió `elegir`: si cambia mientras corre (otro plan, otra vuelta, otro
+// resultado), lo que anotó ya no corresponde, y una revisión aplicada no se vuelve a aplicar.
+export function reviewFingerprint(state) {
+  return canonical({ subtasks: state?.subtasks ?? [], finalReview: state?.finalReview ?? null });
+}
+
+// Lo que puede anotar la revisión final (BD11). Comentar y frenar su ticket, y un solo resultado: sin errores (la misma
+// vuelta), arreglos (una subtarea por repo con errores, con `riesgo` si el ticket lo tiene, y la vuelta siguiente, sólo
+// antes del tope), agotada (sólo en el tope) o una consulta. La corrida siguiente, sólo después de un resultado que
+// sigue y nunca en un piloto ni con el ticket frenado. Así un agente engañado no la repite sin fin, no saca subtareas ni
+// les baja el nivel de revisión. `deep` y `pilot` salen del Jira real, no de lo anotado.
+export function finalReviewPolicy({ ticket, subtasks, rounds = 0, deep = false, pilot = false }) {
+  const created = [];
+  const repos = [];
+  let outcome = null;
+  let halted = false;
+  let dispatches = 0;
+  const outcomes = () => [
+    { halted: true },
+    ...(created.length ? [] : [{ finalReview: { rounds, ok: true } }, { halted: true, finalReview: { rounds, ok: false, question: true } }]),
+    ...(!created.length && rounds >= LIMITS.fixRounds ? [{ halted: true, finalReview: { rounds, ok: false, exhausted: true } }] : []),
+    ...(created.length && rounds < LIMITS.fixRounds ? [{ subtasks: [...subtasks, ...created], finalReview: { rounds: rounds + 1, ok: false } }] : []),
+  ];
+  const allowed = (op) => {
+    switch (op.op) {
+      case 'comment': return op.key === ticket && isText(op.text);
+      case 'labels': return op.key === ticket && subsetOf(op.add, [LABELS.stuck, LABELS.question]) && subsetOf(op.remove, []);
+      case 'create': {
+        const labels = Array.isArray(op.labels) ? op.labels : [];
+        const repo = labels.filter((label) => [LABELS.back, LABELS.front].includes(label));
+        const fits = outcome === null && rounds < LIMITS.fixRounds && op.parent === ticket && op.type === ISSUE_TYPES.subtask
+          && /^AB-NUEVA-\d+$/.test(op.placeholder ?? '') && !created.includes(op.placeholder)
+          && subsetOf(labels, [LABELS.bot, LABELS.back, LABELS.front, LABELS.risk]) && new Set(labels).size === labels.length
+          && labels.includes(LABELS.bot) && labels.includes(LABELS.risk) === deep && repo.length === 1 && !repos.includes(repo[0])
+          && isText(op.summary) && isText(op.description);
+        if (fits) {
+          created.push(op.placeholder);
+          repos.push(repo[0]);
+        }
+        return fits;
+      }
+      case 'state': {
+        if (op.key !== ticket || !numbers(op.addCosts)) return false;
+        const match = outcomes().find((candidate) => canonical(op.set) === canonical(candidate));
+        if (!match || (match.finalReview && outcome)) return false;
+        if (match.finalReview) outcome = match.finalReview.ok ? 'ok' : match.subtasks ? 'fixes' : 'stopped';
+        if (match.halted) halted = true;
+        return true;
+      }
+      case 'dispatch': return ['ok', 'fixes'].includes(outcome) && !halted && !pilot && isNextRun(op, ticket) && ++dispatches <= 1;
+      default: return false;
+    }
+  };
+  // Al final: una subtarea de arreglo sólo con la vuelta que la guarda, y nada de frenar después de pedir la corrida.
+  allowed.complete = () => (!created.length || outcome === 'fixes') && !(dispatches && halted);
+  return allowed;
+}
+
+// Para comparar lo anotado con lo esperado sin depender del orden de las claves.
+function canonical(value) {
+  return JSON.stringify(value ?? null, (_, inner) => (inner && typeof inner === 'object' && !Array.isArray(inner)
+    ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : inner));
 }
 
 function numbers(costs) {
@@ -125,6 +199,7 @@ export async function replay(ops, { jira, dispatcher }, allowed) {
   if (!Array.isArray(ops)) throw new Error('The journal is not a list.');
   const refused = ops.filter((op) => !allowed(op));
   if (refused.length) throw new Error(`The journal has ${refused.length} operation(s) this step may not do: ${refused.map((op) => op.op).join(', ')}.`);
+  if (allowed.complete && !allowed.complete()) throw new Error('The journal does not end in an outcome this step may leave.');
 
   const created = new Map();
   const resolve = (value) => {

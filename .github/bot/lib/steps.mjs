@@ -1,6 +1,6 @@
 // Los pasos del bot de desarrollo (docs/plans/2026-11-29-bot-de-desarrollo.md, ADR 0035). Cada uno recibe lo que usa
-// para que los tests lo prueben con dobles. `plan` y `workSubtask` corren con agentes: en la corrida real reciben un Jira
-// que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
+// para que los tests lo prueben con dobles. `plan`, `workSubtask` y `finalReview` corren con agentes: en la corrida real
+// reciben un Jira que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
 
 import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, PROTECTED_PATHS, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
 import { prompt } from './prompts.mjs';
@@ -69,6 +69,7 @@ export async function plan(ticket, deps) {
       queued: false,
       prs: [],
       suite: null,
+      finalReview: null,
     },
     addCosts: spent,
   });
@@ -83,8 +84,8 @@ export async function plan(ticket, deps) {
   return { planned: keys };
 }
 
-// Qué toca en la próxima corrida de «Bot · Programar»: una subtarea, abrir los PR o nada. Un ticket frenado lo retoma una
-// persona (Jira o Actions), nunca una corrida que disparó el mismo bot.
+// Qué toca en la próxima corrida de «Bot · Programar»: una subtarea, la revisión final, abrir los PR o nada. Un ticket
+// frenado lo retoma una persona (Jira o Actions), nunca una corrida que disparó el mismo bot.
 export async function choose(ticket, deps) {
   const { jira, dispatcher, byBot = false } = deps;
   validTicket(ticket);
@@ -108,6 +109,13 @@ export async function choose(ticket, deps) {
     }
   }
 
+  // La revisión final frena el ticket entero, no una subtarea.
+  const stopped = [LABELS.stuck, LABELS.question].find((label) => issue.labels.includes(label));
+  if (stopped) {
+    if (!state.halted) await jira.updateState(ticket, { set: { halted: true } });
+    return none(`${ticket} está frenado (${stopped}).`);
+  }
+
   for (const key of state.subtasks) {
     const subtask = await jira.issue(key);
     if (subtask.labels.includes(LABELS.discarded)) continue;
@@ -118,8 +126,15 @@ export async function choose(ticket, deps) {
     }
     if (subtask.status !== STATUS.done) {
       if (!state.programming || state.halted || state.queued) await jira.updateState(ticket, { set: { programming: true, halted: false, queued: false } });
-      return { action: 'subtask', subtask: key, repo: subtask.labels.includes(LABELS.front) ? 'front' : 'back' };
+      return { action: 'subtask', subtask: key, repo: repoOf(subtask) };
     }
+  }
+  // Con más de una subtarea, una revisión final mira el cambio entero antes de abrir los PR (BD11). Si agotó sus vueltas
+  // o dejó una consulta y una persona retomó el ticket, se abren igual.
+  const review = state.finalReview ?? {};
+  if (!review.ok && !review.exhausted && !review.question && (await reviewableSubtasks(issue, jira)).length > 1) {
+    if (!state.programming || state.halted || state.queued) await jira.updateState(ticket, { set: { programming: true, halted: false, queued: false } });
+    return { action: 'review' };
   }
   return { action: 'close' };
 }
@@ -264,6 +279,116 @@ export async function workSubtask(ticket, subtaskKey, deps) {
   return { done: subtaskKey };
 }
 
+// Con más de una subtarea, antes de abrir los PR: el cambio entero del ticket, back y front juntos (BD11). Lo que
+// encuentra va a una subtarea de arreglo por repo, que sigue el camino de siempre, y después corre de nuevo, hasta dos
+// vueltas. No escribe: lo que deje se descarta en los dos repos.
+export async function finalReview(ticket, deps) {
+  const { jira, git, agent, dispatcher, dirs, log } = deps;
+  validTicket(ticket);
+  const parent = await jira.issue(ticket);
+  if (parent.project !== PROJECT || parent.parent) throw new Error(`${ticket} is not a main ticket of ${PROJECT}.`);
+  const state = (await jira.state(ticket)) ?? {};
+  const subtasks = await reviewableSubtasks(parent, jira);
+  const rounds = state.finalReview?.rounds ?? 0;
+  const spent = {};
+  const branch = branchFor(ticket);
+  const deep = subtasks.some((subtask) => subtask.labels.includes(LABELS.risk));
+  const level = deep ? 'a fondo' : 'liviano';
+  const halt = (reason, label = LABELS.stuck, set = {}) => haltTicket({ ticket, reason, label, set, spent, jira, log });
+  const next = async (result) => {
+    if (parent.labels.includes(LABELS.pilot)) {
+      await jira.updateState(ticket, { set: { halted: true } });
+      await jira.comment(ticket, `Piloto: frené después de la revisión final, como estaba previsto. Para seguir, corré «Bot · Programar» con ${ticket} desde Actions.`);
+      log(`Revisión final de ${ticket} lista. Piloto: el bot espera.`);
+      return { ...result, paused: true };
+    }
+    await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket });
+    log(`Revisión final de ${ticket} lista. Sigue el próximo paso.`);
+    return result;
+  };
+
+  const heads = {};
+  for (const repo of ['back', 'front']) {
+    try {
+      git.prepareBranch(dirs[repo], REPOS[repo], branch);
+      heads[repo] = git.head(dirs[repo]);
+    } catch (error) {
+      return halt(`No pude preparar la rama ${branch} de ${REPOS[repo]}: ${error.message}`);
+    }
+  }
+
+  log(`Revisor final (${level}, revisión ${rounds + 1}): ${ticket}`);
+  let reviewed;
+  try {
+    reviewed = await agent.run({
+      role: 'finalReviewer',
+      cwd: dirs.back,
+      extraDir: dirs.front,
+      schema: SCHEMAS.finalReviewer,
+      prompt: prompt('finalReviewer', {
+        ticket,
+        titulo: parent.summary,
+        descripcion: truncate(parent.description || '(sin descripción)', 15000),
+        plan: truncate(state.plan ?? state.summary ?? '', 8000),
+        subtareas: bullets(subtasks.map((subtask) => `${subtask.key} [${repoOf(subtask)}] ${subtask.summary}`)),
+        nivel: level,
+        rama: branch,
+        vuelta: rounds + 1,
+      }),
+    });
+  } finally {
+    for (const repo of ['back', 'front']) git.discard(dirs[repo], heads[repo]);
+  }
+  addCost(spent, 'finalReviewer', reviewed.cost);
+  if (!reviewed.ok) return halt(`El revisor final no terminó: ${reviewed.error}`);
+
+  const { errores, sugerencias, choques } = reviewed.output;
+  await jira.comment(ticket, [
+    `Revisor final (${level}, revisión ${rounds + 1}): ${count(errores.length, 'error', 'errores', 'sin errores')}${sugerencias.length ? ` y ${count(sugerencias.length, 'sugerencia', 'sugerencias')}` : ''}.`,
+    ...(errores.length ? [`Errores:\n${bullets(errores.map(formatFinalError))}`] : []),
+    ...(sugerencias.length ? [`Sugerencias, sin arreglo:\n${bullets(sugerencias)}`] : []),
+  ].join('\n\n'));
+  if (choques.length) {
+    return halt([
+      'El revisor final encontró algo que choca con una decisión ya tomada:',
+      bullets(choques.map((clash) => `${clash.decision}: ${clash.explicacion}`)),
+      'No lo arreglo: lo decide una persona.',
+    ].join('\n\n'), LABELS.question, { finalReview: { rounds, ok: false, question: true } });
+  }
+
+  if (!errores.length) {
+    await jira.updateState(ticket, { set: { finalReview: { rounds, ok: true } }, addCosts: spent });
+    return next({ reviewed: ticket });
+  }
+  if (rounds >= LIMITS.fixRounds) {
+    return halt(
+      `Agoté las ${LIMITS.fixRounds} vueltas de la revisión final. Lo que sigue mal:\n${bullets(errores.map(formatFinalError))}`,
+      LABELS.stuck,
+      { finalReview: { rounds, ok: false, exhausted: true } },
+    );
+  }
+
+  const fixes = [];
+  for (const repo of ['back', 'front']) {
+    const own = errores.filter((error) => error.repo === repo);
+    if (!own.length) continue;
+    fixes.push(await jira.create({
+      parent: ticket,
+      type: ISSUE_TYPES.subtask,
+      summary: `Arreglos de la revisión final, vuelta ${rounds + 1} (${repo})`,
+      description: [
+        `La revisión final de ${ticket} miró el cambio entero, back y front juntos, y pide corregir en ${REPOS[repo]}:`,
+        bullets(own.map(formatError)),
+        `Criterios:\n${bullets(['Cada punto queda corregido, con un test que lo pruebe en rojo antes del arreglo.', 'Si un punto es incorrecto, no se arregla: se explica en el resumen.'])}`,
+      ].join('\n\n'),
+      labels: [LABELS.bot, repo, ...(deep ? [LABELS.risk] : [])],
+    }));
+  }
+  await jira.updateState(ticket, { set: { subtasks: [...(state.subtasks ?? []), ...fixes], finalReview: { rounds: rounds + 1, ok: false } }, addCosts: spent });
+  await jira.comment(ticket, `Creé ${fixes.join(' y ')} con los arreglos. Siguen el camino de siempre y después la revisión final corre de nuevo.`);
+  return next({ fixes });
+}
+
 // Todas las subtareas terminaron: un PR por repo que cambió y la suite completa en deploy.yml (freno 2).
 export async function close(ticket, deps) {
   const { jira, github, dispatcher, log } = deps;
@@ -398,6 +523,31 @@ async function haltSubtask({ ticket, subtask, reason, label, spent, jira, log })
   return { halted: subtask };
 }
 
+// La revisión final frena el ticket entero. Si agotó sus vueltas o dejó una consulta y una persona lo retoma, se abren
+// los PR igual: el revisor no lee los comentarios, así que volver a revisar daría lo mismo.
+async function haltTicket({ ticket, reason, label, set, spent, jira, log }) {
+  await jira.labels(ticket, { add: [label] });
+  const resume = `Para seguir, sacá la etiqueta ${label} y corré «Bot · Programar» con ${ticket} desde Actions`;
+  const opensAnyway = set.finalReview?.exhausted || set.finalReview?.question
+    ? `${resume}: el bot abre los PR igual y esto queda acá para el freno 2.`
+    : `${resume}: la revisión final corre de nuevo.`;
+  await jira.comment(ticket, `${reason}\n\nFrené el ticket con la etiqueta ${label}. Una persona decide: cambiar el plan, comentando qué cambiar y devolviéndolo a «${STATUS.forBot}», o seguir. ${opensAnyway}`);
+  await jira.updateState(ticket, { set: { halted: true, ...set }, addCosts: spent });
+  log(`Frené ${ticket} en la revisión final.`);
+  return { halted: ticket };
+}
+
+// Las subtareas que cuentan para la revisión final: todas las del bot en el ticket, también las de un plan anterior, que
+// siguen en la rama, menos las descartadas.
+export async function reviewableSubtasks(issue, jira) {
+  const subtasks = [];
+  for (const key of issue.subtasks ?? []) {
+    const subtask = await jira.issue(key);
+    if (subtask.labels.includes(LABELS.bot) && !subtask.labels.includes(LABELS.discarded)) subtasks.push(subtask);
+  }
+  return subtasks;
+}
+
 export async function releaseQueue(ticket, { jira, dispatcher }) {
   const next = await findTicket(ticket, jira, (other) => other.subtasks?.length && !other.halted && !other.programming);
   if (next) await dispatcher.dispatch(REPOS.back, WORKFLOWS.program, 'main', { ticket: next });
@@ -425,11 +575,15 @@ async function backToTodo(ticket, jira, spent, reason) {
   return { returned: true };
 }
 
+// El PR es público: dice si hubo revisión final, pero lo que encontró queda en Jira.
 function pullRequestBody(ticket, state) {
+  const review = state.finalReview?.ok
+    ? ' Antes de abrir el PR, una revisión final miró el cambio entero, back y front juntos.'
+    : state.finalReview?.exhausted || state.finalReview?.question ? ' La revisión final dejó algo sin resolver: está en el ticket.' : '';
   return [
     state.summary ?? '',
     `Ticket ${ticket} del tablero AB. Subtareas: ${(state.subtasks ?? []).join(', ')}.`,
-    'Lo armó el bot de desarrollo: cada subtarea pasó por programador, revisor y verificador. La suite completa corre aparte y deja su marca acá. Unirlo publica en Azure dev.',
+    `Lo armó el bot de desarrollo: cada subtarea pasó por programador, revisor y verificador.${review} La suite completa corre aparte y deja su marca acá. Unirlo publica en Azure dev.`,
   ].join('\n\n');
 }
 
@@ -457,3 +611,5 @@ function ignore(log, reason) {
 const none = (reason) => ({ action: 'none', reason });
 const count = (n, one, many, zero = `0 ${many}`) => (n === 0 ? zero : `${n} ${n === 1 ? one : many}`);
 const formatError = (error) => `${error.archivo}: ${error.problema} (${error.por_que})`;
+const formatFinalError = (error) => `[${error.repo}] ${formatError(error)}`;
+const repoOf = (subtask) => (subtask.labels.includes(LABELS.front) ? 'front' : 'back');

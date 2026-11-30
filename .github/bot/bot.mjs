@@ -2,10 +2,12 @@
 // Entrada de los workflows bot-*.yml: `node .github/bot/bot.mjs <paso>`. Todo llega por variables de entorno.
 //
 // Un agente con Bash nunca comparte trabajo de GitHub con una credencial: en una misma máquina podría leerla o cambiar lo
-// que corre después. «Bot · Programar» tiene tres trabajos, cada uno en su máquina:
+// que corre después. Una subtarea de «Bot · Programar» pasa por tres trabajos, cada uno en su máquina:
 //   elegir    (Jira y la App)                  decide el paso y sella lo que la subtarea necesita del ticket;
 //   trabajar  (sólo el token de Claude)        `subtarea` corre los agentes y `sellar` sella lo anotado y empaqueta la rama;
 //   entregar  (Jira y la App, sin agentes)     abre el sobre, empuja el paquete y aplica lo anotado si su política lo permite.
+// La revisión final del ticket entero (BD11) sigue el mismo corte: `revision` corre el agente sólo con el token de Claude
+// y `aplicar-revision`, en otra máquina, aplica lo anotado con su política. No escribe: no hay rama que empaquetar.
 // El planificador sólo lee y no tiene Bash: su trabajo lee Jira, corre el agente y aplica (`leer`, `planificar`, `aplicar`).
 // cerrar y seguimiento no corren agentes.
 
@@ -18,8 +20,8 @@ import { GitHub } from './lib/github.mjs';
 import { createBundle, createGit, deliverBundle } from './lib/git.mjs';
 import { runAgent } from './lib/agent.mjs';
 import { seal, unseal } from './lib/handoff.mjs';
-import { JournalDispatcher, JournalJira, planPolicy, replay, subtaskPolicy } from './lib/journal.mjs';
-import { choose, close, follow, keepActiveMoving, plan, releaseQueue, reportCrash, workSubtask } from './lib/steps.mjs';
+import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy } from './lib/journal.mjs';
+import { choose, close, finalReview, follow, keepActiveMoving, plan, releaseQueue, reportCrash, reviewableSubtasks, workSubtask } from './lib/steps.mjs';
 import { redact, truncate, validTicket } from './lib/text.mjs';
 
 const env = process.env;
@@ -50,6 +52,20 @@ async function subtaskSnapshot(client, ticket, subtask) {
   return { issues: { [ticket]: trim(parent), [subtask]: trim(child) }, states: { [ticket]: await client.state(ticket) } };
 }
 
+// Lo que la revisión final necesita: el ticket y todas sus subtareas, sin comentarios. De las subtareas usa el título y
+// las etiquetas: la descripción no viaja, porque el sobre va en registros públicos.
+async function reviewSnapshot(client, ticket) {
+  const parent = await client.issue(ticket);
+  const issues = { [ticket]: { ...parent, description: truncate(parent.description, 20000), comments: [] } };
+  for (const key of parent.subtasks) issues[key] = { ...(await client.issue(key)), description: '', comments: [] };
+  return { issues, states: { [ticket]: await client.state(ticket) } };
+}
+
+const CHOSEN = {
+  close: 'Todas las subtareas terminaron: toca abrir los PR.',
+  review: 'Todas las subtareas terminaron: toca la revisión final del ticket entero.',
+};
+
 async function choosePlace() {
   const ticket = validTicket(env.TICKET);
   const client = jira();
@@ -57,16 +73,21 @@ async function choosePlace() {
   try {
     const choice = await choose(ticket, deps);
     let envelope = '';
+    let fingerprint = '';
     if (choice.action === 'subtask') {
       envelope = seal(await subtaskSnapshot(client, ticket, choice.subtask), sealing('sobre'));
       await client.moveTo(choice.subtask, STATUS.inProgress);
+    } else if (choice.action === 'review') {
+      const snapshot = await reviewSnapshot(client, ticket);
+      envelope = seal(snapshot, sealing('sobre'));
+      fingerprint = reviewFingerprint(snapshot.states[ticket]);
     } else if (choice.action === 'none' && !choice.waiting) {
       await keepActiveMoving(ticket, deps);
     }
-    output({ action: choice.action, subtask: choice.subtask ?? '', repo: choice.repo ?? '', sobre: envelope });
-    log(choice.reason ?? (choice.action === 'close' ? 'Todas las subtareas terminaron: toca abrir los PR.' : `Sigue ${choice.subtask} (${choice.repo}).`));
+    output({ action: choice.action, subtask: choice.subtask ?? '', repo: choice.repo ?? '', sobre: envelope, huella: fingerprint });
+    log(choice.reason ?? CHOSEN[choice.action] ?? `Sigue ${choice.subtask} (${choice.repo}).`);
   } catch (error) {
-    output({ action: 'none', subtask: '', repo: '', sobre: '' });
+    output({ action: 'none', subtask: '', repo: '', sobre: '', huella: '' });
     await reportCrash(ticket, 'elegir', redact(error.message), { jira: client }).catch(() => {});
     await releaseQueue(ticket, deps).catch(() => {});
     throw error;
@@ -89,6 +110,7 @@ async function runWithAgents(snapshot) {
   let failure = null;
   try {
     if (command === 'planificar') await plan(env.TICKET, deps);
+    else if (command === 'revision') await finalReview(env.TICKET, deps);
     else await workSubtask(env.TICKET, env.SUBTAREA, deps);
   } catch (error) {
     failure = redact(error.message);
@@ -98,15 +120,18 @@ async function runWithAgents(snapshot) {
   }
 }
 
-// En el trabajo de los agentes, al final y aunque algo haya fallado: lo anotado, sellado, y la rama en un paquete.
+// En el trabajo de los agentes, al final y aunque algo haya fallado: lo anotado, sellado, y la rama en un paquete. La
+// revisión final no escribe, así que no empaqueta nada.
 function sealWork() {
+  const step = env.BOT_STEP === 'revision' ? 'revision' : 'subtarea';
   let journal;
   try {
     journal = readJson('journal.json');
   } catch {
-    journal = { step: 'subtarea', ticket: env.TICKET, subtask: env.SUBTAREA, ops: [], error: 'el paso de agentes no dejó lo que hizo' };
+    journal = { step, ticket: env.TICKET, subtask: env.SUBTAREA ?? null, ops: [], error: 'el paso de agentes no dejó lo que hizo' };
   }
   output({ anotado: seal(journal, sealing('anotado')) });
+  if (step === 'revision') return;
   const repo = env.BOT_REPO === 'front' ? 'front' : 'back';
   try {
     const bundle = createBundle({ cwd: dirs()[repo], branch: branchFor(env.TICKET), out: bundlePath });
@@ -181,13 +206,66 @@ async function deliver() {
   if (stop) ops = ops.filter((op) => op.op !== 'dispatch' && !(op.op === 'move' && op.status === STATUS.done));
 
   try {
-    const result = await replay(ops, deps, subtaskPolicy({ ticket, subtask }));
+    const pilot = (await client.issue(ticket)).labels.includes(LABELS.pilot);
+    const result = await replay(ops, deps, subtaskPolicy({ ticket, subtask, pilot }));
     log(`Apliqué en Jira ${result.applied} cambios.`);
+    // Sin pedir la corrida siguiente ni frenar, el ticket quedaría trabado en silencio.
+    if (!stop && !ops.some((op) => op.op === 'dispatch') && !(await client.state(ticket))?.halted) stop = 'la subtarea no dejó un resultado';
   } catch (error) {
     stop = `Descarté lo que anotó el paso de agentes: ${error.message}`;
   }
   if (stop) {
     await reportCrash(ticket, 'subtarea', stop, { jira: client, subtask });
+    process.exitCode = 1;
+  }
+  if ((await client.state(ticket))?.halted) await releaseQueue(ticket, deps);
+}
+
+// La revisión final, en otra máquina y sin agentes: abre el sobre y aplica lo anotado que su política permite, con el
+// nivel y el piloto del Jira real. Si el ticket cambió mientras corría (otro plan, otra vuelta, una persona lo frenó),
+// lo anotado ya no corresponde. Si el paso de agentes se cortó, no pide la corrida siguiente, y si no dejó un resultado,
+// el ticket lo dice en vez de quedar trabado en silencio.
+async function applyReview() {
+  const ticket = validTicket(env.TICKET);
+  const client = jira();
+  const deps = { jira: client, dispatcher: github() };
+  let journal;
+  try {
+    journal = unseal(env.ANOTADO, sealing('anotado'));
+    if (journal.step !== 'revision' || journal.ticket !== ticket) throw new Error('lo anotado es de otro paso');
+  } catch (error) {
+    await reportCrash(ticket, 'revisión final', `no dejó lo que hizo (${error.message}).`, { jira: client });
+    await releaseQueue(ticket, deps);
+    process.exitCode = 1;
+    return;
+  }
+
+  const parent = await client.issue(ticket);
+  const state = (await client.state(ticket)) ?? {};
+  if (parent.status !== STATUS.inProgress || !state.programming || state.halted || reviewFingerprint(state) !== env.HUELLA) {
+    log('El ticket cambió mientras corría la revisión final: no apliqué lo que anotó.');
+    return;
+  }
+  const subtasks = await reviewableSubtasks(parent, client);
+  const policy = finalReviewPolicy({
+    ticket,
+    subtasks: state.subtasks ?? [],
+    rounds: state.finalReview?.rounds ?? 0,
+    deep: subtasks.some((subtask) => subtask.labels.includes(LABELS.risk)),
+    pilot: parent.labels.includes(LABELS.pilot),
+  });
+  let stop = journal.error ? `el revisor final se cortó: ${journal.error}` : null;
+  try {
+    if (!Array.isArray(journal.ops) || !journal.ops.every((op) => op && typeof op === 'object')) throw new Error('lo anotado no es una lista de operaciones');
+    const ops = stop ? journal.ops.filter((op) => op.op !== 'dispatch') : journal.ops;
+    const result = await replay(ops, deps, policy);
+    log(`Apliqué en Jira ${result.applied} cambios.`);
+    if (!stop && !ops.some((op) => op.op === 'dispatch') && !(await client.state(ticket))?.halted) stop = 'la revisión final no dejó un resultado';
+  } catch (error) {
+    stop = `Descarté lo que anotó la revisión final: ${error.message}`;
+  }
+  if (stop) {
+    await reportCrash(ticket, 'revisión final', stop, { jira: client });
     process.exitCode = 1;
   }
   if ((await client.state(ticket))?.halted) await releaseQueue(ticket, deps);
@@ -238,8 +316,10 @@ async function main() {
     case 'planificar': return runWithAgents(readJson('snapshot.json'));
     case 'aplicar': return applyPlan();
     case 'subtarea': return runWithAgents(unseal(env.SOBRE, sealing('sobre')));
+    case 'revision': return runWithAgents(unseal(env.SOBRE, sealing('sobre')));
     case 'sellar': return sealWork();
     case 'entregar': return deliver();
+    case 'aplicar-revision': return applyReview();
     case 'cerrar': return closeTicket();
     case 'seguimiento': return followRun();
     default: throw new Error(`Unknown step: ${command}`);
