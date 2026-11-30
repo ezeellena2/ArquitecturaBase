@@ -20,8 +20,8 @@ procedimiento con el skill [`publicar-en-azure`](../../.claude/skills/publicar-e
 - **La infraestructura** no la crea el pipeline: la crea [`provision-azure.sh`](provision-azure.sh), que se puede volver a
   correr sin regenerar contraseñas, certificados ni anillos.
 
-Dev está en https://ca-arquitecturabase-dev.lemonmushroom-745a5099.centralus.azurecontainerapps.io; los clientes, con su
-dirección y desde cuándo, en la [tabla de clientes](produccion-por-cliente.md#clientes).
+Dev está en https://ca-arquitecturabase-dev.lemonmushroom-745a5099.centralus.azurecontainerapps.io; las instalaciones de los
+clientes no se listan en el repo ([producción por cliente](produccion-por-cliente.md#las-instalaciones)).
 
 ## Qué se configura y dónde
 
@@ -67,7 +67,7 @@ instalación genera su anillo) ni los user-secrets del AppHost. Fijos: `AZURE_SU
 5. **Actions › Publicar en un cliente** con `prod-<cliente>` (o
    `gh workflow run deploy-production.yml -f environment=prod-<cliente>`) y aprobarlo en «Review deployments».
 6. Comprobar (abajo), entrar con el administrador, cargar la clave de IA con «Probar conexión» y la información del negocio.
-7. Anotar la instalación en la [tabla de clientes](produccion-por-cliente.md#clientes).
+7. Anotar la instalación fuera del repo ([producción por cliente](produccion-por-cliente.md#las-instalaciones)).
 
 ### Publicar una versión
 

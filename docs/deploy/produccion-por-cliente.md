@@ -13,11 +13,12 @@ compilar.
 **Costo:** unos USD 35 a 60 por mes por cliente (PostgreSQL B1ms, la Api y Redis siempre prendidos, Storage y logs), más
 los mensajes de WhatsApp que cobre Meta. El script deja un presupuesto mensual del grupo que avisa al titular.
 
-## Clientes
+## Las instalaciones
 
-| Cliente | Instalación | Origen | WhatsApp | Desde |
-|---|---|---|---|---|
-| La Clementina | `clementina` (`rg-arquitecturabase-clementina`, environment `prod-clementina`) | https://ca-arquitecturabase-clementina.ambitiousplant-1538edac.centralus.azurecontainerapps.io, sin dominio propio todavía | sin número todavía | 2026-11-27, corrida 46018782806 |
+El repo es público, así que no lista las instalaciones ni sus datos. Cada una está en Azure, en su grupo
+`rg-arquitecturabase-<cliente>`, y en GitHub, en su environment `prod-<cliente>`. A qué empresa corresponde, su número
+de WhatsApp y sus identificadores de Meta los guarda el titular fuera del repo. El nombre corto es un código neutro
+(`inst01`, `inst02`…), nunca el de la empresa: el environment y sus despliegues se ven en la página del repo.
 
 El administrador inicial de cada instalación es el titular, que después invita a la gente del cliente. Su cuenta nace con el
 idioma del navegador (`Accept-Language`); se cambia desde su menú.
@@ -28,8 +29,8 @@ idioma del navegador (`Accept-Language`); se cambia desde su menú.
 
 | Dato | Para qué |
 |---|---|
-| Nombre corto, de 2 a 12 minúsculas y dígitos (por ejemplo `clementina`) | Los nombres de los recursos y el environment `prod-<cliente>` |
-| Subdominio (por ejemplo `ocha.midominio.com`) | El origen público; opcional al principio |
+| Nombre corto, de 2 a 12 minúsculas y dígitos, sin el nombre de la empresa (por ejemplo `inst01`) | Los nombres de los recursos y el environment `prod-<cliente>` |
+| Subdominio (por ejemplo `inst01.midominio.com`) | El origen público; opcional al principio |
 | Correo del administrador del cliente | `SEED_ADMIN_EMAIL`: la única cuenta que se puede crear al empezar (InviteOnly); desde ahí invita al resto |
 | Cuenta SMTP | Por defecto la Gmail del titular; con varias instalaciones comparte el cupo de unos 500 por día, y conviene `EMAIL_DAILY_LIMIT` (más de 50, por la reserva de invitaciones) |
 | Número de WhatsApp del cliente, registrado en la app de Meta del titular | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` y `WHATSAPP_DISPLAY_PHONE_NUMBER`; el token, el App Secret y la palabra de verificación son los de la app |
@@ -41,7 +42,7 @@ SMS o llamada lo pone el titular. En esa cuenta de WhatsApp tienen que estar apr
 ### 2. Crear la instalación
 
 ```bash
-INSTALLATION=ocha CUSTOM_DOMAIN=ocha.midominio.com ALERT_EMAIL=<correo del titular> \
+INSTALLATION=inst01 CUSTOM_DOMAIN=inst01.midominio.com ALERT_EMAIL=<correo del titular> \
 AZURE_SUBSCRIPTION_ID=<id> GITHUB_REPOSITORY=ezeellena2/ArquitecturaBase \
 SEED_ADMIN_EMAIL=admin@cliente.com SMTP_USERNAME=... SMTP_PASSWORD=... SMTP_FROM_ADDRESS=... EMAIL_DAILY_LIMIT=150 \
 WHATSAPP_PHONE_NUMBER_ID=... WHATSAPP_ACCESS_TOKEN=... WHATSAPP_APP_SECRET=... WHATSAPP_VERIFY_TOKEN=... \

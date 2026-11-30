@@ -63,8 +63,8 @@ los comprobantes anteriores conservan exactamente su huella.
 
 ## Prueba real
 
-El 2026-11-27, con la clave «ArquitecturaBase Places Servidor», se buscó un lugar en Azure dev y en La Clementina, y en
-La Clementina se eligió y guardó su ubicación. Queda revisar la cuota diaria y la rotación de la clave. Repetir la
+El 2026-11-27, con la clave «ArquitecturaBase Places Servidor», se buscó un lugar en Azure dev y en producción, y en
+producción se eligió y guardó la ubicación de la empresa. Queda revisar la cuota diaria y la rotación de la clave. Repetir la
 prueba (buscar por nombre y ciudad, abrir la ficha, guardar y recargar) con ambos permisos
 ai.business.read/ai.business.manage; puede tener costo.
 Sin clave, el resto del módulo funciona y el buscador no se muestra (`place-search` no se publica; la ruta da 409

@@ -164,8 +164,8 @@ aparte.
   2. sacarle el webhook al número y darlo de baja en Meta;
   3. `az group delete`, que borra la instalación entera, con su identidad de GitHub;
   4. borrar el environment y el redirect de Google.
-- **El primer cliente** se publicó el 27/11, sin dominio propio ni número de WhatsApp todavía; su fila está en la
-  [tabla de clientes](../../deploy/produccion-por-cliente.md#clientes). El administrador inicial de cada instalación es el
+- **El primer cliente** se publicó el 27/11, sin dominio propio ni número de WhatsApp todavía; sus datos quedan fuera
+  del repo ([producción por cliente](../../deploy/produccion-por-cliente.md#las-instalaciones)). El administrador inicial de cada instalación es el
   titular, que después invita a la gente del cliente. Su cuenta nace con el idioma del navegador y se cambia desde su menú.
 
 ## 5. Lo que se configura fuera del script

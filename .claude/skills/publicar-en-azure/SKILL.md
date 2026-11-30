@@ -19,7 +19,7 @@ agrega sólo cómo hacerlo desde la PC del titular.
   clave nueva de Google, con un `Read-Host -AsSecureString` que le das en un bloque de PowerShell), contraseñas y códigos
   por SMS. Vos nunca escribís una clave ni una contraseña en una página.
 - **Su Chrome:** las consolas (Azure, Google Cloud, Meta, GitHub) y la app se manejan con Claude in Chrome, en su perfil
-  de Gmail, nunca en el de LC Agro. Si hay varios navegadores conectados, mirá sus pestañas antes de actuar.
+  de Gmail, nunca en el de un cliente. Si hay varios navegadores conectados, mirá sus pestañas antes de actuar.
 
 ## Herramientas en esta PC
 
@@ -34,7 +34,8 @@ agrega sólo cómo hacerlo desde la PC del titular.
 
 Desde la raíz del repo, en Bash. Lee los user-secrets, arma las variables y el archivo de perfiles en el scratchpad, y
 los borra al terminar. Agregá las variables propias de la instalación (`INSTALLATION`, `CUSTOM_DOMAIN`,
-`EMAIL_DAILY_LIMIT`, `SEED_ADMIN_EMAIL` si el administrador no es el titular, y para dev `PG` y `ACA_ENV`).
+`EMAIL_DAILY_LIMIT`, `SEED_ADMIN_EMAIL` si el administrador no es el titular, y para dev `PG` y `ACA_ENV`). `INSTALLATION` es un
+código neutro (`inst01`), nunca el nombre de la empresa: el environment se ve en el repo público.
 
 ```bash
 export PATH="/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin:$PATH"
@@ -75,6 +76,6 @@ propio hacia el túnel de la PC) y un cliente lleva siempre su propio número, n
 1. Comprobar con los pasos de «Comprobar» del README: revisión sana, `/health`, ingreso en su Chrome.
 2. En la pantalla de la instalación: él pega la clave de OpenAI; vos elegís `gpt-6.1-sol`, marcás «Disponible»,
    «Probar conexión» y «Guardar». La información del negocio la podés cargar vos con lo que él te pase o con su sitio.
-3. Una instalación o un cambio de configuración nuevo va a la [tabla de clientes](../../../docs/deploy/produccion-por-cliente.md#clientes)
-   o a las notas de [Azure dev](../../../docs/deploy/azure-dev.md), y a la memoria `produccion-por-cliente`. Commit en
-   español; el push, sólo con su sí.
+3. Lo de la instalación de un cliente (a qué empresa corresponde, su número, sus identificadores y sus cambios) va sólo a
+   la memoria `produccion-por-cliente`, nunca al repo, que es público. Lo de dev va a las notas de
+   [Azure dev](../../../docs/deploy/azure-dev.md). Commit en español; el push, sólo con su sí.
