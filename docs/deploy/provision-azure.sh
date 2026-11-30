@@ -33,6 +33,12 @@
 #   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE
 #                            opcionales: con el número se prende WhatsApp. En dev el webhook de la app de Meta se carga
 #                            a mano; en un cliente, la publicación le pone al número un webhook propio hacia su origen.
+#   HELPDESK_JIRA_BASE_URL, HELPDESK_JIRA_PROJECT_KEY, HELPDESK_JIRA_BUG_TYPE_ID, HELPDESK_JIRA_TASK_TYPE_ID,
+#   HELPDESK_JIRA_EMAIL, HELPDESK_JIRA_TOKEN
+#                            opcionales: con la dirección (https://<sitio>.atlassian.net) se prende Soporte, y hacen falta
+#                            todas. Son las mismas para todas las instalaciones: el proyecto de soporte, los ids de los
+#                            tipos «Error» y «Tarea», y el correo y el token de la cuenta del soporte. El token va como
+#                            secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
 #   LOCATION, RG y los nombres de abajo tienen valores por defecto; los que deben ser únicos en Azure llevan un sufijo
 #   derivado de la suscripción, así una segunda corrida encuentra los mismos recursos.
 set -euo pipefail
@@ -47,6 +53,21 @@ if [[ ! "$INSTALLATION" =~ ^[a-z][a-z0-9]{1,11}$ ]]; then
   # El tope sale del nombre de la Container App (32): ca-arquitecturabase-<instalación>.
   echo "INSTALLATION va en minúsculas y dígitos, de 2 a 12, empezando con una letra." >&2
   exit 1
+fi
+# Soporte a medias no arranca la Api: se frena antes de tocar Azure, con lo que falta.
+if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
+  if [[ ! "$HELPDESK_JIRA_BASE_URL" =~ ^https://[^/[:space:]]+ ]]; then
+    echo "HELPDESK_JIRA_BASE_URL va con https, como https://<sitio>.atlassian.net." >&2
+    exit 1
+  fi
+  helpdesk_missing=()
+  for name in HELPDESK_JIRA_PROJECT_KEY HELPDESK_JIRA_BUG_TYPE_ID HELPDESK_JIRA_TASK_TYPE_ID HELPDESK_JIRA_EMAIL HELPDESK_JIRA_TOKEN; do
+    [[ -n "${!name:-}" ]] || helpdesk_missing+=("$name")
+  done
+  if ((${#helpdesk_missing[@]})); then
+    echo "Con HELPDESK_JIRA_BASE_URL hacen falta también: ${helpdesk_missing[*]}." >&2
+    exit 1
+  fi
 fi
 if [[ "$INSTALLATION" == dev ]]; then default_environment=dev default_backup_days=7; else
   default_environment="prod-$INSTALLATION" default_backup_days=14
@@ -367,6 +388,7 @@ if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   new_secrets+=("whatsapp-access-token=$WHATSAPP_ACCESS_TOKEN" "whatsapp-app-secret=$WHATSAPP_APP_SECRET"
     "whatsapp-verify-token=$WHATSAPP_VERIFY_TOKEN")
 fi
+[[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]] && new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_TOKEN")
 if ((${#new_secrets[@]})); then
   az containerapp secret set --resource-group "$RG" --name "$APP" --secrets "${new_secrets[@]}" --output none
 fi
@@ -429,6 +451,18 @@ if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   [[ -n "${WHATSAPP_DISPLAY_PHONE_NUMBER:-}" ]] && settings+=("WhatsApp__DisplayPhoneNumber=$WHATSAPP_DISPLAY_PHONE_NUMBER")
   [[ -n "${WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE:-}" ]] &&
     settings+=("WhatsApp__SendArgentineMobilesWithoutNine=$WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE")
+fi
+# Soporte: la dirección de Jira es el interruptor; sin ella no se carga nada y el módulo queda apagado.
+if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
+  settings+=(
+    "Helpdesk__Jira__BaseUrl=$HELPDESK_JIRA_BASE_URL"
+    "Helpdesk__Jira__ProjectKey=$HELPDESK_JIRA_PROJECT_KEY"
+    "Helpdesk__Jira__ProblemIssueTypeId=$HELPDESK_JIRA_BUG_TYPE_ID"
+    "Helpdesk__Jira__ImprovementIssueTypeId=$HELPDESK_JIRA_TASK_TYPE_ID"
+    "Helpdesk__Jira__AccountEmail=$HELPDESK_JIRA_EMAIL"
+    Helpdesk__Jira__ApiToken=secretref:helpdesk-jira-token
+    "Helpdesk__CustomerLabel=cliente-$INSTALLATION"
+  )
 fi
 az containerapp update --resource-group "$RG" --name "$APP" --set-env-vars "${settings[@]}" --output none
 
