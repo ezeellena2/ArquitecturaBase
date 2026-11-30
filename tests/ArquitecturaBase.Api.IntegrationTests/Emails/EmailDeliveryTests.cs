@@ -65,7 +65,7 @@ public sealed class EmailDeliveryTests
             var sender = new PickupDirectoryEmailSender(
                 Options.Create(new EmailOptions { PickupDirectory = directory }),
                 Options.Create(Sender),
-                FixedBrandingReader.Of(senderName: "Campo Avisos"),
+                FixedBrandingReader.Of(senderName: "Demo Avisos"),
                 new TestHostEnvironment(),
                 TimeProvider.System,
                 NullLogger<PickupDirectoryEmailSender>.Instance);
@@ -76,7 +76,7 @@ public sealed class EmailDeliveryTests
             using var saved = await MimeMessage.LoadAsync(file, Ct);
             Assert.Equal("123456 es tu código", saved.Subject);
             var from = Assert.IsType<MailboxAddress>(Assert.Single(saved.From));
-            Assert.Equal(("Campo Avisos", "no-reply@example.com"), (from.Name, from.Address));
+            Assert.Equal(("Demo Avisos", "no-reply@example.com"), (from.Name, from.Address));
             Assert.Equal((EmailSendOutcome.Sent, saved.MessageId), (result.Outcome, result.MessageId));
 
             // N8: with the host stopping before it starts, nothing is written and the email goes back to the queue.

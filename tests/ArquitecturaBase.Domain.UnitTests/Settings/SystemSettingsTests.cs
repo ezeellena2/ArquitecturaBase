@@ -348,8 +348,8 @@ public sealed class SystemSettingsTests
     public void Branding_is_trimmed_and_one_revision_advances()
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
-        Assert.True(settings.Update(null, null, null, null, branding: new SystemBranding("  Campo  ", " Campo Avisos ")).IsSuccess);
-        Assert.Equal(("Campo", "Campo Avisos"), (settings.AppName, settings.EmailSenderName));
+        Assert.True(settings.Update(null, null, null, null, branding: new SystemBranding("  Demo  ", " Demo Avisos ")).IsSuccess);
+        Assert.Equal(("Demo", "Demo Avisos"), (settings.AppName, settings.EmailSenderName));
         Assert.Equal("es", settings.DefaultCulture);
         Assert.Equal(2, settings.Revision);
     }

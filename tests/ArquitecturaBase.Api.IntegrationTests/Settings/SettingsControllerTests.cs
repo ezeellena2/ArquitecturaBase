@@ -90,7 +90,7 @@ public sealed class SettingsControllerTests(ApiFactory factory)
 
         using var updated = await PatchSettingsAsync(client, tokens.AccessToken, new
         {
-            branding = new { appName = " Campo ", emailSenderName = "Campo Avisos" },
+            branding = new { appName = " Demo ", emailSenderName = "Demo Avisos" },
             retention = new { loginAuditMonths = 6, loginCodeDays = 2, invitationDays = 10 },
         });
         using var response = await client.GetWithTokenAsync("/api/settings", tokens.AccessToken);
@@ -98,7 +98,7 @@ public sealed class SettingsControllerTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
         var branding = settings.GetProperty("branding");
-        Assert.Equal(("Campo", "Campo Avisos"), (branding.GetProperty("appName").GetString(), branding.GetProperty("emailSenderName").GetString()));
+        Assert.Equal(("Demo", "Demo Avisos"), (branding.GetProperty("appName").GetString(), branding.GetProperty("emailSenderName").GetString()));
         var retention = settings.GetProperty("retention");
         Assert.Equal((6, 2, 10), (retention.GetProperty("loginAuditMonths").GetInt32(), retention.GetProperty("loginCodeDays").GetInt32(),
             retention.GetProperty("invitationDays").GetInt32()));
@@ -115,13 +115,13 @@ public sealed class SettingsControllerTests(ApiFactory factory)
 
         using var updated = await PatchSettingsAsync(client, tokens.AccessToken, new
         {
-            branding = new { appName = "Campo", emailSenderName = "Campo Avisos" },
+            branding = new { appName = "Demo", emailSenderName = "Demo Avisos" },
         });
         var code = await client.RequestCodeAsync(factory, email);
         var message = await factory.EmailSender.WaitForAsync(email);
 
         Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
-        Assert.Equal($"{code} es tu código de acceso a Campo", message.Subject);
+        Assert.Equal($"{code} es tu código de acceso a Demo", message.Subject);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class SettingsControllerTests(ApiFactory factory)
 
         using var response = await PatchSettingsAsync(client, tokens.AccessToken, new
         {
-            branding = new { appName = " ", emailSenderName = "Campo" },
+            branding = new { appName = " ", emailSenderName = "Demo" },
             retention = new { loginAuditMonths = 12, loginCodeDays = 30, invitationDays = 6 },
         }, "es");
         var errors = (await response.ReadJsonAsync()).GetProperty("errors");

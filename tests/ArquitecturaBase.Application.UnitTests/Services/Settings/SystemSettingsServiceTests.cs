@@ -267,13 +267,13 @@ public sealed class SystemSettingsServiceTests
     public async Task Get_returns_the_branding_and_the_sign_in_retention_periods()
     {
         var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
-        fixture.Settings.Update(null, null, null, null, branding: new SystemBranding("Campo", "Campo Avisos"),
+        fixture.Settings.Update(null, null, null, null, branding: new SystemBranding("Demo", "Demo Avisos"),
             retention: new IdentityRetentionPeriods(6, 2, 10));
         fixture.Settings.SetBrandImage(BrandImageKind.Logo, "branding/logo/0193a4c27d1e7c3a9f001a2b3c4d5e6f.png");
 
         var result = await fixture.Service.GetAsync(Ct);
 
-        Assert.Equal(new SystemBrandingResponse("Campo", "Campo Avisos", "0193a4c27d1e7c3a9f001a2b3c4d5e6f", null), result.Value.Branding);
+        Assert.Equal(new SystemBrandingResponse("Demo", "Demo Avisos", "0193a4c27d1e7c3a9f001a2b3c4d5e6f", null), result.Value.Branding);
         Assert.Equal(new IdentityRetentionResponse(6, 2, 10), result.Value.Retention);
         Assert.Equal(("#D3D7D5", "public-sans"), (result.Value.Appearance.MenuAccentColor, result.Value.Appearance.Font));
     }
@@ -358,11 +358,11 @@ public sealed class SystemSettingsServiceTests
     {
         var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
 
-        var result = await fixture.Service.UpdateSectionAsync(new(1, Branding: new(" Campo ", "Campo"),
+        var result = await fixture.Service.UpdateSectionAsync(new(1, Branding: new(" Demo ", "Demo"),
             Retention: new(24, 7, 14)), Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(("Campo", "Campo"), (fixture.Settings.AppName, fixture.Settings.EmailSenderName));
+        Assert.Equal(("Demo", "Demo"), (fixture.Settings.AppName, fixture.Settings.EmailSenderName));
         Assert.Equal((24, 7, 14), (fixture.Settings.LoginAuditRetentionMonths, fixture.Settings.LoginCodeRetentionDays, fixture.Settings.InvitationRetentionDays));
         Assert.Equal(2, fixture.Settings.Revision);
         Assert.Equal(["commit", "invalidate"], fixture.Events);

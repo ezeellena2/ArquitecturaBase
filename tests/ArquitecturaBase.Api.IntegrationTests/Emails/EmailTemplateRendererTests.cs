@@ -141,16 +141,16 @@ public sealed class EmailTemplateRendererTests
     [Fact]
     public async Task The_name_and_the_logo_saved_in_appearance_are_read_for_each_email()
     {
-        var settings = FixedBrandingReader.Of("Campo", "Campo Avisos", "0193a4c27d1e7c3a9f001a2b3c4d5e6f");
+        var settings = FixedBrandingReader.Of("Demo", "Demo Avisos", "0193a4c27d1e7c3a9f001a2b3c4d5e6f");
         var renderer = new EmailTemplateRenderer(settings, Origin);
 
         var code = await renderer.RenderLoginCodeAsync("ana@example.com", "482913", 10, Spanish, Ct);
         var invitation = await renderer.RenderInvitationAsync("ana@example.com", "Ana", "https://app.test/login", Spanish, Ct);
 
-        Assert.Equal("482913 es tu código de acceso a Campo", code.Subject);
-        Assert.Contains("<img src=\"https://app.test/api/settings/brand/logo?v=0193a4c27d1e7c3a9f001a2b3c4d5e6f\" alt=\"Campo\"",
+        Assert.Equal("482913 es tu código de acceso a Demo", code.Subject);
+        Assert.Contains("<img src=\"https://app.test/api/settings/brand/logo?v=0193a4c27d1e7c3a9f001a2b3c4d5e6f\" alt=\"Demo\"",
             code.HtmlBody, StringComparison.Ordinal);
-        Assert.Equal("Te dieron acceso a Campo", invitation.Subject);
+        Assert.Equal("Te dieron acceso a Demo", invitation.Subject);
         Assert.Equal(2, settings.Reads);
     }
 
