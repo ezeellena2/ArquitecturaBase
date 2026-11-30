@@ -2,7 +2,7 @@
 
 Los últimos ajustes de la web, del 27 al 29/11. Cada empresa ve el producto con su logo, su ícono, su acento, su letra y,
 si quiere, el color de cada pieza de la pantalla. El menú se contrae con unas flechas también con un panel abierto, y dev
-quedó con la marca NexoByte, cargada como dato.
+quedó con una marca de prueba, cargada como dato.
 
 **Las fuentes**, que mandan sobre este resumen:
 - la sección «Marca por empresa (ME)» del plan [producción por cliente](../2026-11-27-produccion-por-cliente.md#marca-por-empresa-me);
@@ -10,7 +10,7 @@ quedó con la marca NexoByte, cargada como dato.
 - las pantallas congeladas en [`marca-por-empresa.md`](../../../../ArquitecturaBaseFront/docs/design/marca-por-empresa.md)
   del front.
 
-Los lienzos (Marca por empresa y Apariencia NexoByte) son privados y pueden cambiar fuera de Git: vale lo registrado en
+Los lienzos (Marca por empresa y Apariencia de dev) son privados y pueden cambiar fuera de Git: vale lo registrado en
 esos documentos.
 
 **Commits.** Backend:
@@ -147,11 +147,11 @@ Eligió su propia idea, **MC3-D**:
 Se ven con o sin panel abierto y reemplazan a la flecha redonda del borde del menú. La flecha del panel sigue cerrando sólo
 el panel, y en el teléfono no cambia nada. En el front es un `IconButton` en `Sidebar.tsx` que llama a `onToggleCollapsed`.
 
-## 5. La marca NexoByte en dev (NB1-C, 29/11)
+## 5. Una marca de prueba en dev (NB1-C, 29/11)
 
-El titular pidió que dev se pareciera a NexoByte («colores, íconos, todo»). Se dibujó primero el tablero, y la marca se
-cargó como un dato de Apariencia. No se copió el ERP, que es Office 2010 con íconos PNG de 16 px. Entre grafito y lima
-(NB1-A), verde NexoByte (NB1-B) y clara con línea verde (NB1-C), eligió **NB1-C**:
+El titular pidió que dev se pareciera a la marca de otra empresa («colores, íconos, todo»). Se dibujó primero el tablero, y la marca se
+cargó como un dato de Apariencia. No se copió su sistema, que usa íconos PNG de 16 px. Entre grafito y lima
+(NB1-A), verde de la marca (NB1-B) y clara con línea verde (NB1-C), eligió **NB1-C**:
 - logo en color con fondo transparente y la letra Nunito Sans;
 - botones y enlaces `#557F10`, que da 4,7:1 con blanco;
 - menú `#F3F5EF`, encabezados `#EEF3E2`, filas alternadas `#F7F9F2` y acento `#47700C`;
@@ -159,7 +159,7 @@ cargó como un dato de Apariencia. No se copió el ERP, que es Office 2010 con �
   su fondo), el texto del menú y el renglón bajo el mouse.
 
 **Lo que enseñó:** con un menú claro, las líneas y el texto automáticos salen casi invisibles, y estas piezas los fijan. Los
-íconos siguen siendo los de línea de la app: no cambian por empresa. No hay nada de NexoByte en el código, y la aplicación
+íconos siguen siendo los de línea de la app: no cambian por empresa. No hay nada de esa marca en el código, y la aplicación
 se sigue llamando «Acceso».
 
 ## 6. Lo que falta

@@ -1,6 +1,6 @@
 # Producción por cliente: una instalación por empresa
 
-Estado: **T1 a T5 hechas el 2026-11-27: La Clementina es el primer cliente publicado. T6 y T7 (el consumo en el backend) programadas el mismo día; T8, la pantalla, en curso.** La receta para usarlo está en [producción por cliente](../deploy/produccion-por-cliente.md). El titular ya tiene clientes y decidió que, mientras el multitenant
+Estado: **T1 a T5 hechas el 2026-11-27: la primera instalación de producción quedó publicada. T6 y T7 (el consumo en el backend) programadas el mismo día; T8, la pantalla, en curso.** La receta para usarlo está en [producción por cliente](../deploy/produccion-por-cliente.md). El titular ya tiene clientes y decidió que, mientras el multitenant
 no esté terminado, cada empresa que lo contrata tenga su propia instalación en Azure. Cuando el multitenant esté listo, los
 clientes pasan a él con un plan aparte. [Azure dev](../deploy/azure-dev.md) sigue siendo el ambiente para probar y romper,
 con el número de prueba de WhatsApp.
@@ -96,7 +96,7 @@ y la documentación de T13 también.** Faltan:
 - el logo en el encabezado del PDF de una respuesta (módulo de Formularios);
 - borrar la columna `EmailLogoUrl` en el despliegue siguiente, con una migración escrita a mano (la de T9 la dejó porque la
   imagen anterior la lee mientras corre el bundle);
-- publicar en dev y en La Clementina (push y «Publicar en un cliente», con el visto bueno del titular), cargar ahí su marca
+- publicar en dev y en producción (push y «Publicar en un cliente», con el visto bueno del titular), cargar ahí su marca
   y probarla a mano.
 
 Las escenas visuales de siempre no traen marca (la banda queda vacía, como antes) para no rehacer las ~500 capturas; las
@@ -113,8 +113,8 @@ instalación, nunca en una copia de este.
 
 Hoy cada instalación ya guarda cuatro colores, el nombre de la aplicación, el remitente y la dirección de un logo para
 los correos ([Apariencia](../features/administracion.md#apariencia-global-2026-10-01)). Faltan el logo dentro de la
-app, subirlo como archivo, el ícono de la pestaña y la letra. La prueba es La Clementina: su logo y su paleta (azul
-pizarra `#2B4150`, crema `#F6F2E9`) cargados en su instalación, sin código propio.
+app, subirlo como archivo, el ícono de la pestaña y la letra. La prueba es una marca real: su logo y su paleta (azul
+pizarra `#2B4150`, crema `#F6F2E9`) cargados en producción, sin código propio.
 
 **Elegidas por el titular el 2026-11-27:**
 
@@ -133,7 +133,7 @@ Se descartaron ME1-B (el logo en la barra superior) y ME3-A (sólo los cuatro co
 | ME2b | Se guardan al subirlos y al quitarlos: `POST` (como las demás subidas) y `DELETE` en `api/settings/brand/logo` y `api/settings/brand/icon`, con la revisión leída, lock, transacción y 409, como el `PATCH`. La respuesta trae la revisión nueva y la pantalla conserva el borrador del resto. Quitar pide confirmación | Un archivo no es borrador; mandar el archivo dentro del `PATCH` cambiaría su contrato JSON |
 | ME2c | Los bytes van al almacén privado de la instalación (`IPrivateFileStore`) con clave nueva por subida; `SystemSettings` guarda la clave, el tipo y una versión. Una fuente de retención (`IPrivateFileRetentionSource`) los declara usados, y la limpieza de siempre borra los reemplazados | Las mismas reglas que los demás archivos ([almacenamiento](2026-10-02-almacenamiento-de-archivos.md)); sin limpieza nueva |
 | ME2d | `GET api/settings/brand/logo` y `…/icon` son anónimos y responden la imagen con `ETag`; pedidos con `?v=<versión>`, se guardan en caché un año | El ingreso, los correos y la pestaña los muestran sin sesión |
-| ME2e | El logo subido reemplaza a «Logo de los correos» (`EmailLogoUrl` sale del dominio, del contrato, de la base y de los textos). Los correos lo toman del origen público de la instalación y el PDF lo dibuja donde hoy va el nombre | Un solo logo para todo. El contrato sólo lo usa el front ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md) no aplica); antes de la migración se mira que dev y La Clementina no tengan uno cargado |
+| ME2e | El logo subido reemplaza a «Logo de los correos» (`EmailLogoUrl` sale del dominio, del contrato, de la base y de los textos). Los correos lo toman del origen público de la instalación y el PDF lo dibuja donde hoy va el nombre | Un solo logo para todo. El contrato sólo lo usa el front ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md) no aplica); antes de la migración se mira que dev y producción no tengan uno cargado |
 | ME4 | Una sola letra para toda la app, de una lista cerrada: Public Sans (la inicial), Inter, IBM Plex Sans, Source Sans 3, Hanken Grotesk y Nunito Sans. El front las trae con `@fontsource-variable` y carga sólo la elegida. Los correos y el PDF siguen con la suya | Mismo origen y sin Google Fonts; cinco niveles tipográficos con una familia, como hoy |
 | ME5 | La pestaña dice «pantalla · nombre de la aplicación» y usa el ícono; sin ícono, el de siempre | Distinguir la instalación entre pestañas |
 | ME6 | Sin logo, la banda del menú dice el nombre de la aplicación en texto; el ingreso, los correos y el PDF, también el nombre. Sin ícono, el menú contraído deja la banda vacía | La marca es el nombre, como dice hoy el fundamento visual |
@@ -148,12 +148,12 @@ Se descartaron ME1-B (el logo en la barra superior) y ME3-A (sólo los cuatro co
 | T10 | La letra y el acento del menú (ME3-B) en `SystemSettings`, el `PATCH` y la presentación | Back |
 | T11 | Apariencia igual al tablero ME2, con el acento como quinto color y los estados del tablero «Estados y recorrido» | Front, registrado en `docs/design` |
 | T12 | Caparazón igual al tablero ME1-A, con el acento de la columna B de ME3, el ingreso, la pestaña y la letra aplicada, según «Dónde más aparece»; escenas visuales con logo y sin logo | Front (`layouts`, `AuthLayout`, `shared/lib/appearance`) |
-| T13 | El fundamento visual cambia «Quitados: cuadrado de logo» por la regla de ME1 y ME6; Apariencia en `administracion.md`; publicar en La Clementina y cargar su marca desde la pantalla | Docs de los dos repos, Azure |
+| T13 | El fundamento visual cambia «Quitados: cuadrado de logo» por la regla de ME1 y ME6; Apariencia en `administracion.md`; publicar en producción y cargar su marca desde la pantalla | Docs de los dos repos, Azure |
 
 T9 y T10 van primero porque fijan el contrato; T11 y T12 después, en paralelo. Nada de esto entra en código propio de
 una empresa.
 
-**Para elegir (2026-11-28)**, con La Clementina ya cargada, en las filas «Tonos suaves» y «Contraer el menú» del lienzo:
+**Para elegir (2026-11-28)**, con la marca de producción ya cargada, en las filas «Tonos suaves» y «Contraer el menú» del lienzo:
 
 | # | Opción | Tablero |
 |---|---|---|
@@ -162,7 +162,7 @@ una empresa.
 | MC1-A (recomendada) | El menú tiene su propio botón, abajo, arriba de la cuenta («Contraer el menú» / «Expandir el menú»), que sirve con un panel abierto; la flecha del panel sigue cerrando sólo el panel | MC1-A · Cada uno con su botón |
 | MC1-B | Al abrir un panel, el menú pasa solo a íconos y vuelve al cerrarlo | MC1-B · Al abrir un panel, el menú se contrae solo |
 
-Hoy, con La Clementina, el panel y los filtros quedan en grises fríos (salen del azul) al lado de los encabezados crema, y
+Hoy, con esa marca, el panel y los filtros quedan en grises fríos (salen del azul) al lado de los encabezados crema, y
 con un panel abierto el menú no se contrae: hay que cerrar el panel, contraer y volver a abrirlo.
 
 **Respuesta del titular (2026-11-28) y lo que falta, en orden.** No eligió ninguna de las cuatro: quiere revisar más
@@ -223,4 +223,4 @@ de configuración y OpenAPI, los tests de `src/shared`, `src/layouts`, `src/feat
 escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo día (corrida 46172429980, back
 `37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests) y probado a mano ahí:
 piezas propias del panel, el bloqueo por contraste, ↺, «Todos en automático» y las flechas con y sin panel; dev quedó sin
-piezas propias (AB-118, cerrado). Sigue publicarlo en La Clementina cuando el titular lo pida.
+piezas propias (AB-118, cerrado). Sigue publicarlo en producción cuando el titular lo pida.

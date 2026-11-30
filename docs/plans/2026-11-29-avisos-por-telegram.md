@@ -36,7 +36,7 @@ Lo que el plan fija, con la opción más simple que cumple las reglas del proyec
 
 | # | Decisión | Por qué |
 |---|---|---|
-| TG1 | Un solo bot del titular y un solo grupo, «Alertas AB», para todas las instalaciones. Cada mensaje empieza con la instalación (`dev`, `laclementina`…) | Un lugar para mirar todo; separar por cliente es crear otro grupo y cambiar un secreto |
+| TG1 | Un solo bot del titular y un solo grupo, «Alertas AB», para todas las instalaciones. Cada mensaje empieza con la instalación (`dev`, `inst01`…) | Un lugar para mirar todo; separar por cliente es crear otro grupo y cambiar un secreto |
 | TG2 | Sólo saliente: el bot no recibe comandos ni tiene webhook | No hay nada que exponer ni proteger; los comandos (`/estado`) quedan para después |
 | TG3 | El token y el chat los fija el despliegue: secretos de la Container App y de GitHub (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), user-secrets en local. Sin ellos, todo queda apagado sin error | Los avisos son del proveedor, no de la empresa: el admin de un cliente no los redirige, como la conexión del soporte en Jira ([G.0](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29)) |
 | TG4 | El correo del action group sigue; Telegram se suma | Si Telegram falla o el token vence, el correo sigue llegando |
