@@ -1,0 +1,130 @@
+# Quitar Soporte
+
+Para un derivado que no tiene un soporte en Jira. No apagues la conexión para simular la retirada: sin
+`Helpdesk:Jira:BaseUrl` el módulo ya queda apagado, pero sigue en el código, en el catálogo de permisos y en la base.
+Quitá código, configuración y rutas, y generá la migración del modelo nuevo. La regla del área está en
+[Soporte](../features/soporte.md) y la decisión, en el [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md).
+
+Quitar el módulo borra sus tablas, con los pedidos de la instalación y su cola de envío: respaldá la base si querés
+conservarlos. Un pedido que todavía estaba «Enviando» o «No se pudo enviar» no llega a Jira. Los tickets ya creados
+siguen en el proyecto de soporte, con la etiqueta de la instalación. Las capturas quedan en el almacenamiento privado con
+su metadata del núcleo (`StoredFiles`): la migración no las borra. **La cuenta y el token de Jira no se revocan:** son
+los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
+
+## Backend
+
+1. Leé [módulos opcionales](../architecture/backend.md#módulos-opcionales), la [regla de Soporte](../features/soporte.md)
+   y [migración](migracion.md).
+2. Borrá las carpetas del módulo: `Modules/Helpdesk` en los cuatro proyectos de `src` y en los de `tests` que la tengan,
+   y `TestFeatures/Modules/Helpdesk` donde exista. Antes de borrar, verificá que cada ruta esté dentro de tu proyecto. No
+   toques los otros módulos.
+
+   ```bash
+   git ls-files -- 'src/**/Modules/Helpdesk/**' 'tests/**/Modules/Helpdesk/**' | cut -d/ -f1-2 | sort -u
+   rm -rf src/ArquitecturaBase.Domain/Modules/Helpdesk \
+          src/ArquitecturaBase.Application/Modules/Helpdesk \
+          src/ArquitecturaBase.Infrastructure/Modules/Helpdesk \
+          src/ArquitecturaBase.Api/Modules/Helpdesk \
+          tests/*/Modules/Helpdesk \
+          tests/*/TestFeatures/Modules/Helpdesk
+   ```
+
+3. En `src/ArquitecturaBase.Api/Program.cs`, quitá los `using` marcados con `// módulo Soporte` y el bloque del módulo,
+   con su comentario:
+
+   ```csharp
+   // Módulo Soporte (ADR 0036). Para quitarlo: este bloque, los using marcados y docs/guides/quitar-soporte.md.
+   builder.Services
+       .AddHelpdeskApplication()
+       .AddHelpdeskInfrastructure(builder.Configuration)
+       .AddHelpdeskApi();
+   ```
+
+4. Quitá lo que nombra al módulo fuera de sus carpetas:
+   - la sección `Helpdesk` de `src/ArquitecturaBase.Api/appsettings.json` (con `RequestsPerHour`) y, si es la última,
+     también la coma que cierra la sección anterior;
+   - las claves `Helpdesk.*` de `Errors.resx` y `Errors.en.resx`. Si queda una,
+     `ErrorCodeTests.Every_error_key_belongs_to_a_code_declared_in_domain` falla y la nombra;
+   - en `docs/deploy/provision-azure.sh`, las variables `HELPDESK_JIRA_*` del encabezado, el control que frena con la
+     configuración a medias, el secreto del token y los valores `Helpdesk__*` de la Container App; en
+     [despliegue](despliegue.md), lo que nombre a `Helpdesk:*`;
+   - la configuración externa `Helpdesk:*` del host (user-secrets o variables `Helpdesk__*`) y, en cada Container App, las
+     variables `Helpdesk__*` y el secreto del token.
+5. El módulo no agrega paquetes: `Directory.Packages.props` y los `.csproj` no cambian.
+6. **Conservá todas las migraciones anteriores**: nombran las entidades con cadenas y compilan sin el módulo. Generá
+   `RemoveHelpdesk` sobre el código ya borrado, antes de levantar la app:
+
+   ```bash
+   dotnet restore ArquitecturaBase.slnx
+   dotnet ef migrations add RemoveHelpdesk --project src/ArquitecturaBase.Infrastructure --startup-project src/ArquitecturaBase.Api --output-dir Persistence/Migrations -- --environment Development --ConnectionStrings:appdb "Host=build;Database=build;Username=build;Password=build" --ConnectionStrings:cache "localhost:6379"
+   ```
+
+   `Up` borra sólo las tablas del módulo, las que empiezan con `Helpdesk`. Si aparece otra tabla, como `StoredFiles`,
+   algo se borró de más. `Down` las recrea.
+
+   Después compilá, revisá que el modelo no tenga cambios pendientes y corré todos los tests:
+
+   ```bash
+   dotnet build ArquitecturaBase.slnx
+   dotnet ef migrations has-pending-model-changes --project src/ArquitecturaBase.Infrastructure --startup-project src/ArquitecturaBase.Api -- --environment Development --ConnectionStrings:appdb "Host=build;Database=build;Username=build;Password=build" --ConnectionStrings:cache "localhost:6379"
+   dotnet test
+   ```
+
+   Aplicala con el bundle antes de la imagen nueva ([despliegue](despliegue.md#el-orden-bundle-después-imagen)), con
+   las rutas y el worker de Soporte de la versión vieja detenidos. Los permisos `helpdesk.*` quedan sin efecto, porque el
+   catálogo ya no los tiene, pero siguen guardados en los roles: si después volvés a agregar el módulo, revisá los roles,
+   porque en los que nadie guardó mientras tanto esos permisos vuelven a valer solos.
+
+## Front
+
+Quitá la feature de Soporte de `src/features` (la de AB-125) y lo que la compone afuera:
+
+- En `src/app/routes.tsx`, la rama protegida por `helpdesk.request` de `/soporte`.
+- En `src/layouts/navigation.ts`, el ítem de Soporte al pie del menú, y su texto en `common.json`, en español y en
+  inglés.
+- Su namespace de `src/locales/{es,en}`. Se carga solo, no hay que registrar nada más.
+- Sus escenas de `src/test/visual`, sus datos de prueba y sus capturas, y lo que les sume `src/test/visual/fixtures.ts`.
+
+Las piezas de `src/shared` que usa la pantalla (el ícono de ayuda, las miniaturas de las capturas) son de la biblioteca
+común y se quedan, aunque alguna quede sin otro uso.
+
+```powershell
+npm run build
+npm run lint
+npm run test
+npm run test:visual
+```
+
+## Documentación
+
+En el backend:
+
+- Borrá `docs/features/soporte.md`. El [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md) queda como decisión
+  registrada, y [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), si sigue en
+  `docs/plans`, anota que el módulo se quitó.
+- Buscá lo que enlaza a lo borrado y arreglalo:
+
+  ```bash
+  git grep -lE "features/soporte\.md|quitar-soporte\.md|[(]soporte\.md" -- '*.md' ':!docs/history' ':!docs/reviews'
+  ```
+
+- En `AGENTS.md`, Helpdesk en la lista de módulos opcionales y el enlace a la feature en «Más documentación»; en
+  [`backend.md`](../architecture/backend.md#módulos-opcionales), su guía de quitar; en el
+  [índice de premisas](../architecture/premisas-de-la-plantilla.md), lo que nombre a Soporte; en el
+  [mapa de instrucciones](../architecture/mapa-de-instrucciones.md), el bloque de Soporte con sus filas.
+
+En el front, `docs/design/soporte.md`, lo que nombre a Soporte en `docs/design/visual-baseline.md`, su fila del
+[mapa](../../../ArquitecturaBaseFront/docs/mapa-de-instrucciones.md) y su párrafo de `src/features/AGENTS.md`. El mismo
+`git grep`, sumando `design/soporte`.
+
+Seguí la [auditoría documental](auditar-documentacion.md). Al terminar «Sin rastros», borrá también esta guía.
+
+## Sin rastros
+
+```bash
+git grep -niE 'helpdesk' -- . ':!docs' ':!src/ArquitecturaBase.Infrastructure/Persistence/Migrations'
+```
+
+En el backend no devuelve nada: quedan sólo las migraciones, las anteriores y `RemoveHelpdesk`, que el filtro deja afuera.
+En el front, corré `git grep -niE 'helpdesk' -- src ':!src/test/fixtures'`, y revisá a mano lo que diga «soporte»: la
+palabra también es común.

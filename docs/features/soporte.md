@@ -1,0 +1,196 @@
+# Soporte: los pedidos al soporte de la app
+
+Regla de la fase 1, «El pedido» (en curso con AB-124). Una persona de la empresa le cuenta un problema o le pide una
+mejora al soporte de quien provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación
+y termina siendo un ticket en el Jira del proveedor, con la etiqueta de la instalación. Las decisiones están en el
+[ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29); las pantallas, en el
+[diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md), y la retirada, en
+[quitar Soporte](../guides/quitar-soporte.md).
+
+## Módulo
+
+- **Módulo opcional `Helpdesk`** en `Modules/Helpdesk` de Domain, Application, Infrastructure y Api, y de sus tests, con
+  un `Helpdesk<Capa>Registration` por capa que compone `Program.cs` en su bloque, como ARCA
+  ([módulos opcionales](../architecture/backend.md#módulos-opcionales)). Ni el núcleo ni los otros módulos lo nombran.
+- **No se llama `Support`** porque los tests ya usan ese nombre para sus ayudantes (`tests/*/Support`). La sección que ve
+  la persona sí se llama «Soporte».
+- **Sus migraciones** van en la cadena única; sus errores, con el prefijo `Helpdesk.` en `Errors.resx` y
+  `Errors.en.resx`.
+- **El cliente de Jira** (la API REST v3 de Jira Cloud) vive en su Infrastructure, sin loggers ni reintentos automáticos
+  de HTTP, como el de ARCA. No hay un puerto neutral de tickets ni un módulo `Integrations`: el motor de formularios no
+  usa Soporte.
+
+## Permisos
+
+Los suma `HelpdeskPermissions` con `IPermissionCatalogSource`, y están en el catálogo mientras el módulo esté instalado,
+con la conexión prendida o no:
+
+| Permiso | Texto | Qué deja |
+| --- | --- | --- |
+| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, ver los propios y leer los topes |
+| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
+
+Las tres rutas piden `helpdesk.request`. La lista con `scope=all` sin `helpdesk.readall` responde 403. Sin
+`helpdesk.request`, «Soporte» no aparece en el menú.
+
+## La conexión, por despliegue
+
+No hay pantalla de configuración ni nada en la base: el cliente no la ve ni la cambia. La cargan las variables
+`HELPDESK_JIRA_*` de `provision-azure.sh` ([despliegue](../guides/despliegue.md)), con el token como secreto.
+
+| Clave | Qué lleva |
+| --- | --- |
+| `Helpdesk:Jira:BaseUrl` | La dirección del sitio de Jira Cloud (`https://<sitio>.atlassian.net`). **Prende el módulo** |
+| `Helpdesk:Jira:ProjectKey` | La clave del proyecto de soporte (`SOP`) |
+| `Helpdesk:Jira:ProblemIssueTypeId` | El id del tipo «Error», donde va un problema |
+| `Helpdesk:Jira:ImprovementIssueTypeId` | El id del tipo «Tarea», donde va una mejora |
+| `Helpdesk:Jira:AccountEmail` | El correo de la cuenta del soporte |
+| `Helpdesk:Jira:ApiToken` | El token de esa cuenta: secreto |
+| `Helpdesk:CustomerLabel` | La etiqueta de la instalación: `cliente-<nombre corto>`, con el nombre corto del despliegue (de 2 a 12 minúsculas y dígitos, empezando con una letra) |
+
+- **Prendido:** con la dirección, un validador de las opciones exige el resto y la forma de la etiqueta al arrancar.
+  **A medias, la Api no arranca**, y `provision-azure.sh` frena antes de tocar la Container App.
+- **Apagado** (sin la dirección): la convención de rutas del módulo las saca del registro, como las de WhatsApp, y
+  responden 404; `installedFeatures` (`IClientCapabilitySource`) no trae `helpdesk`, y el front no muestra la sección.
+  Nadie llama a Jira. Los pedidos que se guardaron antes quedan en la base y se envían si se vuelve a prender.
+- **Una sola cuenta de Jira** para todas las instalaciones, propia del soporte y nunca la de una persona, con permisos
+  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte. El token no sale del servidor: ni en logs, ni en
+  respuestas, ni en el ticket.
+
+## El pedido
+
+`HelpdeskRequest` se guarda en la base de la instalación con `ExecuteInTransactionAsync`, en un solo límite.
+
+| Dato | De dónde sale | Regla |
+| --- | --- | --- |
+| Tipo | La persona | «Problema» (`problem`) o «Mejora» (`improvement`). En Jira, un problema va como «Error» y una mejora como «Tarea» |
+| Título | La persona | Obligatorio, hasta 120 caracteres |
+| Descripción | La persona | Obligatoria, hasta 4000 caracteres |
+| Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado |
+| Pantalla | El front | La anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`. Validada por su forma |
+| Último error | El front | El `traceId` del último error que vio la persona, si hubo uno, con la forma que le da `ProblemDetailsMapper` |
+| Nombre y correo | El servidor | Los de la cuenta de quien pide, copiados en la fila al crear: es lo que vio el diálogo y lo que llega a Jira |
+| Versión | El servidor | El commit que Source Link suma después del `+` de la versión informativa de la Api; la lee el módulo |
+| Quién pidió y cuándo | El servidor | El id de la cuenta y la fecha del `TimeProvider` (`CreatedAtUtc`) |
+
+- **Nunca viajan** teléfonos, códigos, tokens ni enlaces de ingreso: el pedido no tiene dónde llevarlos y los logs del
+  módulo no escriben el título, la descripción, el nombre ni el correo. El contrato de entrada sobrescribe `ToString()`.
+- **Las capturas** suben antes de la transacción con `IPrivateFileStore` y quedan como `StoredFile` confirmados en el
+  mismo límite que el pedido, como las fotos de la carga de un formulario. Se conservan con el pedido. **Sin
+  almacenamiento privado, el tope de capturas es 0** y una captura se rechaza como dato inválido.
+- **El alta** es `multipart/form-data`, con un `[RequestSizeLimit]` que alcanza para las cinco capturas y el texto. No
+  lleva un id del cliente: ante un 5xx, la pantalla dice que no se sabe si se guardó y vuelve a leer la lista. Un pedido
+  repetido es un ticket de más, que el soporte cierra.
+
+### Los topes
+
+- **`GET api/helpdesk/limits`** le da al diálogo lo que necesita antes de enviar: cuántas capturas y de qué tamaño (0 sin
+  almacenamiento privado), los tipos admitidos, los largos del título y la descripción, y la versión.
+- **El tope por persona** es una política de rate limit por actor sobre el alta: 10 pedidos por hora, en
+  `Helpdesk:RequestsPerHour` de `appsettings.json`, porque es un límite de abuso. Pasado, responde 429 con `Retry-After`
+  y `retryAfter`, y el diálogo apaga «Enviar» con la espera.
+
+## El envío a Jira
+
+El ticket se crea fuera de la transacción del alta y sin duplicarse
+([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)). La fila del pedido es su cola; no se usa
+`QueuedDeliveries`, que vence al día y no reintenta lo reservado.
+
+1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
+   como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 200 con el pedido: con su número si
+   ya llegó, o «Enviando». La revisión periódica del worker encuentra lo que el aviso no despertó (otro host, un
+   reinicio).
+2. **La reserva, el efecto y la confirmación**, cada uno en un scope nuevo, como los workers de ARCA y Formularios. La
+   reserva pone dueño y vencimiento en la fila; el HTTP corre sin transacción; la confirmación guarda el resultado sólo si
+   la reserva sigue siendo suya. Dos hosts nunca envían el mismo pedido a la vez.
+3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
+   `cliente-<nombre corto>` y `pedido-<id>` (el id del pedido). Arriba de la descripción va quién lo pidió (nombre y
+   correo), la pantalla, la versión y el último error. Su clave (`SOP-132`) y su número entero se guardan apenas existe.
+4. **La respuesta perdida.** 408, 429, 5xx, timeout y las fallas de red dejan el alta incierta; el resto de los 4xx son
+   un rechazo, que es cierto: no hay ticket. Después de un alta incierta, el intento siguiente espera 1 minuto, porque la
+   búsqueda de Jira tarda en ver lo recién creado, y busca `labels = "pedido-<id>"` antes de crear otro. Si lo encuentra,
+   guarda su clave.
+5. **Las capturas** suben después, como adjuntos del ticket, cada una con un nombre estable que sale del pedido y su
+   orden. Un reintento lee los adjuntos del ticket y sube sólo los que faltan: no se repiten.
+6. **Los reintentos.** Lo que falla, incierto o rechazado, se reintenta con una espera creciente de 1 minuto hasta 1 hora.
+   Después del 5.º intento fallido el pedido se ve «No se pudo enviar», y se sigue intentando: cuando se arregla la
+   conexión, se reenvía solo.
+
+Las llamadas a Jira son `POST /rest/api/3/issue`, `POST /rest/api/3/search/jql`,
+`GET /rest/api/3/issue/{key}?fields=attachment` y `POST /rest/api/3/issue/{key}/attachments`, con el correo y el token
+de la cuenta.
+
+### Los estados del envío
+
+| Estado | Valor | Cuándo |
+| --- | --- | --- |
+| «Enviando» | `sending` | Falta el ticket o alguna captura, y van menos de 5 intentos fallidos |
+| «Recibido» | `received` | El ticket y todas sus capturas están en Jira |
+| «No se pudo enviar» | `failed` | Falta algo después del 5.º intento fallido; se sigue intentando |
+
+Son los del envío, no los del ticket en Jira («En curso», «Resuelto»), que llegan con la fase 2.
+
+### `/health`
+
+Un chequeo del módulo, como `EmailHealthCheck`, queda en **Degraded** mientras haya un pedido «No se pudo enviar». Lo lee
+de la base, así todos los hosts dicen lo mismo. **Nunca Unhealthy**, porque la Readiness lo mira y un Jira caído no debe
+sacar la Api de servicio.
+
+## «Mis pedidos»
+
+| Ruta | Permiso | Qué hace |
+| --- | --- | --- |
+| `GET api/helpdesk/requests` | `helpdesk.request` (y `helpdesk.readall` con `scope=all`) | La lista paginada de pedidos |
+| `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 200 con el pedido |
+| `GET api/helpdesk/limits` | `helpdesk.request` | Los topes y la versión para el diálogo |
+
+El alta responde 200 y no 201: `ToCreatedResult` pide una ruta de detalle, y esa llega con SO6 en la fase 2.
+
+La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` con `SortableFields`:
+
+- **`search`:** busca en los títulos, sin distinguir mayúsculas.
+- **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received` o `failed`.
+- **`scope`:** `mine` (por omisión) o `all`, que pide `helpdesk.readall` y suma quién pidió cada uno.
+- **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
+
+Cada fila trae el número del ticket (o nada mientras no existe), el tipo, el título, la fecha de envío (`CreatedAtUtc`),
+quién lo pidió y el estado del envío. Los órdenes son los del diseño:
+
+| Campo | Orden |
+| --- | --- |
+| `ticketNumber` | Por el número entero del ticket (SOP-99 antes que SOP-100); los que no tienen, al final |
+| `createdAtUtc` | Por la fecha de envío. Es el orden por omisión, el más reciente primero |
+| `type` | «Mejora» antes que «Problema», que es alfabético en los dos idiomas |
+| `title` | Por el texto |
+| `requestedBy` | Por el nombre de quien pidió |
+| `state` | Enviando, Recibido, No se pudo enviar |
+
+## Topes técnicos
+
+Van en el código, porque son técnicos ([robustez](../decisions/0018-robustez-proporcional-al-efecto.md)); sólo el tope
+por persona va en `appsettings.json`.
+
+| Tope | Valor |
+| --- | --- |
+| Capturas | 5 de 5 MiB, PNG o JPG por los bytes; 0 sin almacenamiento privado |
+| Título y descripción | 120 y 4000 caracteres |
+| Espera del alta | 5 segundos |
+| Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
+| Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
+| Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`), 429 |
+
+## Pruebas
+
+Un Jira simulado en los tests de integración del módulo: dos hosts sobre el mismo pedido, la respuesta perdida, la
+búsqueda que todavía no ve el ticket, las capturas a medio subir y el rechazo. Contra el Jira real lo prueba el titular
+en dev, con el proyecto, la cuenta y el token que carga él.
+
+## Lo que no entra en la fase 1
+
+- **El pedido desde el asistente (SO4):** una acción declarada del
+  [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor.
+- **La fase 2:** el detalle del pedido con el estado del ticket en Jira y los comentarios del soporte, la respuesta de la
+  persona y los avisos (SO6 y SO7).
+- **Video y «Grabar la pantalla»** (fase 3), **pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
+- **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).
