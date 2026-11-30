@@ -33,7 +33,7 @@ idioma del navegador (`Accept-Language`); se cambia desde su menú.
 | Correo del administrador del cliente | `SEED_ADMIN_EMAIL`: la única cuenta que se puede crear al empezar (InviteOnly); desde ahí invita al resto |
 | Cuenta SMTP | Por defecto la Gmail del titular; con varias instalaciones comparte el cupo de unos 500 por día, y conviene `EMAIL_DAILY_LIMIT` (más de 50, por la reserva de invitaciones) |
 | Número de WhatsApp del cliente, registrado en la app de Meta del titular | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` y `WHATSAPP_DISPLAY_PHONE_NUMBER`; el token, el App Secret y la palabra de verificación son los de la app |
-| Soporte en el Jira del titular, si el cliente lo tiene | `HELPDESK_JIRA_BASE_URL`, `HELPDESK_JIRA_PROJECT_KEY`, `HELPDESK_JIRA_BUG_TYPE_ID`, `HELPDESK_JIRA_TASK_TYPE_ID`, `HELPDESK_JIRA_EMAIL` y `HELPDESK_JIRA_TOKEN`: la misma cuenta del soporte y el mismo proyecto para todos los clientes. La etiqueta de cada uno, `cliente-<nombre corto>`, la pone el script |
+| Soporte en el Jira del titular, si el cliente lo tiene | `HELPDESK_JIRA_BASE_URL`, `HELPDESK_JIRA_PROJECT_KEY`, `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID`, `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID`, `HELPDESK_JIRA_ACCOUNT_EMAIL` y `HELPDESK_JIRA_API_TOKEN`: la misma cuenta del soporte y el mismo proyecto para todos los clientes. La etiqueta de cada uno, `cliente-<nombre corto>`, la pone el script |
 
 El número se registra en la app de Meta («Paso 2. Configuración de producción» › agregar número): el código que llega por
 SMS o llamada lo pone el titular. En esa cuenta de WhatsApp tienen que estar aprobadas las plantillas (`codigo_ingreso` e
@@ -48,8 +48,9 @@ SEED_ADMIN_EMAIL=admin@cliente.com SMTP_USERNAME=... SMTP_PASSWORD=... SMTP_FROM
 WHATSAPP_PHONE_NUMBER_ID=... WHATSAPP_ACCESS_TOKEN=... WHATSAPP_APP_SECRET=... WHATSAPP_VERIFY_TOKEN=... \
 WHATSAPP_WABA_ID=... WHATSAPP_DISPLAY_PHONE_NUMBER=... WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE=true \
 GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_PLACES_API_KEY=... EXTRA_SETTINGS_FILE=ia-perfiles.txt \
-HELPDESK_JIRA_BASE_URL=https://<sitio>.atlassian.net HELPDESK_JIRA_PROJECT_KEY=SOP HELPDESK_JIRA_BUG_TYPE_ID=... \
-HELPDESK_JIRA_TASK_TYPE_ID=... HELPDESK_JIRA_EMAIL=... HELPDESK_JIRA_TOKEN=... \
+HELPDESK_JIRA_BASE_URL=https://<sitio>.atlassian.net HELPDESK_JIRA_PROJECT_KEY=SOP \
+HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID=... HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID=... \
+HELPDESK_JIRA_ACCOUNT_EMAIL=... HELPDESK_JIRA_API_TOKEN=... \
 LOCATION=centralus bash docs/deploy/provision-azure.sh
 ```
 
@@ -61,7 +62,8 @@ guarda cifrada en su base.
 Sin `HELPDESK_JIRA_BASE_URL` Soporte queda apagado y no se carga nada. Con ella hacen falta las demás: si falta alguna,
 el script frena antes de tocar Azure, porque la Api no arrancaría. El token queda como secreto de la Container App
 (`helpdesk-jira-token`) y la etiqueta, `cliente-<nombre corto>`, distingue en Jira los pedidos de cada cliente
-([Soporte](../features/soporte.md#la-conexión-por-despliegue)).
+([Soporte](../features/soporte.md#la-conexión-por-despliegue)). Qué buscar en Jira para cada variable está en
+[despliegue](../guides/despliegue.md#soporte-las-variables-de-jira).
 
 Lo mismo que en dev ([etapa 2](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)): se corre en Cloud Shell o en Git Bash
 con `az login`, genera dentro de Azure las contraseñas, los PFX y los anillos con un `InstallationId` propio, y se puede

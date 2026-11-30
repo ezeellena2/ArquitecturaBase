@@ -33,8 +33,8 @@
 #   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE
 #                            opcionales: con el número se prende WhatsApp. En dev el webhook de la app de Meta se carga
 #                            a mano; en un cliente, la publicación le pone al número un webhook propio hacia su origen.
-#   HELPDESK_JIRA_BASE_URL, HELPDESK_JIRA_PROJECT_KEY, HELPDESK_JIRA_BUG_TYPE_ID, HELPDESK_JIRA_TASK_TYPE_ID,
-#   HELPDESK_JIRA_EMAIL, HELPDESK_JIRA_TOKEN
+#   HELPDESK_JIRA_BASE_URL, HELPDESK_JIRA_PROJECT_KEY, HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID,
+#   HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID, HELPDESK_JIRA_ACCOUNT_EMAIL, HELPDESK_JIRA_API_TOKEN
 #                            opcionales: con la dirección (https://<sitio>.atlassian.net) se prende Soporte, y hacen falta
 #                            todas. Son las mismas para todas las instalaciones: el proyecto de soporte, los ids de los
 #                            tipos «Error» y «Tarea», y el correo y el token de la cuenta del soporte. El token va como
@@ -61,7 +61,8 @@ if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
     exit 1
   fi
   helpdesk_missing=()
-  for name in HELPDESK_JIRA_PROJECT_KEY HELPDESK_JIRA_BUG_TYPE_ID HELPDESK_JIRA_TASK_TYPE_ID HELPDESK_JIRA_EMAIL HELPDESK_JIRA_TOKEN; do
+  for name in HELPDESK_JIRA_PROJECT_KEY HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID \
+    HELPDESK_JIRA_ACCOUNT_EMAIL HELPDESK_JIRA_API_TOKEN; do
     [[ -n "${!name:-}" ]] || helpdesk_missing+=("$name")
   done
   if ((${#helpdesk_missing[@]})); then
@@ -388,7 +389,7 @@ if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   new_secrets+=("whatsapp-access-token=$WHATSAPP_ACCESS_TOKEN" "whatsapp-app-secret=$WHATSAPP_APP_SECRET"
     "whatsapp-verify-token=$WHATSAPP_VERIFY_TOKEN")
 fi
-[[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]] && new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_TOKEN")
+[[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]] && new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_API_TOKEN")
 if ((${#new_secrets[@]})); then
   az containerapp secret set --resource-group "$RG" --name "$APP" --secrets "${new_secrets[@]}" --output none
 fi
@@ -457,9 +458,9 @@ if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   settings+=(
     "Helpdesk__Jira__BaseUrl=$HELPDESK_JIRA_BASE_URL"
     "Helpdesk__Jira__ProjectKey=$HELPDESK_JIRA_PROJECT_KEY"
-    "Helpdesk__Jira__ProblemIssueTypeId=$HELPDESK_JIRA_BUG_TYPE_ID"
-    "Helpdesk__Jira__ImprovementIssueTypeId=$HELPDESK_JIRA_TASK_TYPE_ID"
-    "Helpdesk__Jira__AccountEmail=$HELPDESK_JIRA_EMAIL"
+    "Helpdesk__Jira__ProblemIssueTypeId=$HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID"
+    "Helpdesk__Jira__ImprovementIssueTypeId=$HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID"
+    "Helpdesk__Jira__AccountEmail=$HELPDESK_JIRA_ACCOUNT_EMAIL"
     Helpdesk__Jira__ApiToken=secretref:helpdesk-jira-token
     "Helpdesk__CustomerLabel=cliente-$INSTALLATION"
   )
