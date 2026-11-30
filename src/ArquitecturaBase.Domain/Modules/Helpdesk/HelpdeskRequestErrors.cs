@@ -1,0 +1,18 @@
+using ArquitecturaBase.Domain.Results;
+
+namespace ArquitecturaBase.Domain.Modules.Helpdesk;
+
+public static class HelpdeskRequestErrors
+{
+    public static readonly Error TypeInvalid = Error.Validation("Helpdesk.Request.TypeInvalid", "The request type is not a problem or an improvement.");
+    public static readonly Error TitleRequired = Error.Validation("Helpdesk.Request.TitleRequired", "The request title is required.");
+    public static readonly Error TitleTooLong = Error.Validation("Helpdesk.Request.TitleTooLong", $"The request title exceeds {HelpdeskRequest.MaxTitleLength} characters.");
+    public static readonly Error DescriptionRequired = Error.Validation("Helpdesk.Request.DescriptionRequired", "The request description is required.");
+    public static readonly Error DescriptionTooLong = Error.Validation("Helpdesk.Request.DescriptionTooLong", $"The request description exceeds {HelpdeskRequest.MaxDescriptionLength} characters.");
+    public static readonly Error TooManyAttachments = Error.Validation("Helpdesk.Request.TooManyAttachments", $"The request has more than {HelpdeskRequest.MaxAttachments} screenshots.");
+    public static readonly Error Reserved = Error.Conflict("Helpdesk.Request.Reserved", "Another host holds the request.");
+    public static readonly Error NotDue = Error.Conflict("Helpdesk.Request.NotDue", "The request has no attempt due.");
+    public static readonly Error TicketKeyInvalid = Error.Validation("Helpdesk.Request.TicketKeyInvalid", "The ticket key is not a project key and a number.");
+    public static readonly Error TicketAlreadyRecorded = Error.Conflict("Helpdesk.Request.TicketAlreadyRecorded", "The request already has another ticket.");
+    public static readonly Error TicketMissing = Error.Conflict("Helpdesk.Request.TicketMissing", "The request has no ticket yet.");
+}

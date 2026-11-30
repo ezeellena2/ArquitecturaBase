@@ -654,4 +654,15 @@
   <data name="Forms.Catalog.NameTaken" xml:space="preserve"><value>A catalog with that name already exists.</value></data>
   <data name="Forms.Catalog.ProposalUnavailable" xml:space="preserve"><value>This proposal is no longer available. Ask for it again in the chat.</value></data>
   <data name="Forms.Catalog.ProposalReplaced" xml:space="preserve"><value>That proposal has changed. Use the latest one.</value></data>
+  <data name="Helpdesk.Request.TypeInvalid" xml:space="preserve"><value>Choose whether it is a problem or an improvement.</value></data>
+  <data name="Helpdesk.Request.TitleRequired" xml:space="preserve"><value>Write a title.</value></data>
+  <data name="Helpdesk.Request.TitleTooLong" xml:space="preserve"><value>The title can have up to 120 characters.</value></data>
+  <data name="Helpdesk.Request.DescriptionRequired" xml:space="preserve"><value>Tell what happened or what you need.</value></data>
+  <data name="Helpdesk.Request.DescriptionTooLong" xml:space="preserve"><value>The description can have up to 4000 characters.</value></data>
+  <data name="Helpdesk.Request.TooManyAttachments" xml:space="preserve"><value>You can attach up to 5 screenshots.</value></data>
+  <data name="Helpdesk.Request.Reserved" xml:space="preserve"><value>Another server is sending this request.</value></data>
+  <data name="Helpdesk.Request.NotDue" xml:space="preserve"><value>This request has no delivery due now.</value></data>
+  <data name="Helpdesk.Request.TicketKeyInvalid" xml:space="preserve"><value>Jira returned a ticket key that is not recognized.</value></data>
+  <data name="Helpdesk.Request.TicketAlreadyRecorded" xml:space="preserve"><value>This request already has another ticket.</value></data>
+  <data name="Helpdesk.Request.TicketMissing" xml:space="preserve"><value>This request has no ticket yet.</value></data>
 </root>
