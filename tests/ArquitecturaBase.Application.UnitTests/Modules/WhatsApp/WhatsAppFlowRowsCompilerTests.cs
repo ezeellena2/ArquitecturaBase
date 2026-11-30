@@ -203,7 +203,7 @@ public sealed class WhatsAppFlowRowsCompilerTests
     [Fact]
     public void A_block_uses_the_file_budget_and_counts_each_row()
     {
-        var article = Row(Question("choice") with { Options = [new(Guid.CreateVersion7(), Text("Urea", "Urea"))] });
+        var article = Row(Question("choice") with { Options = [new(Guid.CreateVersion7(), Text("Clip", "Clip"))] });
         Assert.Empty(WhatsAppFlowCompiler.Compile(Request(Block(1, 10), article, Row(Question("decimal")),
             Row(Question("longText", "Observaciones", 600)))).Issues);
 
