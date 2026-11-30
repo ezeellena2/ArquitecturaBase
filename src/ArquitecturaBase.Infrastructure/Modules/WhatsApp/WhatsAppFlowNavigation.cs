@@ -87,7 +87,7 @@ internal static class WhatsAppFlowNavigation
         {
             var limited = catalogs.Select(catalog => Limit(catalog, limit)).ToArray();
             // Meta decodes the parameter twice (the browser and then its own decodeURIComponent): a literal % in an option, like
-            // «2 4 D 100%», breaks the second one. The JSON escape % reads the same decoded once or twice; % only appears
+            // «Alcohol 70%», breaks the second one. The JSON escape % reads the same decoded once or twice; % only appears
             // inside JSON strings and is never part of another escape.
             escaped = Uri.EscapeDataString(Build(screen, limited, Empty).ToJsonString().Replace("%", "\\u0025", StringComparison.Ordinal));
             if (escaped.Length <= PreviewPayloadLimit) break;
