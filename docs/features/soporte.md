@@ -77,8 +77,7 @@ la descripción y las capturas son constantes de la entidad.
 | Quién pidió y cuándo | El servidor | El id de la cuenta y la fecha del `TimeProvider` (`CreatedAtUtc`) |
 
 - **Los largos** son constantes de la entidad: la pantalla 120 y su dirección 512, el último error 64 y la versión 64; el
-  nombre y el correo, los de la cuenta. El cliente (`IHelpdeskTicketClient`) espera 30 s por llamada, devuelve el resultado sin excepciones y no
-lleva el token en nada; una búsqueda rechazada cuenta como incierta, porque no asegura que no haya ticket. Lo que manda el front fuera de su largo, o con caracteres que Postgres no guarda,
+  nombre y el correo, los de la cuenta. Lo que manda el front fuera de su largo, o con caracteres que Postgres no guarda,
   es un error de validación (400), no un 500 de la base. Lo que pone el servidor fuera de su largo es un bug y lanza.
 - **Nunca viajan** teléfonos, códigos, tokens ni enlaces de ingreso: el pedido no tiene dónde llevarlos y los logs del
   módulo no escriben el título, la descripción, el nombre ni el correo. El contrato de entrada sobrescribe `ToString()`.
@@ -139,7 +138,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 
 Las llamadas a Jira son `POST /rest/api/3/issue`, `POST /rest/api/3/search/jql`,
 `GET /rest/api/3/issue/{key}?fields=attachment` y `POST /rest/api/3/issue/{key}/attachments`, con el correo y el token
-de la cuenta.
+de la cuenta. El cliente (`IHelpdeskTicketClient`) espera 30 s por llamada, devuelve el resultado sin excepciones y no
+lleva el token en nada; una búsqueda rechazada cuenta como incierta, porque no asegura que no haya ticket.
 
 ### Los estados del envío
 
