@@ -103,6 +103,21 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
         Assert.True((await ValidateAsync(Request() with { Title = "No guarda 😀", ScreenName = "Formularios 😀" })).IsValid);
     }
 
+    // El título es el resumen del ticket, y Jira rechaza uno con saltos de línea: se frena antes de subir las capturas.
+    [Theory]
+    [InlineData("Una línea\nY otra")]
+    [InlineData("Con\ttabulación")]
+    public async Task A_title_on_more_than_one_line_is_rejected_before_uploading(string title)
+    {
+        AssertSingle(await ValidateAsync(Request() with { Title = title }), "title", "Helpdesk.Request.TitleInvalid");
+    }
+
+    [Fact]
+    public async Task A_description_on_several_lines_is_valid()
+    {
+        Assert.True((await ValidateAsync(Request() with { Description = "Al tocar Guardar.\nNo pasa nada." })).IsValid);
+    }
+
     [Theory]
     [InlineData("/forms/123")]
     [InlineData("/")]

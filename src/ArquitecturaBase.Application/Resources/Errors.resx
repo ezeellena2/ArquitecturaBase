@@ -658,14 +658,14 @@
   <data name="Helpdesk.Request.TitleRequired" xml:space="preserve"><value>Escribí un título.</value></data>
   <data name="Helpdesk.Request.TitleTooLong" xml:space="preserve"><value>El título puede tener hasta 120 caracteres.</value></data>
   <data name="Helpdesk.Request.DescriptionRequired" xml:space="preserve"><value>Contá qué pasó o qué necesitás.</value></data>
-  <data name="Helpdesk.Request.DescriptionTooLong" xml:space="preserve"><value>La descripción puede tener hasta 4000 caracteres.</value></data>
+  <data name="Helpdesk.Request.DescriptionTooLong" xml:space="preserve"><value>La descripción puede tener hasta 4.000 caracteres.</value></data>
   <data name="Helpdesk.Request.TooManyAttachments" xml:space="preserve"><value>Podés adjuntar hasta 5 capturas.</value></data>
   <data name="Helpdesk.Request.Reserved" xml:space="preserve"><value>Otro servidor está enviando este pedido.</value></data>
   <data name="Helpdesk.Request.NotDue" xml:space="preserve"><value>Este pedido no tiene un envío pendiente ahora.</value></data>
   <data name="Helpdesk.Request.TicketKeyInvalid" xml:space="preserve"><value>Jira devolvió una clave de ticket que no se reconoce.</value></data>
   <data name="Helpdesk.Request.TicketAlreadyRecorded" xml:space="preserve"><value>Este pedido ya tiene otro ticket.</value></data>
   <data name="Helpdesk.Request.TicketMissing" xml:space="preserve"><value>Este pedido todavía no tiene ticket.</value></data>
-  <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>El título tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>El título va en una sola línea y sin caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>La descripción tiene caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar capturas: enviá el pedido sin ellas.</value></data>
   <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Cada captura puede pesar hasta 5 MiB.</value></data>

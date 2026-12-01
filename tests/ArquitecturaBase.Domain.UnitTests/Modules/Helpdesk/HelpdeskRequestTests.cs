@@ -91,6 +91,22 @@ public sealed class HelpdeskRequestTests
         Assert.Equal("No guarda 😀", Create(title: "No guarda 😀").Value.Title);
     }
 
+    // El título es el resumen del ticket, y Jira rechaza uno con saltos de línea: el pedido quedaría sin enviarse nunca.
+    [Theory]
+    [InlineData("Una línea\nY otra")]
+    [InlineData("Una línea\r\nY otra")]
+    [InlineData("Con\ttabulación")]
+    public void A_title_on_more_than_one_line_is_rejected_because_it_is_the_ticket_summary(string title)
+    {
+        Assert.Equal(HelpdeskRequestErrors.TitleInvalid, Create(title: title).Error);
+    }
+
+    [Fact]
+    public void A_description_keeps_its_lines()
+    {
+        Assert.Equal("Al tocar Guardar.\nNo pasa nada.", Create(description: "Al tocar Guardar.\nNo pasa nada.").Value.Description);
+    }
+
     [Fact]
     public void The_same_screenshot_twice_is_rejected()
     {

@@ -12,7 +12,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Validation;
 /// <summary>
 /// Antes de subir nada: el tipo, el título y la descripción (recortados) con los largos de la entidad, la pantalla como una
 /// ruta de la app sin consulta, fragmento ni caracteres de control, los cuatro textos sólo con lo que Postgres guarda
-/// (<see cref="StorableText"/>), el último error con la forma del traceId de ProblemDetails (W3C) y las capturas: hasta 5 de
+/// (<see cref="StorableText"/>), el título en una sola línea (<see cref="HelpdeskRequest.IsTitleText"/>), el último error con la forma del traceId de ProblemDetails (W3C) y las capturas: hasta 5 de
 /// 5 MiB, PNG o JPG por sus bytes y sin repetir. Si la instalación puede guardarlas lo decide el servicio.
 /// </summary>
 internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractValidator<CreateHelpdeskRequestRequest>
@@ -25,7 +25,7 @@ internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractVa
         RuleFor(request => request.Title).Cascade(CascadeMode.Stop)
             .Must(title => title?.Trim().Length > 0).WithMessage(_ => Message(HelpdeskRequestErrors.TitleRequired))
             .Must(title => title!.Trim().Length <= HelpdeskRequest.MaxTitleLength).WithMessage(_ => Message(HelpdeskRequestErrors.TitleTooLong))
-            .Must(title => StorableText.IsStorable(title!.Trim())).WithMessage(_ => Message(HelpdeskRequestErrors.TitleInvalid));
+            .Must(title => HelpdeskRequest.IsTitleText(title!.Trim())).WithMessage(_ => Message(HelpdeskRequestErrors.TitleInvalid));
 
         RuleFor(request => request.Description).Cascade(CascadeMode.Stop)
             .Must(description => description?.Trim().Length > 0).WithMessage(_ => Message(HelpdeskRequestErrors.DescriptionRequired))

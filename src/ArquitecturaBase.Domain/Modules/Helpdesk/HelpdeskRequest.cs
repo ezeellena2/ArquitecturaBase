@@ -125,7 +125,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         var trimmedTitle = title?.Trim() ?? "";
         if (trimmedTitle.Length == 0) return HelpdeskRequestErrors.TitleRequired;
         if (trimmedTitle.Length > MaxTitleLength) return HelpdeskRequestErrors.TitleTooLong;
-        if (!StorableText.IsStorable(trimmedTitle)) return HelpdeskRequestErrors.TitleInvalid;
+        if (!IsTitleText(trimmedTitle)) return HelpdeskRequestErrors.TitleInvalid;
 
         var trimmedDescription = description?.Trim() ?? "";
         if (trimmedDescription.Length == 0) return HelpdeskRequestErrors.DescriptionRequired;
@@ -281,6 +281,12 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
     }
+
+    /// <summary>
+    /// El texto de un título: guardable y en una sola línea, sin caracteres de control. Es el resumen del ticket, y Jira
+    /// rechaza uno con saltos de línea: el pedido no se enviaría nunca.
+    /// </summary>
+    public static bool IsTitleText(string title) => StorableText.IsStorable(title) && !title.Any(char.IsControl);
 
     private static bool Fits(string value, int maxLength) => value.Length <= maxLength && StorableText.IsStorable(value);
 

@@ -67,8 +67,8 @@ la descripción y las capturas son constantes de la entidad.
 | Dato | De dónde sale | Regla |
 | --- | --- | --- |
 | Tipo | La persona | «Problema» (`problem`) o «Mejora» (`improvement`). En Jira, un problema va como «Error» y una mejora como «Tarea» |
-| Título | La persona | Obligatorio, hasta 120 caracteres, sin caracteres que Postgres no guarda (el nulo, medio emoji) |
-| Descripción | La persona | Obligatoria, hasta 4000 caracteres, sin caracteres que Postgres no guarda |
+| Título | La persona | Obligatorio, hasta 120 caracteres, en una sola línea y sin caracteres que Postgres no guarda (el nulo, medio emoji). Es el resumen del ticket, y Jira no acepta saltos de línea ahí |
+| Descripción | La persona | Obligatoria, hasta 4.000 caracteres, sin caracteres que Postgres no guarda. Puede tener varias líneas |
 | Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado. La misma no va dos veces |
 | Pantalla | El front | La anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`. Validada por su forma |
 | Último error | El front | El `traceId` del último error que vio la persona, si hubo uno, con la forma que le da `ProblemDetailsMapper` |
@@ -95,7 +95,7 @@ la descripción y las capturas son constantes de la entidad.
   (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength` y `version`).
 - **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
   largos, que el título, la descripción y la pantalla no traigan caracteres que Postgres no guarda (`StorableText`), que
-  la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#`, espacios ni caracteres de control), que el último
+  el título no traiga caracteres de control (un salto de línea, una tabulación), que la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#`, espacios ni caracteres de control), que el último
   error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`) y las capturas: cuántas, su tamaño, su tipo por
   los bytes y que no se repita la misma. Sin almacenamiento privado, una captura la rechaza el servicio, que es quien
   sabe si la instalación puede guardarla. Cada error va en su campo (`files` para las capturas), con 400.
