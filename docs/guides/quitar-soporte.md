@@ -41,6 +41,8 @@ los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsA
    ```
 
 4. Quitá lo que nombra al módulo fuera de sus carpetas:
+   - en el `.editorconfig` de la raíz, la sección
+     `[src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/HelpdeskInfrastructureRegistration.cs]`, que suprime `EXTEXP0001`;
    - la sección `Helpdesk` de `src/ArquitecturaBase.Api/appsettings.json` (con `RequestsPerHour`) y, si es la última,
      también la coma que cierra la sección anterior;
    - las claves `Helpdesk.*` de `Errors.resx` y `Errors.en.resx`. Si queda una,
@@ -122,9 +124,10 @@ Seguí la [auditoría documental](auditar-documentacion.md). Al terminar «Sin r
 ## Sin rastros
 
 ```bash
-git grep -niE 'helpdesk' -- . ':!docs' ':!src/ArquitecturaBase.Infrastructure/Persistence/Migrations'
+git grep -nE '\bHelpdesk|\bhelpdesk\b' -- . ':!docs' ':!src/ArquitecturaBase.Infrastructure/Persistence/Migrations'
 ```
 
 En el backend no devuelve nada: quedan sólo las migraciones, las anteriores y `RemoveHelpdesk`, que el filtro deja afuera.
-En el front, corré `git grep -niE 'helpdesk' -- src ':!src/test/fixtures'`, y revisá a mano lo que diga «soporte»: la
-palabra también es común.
+Sin `-i`, para no encontrar `helpDesk` ni `HelpDesk`, que en los tests de usuarios nombran a una mesa de ayuda del núcleo.
+En el front, corré `git grep -nE '\bHelpdesk|\bhelpdesk\b' -- src ':!src/test/fixtures'`, y revisá a mano lo que diga
+«soporte»: la palabra también es común.
