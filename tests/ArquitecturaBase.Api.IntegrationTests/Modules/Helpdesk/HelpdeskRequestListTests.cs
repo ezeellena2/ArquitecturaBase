@@ -98,7 +98,7 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         await SeedAsync(Guid.CreateVersion7(), "El pedido de otra persona", requesterName: "Bruno Pruebas");
 
         using var response = await person.GetAsync(Requests, Ct);
-        await ResponseContractCapture.WriteAsync(response, "helpdesk-requests-mine", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-requests-mine", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.ReadJsonAsync();
@@ -124,7 +124,7 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         await SeedAsync(Guid.CreateVersion7(), $"Filtrar por fecha {marker}", HelpdeskRequestType.Improvement, requesterName: "Bruno Pruebas");
 
         using var response = await reader.GetAsync($"{Requests}?scope=all&search={marker}", Ct);
-        await ResponseContractCapture.WriteAsync(response, "helpdesk-requests-all", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-requests-all", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var items = (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToArray();

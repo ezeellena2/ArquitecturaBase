@@ -18,6 +18,9 @@ internal sealed class HelpdeskTestModule : IApiTestModule
     public const string ApiToken = "helpdesk-test-token";
     public const string AccountEmail = "soporte@example.com";
 
+    /// <summary>La carpeta de los ejemplos HTTP para el front, propia de Soporte; la copia `copy-helpdesk-http-fixtures.ps1`.</summary>
+    public const string HttpExamplesOutput = "HELPDESK_HTTP_OUTPUT";
+
     public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "POST /api/helpdesk/requests", "GET /api/helpdesk/limits"];
 
     public void ConfigureSettings(IWebHostBuilder builder)

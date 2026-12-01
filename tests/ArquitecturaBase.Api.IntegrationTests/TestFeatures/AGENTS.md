@@ -17,6 +17,6 @@ Aloja entidades, contexto, controllers y dobles técnicos de escenarios de integ
 
 El puerto neutral `IStructuredFormPublicationDriver` permite que un test HTTP de composición avance una publicación por ID sin importar otro módulo. El adaptador del módulo dueño ejecuta su worker real; sólo Meta se simula. No registra servicios ni rutas productivas.
 
-`ResponseContractCapture` guarda bytes HTTP intactos sólo con FORM_RESPONSES_HTTP_OUTPUT. Es neutral y puede usarlo cualquier módulo; no agrega rutas ni modifica cuerpos.
+`ResponseContractCapture` guarda bytes HTTP intactos sólo cuando está la variable de su cohorte (por omisión FORM_RESPONSES_HTTP_OUTPUT, la de las respuestas de Formularios). Es neutral: un módulo pasa la suya, para que sus ejemplos no caigan en la carpeta de otra cohorte; no agrega rutas ni modifica cuerpos.
 
 `IStructuredFormAppPreviewDriver` conecta el productor del navegador con la semilla de conversación del módulo dueño, sin imports entre módulos. Reutiliza ApiFactory, identidad real, almacenamiento privado y un único Hold opt-in; no registra rutas de prueba ni usa datos de Aspire. El roster de actores queda en el archivo privado temporal; el login se hace por la UI normal. Sólo después de pedir el código se publica el último OTP capturado para ese correo, sin preloguear ni exportar tokens. Se elimina el estado al salir.

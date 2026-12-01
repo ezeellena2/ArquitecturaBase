@@ -110,7 +110,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         try
         {
             using var response = await SendWhileTheClockRunsAsync(client.PostAsync(Requests, Form(files: [Png, Jpeg]), Ct));
-            await ResponseContractCapture.WriteAsync(response, "helpdesk-request-accepted", Ct);
+            await ResponseContractCapture.WriteAsync(response, "helpdesk-request-accepted", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
 
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             Assert.Null(response.Headers.Location);
@@ -149,7 +149,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         using var withoutStorage = await PersonAsync(factory, [HelpdeskPermissions.Request]);
 
         using var response = await person.GetAsync(Limits, Ct);
-        await ResponseContractCapture.WriteAsync(response, "helpdesk-limits", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-limits", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
         using var withoutStorageResponse = await withoutStorage.GetAsync(Limits, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

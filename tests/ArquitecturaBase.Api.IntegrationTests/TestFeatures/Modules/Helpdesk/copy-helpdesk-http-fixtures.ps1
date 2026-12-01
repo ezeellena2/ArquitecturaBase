@@ -1,19 +1,48 @@
 param([Parameter(Mandatory = $true)][string]$SourceDirectory)
+# Copia al front los ejemplos que dejaron los tests con HELPDESK_HTTP_OUTPUT y escribe su procedencia con la forma que
+# valida httpCohort del front, la misma de export-responses-http.ps1 (artifactSet "helpdesk").
 $ErrorActionPreference = "Stop"
 $backendRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../../../..")).Path
 $sourceRoot = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $targetRoot = [IO.Path]::GetFullPath((Join-Path $backendRoot "../ArquitecturaBaseFront/src/test/fixtures/helpdesk-http"))
-$names = @("helpdesk-request-accepted", "helpdesk-limits", "helpdesk-requests-mine", "helpdesk-requests-all")
-foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot "$name.json") -Raw | ConvertFrom-Json }
-New-Item -ItemType Directory -Force -Path $targetRoot | Out-Null
-$captures = foreach ($name in $names) {
-    $file = Get-Item -LiteralPath (Join-Path $sourceRoot "$name.json")
-    Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $targetRoot $file.Name) -Force
-    @{name=$file.Name; length=$file.Length; sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
+$names = @("helpdesk-request-accepted.json", "helpdesk-limits.json", "helpdesk-requests-mine.json", "helpdesk-requests-all.json")
+$testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestEndpointsTests.cs",
+    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestListTests.cs")
+
+$produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
+if (@(Compare-Object -ReferenceObject $names -DifferenceObject $produced).Count -ne 0) {
+    throw "The Soporte examples in $sourceRoot are not exactly the four expected ones."
 }
-$testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestEndpointsTests.cs", "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestListTests.cs")
-$head = git -C $backendRoot rev-parse HEAD
-$sourceState = if (git -C $backendRoot status --porcelain -- @testSources) { "working-tree" } else { "committed" }
-$sources = foreach ($testSource in $testSources) { @{ source=$testSource; sha256=(Get-FileHash -LiteralPath (Join-Path $backendRoot $testSource) -Algorithm SHA256).Hash.ToLowerInvariant() } }
-@{ producer="HelpdeskRequestEndpointsTests and HelpdeskRequestListTests"; provider="Jira not called; PostgreSQL and Redis real, private store in memory"; repositoryHead=$head; sourceState=$sourceState; sources=@($sources); captures=@($captures) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $targetRoot "provenance.json") -Encoding utf8NoBOM
+foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot $name) -Raw | ConvertFrom-Json }
+
+New-Item -ItemType Directory -Force -Path $targetRoot | Out-Null
+Get-ChildItem -LiteralPath $targetRoot -File | Where-Object { $_.Name -notin ($names + "provenance.json") } | Remove-Item
+$captures = @(foreach ($name in $names) {
+    $file = Get-Item -LiteralPath (Join-Path $sourceRoot $name)
+    $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $targetRoot $name) -Force
+    if ((Get-FileHash -LiteralPath (Join-Path $targetRoot $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha256) {
+        throw "Copied HTTP bytes do not match their source: $name."
+    }
+    [ordered]@{ name = $name; length = $file.Length; sha256 = $sha256 }
+})
+$sources = @(foreach ($testSource in $testSources) {
+    [ordered]@{ path = $testSource; sha256 = (Get-FileHash -LiteralPath (Join-Path $backendRoot $testSource) -Algorithm SHA256).Hash.ToLowerInvariant() }
+})
+
+$provenance = [ordered]@{
+    schemaVersion = 1
+    artifactSet = "helpdesk"
+    runId = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss") + "-" + [Guid]::NewGuid().ToString("N")
+    generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+    repositoryHead = (git -C $backendRoot rev-parse HEAD).Trim()
+    sourceState = @(git -C $backendRoot status --short -- @testSources)
+    command = "dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestListTests"
+    producer = "HelpdeskRequestEndpointsTests and HelpdeskRequestListTests"
+    sources = $sources
+    transport = "Actual HTTP; PostgreSQL/Redis Testcontainers; Jira not called; synthetic records and private files in memory"
+    captures = $captures
+}
+$json = ($provenance | ConvertTo-Json -Depth 5).Replace([string][char]13, "") + [char]10
+[IO.File]::WriteAllText((Join-Path $targetRoot "provenance.json"), $json, [Text.UTF8Encoding]::new($false))
 Write-Output "Copied the creation, limits and list responses of Soporte with their producer provenance."
