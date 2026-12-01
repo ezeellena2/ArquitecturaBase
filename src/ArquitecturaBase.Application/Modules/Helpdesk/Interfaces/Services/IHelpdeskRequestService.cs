@@ -7,8 +7,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 public interface IHelpdeskRequestService
 {
     /// <summary>
-    /// Guarda el pedido con sus capturas, despierta al worker del envío y espera unos segundos la clave del ticket: responde
-    /// con ella si llegó, o «Enviando».
+    /// Guarda el pedido con sus capturas, despierta al worker del envío y espera unos segundos a que deje de estar
+    /// «Enviando»: responde «Recibido» con la clave si Jira contestó a tiempo, o «Enviando».
     /// </summary>
     Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request, CancellationToken cancellationToken);
 
