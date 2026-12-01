@@ -121,7 +121,12 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    toma: sin clave la registra como un alta incierta y con clave, como un fallo; cuenta el intento, programa la próxima
    vuelta y la suelta. Pasada la espera, se toma y, si quedó incierta, se busca antes de crear. Un pedido que tira el
    host en cada intento llega así a «No se pudo enviar». Como la reserva cambia el pedido aunque no lo tome, ese paso
-   guarda con `CommitPolicy.OnAnyResult`.
+   guarda con `CommitPolicy.OnAnyResult`. Lo hace `HelpdeskDispatchService`: la reserva toma la fila con
+   `FOR NO KEY UPDATE SKIP LOCKED` (sin lock nombrado ni columnas nuevas) y pone un dueño nuevo en cada reserva, nunca el
+   id del host, así el resultado tardío de una reserva anterior del mismo host no cuenta. Vence a los 10 minutos, más que
+   el peor caso del efecto (8 llamadas de 30 s). La clave del ticket se guarda en su propio límite apenas existe, aunque
+   la reserva haya vencido, porque el ticket ya está; el resultado final (recibido, incierto o fallido) sólo con la
+   reserva propia. Con la conexión apagada no reserva nada.
 3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
    `cliente-<nombre corto>` y `pedido-<id>` (el id del pedido). Arriba de la descripción va quién lo pidió (nombre y
    correo), la pantalla, la versión y el último error. Su clave (`SOP-132`) y su número entero se guardan apenas existe.
@@ -129,8 +134,10 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    un rechazo, que es cierto: no hay ticket. Después de un alta incierta, el intento siguiente espera 1 minuto, porque la
    búsqueda de Jira tarda en ver lo recién creado, y busca `labels = "pedido-<id>"` antes de crear otro. Si lo encuentra,
    guarda su clave.
-5. **Las capturas** suben después, como adjuntos del ticket, cada una con un nombre estable que sale del pedido y su
-   orden. Un reintento lee los adjuntos del ticket y sube sólo los que faltan: no se repiten.
+5. **Las capturas** suben después, como adjuntos del ticket, cada una con un nombre estable que sale de su orden y su
+   archivo (`captura-<orden desde 1>-<id del StoredFile>.png` o `.jpg`), leídas con `IPrivateFileStore`. Un reintento lee
+   los adjuntos del ticket y sube sólo los que faltan: no se repiten. Una falla al listar o subir es un fallo, que no
+   pierde la clave.
 6. **Los reintentos.** Lo que falla, incierto o rechazado, se reintenta con una espera creciente de 1 minuto hasta 1 hora.
    Después del 5.º intento fallido el pedido se ve «No se pudo enviar», y se sigue intentando: cuando se arregla la
    conexión, se reenvía solo. Un intento incierto cuenta como fallido y espera, por lo menos, la búsqueda; un fallo posterior
