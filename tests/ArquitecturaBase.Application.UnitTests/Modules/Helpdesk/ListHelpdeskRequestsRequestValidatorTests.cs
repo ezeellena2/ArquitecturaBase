@@ -1,0 +1,85 @@
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Application.Modules.Helpdesk.Validation;
+using ArquitecturaBase.Application.Resources;
+using FluentValidation.Results;
+
+namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
+
+/// <summary>
+/// La consulta de «Mis pedidos»: página, tamaño y orden de la lista blanca, y los filtros (tipo, estado y alcance) sólo con
+/// los valores del contrato. Lo que rechaza llega como 400 con el campo.
+/// </summary>
+public sealed class ListHelpdeskRequestsRequestValidatorTests
+{
+    [Fact]
+    public async Task Without_filters_and_with_every_known_value_the_query_is_valid()
+    {
+        var empty = await ValidateAsync(new ListHelpdeskRequestsRequest());
+        var full = await ValidateAsync(new ListHelpdeskRequestsRequest
+        {
+            Type = "improvement",
+            State = "failed",
+            Scope = "all",
+            Search = "planilla",
+            Sort = "-ticketNumber",
+            PageSize = PagedRequest.MaxPageSize,
+        });
+
+        Assert.True(empty.IsValid, string.Join("; ", empty.Errors));
+        Assert.True(full.IsValid, string.Join("; ", full.Errors));
+    }
+
+    [Theory]
+    [InlineData("ticketNumber")]
+    [InlineData("-createdAtUtc")]
+    [InlineData("type")]
+    [InlineData("title")]
+    [InlineData("requesterName")]
+    [InlineData("-state")]
+    public async Task Each_sortable_field_is_accepted(string sort)
+    {
+        Assert.True((await ValidateAsync(new ListHelpdeskRequestsRequest { Sort = sort })).IsValid);
+    }
+
+    [Fact]
+    public async Task An_unknown_sort_is_rejected_on_sort()
+    {
+        AssertSingle(await ValidateAsync(new ListHelpdeskRequestsRequest { Sort = "description" }), "Sort", ValidationMessages.SortNotAllowed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(PagedRequest.MaxPageSize + 1)]
+    public async Task A_page_size_out_of_range_is_rejected_on_page_size(int pageSize)
+    {
+        var error = Assert.Single((await ValidateAsync(new ListHelpdeskRequestsRequest { PageSize = pageSize })).Errors);
+        Assert.Equal("PageSize", error.PropertyName);
+    }
+
+    [Theory]
+    [InlineData("Scope", "everyone", "Helpdesk.Request.ScopeInvalid")]
+    [InlineData("Scope", "Mine", "Helpdesk.Request.ScopeInvalid")]
+    [InlineData("State", "closed", "Helpdesk.Request.StateInvalid")]
+    [InlineData("Type", "bug", "Helpdesk.Request.TypeInvalid")]
+    public async Task An_unknown_filter_is_rejected_on_its_field(string field, string value, string code)
+    {
+        var request = field switch
+        {
+            "Scope" => new ListHelpdeskRequestsRequest { Scope = value },
+            "State" => new ListHelpdeskRequestsRequest { State = value },
+            _ => new ListHelpdeskRequestsRequest { Type = value },
+        };
+
+        AssertSingle(await ValidateAsync(request), field, ErrorMessages.Get(code));
+    }
+
+    private static Task<ValidationResult> ValidateAsync(ListHelpdeskRequestsRequest request) =>
+        new ListHelpdeskRequestsRequestValidator().ValidateAsync(request, TestContext.Current.CancellationToken);
+
+    private static void AssertSingle(ValidationResult result, string field, string message)
+    {
+        var error = Assert.Single(result.Errors);
+        Assert.Equal((field, message), (error.PropertyName, error.ErrorMessage));
+    }
+}

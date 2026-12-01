@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -188,6 +189,9 @@ public sealed class HelpdeskRequestServiceTests
         public int? TicketOnRead { get; set; }
 
         public void Add(HelpdeskRequest request) => Added.Add(request);
+
+        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not list.");
 
         public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Added.SingleOrDefault(request => request.Id == requestId));

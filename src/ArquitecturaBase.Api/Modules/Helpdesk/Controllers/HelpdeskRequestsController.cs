@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Api.Modules.Helpdesk.Contracts;
 using ArquitecturaBase.Api.OpenApi;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
@@ -12,17 +13,24 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 
 /// <summary>
 /// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta responde 202 con el pedido y sin Location: el
-/// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera.
+/// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera. La lista es
+/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>.
 /// </summary>
 [ApiController]
 [Route("api/helpdesk")]
 [Tags("Helpdesk")]
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class HelpdeskRequestsController(IHelpdeskRequestService service) : ControllerBase
+public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
+
+    [HttpGet("requests")]
+    [ProducesResponseType<PagedResult<HelpdeskRequestListItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> List([FromQuery] HelpdeskRequestsQuery query, CancellationToken cancellationToken) =>
+        (await queries.ListAsync(Map(query), cancellationToken)).ToActionResult(this);
 
     [HttpPost("requests")]
     [EnableRateLimiting(HelpdeskApiRegistration.CreatePolicy)]
@@ -38,6 +46,17 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service) 
     [HttpGet("limits")]
     [ProducesResponseType<HelpdeskLimitsResponse>(StatusCodes.Status200OK)]
     public IActionResult GetLimits() => service.GetLimits().ToActionResult(this);
+
+    private static ListHelpdeskRequestsRequest Map(HelpdeskRequestsQuery query) => new()
+    {
+        Page = query.Page,
+        PageSize = query.PageSize,
+        Sort = query.Sort,
+        Search = query.Search,
+        Type = query.Type,
+        State = query.State,
+        Scope = query.Scope,
+    };
 
     private static async Task<CreateHelpdeskRequestRequest> MapAsync(CreateHelpdeskRequestHttpRequest request, CancellationToken cancellationToken)
     {

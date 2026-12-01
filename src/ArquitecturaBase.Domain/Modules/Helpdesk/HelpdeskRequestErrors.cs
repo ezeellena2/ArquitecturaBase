@@ -18,6 +18,9 @@ public static class HelpdeskRequestErrors
     public static readonly Error AttachmentRepeated = Error.Validation("Helpdesk.Request.AttachmentRepeated", "The request has the same screenshot twice.");
     public static readonly Error ScreenInvalid = Error.Validation("Helpdesk.Request.ScreenInvalid", "The screen name or path of the request is too long or cannot be stored.");
     public static readonly Error TraceIdInvalid = Error.Validation("Helpdesk.Request.TraceIdInvalid", "The last error id of the request is too long or cannot be stored.");
+    public static readonly Error StateInvalid = Error.Validation("Helpdesk.Request.StateInvalid", "The request state is not sending, received or failed.");
+    public static readonly Error ScopeInvalid = Error.Validation("Helpdesk.Request.ScopeInvalid", "The list scope is not mine or all.");
+    public static readonly Error ReadAllForbidden = Error.Forbidden("Helpdesk.Request.ReadAllForbidden", "The account cannot list the requests of everyone.");
     public static readonly Error Reserved = Error.Conflict("Helpdesk.Request.Reserved", "Another host holds the request.");
     public static readonly Error NotDue = Error.Conflict("Helpdesk.Request.NotDue", "The request has no attempt due.");
     public static readonly Error TicketKeyInvalid = Error.Validation("Helpdesk.Request.TicketKeyInvalid", "The ticket key is not a project key and a number.");

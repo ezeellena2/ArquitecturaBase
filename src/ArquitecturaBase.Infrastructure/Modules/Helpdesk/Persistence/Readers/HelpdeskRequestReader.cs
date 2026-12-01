@@ -1,13 +1,31 @@
+using System.Linq.Expressions;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
 
 internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IHelpdeskRequestReader
 {
+    // The orders of the design: the ticket by its whole number (empty last in both directions, by ApplySort), the type with
+    // «Mejora» before «Problema» and the state in its declared order (Sending, Received, Failed).
+    private static readonly IReadOnlyDictionary<string, Expression<Func<HelpdeskRequest, object?>>> SortMap =
+        new Dictionary<string, Expression<Func<HelpdeskRequest, object?>>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ticketNumber"] = request => request.TicketNumber,
+            ["createdAtUtc"] = request => request.CreatedAtUtc,
+            ["type"] = request => request.Type == HelpdeskRequestType.Improvement ? 0 : 1,
+            ["title"] = request => request.Title,
+            ["requesterName"] = request => request.RequesterName,
+            ["state"] = request => request.State,
+        };
+
+    private static readonly SortDescriptor DefaultSort = new("createdAtUtc", Descending: true);
+
     public async Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
     {
         var row = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
@@ -18,5 +36,25 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             ? null
             : new HelpdeskRequestResponse(row.Id, row.TicketKey, HelpdeskRequestCodes.Of(row.Type), row.Title, row.CreatedAtUtc,
                 HelpdeskRequestCodes.Of(row.State));
+    }
+
+    public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var query = dbContext.Set<HelpdeskRequest>().AsNoTracking();
+        if (requesterUserId is { } requester) query = query.Where(row => row.RequesterUserId == requester);
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var pattern = LikePatterns.Contains(request.Search.Trim());
+            query = query.Where(row => EF.Functions.ILike(row.Title, pattern, LikePatterns.EscapeCharacter));
+        }
+
+        if (HelpdeskRequestCodes.TypeOf(request.Type) is { } type) query = query.Where(row => row.Type == type);
+        if (HelpdeskRequestCodes.StateOf(request.State) is { } state) query = query.Where(row => row.State == state);
+
+        return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, DefaultSort, row => row.Id)
+            .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.RequesterName))
+            .ToPagedResultAsync(request, cancellationToken);
     }
 }

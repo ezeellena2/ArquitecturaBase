@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk;
 
 /// <summary>
 /// Lo de Application del módulo Soporte (ADR 0036): los permisos, la capacidad del front, la validación de la conexión y
-/// el alta de un pedido con sus topes.
+/// el alta de un pedido con sus topes y la lista «Mis pedidos».
 /// Las opciones las enlaza AddHelpdeskInfrastructure con la configuración del host.
 /// </summary>
 public static class HelpdeskApplicationRegistration
@@ -26,8 +26,10 @@ public static class HelpdeskApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<HelpdeskOptions>, HelpdeskOptionsValidator>());
         services.AddOptions<HelpdeskOptions>().ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateHelpdeskRequestRequest>, CreateHelpdeskRequestRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListHelpdeskRequestsRequest>, ListHelpdeskRequestsRequestValidator>());
         services.TryAddScoped<HelpdeskRequestRecorder>();
         services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
+        services.TryAddScoped<IHelpdeskRequestQueryService, HelpdeskRequestQueryService>();
         return services;
     }
 }

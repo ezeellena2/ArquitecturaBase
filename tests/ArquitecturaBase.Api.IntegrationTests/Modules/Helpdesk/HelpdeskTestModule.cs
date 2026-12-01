@@ -12,7 +12,7 @@ internal sealed class HelpdeskTestModule : IApiTestModule
 {
     public const string ApiToken = "helpdesk-test-token";
 
-    public IReadOnlyCollection<string> Routes => ["POST /api/helpdesk/requests", "GET /api/helpdesk/limits"];
+    public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "POST /api/helpdesk/requests", "GET /api/helpdesk/limits"];
 
     public void ConfigureSettings(IWebHostBuilder builder)
     {
