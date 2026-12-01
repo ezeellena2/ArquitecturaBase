@@ -69,6 +69,9 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>().AsNoTracking().AnyAsync(request => request.State == HelpdeskRequestState.Failed, cancellationToken);
+
     public async Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
         await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
             .Where(attachment => attachment.RequestId == requestId)

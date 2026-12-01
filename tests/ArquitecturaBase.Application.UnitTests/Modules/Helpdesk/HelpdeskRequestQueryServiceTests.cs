@@ -97,6 +97,9 @@ public sealed class HelpdeskRequestQueryServiceTests
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not dispatch.");
 
+        public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The list does not check the health.");
+
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not dispatch.");
     }

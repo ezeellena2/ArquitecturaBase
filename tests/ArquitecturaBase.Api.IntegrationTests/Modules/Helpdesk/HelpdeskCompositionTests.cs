@@ -6,16 +6,19 @@ using ArquitecturaBase.Api.Modules.Helpdesk;
 using ArquitecturaBase.Api.Modules.Helpdesk.Routing;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
 /// <summary>
 /// El módulo instalado y compuesto, sin pedidos todavía: <c>Helpdesk:Jira:BaseUrl</c> lo prende. Apagado, la Api arranca
-/// igual y el front no ve la sección; a medias, la Api no arranca.
+/// igual, el front no ve la sección y no hay worker del envío ni chequeo en <c>/health</c>; a medias, la Api no arranca.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class HelpdeskCompositionTests(ApiFactory factory)
@@ -37,6 +40,18 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
             .UseSetting("Helpdesk:CustomerLabel", ""));
 
         Assert.DoesNotContain("helpdesk", await InstalledFeaturesAsync(api));
+    }
+
+    [Fact]
+    public void On_the_dispatch_worker_and_the_health_check_exist_and_off_neither_does()
+    {
+        using var off = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Helpdesk:Jira:BaseUrl", "")
+            .UseSetting("Helpdesk:Jira:ApiToken", "")
+            .UseSetting("Helpdesk:CustomerLabel", ""));
+
+        Assert.Equal((true, true), Dispatch(factory));
+        Assert.Equal((false, false), Dispatch(off));
     }
 
     [Theory]
@@ -88,6 +103,11 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
         Assert.Equal(remaining, application.Controllers.Count);
         Assert.Contains(application.Controllers, controller => controller.ControllerType == typeof(Program).GetTypeInfo());
     }
+
+    // Whether the host runs the dispatch worker and has the helpdesk readiness check.
+    private static (bool Worker, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
+        (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchWorker>().Any(),
+            api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Any(check => check.Name == HelpdeskHealthCheck.Name));
 
     private static async Task<string?[]> InstalledFeaturesAsync(WebApplicationFactory<Program> api)
     {

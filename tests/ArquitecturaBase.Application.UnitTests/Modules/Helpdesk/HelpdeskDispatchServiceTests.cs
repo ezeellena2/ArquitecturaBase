@@ -303,6 +303,9 @@ public sealed class HelpdeskDispatchServiceTests
                     && (request.LeaseOwner is null ? request.NextAttemptAtUtc <= nowUtc : request.LeaseExpiresAtUtc <= nowUtc))
                 .OrderBy(request => request.NextAttemptAtUtc).Take(limit).Select(request => request.Id)]);
 
+        public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Saved.Any(request => request.State == HelpdeskRequestState.Failed));
+
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<HelpdeskAttachmentFileRow>>([.. Saved.Single(request => request.Id == requestId).Attachments
                 .OrderBy(attachment => attachment.Position)

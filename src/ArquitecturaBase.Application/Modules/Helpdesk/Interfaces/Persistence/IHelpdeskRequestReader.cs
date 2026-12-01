@@ -20,6 +20,9 @@ public interface IHelpdeskRequestReader
     /// </summary>
     Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
 
+    /// <summary>Si hay algún pedido «No se pudo enviar»: lo mira el chequeo de <c>/health</c>, igual en todos los hosts.</summary>
+    Task<bool> ExistsFailedAsync(CancellationToken cancellationToken);
+
     /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>
     Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken);
 }
