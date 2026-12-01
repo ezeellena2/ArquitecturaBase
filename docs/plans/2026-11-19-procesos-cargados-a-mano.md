@@ -160,6 +160,8 @@ Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda e
 - **C1. Varios ítems de un solo mensaje.** «Saqué 40 cajas de guantes para las sucursales 1, 2, 6 y 7» llena un bloque de cuatro
   ítems, y la foto de un remito llena sus renglones. Hoy el asistente no prellena el bloque, «elegir varias», las preguntas con
   «elegir primero» ni las que tienen condición ([prellenado](../features/formularios.md#propuestas-de-prellenado--etapa-5)).
+  Su diseño está en [su sección](#c1-varios-ítems-de-un-solo-mensaje) y en el
+  [ADR 0037](../decisions/0037-respuesta-propuesta-una-forma-un-validador.md).
 - **C2. Confirmar y corregir en el chat.** En un formulario corto, el asistente contesta con un resumen y «Guardar» o
   «Corregir», sin abrir el formulario, y entiende «fueron 25, no 22» sobre la última respuesta. Hoy toda respuesta se confirma
   en el formulario de WhatsApp.
@@ -420,6 +422,264 @@ Recomendadas; se programan después de la prueba integral y cuando lo decida el 
 Fuera de alcance: varias cosas en una tarjeta, altas de muchas personas de una vez (un faltante: ninguna capacidad lo cubre),
 acciones sin pantalla, crear o guardar desde el chat de WhatsApp (AU8-B y C2, que se deciden aparte) y lo de terceros sin cuenta
 de C3. Una factura con el asistente espera a C1 (lleva renglones) y a la homologación de ARCA.
+
+## C1: varios ítems de un solo mensaje
+
+Diseño del 2026-12-01, revisado el mismo día con una revisión adversarial contra el código y **decidido** también ese día: el
+usuario eligió lo recomendado en C1-A1 a C1-A10 y aceptó el
+[ADR 0037](../decisions/0037-respuesta-propuesta-una-forma-un-validador.md). **Sin programar**; se programa por las
+[etapas de C1](#etapas-de-c1), en AB-152.
+
+Sale de un caso real. Quien trabaja en la calle avisa por audio o con una foto, casi nunca a mano, y lo que cuenta es una lista:
+«salieron tres viajes: Pérez con 30 mil, Gómez con 28.500 y uno de Transportes Sur». Hoy el asistente precarga las preguntas
+sueltas y deja vacíos los ítems.
+
+### Lo que hay hoy
+
+- **Las capacidades son de la versión 1 y comparten un solo número** (`Version` en la fuente de capacidades de Formularios):
+  - `forms.assistant-candidates@1` lee los formularios;
+  - `forms.propose-registration@1` propone;
+  - `forms.clarify-registration@1` pregunta cuál, si hay dudas.
+
+  Las usan Inicio, el asistente automático de WhatsApp, la sugerencia al operador y «Probar». Sus esquemas están escritos a mano
+  en `FormAssistantCapabilityCodec`, como los de los demás codecs, y las propuestas tienen un tope de 40 valores.
+- **Lo propuesto es plano**: campo y valor, sin ítem. Vive en siete modelos, varios de ellos sellados:
+  - `FormAssistantValue`;
+  - `StructuredFormPrefillField`;
+  - `StructuredRecordProposedValue`, el origen de la captura;
+  - `FormDocumentEntryValue`, con su `Doubtful`;
+  - los `ProposedFields` y las `Answers` del contenido sellado del asistente en WhatsApp;
+  - `StructuredDocumentFieldMark`, las marcas por pregunta.
+- **Qué no se propone se decide en unos 20 lugares**, cada uno con su lista: el asistente (`FormAssistantCandidatePolicy`), las
+  sugerencias, los documentos (`FormDocumentFormPolicy`), el Flow (`WhatsAppFlowPrefillPolicy`) y el origen de la captura
+  (`FormRecordCaptureOriginPolicy`). Todos excluyen el bloque, «elegir primero», las condiciones, los cálculos, «elegir varias»,
+  la ubicación y los archivos.
+- **El valor canónico de cada tipo** sale de un `switch` (`FormScalarPrefillPolicy`) que usan seis consumidores. En total, 95
+  lugares del backend y 367 líneas del front deciden por tipo de pregunta.
+- **Las preguntas de un bloque sólo pueden ser de los seis tipos escalares**: texto corto y largo, decimal, fecha, sí o no, y
+  elegir una. Son los mismos que ya normaliza `FormScalarPrefillPolicy`.
+- **El validador de la captura** (`FormRecordAnswerPolicy.Normalize`) sólo sirve para una respuesta completa y, ante un error,
+  devuelve null. Sólo `FindInvalid` devuelve el problema con su campo y su ítem (`FieldId` y `Row`, contados desde 0).
+- **La preparación de los catálogos es una sola para la lectura y para el envío.** Saca al formulario entero de la lista por
+  cualquiera de estas preguntas de catálogo, también las del bloque o las ocultas:
+  - una con más de 200 opciones;
+  - una de «elegir varias» con más de 20;
+  - un filtro que pasa su tope;
+  - una persona sin el dato que pide un filtro.
+- **El Flow**:
+  - precarga sólo las pantallas de preguntas sueltas (`prefill_<pantalla>`);
+  - las pantallas de cada ítem, la de «¿Agregás un ítem?» y la decisión «¿Agregás otro ítem?» no reciben valores
+    (`WhatsAppFlowScreenBuilder.BuildRows`);
+  - las marcas de lo dudoso (r14) existen sólo en las pantallas de preguntas sueltas;
+  - un bloque carga hasta 10 ítems por WhatsApp, y los ítems se numeran desde 1 (`_r1`);
+  - el reenvío después de una validación fija pierde los ítems (`WhatsAppFlowRejectionPolicy`).
+- **La app** no abre la carga con una propuesta. Sí la abre con una respuesta guardada, ítems incluidos, para corregirla
+  (`correctionDraft` en el front).
+- **No hay búsqueda de opciones por texto.** La lectura de un documento deja como «no leído» el nombre que lee para un catálogo
+  común. Sólo resuelve los bancos de un estándar (tabla del BCRA) y los cruces que configura el formulario. `FormNameWords` ya
+  compara nombres sin acentos, mayúsculas ni signos (O45 y O55).
+
+### La arquitectura
+
+Son cuatro piezas, todas dentro de Formularios, más lo que aporta cada canal en su propio módulo. Un tipo de pregunta, un canal
+o una entrada nueva (texto, audio o foto) se suma en una pieza, en lugar de un caso en veinte lugares.
+
+1. **Una forma para lo propuesto.** El modelo propone con la forma cerrada de las [acciones](#acciones-del-asistente): una
+   lista de campo y valor.
+   - El campo es el `fieldId` que el modelo vio en la lectura, como hoy.
+   - Un campo de un bloque lleva su número de ítem, contado desde 1 como lo dice la persona. Al ubicarlo pasa a `Row`, desde 0,
+     como en la captura.
+   - Adentro se arma `FormAnswerProposal`, un árbol con las preguntas sueltas y los ítems en la forma canónica de la respuesta
+     (`FormRecordAnswer` con sus `Rows`): una propuesta completa ya es una respuesta, sin traducir.
+   - Cada valor lleva su marca: «Revisá», con lo que se oyó o se leyó, o descartado, con su motivo. La procedencia sigue siendo
+     por captura (propuesta, documento o sugerencia), como hoy.
+2. **Un manejador por tipo de pregunta**, con el patrón Strategy y un registro.
+   - `IFormAnswerType`, uno por cada `FormQuestionType`, normaliza un valor a su canon, lo valida contra la configuración de la
+     pregunta, lo muestra y dice si la IA lo puede proponer y por qué no.
+   - En la etapa 1 reemplaza al `switch` de los seis escalares sin cambiar lo que hace. Los demás tipos («elegir varias», la
+     ubicación, los archivos) empiezan diciendo que no se proponen, con su motivo, y suman lo suyo en la etapa 9 sin tocar a
+     nadie más.
+   - Se registran con `TryAddEnumerable`, y una prueba de arquitectura exige uno por cada valor de `FormQuestionType`.
+3. **Una regla de qué se propone**, con el patrón Specification: reglas chicas que se combinan (el tipo, el bloque, «elegir
+   primero», la condición y el cálculo) y dan el motivo de cada exclusión.
+   - Formularios la escribe una sola vez y la manda en el DTO neutral de cada pregunta (`proposable` y su motivo).
+   - Un canal suma lo que su perfil sabe precargar, con su propia lista y sus tipos como texto neutro, sin nombrar los tipos de
+     Formularios (`ModuleBoundaryTests`): el Flow r16 no precarga ítems y el r17 sí.
+   - Fuera de los canales, nadie más tiene una lista propia.
+4. **Una secuencia fija de pasos**, con el patrón Pipeline: clases chicas, sin IA y sin `IUnitOfWork`, que se llaman en orden
+   y se prueban solas. No es una tubería enchufable: sumar un paso es sumar una llamada.
+   1. *Ubicar*. Cada `fieldId` va a su pregunta y cada ítem a su `Row`, con el mínimo, el máximo y el tope de ítems por
+      propuesta. Una forma imposible (un campo que no existe o un ítem fuera de rango) vuelve al modelo con su ruta, como pide
+      el punto 4 del [ADR 0034](../decisions/0034-acciones-del-asistente.md).
+   2. *Normalizar* cada valor con su manejador. El modelo ya devuelve «30 mil» como 30000 y una fecha relativa con la hora del
+      mensaje.
+   3. *Resolver las opciones* con `IFormOptionResolver`; las reglas están abajo, en «El resolvedor de opciones».
+   4. *Validar* con el validador de la captura, en modo propuesta: un valor que no pasa la validación fija o que el resolvedor
+      no pudo elegir queda vacío y marcado para la persona.
+
+   Las condiciones, los cálculos, «elegir primero» y las listas dependientes dentro de un ítem son pasos de la etapa 9. Hasta
+   entonces, esas preguntas quedan vacías, con su motivo.
+
+**El validador de la captura queda con dos modos sobre el mismo código.** Los dos devuelven cada problema con su `FieldId`, su
+`Row` y su código, extendiendo la forma que ya tiene `FindInvalid`:
+- en modo *captura*, todo lo obligatorio tiene que estar y lo inválido se rechaza;
+- en modo *propuesta*, se acepta lo parcial y se informa.
+
+Así la pantalla, la IA, los documentos y la captura validan igual, como pide el punto 2 del
+[ADR 0033](../decisions/0033-motores-configurables-para-procesos.md).
+
+### El resolvedor de opciones
+
+Un id de opción sólo sale de lo que el modelo vio o de lo que el resolvedor encuentra en la oferta que el modelo vio. El ADR
+0037 enmienda la regla de los ids observados (`FormAssistantObservationPolicy`) sólo para eso.
+
+- **Listas cortas, en la lectura.** Una lista corta va entera en la lectura y el modelo elige el id. Es el caso de las opciones
+  propias de la pregunta y de los catálogos a mano hasta un tope fijo, una constante técnica.
+- **Listas que nunca van al proveedor.** Los catálogos de personas y los que filtran por un dato de la persona no se mandan
+  nunca, aunque sean cortos (punto 6 del ADR 0034).
+- **El texto.** Para todo lo demás, el modelo devuelve lo que oyó o leyó, y el resolvedor lo busca en lo que esa pregunta le
+  ofrece a esa persona en ese ítem.
+- **Comparar palabras no es interpretar.** El texto y cada opción pasan por `FormNameWords`. Una opción coincide si todas las
+  palabras que se dijeron están en su texto (en el idioma original o en la traducción), en su código o en el título de su
+  presentación. No hay «se parece» ni sinónimos: eso es del modelo, que lo resuelve cuando la lista va en la lectura (punto 5
+  del ADR 0033).
+- **El resultado.**
+  - Una sola coincidencia: se elige, sellada con la revisión del catálogo.
+  - Varias: queda vacía con «Revisá», hasta cinco candidatas.
+  - Ninguna: queda vacía con «No está en la lista».
+- **La privacidad.** Se busca sólo en lo ofrecido. «No está en la lista» es el único motivo de lo que no aparece: nunca se dice
+  «existe pero no para vos». Las candidatas van a la persona, nunca vuelven al modelo.
+- **Dónde corre.** Corre en memoria, sobre la oferta ya preparada de la pregunta, al validar la propuesta y no dentro de la
+  herramienta del modelo. La oferta tiene un tope de 10.000 opciones.
+
+### El contrato con el modelo
+
+- **La lectura, `forms.assistant-candidates@2`,** suma el bloque: su nombre, el mínimo, el máximo y sus preguntas.
+  - Las listas cortas van enteras y el resto va con el nombre del catálogo.
+  - La preparación de la lectura se separa de la del envío. La lectura ya no saca un formulario por una lista larga que se
+    resuelve por texto; el envío conserva sus topes. Un formulario con una lista de más de 200 sin «elegir primero» sigue sin
+    poder ir por WhatsApp, y la respuesta lo dice con «Revisar en la app».
+- **La propuesta, `forms.propose-registration@2`,** es la lista de campo, ítem y valor. Para una opción lleva el id o el texto,
+  y cada valor puede llevar la duda del modelo.
+  - El tope pasa de 40 valores a las preguntas sueltas más 10 ítems por propuesta; el presupuesto de salida se mide.
+  - Más ítems que esos se dicen, con lo que entró.
+- **La aclaración, `forms.clarify-registration@2`,** sube junto con la lectura, porque lee lecturas observadas cuya forma
+  cambia. Cada capacidad pasa a tener su propio número de versión.
+- **Los esquemas siguen escritos a mano** en el codec, como los otros veinte. Generarlos de los records (`JsonSchemaExporter`,
+  como propone el [diseño de referencia](../specs/2026-11-19-motores-configurables-design.md)) es un cambio aparte, para todos
+  los codecs a la vez.
+- **Versiones (I4).** Lo nuevo entra en un despliegue leído y sin ofrecer, y se ofrece en el siguiente. La versión 1 queda
+  registrada mientras haya trabajo sellado con ella. La etapa 3 cambia también las comparaciones exactas de versión:
+  - las de WhatsApp: el automático, la sugerencia al operador y «Probar»;
+  - `ParseOutput` y `ExecuteAsync` en Formularios;
+  - `FormAssistantPrefillPolicy`.
+- **Calificación.** Casos ficticios y genéricos en el arnés:
+  - un remito con artículos, dictado;
+  - varios viajes con nombres parecidos;
+  - más ítems de los que entran;
+  - un ítem que se corrige en el mismo audio («no, eran 25»);
+  - la foto de una lista escrita a mano;
+  - un nombre que no está en la lista;
+  - instrucciones escondidas en el audio o en la foto;
+  - varios formularios en la lectura, para medir cuántas lecturas quedan parciales y fijar qué se recorta primero.
+
+  El costo se mide antes de ofrecerla.
+
+### Por canal
+
+- **WhatsApp.** Un perfil nuevo del Flow, el r17. Primero se suma a `PrefillRevisions` en un despliegue, y se compila con él en
+  el siguiente. Hace esto:
+  - declara `prefill_` y las marcas de lo dudoso en cada pantalla de ítem;
+  - precarga «¿Agregás un ítem?» y «¿Agregás otro ítem?» según cuántos ítems vienen;
+  - una opción dudosa queda vacía, con su marca: «Dijiste "Monas": elegí cuál» (C1-A6);
+  - si vienen más ítems de los que carga WhatsApp (10), se mandan los primeros y el mensaje lo dice (C1-A5);
+  - el origen de la captura guarda lo propuesto por campo y por ítem (`FieldId` y `Row`), con un tope nuevo. Lo cambiado se
+    compara ítem por ítem: si la persona agrega, borra o mueve uno en la app, ese ítem cuenta como cambiado;
+  - el reenvío después de una validación fija conserva los ítems.
+
+  Los Flows publicados conservan sus bytes: un formulario con bloque precarga sus ítems recién al volver a publicarlo (C1-A10).
+- **App.** La carga se abre con la propuesta como hoy se abre una corrección: los ítems, las opciones con su texto y su grupo,
+  la marca de lo propuesto y «Revisá» con sus candidatas. Es la etapa 3 de las [acciones](#etapas-de-las-acciones) y sigue su
+  regla 5; se dibuja antes de programarse. Cuando exista la acción de responder un formulario, propone con esta misma forma y
+  valida por esta misma secuencia, y `propose-registration` se retira.
+- **Documentos.** `forms.documents.propose-entry@2` devuelve la misma forma, así la foto de un remito llena sus ítems por la
+  misma secuencia. Tiene sus propios dos despliegues (I4) y cambia los `Handles` de documentos.
+- **Varias respuestas en un mensaje** («tres viajes» en un formulario sin bloque). Se usa lo que ya hay: hasta tres propuestas
+  por mensaje (`assistant_proposal@2`), y el mensaje dice si quedaron más (C1-A9).
+
+### Pruebas
+
+- **Unitarias**, por manejador, por regla de qué se propone, por paso, por el resolvedor y por el validador en sus dos modos.
+  Con TDD.
+- **De oro**, antes de cambiar nada. Lo que hoy se propone, se manda al Flow y se captura tiene que salir igual después de la
+  etapa 1, con los mismos códigos de error. Los Flows r16, byte a byte.
+- **De arquitectura:**
+  - todo `FormQuestionType` tiene su manejador;
+  - los archivos que toca C1 (el prellenado, las sugerencias, los documentos y la captura) no tienen listas de tipos propias, y
+    la lista de excepciones sólo baja;
+  - los pasos y el resolvedor no reciben `IUnitOfWork` ni escritores;
+  - WhatsApp no nombra tipos ni reglas de Formularios.
+- **De integración:**
+  - la captura con ítems propuestos y el origen por campo y por ítem;
+  - la lectura v2 dentro del presupuesto, con un formulario de 40 preguntas y un bloque, y con muchos formularios;
+  - el resolvedor con un catálogo de 10.000 opciones.
+- **La calificación contra el modelo real**, con el visto bueno del usuario.
+
+### Etapas de C1
+
+Cada etapa cierra con el build sin advertencias, los unitarios y `ArchitectureTests` enteros, y la integración de lo que
+cambió.
+
+1. **La base, sin cambiar lo que hace.** Los manejadores por tipo y la regla de qué se propone reemplazan a
+   `FormScalarPrefillPolicy` y a las listas repetidas de Formularios. Las pruebas de oro confirman que nada cambió.
+2. **Un validador con campo e ítem.** `FormRecordAnswerPolicy` devuelve los problemas con su `FieldId` y su `Row`, en los modos
+   captura y propuesta. La captura no cambia.
+3. **Leer lo nuevo** (primer despliegue de I4). Hace cuatro cosas, sin ofrecer ni escribir nada nuevo:
+   - los codecs v2 de la lectura, la propuesta, la aclaración y `propose-entry`, con una versión por capacidad;
+   - el `Row` opcional en los siete modelos sellados (se omite cuando es null, así lo anterior conserva sus bytes);
+   - el r17 en `PrefillRevisions`;
+   - las comparaciones de versión de WhatsApp.
+4. **La propuesta con ítems.** `FormAnswerProposal`, la secuencia, el resolvedor y la preparación de la lectura separada de la
+   del envío, sin ofrecerlo.
+5. **WhatsApp.** Compilar con r17, el origen por ítem y el reenvío, con una prueba con Meta en la vista oficial.
+6. **La app.** Abrir la carga con la propuesta, con su tablero antes. Va antes del modelo porque el mensaje de WhatsApp manda a
+   «Revisar en la app».
+7. **El modelo** (segundo despliegue de I4). La lectura, la propuesta y la aclaración v2 ofrecidas en todos los canales:
+   Inicio, el automático de WhatsApp, la sugerencia al operador y «Probar». Con los casos de calificación y la corrida real.
+8. **Documentos.** `propose-entry@2` ofrecida: la foto o el PDF con ítems.
+9. **Lo que queda.** «Elegir primero», las listas dependientes dentro de un ítem, las condiciones, «elegir varias», y la
+   ubicación y los archivos del mismo mensaje. Cada uno suma su manejador o su paso.
+
+Fuera de alcance: confirmar en el chat sin abrir el formulario (C2), un formulario junto con otras acciones
+([W-1](../reviews/2026-11-18-barrido-documental.md#w-1-un-formulario-junto-con-otras-acciones-en-una-respuesta-del-agente)),
+importar respuestas desde un Excel (C4) y generar los esquemas de todos los codecs.
+
+### Decisiones de C1
+
+Tomadas el 2026-12-01: en cada una, el usuario eligió la primera, que era la recomendada. No se vuelven a preguntar.
+
+- **C1-A1. La forma de lo propuesto.** La lista de campo y valor de las acciones, con el número de ítem (recomendado: es la
+  forma del ADR 0034, y la acción de responder un formulario la reusa); o un árbol propio de cada formulario.
+- **C1-A2. Las opciones de un catálogo.** Las listas cortas, en la lectura; el resto, por texto, con el resolvedor de palabras
+  (recomendado: entra en el presupuesto con listas de miles, es determinista y no manda datos de personas al proveedor); siempre
+  la lista entera hasta 200, como hoy; o una herramienta de búsqueda para el modelo, que gasta llamadas y tiempo.
+- **C1-A3. La lógica por tipo.** Manejadores registrados desde la etapa 1 (recomendado: los tipos que la etapa 9 suma ya existen
+  y hoy quedan afuera); o extender el `switch` actual para C1 y pasar a manejadores cuando llegue el primer tipo que no es
+  escalar.
+- **C1-A4. Sobre qué se monta.** Sobre las capacidades de hoy, en su versión 2 y con la forma de las acciones (recomendado: no
+  espera al motor de acciones, y ese motor la reusa); o esperar al motor de acciones.
+- **C1-A5. Más ítems de los que carga WhatsApp.** Los primeros 10, y el mensaje lo dice con «Revisar en la app» (recomendado);
+  partirlos en dos respuestas; o no mandar el formulario.
+- **C1-A6. Una opción dudosa en WhatsApp.** Vacía, con la marca y lo que se oyó (recomendado: nada se guarda mal sin que la
+  persona elija); o precargar la primera candidata, con la marca.
+- **C1-A7. Hasta dónde se ordena el código por tipo.** Lo que toca la propuesta y la captura, más la prueba que no deja crecer
+  el resto (recomendado: la planilla, el PDF, el Excel, la compilación del Flow y el front pasan cuando se toquen); o todo ahora.
+- **C1-A8. Qué canal primero.** WhatsApp, donde llegan los audios, con la app justo después (recomendado); o la app primero.
+- **C1-A9. Varias respuestas de un formulario sin bloque.** Hasta tres propuestas, como hoy, y el mensaje dice si quedaron más
+  (recomendado); o una sola, con el aviso del resto.
+- **C1-A10. Los formularios con bloque ya publicados.** Un aviso en el formulario, «Volvé a publicarlo para precargar sus
+  ítems», que lo republica a mano quien lo administra (recomendado: cada publicación pasa por Meta); o republicarlos todos solos
+  al desplegar r17.
 
 ## Etapas
 
