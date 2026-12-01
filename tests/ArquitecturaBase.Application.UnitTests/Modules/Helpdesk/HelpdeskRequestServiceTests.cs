@@ -18,7 +18,8 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
 
 /// <summary>
 /// El alta: sube las capturas antes del límite, guarda el pedido y sus archivos en uno solo, despierta al worker después del
-/// commit y lee la fila hasta 5 segundos. Si la clave del ticket aparece, responde con ella; si no, «Enviando».
+/// commit y lee la fila hasta 5 segundos. Si el pedido queda «Recibido», responde con su clave; si no, «Enviando», con la
+/// clave si ya la tiene: la clave sola no corta la espera.
 /// </summary>
 public sealed class HelpdeskRequestServiceTests
 {
@@ -37,6 +38,37 @@ public sealed class HelpdeskRequestServiceTests
         Assert.Equal(("SOP-132", "received"), (result.Value.TicketKey, result.Value.State));
         Assert.Equal(3, fixture.Requests.Reads);
         Assert.Equal(HelpdeskRequestService.PollInterval * 2, fixture.Time.GetUtcNow() - start);
+    }
+
+    [Fact]
+    public async Task A_ticket_key_that_is_still_sending_its_screenshots_keeps_the_wait_until_it_is_received()
+    {
+        var fixture = await Fixture.CreateAsync();
+        fixture.Requests.TicketOnRead = 2;
+        fixture.Requests.ReceivedOnRead = 4;
+        var start = fixture.Time.GetUtcNow();
+
+        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(("SOP-132", "received"), (result.Value.TicketKey, result.Value.State));
+        Assert.Equal(4, fixture.Requests.Reads);
+        Assert.Equal(HelpdeskRequestService.PollInterval * 3, fixture.Time.GetUtcNow() - start);
+    }
+
+    [Fact]
+    public async Task When_the_ticket_key_appears_but_the_request_is_not_received_in_five_seconds_it_answers_sending_with_the_key()
+    {
+        var fixture = await Fixture.CreateAsync();
+        fixture.Requests.TicketOnRead = 2;
+        fixture.Requests.ReceivedOnRead = 100;
+        var start = fixture.Time.GetUtcNow();
+
+        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(HelpdeskRequestService.CreationWait, fixture.Time.GetUtcNow() - start);
+        Assert.Equal(("SOP-132", "sending"), (result.Value.TicketKey, result.Value.State));
     }
 
     [Fact]
@@ -188,6 +220,12 @@ public sealed class HelpdeskRequestServiceTests
         /// <summary>En qué lectura aparece la clave del ticket, como si el worker la hubiera guardado; null, nunca.</summary>
         public int? TicketOnRead { get; set; }
 
+        /// <summary>
+        /// En qué lectura queda «Recibido», con sus capturas en Jira; null, junto con la clave. Antes, la fila tiene la clave y
+        /// sigue «Enviando», como entre los dos commits del worker.
+        /// </summary>
+        public int? ReceivedOnRead { get; set; }
+
         public void Add(HelpdeskRequest request) => Added.Add(request);
 
         public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken) =>
@@ -213,8 +251,9 @@ public sealed class HelpdeskRequestServiceTests
             Reads++;
             var request = Added.SingleOrDefault(candidate => candidate.Id == requestId);
             if (request is null) return Task.FromResult<HelpdeskRequestResponse?>(null);
-            var received = Reads >= TicketOnRead;
-            return Task.FromResult<HelpdeskRequestResponse?>(new(request.Id, received ? "SOP-132" : null,
+            var keyed = Reads >= TicketOnRead;
+            var received = Reads >= (ReceivedOnRead ?? TicketOnRead);
+            return Task.FromResult<HelpdeskRequestResponse?>(new(request.Id, keyed ? "SOP-132" : null,
                 HelpdeskRequestCodes.Of(request.Type), request.Title, CreatedAt(),
                 received ? "received" : HelpdeskRequestCodes.Of(request.State)));
         }

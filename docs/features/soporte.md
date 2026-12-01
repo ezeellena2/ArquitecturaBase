@@ -112,7 +112,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 
 1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
    como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
-   (`ToAcceptedResult`, sin `Location`): con su número si ya llegó, o «Enviando». El worker
+   (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket y sus capturas ya llegaron, o «Enviando»
+   (con el número si el ticket ya existe y faltan capturas). La clave sola no corta la espera. El worker
    (`HelpdeskDispatchBackgroundService`) despierta con el aviso o con su revisión periódica, cada 30 segundos (en el
    código), que encuentra lo que el aviso no despertó (otro host, un reinicio). En cada vuelta intenta una vez cada pedido vencido, hasta que no quede uno nuevo, y
    un pedido que falla no frena a los demás. Corta con el host y existe sólo con la conexión prendida.
@@ -221,7 +222,7 @@ por persona va en `appsettings.json`.
 Un Jira simulado (`SimulatedJira`) en los tests de integración del módulo, que atiende al cliente real sin red: dos hosts
 sobre el mismo pedido, la respuesta perdida, la búsqueda que todavía no ve el ticket, las capturas a medio subir (el
 reintento sube sólo la que faltaba), el rechazo (cuenta un intento y el siguiente deja un solo ticket), la demora dentro y
-fuera de la espera del alta y la caída con su vuelta, con `/health` y el token fuera de los logs y de las respuestas,
+fuera de la espera del alta (con la clave guardada y las capturas subiendo, el alta sigue esperando) y la caída con su vuelta, con `/health` y el token fuera de los logs y de las respuestas,
 incluidas la del alta y una de error. En los tests el worker no corre solo (`Helpdesk:Worker:ProcessInBackground`, que
 sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra el Jira real lo prueba el titular en dev,
 con el proyecto, la cuenta y el token que carga él.

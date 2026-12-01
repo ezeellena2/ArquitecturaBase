@@ -15,7 +15,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// <summary>
 /// El alta de un pedido (ADR 0036): valida, sube las capturas antes del límite (<see cref="HelpdeskRequestRecorder"/>), guarda
 /// el pedido y sus archivos en un solo límite, despierta al worker después del commit y lee la fila hasta
-/// <see cref="CreationWait"/>: el ticket se crea en segundo plano, y la respuesta trae su clave si llegó a tiempo.
+/// <see cref="CreationWait"/>: el ticket se crea en segundo plano, y la respuesta es «Recibido» con su clave si el ticket y
+/// sus capturas llegaron a Jira a tiempo. La clave sola no corta la espera.
 /// </summary>
 internal sealed class HelpdeskRequestService(
     IRequestValidator validator,
@@ -27,7 +28,7 @@ internal sealed class HelpdeskRequestService(
     TimeProvider timeProvider,
     ILogger<HelpdeskRequestService> logger) : IHelpdeskRequestService
 {
-    /// <summary>Lo que el alta espera la clave del ticket antes de responder «Enviando».</summary>
+    /// <summary>Lo que el alta espera que el pedido quede «Recibido» antes de responder «Enviando».</summary>
     internal static readonly TimeSpan CreationWait = TimeSpan.FromSeconds(5);
 
     internal static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -53,7 +54,8 @@ internal sealed class HelpdeskRequestService(
 
     public Result<HelpdeskLimitsResponse> GetLimits() => recorder.Limits();
 
-    // Reads the row on the injected clock until the worker saves the ticket key or the wait is over.
+    // Reads the row on the injected clock until it stops being «Enviando» or the wait is over. The key alone is not enough:
+    // the worker saves it before uploading the screenshots and marks the request received in a later boundary.
     private async Task<Result<HelpdeskRequestResponse>> WaitForTicketAsync(Guid requestId, CancellationToken cancellationToken)
     {
         var deadline = timeProvider.GetUtcNow() + CreationWait;
@@ -61,7 +63,7 @@ internal sealed class HelpdeskRequestService(
         {
             var row = await reader.FindAsync(requestId, cancellationToken)
                 ?? throw new InvalidOperationException("The support request just saved cannot be read.");
-            if (row.TicketKey is not null || timeProvider.GetUtcNow() >= deadline) return row;
+            if (row.State != HelpdeskRequestCodes.Sending || timeProvider.GetUtcNow() >= deadline) return row;
             await Task.Delay(PollInterval, timeProvider, cancellationToken);
         }
     }

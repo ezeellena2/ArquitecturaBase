@@ -9,7 +9,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 /// <summary>
 /// Un Jira Cloud simulado, sin red: el HttpMessageHandler primario del cliente real de Soporte. Atiende las cuatro llamadas
 /// de la REST v3 (crear, buscar por etiqueta, listar los adjuntos y adjuntar) con el Basic del soporte y guarda los tickets.
-/// Varios hosts comparten la misma instancia, como comparten el sitio. Puede tardar en contestar (<see cref="Hold"/>),
+/// Varios hosts comparten la misma instancia, como comparten el sitio. Puede tardar en contestar (<see cref="Hold"/>, o
+/// sólo en los adjuntos con <see cref="HoldAttachments"/>),
 /// crear y responder 500 (<see cref="LoseNextCreateResponse"/>), tardar en que la búsqueda vea un ticket
 /// (<see cref="SearchLag"/>, en el reloj de los tests), fallar siempre hasta que vuelve (<see cref="Down"/>), rechazar la
 /// próxima alta (<see cref="RejectNextCreate"/>) y fallar la próxima subida de una captura (<see cref="FailNextUploadOf"/>).
@@ -21,6 +22,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private readonly string expectedAuthorization =
         "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{accountEmail}:{apiToken}"));
     private TaskCompletionSource? held;
+    private bool holdingAttachmentsOnly;
     private TaskCompletionSource arrived = NewSignal();
     private int lostCreates;
     private HttpStatusCode? rejectedCreate;
@@ -62,11 +64,20 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     }
 
     /// <summary>Desde ahora cada llamada espera, sin contestar, hasta <see cref="Release"/>.</summary>
-    public void Hold()
+    public void Hold() => HoldCalls(attachmentsOnly: false);
+
+    /// <summary>
+    /// Desde ahora sólo las llamadas de adjuntos (listarlos y subirlos) esperan hasta <see cref="Release"/>: el alta contesta y
+    /// el ticket queda con su clave, sin sus capturas.
+    /// </summary>
+    public void HoldAttachments() => HoldCalls(attachmentsOnly: true);
+
+    private void HoldCalls(bool attachmentsOnly)
     {
         lock (gate)
         {
             held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            holdingAttachmentsOnly = attachmentsOnly;
             arrived = NewSignal();
         }
     }
@@ -114,10 +125,11 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var path = request.RequestUri?.AbsolutePath ?? "";
         Task? waiting;
         lock (gate)
         {
-            waiting = held?.Task;
+            waiting = holdingAttachmentsOnly && !IssuePath().IsMatch(path) ? null : held?.Task;
             if (waiting is not null) arrived.TrySetResult();
         }
 
@@ -129,7 +141,6 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (Down) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
-        var path = request.RequestUri?.AbsolutePath ?? "";
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/issue") return await CreateAsync(request, cancellationToken);
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/search/jql") return await SearchAsync(request, cancellationToken);
         if (IssuePath().Match(path) is { Success: true } issue)

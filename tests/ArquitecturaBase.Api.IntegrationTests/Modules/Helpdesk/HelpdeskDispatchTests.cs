@@ -229,6 +229,52 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task With_its_key_saved_and_its_screenshots_still_uploading_the_creation_keeps_waiting_and_answers_received()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira, new MemoryBrandFiles(), background: true);
+        var (client, _) = await AccountAsync(host, "Capturas En La Espera");
+        using var person = client;
+        var title = Title("capturas en la espera");
+        var poll = TimeSpan.FromMilliseconds(500);
+        Guid? requestId = null;
+        try
+        {
+            jira.HoldAttachments();
+            var sending = person.PostAsync(Requests, Form(title, [Png, Jpeg]), Ct);
+            // Jira created the ticket and the worker saved its key; the screenshots wait in Jira.
+            await jira.Arrived.WaitAsync(Patience, Ct);
+            requestId = await RequestOfAsync(jira, title);
+            var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId.Value)));
+            Assert.Equal((HelpdeskRequestState.Sending, ticket.Key), await StateAsync(requestId.Value));
+
+            // Within its wait, the creation reads the row with the key and still «Enviando»: it does not answer yet.
+            for (var round = 0; round < 6 && !sending.IsCompleted; round++)
+            {
+                factory.Clock.Advance(poll);
+                await Task.Delay(200, Ct);
+            }
+
+            Assert.False(sending.IsCompleted, "The creation answered before the screenshots reached Jira.");
+
+            jira.Release();
+            await UntilAsync(async () => (await StateAsync(requestId.Value)).State == HelpdeskRequestState.Received);
+            using var response = await WhileTheClockRunsAsync(sending, poll);
+
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            var body = await response.ReadJsonAsync();
+            Assert.Equal((requestId.Value, ticket.Key, "received"),
+                (body.GetProperty("id").GetGuid(), body.GetProperty("ticketKey").GetString(), body.GetProperty("state").GetString()));
+            Assert.Equal([Png, Jpeg], ticket.Attachments.Select(attachment => attachment.Content));
+        }
+        finally
+        {
+            jira.Release();
+            if (requestId is { } id) await RemoveAsync(id);
+        }
+    }
+
+    [Fact]
     public async Task When_jira_is_slow_the_creation_answers_sending_and_the_worker_completes_it_without_another_request()
     {
         var jira = NewJira();
