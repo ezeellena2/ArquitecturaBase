@@ -155,6 +155,8 @@ etiqueta, que el script arma como `cliente-$INSTALLATION` ([Soporte](../features
 | `HELPDESK_JIRA_ACCOUNT_EMAIL` | `Helpdesk__Jira__AccountEmail` | el correo de la cuenta del soporte, con la que se entra a Jira (nunca la de una persona) |
 | `HELPDESK_JIRA_API_TOKEN` | `Helpdesk__Jira__ApiToken`, como `secretref:helpdesk-jira-token` | el token de API de esa cuenta, creado en `id.atlassian.com` › Seguridad › Tokens de API. Va como secreto de la Container App |
 
+Con Soporte prendido, `/health` marca `helpdesk` en Degraded mientras haya un pedido «No se pudo enviar» (nunca Unhealthy: la copia sigue en el tráfico), y vuelve a Healthy cuando Jira lo recibe ([Soporte](../features/soporte.md#health)).
+
 ## Redis
 
 El despliegue actual fuera de Aspire debe provisionar Redis por separado. El AppHost levanta `redis:8.6` solo para desarrollo; ni el pipeline de imagen ni las instrucciones previas de Azure crean un servidor Redis. Antes de desplegar esta versión, configurá `ConnectionStrings__cache` como secreto del orquestador y acceso privado con TLS, y `Caching__KeyPrefix` con un valor compartido entre las réplicas y distinto por instalación/ambiente. Sin prefijo la Api no arranca: sólo Development y Testing lo derivan de aplicación, ambiente y nombre de la base, que no distingue instalaciones que comparten Redis con bases del mismo nombre.
