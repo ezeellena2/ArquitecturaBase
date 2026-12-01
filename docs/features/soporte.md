@@ -171,13 +171,15 @@ ticket o nada, el tipo, el título, la fecha de envío y el estado del envío, y
 
 La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` con `SortableFields`:
 
-- **`search`:** busca en los títulos, sin distinguir mayúsculas.
+- **`search`:** busca en los títulos, sin distinguir mayúsculas y con `%` y `_` como texto (`ILIKE` escapado).
 - **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received` o `failed`.
 - **`scope`:** `mine` (por omisión) o `all`, que pide `helpdesk.readall` y suma quién pidió cada uno.
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
 
-Cada fila trae el número del ticket (o nada mientras no existe), el tipo, el título, la fecha de envío (`CreatedAtUtc`),
-quién lo pidió y el estado del envío. Los órdenes son los del diseño:
+Cada fila (`HelpdeskRequestListItemResponse`) trae el id, la clave del ticket (o nada mientras no existe), el tipo, el
+título, la fecha de envío (`createdAtUtc`) y el estado del envío; quién lo pidió (`requesterName`) va sólo con `scope=all`.
+Un filtro o un orden desconocido, o una página fuera de rango, responden 400 con el campo; `scope=all` sin
+`helpdesk.readall` (o lo que lo incluye), 403 con `Helpdesk.Request.ReadAllForbidden`. Los órdenes son los del diseño:
 
 | Campo | Orden |
 | --- | --- |
@@ -185,7 +187,7 @@ quién lo pidió y el estado del envío. Los órdenes son los del diseño:
 | `createdAtUtc` | Por la fecha de envío. Es el orden por omisión, el más reciente primero |
 | `type` | «Mejora» antes que «Problema», que es alfabético en los dos idiomas |
 | `title` | Por el texto |
-| `requestedBy` | Por el nombre de quien pidió |
+| `requesterName` | Por el nombre de quien pidió, la copia guardada en la fila al crear |
 | `state` | Enviando, Recibido, No se pudo enviar |
 
 ## Topes técnicos

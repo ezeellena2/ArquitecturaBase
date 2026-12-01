@@ -130,14 +130,14 @@ El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decision
 | Ámbito | Responsabilidad |
 | --- | --- |
 | [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos; el pedido (`HelpdeskRequest`), con sus capturas, su reserva, sus esperas y sus errores. |
-| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar, los contratos del pedido y el alta con su validador, su espera y los topes. |
+| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar, los contratos del pedido, el alta con su validador, su espera y los topes, y «Mis pedidos» con su validador y el alcance. |
 | [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones, la persistencia, el aviso al worker y la versión de la Api; con su desarrollo, el cliente de Jira y el worker del envío. |
-| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio y el lector sobre `Set<T>()`. |
-| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; el alta (202) y los topes, con su contrato y el tope por persona. |
+| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio y el lector (el pedido y «Mis pedidos», con sus órdenes) sobre `Set<T>()`. |
+| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; «Mis pedidos», el alta (202) y los topes, con sus contratos y el tope por persona. |
 | [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos y el pedido. |
-| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad, validador de la conexión, validador y servicio del alta. |
-| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido; el alta y los topes por HTTP. |
-| [Api.IntegrationTests/TestFeatures/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Helpdesk/AGENTS.md) | La copia al front de los ejemplos del alta y de los topes. |
+| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad, validador de la conexión, validador y servicio del alta y de «Mis pedidos». |
+| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido; el alta, los topes y «Mis pedidos» por HTTP. |
+| [Api.IntegrationTests/TestFeatures/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Helpdesk/AGENTS.md) | La copia al front de los ejemplos del alta, de los topes y de «Mis pedidos». |
 
 Domain/Common, Results y ValueObjects siguen Domain. Application/Configuration y los subgrupos de modelos y validadores siguen su capa y área; las reglas técnicas de Json, Localization, RateLimiting y OpenApi están en Api. Templates, recursos de correo y persistencia de módulos siguen su adaptador o módulo. Los detalles de docs siguen docs/AGENTS.md.
 
