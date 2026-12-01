@@ -1,4 +1,3 @@
-using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Arca;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
@@ -13,9 +12,9 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Connection;
 
 /// <summary>
 /// El robot de Playwright contra las páginas simuladas de ARCA, con Chromium sin ventana (ADR 0026). Comparte la página
-/// simulada con los tests HTTP del robot, por eso va en el mismo grupo.
+/// simulada con los tests HTTP del robot, por eso va con ellos en <see cref="ArcaRobotTestGroup"/>.
 /// </summary>
-[Collection(ApiTestGroup.Name)]
+[Collection(ArcaRobotTestGroup.Name)]
 public sealed class ArcaDelegationRobotTests : IAsyncLifetime
 {
     private const string Wsfe = "wsfe";

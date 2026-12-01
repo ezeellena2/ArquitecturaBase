@@ -25,8 +25,9 @@ internal sealed record FakeArcaWebPoint(string Owner, int Number, string System,
 /// Las pantallas de ARCA que maneja el robot (ADR 0026), simuladas en un Kestrel local: el ingreso con clave fiscal, el
 /// portal, el Administrador de Relaciones, los certificados digitales y los puntos de venta. Siguen lo que esperan
 /// <c>ArcaRobotScreens</c> y las guías oficiales; cuando ARCA cambia una pantalla, se cambian las dos. Deja programar un
-/// captcha, una validación extra o una pantalla rota, y guarda lo que el robot hizo para revisarlo. Es una por proceso:
-/// cada test empieza con <see cref="Reset"/>.
+/// captcha, una validación extra o una pantalla rota, y guarda lo que el robot hizo para revisarlo. Es una por proceso y la
+/// usa una sola colección, la del robot: cada test empieza con <see cref="Reset()"/>, que falla si la toca otra colección,
+/// porque las dos correrían a la vez y una le borraría a la otra lo que programó (AB-150).
 /// </summary>
 internal sealed class FakeArcaWeb : IAsyncDisposable
 {
@@ -46,6 +47,7 @@ internal sealed class FakeArcaWeb : IAsyncDisposable
     private readonly Lock gate = new();
     private readonly WebApplication app;
     private readonly List<string> logins = [];
+    private string? owner;
 
     private FakeArcaWeb(WebApplication app) => this.app = app;
 
@@ -80,10 +82,22 @@ internal sealed class FakeArcaWeb : IAsyncDisposable
         lock (gate) return logins.Count(login => login == cuit);
     }
 
-    public void Reset()
+    /// <summary>Deja la página como al empezar, para la colección del test que corre.</summary>
+    public void Reset() => Reset(TestContext.Current.TestCollection?.UniqueID);
+
+    /// <summary>
+    /// La primera colección que la reinicia queda como dueña y otra falla. Sin colección, como al arrancar, no toma dueña.
+    /// </summary>
+    internal void Reset(string? collection)
     {
         lock (gate)
         {
+            if (collection is not null && (owner ??= collection) != collection)
+            {
+                throw new InvalidOperationException(
+                    "FakeArcaWeb is one per process and another test collection already uses it: both would run at the same time.");
+            }
+
             Captcha = false;
             ExtraValidation = false;
             Broken = null;
@@ -106,14 +120,15 @@ internal sealed class FakeArcaWeb : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await app.DisposeAsync();
 
-    private static FakeArcaWeb Start()
+    /// <summary>Una página nueva; los tests de la página misma usan la suya, no la compartida.</summary>
+    internal static FakeArcaWeb Start()
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
         var web = new FakeArcaWeb(app);
-        web.Reset();
+        web.Reset(collection: null);
         web.Map(app);
         app.StartAsync().GetAwaiter().GetResult();
         var address = app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.First();

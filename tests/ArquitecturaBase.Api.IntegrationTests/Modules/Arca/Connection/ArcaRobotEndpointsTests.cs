@@ -18,9 +18,10 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Connection;
 /// <summary>
 /// El robot de delegación por HTTP y de punta a punta (ADR 0026): la conexión en modo 3, el lado del cliente con la clave
 /// en memoria, el de la plataforma con la reserva y la detección contra <see cref="FakeArca"/>, con Chromium recorriendo la
-/// página simulada. Los workers están apagados: cada test los corre a mano con el procesador.
+/// página simulada. Los workers están apagados: cada test los corre a mano con el procesador. Va en
+/// <see cref="ArcaRobotTestGroup"/>, con los otros tests que usan esa página.
 /// </summary>
-[Collection(ApiTestGroup.Name)]
+[Collection(ArcaRobotTestGroup.Name)]
 public sealed class ArcaRobotEndpointsTests(ApiFactory factory) : IDisposable
 {
     private const string Route = "/api/arca/connection/robot-runs";
