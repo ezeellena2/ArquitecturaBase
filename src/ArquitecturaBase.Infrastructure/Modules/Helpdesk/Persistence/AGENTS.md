@@ -4,6 +4,7 @@ Configuraciones EF y repositorio del módulo `Helpdesk`, sobre `Set<T>()` del co
 
 - **`Configurations`:** `HelpdeskRequests`, con índices por (`RequesterUserId`, `CreatedAtUtc`) para «Mis pedidos» y por (`State`, `NextAttemptAtUtc`) para el worker, y `TicketKey` único cuando no es nulo, la última defensa contra dos pedidos con el mismo ticket. `HelpdeskRequestAttachments`, una captura por orden (CHECK de `Position` entre 0 y 4) que borra el pedido en cascada y no deja borrar el `StoredFile` que usa.
 - **`Repositories`:** `HelpdeskRequestRepository` (`Add`, que exige la transacción, y `GetAsync`, con las capturas), detrás de `IHelpdeskRequestRepository` de Application.
+- **`Readers`:** `HelpdeskRequestReader` (`FindAsync`, sin seguimiento), la fila como la ve quien pidió, con el tipo y el estado en el texto del contrato; la lee el alta mientras espera la clave del ticket.
 
 ## Al modificar
 

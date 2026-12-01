@@ -33,6 +33,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public const int MaxTitleLength = 120;
     public const int MaxDescriptionLength = 4000;
     public const int MaxAttachments = 5;
+    public const int MaxAttachmentBytes = 5 * 1024 * 1024;
     public const int MaxRequesterNameLength = AccountRules.DisplayNameMaxLength;
     public const int MaxRequesterEmailLength = Email.MaxLength;
     public const int MaxScreenNameLength = 120;
@@ -47,6 +48,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     public static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
+
+    /// <summary>Lo que se acepta como captura, detectado por los bytes, nunca por el nombre ni el tipo declarado.</summary>
+    public static IReadOnlyList<string> AttachmentContentTypes { get; } = ["image/png", "image/jpeg"];
 
     private readonly List<HelpdeskRequestAttachment> attachments = [];
 
@@ -231,6 +235,12 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         ReleaseLease();
         return Result.Success();
     }
+
+    /// <summary>El tipo de una captura por su firma (PNG o JPG), o null si no es una de las dos.</summary>
+    public static string? AttachmentContentTypeOf(ReadOnlySpan<byte> content) =>
+        content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? "image/png"
+        : content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
+        : null;
 
     public override string ToString() =>
         $"HelpdeskRequest {{ Id = {Id}, State = {State}, Attempts = {Attempts}, Ticket = {TicketKey}, Content = [REDACTED] }}";

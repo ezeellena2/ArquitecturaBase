@@ -455,6 +455,18 @@ public sealed class HelpdeskRequestTests
         Assert.DoesNotContain("ana", text, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 }, "image/png")]
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }, "image/jpeg")]
+    [InlineData(new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 }, null)]
+    [InlineData(new byte[] { 0x89, 0x50, 0x4E }, null)]
+    [InlineData(new byte[] { }, null)]
+    public void A_screenshot_is_a_png_or_a_jpg_by_its_bytes(byte[] content, string? expected)
+    {
+        Assert.Equal(expected, HelpdeskRequest.AttachmentContentTypeOf(content));
+        if (expected is not null) Assert.Contains(expected, HelpdeskRequest.AttachmentContentTypes);
+    }
+
     private static Result<HelpdeskRequest> Create(
         HelpdeskRequestType type = HelpdeskRequestType.Problem,
         string title = "No guarda el formulario",
