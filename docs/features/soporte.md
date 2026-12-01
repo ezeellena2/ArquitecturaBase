@@ -91,9 +91,16 @@ la descripción y las capturas son constantes de la entidad.
 ### Los topes
 
 - **`GET api/helpdesk/limits`** le da al diálogo lo que necesita antes de enviar: cuántas capturas y de qué tamaño (0 sin
-  almacenamiento privado), los tipos admitidos, los largos del título y la descripción, y la versión.
-- **El tope por persona** es una política de rate limit por actor sobre el alta: 10 pedidos por hora, en
-  `Helpdesk:RequestsPerHour` de `appsettings.json`, porque es un límite de abuso. Pasado, responde 429 con `Retry-After`
+  almacenamiento privado), los tipos admitidos, los largos del título y la descripción, y la versión
+  (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength` y `version`).
+- **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
+  largos, que la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#` ni espacios), que el último
+  error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`) y las capturas: cuántas, su tamaño, su tipo por
+  los bytes y que no se repita la misma. Sin almacenamiento privado, una captura la rechaza el servicio, que es quien
+  sabe si la instalación puede guardarla. Cada error va en su campo (`files` para las capturas), con 400.
+- **El tope por persona** es una política de rate limit por actor sobre el alta (`helpdesk-create`, con
+  `HelpdeskRateLimitOptions`, como ARCA): 10 pedidos por hora, en `Helpdesk:RequestsPerHour` de `appsettings.json`,
+  porque es un límite de abuso. Cuenta también las altas rechazadas. Pasado, responde 429 con `Retry-After`
   y `retryAfter`, y el diálogo apaga «Enviar» con la espera.
 
 ## El envío a Jira
@@ -103,9 +110,9 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 `QueuedDeliveries`, que vence al día y no reintenta lo reservado.
 
 1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
-   como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 200 con el pedido: con su número si
-   ya llegó, o «Enviando». La revisión periódica del worker encuentra lo que el aviso no despertó (otro host, un
-   reinicio).
+   como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
+   (`ToAcceptedResult`, sin `Location`): con su número si ya llegó, o «Enviando». La revisión periódica del worker
+   encuentra lo que el aviso no despertó (otro host, un reinicio).
 2. **La reserva, el efecto y la confirmación**, cada uno en un scope nuevo, como los workers de ARCA y Formularios. La
    reserva pone dueño y vencimiento en la fila; el HTTP corre sin transacción; la confirmación guarda el resultado sólo si
    la reserva sigue siendo suya. Dos hosts nunca envían el mismo pedido a la vez. Una reserva vencida es un intento que
@@ -153,10 +160,13 @@ sacar la Api de servicio.
 | Ruta | Permiso | Qué hace |
 | --- | --- | --- |
 | `GET api/helpdesk/requests` | `helpdesk.request` (y `helpdesk.readall` con `scope=all`) | La lista paginada de pedidos |
-| `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 200 con el pedido |
+| `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
 | `GET api/helpdesk/limits` | `helpdesk.request` | Los topes y la versión para el diálogo |
 
-El alta responde 200 y no 201: `ToCreatedResult` pide una ruta de detalle, y esa llega con SO6 en la fase 2.
+El alta responde 202 con `ToAcceptedResult`, con el pedido en el cuerpo y sin `Location`: el ticket de Jira se crea
+después, en segundo plano, como el código de ingreso, la invitación o el robot de ARCA. No es 201 porque `ToCreatedResult`
+pide una ruta de detalle, que llega con SO6 en la fase 2. Su respuesta (`HelpdeskRequestResponse`) trae el id, la clave del
+ticket o nada, el tipo, el título, la fecha de envío y el estado del envío, y el OpenAPI declara el 202 con ese esquema.
 
 La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` con `SortableFields`:
 

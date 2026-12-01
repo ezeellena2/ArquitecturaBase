@@ -130,13 +130,14 @@ El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decision
 | Ámbito | Responsabilidad |
 | --- | --- |
 | [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos; el pedido (`HelpdeskRequest`), con sus capturas, su reserva, sus esperas y sus errores. |
-| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar y el contrato del repositorio del pedido. |
-| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones y la persistencia; con su desarrollo, el cliente de Jira y el worker del envío. |
-| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio sobre `Set<T>()`. |
-| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; sus controllers y contratos. |
+| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar, los contratos del pedido y el alta con su validador, su espera y los topes. |
+| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones, la persistencia, el aviso al worker y la versión de la Api; con su desarrollo, el cliente de Jira y el worker del envío. |
+| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio y el lector sobre `Set<T>()`. |
+| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; el alta (202) y los topes, con su contrato y el tope por persona. |
 | [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos y el pedido. |
-| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad y validador de la conexión. |
-| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido. |
+| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad, validador de la conexión, validador y servicio del alta. |
+| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido; el alta y los topes por HTTP. |
+| [Api.IntegrationTests/TestFeatures/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Helpdesk/AGENTS.md) | La copia al front de los ejemplos del alta y de los topes. |
 
 Domain/Common, Results y ValueObjects siguen Domain. Application/Configuration y los subgrupos de modelos y validadores siguen su capa y área; las reglas técnicas de Json, Localization, RateLimiting y OpenApi están en Api. Templates, recursos de correo y persistencia de módulos siguen su adaptador o módulo. Los detalles de docs siguen docs/AGENTS.md.
 
