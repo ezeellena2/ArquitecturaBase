@@ -407,7 +407,15 @@ src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Persistence/Readers/
 src/ArquitecturaBase.Application/Modules/BusinessForms/
   Models/FormLifecycleModels.cs            cambia · el formulario lleva el aviso «Volvé a publicarlo para precargar sus ítems»
                                            (C1-A10), para quien lo administra
-  Services/FormDefinitionReadPolicy.cs     cambia · lo pasa desde el estado del canal
+  Models/FormDraftModels.cs                cambia · FormDefinitionCounts suma ToRepublish y PublicationFilter, el valor
+                                           ToRepublish (PI3-A: el aviso de la lista y su filtro)
+  Services/FormDefinitionReadPolicy.cs     cambia · lo pasa desde el estado del canal; para la lista, pide al canal los
+                                           formularios con ItemsPrefill y los pasa al lector como ids, como DeciderUserId
+  Interfaces/Persistence/IFormDefinitionReader.cs
+                                           cambia · filtra y cuenta por esos ids
+
+src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Persistence/Readers/
+  FormDefinitionReader.cs                  cambia · el filtro y la cantidad ToRepublish
 ```
 
 Los Flows publicados conservan sus bytes. Un formulario con bloque precarga sus ítems recién cuando quien lo administra lo
@@ -473,16 +481,22 @@ ArquitecturaBaseFront/src/features/business-forms/
                                            cambia
   pages/FormEntryPage.tsx                  cambia · lee el enlace, carga la propuesta, «Propuesta del asistente» junto al
                                            título y el aviso de efectos antes de «Guardar»
-  components/FormEntryForm.tsx             cambia · prop marks: «Revisá» con lo oído y las candidatas en cada pregunta y en
-                                           cada ítem
-  components/EntryProposalMark.tsx         nuevo · la marca de un valor, como la fije el tablero
+  components/FormEntryForm.tsx             cambia · prop marks: «Propuesto» y «Revisá» como Badge en la etiqueta del
+                                           FormField, como en ReceivedDocumentData (PI1-A); en el bloque, en el lugar del
+                                           mensaje de la celda; la opción dudosa, vacía y con sus candidatas (PI2-A)
   entryHandoff.ts                          cambia · «Pantalla completa» lleva también las marcas
   lifecyclePresentation.ts, components/FormLifecycleNotice.tsx, api/response.ts
-                                           cambia · el aviso «Volvé a publicarlo para precargar sus ítems» (C1-A10)
-ArquitecturaBaseFront/src/locales/es/formEntries.json, en/formEntries.json
+                                           cambia · el aviso «Volvé a publicarlo para precargar sus ítems» con «Volver a
+                                           publicar», que abre el mismo control de publicación (C1-A10, PI3-A)
+  pages/FormsPage.tsx, api/forms.ts        cambia · el aviso de la lista con la cantidad ToRepublish y «Ver cuáles», y el
+                                           filtro «Para volver a publicar» del desplegable de estado (PI3-A)
+ArquitecturaBaseFront/src/shared/ui/Picker.tsx
+                                           cambia · un grupo arriba con su título («Parecidas a «Gómes»»), que se va al
+                                           buscar (PI2-A); corre design.spec.ts y su escena del catálogo visual
+ArquitecturaBaseFront/src/locales/es/formEntries.json, forms.json y sus en/
                                            cambia · los textos
-ArquitecturaBaseFront/docs/design/carga-desde-la-app.md
-                                           cambia · el tablero elegido
+ArquitecturaBaseFront/docs/design/prellenado-con-items.md
+                                           cambia · su estado al programarse (lo elegido ya está ahí)
 ```
 
 **Pruebas nuevas.**
@@ -495,10 +509,13 @@ ArquitecturaBaseFront/docs/design/carga-desde-la-app.md
   404, la respuesta con ítems, el ejemplo exportado y el envío con origen). Cambia `FormsTestModule`, que lista la ruta para
   `ExplicitRouteInventoryTests`.
 - Front: `entryProposal.test.ts`, `api/entryProposalHttpContract.test.ts`, `pages/FormEntryPage.proposal.test.tsx` y
-  `components/FormEntryForm.marks.test.tsx`, nuevos; cambian `entryForm.test.ts` y `lifecyclePresentation.test.ts`. La
-  escena de la carga con propuesta en las de Playwright del área.
+  `components/FormEntryForm.marks.test.tsx`, nuevos; cambian `entryForm.test.ts`, `lifecyclePresentation.test.ts`,
+  `pages/FormsPage.test.tsx` (el aviso y el filtro) y `shared/ui/Picker.test.tsx` (el grupo de arriba). Las escenas de la
+  carga con propuesta, del desplegable abierto y de los dos avisos, en las de Playwright del área.
+- Backend, por PI3-A: la cantidad y el filtro `ToRepublish` en las pruebas de la lista de diseño.
 
-**Cierre:** el tablero elegido antes del código. El enlace de «Revisar en la app» abre la carga con los ítems, las marcas y las
+**Cierre:** la pantalla comparada con los tableros C1-1, C1-2 y C1-4 de lo elegido
+([PI1-A, PI2-A y PI3-A](../../../ArquitecturaBaseFront/docs/design/prellenado-con-items.md)). El enlace de «Revisar en la app» abre la carga con los ítems, las marcas y las
 candidatas, y lo que la persona guarda conserva el origen por ítem.
 
 ## Etapa 7: el modelo (segundo despliegue de I4)
@@ -571,11 +588,21 @@ src/ArquitecturaBase.Application/Modules/WhatsApp/
 harnesses/assistant-qualification/
   FormsDocumentOfflineChecks.cs, QualificationFormsDocuments.cs
                                            cambia · la foto de un remito con artículos
+
+ArquitecturaBaseFront/src/features/business-forms/
+  api/receivedDocuments.ts                 cambia · el esquema lee los ítems con su marca
+  components/documents/ReceivedDocumentData.tsx
+                                           cambia · el bloque leído como tabla, con «Leído», «Revisá» y «Sin leer» en cada
+                                           dato (PI1-A, tablero C1-5)
+  components/documents/ReceivedDocumentOptionSearch.tsx
+                                           cambia · la opción dudosa abre con las parecidas arriba (PI2-A)
 ```
 
 **Pruebas nuevas.**
 
 - Unitaria: `FormDocumentItemsProposalTests` (los ítems leídos, lo dudoso marcado y una forma imposible).
+- Front: cambian `api/receivedDocuments.test.ts` y `components/documents/ReceivedDocumentData.test.tsx`; la escena de un
+  documento con ítems.
 - Integración: cambia `WhatsAppAssistantDocumentIntegrationTests` (la foto de un remito llega con sus ítems).
 - Calificación: los casos de documentos con el modelo real.
 

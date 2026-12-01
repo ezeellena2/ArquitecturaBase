@@ -634,13 +634,11 @@ cambió.
   Soporte (AB-124 y AB-125).
 - **Carpetas y archivos:** el árbol de cada etapa está en el
   [diseño de referencia](../specs/2026-12-01-prellenado-con-items-design.md).
-- **Pantallas:** el lienzo «Prellenado con ítems (C1)» tiene los tableros C1-1 a C1-5, por elegir:
-  - la carga con la propuesta, en la compu y en el celular;
-  - WhatsApp;
-  - volver a publicar;
-  - un documento con ítems.
-
-  Lo elegido se registra en `docs/design` del front antes de programar las etapas 5, 6 y 8.
+- **Pantallas:** el lienzo «Prellenado con ítems (C1)» tiene los tableros C1-0 a C1-5: la carga con la propuesta, en la
+  compu y en el celular, WhatsApp, volver a publicar y un documento con ítems. El 2026-12-01 el usuario eligió PI1-A
+  («Propuesto» en cada dato), PI2-A (la opción dudosa, en el desplegable con las parecidas arriba) y PI3-A (el aviso de
+  volver a publicar en la lista y en el formulario). Están registradas en
+  [`docs/design/prellenado-con-items.md`](../../../ArquitecturaBaseFront/docs/design/prellenado-con-items.md) del front.
 
 1. **La base, sin cambiar lo que hace.** Los manejadores por tipo y la regla de qué se propone reemplazan a
    `FormScalarPrefillPolicy` y a las listas repetidas de Formularios. Las pruebas de oro confirman que nada cambió.
