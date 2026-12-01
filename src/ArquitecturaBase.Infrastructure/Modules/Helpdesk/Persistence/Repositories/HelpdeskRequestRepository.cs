@@ -1,0 +1,36 @@
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Extensions;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Repositories;
+
+internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) : IHelpdeskRequestRepository
+{
+    public void Add(HelpdeskRequest request)
+    {
+        dbContext.RequireTransaction();
+        dbContext.Set<HelpdeskRequest>().Add(request);
+    }
+
+    public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>().Include(request => request.Attachments)
+            .SingleOrDefaultAsync(request => request.Id == requestId, cancellationToken);
+
+    /// <summary>
+    /// <c>FOR NO KEY UPDATE SKIP LOCKED</c>: toma la fila sin esperar a nadie y, si otra transacción la tiene, sigue sin ella.
+    /// Así dos hosts nunca reservan el mismo pedido a la vez; después de la reserva lo protegen el dueño y el vencimiento de la
+    /// fila. No traba las capturas que apuntan al pedido. Dura lo que la transacción de quien llama; sin ella, lanza.
+    /// </summary>
+    public async Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        dbContext.RequireTransaction();
+
+        // Sin componer la consulta: el lock tiene que ir en la consulta que se manda tal cual.
+        var locked = await dbContext.Set<HelpdeskRequest>()
+            .FromSql($"""SELECT * FROM "HelpdeskRequests" WHERE "Id" = {requestId} FOR NO KEY UPDATE SKIP LOCKED""")
+            .ToListAsync(cancellationToken);
+        return locked.SingleOrDefault();
+    }
+}

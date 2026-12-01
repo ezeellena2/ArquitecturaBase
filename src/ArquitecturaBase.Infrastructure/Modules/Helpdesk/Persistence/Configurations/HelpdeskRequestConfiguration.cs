@@ -1,0 +1,38 @@
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Configurations;
+
+/// <summary>
+/// El pedido es su propia cola: «Mis pedidos» lee por quien pidió y la fecha, y el worker por estado y próxima vuelta. La
+/// clave del ticket es única cuando existe, la última defensa contra guardar dos pedidos con el mismo ticket.
+/// </summary>
+internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<HelpdeskRequest>
+{
+    public void Configure(EntityTypeBuilder<HelpdeskRequest> builder)
+    {
+        // El contexto no tiene un DbSet del módulo: la tabla fija su nombre.
+        builder.ToTable("HelpdeskRequests");
+        builder.HasKey(request => request.Id);
+        builder.Property(request => request.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(request => request.State).HasConversion<string>().HasMaxLength(20);
+        builder.Property(request => request.Title).HasMaxLength(HelpdeskRequest.MaxTitleLength);
+        builder.Property(request => request.Description).HasMaxLength(HelpdeskRequest.MaxDescriptionLength);
+        builder.Property(request => request.RequesterName).HasMaxLength(HelpdeskRequest.MaxRequesterNameLength);
+        builder.Property(request => request.RequesterEmail).HasMaxLength(HelpdeskRequest.MaxRequesterEmailLength);
+        builder.Property(request => request.ScreenName).HasMaxLength(HelpdeskRequest.MaxScreenNameLength);
+        builder.Property(request => request.ScreenPath).HasMaxLength(HelpdeskRequest.MaxScreenPathLength);
+        builder.Property(request => request.LastTraceId).HasMaxLength(HelpdeskRequest.MaxTraceIdLength);
+        builder.Property(request => request.AppVersion).HasMaxLength(HelpdeskRequest.MaxAppVersionLength);
+        builder.Property(request => request.TicketKey).HasMaxLength(HelpdeskRequest.MaxTicketKeyLength);
+
+        builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
+        builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
+        builder.HasIndex(request => request.TicketKey).IsUnique().HasFilter("\"TicketKey\" IS NOT NULL");
+
+        builder.HasMany(request => request.Attachments).WithOne().HasForeignKey(attachment => attachment.RequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(request => request.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}

@@ -1,0 +1,17 @@
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+
+namespace ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+
+/// <summary>Los pedidos al soporte, seguidos con sus capturas. Se agregan dentro del límite del alta.</summary>
+public interface IHelpdeskRequestRepository
+{
+    void Add(HelpdeskRequest request);
+
+    Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// El pedido, sin sus capturas, con la fila tomada hasta el fin de la transacción de quien llama; null si no existe o si
+    /// otra transacción la tiene (no la espera). Exige la transacción.
+    /// </summary>
+    Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken);
+}

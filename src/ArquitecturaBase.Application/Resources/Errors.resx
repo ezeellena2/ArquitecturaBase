@@ -654,4 +654,26 @@
   <data name="Forms.Catalog.NameTaken" xml:space="preserve"><value>Ya hay un catálogo con ese nombre.</value></data>
   <data name="Forms.Catalog.ProposalUnavailable" xml:space="preserve"><value>Esta propuesta ya no está disponible. Pedila de nuevo en el chat.</value></data>
   <data name="Forms.Catalog.ProposalReplaced" xml:space="preserve"><value>Esa propuesta ya cambió. Usá la última.</value></data>
+  <data name="Helpdesk.Request.TypeInvalid" xml:space="preserve"><value>Elegí si es un problema o una mejora.</value></data>
+  <data name="Helpdesk.Request.TitleRequired" xml:space="preserve"><value>Escribí un título.</value></data>
+  <data name="Helpdesk.Request.TitleTooLong" xml:space="preserve"><value>El título puede tener hasta 120 caracteres.</value></data>
+  <data name="Helpdesk.Request.DescriptionRequired" xml:space="preserve"><value>Contá qué pasó o qué necesitás.</value></data>
+  <data name="Helpdesk.Request.DescriptionTooLong" xml:space="preserve"><value>La descripción puede tener hasta 4000 caracteres.</value></data>
+  <data name="Helpdesk.Request.TooManyAttachments" xml:space="preserve"><value>Podés adjuntar hasta 5 capturas.</value></data>
+  <data name="Helpdesk.Request.Reserved" xml:space="preserve"><value>Otro servidor está enviando este pedido.</value></data>
+  <data name="Helpdesk.Request.NotDue" xml:space="preserve"><value>Este pedido no tiene un envío pendiente ahora.</value></data>
+  <data name="Helpdesk.Request.TicketKeyInvalid" xml:space="preserve"><value>Jira devolvió una clave de ticket que no se reconoce.</value></data>
+  <data name="Helpdesk.Request.TicketAlreadyRecorded" xml:space="preserve"><value>Este pedido ya tiene otro ticket.</value></data>
+  <data name="Helpdesk.Request.TicketMissing" xml:space="preserve"><value>Este pedido todavía no tiene ticket.</value></data>
+  <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>El título tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>La descripción tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar capturas: enviá el pedido sin ellas.</value></data>
+  <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Cada captura puede pesar hasta 5 MiB.</value></data>
+  <data name="Helpdesk.Request.AttachmentTypeInvalid" xml:space="preserve"><value>Las capturas tienen que ser imágenes PNG o JPG.</value></data>
+  <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>Adjuntaste la misma captura dos veces.</value></data>
+  <data name="Helpdesk.Request.ScreenInvalid" xml:space="preserve"><value>No se pudo registrar la pantalla desde la que escribís.</value></data>
+  <data name="Helpdesk.Request.TraceIdInvalid" xml:space="preserve"><value>No se pudo registrar el último error de la pantalla.</value></data>
+  <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Elegí un estado de la lista: Enviando, Recibido o No se pudo enviar.</value></data>
+  <data name="Helpdesk.Request.ScopeInvalid" xml:space="preserve"><value>Elegí Míos o De todos.</value></data>
+  <data name="Helpdesk.Request.ReadAllForbidden" xml:space="preserve"><value>No tenés permiso para ver los pedidos de todos.</value></data>
 </root>

@@ -135,10 +135,27 @@ Fuera de Aspire la Api no recibe nada sola. Con variables de entorno, el `:` se 
 | `Seed:AdminEmail` | correo del administrador inicial. Opcional para arrancar; permite crear esa cuenta en cualquier modo y el seed le asegura Admin. Con `InviteOnly` y sin cuentas previas es la única excepción al registro cerrado | `ArquitecturaBase.Infrastructure/Identity/SeedOptions.cs` y `ArquitecturaBase.Application/Services/Auth/AccountCreationPolicy.cs` | arranca; con `Open` permite registro de cuentas User, pero no crea un administrador inicial. Con `InviteOnly` y sin cuentas previas no se puede crear ninguna cuenta. Un correo inválido impide arrancar |
 | `ForwardedHeaders:TrustAll`, o `:KnownProxies` / `:KnownNetworks` | detrás de un proxy: a quién se le creen `X-Forwarded-For` y `X-Forwarded-Proto`. En Container Apps, `TrustAll=true`, solo porque Kestrel no se alcanza por fuera del ingress | `ArquitecturaBase.Api/Hosting/ForwardedHeadersExtensions.cs` | no arranca (validación de opciones), fuera de Development y Testing; tampoco con una entrada que no sea una IP o una red CIDR. Sin ellos, la IP y el esquema serían los del proxy: OpenIddict rechazaría el ingreso por HTTP y el límite por IP juntaría a todos |
 | `WhatsApp:PhoneNumberId`, `WhatsApp:AccessToken` y, para el webhook, `WhatsApp:AppSecret` con `WhatsApp:VerifyToken` | solo si se prende WhatsApp: `PhoneNumberId` es el interruptor, y el webhook necesita los dos secretos juntos | `ArquitecturaBase.Infrastructure/Modules/WhatsApp/WhatsAppInfrastructureRegistration.cs`, `WhatsAppOptionsValidator.cs` | sin `PhoneNumberId`, WhatsApp queda apagado y la Api arranca; con él y sin token, o con un solo secreto del webhook, no arranca |
+| `Helpdesk:Jira:BaseUrl`, `:ProjectKey`, `:ProblemIssueTypeId`, `:ImprovementIssueTypeId`, `:AccountEmail` y `:ApiToken`, con `Helpdesk:CustomerLabel` | solo si se prende Soporte: `BaseUrl` (https) es el interruptor, el token va como secreto y la etiqueta es `cliente-<nombre corto>`. `provision-azure.sh` los carga desde `HELPDESK_JIRA_*` ([qué buscar en Jira](#soporte-las-variables-de-jira)) | `ArquitecturaBase.Application/Modules/Helpdesk/Configuration/HelpdeskOptionsValidator.cs` | sin `BaseUrl`, Soporte queda apagado y la Api arranca; con ella y algo faltante o una etiqueta mal formada, no arranca |
 
 `AllowedHosts` queda en `*`: el que filtra por host es el ingress o el proxy, y el porqué está en [Proxy y encabezados reenviados](#proxy-y-encabezados-reenviados), junto con lo de `X-Forwarded-Host`. El resto de las claves (`Authentication:LoginCode:*`, `RateLimiting:*`, `RequestLimits:*`, `WhatsApp:*` sin los de arriba, `Email:QueueCapacity` y los topes `Email:Daily*` del [cupo del correo](#cupo-del-correo)) trae valores por defecto válidos en `appsettings.json` o en sus clases de opciones.
 
 Desde el 2026-11-22 (RC3-A) el tiempo para contestar un formulario, los países que reciben códigos y la retención de WhatsApp ya no salen de `WhatsApp:*`: la migración `AddWhatsAppSettings` crea la tabla vacía, mientras nadie guarda valen los de la plantilla (24 horas, Argentina y 90 días) y el administrador los cambia en Configuración › WhatsApp ([WhatsApp](../features/whatsapp.md#configuración--whatsapp-rc3-a-2026-11-22)). Un ambiente que los tenía en variables (`WhatsApp__FlowSessionLifetimeHours`, `WhatsApp__AllowedCountries__0`, `WhatsApp__MessageRetentionDays`) los vuelve a cargar ahí después de desplegar, y las variables se borran: la Api ya no las lee.
+
+### Soporte: las variables de Jira
+
+Cada variable de `provision-azure.sh` carga la clave de su mismo nombre; todas son iguales en cada instalación, salvo la
+etiqueta, que el script arma como `cliente-$INSTALLATION` ([Soporte](../features/soporte.md#la-conexión-por-despliegue)).
+
+| Variable | Clave | Qué buscar en Jira |
+|---|---|---|
+| `HELPDESK_JIRA_BASE_URL` | `Helpdesk__Jira__BaseUrl` | la dirección del sitio, `https://<sitio>.atlassian.net`. Prende Soporte |
+| `HELPDESK_JIRA_PROJECT_KEY` | `Helpdesk__Jira__ProjectKey` | la clave del proyecto de soporte (`SOP`), la que encabeza sus tickets |
+| `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID` | `Helpdesk__Jira__ProblemIssueTypeId` | el id del tipo «Error» del proyecto, donde va un problema. Está en la dirección al editar el tipo (`…/issuetypes/<id>`) o en `GET /rest/api/3/project/<clave>`, en `issueTypes` |
+| `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID` | `Helpdesk__Jira__ImprovementIssueTypeId` | el id del tipo «Tarea», donde va una mejora; se busca igual que el anterior |
+| `HELPDESK_JIRA_ACCOUNT_EMAIL` | `Helpdesk__Jira__AccountEmail` | el correo de la cuenta del soporte, con la que se entra a Jira (nunca la de una persona) |
+| `HELPDESK_JIRA_API_TOKEN` | `Helpdesk__Jira__ApiToken`, como `secretref:helpdesk-jira-token` | el token de API de esa cuenta, creado en `id.atlassian.com` › Seguridad › Tokens de API. Va como secreto de la Container App |
+
+Con Soporte prendido, `/health` marca `helpdesk` en Degraded mientras haya un pedido «No se pudo enviar» (nunca Unhealthy: la copia sigue en el tráfico), y vuelve a Healthy cuando Jira lo recibe ([Soporte](../features/soporte.md#health)).
 
 ## Redis
 

@@ -1,0 +1,82 @@
+using System.Linq.Expressions;
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Files;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Extensions;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
+
+internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IHelpdeskRequestReader
+{
+    // The orders of the design: the ticket by its whole number (empty last in both directions, by ApplySort), the type with
+    // «Mejora» before «Problema» and the state in its declared order (Sending, Received, Failed).
+    private static readonly IReadOnlyDictionary<string, Expression<Func<HelpdeskRequest, object?>>> SortMap =
+        new Dictionary<string, Expression<Func<HelpdeskRequest, object?>>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ticketNumber"] = request => request.TicketNumber,
+            ["createdAtUtc"] = request => request.CreatedAtUtc,
+            ["type"] = request => request.Type == HelpdeskRequestType.Improvement ? 0 : 1,
+            ["title"] = request => request.Title,
+            ["requesterName"] = request => request.RequesterName,
+            ["state"] = request => request.State,
+        };
+
+    private static readonly SortDescriptor DefaultSort = new("createdAtUtc", Descending: true);
+
+    public async Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var row = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.Id == requestId)
+            .Select(request => new { request.Id, request.TicketKey, request.Type, request.Title, request.CreatedAtUtc, request.State })
+            .SingleOrDefaultAsync(cancellationToken);
+        return row is null
+            ? null
+            : new HelpdeskRequestResponse(row.Id, row.TicketKey, HelpdeskRequestCodes.Of(row.Type), row.Title, row.CreatedAtUtc,
+                HelpdeskRequestCodes.Of(row.State));
+    }
+
+    public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var query = dbContext.Set<HelpdeskRequest>().AsNoTracking();
+        if (requesterUserId is { } requester) query = query.Where(row => row.RequesterUserId == requester);
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var pattern = LikePatterns.Contains(request.Search.Trim());
+            query = query.Where(row => EF.Functions.ILike(row.Title, pattern, LikePatterns.EscapeCharacter));
+        }
+
+        if (HelpdeskRequestCodes.TypeOf(request.Type) is { } type) query = query.Where(row => row.Type == type);
+        if (HelpdeskRequestCodes.StateOf(request.State) is { } state) query = query.Where(row => row.State == state);
+
+        return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, DefaultSort, row => row.Id)
+            .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.RequesterName))
+            .ToPagedResultAsync(request, cancellationToken);
+    }
+
+    // Without a reservation, when its attempt is due; with one, when it expired (the reservation counts it as an attempt).
+    public async Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.State != HelpdeskRequestState.Received
+                && (request.LeaseOwner == null ? request.NextAttemptAtUtc <= nowUtc : request.LeaseExpiresAtUtc <= nowUtc))
+            .OrderBy(request => request.NextAttemptAtUtc).ThenBy(request => request.Id)
+            .Select(request => request.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>().AsNoTracking().AnyAsync(request => request.State == HelpdeskRequestState.Failed, cancellationToken);
+
+    public async Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
+            .Where(attachment => attachment.RequestId == requestId)
+            .OrderBy(attachment => attachment.Position)
+            .Join(dbContext.Set<StoredFile>(), attachment => attachment.StoredFileId, file => file.Id,
+                (attachment, file) => new HelpdeskAttachmentFileRow(attachment.Position, file.Id, file.StorageKey, file.ContentType))
+            .ToListAsync(cancellationToken);
+}

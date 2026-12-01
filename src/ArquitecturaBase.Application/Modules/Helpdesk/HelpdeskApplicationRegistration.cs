@@ -1,0 +1,36 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Modules.Helpdesk.Channels;
+using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Application.Modules.Helpdesk.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Validation;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace ArquitecturaBase.Application.Modules.Helpdesk;
+
+/// <summary>
+/// Lo de Application del módulo Soporte (ADR 0036): los permisos, la capacidad del front, la validación de la conexión y
+/// el alta de un pedido con sus topes, la lista «Mis pedidos» y el envío a Jira.
+/// Las opciones las enlaza AddHelpdeskInfrastructure con la configuración del host.
+/// </summary>
+public static class HelpdeskApplicationRegistration
+{
+    public static IServiceCollection AddHelpdeskApplication(this IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, HelpdeskPermissionCatalogSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, HelpdeskClientCapabilitySource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<HelpdeskOptions>, HelpdeskOptionsValidator>());
+        services.AddOptions<HelpdeskOptions>().ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateHelpdeskRequestRequest>, CreateHelpdeskRequestRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListHelpdeskRequestsRequest>, ListHelpdeskRequestsRequestValidator>());
+        services.TryAddScoped<HelpdeskRequestRecorder>();
+        services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
+        services.TryAddScoped<IHelpdeskRequestQueryService, HelpdeskRequestQueryService>();
+        services.TryAddScoped<IHelpdeskDispatchService, HelpdeskDispatchService>();
+        return services;
+    }
+}

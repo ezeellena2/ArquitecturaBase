@@ -2,7 +2,7 @@
 
 El 2026-10-02 los ámbitos existentes de `Application/Channels`, `Interfaces/Channels`, `Infrastructure/Caching` y los módulos WhatsApp amplían responsabilidades: catálogo de permisos compuesto, lease exclusiva de envío, bandeja y salida manual durable. Sus guías enlazan el [ADR 0010](../decisions/0010-catalogo-de-permisos-extensible.md) y la [fuente funcional](../features/whatsapp.md#chat-de-atención--2026-10-02). El área productiva del front está en `src/features/whatsapp`, con guía propia en su mapa.
 
-Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **138 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluidos el arnés documental y, desde el 2026-11-29, el bot de desarrollo. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
+Relevamiento del 2026-09-30, reconciliado el 2026-10-18, reorganizado el 2026-10-21 y el 2026-11-07, y contrastado en el núcleo el 2026-11-18. Hay **139 ámbitos** con `AGENTS.md` y su `CLAUDE.md`, incluidos el arnés documental y, desde el 2026-11-29, el bot de desarrollo. La cadena de guías de cada uno queda por debajo de 30 KB, y lo comprueba `InstructionChainSizeTests` ([receta](../guides/instrucciones-por-carpeta.md#tamaño-de-las-guías)). Cada enlace abre la guía del ámbito; el archivo de Claude importa esa misma fuente con `@AGENTS.md`.
 
 ## Cómo entrar a un desarrollo
 
@@ -124,6 +124,21 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api.IntegrationTests/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Arca/AGENTS.md) | Anillo de prueba, clientes sin red, opciones, composición y persistencia por familia. |
 | [Api.IntegrationTests/TestFeatures/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Arca/AGENTS.md) | Escenario de persistencia y dobles de ARCA, sin red. |
 | [ArchitectureTests/Modules/Arca](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Arca/AGENTS.md) | Frontera entre familias: cada una usa sólo `Connection`; dueño y prefijos de los locks. |
+
+El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md)) agrega estos ámbitos:
+
+| Ámbito | Responsabilidad |
+| --- | --- |
+| [Domain/Modules/Helpdesk](../../src/ArquitecturaBase.Domain/Modules/Helpdesk/AGENTS.md) | Permisos; el pedido (`HelpdeskRequest`), con sus capturas, su reserva, sus esperas y sus errores. |
+| [Application/Modules/Helpdesk](../../src/ArquitecturaBase.Application/Modules/Helpdesk/AGENTS.md) | Permisos y textos, la capacidad `helpdesk`, la conexión por despliegue con su validación al arrancar, los contratos del pedido, el alta con su validador, su espera y los topes, «Mis pedidos» con su validador y el alcance, el puerto de Jira con el borrador y sus resultados, y el envío sin duplicar (reserva, efecto y confirmación). |
+| [Infrastructure/Modules/Helpdesk](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/AGENTS.md) | El enlace de las opciones, la persistencia, el aviso al worker, la versión de la Api y el cliente de Jira (REST v3, sin loggers ni reintentos), el worker del envío y el chequeo de `/health` en Degraded, sólo con la conexión prendida. |
+| [Infrastructure/Modules/Helpdesk/Persistence](../../src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/Persistence/AGENTS.md) | Tablas del pedido y sus capturas, con sus índices y la clave de ticket única; el repositorio (con la fila tomada para la reserva) y el lector (el pedido, «Mis pedidos» con sus órdenes y lo que le toca al envío) sobre `Set<T>()`. |
+| [Api/Modules/Helpdesk](../../src/ArquitecturaBase.Api/Modules/Helpdesk/AGENTS.md) | La convención que saca las rutas del módulo con la conexión apagada; «Mis pedidos», el alta (202) y los topes, con sus contratos y el tope por persona. |
+| [Domain.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Helpdesk/AGENTS.md) | Reglas puras: los permisos y el pedido. |
+| [Application.UnitTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Helpdesk/AGENTS.md) | Permisos, capacidad, validador de la conexión, validador y servicio del alta y de «Mis pedidos», y el envío con un Jira falso. |
+| [ArchitectureTests/Modules/Helpdesk](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Helpdesk/AGENTS.md) | La guía para quitar el módulo: nombra sus secciones de `.editorconfig` y su búsqueda final sólo encuentra lo que manda editar. |
+| [Api.IntegrationTests/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/AGENTS.md) | Módulo prendido en los tests, composición, apagado y arranque frenado a medias; persistencia del pedido; el alta, los topes y «Mis pedidos» por HTTP; el cliente de Jira contra un handler falso, sin Docker; la reserva del envío sobre PostgreSQL; el envío de punta a punta con dos hosts y un Jira simulado, y `/health`. |
+| [Api.IntegrationTests/TestFeatures/Modules/Helpdesk](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Helpdesk/AGENTS.md) | La copia al front de los ejemplos del alta, de los topes y de «Mis pedidos»; el Jira simulado y la captura de logs. |
 
 Domain/Common, Results y ValueObjects siguen Domain. Application/Configuration y los subgrupos de modelos y validadores siguen su capa y área; las reglas técnicas de Json, Localization, RateLimiting y OpenApi están en Api. Templates, recursos de correo y persistencia de módulos siguen su adaptador o módulo. Los detalles de docs siguen docs/AGENTS.md.
 

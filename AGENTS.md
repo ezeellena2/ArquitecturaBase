@@ -1,13 +1,13 @@
 # ArquitecturaBase: reglas para agentes
 
-Plantilla .NET 10 + Aspire 13.6 + PostgreSQL; el front vive en `../ArquitecturaBaseFront`. Este archivo es el índice de reglas; el detalle está en [`docs/architecture/backend.md`](docs/architecture/backend.md), que prevalece sobre cualquier descripción histórica. Las reglas de un área del producto están en `docs/features/` y se leen antes de tocarla. WhatsApp, BusinessForms, IA y ARCA son módulos opcionales en `Modules/<Módulo>`: el núcleo no los nombra.
+Plantilla .NET 10 + Aspire 13.6 + PostgreSQL; el front vive en `../ArquitecturaBaseFront`. Este archivo es el índice de reglas; el detalle está en [`docs/architecture/backend.md`](docs/architecture/backend.md), que prevalece sobre lo histórico. Las reglas de cada área están en `docs/features/` y se leen antes de tocarla. WhatsApp, BusinessForms, IA, ARCA y Helpdesk son módulos opcionales en `Modules/<Módulo>`: el núcleo no los nombra.
 
 ## Forma de trabajo
 
 - Cada cambio sigue [revisar y validar un cambio](docs/guides/validar-un-cambio.md): buscar el patrón existente antes de crear, justificar lo nuevo, revisar el diff y separar pruebas, revisión y pendientes.
 - Antes de editar, leé los `AGENTS.md` desde la raíz hasta la carpeta afectada ([mapa](docs/architecture/mapa-de-instrucciones.md), [receta](docs/guides/instrucciones-por-carpeta.md)). Un área o responsabilidad nueva actualiza su `AGENTS.md` y el mapa en el mismo desarrollo; cada `CLAUDE.md` local importa `@AGENTS.md`.
 - Para formularios, leé los pendientes del módulo en [`docs/plans/formularios/`](docs/plans/formularios/README.md). Es el alcance y las decisiones ya tomadas: no se vuelven a preguntar.
-- Lo que el plan no fija se resuelve con la opción más simple que cumpla el plan y estas reglas, sin preguntar ni agregar mecanismos por las dudas. Un contrato todavía no publicado (creado en el desarrollo en curso) se cambia revisándolo con el front, sin capas de compatibilidad; el [ADR 0005](docs/decisions/0005-sin-versionado-de-api-por-ahora.md) aplica a consumidores existentes. No se protege contra clientes, datos o casos que no existen.
+- Lo que el plan no fija se resuelve con la opción más simple que cumpla el plan y estas reglas, sin preguntar ni agregar mecanismos por las dudas. Un contrato todavía no publicado (creado en este desarrollo) se cambia revisándolo con el front, sin capas de compatibilidad; el [ADR 0005](docs/decisions/0005-sin-versionado-de-api-por-ahora.md) aplica a consumidores existentes. No se protege contra clientes, datos o casos que no existen.
 - Producto genérico, de ningún rubro: un pedido o ejemplo se resuelve con una capacidad general y configurable, sin código ni nombre del cliente. Una regla de negocio ajustable va a Configuración; entre opciones técnicas, la más correcta ([detalle](docs/guides/validar-un-cambio.md#antes-de-programar)).
 - La robustez es proporcional al efecto ([ADR 0018](docs/decisions/0018-robustez-proporcional-al-efecto.md)): recuperación durable, estado incierto y pruebas de varios hosts solo para efectos fuera del sistema (Meta, correo, archivos, LLM). La configuración interna se guarda con un límite, control de revisión y 409. El contrato con el front son los DTO, el OpenAPI y los ejemplos exportados.
 - TDD donde hay lógica: el test en rojo primero. En cada corte, el build y los tests rápidos del área (unitarios y de arquitectura, sin Docker). Al terminar una tarea: el build sin advertencias, los unitarios y `ArchitectureTests` enteros, la integración de lo que cambió y, en el front, sólo los tests y escenas afectados. La corrida completa (back y front) va una vez por día y cierra lo que entró. Si falla, se repite lo que falló y la siguiente lo confirma ([detalle](docs/guides/validar-un-cambio.md#verificación-y-cierre)).
@@ -17,7 +17,7 @@ Plantilla .NET 10 + Aspire 13.6 + PostgreSQL; el front vive en `../ArquitecturaB
 ## Comandos
 
 - Compilar: `dotnet build ArquitecturaBase.slnx`. Todos los tests: `dotnet test`. Una clase: `dotnet test --project tests/<Proyecto>/<Proyecto>.csproj -- --filter-class "<Namespace.Clase>"`.
-- Levantar todo: `aspire run`. **Apagarlo siempre con `aspire stop`**: si queda corriendo, Visual Studio falla con `address already in use`. El contenedor de Postgres sobrevive a propósito.
+- Levantar todo: `aspire run`. **Apagarlo siempre con `aspire stop`**: si no, Visual Studio falla con `address already in use`. El contenedor de Postgres sobrevive a propósito.
 - Migraciones: [`docs/guides/migracion.md`](docs/guides/migracion.md).
 
 ## Capas y dependencias
@@ -55,7 +55,7 @@ Las verifica `tests/ArquitecturaBase.ArchitectureTests` ([detalle](docs/architec
 - **Idioma:** identificadores, excepciones y logs en inglés. Textos del usuario en `.resx` con su `.en.resx` (`ResourceParityTests`), en español rioplatense con voseo.
 - **Logs:** `[LoggerMessage]`, nunca `logger.LogX`. Nunca códigos, tokens, enlaces de ingreso, secretos ni teléfonos enteros.
 - **Build:** `TreatWarningsAsErrors`; las advertencias se corrigen y solo se suprimen en `.editorconfig` con justificación. Versiones de paquetes solo en `Directory.Packages.props`.
-- **Secretos:** user-secrets o variables de entorno, nunca en el repo (excepciones de desarrollo local: contraseña de Postgres del AppHost y clave HMAC de la Api).
+- **Secretos:** user-secrets o variables de entorno, nunca en el repo (salvo en local: la contraseña de Postgres del AppHost y la clave HMAC de la Api).
 - **Tests:** Domain/Application con xUnit v3 sin dependencias; ArchitectureTests para capas y convenciones; IntegrationTests con `ApiFactory` y Testcontainers. Lo que existe solo para probar va en `TestFeatures/`. Nombres en inglés, como frase.
 - **Front:** se sirve desde el mismo origen. **Una pantalla nueva se dibuja antes de programarse** ([visual-baseline](../ArquitecturaBaseFront/docs/design/visual-baseline.md)). Un prefijo de backend nuevo sigue [prefijo-de-backend.md](docs/guides/prefijo-de-backend.md).
 
@@ -82,6 +82,7 @@ Dentro de un módulo opcional, las mismas carpetas van bajo `<Proyecto>/Modules/
 ## Más documentación
 
 - [`docs/guides/`](docs/guides/): recetas (área nueva, permiso, migración, quitar un módulo, despliegue).
-- [ADR](docs/decisions/README.md), [premisas](docs/architecture/premisas-de-la-plantilla.md), [planes pendientes](docs/plans/README.md) e [historial de planes retirados](docs/history/README.md).
-- [Arneses de desarrollo](harnesses/README.md), incluido el auditor documental.
+- [Soporte](docs/features/soporte.md), el módulo `Helpdesk`.
+- [ADR](docs/decisions/README.md), [premisas](docs/architecture/premisas-de-la-plantilla.md), [planes pendientes](docs/plans/README.md) e [historial](docs/history/README.md) de los retirados.
+- [Arneses de desarrollo](harnesses/README.md), con el auditor documental.
 - [`README.md`](README.md): cómo levantar y probar. [`CLAUDE.md`](CLAUDE.md): lo propio de Claude Code.

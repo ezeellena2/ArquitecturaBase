@@ -1,0 +1,28 @@
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+
+namespace ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+
+/// <summary>Lecturas sin seguimiento de los pedidos; van siempre a la base, así ven lo que confirmó el worker.</summary>
+public interface IHelpdeskRequestReader
+{
+    Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Una página de pedidos con la búsqueda, los filtros y el orden de <paramref name="request"/> (ya validados). Con
+    /// <paramref name="requesterUserId"/>, sólo los de esa persona; con null, los de todos.
+    /// </summary>
+    Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Hasta <paramref name="limit"/> pedidos sin recibir a los que les toca un intento (sin reserva) o cuya reserva venció
+    /// a <paramref name="nowUtc"/>, el que espera hace más primero.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Si hay algún pedido «No se pudo enviar»: lo mira el chequeo de <c>/health</c>, igual en todos los hosts.</summary>
+    Task<bool> ExistsFailedAsync(CancellationToken cancellationToken);
+
+    /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>
+    Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken);
+}
