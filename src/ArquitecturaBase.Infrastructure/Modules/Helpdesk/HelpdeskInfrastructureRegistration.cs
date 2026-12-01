@@ -47,8 +47,8 @@ public static class HelpdeskInfrastructureRegistration
     private static void AddDispatch(IServiceCollection services)
     {
         services.AddOptions<HelpdeskDispatchWorkerOptions>().BindConfiguration(HelpdeskDispatchWorkerOptions.SectionName);
-        services.AddSingleton<HelpdeskDispatchWorker>();
-        services.AddHostedService(provider => provider.GetRequiredService<HelpdeskDispatchWorker>());
+        services.AddSingleton<HelpdeskDispatchBackgroundService>();
+        services.AddHostedService(provider => provider.GetRequiredService<HelpdeskDispatchBackgroundService>());
         services.AddHealthChecks().AddCheck<HelpdeskHealthCheck>(HelpdeskHealthCheck.Name, failureStatus: HealthStatus.Degraded);
     }
 }

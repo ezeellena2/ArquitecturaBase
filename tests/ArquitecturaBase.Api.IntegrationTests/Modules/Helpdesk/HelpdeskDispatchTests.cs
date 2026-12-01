@@ -24,9 +24,10 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 /// <summary>
 /// El envío a Jira de punta a punta, con hosts de la Api sobre la misma base y un <see cref="SimulatedJira"/> compartido: dos
 /// hosts sobre el mismo pedido, la respuesta perdida y la búsqueda que todavía no ve el ticket dejan un solo ticket, con su
-/// tipo, sus etiquetas, el encabezado y cada captura una vez; el alta responde «Recibido» si Jira contesta dentro de la espera
+/// tipo, sus etiquetas, el encabezado y cada captura una vez; una captura que falla al subir conserva la clave y el reintento
+/// sube sólo la que falta; un rechazo de Jira cuenta un intento y el siguiente deja un solo ticket; el alta responde «Recibido» si Jira contesta dentro de la espera
 /// y «Enviando» si tarda, y el worker lo completa; después de los intentos queda «No se pudo enviar» con <c>/health</c> en
-/// Degraded, y vuelve cuando vuelve Jira. El token no sale en los logs ni en las respuestas. El reloj es el de la factory: los
+/// Degraded, y vuelve cuando vuelve Jira. El token no sale en los logs ni en las respuestas, incluidas la del alta y una de error. El reloj es el de la factory: los
 /// tests lo mueven para vencer las esperas y el caché de la readiness. Cada test borra lo suyo.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
@@ -125,6 +126,75 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_screenshot_that_fails_to_upload_keeps_the_key_and_the_retry_uploads_only_the_missing_one()
+    {
+        var jira = NewJira();
+        var files = new MemoryBrandFiles();
+        await using var first = Host(jira, files);
+        await using var second = Host(jira, files);
+        var (client, _) = await AccountAsync(first, "Captura Pendiente");
+        using var person = client;
+        var requestId = await CreateSendingAsync(person, Title("captura a medio subir"), [Png, Jpeg]);
+        try
+        {
+            jira.FailNextUploadOf("captura-2-");
+            await Worker(first).ProcessDueAsync(Ct);
+
+            var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId)));
+            var halfway = await SavedAsync(requestId);
+            Assert.Equal((HelpdeskRequestState.Sending, ticket.Key, 1, false),
+                (halfway.Request.State, halfway.Request.TicketKey, halfway.Request.Attempts, halfway.Request.LastAttemptUncertain));
+            Assert.Equal([$"captura-1-{halfway.FileIds[0]:D}.png"], ticket.AttachmentNames);
+
+            // The other host takes the retry: it lists the ticket, finds the first one and uploads only the second one.
+            factory.Clock.Advance(HelpdeskRequest.FirstRetryDelay);
+            await Worker(second).ProcessDueAsync(Ct);
+
+            Assert.Equal((HelpdeskRequestState.Received, ticket.Key), await StateAsync(requestId));
+            Assert.Equal([$"captura-1-{halfway.FileIds[0]:D}.png", $"captura-2-{halfway.FileIds[1]:D}.jpg"], ticket.AttachmentNames);
+            Assert.Equal([Png, Jpeg], ticket.Attachments.Select(attachment => attachment.Content));
+            Assert.Equal((1, 0, 3), (jira.CreateCalls, jira.SearchCalls, jira.UploadCalls));
+            Assert.Single(jira.IssuesLabeled(RequestLabel(requestId)));
+        }
+        finally
+        {
+            await RemoveAsync(requestId);
+        }
+    }
+
+    [Fact]
+    public async Task A_rejection_from_jira_counts_one_attempt_and_the_next_one_leaves_a_single_ticket()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        var (client, _) = await AccountAsync(host, "Alta Rechazada");
+        using var person = client;
+        var requestId = await CreateSendingAsync(person, Title("rechazo"));
+        try
+        {
+            jira.RejectNextCreate(HttpStatusCode.BadRequest);
+            await Worker(host).ProcessDueAsync(Ct);
+
+            Assert.Empty(jira.IssuesLabeled(RequestLabel(requestId)));
+            var rejected = (await SavedAsync(requestId)).Request;
+            Assert.Equal((HelpdeskRequestState.Sending, (string?)null, 1, false),
+                (rejected.State, rejected.TicketKey, rejected.Attempts, rejected.LastAttemptUncertain));
+
+            // A rejection is certain: the retry creates again without searching first.
+            factory.Clock.Advance(HelpdeskRequest.FirstRetryDelay);
+            await Worker(host).ProcessDueAsync(Ct);
+
+            var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId)));
+            Assert.Equal((HelpdeskRequestState.Received, ticket.Key), await StateAsync(requestId));
+            Assert.Equal((2, 0), (jira.CreateCalls, jira.SearchCalls));
+        }
+        finally
+        {
+            await RemoveAsync(requestId);
+        }
+    }
+
+    [Fact]
     public async Task When_jira_answers_within_the_wait_the_creation_answers_received_with_its_key()
     {
         var jira = NewJira();
@@ -204,9 +274,10 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         using var person = client;
         using var anonymous = second.CreateClient();
         var answers = new List<string>();
-        var requestId = await CreateSendingAsync(person, Title("caído"));
+        var requestId = await CreateSendingAsync(person, Title("caído"), answers: answers);
         try
         {
+            answers.Add(await ProblemAsync(person));
             jira.Down = true;
             for (var attempt = 1; attempt <= HelpdeskRequest.FailedFromAttempt; attempt++)
             {
@@ -261,20 +332,32 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
             if (logs is not null) services.AddSingleton<ILoggerProvider>(logs);
         }));
 
-    private static HelpdeskDispatchWorker Worker(WebApplicationFactory<Program> host) => host.Services.GetRequiredService<HelpdeskDispatchWorker>();
+    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) => host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
 
     private static string Title(string scenario) => $"Envío {scenario} {Guid.NewGuid():N}";
 
     private static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";
 
     // Without the worker running alone, the creation waits its 5 seconds on the clock and answers «Enviando».
-    private async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null)
+    private async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null,
+        List<string>? answers = null)
     {
         using var response = await WhileTheClockRunsAsync(person.PostAsync(Requests, Form(title, files), Ct), TimeSpan.FromSeconds(1));
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var body = await response.ReadJsonAsync();
-        Assert.Equal("sending", body.GetProperty("state").GetString());
-        return body.GetProperty("id").GetGuid();
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        answers?.Add(text);
+        using var body = JsonDocument.Parse(text);
+        Assert.Equal("sending", body.RootElement.GetProperty("state").GetString());
+        return body.RootElement.GetProperty("id").GetGuid();
+    }
+
+    // A creation without a title: a ProblemDetails answer, which is also searched for the token.
+    private static async Task<string> ProblemAsync(HttpClient person)
+    {
+        using var response = await person.PostAsync(Requests, Form(""), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        return await response.Content.ReadAsStringAsync(Ct);
     }
 
     // The creation waits for the ticket key on the test clock: it moves while the request is in flight.

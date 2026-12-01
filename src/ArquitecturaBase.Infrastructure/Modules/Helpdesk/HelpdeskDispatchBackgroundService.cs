@@ -14,12 +14,12 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// confirmación. Una vuelta sigue hasta que no quede trabajo vencido; un pedido que falla se registra y no frena a los demás.
 /// Se registra sólo con el módulo prendido y corta con el token del host.
 /// </summary>
-internal sealed partial class HelpdeskDispatchWorker(
+internal sealed partial class HelpdeskDispatchBackgroundService(
     HelpdeskDispatchSignal signal,
     IServiceScopeFactory scopes,
     IOptions<HelpdeskDispatchWorkerOptions> options,
     TimeProvider timeProvider,
-    ILogger<HelpdeskDispatchWorker> logger) : BackgroundService
+    ILogger<HelpdeskDispatchBackgroundService> logger) : BackgroundService
 {
     /// <summary>La revisión periódica de la tabla, por si el aviso no llegó.</summary>
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);

@@ -11,7 +11,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 /// de la REST v3 (crear, buscar por etiqueta, listar los adjuntos y adjuntar) con el Basic del soporte y guarda los tickets.
 /// Varios hosts comparten la misma instancia, como comparten el sitio. Puede tardar en contestar (<see cref="Hold"/>),
 /// crear y responder 500 (<see cref="LoseNextCreateResponse"/>), tardar en que la búsqueda vea un ticket
-/// (<see cref="SearchLag"/>, en el reloj de los tests) y fallar siempre hasta que vuelve (<see cref="Down"/>).
+/// (<see cref="SearchLag"/>, en el reloj de los tests), fallar siempre hasta que vuelve (<see cref="Down"/>), rechazar la
+/// próxima alta (<see cref="RejectNextCreate"/>) y fallar la próxima subida de una captura (<see cref="FailNextUploadOf"/>).
 /// </summary>
 internal sealed partial class SimulatedJira(TimeProvider clock, string accountEmail, string apiToken) : HttpMessageHandler
 {
@@ -22,7 +23,10 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private TaskCompletionSource? held;
     private TaskCompletionSource arrived = NewSignal();
     private int lostCreates;
+    private HttpStatusCode? rejectedCreate;
+    private string? failingUpload;
     private int creates;
+    private int uploads;
     private int searches;
     private int nextNumber = 100;
 
@@ -38,6 +42,9 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     public int CreateCalls => Volatile.Read(ref creates);
 
     public int SearchCalls => Volatile.Read(ref searches);
+
+    /// <summary>Las subidas de capturas que llegaron, también las que fallaron.</summary>
+    public int UploadCalls => Volatile.Read(ref uploads);
 
     /// <summary>Todos los tickets, en el orden en que se crearon.</summary>
     public IReadOnlyList<SimulatedJiraIssue> Issues
@@ -91,6 +98,20 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         lock (gate) lostCreates++;
     }
 
+    /// <summary>La próxima alta no crea nada y responde <paramref name="status"/> con los errores de Jira: un rechazo.</summary>
+    public void RejectNextCreate(HttpStatusCode status)
+    {
+        lock (gate) rejectedCreate = status;
+    }
+
+    /// <summary>
+    /// La próxima subida de una captura cuyo nombre empieza con <paramref name="fileNamePrefix"/> no guarda nada y responde 503.
+    /// </summary>
+    public void FailNextUploadOf(string fileNamePrefix)
+    {
+        lock (gate) failingUpload = fileNamePrefix;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Task? waiting;
@@ -127,6 +148,16 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         SimulatedJiraIssue issue;
         lock (gate)
         {
+            if (rejectedCreate is { } rejection)
+            {
+                rejectedCreate = null;
+                return Json(rejection, new JsonObject
+                {
+                    ["errorMessages"] = new JsonArray(),
+                    ["errors"] = new JsonObject { ["issuetype"] = "Specify a valid issue type" },
+                });
+            }
+
             issue = new SimulatedJiraIssue(
                 fields["project"]!["key"]!.GetValue<string>() + "-" + (nextNumber++).ToString(CultureInfo.InvariantCulture),
                 fields["issuetype"]!["id"]!.GetValue<string>(),
@@ -136,7 +167,6 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
                 clock.GetUtcNow());
             issues.Add(issue);
         }
-
 
         lock (gate)
         {
@@ -184,10 +214,20 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
             return new HttpResponseMessage(HttpStatusCode.Forbidden);
         }
 
+        Interlocked.Increment(ref uploads);
         var form = (MultipartFormDataContent)request.Content!;
         foreach (var part in form)
         {
             var name = part.Headers.ContentDisposition?.FileNameStar ?? part.Headers.ContentDisposition?.FileName?.Trim('"') ?? "";
+            lock (gate)
+            {
+                if (failingUpload is { } prefix && name.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    failingUpload = null;
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                }
+            }
+
             issue.Attach(name, await part.ReadAsByteArrayAsync(cancellationToken));
         }
 

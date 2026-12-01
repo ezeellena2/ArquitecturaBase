@@ -106,7 +106,7 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
 
     // Whether the host runs the dispatch worker and has the helpdesk readiness check.
     private static (bool Worker, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
-        (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchWorker>().Any(),
+        (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchBackgroundService>().Any(),
             api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Any(check => check.Name == HelpdeskHealthCheck.Name));
 
     private static async Task<string?[]> InstalledFeaturesAsync(WebApplicationFactory<Program> api)
