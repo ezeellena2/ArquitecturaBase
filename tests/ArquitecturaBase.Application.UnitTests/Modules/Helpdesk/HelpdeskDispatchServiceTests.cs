@@ -1,0 +1,382 @@
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Application.Modules.Helpdesk.Services;
+using ArquitecturaBase.Application.UnitTests.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
+
+/// <summary>
+/// El envío a Jira sin duplicar, con un Jira falso y el reloj controlado: cada paso (reserva, efecto y confirmación) con un
+/// servicio nuevo, como los scopes del worker, sobre los mismos pedidos.
+/// </summary>
+public sealed class HelpdeskDispatchServiceTests
+{
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 4, 5, 6];
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_request_creates_a_ticket_records_its_key_at_once_and_ends_received_with_its_screenshots_uploaded_once()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync(Png, Jpeg);
+
+        Assert.Equal([request.Id], await fixture.Service().ListDueIdsAsync(Ct));
+        var outcome = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, outcome);
+        Assert.Equal((HelpdeskRequestState.Received, "SOP-1", 1), (request.State, request.TicketKey, request.TicketNumber));
+        Assert.Null(request.NextAttemptAtUtc);
+        // The reservation, then the key in its own boundary before the screenshots, and the confirmation.
+        Assert.Equal(["commit", "reserve", "create", "commit", "list", "attach", "attach", "commit"], fixture.Events);
+        var ticket = Assert.Single(fixture.Jira.Tickets);
+        var files = request.Attachments.OrderBy(attachment => attachment.Position).Select(attachment => attachment.StoredFileId).ToArray();
+        Assert.Equal([$"captura-1-{files[0]:D}.png", $"captura-2-{files[1]:D}.jpg"], ticket.Attachments);
+        Assert.Equal([Png, Jpeg], ticket.Contents);
+        Assert.Equal(["cliente-pruebas", $"pedido-{request.Id:D}"], ticket.Draft.Labels);
+        Assert.Equal((HelpdeskRequestType.Problem, "No guarda el formulario", "Al apretar Guardar no pasa nada."),
+            (ticket.Draft.Type, ticket.Draft.Title, ticket.Draft.Description));
+        Assert.Equal(new HelpdeskTicketHeader("Ana Pruebas", "ana@example.com", "Formularios", "/forms/123", "abc1234", null), ticket.Draft.Header);
+
+        Assert.Empty(await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+        Assert.Equal((1, 2), (fixture.Jira.CreateCalls, fixture.Jira.AttachCalls));
+    }
+
+    [Fact]
+    public async Task The_reservation_saves_on_any_result_and_each_one_has_a_new_owner()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+
+        var first = await fixture.Service().ReserveAsync(request.Id, Ct);
+        Assert.Equal(CommitPolicy.OnAnyResult, fixture.UnitOfWork.LastPolicy);
+        Assert.NotNull(first);
+        Assert.Equal(first.Owner, request.LeaseOwner);
+        Assert.Equal(fixture.Time.GetUtcNow().UtcDateTime + HelpdeskDispatchService.LeaseDuration, request.LeaseExpiresAtUtc);
+
+        await fixture.Service().CompleteAsync(first, new HelpdeskSendResponse(HelpdeskDispatchOutcome.Failed), Ct);
+        fixture.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await fixture.Service().ReserveAsync(request.Id, Ct);
+
+        Assert.NotNull(second);
+        Assert.NotEqual(first.Owner, second.Owner);
+    }
+
+    [Fact]
+    public async Task A_lost_response_is_searched_after_the_wait_and_its_key_saved_without_creating_another_ticket()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+        fixture.Jira.CreateScript.Enqueue(FakeJira.LoseResponse);
+
+        var first = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, first);
+        Assert.Equal((HelpdeskRequestState.Sending, 1, true, null), (request.State, request.Attempts, request.LastAttemptUncertain, request.TicketKey));
+        Assert.Equal(fixture.Time.GetUtcNow().UtcDateTime + HelpdeskRequest.SearchDelay, request.NextAttemptAtUtc);
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+
+        fixture.Time.Advance(HelpdeskRequest.SearchDelay);
+        var second = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, second);
+        Assert.Equal((HelpdeskRequestState.Received, "SOP-1", false), (request.State, request.TicketKey, request.LastAttemptUncertain));
+        Assert.Equal((1, 1), (fixture.Jira.CreateCalls, fixture.Jira.FindCalls));
+        Assert.Single(fixture.Jira.Tickets);
+    }
+
+    [Fact]
+    public async Task An_empty_search_after_the_wait_creates_the_ticket()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+        fixture.Jira.CreateScript.Enqueue(FakeJira.Unreachable);
+
+        await fixture.CycleAsync(request.Id);
+        fixture.Time.Advance(HelpdeskRequest.SearchDelay);
+        var outcome = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, outcome);
+        Assert.Equal((2, 1), (fixture.Jira.CreateCalls, fixture.Jira.FindCalls));
+        Assert.Single(fixture.Jira.Tickets);
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+    }
+
+    [Fact]
+    public async Task An_uncertain_search_creates_nothing_and_waits_for_the_next_search()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+        fixture.Jira.CreateScript.Enqueue(FakeJira.LoseResponse);
+        await fixture.CycleAsync(request.Id);
+        fixture.Time.Advance(HelpdeskRequest.SearchDelay);
+        fixture.Jira.SearchUncertain = true;
+
+        var outcome = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, outcome);
+        Assert.Equal((1, 1, 2, true), (fixture.Jira.CreateCalls, fixture.Jira.FindCalls, request.Attempts, request.LastAttemptUncertain));
+    }
+
+    [Fact]
+    public async Task A_screenshot_already_in_the_ticket_is_not_uploaded_again_and_a_failed_upload_keeps_the_key()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync(Png, Jpeg);
+        fixture.Jira.AttachScript.Enqueue(null);
+        fixture.Jira.AttachScript.Enqueue(new HelpdeskTicketAttachResult.Uncertain());
+
+        var first = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Failed, first);
+        Assert.Equal((HelpdeskRequestState.Sending, "SOP-1", 1, false), (request.State, request.TicketKey, request.Attempts, request.LastAttemptUncertain));
+
+        fixture.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, second);
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+        var ticket = Assert.Single(fixture.Jira.Tickets);
+        Assert.Equal(2, ticket.Attachments.Count);
+        Assert.Equal((1, 3), (fixture.Jira.CreateCalls, fixture.Jira.AttachCalls));
+    }
+
+    [Fact]
+    public async Task A_request_held_by_another_owner_is_not_taken_and_an_expired_reservation_is_searched_without_another_ticket()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+
+        // The first host reserves and creates the ticket, then goes down before saving its key.
+        var crashed = await fixture.Service().ReserveAsync(request.Id, Ct);
+        Assert.NotNull(crashed);
+        await fixture.Jira.CreateAsync(crashed.Draft, Ct);
+
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+        Assert.Equal(crashed.Owner, request.LeaseOwner);
+
+        fixture.Time.Advance(HelpdeskDispatchService.LeaseDuration);
+        Assert.Equal([request.Id], await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+        Assert.Equal(CommitPolicy.OnAnyResult, fixture.UnitOfWork.LastPolicy);
+        Assert.Equal((1, true, null), (request.Attempts, request.LastAttemptUncertain, request.LeaseOwner));
+
+        // Its late confirmation no longer counts.
+        var late = await fixture.Service().CompleteAsync(crashed, new HelpdeskSendResponse(HelpdeskDispatchOutcome.Delivered), Ct);
+        Assert.Equal(HelpdeskRequestErrors.Reserved, late.Error);
+        Assert.Equal(HelpdeskRequestState.Sending, request.State);
+
+        fixture.Time.Advance(HelpdeskRequest.SearchDelay);
+        var outcome = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, outcome);
+        Assert.Equal((HelpdeskRequestState.Received, "SOP-1"), (request.State, request.TicketKey));
+        Assert.Equal((1, 1), (fixture.Jira.CreateCalls, fixture.Jira.FindCalls));
+    }
+
+    [Fact]
+    public async Task Repeated_rejections_fail_from_the_fifth_attempt_with_the_next_one_scheduled_and_end_received_when_jira_is_back()
+    {
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestAsync();
+        fixture.Jira.RejectCreates = 400;
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            fixture.Time.SetUtcNow(request.NextAttemptAtUtc!.Value);
+            Assert.Equal(HelpdeskDispatchOutcome.Failed, await fixture.CycleAsync(request.Id));
+            Assert.Equal(attempt < 5 ? HelpdeskRequestState.Sending : HelpdeskRequestState.Failed, request.State);
+            Assert.False(request.LastAttemptUncertain);
+        }
+
+        Assert.Equal(fixture.Time.GetUtcNow().UtcDateTime + TimeSpan.FromMinutes(16), request.NextAttemptAtUtc);
+        Assert.Empty(fixture.Jira.Tickets);
+
+        fixture.Jira.RejectCreates = null;
+        fixture.Time.SetUtcNow(request.NextAttemptAtUtc!.Value);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal((HelpdeskRequestState.Received, "SOP-1"), (request.State, request.TicketKey));
+        Assert.Equal(0, fixture.Jira.FindCalls);
+    }
+
+    [Fact]
+    public async Task With_the_connection_off_nothing_is_due_or_reserved()
+    {
+        var fixture = new Fixture(enabled: false);
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Empty(await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+        Assert.Null(request.LeaseOwner);
+    }
+
+    private sealed class Fixture
+    {
+        private readonly bool enabled;
+
+        public Fixture(bool enabled = true)
+        {
+            this.enabled = enabled;
+            UnitOfWork = new FakeUnitOfWork(Events);
+            Jira = new FakeJira(Events);
+            Requests = new FakeRequests();
+        }
+
+        public List<string> Events { get; } = [];
+        public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        public MemoryPrivateFileStore Files { get; } = new();
+        public FakeUnitOfWork UnitOfWork { get; }
+        public FakeJira Jira { get; }
+        public FakeRequests Requests { get; }
+
+        public async Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures)
+        {
+            var fileIds = captures.Select(_ => Guid.CreateVersion7()).ToArray();
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda el formulario", "Al apretar Guardar no pasa nada.",
+                Guid.CreateVersion7(), "Ana Pruebas", "ana@example.com", "Formularios", "/forms/123", null, "abc1234", fileIds,
+                Time.GetUtcNow().UtcDateTime).Value;
+            for (var position = 0; position < captures.Length; position++)
+            {
+                var contentType = HelpdeskRequest.AttachmentContentTypeOf(captures[position])!;
+                var key = $"helpdesk/{fileIds[position]:N}";
+                await using (var stream = new MemoryStream(captures[position])) await Files.WriteOnceAsync(key, stream, contentType, Ct);
+                Requests.Files.Add(new HelpdeskAttachmentFileRow(position, fileIds[position], key, contentType));
+            }
+
+            Requests.Saved.Add(request);
+            return request;
+        }
+
+        // Each step with a new service, as the worker does with a new scope.
+        public HelpdeskDispatchService Service() => new(Requests, Requests, Jira, Files,
+            Options.Create(enabled
+                ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
+                : new HelpdeskOptions()),
+            UnitOfWork, Time, NullLogger<HelpdeskDispatchService>.Instance);
+
+        public async Task<HelpdeskDispatchOutcome?> CycleAsync(Guid requestId)
+        {
+            var work = await Service().ReserveAsync(requestId, Ct);
+            if (work is null) return null;
+            Events.Add("reserve");
+            var sent = await Service().SendAsync(work, Ct);
+            var completed = await Service().CompleteAsync(work, sent, Ct);
+            Assert.True(completed.IsSuccess);
+            return sent.Outcome;
+        }
+    }
+
+    private sealed class FakeRequests : IHelpdeskRequestRepository, IHelpdeskRequestReader
+    {
+        public List<HelpdeskRequest> Saved { get; } = [];
+        public List<HelpdeskAttachmentFileRow> Files { get; } = [];
+
+        public void Add(HelpdeskRequest request) => Saved.Add(request);
+
+        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Saved.SingleOrDefault(request => request.Id == requestId));
+
+        public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) =>
+            GetAsync(requestId, cancellationToken);
+
+        public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not read the response.");
+
+        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not list pages.");
+
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([.. Saved
+                .Where(request => request.State != HelpdeskRequestState.Received
+                    && (request.LeaseOwner is null ? request.NextAttemptAtUtc <= nowUtc : request.LeaseExpiresAtUtc <= nowUtc))
+                .OrderBy(request => request.NextAttemptAtUtc).Take(limit).Select(request => request.Id)]);
+
+        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<HelpdeskAttachmentFileRow>>([.. Saved.Single(request => request.Id == requestId).Attachments
+                .OrderBy(attachment => attachment.Position)
+                .Select(attachment => Files.Single(file => file.StoredFileId == attachment.StoredFileId))]);
+    }
+
+    /// <summary>
+    /// Jira en memoria: crea tickets con su clave (SOP-1, SOP-2…), los busca por etiqueta y guarda los adjuntos. Los guiones
+    /// pierden la respuesta de un alta, la cortan antes de llegar o rechazan las altas y las subidas.
+    /// </summary>
+    internal sealed class FakeJira(List<string> events) : IHelpdeskTicketClient
+    {
+        public const string LoseResponse = "lose";
+        public const string Unreachable = "unreachable";
+
+        public List<Ticket> Tickets { get; } = [];
+        public Queue<string> CreateScript { get; } = new();
+        public Queue<HelpdeskTicketAttachResult?> AttachScript { get; } = new();
+        public int? RejectCreates { get; set; }
+        public bool SearchUncertain { get; set; }
+        public int CreateCalls { get; private set; }
+        public int FindCalls { get; private set; }
+        public int AttachCalls { get; private set; }
+
+        public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
+        {
+            CreateCalls++;
+            events.Add("create");
+            if (RejectCreates is { } status) return Task.FromResult<HelpdeskTicketCreateResult>(new HelpdeskTicketCreateResult.Rejected(status));
+            var script = CreateScript.Count > 0 ? CreateScript.Dequeue() : null;
+            if (script == Unreachable) return Task.FromResult<HelpdeskTicketCreateResult>(new HelpdeskTicketCreateResult.Uncertain());
+            var ticket = new Ticket($"SOP-{Tickets.Count + 1}", draft);
+            Tickets.Add(ticket);
+            return Task.FromResult<HelpdeskTicketCreateResult>(script == LoseResponse
+                ? new HelpdeskTicketCreateResult.Uncertain()
+                : new HelpdeskTicketCreateResult.Created(ticket.Key));
+        }
+
+        public Task<HelpdeskTicketFindResult> FindByLabelAsync(string label, CancellationToken cancellationToken)
+        {
+            FindCalls++;
+            events.Add("find");
+            if (SearchUncertain) return Task.FromResult<HelpdeskTicketFindResult>(new HelpdeskTicketFindResult.Uncertain());
+            var found = Tickets.FirstOrDefault(ticket => ticket.Draft.Labels.Contains(label));
+            return Task.FromResult<HelpdeskTicketFindResult>(found is null
+                ? new HelpdeskTicketFindResult.NotFound()
+                : new HelpdeskTicketFindResult.Found(found.Key));
+        }
+
+        public Task<HelpdeskTicketAttachmentsResult> ListAttachmentNamesAsync(string key, CancellationToken cancellationToken)
+        {
+            events.Add("list");
+            return Task.FromResult<HelpdeskTicketAttachmentsResult>(
+                new HelpdeskTicketAttachmentsResult.Listed([.. Tickets.Single(ticket => ticket.Key == key).Attachments]));
+        }
+
+        public async Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
+            CancellationToken cancellationToken)
+        {
+            AttachCalls++;
+            events.Add("attach");
+            if ((AttachScript.Count > 0 ? AttachScript.Dequeue() : null) is { } scripted) return scripted;
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, cancellationToken);
+            var ticket = Tickets.Single(candidate => candidate.Key == key);
+            ticket.Attachments.Add(fileName);
+            ticket.Contents.Add(buffer.ToArray());
+            return new HelpdeskTicketAttachResult.Attached();
+        }
+
+        internal sealed record Ticket(string Key, HelpdeskTicketDraft Draft)
+        {
+            public List<string> Attachments { get; } = [];
+            public List<byte[]> Contents { get; } = [];
+        }
+    }
+}

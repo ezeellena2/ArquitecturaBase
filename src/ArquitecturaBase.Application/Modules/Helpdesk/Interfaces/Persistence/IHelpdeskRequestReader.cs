@@ -13,4 +13,13 @@ public interface IHelpdeskRequestReader
     /// <paramref name="requesterUserId"/>, sólo los de esa persona; con null, los de todos.
     /// </summary>
     Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Hasta <paramref name="limit"/> pedidos sin recibir a los que les toca un intento (sin reserva) o cuya reserva venció
+    /// a <paramref name="nowUtc"/>, el que espera hace más primero.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>
+    Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken);
 }

@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
@@ -57,4 +58,22 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.RequesterName))
             .ToPagedResultAsync(request, cancellationToken);
     }
+
+    // Without a reservation, when its attempt is due; with one, when it expired (the reservation counts it as an attempt).
+    public async Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.State != HelpdeskRequestState.Received
+                && (request.LeaseOwner == null ? request.NextAttemptAtUtc <= nowUtc : request.LeaseExpiresAtUtc <= nowUtc))
+            .OrderBy(request => request.NextAttemptAtUtc).ThenBy(request => request.Id)
+            .Select(request => request.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
+            .Where(attachment => attachment.RequestId == requestId)
+            .OrderBy(attachment => attachment.Position)
+            .Join(dbContext.Set<StoredFile>(), attachment => attachment.StoredFileId, file => file.Id,
+                (attachment, file) => new HelpdeskAttachmentFileRow(attachment.Position, file.Id, file.StorageKey, file.ContentType))
+            .ToListAsync(cancellationToken);
 }

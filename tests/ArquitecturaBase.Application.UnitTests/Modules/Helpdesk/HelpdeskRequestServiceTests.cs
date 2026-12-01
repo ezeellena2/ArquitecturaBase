@@ -196,6 +196,15 @@ public sealed class HelpdeskRequestServiceTests
         public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Added.SingleOrDefault(request => request.Id == requestId));
 
+        public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not dispatch.");
+
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not dispatch.");
+
+        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not dispatch.");
+
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
         {
             Reads++;

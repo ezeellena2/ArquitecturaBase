@@ -93,5 +93,11 @@ public sealed class HelpdeskRequestQueryServiceTests
                 HelpdeskRequestState.Received, "Ana Pruebas");
             return Task.FromResult(new PagedResult<HelpdeskRequestRow>([row], request.Page, request.PageSize, 1));
         }
+
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The list does not dispatch.");
+
+        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The list does not dispatch.");
     }
 }
