@@ -94,7 +94,8 @@ la descripción y las capturas son constantes de la entidad.
   almacenamiento privado), los tipos admitidos, los largos del título y la descripción, y la versión
   (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength` y `version`).
 - **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
-  largos, que la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#` ni espacios), que el último
+  largos, que el título, la descripción y la pantalla no traigan caracteres que Postgres no guarda (`StorableText`), que
+  la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#`, espacios ni caracteres de control), que el último
   error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`) y las capturas: cuántas, su tamaño, su tipo por
   los bytes y que no se repita la misma. Sin almacenamiento privado, una captura la rechaza el servicio, que es quien
   sabe si la instalación puede guardarla. Cada error va en su campo (`files` para las capturas), con 400.

@@ -73,6 +73,37 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
     }
 
     [Theory]
+    [InlineData("title", "No guarda\0", "Helpdesk.Request.TitleInvalid")]
+    [InlineData("title", "No guarda {high}", "Helpdesk.Request.TitleInvalid")]
+    [InlineData("description", "Al tocar\0 Guardar", "Helpdesk.Request.DescriptionInvalid")]
+    [InlineData("description", "Al tocar {low} Guardar", "Helpdesk.Request.DescriptionInvalid")]
+    [InlineData("screenName", "Formu\0larios", "Helpdesk.Request.ScreenInvalid")]
+    [InlineData("screenName", "Formularios {high}", "Helpdesk.Request.ScreenInvalid")]
+    [InlineData("screenPath", "/forms/\0", "Helpdesk.Request.ScreenInvalid")]
+    [InlineData("screenPath", "/forms/\u0007/123", "Helpdesk.Request.ScreenInvalid")]
+    [InlineData("screenPath", "/forms/{high}", "Helpdesk.Request.ScreenInvalid")]
+    public async Task A_text_that_cannot_be_stored_is_rejected_on_its_field_before_uploading(string field, string text, string code)
+    {
+        // xUnit cambia una mitad suelta por U+FFFD al serializar los datos: se arma acá.
+        var value = text.Replace("{high}", "\uD83D", StringComparison.Ordinal).Replace("{low}", "\uDE00", StringComparison.Ordinal);
+        var request = field switch
+        {
+            "title" => Request() with { Title = value },
+            "description" => Request() with { Description = value },
+            "screenName" => Request() with { ScreenName = value },
+            _ => Request() with { ScreenPath = value },
+        };
+
+        AssertSingle(await ValidateAsync(request), field, code);
+    }
+
+    [Fact]
+    public async Task A_title_with_a_whole_emoji_is_valid()
+    {
+        Assert.True((await ValidateAsync(Request() with { Title = "No guarda 😀", ScreenName = "Formularios 😀" })).IsValid);
+    }
+
+    [Theory]
     [InlineData("/forms/123")]
     [InlineData("/")]
     [InlineData("/settings/users/0193a7e2")]
