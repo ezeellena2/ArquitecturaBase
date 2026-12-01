@@ -441,9 +441,9 @@ sueltas y deja vacíos los ítems.
   - `forms.propose-registration@1` propone;
   - `forms.clarify-registration@1` pregunta cuál, si hay dudas.
 
-  Las usan Inicio, el asistente automático de WhatsApp, la sugerencia al operador y «Probar». Sus esquemas están escritos a mano
+  Las usan el asistente automático de WhatsApp, la sugerencia al operador y «Probar». Inicio no las ofrece: ahí la carga llega con la acción de responder un formulario (ADR 0034). Sus esquemas están escritos a mano
   en `FormAssistantCapabilityCodec`, como los de los demás codecs, y las propuestas tienen un tope de 40 valores.
-- **Lo propuesto es plano**: campo y valor, sin ítem. Vive en siete modelos, varios de ellos sellados:
+- **Lo propuesto es plano**: campo y valor, sin ítem. Vive en seis tipos de modelo, varios de ellos sellados:
   - `FormAssistantValue`;
   - `StructuredFormPrefillField`;
   - `StructuredRecordProposedValue`, el origen de la captura;
@@ -454,7 +454,7 @@ sueltas y deja vacíos los ítems.
   sugerencias, los documentos (`FormDocumentFormPolicy`), el Flow (`WhatsAppFlowPrefillPolicy`) y el origen de la captura
   (`FormRecordCaptureOriginPolicy`). Todos excluyen el bloque, «elegir primero», las condiciones, los cálculos, «elegir varias»,
   la ubicación y los archivos.
-- **El valor canónico de cada tipo** sale de un `switch` (`FormScalarPrefillPolicy`) que usan seis consumidores. En total, 95
+- **El valor canónico de cada tipo** sale de un `switch` (`FormScalarPrefillPolicy`) que usan ocho consumidores. En total, 95
   lugares del backend y 367 líneas del front deciden por tipo de pregunta.
 - **Las preguntas de un bloque sólo pueden ser de los seis tipos escalares**: texto corto y largo, decimal, fecha, sí o no, y
   elegir una. Son los mismos que ya normaliza `FormScalarPrefillPolicy`.
@@ -549,7 +549,7 @@ Un id de opción sólo sale de lo que el modelo vio o de lo que el resolvedor en
   - Ninguna: queda vacía con «No está en la lista».
 - **La privacidad.** Se busca sólo en lo ofrecido. «No está en la lista» es el único motivo de lo que no aparece: nunca se dice
   «existe pero no para vos». Las candidatas van a la persona, nunca vuelven al modelo.
-- **Dónde corre.** Corre en memoria, sobre la oferta ya preparada de la pregunta, al validar la propuesta y no dentro de la
+- **Dónde corre.** Corre en memoria, sobre la oferta interna de Formularios (la neutral no trae el código), ya preparada para la pregunta, al validar la propuesta y no dentro de la
   herramienta del modelo. La oferta tiene un tope de 10.000 opciones.
 
 ### El contrato con el modelo
@@ -600,9 +600,9 @@ Un id de opción sólo sale de lo que el modelo vio o de lo que el resolvedor en
   Los Flows publicados conservan sus bytes: un formulario con bloque precarga sus ítems recién al volver a publicarlo (C1-A10).
 - **App.** La carga se abre con la propuesta como hoy se abre una corrección: los ítems, las opciones con su texto y su grupo,
   la marca de lo propuesto y «Revisá» con sus candidatas. Es la etapa 3 de las [acciones](#etapas-de-las-acciones) y sigue su
-  regla 5; se dibuja antes de programarse. Cuando exista la acción de responder un formulario, propone con esta misma forma y
+  regla 5.2 (lo que se guarda en una página se abre en esa página con lo propuesto); se dibuja antes de programarse. Cuando exista la acción de responder un formulario, propone con esta misma forma y
   valida por esta misma secuencia, y `propose-registration` se retira.
-- **Documentos.** `forms.documents.propose-entry@2` devuelve la misma forma, así la foto de un remito llena sus ítems por la
+- **Documentos.** La lectura del formulario (`forms.documents.form@2`) muestra el bloque y `forms.documents.propose-entry@2` devuelve la misma forma, así la foto de un remito llena sus ítems por la
   misma secuencia. Tiene sus propios dos despliegues (I4) y cambia los `Handles` de documentos.
 - **Varias respuestas en un mensaje** («tres viajes» en un formulario sin bloque). Se usa lo que ya hay: hasta tres propuestas
   por mensaje (`assistant_proposal@2`), y el mensaje dice si quedaron más (C1-A9).
@@ -630,13 +630,25 @@ Un id de opción sólo sale de lo que el modelo vio o de lo que el resolvedor en
 Cada etapa cierra con el build sin advertencias, los unitarios y `ArchitectureTests` enteros, y la integración de lo que
 cambió.
 
+- **Tickets:** AB-153 a AB-161, una por etapa y en orden, con AB-152 como índice. La primera empieza después de la fase 1 de
+  Soporte (AB-124 y AB-125).
+- **Carpetas y archivos:** el árbol de cada etapa está en el
+  [diseño de referencia](../specs/2026-12-01-prellenado-con-items-design.md).
+- **Pantallas:** el lienzo «Prellenado con ítems (C1)» tiene los tableros C1-1 a C1-5, por elegir:
+  - la carga con la propuesta, en la compu y en el celular;
+  - WhatsApp;
+  - volver a publicar;
+  - un documento con ítems.
+
+  Lo elegido se registra en `docs/design` del front antes de programar las etapas 5, 6 y 8.
+
 1. **La base, sin cambiar lo que hace.** Los manejadores por tipo y la regla de qué se propone reemplazan a
    `FormScalarPrefillPolicy` y a las listas repetidas de Formularios. Las pruebas de oro confirman que nada cambió.
 2. **Un validador con campo e ítem.** `FormRecordAnswerPolicy` devuelve los problemas con su `FieldId` y su `Row`, en los modos
    captura y propuesta. La captura no cambia.
 3. **Leer lo nuevo** (primer despliegue de I4). Hace cuatro cosas, sin ofrecer ni escribir nada nuevo:
    - los codecs v2 de la lectura, la propuesta, la aclaración y `propose-entry`, con una versión por capacidad;
-   - el `Row` opcional en los siete modelos sellados (se omite cuando es null, así lo anterior conserva sus bytes);
+   - el `Row` opcional en los seis tipos de modelo sellados (se omite cuando es null, así lo anterior conserva sus bytes);
    - el r17 en `PrefillRevisions`;
    - las comparaciones de versión de WhatsApp.
 4. **La propuesta con ítems.** `FormAnswerProposal`, la secuencia, el resolvedor y la preparación de la lectura separada de la
@@ -644,8 +656,8 @@ cambió.
 5. **WhatsApp.** Compilar con r17, el origen por ítem y el reenvío, con una prueba con Meta en la vista oficial.
 6. **La app.** Abrir la carga con la propuesta, con su tablero antes. Va antes del modelo porque el mensaje de WhatsApp manda a
    «Revisar en la app».
-7. **El modelo** (segundo despliegue de I4). La lectura, la propuesta y la aclaración v2 ofrecidas en todos los canales:
-   Inicio, el automático de WhatsApp, la sugerencia al operador y «Probar». Con los casos de calificación y la corrida real.
+7. **El modelo** (segundo despliegue de I4). La lectura, la propuesta y la aclaración v2 ofrecidas en los canales que hoy
+   las usan: el automático de WhatsApp, la sugerencia al operador y «Probar». Con los casos de calificación y la corrida real.
 8. **Documentos.** `propose-entry@2` ofrecida: la foto o el PDF con ítems.
 9. **Lo que queda.** «Elegir primero», las listas dependientes dentro de un ítem, las condiciones, «elegir varias», y la
    ubicación y los archivos del mismo mensaje. Cada uno suma su manejador o su paso.
