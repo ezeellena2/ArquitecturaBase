@@ -64,8 +64,8 @@ internal sealed class WhatsAppOptions
 
     /// <summary>
     /// Mensajes que puede tener la cola antes de rechazar los nuevos, como <c>Email:QueueCapacity</c>. Con la cola llena,
-    /// el código queda sin enviar, la invitación queda como no enviada y la respuesta del bot se reintenta en la próxima
-    /// vuelta del procesador (backend.md, "Colas en memoria").
+    /// el código queda sin enviar, la invitación queda como no enviada y la orientación deshace su límite: el mensaje
+    /// entrante sigue pendiente para la próxima vuelta del procesador (backend.md, "Colas transaccionales").
     /// </summary>
     [Range(1, 10_000)]
     public int QueueCapacity { get; init; } = 100;
@@ -81,7 +81,7 @@ internal sealed class WhatsAppOptions
     /// <summary>
     /// Si el procesador de los mensajes entrantes corre solo, en segundo plano. Apagado, los mensajes esperan a que
     /// alguien llame a <c>WhatsAppInboundProcessor.ProcessPendingAsync</c>: lo apagan los tests de integración, que lo
-    /// llaman cuando quieren y así saben qué respondió el bot a qué.
+    /// llaman cuando quieren y así saben qué respondió el procesador de entrantes a qué.
     /// </summary>
     public bool ProcessInboundInBackground { get; init; } = true;
     public bool ProcessFlowsInBackground { get; set; } = true;

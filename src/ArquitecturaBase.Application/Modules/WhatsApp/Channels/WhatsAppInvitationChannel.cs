@@ -15,9 +15,10 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 
 /// <summary>
 /// La invitación de un administrador por WhatsApp (sección 6.6 del spec del ingreso con WhatsApp): la plantilla con
-/// «Quiero entrar», que no lleva nada que sirva para entrar. Al tocarlo, el bot manda el enlace (fila 7 de la sección 8).
-/// La usa <c>UserInvitationIssuer</c>, que guarda la invitación y toma antes el lock de invitaciones de la cuenta; este
-/// canal pone las reglas de WhatsApp y encola el mensaje. No abre ni confirma transacciones.
+/// «Quiero entrar», que no lleva nada que sirva para entrar. Al tocarlo, la persona recibe una orientación hacia
+/// <c>/login</c> en el idioma del botón, no un enlace: no confirma el teléfono ni abre sesión. La usa
+/// <c>UserInvitationIssuer</c>, que guarda la invitación y toma antes el lock de invitaciones de la cuenta; este canal
+/// pone las reglas de WhatsApp y encola el mensaje. No abre ni confirma transacciones.
 /// </summary>
 internal sealed partial class WhatsAppInvitationChannel(
     IWhatsAppSendQueue sendQueue,
@@ -62,7 +63,7 @@ internal sealed partial class WhatsAppInvitationChannel(
 
     /// <summary>
     /// Encola la plantilla de <paramref name="invitation"/>, ya agregada, en el idioma <paramref name="culture"/> de la
-    /// cuenta, que también lleva el botón «Quiero entrar» para que el enlace salga en ese idioma. Si la cola no toma el mensaje, la invitación queda marcada como no enviada: el alta no se deshace por un
+    /// cuenta, que también lleva el botón «Quiero entrar» para que la orientación salga en ese idioma. Si la cola no toma el mensaje, la invitación queda marcada como no enviada: el alta no se deshace por un
     /// envío que falló, y el admin lo ve y la reenvía.
     /// </summary>
     public async Task EnqueueAsync(UserAccount user, UserInvitation invitation, string culture, CancellationToken cancellationToken)
