@@ -4,6 +4,8 @@
 import { OWNER, SUITE_CONTEXT } from '../config.mjs';
 import { redact, truncate } from './text.mjs';
 
+const CONFLICT = Symbol('conflict');
+
 export class GitHub {
   constructor({ token, fetch = globalThis.fetch, owner = OWNER }) {
     if (!token) throw new Error('GitHub needs a token.');
@@ -12,7 +14,7 @@ export class GitHub {
     this.owner = owner;
   }
 
-  async request(method, path, body, { allow404 = false } = {}) {
+  async request(method, path, body, { allow404 = false, allow409 = false } = {}) {
     const response = await this.fetch(`https://api.github.com${path}`, {
       method,
       headers: {
@@ -24,6 +26,7 @@ export class GitHub {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (allow404 && response.status === 404) return null;
+    if (allow409 && response.status === 409) return CONFLICT;
     if (!response.ok) throw new Error(`GitHub ${method} ${path} failed with ${response.status}: ${truncate(redact(await response.text()), 300)}`);
     const text = response.status === 204 ? '' : await response.text();
     return text ? JSON.parse(text) : null;
@@ -57,6 +60,20 @@ export class GitHub {
   async aheadBy(repo, branch) {
     const comparison = await this.request('GET', `${this.repo(repo)}/compare/main...${branch}`);
     return comparison.ahead_by;
+  }
+
+  // Une main a la rama con un merge commit de la App. GitHub responde 201 si la unió, 204 si ya lo tenía y 409 si chocan;
+  // otra respuesta es un error.
+  async mergeMain(repo, branch) {
+    const merged = await this.request('POST', `${this.repo(repo)}/merges`, { base: branch, head: 'main', commit_message: `Unir main a ${branch}` }, { allow409: true });
+    if (merged === CONFLICT) return 'conflict';
+    return merged ? 'merged' : 'current';
+  }
+
+  // Los archivos que cambiaron en `head` desde que se separó de `base`.
+  async changedFiles(repo, base, head) {
+    const comparison = await this.request('GET', `${this.repo(repo)}/compare/${base}...${head}`);
+    return (comparison.files ?? []).map((file) => file.filename);
   }
 
   async openPullRequest(repo, { head, title, body }) {

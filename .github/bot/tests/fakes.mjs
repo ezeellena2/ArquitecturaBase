@@ -86,6 +86,9 @@ export class FakeGitHub {
     this.updated = [];
     this.runJobs = [];
     this.nextPr = 10;
+    this.merges = [];
+    this.mergeResults = {};
+    this.changes = {};
   }
 
   async dispatch(repo, workflow, ref, inputs) {
@@ -112,6 +115,19 @@ export class FakeGitHub {
 
   async aheadBy(repo, branch) {
     return this.ahead[`${repo}:${branch}`] ?? 0;
+  }
+
+  // Unir main a la rama: por defecto ya lo tenía; «merged» la mueve a un commit nuevo.
+  async mergeMain(repo, branch) {
+    const key = `${repo}:${branch}`;
+    this.merges.push(key);
+    const result = this.mergeResults[key] ?? 'current';
+    if (result === 'merged') this.branches[key] = `${this.branches[key]}+main`;
+    return result;
+  }
+
+  async changedFiles(repo, base, head) {
+    return this.changes[`${repo}:${base}...${head}`] ?? [];
   }
 
   async openPullRequest(repo, { head, title, body }) {

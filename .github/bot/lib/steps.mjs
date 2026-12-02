@@ -417,9 +417,42 @@ export async function close(ticket, deps) {
   validTicket(ticket);
   const state = (await jira.state(ticket)) ?? {};
   const branch = branchFor(ticket);
-  const prs = [];
+  const changed = [];
   for (const repo of ['back', 'front']) {
-    if (!(await github.branchSha(REPOS[repo], branch)) || (await github.aheadBy(REPOS[repo], branch)) === 0) continue;
+    if ((await github.branchSha(REPOS[repo], branch)) && (await github.aheadBy(REPOS[repo], branch)) > 0) changed.push(repo);
+  }
+
+  // Antes de abrir los PR, main se une a cada rama: la suite prueba lo que va a entrar y, si chocan, GitHub no dejaría
+  // unir el PR. Un choque lo resuelve una persona; se nombran los archivos que cambiaron de los dos lados. Si main cambió
+  // un workflow, la App no puede empujarlo (no tiene el permiso Workflows): esa rama la pone al día el PR.
+  const conflicts = [];
+  const outdated = [];
+  for (const repo of changed) {
+    const onMain = await github.changedFiles(REPOS[repo], branch, 'main');
+    if (onMain.some((file) => file.startsWith('.github/workflows/'))) {
+      outdated.push(REPOS[repo]);
+      continue;
+    }
+    if ((await github.mergeMain(REPOS[repo], branch)) !== 'conflict') continue;
+    const ours = new Set(await github.changedFiles(REPOS[repo], 'main', branch));
+    const both = onMain.filter((file) => ours.has(file));
+    conflicts.push(`${REPOS[repo]}: ${both.length ? both.join(', ') : 'GitHub no dice en qué archivos'}`);
+  }
+  if (conflicts.length) {
+    await jira.labels(ticket, { add: [LABELS.stuck] });
+    await jira.comment(ticket, [
+      `Antes de abrir los PR uní main a ${branch}, y choca. Cambiaron de los dos lados:`,
+      bullets(conflicts),
+      `Frené el ticket con la etiqueta ${LABELS.stuck}. Para seguir, resolvé el choque en ${branch} (por ejemplo, desde un chat), sacá la etiqueta y corré «Bot · Programar» con ${ticket} desde Actions: el bot vuelve a unir main y abre los PR.`,
+    ].join('\n\n'));
+    await jira.updateState(ticket, { set: { halted: true } });
+    await releaseQueue(ticket, deps);
+    log(`Frené ${ticket}: ${branch} choca con main.`);
+    return { halted: ticket, conflicts };
+  }
+
+  const prs = [];
+  for (const repo of changed) {
     const pr = await github.openPullRequest(REPOS[repo], { head: branch, title: redact(`${ticket} · ${state.title || ticket}`), body: redact(pullRequestBody(ticket, state)) });
     prs.push({ repo, number: pr.number, url: pr.html_url, sha: pr.head.sha });
   }
@@ -448,6 +481,7 @@ export async function close(ticket, deps) {
     await dispatcher.dispatch(REPOS.back, WORKFLOWS.suite, branch, { ticket, frontend_ref: suite.front });
     await jira.comment(ticket, [
       `Abrí ${prs.map((pr) => pr.url).join(' y ')}.`,
+      ...(outdated.length ? [`En ${outdated.join(' y ')}, main cambió un workflow desde que salió la rama y no puedo empujarlo: antes de unir el PR, ponelo al día con «Update branch».`] : []),
       'Ahora corre la suite completa del back y del front. Cuando dé verde, revisá el PR y aprobalo y unilo (freno 2): unirlo publica en Azure dev.',
     ].join('\n\n'));
   }

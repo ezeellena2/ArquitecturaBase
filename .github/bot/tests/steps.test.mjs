@@ -729,6 +729,67 @@ test('close opens a pull request per changed repo, starts the full suite and fre
   assert.doesNotMatch(jira.commentsOn('AB-1').at(-1), /US\$|[Cc]osto/);
 });
 
+test('close merges main into each changed branch first, so the suite tests what will go in', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true } });
+  const github = new FakeGitHub();
+  github.branches['ArquitecturaBase:bot/AB-1'] = 'backsha';
+  github.branches['ArquitecturaBaseFront:bot/AB-1'] = 'frontsha';
+  github.ahead['ArquitecturaBase:bot/AB-1'] = 2;
+  github.ahead['ArquitecturaBaseFront:bot/AB-1'] = 1;
+  github.mergeResults['ArquitecturaBase:bot/AB-1'] = 'merged';
+  const deps = setup({ jira, github });
+
+  await close('AB-1', deps);
+
+  assert.deepEqual(github.merges, ['ArquitecturaBase:bot/AB-1', 'ArquitecturaBaseFront:bot/AB-1']);
+  assert.deepEqual(jira.issues['AB-1'].state.prs.map(({ repo, sha }) => [repo, sha]), [['back', 'backsha+main'], ['front', 'frontsha']]);
+  assert.deepEqual(jira.issues['AB-1'].state.suite, { sha: 'backsha+main', front: 'frontsha' });
+});
+
+test('a branch that conflicts with main stops the ticket before any pull request, names the files changed on both sides and frees the queue', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true } });
+  jira.add('AB-7', { status: 'En curso', labels: ['bot'], state: { subtasks: ['AB-70'], queued: true } });
+  jira.searchResults = [{ key: 'AB-7' }];
+  const github = new FakeGitHub();
+  github.branches['ArquitecturaBase:bot/AB-1'] = 'backsha';
+  github.branches['ArquitecturaBaseFront:bot/AB-1'] = 'frontsha';
+  github.ahead['ArquitecturaBase:bot/AB-1'] = 2;
+  github.ahead['ArquitecturaBaseFront:bot/AB-1'] = 1;
+  github.mergeResults['ArquitecturaBase:bot/AB-1'] = 'conflict';
+  github.changes['ArquitecturaBase:main...bot/AB-1'] = ['AGENTS.md', 'src/A.cs'];
+  github.changes['ArquitecturaBase:bot/AB-1...main'] = ['AGENTS.md', 'docs/x.md'];
+  const deps = setup({ jira, github });
+
+  await close('AB-1', deps);
+
+  assert.deepEqual(github.pulls, {});
+  assert.equal(jira.issues['AB-1'].status, 'En curso');
+  assert.ok(jira.issues['AB-1'].labels.includes('bot-trabado'));
+  assert.equal(jira.issues['AB-1'].state.halted, true);
+  const comment = jira.commentsOn('AB-1').at(-1);
+  assert.match(comment, /ArquitecturaBase: AGENTS\.md/);
+  assert.doesNotMatch(comment, /src\/A\.cs|docs\/x\.md|ArquitecturaBaseFront/);
+  assert.deepEqual(deps.dispatcher.dispatches, [{ repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-7' } }]);
+});
+
+test('the bot does not merge a main that changed a workflow, which its App cannot push: the pull request opens and asks to update it', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true } });
+  const github = new FakeGitHub();
+  github.branches['ArquitecturaBase:bot/AB-1'] = 'backsha';
+  github.ahead['ArquitecturaBase:bot/AB-1'] = 2;
+  github.changes['ArquitecturaBase:bot/AB-1...main'] = ['.github/workflows/deploy.yml'];
+  const deps = setup({ jira, github });
+
+  await close('AB-1', deps);
+
+  assert.deepEqual(github.merges, []);
+  assert.deepEqual(jira.issues['AB-1'].state.prs.map(({ repo }) => repo), ['back']);
+  assert.match(jira.commentsOn('AB-1').at(-1), /ArquitecturaBase[\s\S]*Update branch/);
+});
+
 test('a front-only ticket runs the suite from a back branch equal to main now', async () => {
   const jira = new FakeJira();
   approved(jira, { state: { programming: true } });

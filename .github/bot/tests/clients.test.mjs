@@ -196,6 +196,24 @@ test('GitHub dispatches a workflow with its inputs, sets the suite status and mo
   assert.deepEqual(fake.calls[2].body, { sha: 'mainsha', force: true });
 });
 
+test('GitHub merges main into a branch and tells merged, already current and conflict apart', async () => {
+  const answers = [{ status: 201, body: { sha: 'm1' } }, { status: 204 }, { status: 409, body: { message: 'Merge conflict' } }];
+  const fake = fakeFetch({ 'POST /repos/ezeellena2/ArquitecturaBase/merges': () => answers.shift() });
+  const client = new GitHub({ token: 't', fetch: fake.fetch });
+
+  assert.equal(await client.mergeMain('ArquitecturaBase', 'bot/AB-1'), 'merged');
+  assert.equal(await client.mergeMain('ArquitecturaBase', 'bot/AB-1'), 'current');
+  assert.equal(await client.mergeMain('ArquitecturaBase', 'bot/AB-1'), 'conflict');
+  assert.deepEqual(fake.calls[0].body, { base: 'bot/AB-1', head: 'main', commit_message: 'Unir main a bot/AB-1' });
+});
+
+test('GitHub lists the files that changed between two refs', async () => {
+  const fake = fakeFetch({ 'GET /repos/ezeellena2/ArquitecturaBase/compare/main...bot/AB-1': { body: { files: [{ filename: 'AGENTS.md' }, { filename: 'src/A.cs' }] } } });
+  const client = new GitHub({ token: 't', fetch: fake.fetch });
+
+  assert.deepEqual(await client.changedFiles('ArquitecturaBase', 'main', 'bot/AB-1'), ['AGENTS.md', 'src/A.cs']);
+});
+
 test('GitHub reads a missing branch as null', async () => {
   const client = new GitHub({ token: 't', fetch: fakeFetch({}).fetch });
 

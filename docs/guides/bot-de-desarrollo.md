@@ -11,7 +11,8 @@ Desde el 1/12/2026 el bot hace sólo arreglos simples. Los dos tickets grandes q
 en cada paso:
 - AB-124, del back: la revisión final agotó sus vueltas, la suite falló por una carrera de otra prueba y el PR chocó con
   `main`.
-- AB-125, del front: la primera subtarea se cortó a los 90 minutos corriendo pruebas y perdió lo hecho.
+- AB-125, del front: la primera subtarea se cortó a los 90 minutos corriendo pruebas y perdió lo hecho. Desde AB-126,
+  una subtarea tiene 240 minutos, cada comando 30, y lo hecho se empaqueta aunque el paso se corte.
 
 - **Va al bot** un arreglo con causa conocida, en un solo repo, que entra en una o dos subtareas: un error acotado, un
   texto, una validación, un test que falta o una regla de documentación.
@@ -46,7 +47,7 @@ planificar», «Plan por aprobar» o «En curso» sin que se dispare nada.
 | **Freno 1** | Una persona lee el plan. Para aprobarlo, pasa el ticket a «En curso». Para cambiarlo, comenta qué cambiar y lo devuelve a «Para planificar» | Jira |
 | Programar | Por cada subtarea, en orden: el programador, el revisor (a fondo si tiene `riesgo`), hasta dos vueltas del arreglador y el verificador. La subtarea pasa a «En curso» al empezar; al terminar se empuja la rama y aparecen juntos los comentarios de cada agente y el estado final | Mientras trabaja, en Actions, «Bot · Programar AB-n», con una línea por cada herramienta que usa el agente; al terminar, en la subtarea de Jira |
 | Revisión final | Si el ticket tuvo más de una subtarea, un revisor mira el cambio entero, back y front juntos, a fondo si alguna subtarea tiene `riesgo`, y dice de cada criterio de las subtareas dónde se cumple y qué test lo prueba. Por cada repo con errores o criterios sin verificar crea una subtarea de arreglo, que sigue el camino de siempre, y después vuelve a revisar, hasta dos vueltas | El comentario «Revisor final» en el ticket; en Actions, «Revisión final de AB-n» |
-| Cerrar | Abre un PR por repo que cambió y pide la suite completa del back y del front. Deja el ticket en «En revisión» | GitHub, Pull requests; en Actions, «Suite completa AB-n» |
+| Cerrar | Une `main` a la rama de cada repo que cambió, abre un PR por repo y pide la suite completa del back y del front. Deja el ticket en «En revisión» | GitHub, Pull requests; en Actions, «Suite completa AB-n» |
 | **Freno 2** | Cuando el PR tiene la marca `bot/suite-completa` en verde, una persona lo revisa, lo aprueba y lo une con «Create a merge commit»: con squash o rebase cambian los hashes, y los docs pueden citar uno de la rama. Sin esa aprobación no se puede unir. Si `main` cambió mientras tanto, se pone al día con «Update branch» del PR. Unirlo publica en Azure dev | GitHub |
 | Seguimiento | Cuando el despliegue de dev incluye lo unido, comenta en el ticket y le pone `bot-en-dev` | Jira; en Actions, «Bot · Seguimiento» |
 | **Freno 3** | Una persona prueba en dev, y puede hacerlo con Claude en su Chrome. Si anda, pasa el ticket a «Finalizada». Si algo falla, comenta qué y lo devuelve a «Para planificar» | La app en dev |
@@ -72,9 +73,10 @@ El bot no adivina ni insiste: deja escrito por qué frenó, y Jira le avisa a qu
 |---|---|---|
 | El ticket vuelve a «Tareas por hacer» | Faltaba información, faltaba el tablero o hacían falta más de 8 subtareas | Completar lo que dice el comentario y pasarlo otra vez a «Para planificar» |
 | `bot-trabado` en una subtarea | Agotó las dos vueltas, un agente no terminó, la rama chocaba con main o una prueba falla también en main (con su ticket de Error) | Arreglarlo en un chat, cambiar el plan o partir la subtarea. Después, sacar la etiqueta y, en Actions, abrir «Bot · Programar», elegir **Run workflow** y poner el ticket |
-| `bot-pregunta` en una subtarea | El revisor encontró algo que choca con una decisión ya tomada, o la subtarea cambió `.github/`, `.claude/` o un `CLAUDE.md` que ya existía, que gobiernan al bot y a los agentes | Contestar en la subtarea o hacer ese cambio a mano, sacar la etiqueta y correr «Bot · Programar» como arriba |
+| `bot-pregunta` en una subtarea | El revisor encontró algo que choca con una decisión ya tomada, o la subtarea cambió `.github/`, `.claude/` o un `CLAUDE.md` que ya existía, que gobiernan al bot y a los agentes | Contestar en la subtarea (al retomarla, el programador y el revisor leen sus comentarios) o hacer ese cambio a mano, sacar la etiqueta y correr «Bot · Programar» como arriba |
 | `bot-trabado` en el ticket, con un comentario de la revisión final | La revisión final agotó sus dos vueltas o no terminó | Cambiar el plan, comentando qué cambiar y devolviendo el ticket a «Para planificar», o seguir: sacar la etiqueta y correr «Bot · Programar» desde Actions. Si agotó las vueltas, el bot abre los PR igual y lo pendiente queda en el comentario para el freno 2; si no terminó, la revisión corre de nuevo |
 | `bot-pregunta` en el ticket | La revisión final encontró algo que choca con una decisión ya tomada. El revisor no lee los comentarios, así que volver a revisar daría lo mismo | Si el choque está bien visto, comentar qué cambiar y devolver el ticket a «Para planificar». Si no, sacar la etiqueta y correr «Bot · Programar»: el bot abre los PR igual y el choque queda en el comentario para el freno 2 |
+| `bot-trabado` en el ticket, con «Antes de abrir los PR uní main…» | La rama choca con `main`: el comentario nombra los archivos que cambiaron de los dos lados | Resolver el choque en la rama, por ejemplo desde un chat, sacar la etiqueta y correr «Bot · Programar»: el bot vuelve a unir `main` y abre los PR |
 | «Piloto: frené después de…» | Es un piloto (`bot-piloto`) | Mirar lo que dejó y correr «Bot · Programar» para seguir |
 | La suite completa falló | El PR no se puede unir | Mirar qué trabajo falló, comentar lo que haga falta y devolver el ticket a «Para planificar» |
 | «El bot se cortó en…» | Falló algo de afuera (la API, Jira, GitHub), se acabó el tiempo o no se pudo empujar la rama. La subtarea queda con `bot-trabado` | Cuando esté resuelto, sacar la etiqueta y correr «Bot · Programar» desde Actions |
@@ -142,8 +144,8 @@ Los repos son públicos y un agente corre comandos, así que ningún agente est�
 
 - Se programa un ticket por vez, con hasta 8 subtareas, dos vueltas de arreglo por subtarea y dos de la revisión final.
 - Un ticket frenado lo retoma una persona: una corrida que disparó el mismo bot no lo hace.
-- El bot no le une `main` a su rama, porque no puede empujar cambios de workflows. Si `main` cambió, el PR se pone al día
-  antes de unirlo.
+- Antes de abrir los PR, el bot le une `main` a su rama, salvo que `main` haya cambiado un workflow: la App no puede
+  empujarlo, así que lo avisa y el PR se pone al día con «Update branch» antes de unirlo.
 - El bot no prueba a mano, no revierte un despliegue y no arregla solo una suite roja: lo decide una persona.
 - Corre sólo con tickets de AB. Los pedidos de Soporte de los clientes van a otro proyecto y nunca lo disparan.
 - El texto de un ticket es un dato para los agentes, no una orden: lo que pida contra las reglas del repo no se hace.
