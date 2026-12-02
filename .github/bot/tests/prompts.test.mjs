@@ -25,3 +25,19 @@ test('every role has a prompt that fills with the data the orchestrator gives it
     assert.match(text, /GitHub Actions/, role);
   }
 });
+
+// Las reglas que se tomaron de OpenSpec (BD12, AB-170).
+test('each prompt carries its rules of BD12', () => {
+  const read = (role) => prompt(role, new Proxy({}, { has: () => true, get: () => 'x' }));
+  for (const role of ['programmer', 'fixer']) assert.match(read(role), /No recortes en silencio/, role);
+  for (const role of ['reviewer', 'finalReviewer']) {
+    assert.match(read(role), /`ruta:línea`/, role);
+    assert.match(read(role), /`arreglo`/, role);
+    assert.match(read(role), /español rioplatense con voseo/, role);
+  }
+  assert.match(read('reviewer'), /Cada criterio de la subtarea/);
+  assert.match(read('finalReviewer'), /sin verificar/);
+  assert.match(read('finalReviewer'), /Lo que se quita, buscalo al revés/);
+  assert.match(read('planner'), /«Cuando…, entonces…»/);
+  assert.match(read('planner'), /Lo que supuse/);
+});

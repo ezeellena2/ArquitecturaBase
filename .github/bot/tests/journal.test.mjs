@@ -115,7 +115,13 @@ test('a final review run with agents is noted and then applied with the real key
   jira.add('AB-2', { parent: 'AB-1', status: 'Finalizada', labels: ['bot', 'front'] });
   jira.add('AB-3', { parent: 'AB-1', status: 'Finalizada', labels: ['bot', 'back'] });
   const journal = new JournalJira(snapshotOf(jira, ['AB-1', 'AB-2', 'AB-3']));
-  const agent = fakeAgent([{ role: 'finalReviewer', result: ok({ errores: [{ repo: 'front', archivo: 'a.ts', problema: 'p', por_que: 'q' }], sugerencias: [], choques: [] }) }]);
+  // Un error y un criterio sin verificar del mismo repo: una sola subtarea de arreglo, como pide la política.
+  const agent = fakeAgent([{ role: 'finalReviewer', result: ok({
+    errores: [{ repo: 'front', archivo: 'a.ts:1', problema: 'p', por_que: 'q', arreglo: 'r' }],
+    sugerencias: [],
+    choques: [],
+    criterios: [{ repo: 'front', criterio: 'c', verificado: false, evidencia: 'e' }],
+  }) }]);
 
   await finalReview('AB-1', { jira: journal, dispatcher: new JournalDispatcher(journal.ops), git: fakeGit(), agent, dirs: { back: '/b', front: '/f' }, log: () => {} });
   assert.equal(jira.comments.length, 0);

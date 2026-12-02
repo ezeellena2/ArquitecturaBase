@@ -33,9 +33,9 @@ Subtareas que ya tiene:
    - es de un solo repo (`back` o `front`) y entra en unos 150 pasos de un agente;
    - deja el repo andando, con su código, sus tests (TDD) y, si cambia una regla, su documentación;
    - lleva `riesgo: true` si toca datos (migraciones, persistencia, cifrado), permisos o efectos fuera del sistema (Meta, correo, archivos, IA, Jira);
-   - trae `criterios` que se puedan verificar: qué tiene que pasar y qué test lo prueba.
+   - trae `criterios` escritos como escenarios, «Cuando…, entonces…», cada uno con el test que lo prueba. Por ejemplo: «Cuando abro una foto con fecha, entonces veo la fecha al pie (PhotoViewer.test.tsx)». Uno por comportamiento: un caso borde es otro criterio.
    Si hace falta un ADR, o actualizar un plan o una regla de `docs/`, va como la primera subtarea.
-4. `plan` es lo que lee en Jira la persona que aprueba: qué se va a hacer, cómo, las decisiones que tomaste y lo que tiene que mirar. Corto, en español rioplatense con voseo.
+4. `plan` es lo que lee en Jira la persona que aprueba: qué se va a hacer, cómo, las decisiones que tomaste y lo que tiene que mirar. Separá en tres partes «Lo que vi» en el código, «Lo que supuse» sin poder confirmarlo y «Lo que propongo», así quien aprueba ve los supuestos. Una duda que cambia el alcance, lo que ve el usuario, la compatibilidad o los criterios es `falta-informacion`; una menor, suponela y anotala en «Lo que supuse». Corto, en español rioplatense con voseo.
 
 ## Lo público
 

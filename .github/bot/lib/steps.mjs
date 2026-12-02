@@ -330,7 +330,8 @@ export async function finalReview(ticket, deps) {
         titulo: parent.summary,
         descripcion: truncate(parent.description || '(sin descripción)', 15000),
         plan: truncate(state.plan ?? state.summary ?? '', 8000),
-        subtareas: bullets(subtasks.map((subtask) => `${subtask.key} [${repoOf(subtask)}] ${subtask.summary}`)),
+        // Con su descripción, que trae los criterios que el revisor final tiene que verificar uno por uno (BD12).
+        subtareas: bullets(subtasks.map((subtask) => `${subtask.key} [${repoOf(subtask)}] ${subtask.summary}\n${indent(truncate(subtask.description || '(sin descripción)', 3000))}`)),
         nivel: level,
         rama: branch,
         vuelta: rounds + 1,
@@ -342,10 +343,22 @@ export async function finalReview(ticket, deps) {
   addCost(spent, 'finalReviewer', reviewed.cost);
   if (!reviewed.ok) return halt(`El revisor final no terminó: ${reviewed.error}`);
 
-  const { errores, sugerencias, choques } = reviewed.output;
+  const { errores, sugerencias, choques, criterios } = reviewed.output;
+  // Un criterio sin verificar nunca cuenta como cumplido: va a arreglo como un error de su repo (BD12).
+  const unverified = criterios.filter((criterion) => !criterion.verificado);
+  const findings = [
+    ...errores.map((error) => ({ repo: error.repo, text: formatError(error) })),
+    ...unverified.map((criterion) => ({ repo: criterion.repo, text: `Criterio sin verificar: ${criterion.criterio} (${criterion.evidencia})`, criterion: true })),
+  ];
+  const tally = [
+    ...(errores.length || !unverified.length ? [count(errores.length, 'error', 'errores', 'sin errores')] : []),
+    ...(unverified.length ? [count(unverified.length, 'criterio sin verificar', 'criterios sin verificar')] : []),
+    ...(sugerencias.length ? [count(sugerencias.length, 'sugerencia', 'sugerencias')] : []),
+  ];
   await jira.comment(ticket, [
-    `Revisor final (${level}, revisión ${rounds + 1}): ${count(errores.length, 'error', 'errores', 'sin errores')}${sugerencias.length ? ` y ${count(sugerencias.length, 'sugerencia', 'sugerencias')}` : ''}.`,
+    `Revisor final (${level}, revisión ${rounds + 1}): ${joinAnd(tally)}.`,
     ...(errores.length ? [`Errores:\n${bullets(errores.map(formatFinalError))}`] : []),
+    `Criterios, ${criterios.length - unverified.length} de ${criterios.length} verificados:\n${bullets(criterios.map(formatCriterion))}`,
     ...(sugerencias.length ? [`Sugerencias, sin arreglo:\n${bullets(sugerencias)}`] : []),
   ].join('\n\n'));
   if (choques.length) {
@@ -356,13 +369,13 @@ export async function finalReview(ticket, deps) {
     ].join('\n\n'), LABELS.question, { finalReview: { rounds, ok: false, question: true } });
   }
 
-  if (!errores.length) {
+  if (!findings.length) {
     await jira.updateState(ticket, { set: { finalReview: { rounds, ok: true } }, addCosts: spent });
     return next({ reviewed: ticket });
   }
   if (rounds >= LIMITS.fixRounds) {
     return halt(
-      `Agoté las ${LIMITS.fixRounds} vueltas de la revisión final. Lo que sigue mal:\n${bullets(errores.map(formatFinalError))}`,
+      `Agoté las ${LIMITS.fixRounds} vueltas de la revisión final. Lo que sigue mal:\n${bullets(findings.map((finding) => `[${finding.repo}] ${finding.text}`))}`,
       LABELS.stuck,
       { finalReview: { rounds, ok: false, exhausted: true } },
     );
@@ -370,7 +383,7 @@ export async function finalReview(ticket, deps) {
 
   const fixes = [];
   for (const repo of ['back', 'front']) {
-    const own = errores.filter((error) => error.repo === repo);
+    const own = findings.filter((finding) => finding.repo === repo);
     if (!own.length) continue;
     fixes.push(await jira.create({
       parent: ticket,
@@ -378,8 +391,12 @@ export async function finalReview(ticket, deps) {
       summary: `Arreglos de la revisión final, vuelta ${rounds + 1} (${repo})`,
       description: [
         `La revisión final de ${ticket} miró el cambio entero, back y front juntos, y pide corregir en ${REPOS[repo]}:`,
-        bullets(own.map(formatError)),
-        `Criterios:\n${bullets(['Cada punto queda corregido, con un test que lo pruebe en rojo antes del arreglo.', 'Si un punto es incorrecto, no se arregla: se explica en el resumen.'])}`,
+        bullets(own.map((finding) => finding.text)),
+        `Criterios:\n${bullets([
+          'Cada punto queda corregido, con un test que lo pruebe en rojo antes del arreglo.',
+          ...(own.some((finding) => finding.criterion) ? ['Cada criterio sin verificar queda cumplido y con el test que lo prueba.'] : []),
+          'Si un punto es incorrecto, no se arregla: se explica en el resumen.',
+        ])}`,
       ].join('\n\n'),
       labels: [LABELS.bot, repo, ...(deep ? [LABELS.risk] : [])],
     }));
@@ -610,6 +627,9 @@ function ignore(log, reason) {
 
 const none = (reason) => ({ action: 'none', reason });
 const count = (n, one, many, zero = `0 ${many}`) => (n === 0 ? zero : `${n} ${n === 1 ? one : many}`);
-const formatError = (error) => `${error.archivo}: ${error.problema} (${error.por_que})`;
+const joinAnd = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`);
+const indent = (text) => text.split('\n').map((line) => `  ${line}`).join('\n');
+const formatError = (error) => `${error.archivo}: ${error.problema} (${error.por_que}). Arreglo: ${error.arreglo}`;
 const formatFinalError = (error) => `[${error.repo}] ${formatError(error)}`;
+const formatCriterion = (criterion) => `[${criterion.repo}] ${criterion.criterio}: ${criterion.verificado ? 'verificado' : 'sin verificar'} (${criterion.evidencia})`;
 const repoOf = (subtask) => (subtask.labels.includes(LABELS.front) ? 'front' : 'back');

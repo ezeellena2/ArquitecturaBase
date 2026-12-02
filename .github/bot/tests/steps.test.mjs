@@ -305,15 +305,16 @@ test('a subtask with risk gets the deep review', async () => {
 test('the errors of the review go to a new fixer before verifying', async () => {
   const jira = new FakeJira();
   approved(jira);
-  const review = ok({ errores: [{ archivo: 'src/a.tsx', problema: 'no pasa la fecha', por_que: 'la subtarea lo pide' }], sugerencias: ['renombrar'], choques: [] });
+  const review = ok({ errores: [{ archivo: 'src/a.tsx:12', problema: 'no pasa la fecha', por_que: 'la subtarea lo pide', arreglo: 'pasarle la fecha al pie' }], sugerencias: ['renombrar'], choques: [] });
   const deps = setup({ jira, agent: [{ role: 'programmer', result: programmed }, { role: 'reviewer', result: review }, { role: 'fixer', result: fixedResult }, { role: 'verifier', result: green }] });
 
   await workSubtask('AB-1', 'AB-2', deps);
 
   assert.equal(jira.issues['AB-2'].status, 'Finalizada');
-  assert.match(deps.agent.calls[2].prompt, /src\/a\.tsx: no pasa la fecha/);
+  // Cada error llega al arreglador con su línea y qué hacer (BD12).
+  assert.match(deps.agent.calls[2].prompt, /src\/a\.tsx:12: no pasa la fecha \(la subtarea lo pide\)\. Arreglo: pasarle la fecha al pie/);
   assert.match(deps.agent.calls[2].prompt, /vuelta 1 de 2/);
-  assert.match(jira.commentsOn('AB-2')[1], /1 error[\s\S]*renombrar/);
+  assert.match(jira.commentsOn('AB-2')[1], /1 error[\s\S]*Arreglo: pasarle la fecha al pie[\s\S]*renombrar/);
 });
 
 test('after two fixing rounds that still fail, the subtask stops as stuck', async () => {
@@ -415,19 +416,32 @@ function finished(jira, options) {
   jira.issues['AB-2'].status = 'Finalizada';
   jira.issues['AB-3'].status = 'Finalizada';
 }
-const finalClean = ok({ errores: [], sugerencias: ['Un solo nombre para la fecha'], choques: [] });
+const verified = [
+  { repo: 'front', criterio: 'Cuando abro una foto, entonces veo la fecha al pie', verificado: true, evidencia: 'PhotoViewer.tsx:40, PhotoViewer.test.tsx' },
+  { repo: 'back', criterio: 'Cuando llega una foto, entonces se guarda su fecha', verificado: true, evidencia: 'RespuestaDto.cs:12, RespuestaTests' },
+];
+const finalClean = ok({ errores: [], sugerencias: ['Un solo nombre para la fecha'], choques: [], criterios: verified });
 const finalErrors = ok({
   errores: [
-    { repo: 'back', archivo: 'src/ArquitecturaBase.Api/Contracts/Respuestas/RespuestaDto.cs', problema: 'manda la fecha sin zona', por_que: 'el front la espera en UTC' },
-    { repo: 'front', archivo: 'src/features/business-forms/api/schemas.ts', problema: 'el esquema no acepta null', por_que: 'la Api manda null sin foto' },
+    { repo: 'back', archivo: 'src/ArquitecturaBase.Api/Contracts/Respuestas/RespuestaDto.cs:12', problema: 'manda la fecha sin zona', por_que: 'el front la espera en UTC', arreglo: 'mandarla en UTC' },
+    { repo: 'front', archivo: 'src/features/business-forms/api/schemas.ts:30', problema: 'el esquema no acepta null', por_que: 'la Api manda null sin foto', arreglo: 'aceptar null' },
   ],
   sugerencias: [],
   choques: [],
+  criterios: verified,
+});
+// Un criterio del front sin código ni test que lo pruebe, y ningún error.
+const finalUnverified = ok({
+  errores: [],
+  sugerencias: [],
+  choques: [],
+  criterios: [verified[1], { repo: 'front', criterio: 'Cuando abro una foto, entonces veo la fecha al pie', verificado: false, evidencia: 'no hay un test que lo pruebe' }],
 });
 
 test('a clean final review looks at both repos and asks for the next run, which opens the pull requests', async () => {
   const jira = new FakeJira();
   finished(jira, { state: { programming: true, plan: 'Pasar la fecha al visor y guardarla.' } });
+  jira.issues['AB-2'].description = 'Mostrar la fecha.\n\nCriterios:\n- Cuando abro una foto, entonces veo la fecha al pie';
   const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalClean }] });
 
   assert.deepEqual(await finalReview('AB-1', deps), { reviewed: 'AB-1' });
@@ -438,6 +452,8 @@ test('a clean final review looks at both repos and asks for the next run, which 
   assert.match(call.prompt, /Pasar la fecha al visor y guardarla\./);
   assert.match(call.prompt, /AB-2 \[front\] Pasar la fecha al visor/);
   assert.match(call.prompt, /AB-3 \[back\] Guardar la fecha/);
+  // Lee los criterios de cada subtarea, que están en su descripción (BD12).
+  assert.match(call.prompt, /AB-2 \[front\] Pasar la fecha al visor\n {2}Mostrar la fecha\.\n {2}\n {2}Criterios:\n {2}- Cuando abro una foto, entonces veo la fecha al pie/);
   assert.deepEqual(deps.git.calls.filter(([name]) => name === 'prepare').map(([, cwd, repo, branch]) => [cwd, repo, branch]), [
     ['/w/ArquitecturaBase', 'ArquitecturaBase', 'bot/AB-1'],
     ['/w/ArquitecturaBaseFront', 'ArquitecturaBaseFront', 'bot/AB-1'],
@@ -448,6 +464,7 @@ test('a clean final review looks at both repos and asks for the next run, which 
   const [comment] = jira.commentsOn('AB-1');
   assert.match(comment, /Revisor final \(a fondo, revisión 1\): sin errores y 1 sugerencia/);
   assert.match(comment, /Un solo nombre para la fecha/);
+  assert.match(comment, /Criterios, 2 de 2 verificados:\n- \[front\] Cuando abro una foto, entonces veo la fecha al pie: verificado \(PhotoViewer\.tsx:40, PhotoViewer\.test\.tsx\)/);
   assert.doesNotMatch(comment, /US\$|[Cc]osto/);
   assert.deepEqual(deps.dispatcher.dispatches, [{ repo: 'ArquitecturaBase', workflow: 'bot-programar.yml', ref: 'main', inputs: { ticket: 'AB-1' } }]);
 });
@@ -464,6 +481,48 @@ test('the final review is light when no subtask has risk', async () => {
   assert.match(jira.commentsOn('AB-1')[0], /Revisor final \(liviano, revisión 1\)/);
 });
 
+// BD12: un criterio sin verificar nunca cuenta como cumplido, aunque el revisor no haya anotado errores.
+test('a criterion without evidence is not met: it becomes a fix subtask of its repo', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalUnverified }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { fixes: ['AB-900'] });
+
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 1, ok: false });
+  assert.deepEqual(jira.issues['AB-900'].labels, ['bot', 'front', 'riesgo']);
+  assert.match(jira.issues['AB-900'].description, /Criterio sin verificar: Cuando abro una foto, entonces veo la fecha al pie \(no hay un test que lo pruebe\)/);
+  assert.match(jira.issues['AB-900'].description, /Cada criterio sin verificar queda cumplido y con el test que lo prueba/);
+  const [comment] = jira.commentsOn('AB-1');
+  assert.match(comment, /Revisor final \(a fondo, revisión 1\): 1 criterio sin verificar\./);
+  assert.match(comment, /Criterios, 1 de 2 verificados:[\s\S]*\[front\] Cuando abro una foto, entonces veo la fecha al pie: sin verificar \(no hay un test que lo pruebe\)/);
+});
+
+test('an error and an unverified criterion of the same repo go to one fix subtask', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true } });
+  const both = ok({ ...finalUnverified.output, errores: [finalErrors.output.errores[1]] });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: both }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { fixes: ['AB-900'] });
+
+  const { description } = jira.issues['AB-900'];
+  assert.match(description, /schemas\.ts:30: el esquema no acepta null \(la Api manda null sin foto\)\. Arreglo: aceptar null/);
+  assert.match(description, /Criterio sin verificar: Cuando abro una foto/);
+  assert.match(jira.commentsOn('AB-1')[0], /1 error y 1 criterio sin verificar\./);
+});
+
+test('after two rounds, unverified criteria also stop the ticket', async () => {
+  const jira = new FakeJira();
+  finished(jira, { state: { programming: true, finalReview: { rounds: 2, ok: false } } });
+  const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: finalUnverified }] });
+
+  assert.deepEqual(await finalReview('AB-1', deps), { halted: 'AB-1' });
+
+  assert.deepEqual(jira.issues['AB-1'].state.finalReview, { rounds: 2, ok: false, exhausted: true });
+  assert.match(jira.commentsOn('AB-1').at(-1), /Agoté las 2 vueltas[\s\S]*Criterio sin verificar: Cuando abro una foto/);
+});
+
 test('the errors of the final review become one fix subtask per repo, and the review runs again after them', async () => {
   const jira = new FakeJira();
   finished(jira, { state: { programming: true } });
@@ -476,9 +535,9 @@ test('the errors of the final review become one fix subtask per repo, and the re
   assert.equal(jira.issues['AB-900'].parent, 'AB-1');
   assert.deepEqual(jira.issues['AB-900'].labels, ['bot', 'back', 'riesgo']);
   assert.deepEqual(jira.issues['AB-901'].labels, ['bot', 'front', 'riesgo']);
-  assert.match(jira.issues['AB-900'].description, /RespuestaDto\.cs: manda la fecha sin zona/);
-  assert.doesNotMatch(jira.issues['AB-900'].description, /schemas\.ts/);
-  assert.match(jira.issues['AB-901'].description, /schemas\.ts: el esquema no acepta null/);
+  assert.match(jira.issues['AB-900'].description, /RespuestaDto\.cs:12: manda la fecha sin zona \(el front la espera en UTC\)\. Arreglo: mandarla en UTC/);
+  assert.doesNotMatch(jira.issues['AB-900'].description, /schemas\.ts|criterio sin verificar/);
+  assert.match(jira.issues['AB-901'].description, /schemas\.ts:30: el esquema no acepta null/);
   assert.match(jira.commentsOn('AB-1').at(-1), /AB-900 y AB-901/);
   assert.equal(deps.dispatcher.dispatches.length, 1);
 
@@ -510,7 +569,7 @@ test('after two rounds of fixes the final review stops the ticket, and a person 
 test('a final finding that contradicts a decision stops the ticket, and a person resuming it gets the pull requests', async () => {
   const jira = new FakeJira();
   finished(jira, { state: { programming: true } });
-  const clash = ok({ errores: [finalErrors.output.errores[0]], sugerencias: [], choques: [{ decision: 'ADR 0002', explicacion: 'la entrada no es un HttpRequest' }] });
+  const clash = ok({ errores: [finalErrors.output.errores[0]], sugerencias: [], choques: [{ decision: 'ADR 0002', explicacion: 'la entrada no es un HttpRequest' }], criterios: verified });
   const deps = setup({ jira, agent: [{ role: 'finalReviewer', result: clash }] });
 
   assert.deepEqual(await finalReview('AB-1', deps), { halted: 'AB-1' });

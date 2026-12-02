@@ -24,6 +24,7 @@ El plan aprobado del ticket, para contexto:
 - TDD donde hay lógica: el test en rojo primero. Probá sólo lo que tocaste: en el front, `npx vitest run <tests que escribiste o cambiaste>` y `npx tsc -b`; en el back, los tests de las clases que cambiaste. Los tests relacionados y el resto los corre el verificador: no los repitas.
 - Corré cada comando en primer plano y esperá a que termine: nada de segundo plano, `sleep` ni bucles que miren la salida. Las esperas gastan tiempo y turnos.
 - Hacé sólo esta subtarea. Si algo de afuera está roto, no lo arregles: contalo en `resumen`.
+- **No recortes en silencio.** La subtarea está hecha sólo si cumple todos sus criterios, cada uno con su test. Si para terminarla tendrías que achicar, postergar o simplificar algo de lo que pide, o aceptar una excepción a una regla, no lo decidas vos: devolvé `hecho: false` con el `motivo`.
 - Si cambiás una pantalla del front, actualizá al final, una sola vez, las capturas de las escenas que cambian (`npm run test:visual:update -- <spec>`): corrés en Windows, como las referencias.
 - Commits chicos, en español, con conventional commits y la clave de la subtarea al final, por ejemplo `feat(front): fecha al pie del visor ({{subtarea}})`.
 - GitHub es público: ni en commits ni en código ni en textos van nombres de clientes, datos personales, tokens o secretos.
