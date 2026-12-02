@@ -84,8 +84,18 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-    public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
-        dbContext.Set<HelpdeskRequest>().AsNoTracking().AnyAsync(request => request.State == HelpdeskRequestState.Failed, cancellationToken);
+    public async Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskReply>().AsNoTracking()
+            .Where(reply => reply.State != HelpdeskReplyState.Sent
+                && (reply.LeaseOwner == null ? reply.NextAttemptAtUtc <= nowUtc : reply.LeaseExpiresAtUtc <= nowUtc))
+            .OrderBy(reply => reply.NextAttemptAtUtc).ThenBy(reply => reply.Id)
+            .Select(reply => reply.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequest>().AsNoTracking().AnyAsync(request => request.State == HelpdeskRequestState.Failed, cancellationToken)
+        || await dbContext.Set<HelpdeskReply>().AsNoTracking().AnyAsync(reply => reply.State == HelpdeskReplyState.Failed, cancellationToken);
 
     public async Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
         await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()

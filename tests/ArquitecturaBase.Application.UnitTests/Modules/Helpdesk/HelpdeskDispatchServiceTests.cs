@@ -306,6 +306,9 @@ public sealed class HelpdeskDispatchServiceTests
                     && (request.LeaseOwner is null ? request.NextAttemptAtUtc <= nowUtc : request.LeaseExpiresAtUtc <= nowUtc))
                 .OrderBy(request => request.NextAttemptAtUtc).Take(limit).Select(request => request.Id)]);
 
+        public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The doubles do not list replies.");
+
         public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Saved.Any(request => request.State == HelpdeskRequestState.Failed));
 

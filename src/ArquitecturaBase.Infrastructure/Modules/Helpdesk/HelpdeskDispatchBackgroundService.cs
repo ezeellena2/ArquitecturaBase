@@ -26,10 +26,22 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
 
     /// <summary>
     /// Una vuelta: cada pedido vencido se intenta una vez, del que espera hace más al que espera hace menos, hasta que la
-    /// lista no traiga uno nuevo. Uno que tiene otro host, o que no se pudo reservar, queda para la próxima. La usan el
+    /// lista no traiga uno nuevo. Uno que tiene otro host, o que no se pudo reservar, queda para la próxima. Después van las respuestas de las personas, con la misma
+    /// vuelta y sus tres pasos (<see cref="IHelpdeskReplyDispatchService"/>). La usan el
     /// ciclo en segundo plano y los tests, que la llaman cuando quieren.
     /// </summary>
     public async Task ProcessDueAsync(CancellationToken cancellationToken)
+    {
+        await ProcessRoundAsync(
+            provider => provider.GetRequiredService<IHelpdeskDispatchService>().ListDueIdsAsync(cancellationToken),
+            DispatchAsync, cancellationToken);
+        await ProcessRoundAsync(
+            provider => provider.GetRequiredService<IHelpdeskReplyDispatchService>().ListDueIdsAsync(cancellationToken),
+            DispatchReplyAsync, cancellationToken);
+    }
+
+    private async Task ProcessRoundAsync(Func<IServiceProvider, Task<IReadOnlyList<Guid>>> listDue,
+        Func<Guid, CancellationToken, Task> dispatch, CancellationToken cancellationToken)
     {
         var attempted = new HashSet<Guid>();
         while (true)
@@ -37,7 +49,7 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
             IReadOnlyList<Guid> due;
             await using (var listing = scopes.CreateAsyncScope())
             {
-                due = await listing.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().ListDueIdsAsync(cancellationToken);
+                due = await listDue(listing.ServiceProvider);
             }
 
             var pending = due.Where(attempted.Add).ToArray();
@@ -46,7 +58,7 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
             {
                 try
                 {
-                    await DispatchAsync(requestId, cancellationToken);
+                    await dispatch(requestId, cancellationToken);
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -98,7 +110,27 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
         await completion.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().CompleteAsync(work, sent, cancellationToken);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Helpdesk request {RequestId} failed with {ExceptionType}; its reservation expires and it is retried.")]
+    private async Task DispatchReplyAsync(Guid replyId, CancellationToken cancellationToken)
+    {
+        HelpdeskReplyWorkResponse? work;
+        await using (var reservation = scopes.CreateAsyncScope())
+        {
+            work = await reservation.ServiceProvider.GetRequiredService<IHelpdeskReplyDispatchService>().ReserveAsync(replyId, cancellationToken);
+        }
+
+        if (work is null) return;
+
+        HelpdeskReplySendResponse sent;
+        await using (var effect = scopes.CreateAsyncScope())
+        {
+            sent = await effect.ServiceProvider.GetRequiredService<IHelpdeskReplyDispatchService>().SendAsync(work, cancellationToken);
+        }
+
+        await using var completion = scopes.CreateAsyncScope();
+        await completion.ServiceProvider.GetRequiredService<IHelpdeskReplyDispatchService>().CompleteAsync(work, sent, cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Helpdesk request or reply {RequestId} failed with {ExceptionType}; its reservation expires and it is retried.")]
     private static partial void LogRequestFailed(ILogger logger, Guid requestId, string exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A round of the helpdesk dispatch failed with {ExceptionType}; the next one tries again.")]

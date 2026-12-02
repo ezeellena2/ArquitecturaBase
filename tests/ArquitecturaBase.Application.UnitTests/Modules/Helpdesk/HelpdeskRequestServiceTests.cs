@@ -243,6 +243,9 @@ public sealed class HelpdeskRequestServiceTests
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 
+        public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The doubles do not list replies.");
+
         public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not check the health.");
 

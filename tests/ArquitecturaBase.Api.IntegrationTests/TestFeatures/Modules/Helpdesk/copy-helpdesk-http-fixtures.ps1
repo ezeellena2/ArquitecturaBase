@@ -6,14 +6,15 @@ $backendRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../../../..")).Path
 $sourceRoot = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $targetRoot = [IO.Path]::GetFullPath((Join-Path $backendRoot "../ArquitecturaBaseFront/src/test/fixtures/helpdesk-http"))
 $names = @("helpdesk-request-accepted.json", "helpdesk-limits.json", "helpdesk-requests-mine.json", "helpdesk-requests-all.json",
-    "helpdesk-request-detail.json")
+    "helpdesk-request-detail.json", "helpdesk-reply-accepted.json")
 $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestEndpointsTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestListTests.cs",
-    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestDetailTests.cs")
+    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestDetailTests.cs",
+    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskReplyTests.cs")
 
 $produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
 if (@(Compare-Object -ReferenceObject $names -DifferenceObject $produced).Count -ne 0) {
-    throw "The Soporte examples in $sourceRoot are not exactly the five expected ones."
+    throw "The Soporte examples in $sourceRoot are not exactly the six expected ones."
 }
 foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot $name) -Raw | ConvertFrom-Json }
 
@@ -39,12 +40,12 @@ $provenance = [ordered]@{
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
     repositoryHead = (git -C $backendRoot rev-parse HEAD).Trim()
     sourceState = @(git -C $backendRoot status --short -- @testSources)
-    command = "dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestListTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestDetailTests"
-    producer = "HelpdeskRequestEndpointsTests, HelpdeskRequestListTests and HelpdeskRequestDetailTests"
+    command = "dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestListTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestDetailTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskReplyTests"
+    producer = "HelpdeskRequestEndpointsTests, HelpdeskRequestListTests, HelpdeskRequestDetailTests and HelpdeskReplyTests"
     sources = $sources
     transport = "Actual HTTP; PostgreSQL/Redis Testcontainers; Jira not called; synthetic records and private files in memory"
     captures = $captures
 }
 $json = ($provenance | ConvertTo-Json -Depth 5).Replace([string][char]13, "") + [char]10
 [IO.File]::WriteAllText((Join-Path $targetRoot "provenance.json"), $json, [Text.UTF8Encoding]::new($false))
-Write-Output "Copied the creation, limits, list and detail responses of Soporte with their producer provenance."
+Write-Output "Copied the creation, limits, list, detail and reply responses of Soporte with their producer provenance."

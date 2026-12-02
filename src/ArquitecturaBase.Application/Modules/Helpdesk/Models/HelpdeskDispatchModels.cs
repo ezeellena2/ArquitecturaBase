@@ -20,6 +20,19 @@ public sealed record HelpdeskDispatchWorkResponse(
 /// <summary>Una captura para adjuntar: su nombre estable en Jira, la clave en el almacenamiento privado y su tipo.</summary>
 public sealed record HelpdeskDispatchCapture(string FileName, string StorageKey, string ContentType);
 
+/// <summary>
+/// Una respuesta reservada para mandarla a Jira: el dueño de la reserva, el ticket, si el intento anterior quedó incierto
+/// (entonces se busca la marca antes de comentar) y el comentario. El <see cref="ToString"/> no muestra el contenido.
+/// </summary>
+public sealed record HelpdeskReplyWorkResponse(Guid ReplyId, Guid Owner, string TicketKey, bool SearchFirst, HelpdeskCommentDraft Draft)
+{
+    public override string ToString() =>
+        $"HelpdeskReplyWorkResponse {{ ReplyId = {ReplyId}, TicketKey = {TicketKey}, SearchFirst = {SearchFirst}, Content = [REDACTED] }}";
+}
+
+/// <summary>Lo que devuelve el efecto de una respuesta: cómo terminó y, si quedó entregada, el id del comentario.</summary>
+public sealed record HelpdeskReplySendResponse(HelpdeskDispatchOutcome Outcome, string? CommentId);
+
 /// <summary>Lo que devuelve el efecto para la confirmación.</summary>
 public sealed record HelpdeskSendResponse(HelpdeskDispatchOutcome Outcome);
 

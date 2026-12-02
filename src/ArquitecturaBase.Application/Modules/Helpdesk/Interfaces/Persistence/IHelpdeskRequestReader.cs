@@ -20,7 +20,10 @@ public interface IHelpdeskRequestReader
     /// </summary>
     Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Si hay algún pedido «No se pudo enviar»: lo mira el chequeo de <c>/health</c>, igual en todos los hosts.</summary>
+    /// <summary>Lo mismo que <see cref="ListDueIdsAsync"/> para las respuestas sin enviar.</summary>
+    Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Si hay algún pedido o respuesta «No se pudo enviar»: lo mira el chequeo de <c>/health</c>, igual en todos los hosts.</summary>
     Task<bool> ExistsFailedAsync(CancellationToken cancellationToken);
 
     /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>

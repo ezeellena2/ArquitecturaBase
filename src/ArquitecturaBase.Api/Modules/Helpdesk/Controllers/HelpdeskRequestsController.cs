@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 /// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta responde 202 con el pedido y sin Location: el
 /// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera. La lista es
 /// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. El detalle y sus capturas los
-/// ve quien pidió o quien tiene <c>helpdesk.readall</c>; para cualquier otra persona, 404. <c>refresh</c> consulta a Jira (a lo sumo
+/// ve quien pidió o quien tiene <c>helpdesk.readall</c>; para cualquier otra persona, 404. <c>POST requests/{id}/replies</c> guarda la respuesta de quien pidió (sólo la suya, con el ticket creado) y responde 202 con ella «Enviando»: el worker la manda a Jira. <c>refresh</c> consulta a Jira (a lo sumo
 /// una vez por minuto en la instalación) y responde 204, o 500 <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó.
 /// </summary>
 [ApiController]
@@ -24,7 +24,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
-    IHelpdeskSyncService sync) : ControllerBase
+    IHelpdeskSyncService sync, IHelpdeskReplyService replies) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -59,6 +59,14 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Create([FromForm] CreateHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
         (await service.CreateAsync(await MapAsync(request, cancellationToken), cancellationToken)).ToAcceptedResult(this);
+
+    [HttpPost("requests/{id:guid}/replies")]
+    [ProducesResponseType<HelpdeskMessageResponse>(StatusCodes.Status202Accepted)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Reply([FromRoute] Guid id, [FromBody] ReplyToHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
+        (await replies.CreateAsync(id, new ReplyToHelpdeskRequestRequest(request.Text), cancellationToken)).ToAcceptedResult(this);
 
     [HttpPost("refresh")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

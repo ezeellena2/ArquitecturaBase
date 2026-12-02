@@ -1,0 +1,314 @@
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Application.Modules.Helpdesk.Services;
+using ArquitecturaBase.Application.UnitTests.TestDoubles;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
+
+/// <summary>
+/// El envío de una respuesta como comentario, con un Jira falso y el reloj controlado, cada paso (reserva, efecto y confirmación)
+/// con un servicio nuevo, como los scopes del worker: un comentario por respuesta aunque se pierda la respuesta de Jira, la
+/// marca buscada antes de comentar otra vez, el rechazo que cuenta un intento, «No se pudo enviar» desde el quinto y el id
+/// guardado aunque la reserva ya venció.
+/// </summary>
+public sealed class HelpdeskReplyDispatchServiceTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_reply_is_commented_once_with_its_author_and_marker_and_ends_sent_with_the_comment_id()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+
+        Assert.Equal([reply.Id], await fixture.Service().ListDueIdsAsync(Ct));
+        var outcome = await fixture.CycleAsync(reply.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, outcome);
+        var comment = Assert.Single(fixture.Jira.Comments);
+        Assert.Equal(("SOP-7", "Ana Pruebas", "Gracias, quedo atenta", $"respuesta-{reply.Id:D}"),
+            (comment.Key, comment.Draft.AuthorName, comment.Draft.Text, comment.Draft.Marker));
+        Assert.Equal((HelpdeskReplyState.Sent, comment.Id, null), (reply.State, reply.CommentId, reply.NextAttemptAtUtc));
+        Assert.Equal(["commit", "reserve", "comment", "commit"], fixture.Events);
+        Assert.Empty(await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+    }
+
+    [Fact]
+    public async Task The_reservation_saves_on_any_result_with_a_new_owner_each_time()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+
+        var first = await fixture.Service().ReserveAsync(reply.Id, Ct);
+        Assert.Equal(CommitPolicy.OnAnyResult, fixture.UnitOfWork.LastPolicy);
+        Assert.NotNull(first);
+        Assert.Equal(first.Owner, reply.LeaseOwner);
+        Assert.Equal(fixture.Time.GetUtcNow().UtcDateTime + HelpdeskDispatchService.LeaseDuration, reply.LeaseExpiresAtUtc);
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+
+        await fixture.Service().CompleteAsync(first, new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null), Ct);
+        fixture.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await fixture.Service().ReserveAsync(reply.Id, Ct);
+
+        Assert.NotNull(second);
+        Assert.NotEqual(first.Owner, second.Owner);
+    }
+
+    [Fact]
+    public async Task A_lost_response_is_searched_by_its_marker_after_the_wait_and_never_commented_twice()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+        fixture.Jira.CommentScript.Enqueue(FakeJira.LoseResponse);
+
+        var first = await fixture.CycleAsync(reply.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, first);
+        Assert.Equal((HelpdeskReplyState.Sending, 1, true, null), (reply.State, reply.Attempts, reply.LastAttemptUncertain, reply.CommentId));
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+
+        fixture.Time.SetUtcNow(reply.NextAttemptAtUtc!.Value);
+        var second = await fixture.CycleAsync(reply.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, second);
+        Assert.Equal((HelpdeskReplyState.Sent, fixture.Jira.Comments.Single().Id, false), (reply.State, reply.CommentId, reply.LastAttemptUncertain));
+        Assert.Equal((1, 1), (fixture.Jira.CommentCalls, fixture.Jira.FindCalls));
+    }
+
+    [Fact]
+    public async Task An_empty_search_after_a_lost_request_comments_and_an_uncertain_one_comments_nothing()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+        fixture.Jira.CommentScript.Enqueue(FakeJira.Unreachable);
+        await fixture.CycleAsync(reply.Id);
+        fixture.Time.SetUtcNow(reply.NextAttemptAtUtc!.Value);
+        fixture.Jira.SearchUncertain = true;
+
+        var uncertain = await fixture.CycleAsync(reply.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, uncertain);
+        Assert.Equal((1, 1, 2, true), (fixture.Jira.CommentCalls, fixture.Jira.FindCalls, reply.Attempts, reply.LastAttemptUncertain));
+
+        fixture.Time.SetUtcNow(reply.NextAttemptAtUtc!.Value);
+        fixture.Jira.SearchUncertain = false;
+        var third = await fixture.CycleAsync(reply.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, third);
+        Assert.Equal((2, 2), (fixture.Jira.CommentCalls, fixture.Jira.FindCalls));
+        Assert.Single(fixture.Jira.Comments);
+    }
+
+    [Fact]
+    public async Task Repeated_rejections_fail_from_the_fifth_attempt_and_the_reply_is_still_sent_when_jira_is_back()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+        fixture.Jira.RejectComments = 400;
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            fixture.Time.SetUtcNow(reply.NextAttemptAtUtc!.Value);
+            Assert.Equal(HelpdeskDispatchOutcome.Failed, await fixture.CycleAsync(reply.Id));
+            Assert.Equal(attempt < 5 ? HelpdeskReplyState.Sending : HelpdeskReplyState.Failed, reply.State);
+            Assert.False(reply.LastAttemptUncertain);
+        }
+
+        Assert.Empty(fixture.Jira.Comments);
+        fixture.Jira.RejectComments = null;
+        fixture.Time.SetUtcNow(reply.NextAttemptAtUtc!.Value);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(reply.Id));
+
+        Assert.Equal((HelpdeskReplyState.Sent, 0), (reply.State, fixture.Jira.FindCalls));
+    }
+
+    [Fact]
+    public async Task A_comment_delivered_after_the_reservation_expired_is_still_recorded_and_a_late_failure_is_not()
+    {
+        var fixture = new Fixture();
+        var reply = fixture.AddReply();
+        var crashed = await fixture.Service().ReserveAsync(reply.Id, Ct);
+        Assert.NotNull(crashed);
+
+        fixture.Time.Advance(HelpdeskDispatchService.LeaseDuration);
+        Assert.Equal([reply.Id], await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+        Assert.Equal((1, true, null), (reply.Attempts, reply.LastAttemptUncertain, reply.LeaseOwner));
+
+        var lateFailure = await fixture.Service().CompleteAsync(crashed, new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null), Ct);
+        Assert.Equal(HelpdeskReplyErrors.Reserved, lateFailure.Error);
+        Assert.Equal(1, reply.Attempts);
+
+        var late = await fixture.Service().CompleteAsync(crashed, new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Delivered, "10042"), Ct);
+
+        Assert.True(late.IsSuccess);
+        Assert.Equal((HelpdeskReplyState.Sent, "10042"), (reply.State, reply.CommentId));
+        Assert.Empty(await fixture.Service().ListDueIdsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task With_the_connection_off_nothing_is_due_or_reserved()
+    {
+        var fixture = new Fixture(enabled: false);
+        var reply = fixture.AddReply();
+
+        Assert.Empty(await fixture.Service().ListDueIdsAsync(Ct));
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+        Assert.Null(reply.LeaseOwner);
+    }
+
+    private sealed class Fixture
+    {
+        private readonly bool enabled;
+
+        public Fixture(bool enabled = true)
+        {
+            this.enabled = enabled;
+            UnitOfWork = new FakeUnitOfWork(Events);
+            Jira = new FakeJira(Events);
+            Replies = new FakeReplies();
+        }
+
+        public List<string> Events { get; } = [];
+        public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
+        public FakeUnitOfWork UnitOfWork { get; }
+        public FakeJira Jira { get; }
+        public FakeReplies Replies { get; }
+
+        public HelpdeskReply AddReply()
+        {
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", Guid.CreateVersion7(), "Ana Pruebas",
+                "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], Time.GetUtcNow().UtcDateTime).Value;
+            Assert.True(request.RecordTicket("SOP-7").IsSuccess);
+            var reply = HelpdeskReply.Create(request, "Gracias, quedo atenta", Time.GetUtcNow().UtcDateTime).Value;
+            Replies.Saved.Add(reply);
+            return reply;
+        }
+
+        // Each step with a new service, as the worker does with a new scope.
+        public HelpdeskReplyDispatchService Service() => new(Replies, Replies, Jira,
+            Options.Create(enabled
+                ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
+                : new HelpdeskOptions()),
+            UnitOfWork, Time, NullLogger<HelpdeskReplyDispatchService>.Instance);
+
+        public async Task<HelpdeskDispatchOutcome?> CycleAsync(Guid replyId)
+        {
+            var work = await Service().ReserveAsync(replyId, Ct);
+            if (work is null) return null;
+            Events.Add("reserve");
+            var sent = await Service().SendAsync(work, Ct);
+            var completed = await Service().CompleteAsync(work, sent, Ct);
+            Assert.True(completed.IsSuccess);
+            return sent.Outcome;
+        }
+    }
+
+    private sealed class FakeReplies : IHelpdeskReplyRepository, IHelpdeskRequestReader
+    {
+        public List<HelpdeskReply> Saved { get; } = [];
+
+        public void Add(HelpdeskReply reply) => Saved.Add(reply);
+
+        public Task<HelpdeskReply?> GetAsync(Guid replyId, CancellationToken cancellationToken) =>
+            Task.FromResult(Saved.SingleOrDefault(reply => reply.Id == replyId));
+
+        public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) => GetAsync(replyId, cancellationToken);
+
+        public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([.. Saved
+                .Where(reply => reply.State != HelpdeskReplyState.Sent
+                    && (reply.LeaseOwner is null ? reply.NextAttemptAtUtc <= nowUtc : reply.LeaseExpiresAtUtc <= nowUtc))
+                .OrderBy(reply => reply.NextAttemptAtUtc).Take(limit).Select(reply => reply.Id)]);
+
+        public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read requests.");
+
+        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not list requests.");
+
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not list requests.");
+
+        public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not check the health.");
+
+        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read captures.");
+
+        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read the detail.");
+
+        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read the detail.");
+    }
+
+    /// <summary>Jira en memoria: guarda los comentarios con su id y los busca por marca; los guiones pierden la respuesta o rechazan.</summary>
+    private sealed class FakeJira(List<string> events) : IHelpdeskTicketClient
+    {
+        public const string LoseResponse = "lose";
+        public const string Unreachable = "unreachable";
+
+        public List<Comment> Comments { get; } = [];
+        public Queue<string> CommentScript { get; } = new();
+        public int? RejectComments { get; set; }
+        public bool SearchUncertain { get; set; }
+        public int CommentCalls { get; private set; }
+        public int FindCalls { get; private set; }
+
+        public Task<HelpdeskCommentCreateResult> CommentAsync(string key, HelpdeskCommentDraft draft, CancellationToken cancellationToken)
+        {
+            CommentCalls++;
+            events.Add("comment");
+            if (RejectComments is { } status) return Task.FromResult<HelpdeskCommentCreateResult>(new HelpdeskCommentCreateResult.Rejected(status));
+            var script = CommentScript.Count > 0 ? CommentScript.Dequeue() : null;
+            if (script == Unreachable) return Task.FromResult<HelpdeskCommentCreateResult>(new HelpdeskCommentCreateResult.Uncertain());
+            var comment = new Comment((10_000 + Comments.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), key, draft);
+            Comments.Add(comment);
+            return Task.FromResult<HelpdeskCommentCreateResult>(script == LoseResponse
+                ? new HelpdeskCommentCreateResult.Uncertain()
+                : new HelpdeskCommentCreateResult.Created(comment.Id));
+        }
+
+        public Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken)
+        {
+            FindCalls++;
+            events.Add("find");
+            if (SearchUncertain) return Task.FromResult<HelpdeskCommentFindResult>(new HelpdeskCommentFindResult.Uncertain());
+            var found = Comments.FirstOrDefault(comment => comment.Key == key && comment.Draft.Marker == marker);
+            return Task.FromResult<HelpdeskCommentFindResult>(found is null
+                ? new HelpdeskCommentFindResult.NotFound()
+                : new HelpdeskCommentFindResult.Found(found.Id));
+        }
+
+        public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not create tickets.");
+
+        public Task<HelpdeskTicketFindResult> FindByLabelAsync(string label, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not search tickets.");
+
+        public Task<HelpdeskTicketAttachmentsResult> ListAttachmentNamesAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not list attachments.");
+
+        public Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not attach files.");
+
+        public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not query the changes.");
+
+        public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read comments.");
+
+        internal sealed record Comment(string Id, string Key, HelpdeskCommentDraft Draft);
+    }
+}
