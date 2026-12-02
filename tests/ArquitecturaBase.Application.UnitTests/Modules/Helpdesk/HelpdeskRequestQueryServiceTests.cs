@@ -78,6 +78,38 @@ public sealed class HelpdeskRequestQueryServiceTests
         Assert.Empty(reader.ListedFor);
     }
 
+    [Fact]
+    public async Task The_list_shows_the_ticket_state_and_marks_the_news_only_on_the_requests_of_the_person()
+    {
+        permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
+        reader.Rows =
+        [
+            new(Guid.CreateVersion7(), "SOP-1", HelpdeskRequestType.Problem, "Mío con novedades", CreatedAt, HelpdeskRequestState.Received,
+                HelpdeskTicketStatus.InProgress, "Ana Pruebas", UserId, true),
+            new(Guid.CreateVersion7(), "SOP-2", HelpdeskRequestType.Problem, "Ajeno con novedades", CreatedAt, HelpdeskRequestState.Received,
+                HelpdeskTicketStatus.Done, "Bruno Pruebas", Guid.CreateVersion7(), true),
+            new(Guid.CreateVersion7(), "SOP-3", HelpdeskRequestType.Problem, "Mío sin novedades", CreatedAt, HelpdeskRequestState.Failed,
+                HelpdeskTicketStatus.Done, "Ana Pruebas", UserId, false),
+        ];
+
+        var result = await ListAsync(new ListHelpdeskRequestsRequest { Scope = "all" });
+
+        Assert.Equal([("inProgress", true), ("resolved", false), ("failed", false)],
+            result.Value.Items.Select(item => (item.State, item.HasNews)));
+    }
+
+    [Fact]
+    public void A_row_without_news_has_no_has_news_in_the_json_and_one_with_news_has_it()
+    {
+        var without = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", null),
+            System.Text.Json.JsonSerializerOptions.Web);
+        var with = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", null, true),
+            System.Text.Json.JsonSerializerOptions.Web);
+
+        Assert.DoesNotContain("hasNews", without, StringComparison.Ordinal);
+        Assert.Contains("\"hasNews\":true", with, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(HelpdeskRequestState.Sending, null, "sending")]
     [InlineData(HelpdeskRequestState.Failed, HelpdeskTicketStatus.Done, "failed")]
@@ -262,15 +294,20 @@ public sealed class HelpdeskRequestQueryServiceTests
 
         public HelpdeskCaptureFileRow? Capture { get; set; }
 
+        /// <summary>Lo que devuelve la lista: por omisión, un pedido recibido de «Ana Pruebas».</summary>
+        public List<HelpdeskRequestRow> Rows { get; set; } =
+        [
+            new(Guid.CreateVersion7(), "SOP-99", HelpdeskRequestType.Improvement, "Exportar a planilla", CreatedAt, HelpdeskRequestState.Received,
+                null, "Ana Pruebas", UserId, false),
+        ];
+
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not read one request.");
 
         public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken)
         {
             ListedFor.Add(requesterUserId);
-            HelpdeskRequestRow row = new(Guid.CreateVersion7(), "SOP-99", HelpdeskRequestType.Improvement, "Exportar a planilla", CreatedAt,
-                HelpdeskRequestState.Received, "Ana Pruebas");
-            return Task.FromResult(new PagedResult<HelpdeskRequestRow>([row], request.Page, request.PageSize, 1));
+            return Task.FromResult(new PagedResult<HelpdeskRequestRow>(Rows, request.Page, request.PageSize, Rows.Count));
         }
 
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>

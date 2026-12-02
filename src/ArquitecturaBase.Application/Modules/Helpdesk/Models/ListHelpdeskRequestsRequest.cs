@@ -4,7 +4,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
 /// La lista de «Mis pedidos»: <see cref="PagedRequest.Search"/> busca en los títulos; <see cref="Type"/> y <see cref="State"/>
-/// filtran con los textos del contrato (<see cref="HelpdeskRequestCodes"/>) y <see cref="Scope"/> es <c>mine</c> (por
+/// filtran con los textos del contrato (<see cref="HelpdeskRequestCodes"/>; el estado, uno de los cinco que se ven) y <see cref="Scope"/> es <c>mine</c> (por
 /// omisión) o <c>all</c>, que pide <c>helpdesk.readall</c>.
 /// </summary>
 public sealed record ListHelpdeskRequestsRequest : PagedRequest

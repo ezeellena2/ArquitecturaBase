@@ -31,6 +31,19 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
     }
 
     [Theory]
+    [InlineData("sending")]
+    [InlineData("received")]
+    [InlineData("inProgress")]
+    [InlineData("resolved")]
+    [InlineData("failed")]
+    public async Task Each_of_the_five_shown_states_filters(string state)
+    {
+        var result = await ValidateAsync(new ListHelpdeskRequestsRequest { State = state });
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+    }
+
+    [Theory]
     [InlineData("ticketNumber")]
     [InlineData("-createdAtUtc")]
     [InlineData("type")]
@@ -61,6 +74,7 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
     [InlineData("Scope", "everyone", "Helpdesk.Request.ScopeInvalid")]
     [InlineData("Scope", "Mine", "Helpdesk.Request.ScopeInvalid")]
     [InlineData("State", "closed", "Helpdesk.Request.StateInvalid")]
+    [InlineData("State", "InProgress", "Helpdesk.Request.StateInvalid")]
     [InlineData("Type", "bug", "Helpdesk.Request.TypeInvalid")]
     public async Task An_unknown_filter_is_rejected_on_its_field(string field, string value, string code)
     {

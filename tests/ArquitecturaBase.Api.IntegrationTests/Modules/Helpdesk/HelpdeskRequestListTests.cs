@@ -92,7 +92,8 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     public async Task Mine_brings_only_the_requests_of_the_person_without_who_asked()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);
-        await SeedAsync(personId, "No guarda el formulario", ticket: "SOP-131", state: HelpdeskRequestState.Received);
+        await SeedAsync(personId, "No guarda el formulario", ticket: "SOP-131", state: HelpdeskRequestState.Received,
+            ticketStatus: HelpdeskTicketStatus.InProgress, news: true);
         factory.Clock.Advance(TimeSpan.FromSeconds(1));
         await SeedAsync(personId, "Exportar a planilla", HelpdeskRequestType.Improvement);
         await SeedAsync(Guid.CreateVersion7(), "El pedido de otra persona", requesterName: "Bruno Pruebas");
@@ -108,8 +109,10 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         Assert.All(items, item => Assert.True(
             !item.TryGetProperty("requesterName", out var name) || name.ValueKind == JsonValueKind.Null));
         var received = items[1];
-        Assert.Equal(("SOP-131", "problem", "received"),
-            (received.GetProperty("ticketKey").GetString(), received.GetProperty("type").GetString(), received.GetProperty("state").GetString()));
+        Assert.Equal(("SOP-131", "problem", "inProgress", true),
+            (received.GetProperty("ticketKey").GetString(), received.GetProperty("type").GetString(), received.GetProperty("state").GetString(),
+                received.GetProperty("hasNews").GetBoolean()));
+        Assert.False(items[0].TryGetProperty("hasNews", out _));
         Assert.Equal(JsonValueKind.Null, items[0].GetProperty("ticketKey").ValueKind);
         Assert.Equal(("improvement", "sending"), (items[0].GetProperty("type").GetString(), items[0].GetProperty("state").GetString()));
     }
@@ -119,7 +122,8 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     {
         var (reader, readerId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);
         var marker = Marker();
-        await SeedAsync(readerId, $"No carga la lista {marker}", ticket: "SOP-140", state: HelpdeskRequestState.Received, requesterName: "Ana Pruebas");
+        await SeedAsync(readerId, $"No carga la lista {marker}", ticket: "SOP-140", state: HelpdeskRequestState.Received, requesterName: "Ana Pruebas",
+            ticketStatus: HelpdeskTicketStatus.Done, news: true);
         factory.Clock.Advance(TimeSpan.FromSeconds(1));
         await SeedAsync(Guid.CreateVersion7(), $"Filtrar por fecha {marker}", HelpdeskRequestType.Improvement, requesterName: "Bruno Pruebas");
 
@@ -175,18 +179,63 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task The_state_goes_sending_received_failed_and_the_type_improvement_before_problem()
+    public async Task The_state_goes_sending_received_in_progress_resolved_failed_and_the_type_improvement_before_problem()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);
         await SeedAsync(personId, "Fallido", state: HelpdeskRequestState.Failed);
-        await SeedAsync(personId, "Recibido", HelpdeskRequestType.Improvement, ticket: "SOP-" + Random.Shared.Next(1, int.MaxValue),
-            state: HelpdeskRequestState.Received);
+        await SeedAsync(personId, "Resuelto", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Done);
+        await SeedAsync(personId, "Recibido", HelpdeskRequestType.Improvement, ticket: Ticket(), state: HelpdeskRequestState.Received);
+        await SeedAsync(personId, "En curso", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.InProgress);
         await SeedAsync(personId, "Enviando");
 
-        Assert.Equal(["Enviando", "Recibido", "Fallido"], await TitlesAsync(person, "sort=state"));
-        Assert.Equal(["Fallido", "Recibido", "Enviando"], await TitlesAsync(person, "sort=-state"));
+        Assert.Equal(["Enviando", "Recibido", "En curso", "Resuelto", "Fallido"], await TitlesAsync(person, "sort=state"));
+        Assert.Equal(["Fallido", "Resuelto", "En curso", "Recibido", "Enviando"], await TitlesAsync(person, "sort=-state"));
         Assert.Equal("Recibido", (await TitlesAsync(person, "sort=type"))[0]);
         Assert.Equal("Recibido", (await TitlesAsync(person, "sort=-type"))[^1]);
+    }
+
+    [Fact]
+    public async Task Each_of_the_five_states_filters_by_what_the_person_sees_and_a_received_request_without_a_query_is_received()
+    {
+        var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);
+        await SeedAsync(personId, "Enviando");
+        await SeedAsync(personId, "Fallido", state: HelpdeskRequestState.Failed);
+        await SeedAsync(personId, "Sin consulta", ticket: Ticket(), state: HelpdeskRequestState.Received);
+        await SeedAsync(personId, "Por hacer", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.ToDo);
+        await SeedAsync(personId, "En curso", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.InProgress);
+        await SeedAsync(personId, "Resuelto", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Done);
+
+        Assert.Equal(["Enviando"], await TitlesAsync(person, "state=sending"));
+        Assert.Equal(["Fallido"], await TitlesAsync(person, "state=failed"));
+        Assert.Equal(["Por hacer", "Sin consulta"], (await TitlesAsync(person, "state=received&sort=title")).Order(StringComparer.Ordinal));
+        Assert.Equal(["En curso"], await TitlesAsync(person, "state=inProgress"));
+        Assert.Equal(["Resuelto"], await TitlesAsync(person, "state=resolved"));
+        Assert.Equal(["resolved"], await StatesAsync(person, "state=resolved"));
+    }
+
+    [Fact]
+    public async Task Has_news_is_only_on_the_requests_of_the_person_in_mine_and_in_everyone_and_a_row_without_news_has_no_such_field()
+    {
+        var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);
+        var marker = Marker();
+        await SeedAsync(personId, $"Propio con novedades {marker}", ticket: Ticket(), state: HelpdeskRequestState.Received,
+            ticketStatus: HelpdeskTicketStatus.InProgress, news: true);
+        await SeedAsync(personId, $"Propio sin novedades {marker}", ticket: Ticket(), state: HelpdeskRequestState.Received,
+            ticketStatus: HelpdeskTicketStatus.Done);
+        await SeedAsync(Guid.CreateVersion7(), $"Ajeno con novedades {marker}", ticket: Ticket(), state: HelpdeskRequestState.Received,
+            ticketStatus: HelpdeskTicketStatus.InProgress, news: true);
+
+        using var mine = await person.GetAsync($"{Requests}?search={marker}", Ct);
+        using var everyone = await person.GetAsync($"{Requests}?scope=all&search={marker}", Ct);
+
+        var mineItems = (await mine.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToArray();
+        var allItems = (await everyone.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, mineItems.Length);
+        Assert.Equal(3, allItems.Length);
+        Assert.Equal([true, true], mineItems.Concat(allItems).Where(item => item.GetProperty("title").GetString()!.StartsWith("Propio con", StringComparison.Ordinal))
+            .Select(item => item.GetProperty("hasNews").GetBoolean()));
+        Assert.All(mineItems.Concat(allItems).Where(item => !item.GetProperty("title").GetString()!.StartsWith("Propio con", StringComparison.Ordinal)),
+            item => Assert.False(item.TryGetProperty("hasNews", out _)));
     }
 
     [Fact]
@@ -226,16 +275,35 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         return [.. (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("title").GetString())];
     }
 
+    private static async Task<string?[]> StatesAsync(HttpClient client, string query)
+    {
+        using var response = await client.GetAsync($"{Requests}?{query}", Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("state").GetString())];
+    }
+
+    private static string Ticket() => "SOP-" + Random.Shared.Next(10_000_000, int.MaxValue);
+
     private static string Marker() => "marca" + Guid.NewGuid().ToString("N")[..12];
 
     private async Task SeedAsync(Guid requester, string title, HelpdeskRequestType type = HelpdeskRequestType.Problem, string? ticket = null,
-        HelpdeskRequestState state = HelpdeskRequestState.Sending, string requesterName = "Ana Pruebas")
+        HelpdeskRequestState state = HelpdeskRequestState.Sending, string requesterName = "Ana Pruebas",
+        HelpdeskTicketStatus? ticketStatus = null, bool news = false)
     {
         var now = factory.Clock.GetUtcNow().UtcDateTime;
         var request = HelpdeskRequest.Create(type, title, "Lo que pasó.", requester, requesterName, "ana@example.com", "Pedidos", "/orders",
             null, "abc1234", [], now).Value;
         if (ticket is not null) Assert.True(request.RecordTicket(ticket).IsSuccess);
         if (state == HelpdeskRequestState.Received) Assert.True(request.MarkReceived().IsSuccess);
+        if (ticketStatus is not null || news)
+        {
+            // What a query to Jira leaves: the category of the ticket and, with news, a comment of the support not seen yet.
+            Assert.Equal(HelpdeskRequestState.Received, state);
+            request.SyncTicket(ticketStatus ?? HelpdeskTicketStatus.ToDo,
+                news ? [new HelpdeskSupportCommentContent("10001", "Ya lo estamos viendo", now)] : [], now);
+            if (!news) request.MarkSeen();
+        }
+
         for (var attempt = 0; state == HelpdeskRequestState.Failed && attempt < HelpdeskRequest.FailedFromAttempt; attempt++) request.RecordFailure(now);
         Assert.Equal(state, request.State);
 

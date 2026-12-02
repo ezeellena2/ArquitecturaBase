@@ -673,7 +673,7 @@
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>You attached the same screenshot twice.</value></data>
   <data name="Helpdesk.Request.ScreenInvalid" xml:space="preserve"><value>The screen you are writing from could not be recorded.</value></data>
   <data name="Helpdesk.Request.TraceIdInvalid" xml:space="preserve"><value>The last error of the screen could not be recorded.</value></data>
-  <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Choose a state from the list: Sending, Received or Could not send.</value></data>
+  <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Choose a state from the list: Sending, Received, In progress, Resolved or Could not send.</value></data>
   <data name="Helpdesk.Request.ScopeInvalid" xml:space="preserve"><value>Choose Mine or Everyone.</value></data>
   <data name="Helpdesk.Request.ReadAllForbidden" xml:space="preserve"><value>You are not allowed to see the requests of everyone.</value></data>
   <data name="Helpdesk.Request.NotFound" xml:space="preserve"><value>We could not find the request.</value></data>

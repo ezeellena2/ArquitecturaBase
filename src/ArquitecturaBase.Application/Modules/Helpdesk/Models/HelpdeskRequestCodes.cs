@@ -26,13 +26,8 @@ public static class HelpdeskRequestCodes
         _ => null,
     };
 
-    public static HelpdeskRequestState? StateOf(string? code) => code switch
-    {
-        Sending => HelpdeskRequestState.Sending,
-        Received => HelpdeskRequestState.Received,
-        Failed => HelpdeskRequestState.Failed,
-        _ => null,
-    };
+    /// <summary>Si es uno de los cinco estados que se ven (<see cref="Shown"/>) y sirve de filtro de la lista.</summary>
+    public static bool IsShownState(string? code) => code is Sending or Received or InProgress or Resolved or Failed;
 
     public static string Of(HelpdeskRequestType type) => type switch
     {

@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
 internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IHelpdeskRequestReader
 {
     // The orders of the design: the ticket by its whole number (empty last in both directions, by ApplySort), the type with
-    // «Mejora» before «Problema» and the state in its declared order (Sending, Received, Failed).
+    // «Mejora» before «Problema» and the state as the person sees it (Sending, Received, In progress, Resolved, Failed).
     private static readonly IReadOnlyDictionary<string, Expression<Func<HelpdeskRequest, object?>>> SortMap =
         new Dictionary<string, Expression<Func<HelpdeskRequest, object?>>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -22,7 +22,10 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             ["type"] = request => request.Type == HelpdeskRequestType.Improvement ? 0 : 1,
             ["title"] = request => request.Title,
             ["requesterName"] = request => request.RequesterName,
-            ["state"] = request => request.State,
+            ["state"] = request => request.State == HelpdeskRequestState.Sending ? 0
+                : request.State == HelpdeskRequestState.Failed ? 4
+                : request.TicketStatus == HelpdeskTicketStatus.InProgress ? 2
+                : request.TicketStatus == HelpdeskTicketStatus.Done ? 3 : 1,
         };
 
     private static readonly SortDescriptor DefaultSort = new("createdAtUtc", Descending: true);
@@ -52,10 +55,22 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         }
 
         if (HelpdeskRequestCodes.TypeOf(request.Type) is { } type) query = query.Where(row => row.Type == type);
-        if (HelpdeskRequestCodes.StateOf(request.State) is { } state) query = query.Where(row => row.State == state);
+        query = request.State switch
+        {
+            HelpdeskRequestCodes.Sending => query.Where(row => row.State == HelpdeskRequestState.Sending),
+            HelpdeskRequestCodes.Failed => query.Where(row => row.State == HelpdeskRequestState.Failed),
+            HelpdeskRequestCodes.Received => query.Where(row => row.State == HelpdeskRequestState.Received
+                && (row.TicketStatus == null || row.TicketStatus == HelpdeskTicketStatus.ToDo)),
+            HelpdeskRequestCodes.InProgress => query.Where(row => row.State == HelpdeskRequestState.Received
+                && row.TicketStatus == HelpdeskTicketStatus.InProgress),
+            HelpdeskRequestCodes.Resolved => query.Where(row => row.State == HelpdeskRequestState.Received
+                && row.TicketStatus == HelpdeskTicketStatus.Done),
+            _ => query,
+        };
 
         return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, DefaultSort, row => row.Id)
-            .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.RequesterName))
+            .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.TicketStatus,
+                row.RequesterName, row.RequesterUserId, row.NewsAtUtc != null))
             .ToPagedResultAsync(request, cancellationToken);
     }
 

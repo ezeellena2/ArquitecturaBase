@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
 /// «Mis pedidos»: valida la consulta, lee los pedidos de quien pide o, con <c>scope=all</c> y <c>helpdesk.readall</c> (o
-/// lo que lo incluye), los de todos con quién pidió cada uno. El nombre sólo va en «De todos». El detalle de un pedido lo ve
+/// lo que lo incluye), los de todos con quién pidió cada uno. El nombre sólo va en «De todos» y lo nuevo sólo en los propios. El detalle de un pedido lo ve
 /// quien pidió o quien tiene <c>helpdesk.readall</c>; a cualquier otra persona le responde como si no existiera. Abrir el
 /// propio borra lo nuevo (el único límite que escribe); las capturas se abren sin tocarlo.
 /// </summary>
@@ -44,7 +44,8 @@ internal sealed partial class HelpdeskRequestQueryService(
         var page = await reader.ListAsync(request, all ? null : userId, cancellationToken);
         return new PagedResult<HelpdeskRequestListItemResponse>(
             [.. page.Items.Select(row => new HelpdeskRequestListItemResponse(row.Id, row.TicketKey, HelpdeskRequestCodes.Of(row.Type), row.Title,
-                row.CreatedAtUtc, HelpdeskRequestCodes.Of(row.State), all ? row.RequesterName : null))],
+                row.CreatedAtUtc, HelpdeskRequestCodes.Shown(row.State, row.TicketStatus), all ? row.RequesterName : null,
+                row.HasNews && row.RequesterUserId == userId))],
             page.Page, page.PageSize, page.TotalCount);
     }
 

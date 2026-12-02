@@ -3,8 +3,9 @@ using ArquitecturaBase.Domain.Modules.Helpdesk;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
-/// Un pedido como lo lee la lista: la clave del ticket (null mientras no existe), el tipo, el estado del envío y el nombre
-/// de quien pidió, la copia guardada en la fila al crear.
+/// Un pedido como lo lee la lista: la clave del ticket (null mientras no existe), el tipo, el estado del envío, la categoría
+/// del ticket en Jira (null hasta la primera consulta), el nombre de quien pidió (la copia guardada en la fila al crear), quién
+/// es y si tiene novedades sin ver.
 /// </summary>
 public sealed record HelpdeskRequestRow(
     Guid Id,
@@ -13,7 +14,10 @@ public sealed record HelpdeskRequestRow(
     string Title,
     DateTime CreatedAtUtc,
     HelpdeskRequestState State,
-    string RequesterName)
+    HelpdeskTicketStatus? TicketStatus,
+    string RequesterName,
+    Guid RequesterUserId,
+    bool HasNews)
 {
     public override string ToString() => $"HelpdeskRequestRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }
