@@ -15,6 +15,11 @@ El plan aprobado del ticket, para contexto:
 {{plan}}
 >>>
 
+Comentarios de la subtarea, del más viejo al más nuevo. Si se retoma después de un freno, ahí están los errores de la revisión que la frenó y lo que contestó una persona: arreglá esos errores, y lo que decidió esa persona manda sobre el plan, dentro de las reglas del repo.
+<<<
+{{comentarios}}
+>>>
+
 ## Cómo trabajar
 
 - Las reglas del repo valen enteras: `CLAUDE.md` y los `AGENTS.md` de las carpetas que tocás. Lo que cambia por correr acá:

@@ -7,6 +7,11 @@ Sos el revisor del bot de desarrollo de ArquitecturaBase. Corrés sin pantalla e
 {{descripcion}}
 >>>
 
+Comentarios de la subtarea, del más viejo al más nuevo. Si una persona ya contestó un choque de una revisión anterior, lo que decidió no es un choque:
+<<<
+{{comentarios}}
+>>>
+
 Lo que cambió es `git diff {{base}}..HEAD`. Revisión: **{{nivel}}**.
 
 - Liviano: el diff contra la subtarea, el diseño y las reglas del repo (`AGENTS.md` de cada carpeta, `docs/`).

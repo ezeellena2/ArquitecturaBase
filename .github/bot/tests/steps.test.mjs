@@ -339,6 +339,23 @@ test('a clean subtask is programmed, reviewed, verified, finished and the next r
   assert.equal(jira.issues['AB-1'].state.costs.total, 3);
 });
 
+test('a resumed subtask gives the programmer and the reviewer its comments: the review that stopped it and the answer of a person', async () => {
+  const jira = new FakeJira();
+  approved(jira);
+  jira.issues['AB-2'].comments = [
+    { author: 'Equipo', body: '[Bot de desarrollo] Revisor (liviano): 1 error.\n\nErrores:\n- PhotoViewer.tsx:12: la fecha sale en UTC', created: '2026-12-01T10:00:00.000-0300' },
+    { author: 'Equipo', body: 'Que la fecha se muestre en la hora local.', created: '2026-12-01T11:00:00.000-0300' },
+  ];
+  const deps = setup({ jira, agent: [{ role: 'programmer', result: programmed }, { role: 'reviewer', result: clean }, { role: 'verifier', result: green }] });
+
+  await workSubtask('AB-1', 'AB-2', deps);
+
+  for (const call of deps.agent.calls.slice(0, 2)) {
+    assert.match(call.prompt, /PhotoViewer\.tsx:12: la fecha sale en UTC/);
+    assert.match(call.prompt, /Que la fecha se muestre en la hora local\./);
+  }
+});
+
 test('a subtask with risk gets the deep review', async () => {
   const jira = new FakeJira();
   approved(jira);

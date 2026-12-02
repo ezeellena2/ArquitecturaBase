@@ -192,6 +192,9 @@ export async function workSubtask(ticket, subtaskKey, deps) {
     rama: branch,
     base,
     plan: truncate(state.plan ?? state.summary ?? '', 8000),
+    // Al retomar después de un freno, ahí están los errores de la revisión que frenó y lo que contestó una persona: sin
+    // ellos, el programador no los arreglaba y el revisor volvía a encontrar el mismo choque.
+    comentarios: commentsText(subtask),
   };
 
   await jira.moveTo(subtaskKey, STATUS.inProgress);

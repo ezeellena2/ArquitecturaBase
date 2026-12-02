@@ -20,7 +20,7 @@ import { GitHub } from './lib/github.mjs';
 import { createBundle, createGit, deliverBundle } from './lib/git.mjs';
 import { runAgent } from './lib/agent.mjs';
 import { seal, unseal } from './lib/handoff.mjs';
-import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy } from './lib/journal.mjs';
+import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy, subtaskSnapshot } from './lib/journal.mjs';
 import { choose, close, finalReview, follow, keepActiveMoving, plan, releaseQueue, reportCrash, reviewableSubtasks, workSubtask } from './lib/steps.mjs';
 import { redact, truncate, validTicket } from './lib/text.mjs';
 
@@ -43,14 +43,6 @@ const readJson = (name) => JSON.parse(readFileSync(work(name), 'utf8'));
 const output = (values) => {
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join(''));
 };
-
-// Lo que una subtarea necesita del ticket, sin los comentarios del ticket principal: los lee el planificador, no ella.
-async function subtaskSnapshot(client, ticket, subtask) {
-  const parent = await client.issue(ticket);
-  const child = await client.issue(subtask);
-  const trim = (issue) => ({ ...issue, description: truncate(issue.description, 20000), comments: [] });
-  return { issues: { [ticket]: trim(parent), [subtask]: trim(child) }, states: { [ticket]: await client.state(ticket) } };
-}
 
 // Lo que la revisión final necesita: el ticket y todas sus subtareas, sin comentarios. De las subtareas usa el título y
 // las etiquetas: la descripción no viaja, porque el sobre va en registros públicos.

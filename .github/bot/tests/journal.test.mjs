@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_ACCOUNT } from '../config.mjs';
-import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy } from '../lib/journal.mjs';
+import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy, subtaskSnapshot } from '../lib/journal.mjs';
 import { finalReview, plan, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, fakeAgent, fakeGit, ok } from './fakes.mjs';
 
@@ -279,4 +279,22 @@ test('a journal with one refused operation applies nothing', async () => {
   await assert.rejects(replay(ops, { jira, dispatcher: new FakeGitHub() }, subtaskPolicy({ ticket: 'AB-1', subtask: 'AB-2' })), /1 operation\(s\) this step may not do: move/);
   assert.equal(jira.comments.length, 0);
   assert.equal(jira.issues['AB-1'].status, 'En curso');
+});
+
+test('the envelope of a subtask carries its own last comments, cut short, but not those of the main ticket', async () => {
+  const jira = new FakeJira();
+  jira.add('AB-1', { status: 'En curso', subtasks: ['AB-2'], comments: [{ author: 'Equipo', body: 'del ticket', created: '1' }], state: { subtasks: ['AB-2'] } });
+  jira.add('AB-2', { parent: 'AB-1', labels: ['bot', 'front'], comments: [
+    ...Array.from({ length: 25 }, (_, index) => ({ author: 'Equipo', body: `viejo ${index} ${'x'.repeat(5000)}`, created: String(index) })),
+    { author: 'Equipo', body: 'Que la fecha se muestre en la hora local.', created: '99' },
+  ] });
+
+  const snapshot = await subtaskSnapshot(jira, 'AB-1', 'AB-2');
+
+  assert.deepEqual(snapshot.issues['AB-1'].comments, []);
+  const comments = snapshot.issues['AB-2'].comments;
+  assert.equal(comments.length, 20);
+  assert.equal(comments.at(-1).body, 'Que la fecha se muestre en la hora local.');
+  assert.ok(comments.every((comment) => comment.body.length <= 3000));
+  assert.deepEqual(snapshot.states['AB-1'], { subtasks: ['AB-2'] });
 });

@@ -3,8 +3,20 @@
 // corrió un agente, así que se aplica sólo lo que la política de ese paso permite.
 
 import { ISSUE_TYPES, LABELS, LIMITS, REPOS, STATUS, WORKFLOWS } from '../config.mjs';
+import { truncate } from './text.mjs';
 
 const PLACEHOLDER = /AB-NUEVA-\d+/g;
+
+// Lo que una subtarea necesita del ticket. De ella viajan sus últimos comentarios, recortados para que el sobre no crezca:
+// al retomarla, ahí están la revisión que la frenó y lo que contestó una persona. Los del ticket principal los lee el
+// planificador, no ella.
+export async function subtaskSnapshot(client, ticket, subtask) {
+  const parent = await client.issue(ticket);
+  const child = await client.issue(subtask);
+  const trim = (issue, comments) => ({ ...issue, description: truncate(issue.description, 20000), comments });
+  const recent = child.comments.slice(-20).map((comment) => ({ ...comment, body: truncate(comment.body, 3000) }));
+  return { issues: { [ticket]: trim(parent, []), [subtask]: trim(child, recent) }, states: { [ticket]: await client.state(ticket) } };
+}
 
 export class JournalJira {
   constructor(snapshot) {
