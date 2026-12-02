@@ -309,6 +309,12 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Saved.Any(request => request.State == HelpdeskRequestState.Failed));
 
+        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not read the detail.");
+
+        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not read the detail.");
+
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<HelpdeskAttachmentFileRow>>([.. Saved.Single(request => request.Id == requestId).Attachments
                 .OrderBy(attachment => attachment.Position)

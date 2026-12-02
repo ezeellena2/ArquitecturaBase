@@ -1,0 +1,44 @@
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+
+namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
+
+/// <summary>Una captura del pedido como la lee el detalle: el id de su archivo guardado y su tipo.</summary>
+public sealed record HelpdeskCaptureRow(Guid FileId, string ContentType);
+
+/// <summary>Un comentario del soporte que le llega a quien pidió: su id, el texto sin la marca y cuándo se escribió en Jira.</summary>
+public sealed record HelpdeskSupportCommentRow(Guid Id, string Text, DateTime WrittenAtUtc)
+{
+    public override string ToString() => $"HelpdeskSupportCommentRow {{ Id = {Id}, Text = [REDACTED] }}";
+}
+
+/// <summary>Una respuesta de quien pidió, con el estado de su envío a Jira.</summary>
+public sealed record HelpdeskReplyRow(Guid Id, string Text, DateTime CreatedAtUtc, HelpdeskReplyState State)
+{
+    public override string ToString() => $"HelpdeskReplyRow {{ Id = {Id}, State = {State}, Text = [REDACTED] }}";
+}
+
+/// <summary>
+/// El pedido entero como lo lee el detalle: sus datos, quién pidió (para decidir si lo ve y si lo nuevo es suyo), cuándo hubo
+/// novedades, las capturas en su orden, los comentarios del soporte y las respuestas. El <see cref="ToString"/> no muestra el contenido.
+/// </summary>
+public sealed record HelpdeskRequestDetailRow(
+    Guid Id,
+    string? TicketKey,
+    HelpdeskRequestType Type,
+    string Title,
+    string Description,
+    DateTime CreatedAtUtc,
+    HelpdeskRequestState State,
+    HelpdeskTicketStatus? TicketStatus,
+    Guid RequesterUserId,
+    string RequesterName,
+    DateTime? NewsAtUtc,
+    IReadOnlyList<HelpdeskCaptureRow> Captures,
+    IReadOnlyList<HelpdeskSupportCommentRow> SupportComments,
+    IReadOnlyList<HelpdeskReplyRow> Replies)
+{
+    public override string ToString() => $"HelpdeskRequestDetailRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
+}
+
+/// <summary>El archivo de una captura y de quién es el pedido, para abrirla sólo a quien puede verlo.</summary>
+public sealed record HelpdeskCaptureFileRow(Guid RequesterUserId, string StorageKey, string ContentType);

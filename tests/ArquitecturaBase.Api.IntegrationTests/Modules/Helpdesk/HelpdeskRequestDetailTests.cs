@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text.Json;
+using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
+using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Files;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
+
+/// <summary>
+/// El detalle de un pedido y sus capturas por HTTP sobre PostgreSQL: 401, 403, 404 apagado, inexistente y ajeno; con
+/// <c>helpdesk.readall</c> se lee uno ajeno como no propio y sin borrar lo nuevo; abrir el propio borra lo nuevo en la base; la
+/// conversación sale en orden con el estado de cada respuesta; la captura sale con sus bytes y su tipo, y la de otro pedido es
+/// 404. Exporta el detalle de un pedido en curso con un comentario del soporte y una respuesta. Cada test borra lo que sembró.
+/// </summary>
+[Collection(ApiTestGroup.Name)]
+public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifetime
+{
+    private const string Requests = "/api/helpdesk/requests";
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    private readonly List<Guid> seeded = [];
+    private readonly List<Guid> seededFiles = [];
+    private readonly MemoryBrandFiles files = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // The Api of the test, with the in-memory store the captures are read from, over the database of the factory.
+    private WebApplicationFactory<Program> host = null!;
+
+    public ValueTask InitializeAsync()
+    {
+        host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPrivateFileStore>();
+            services.AddSingleton<IPrivateFileStore>(files);
+        }));
+        return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await host.DisposeAsync();
+        await factory.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            db.RemoveRange(await db.Set<HelpdeskRequest>().Where(request => seeded.Contains(request.Id)).ToListAsync(Ct));
+            await db.SaveChangesAsync(Ct);
+            db.RemoveRange(await db.Set<StoredFile>().Where(file => seededFiles.Contains(file.Id)).ToListAsync(Ct));
+        });
+    }
+
+    [Fact]
+    public async Task The_detail_answers_401_without_a_session_403_without_permission_404_when_off_and_for_a_missing_request()
+    {
+        using var anonymous = host.CreateClient();
+        var (outsider, _) = await AccountAsync(host, []);
+        var (person, personId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var request = await SeedAsync(personId);
+        await using var off = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Helpdesk:Jira:BaseUrl", "")
+            .UseSetting("Helpdesk:Jira:ApiToken", "")
+            .UseSetting("Helpdesk:CustomerLabel", ""));
+        var (offPerson, _) = await AccountAsync(off, [HelpdeskPermissions.Request]);
+
+        using var withoutSession = await anonymous.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var withoutPermission = await outsider.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var moduleOff = await offPerson.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var missing = await person.GetAsync($"{Requests}/{Guid.NewGuid()}", Ct);
+        using var mine = await person.GetAsync($"{Requests}/{request.Id}", Ct);
+
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.OK),
+            (withoutSession.StatusCode, withoutPermission.StatusCode, moduleOff.StatusCode, missing.StatusCode, mine.StatusCode));
+        Assert.Equal("Helpdesk.Request.NotFound", (await missing.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.Contains("no-store", mine.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_request_of_someone_else_is_404_and_with_readall_it_is_read_as_not_mine_without_clearing_the_news()
+    {
+        var (owner, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var (other, _) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var (reader, _) = await AccountAsync(host, [HelpdeskPermissions.ReadAll]);
+        var request = await SeedAsync(ownerId, news: true);
+
+        using var foreign = await other.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var foreignCapture = await other.GetAsync($"{Requests}/{request.Id}/captures/{request.FileIds[0]}", Ct);
+        using var read = await reader.GetAsync($"{Requests}/{request.Id}", Ct);
+
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.OK),
+            (foreign.StatusCode, foreignCapture.StatusCode, read.StatusCode));
+        var detail = await read.ReadJsonAsync();
+        Assert.False(detail.GetProperty("isMine").GetBoolean());
+        Assert.Equal("Ana Pruebas", detail.GetProperty("requesterName").GetString());
+        Assert.NotNull((await StoredAsync(request.Id)).NewsAtUtc);
+
+        using var opened = await owner.GetAsync($"{Requests}/{request.Id}", Ct);
+
+        Assert.True((await opened.ReadJsonAsync()).GetProperty("isMine").GetBoolean());
+        Assert.Null((await StoredAsync(request.Id)).NewsAtUtc);
+    }
+
+    [Fact]
+    public async Task The_detail_brings_the_shown_state_the_captures_in_order_and_the_conversation_by_date_with_the_state_of_each_reply()
+    {
+        var (person, personId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var request = await SeedAsync(personId, news: true, conversation: true);
+
+        using var response = await person.GetAsync($"{Requests}/{request.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-request-detail", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = await response.ReadJsonAsync();
+        Assert.Equal(("inProgress", "improvement", "Exportar a planilla", "Lo que necesito es exportar."),
+            (detail.GetProperty("state").GetString(), detail.GetProperty("type").GetString(), detail.GetProperty("title").GetString(),
+                detail.GetProperty("description").GetString()));
+        Assert.Equal(request.TicketKey, detail.GetProperty("ticketKey").GetString());
+        Assert.Equal(
+            request.FileIds.Select(id => (id, "image/png")),
+            detail.GetProperty("captures").EnumerateArray().Select(capture => (capture.GetProperty("id").GetGuid(), capture.GetProperty("contentType").GetString()!)));
+        var messages = detail.GetProperty("messages").EnumerateArray().ToArray();
+        Assert.Equal(
+            [("support", "Ya lo estamos viendo", (string?)null), ("requester", "Gracias, quedo atenta", "sending")],
+            messages.Select(message => (message.GetProperty("author").GetString()!, message.GetProperty("text").GetString()!,
+                message.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String ? state.GetString() : null)));
+    }
+
+    [Fact]
+    public async Task A_capture_opens_with_its_bytes_and_type_without_clearing_the_news_and_one_of_another_request_is_404()
+    {
+        var (person, personId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var request = await SeedAsync(personId, news: true);
+        var other = await SeedAsync(personId);
+
+        using var response = await person.GetAsync($"{Requests}/{request.Id}/captures/{request.FileIds[0]}", Ct);
+        using var ofOther = await person.GetAsync($"{Requests}/{request.Id}/captures/{other.FileIds[0]}", Ct);
+        using var unknown = await person.GetAsync($"{Requests}/{request.Id}/captures/{Guid.NewGuid()}", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal(Png, await response.Content.ReadAsByteArrayAsync(Ct));
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (ofOther.StatusCode, unknown.StatusCode));
+        Assert.NotNull((await StoredAsync(request.Id)).NewsAtUtc);
+    }
+
+    [Fact]
+    public async Task The_openapi_document_declares_the_detail_and_the_capture()
+    {
+        var document = await OpenApiTests.ReadDocumentAsync(factory);
+
+        var detail = document.GetProperty("paths").GetProperty(Requests + "/{id}").GetProperty("get").GetProperty("responses");
+        Assert.True(detail.TryGetProperty("404", out _));
+        Assert.Contains("HelpdeskRequestDetailResponse",
+            detail.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString(),
+            StringComparison.Ordinal);
+        var capture = document.GetProperty("paths").GetProperty(Requests + "/{id}/captures/{fileId}").GetProperty("get").GetProperty("responses");
+        Assert.True(capture.TryGetProperty("404", out _));
+        Assert.True(capture.GetProperty("200").GetProperty("content").TryGetProperty("image/png", out _));
+    }
+
+    private sealed record Seeded(Guid Id, string TicketKey, Guid[] FileIds);
+
+    // A received request of the person with two screenshots; with news, one that moved to «En curso»; with a conversation, also a
+    // comment of the support and a reply of the person.
+    private async Task<Seeded> SeedAsync(Guid requester, bool news = false, bool conversation = false)
+    {
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var ticket = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999);
+        var stored = new[] { NewFile(requester), NewFile(requester) };
+        foreach (var file in stored) await files.WriteOnceAsync(file.StorageKey, new MemoryStream(Png), "image/png", Ct);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Improvement, "Exportar a planilla", "Lo que necesito es exportar.", requester,
+            "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [.. stored.Select(file => file.Id)], now).Value;
+        Assert.True(request.RecordTicket(ticket).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        if (news || conversation)
+        {
+            request.SyncTicket(HelpdeskTicketStatus.InProgress,
+                conversation ? [new HelpdeskSupportCommentContent("10001", "Ya lo estamos viendo", now.AddMinutes(1))] : [], now.AddMinutes(1));
+        }
+
+        if (!news && conversation) request.MarkSeen();
+        if (news && !conversation) Assert.NotNull(request.NewsAtUtc);
+        // The date of the reply is the one the interceptor puts: the clock goes past the comment of the support.
+        if (conversation) factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        await factory.InTransactionAsync(services =>
+        {
+            var fileRepository = services.GetRequiredService<IStoredFileRepository>();
+            foreach (var file in stored) fileRepository.Add(file);
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            if (conversation)
+            {
+                var reply = HelpdeskReply.Create(request, "Gracias, quedo atenta", now.AddMinutes(2)).Value;
+                services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
+            }
+
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        seededFiles.AddRange(stored.Select(file => file.Id));
+        return new Seeded(request.Id, ticket, [.. stored.Select(file => file.Id)]);
+    }
+
+    private static StoredFile NewFile(Guid owner) =>
+        StoredFile.Create(owner, "captura.png", "image/png", Png.Length, new string('0', 64), "tests/helpdesk/" + Guid.CreateVersion7().ToString("N"), null);
+
+    private async Task<HelpdeskRequest> StoredAsync(Guid id) => await factory.InTransactionAsync(async services =>
+        await services.GetRequiredService<ApplicationDbContext>().Set<HelpdeskRequest>().AsNoTracking().SingleAsync(request => request.Id == id, Ct));
+
+    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use. Every
+    // host reads the captures from the in-memory store of the test.
+    private async Task<(HttpClient Client, Guid Id)> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)
+    {
+        var id = await factory.InTransactionAsync(async services =>
+        {
+            var role = "helpdesk-" + Guid.NewGuid().ToString("N");
+            await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, permissions, Ct);
+            var users = services.GetRequiredService<IUserRepository>();
+            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("helpdesk-detail")).Value, null, false, null, "es", Ct);
+            await users.SetRolesAsync(user.Id, [role], Ct);
+            return user.Id;
+        });
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
+        return (client, id);
+    }
+}

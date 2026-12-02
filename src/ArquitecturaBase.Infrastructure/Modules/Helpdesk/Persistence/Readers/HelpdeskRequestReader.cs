@@ -79,4 +79,51 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Join(dbContext.Set<StoredFile>(), attachment => attachment.StoredFileId, file => file.Id,
                 (attachment, file) => new HelpdeskAttachmentFileRow(attachment.Position, file.Id, file.StorageKey, file.ContentType))
             .ToListAsync(cancellationToken);
+
+    public async Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var head = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.Id == requestId)
+            .Select(request => new
+            {
+                request.Id,
+                request.TicketKey,
+                request.Type,
+                request.Title,
+                request.Description,
+                request.CreatedAtUtc,
+                request.State,
+                request.TicketStatus,
+                request.RequesterUserId,
+                request.RequesterName,
+                request.NewsAtUtc,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (head is null) return null;
+
+        var captures = await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
+            .Where(attachment => attachment.RequestId == requestId)
+            .OrderBy(attachment => attachment.Position)
+            .Join(dbContext.Set<StoredFile>(), attachment => attachment.StoredFileId, file => file.Id,
+                (attachment, file) => new HelpdeskCaptureRow(file.Id, file.ContentType))
+            .ToListAsync(cancellationToken);
+        var comments = await dbContext.Set<HelpdeskSupportComment>().AsNoTracking()
+            .Where(comment => comment.RequestId == requestId)
+            .Select(comment => new HelpdeskSupportCommentRow(comment.Id, comment.Text, comment.WrittenAtUtc))
+            .ToListAsync(cancellationToken);
+        var replies = await dbContext.Set<HelpdeskReply>().AsNoTracking()
+            .Where(reply => reply.RequestId == requestId)
+            .Select(reply => new HelpdeskReplyRow(reply.Id, reply.Text, reply.CreatedAtUtc, reply.State))
+            .ToListAsync(cancellationToken);
+        return new HelpdeskRequestDetailRow(head.Id, head.TicketKey, head.Type, head.Title, head.Description, head.CreatedAtUtc, head.State,
+            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies);
+    }
+
+    public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
+        (from attachment in dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
+         join request in dbContext.Set<HelpdeskRequest>() on attachment.RequestId equals request.Id
+         join file in dbContext.Set<StoredFile>() on attachment.StoredFileId equals file.Id
+         where attachment.RequestId == requestId && attachment.StoredFileId == fileId
+         select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
+        .SingleOrDefaultAsync(cancellationToken);
 }

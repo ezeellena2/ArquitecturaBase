@@ -246,6 +246,12 @@ public sealed class HelpdeskRequestServiceTests
         public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not check the health.");
 
+        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not read the detail.");
+
+        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not read the detail.");
+
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 

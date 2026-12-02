@@ -25,4 +25,10 @@ public interface IHelpdeskRequestReader
 
     /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>
     Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>El pedido entero para el detalle, sea de quien sea; null si no existe.</summary>
+    Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>La captura de ese pedido con su archivo y de quién es el pedido; null si el pedido no la tiene.</summary>
+    Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken);
 }

@@ -10,6 +10,14 @@ public static class HelpdeskRequestCodes
     public const string Sending = "sending";
     public const string Received = "received";
     public const string Failed = "failed";
+    public const string InProgress = "inProgress";
+    public const string Resolved = "resolved";
+
+    public const string Support = "support";
+    public const string Requester = "requester";
+    public const string ReplySending = "sending";
+    public const string ReplySent = "sent";
+    public const string ReplyFailed = "failed";
 
     public static HelpdeskRequestType? TypeOf(string? code) => code switch
     {
@@ -40,4 +48,26 @@ public static class HelpdeskRequestCodes
         HelpdeskRequestState.Failed => Failed,
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown request state."),
     };
+
+    public static string Of(HelpdeskReplyState state) => state switch
+    {
+        HelpdeskReplyState.Sending => ReplySending,
+        HelpdeskReplyState.Sent => ReplySent,
+        HelpdeskReplyState.Failed => ReplyFailed,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown reply state."),
+    };
+
+    /// <summary>
+    /// El estado que ve la persona: el del envío mientras el pedido no se recibió y, recibido, el del ticket en Jira (sin
+    /// estado guardado es «Recibido»).
+    /// </summary>
+    public static string Shown(HelpdeskRequestState state, HelpdeskTicketStatus? ticketStatus) =>
+        state == HelpdeskRequestState.Received
+            ? ticketStatus switch
+            {
+                HelpdeskTicketStatus.InProgress => InProgress,
+                HelpdeskTicketStatus.Done => Resolved,
+                _ => Received,
+            }
+            : Of(state);
 }

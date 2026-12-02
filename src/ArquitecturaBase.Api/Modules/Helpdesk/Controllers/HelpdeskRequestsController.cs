@@ -14,7 +14,8 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 /// <summary>
 /// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta responde 202 con el pedido y sin Location: el
 /// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera. La lista es
-/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. <c>refresh</c> consulta a Jira (a lo sumo
+/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. El detalle y sus capturas los
+/// ve quien pidió o quien tiene <c>helpdesk.readall</c>; para cualquier otra persona, 404. <c>refresh</c> consulta a Jira (a lo sumo
 /// una vez por minuto en la instalación) y responde 204, o 500 <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó.
 /// </summary>
 [ApiController]
@@ -33,6 +34,20 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> List([FromQuery] HelpdeskRequestsQuery query, CancellationToken cancellationToken) =>
         (await queries.ListAsync(Map(query), cancellationToken)).ToActionResult(this);
+
+    [HttpGet("requests/{id:guid}")]
+    [ProducesResponseType<HelpdeskRequestDetailResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get([FromRoute] Guid id, CancellationToken cancellationToken) =>
+        (await queries.GetAsync(id, cancellationToken)).ToActionResult(this);
+
+    [HttpGet("requests/{id:guid}/captures/{fileId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/png", "image/jpeg")]
+    public async Task<IActionResult> OpenCapture([FromRoute] Guid id, [FromRoute] Guid fileId, CancellationToken cancellationToken)
+    {
+        Response.Headers.XContentTypeOptions = "nosniff";
+        var result = await queries.OpenCaptureAsync(id, fileId, cancellationToken);
+        return result.IsFailure ? result.ToActionResult(this) : File(result.Value.Content, result.Value.ContentType);
+    }
 
     [HttpPost("requests")]
     [EnableRateLimiting(HelpdeskApiRegistration.CreatePolicy)]
