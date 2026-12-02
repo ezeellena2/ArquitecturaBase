@@ -1,9 +1,12 @@
 # Soporte: los pedidos al soporte de la app
 
 Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
-2026-12-02); falta sólo la prueba a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una
-mejora al soporte de quien provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación
-y termina siendo un ticket en el Jira del proveedor, con la etiqueta de la instalación. Las decisiones están en el
+2026-12-02); falta sólo la prueba a mano del titular en dev. Y de la fase 2, «Ver la respuesta»
+([abajo](#ver-la-respuesta-fase-2)), programada en el back con AB-173 el 2026-12-02; faltan el front (AB-174) y la prueba
+a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
+provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación y termina siendo un ticket
+en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
+persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el
 [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
 [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29); las pantallas, en el
 [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md), y la retirada, en
@@ -29,11 +32,11 @@ con la conexión prendida o no:
 
 | Permiso | Texto | Qué deja |
 | --- | --- | --- |
-| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, ver los propios y leer los topes |
-| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
+| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, ver y abrir los propios, responderlos, consultar al soporte y leer los topes |
+| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno, y abrir los pedidos ajenos, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
 
-Las tres rutas piden `helpdesk.request`. La lista con `scope=all` sin `helpdesk.readall` responde 403. Sin
-`helpdesk.request`, «Soporte» no aparece en el menú.
+Todas las rutas piden `helpdesk.request`. La lista con `scope=all` sin `helpdesk.readall` responde 403, y un pedido ajeno
+sin `helpdesk.readall`, 404. Sin `helpdesk.request`, «Soporte» no aparece en el menú.
 
 ## La conexión, por despliegue
 
@@ -164,7 +167,8 @@ lleva el token en nada; una búsqueda rechazada cuenta como incierta, porque no 
 | «Recibido» | `received` | El ticket y todas sus capturas están en Jira |
 | «No se pudo enviar» | `failed` | Falta algo después del 5.º intento fallido; se sigue intentando |
 
-Son los del envío, no los del ticket en Jira («En curso», «Resuelto»), que llegan con la fase 2.
+Son los del envío. Con el pedido «Recibido», la fase 2 muestra el estado del ticket en Jira («Recibido», «En curso» o
+«Resuelto», [abajo](#el-estado-y-lo-nuevo)).
 
 ### `/health`
 
@@ -181,21 +185,27 @@ existe sólo con la conexión prendida.
 | `GET api/helpdesk/requests` | `helpdesk.request` (y `helpdesk.readall` con `scope=all`) | La lista paginada de pedidos |
 | `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
 | `GET api/helpdesk/limits` | `helpdesk.request` | Los topes y la versión para el diálogo |
+| `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
+| `GET api/helpdesk/requests/{id}` | `helpdesk.request` (y `helpdesk.readall` para uno ajeno) | El pedido con su conversación (fase 2) |
+| `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura del pedido |
+| `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, sólo quien pidió | La respuesta; 202 con la respuesta «Enviando» (fase 2) |
 
 El alta responde 202 con `ToAcceptedResult`, con el pedido en el cuerpo y sin `Location`: el ticket de Jira se crea
 después, en segundo plano, como el código de ingreso, la invitación o el robot de ARCA. No es 201 porque `ToCreatedResult`
-pide una ruta de detalle, que llega con SO6 en la fase 2. Su respuesta (`HelpdeskRequestResponse`) trae el id, la clave del
+pide una ruta de detalle, que no existía en la fase 1; la fase 2 la suma sin cambiar el alta. Su respuesta (`HelpdeskRequestResponse`) trae el id, la clave del
 ticket o nada, el tipo, el título, la fecha de envío y el estado del envío, y el OpenAPI declara el 202 con ese esquema.
 
 La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` con `SortableFields`:
 
 - **`search`:** busca en los títulos, sin distinguir mayúsculas y con `%` y `_` como texto (`ILIKE` escapado).
-- **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received` o `failed`.
+- **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received`, `inProgress`, `resolved` o `failed`, el estado
+  que se ve ([abajo](#el-estado-y-lo-nuevo)).
 - **`scope`:** `mine` (por omisión) o `all`, que pide `helpdesk.readall` y suma quién pidió cada uno.
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
 
 Cada fila (`HelpdeskRequestListItemResponse`) trae el id, la clave del ticket (o nada mientras no existe), el tipo, el
-título, la fecha de envío (`createdAtUtc`) y el estado del envío; quién lo pidió (`requesterName`) va sólo con `scope=all`.
+título, la fecha de envío (`createdAtUtc`), el estado que se ve y si tiene algo nuevo para quien lista (`hasNews`, sólo
+en los propios, también con «De todos»); quién lo pidió (`requesterName`) va sólo con `scope=all`.
 Un filtro o un orden desconocido, o una página fuera de rango, responden 400 con el campo; `scope=all` sin
 `helpdesk.readall` (o lo que lo incluye), 403 con `Helpdesk.Request.ReadAllForbidden`. Los órdenes son los del diseño:
 
@@ -206,7 +216,81 @@ Un filtro o un orden desconocido, o una página fuera de rango, responden 400 co
 | `type` | «Mejora» antes que «Problema», que es alfabético en los dos idiomas |
 | `title` | Por el texto |
 | `requesterName` | Por el nombre de quien pidió, la copia guardada en la fila al crear |
-| `state` | Enviando, Recibido, No se pudo enviar |
+| `state` | Enviando, Recibido, En curso, Resuelto, No se pudo enviar |
+
+## Ver la respuesta (fase 2)
+
+Decidida el 2026-12-02 (JT16 y JT17 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-2-ver-la-respuesta)
+y SO6-A, SO7-A y SO8 del diseño del front) y programada en el back con AB-173. No hay webhook, consulta periódica ni avisos
+que lleguen solos: la app consulta a Jira cuando alguien entra a «Soporte», abre un pedido o toca «Actualizar».
+
+### La consulta a Jira
+
+- **`POST api/helpdesk/refresh`** la pide la pantalla. Como mucho hace **una consulta por minuto en cada instalación**,
+  también con varios hosts: la fila única `HelpdeskSyncs` se toma (`FOR UPDATE`) para empezarla, y quien llega dentro del
+  minuto usa lo guardado sin llamar a Jira. Responde 204; si Jira falla, 500 con `Helpdesk.Sync.JiraUnavailable` («No
+  pudimos consultar al soporte: lo que ves puede no estar al día.») y **lo guardado no cambia**. Dentro del minuto de una
+  consulta fallida responde el mismo error.
+- **Qué pide:** los tickets de `SOP` con la etiqueta de la instalación que cambiaron desde el comienzo de la consulta
+  anterior que se guardó, con 5 minutos de margen, porque la búsqueda de Jira tarda en ver lo recién cambiado
+  (`labels = "cliente-<nombre corto>" AND updated >= "-<N>m"`, relativo al reloj de Jira para no depender de la zona
+  horaria de la cuenta; la primera vez, todos). Después lee los comentarios sólo de esos tickets, enteros, por páginas.
+- **Sin transacción durante el HTTP:** la consulta tiene tres límites (empezarla, guardar o marcar la falla). Si
+  contesta una consulta más vieja que una que ya se guardó, lo suyo no se guarda.
+- Los pedidos se encuentran por la clave del ticket; un ticket con la etiqueta que no es de un pedido de la base se
+  ignora. «Mis pedidos» y el detalle leen sólo la base.
+
+### Lo que se guarda
+
+- **El estado del ticket por la categoría de su estado en Jira** (`TicketStatus`): «Por hacer» (y «Sin categoría»), «En
+  curso» y «Listo». Cambiar los estados de `SOP` no toca la app.
+- **Los comentarios para la persona** (`HelpdeskSupportComments`): los que empiezan con `#cliente`, sin distinguir
+  mayúsculas y no seguido de una letra o un número, guardados sin la marca (ni los dos puntos que la siguen), con su id de
+  Jira y la fecha en que se escribieron. Un comentario sin la marca nunca sale del cliente de Jira. Como están en Jira: si
+  se editan o se borran, cambian en la consulta siguiente que traiga ese ticket. Los que escribe la cuenta del soporte con
+  las respuestas no llevan la marca.
+- **Lo nuevo** (`NewsAtUtc`): un comentario nuevo o editado, o un estado que cambia lo que ve la persona.
+
+### El estado y lo nuevo
+
+| Valor | Se ve | Cuándo |
+| --- | --- | --- |
+| `sending` | «Enviando» | Del envío, como en la fase 1 |
+| `received` | «Recibido» | Recibido y el ticket «Por hacer» (o todavía sin consultar) |
+| `inProgress` | «En curso» | Recibido y el ticket «En curso» |
+| `resolved` | «Resuelto» | Recibido y el ticket «Listo» |
+| `failed` | «No se pudo enviar» | Del envío, como en la fase 1 |
+
+Lo nuevo es de quien pidió: la lista lo marca (`hasNews`) sólo en sus pedidos, y **abrir el pedido lo borra**, salvo
+que haya llegado otra novedad mientras se abría. Quien ve «De todos» abre los ajenos sin borrarles lo nuevo y sin
+responder. El alta (202) sigue con los estados del envío.
+
+**Compatible con el front de la fase 1** ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md)): un push de
+cualquiera de los dos repos publica `main` en dev, y ese front lee la lista con una guarda estricta. Por eso `hasNews`
+sólo va en el JSON cuando es verdadero, y los estados nuevos sólo aparecen después de una consulta, que ese front no
+pide.
+
+### El detalle
+
+`GET api/helpdesk/requests/{id}` (`HelpdeskRequestDetailResponse`): el id, la clave, el tipo, el título, la fecha de
+envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), la descripción, las capturas (`captures`,
+con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`) y la conversación
+(`messages`): los comentarios del soporte (`author` `support`) y las respuestas (`author` `requester`, con `state`
+`sending`, `sent` o `failed`), por fecha. No existe, o es ajeno sin `helpdesk.readall`: 404 con
+`Helpdesk.Request.NotFound`.
+
+### La respuesta
+
+- **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: sólo quien pidió (si no, 404) y con el ticket ya
+  creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y guardable (400
+  en `text`). Se guarda en `HelpdeskReplies`, despierta al worker y responde 202 con la respuesta «Enviando». Sin capturas.
+- **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
+  la reserva con dueño y vencimiento (10 minutos, como el pedido), el comentario sin transacción y la confirmación. El comentario lleva
+  arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
+  del ticket y la busca antes de comentar otra vez. El id del comentario se guarda aunque la reserva haya vencido, porque
+  el comentario existe. Lo que falla espera como el pedido y desde el 5.º intento se ve «No se pudo enviar», sin dejar de
+  reintentar; `/health` queda en Degraded también con una respuesta así.
 
 ## Topes técnicos
 
@@ -221,6 +305,8 @@ por persona va en `appsettings.json`.
 | Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
 | Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`), 429 |
+| Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
+| Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
 
 ## Pruebas
 
@@ -233,14 +319,19 @@ sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra
 2026-12-01: un pedido de cada tipo llegó a `SOP` con sus etiquetas y sus capturas
 ([G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29)).
 
-## Lo que no entra en la fase 1
+La fase 2 suma al Jira simulado los estados, los comentarios (los del soporte, con o sin `#cliente`, editados o
+borrados, y los de la app), la búsqueda por fecha de cambio y la respuesta perdida al comentar. Prueba que dos consultas
+en el mismo minuto, también en dos hosts, llaman una vez a Jira; que sólo se guardan los comentarios con `#cliente`, sin
+la marca; que Jira caído no cambia lo guardado; los 404 del detalle y de la respuesta y que abrir el pedido borra lo nuevo
+sólo para quien pidió; y que una respuesta perdida al comentar, o tomada por dos hosts, deja un solo comentario. Contra el
+Jira real la prueba el titular en dev, con `SOP`.
+
+## Lo que no entra
 
 - **El pedido desde el asistente (SO4):** una acción declarada del
   [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor.
-- **La fase 2:** el detalle del pedido con el estado del ticket en Jira y los comentarios del soporte, y la respuesta de
-  la persona. Se diseñó el 2026-12-02 (JT16 y JT17 de G.0, la
-  [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-2-ver-la-respuesta),
-  y SO6-A, SO7-A y SO8 en el diseño del front): la app consulta Jira a pedido y no hay avisos que lleguen solos. La
-  programan AB-173 (back) y AB-174 (front), y sus reglas se suman acá al programarla.
+- **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y WhatsApp. Para tenerlos
+  haría falta algo que revise solo, una consulta periódica o un webhook.
+- **Las capturas en la respuesta** y responder por WhatsApp.
 - **Video y «Grabar la pantalla»** (fase 3), **pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).
