@@ -1,6 +1,7 @@
 # Soporte: los pedidos al soporte de la app
 
-Regla de la fase 1, «El pedido» (el back, AB-124, probado en dev el 2026-12-01; el front sigue con AB-125). Una persona de la empresa le cuenta un problema o le pide una
+Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
+2026-12-02); falta sólo la prueba a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una
 mejora al soporte de quien provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación
 y termina siendo un ticket en el Jira del proveedor, con la etiqueta de la instalación. Las decisiones están en el
 [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
