@@ -129,6 +129,7 @@ El bot no adivina ni insiste sin fin: deja escrito por qué frenó, y a quien lo
 | La revisión encuentra un error | Lo corrige un arreglador nuevo. Las sugerencias que no son errores quedan en el comentario, sin arreglo |
 | Un hallazgo choca con algo ya decidido | No lo arregla: frena y pregunta |
 | La revisión final encuentra un error | Crea una subtarea de arreglo por repo, que sigue el camino de siempre, y vuelve a revisar. Después de dos vueltas frena el ticket con `bot-trabado` |
+| La rama choca con `main` al abrir los PR | Frena el ticket con `bot-trabado` y nombra los archivos que cambiaron de los dos lados; una persona resuelve el choque |
 | Se corta (la API o el tiempo de GitHub) | Se vuelve a correr desde GitHub y sigue desde la subtarea donde quedó |
 | El PR no pasa la suite completa | No se puede unir; vuelve al bot como un arreglo más |
 | Falla el despliegue o dev queda mal | No revierte solo: comenta la evidencia y abre un PR de arreglo, y una persona decide |
@@ -216,16 +217,26 @@ Además de las de `AGENTS.md`:
 
 Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para planificar»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
-no dependen entre sí. El revisor final del ticket entero que pidió el titular después del piloto ya está en BD11. El piloto
-sumó cinco ajustes chicos (AB-126):
+no dependen entre sí. El revisor final del ticket entero que pidió el titular después del piloto ya está en BD11. Los
+ajustes chicos que dejaron el piloto y los primeros tickets quedaron hechos el 2026-12-02 (AB-126):
 
-- El auditor documental no corre en la rama del bot, porque exige `main`: en AB-123 el programador revisó los enlaces a
-  mano.
-- Pasar a `--tools` las herramientas de cada rol. Con `--allowedTools` el planificador ve Bash: lo intentó una vez y
-  `dontAsk` se lo rechazó.
-- El nombre de un trabajo salteado de «Bot · Programar» muestra la expresión `${{ … }}` en vez de la subtarea.
-- El paquete de la rama lleva el repo entero (153 MB en el front): podría llevar sólo lo nuevo.
-- `actions/create-github-app-token@v2` avisa que corre con Node 20, ya en retiro.
+- El auditor documental corre también en la rama de un ticket del bot: antes exigía `main`, y en AB-123 el programador
+  revisó los enlaces a mano.
+- Cada agente ve sólo las herramientas de su rol (`--tools`): con `--allowedTools` solo, el planificador veía Bash y lo
+  intentaba.
+- Los trabajos de «Bot · Programar» que se pueden saltear llevan un nombre fijo: de uno salteado, GitHub mostraba la
+  expresión `${{ … }}`.
+- `actions/create-github-app-token` pasó a la v3, que corre con Node 24.
+- Una subtarea tiene 240 minutos y cada comando, 30: con 90 y 10, las pruebas del front en Windows se cortaban (AB-125).
+- El paquete de la rama crea su carpeta: si el paso de los agentes se cortaba, `git bundle` fallaba y se perdía lo hecho.
+- Al retomar una subtarea frenada, el programador y el revisor leen sus comentarios: ahí están los errores de la revisión
+  que la frenó y lo que contestó una persona.
+- Antes de abrir los PR, el bot le une `main` a su rama y frena con `bot-trabado` si choca, nombrando los archivos que
+  cambiaron de los dos lados. Si `main` cambió un workflow, que la App no puede empujar, abre el PR como antes y pide
+  «Update branch».
+- El paquete sigue llevando el repo entero (153 MB en el front): en el piloto, empaquetarlo, subirlo y bajarlo llevó unos
+  10 segundos, y llevar sólo lo nuevo agregaba una forma de perder lo hecho, porque la entrega tendría que tener antes
+  todo lo anterior.
 
 Las dos revisiones adversariales de BD11 cerraron, además, tres huecos que venían de antes. Una subtarea podía pedir la
 corrida siguiente sin terminarse, o volviendo atrás, y repetirse sin fin; también podía saltearse la pausa del piloto.
