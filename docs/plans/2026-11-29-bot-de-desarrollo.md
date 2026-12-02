@@ -4,7 +4,8 @@ Estado: **diseño acordado con el titular el 2026-11-29; el bot, programado y su
 (T1) y Jira (T2) listos. El piloto con la fecha al pie del visor de fotos (O21, AB-88) se cerró el mismo día: el plan,
 sus dos subtareas, los dos PR con la suite completa en verde, unidos con merge commit, y la prueba en dev. El revisor final
 del ticket entero que pidió el titular (BD11, T9) quedó programado esa noche, sin subir. Falta la regla de `main` de cada
-repo (T3). El primer uso grande es la fase 1 de
+repo (T3). Desde el 2026-12-01 trabaja sólo con los tickets asignados a su cuenta de servicio, «Bot de desarrollo», y las
+columnas de AB son de todos (BD13). El primer uso grande es la fase 1 de
 [Soporte](integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29). Cómo se usa:
 [guía](../guides/bot-de-desarrollo.md); la decisión: [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
@@ -17,7 +18,7 @@ resto sale solo, con tres frenos en los que decide una persona.
 
 ```mermaid
 flowchart TD
-    T[Una persona crea el ticket en AB y lo pasa a Para el bot] -->|Jira avisa a GitHub| P[Planificar: plan en la rama bot/AB-n y subtareas en Jira]
+    T[Una persona crea el ticket en AB, se lo asigna al bot y lo pasa a Para planificar] -->|Jira avisa a GitHub| P[Planificar: plan en la rama bot/AB-n y subtareas en Jira]
     P --> F1{Freno 1: una persona aprueba el plan}
     F1 -->|lo pasa a En curso| S[Por cada subtarea: programar, revisar, arreglar y verificar]
     F1 -->|lo devuelve con un comentario| P
@@ -28,7 +29,7 @@ flowchart TD
     F2 --> D[deploy.yml publica en Azure dev]
     D --> V[Verificar dev]
     V --> F3{Freno 3: una persona prueba a mano en dev}
-    F3 -->|algo falla: vuelve a Para el bot| P
+    F3 -->|algo falla: vuelve a Para planificar| P
     F3 -->|anda| FIN[Finalizada]
 ```
 
@@ -51,6 +52,7 @@ unen el PR, y prueban en dev.
 | BD10 | El bot usa un token de Jira de la cuenta del titular, no una cuenta propia. Cada comentario empieza con «[Bot de desarrollo]» (decidido el 2026-11-29, «mi propio token») | El plan Standard de Jira cobra cada usuario por mes; la marca alcanza para distinguir lo del bot. Reemplaza la cuenta propia que proponía el tema 4 |
 | BD11 | Con más de una subtarea, antes de abrir los PR, una revisión final mira el cambio entero, back y front juntos, a fondo si alguna subtarea tiene `riesgo`. Lo que encuentra va a una subtarea de arreglo por repo, que sigue el camino de siempre, y después corre de nuevo, hasta dos vueltas. Si quedan errores, frena el ticket con `bot-trabado`, y si choca con una decisión, con `bot-pregunta`; si una persona lo retoma, se abren los PR igual. Las subtareas de un plan anterior también cuentan, y la política del paso le permite un solo resultado por revisión (decidido el 2026-11-29: «Hagamos A», «más de una subtarea» y «Si lo arma así», AB-127) | Cada subtarea se revisaba sola y la suite sólo corre pruebas: nadie miraba si el back y el front encajan ni si el ticket quedó cumplido entero. CodeRabbit no revisa los PR del bot, porque los repos son de una cuenta personal y no deja darle un asiento. La subtarea de arreglo, y no el arreglador directo, porque el back y el front se prueban en máquinas distintas |
 | BD12 | Cuatro reglas tomadas de OpenSpec para los pedidos de los agentes. El programador y el arreglador no recortan en silencio: si para terminar tendrían que achicar, postergar o simplificar lo pedido, devuelven `hecho: false` con el motivo. El revisor y el revisor final dan cada error con su `ruta:línea` y su `arreglo`, y el revisor final dice de cada criterio de las subtareas dónde se cumple y qué test lo prueba: uno sin verificar va a la subtarea de arreglo de su repo, como un error. Lo que el ticket saca o reemplaza se busca al revés, por su texto. El planificador escribe los criterios como «Cuando…, entonces…» con el test que los prueba, y separa en el plan lo que vio, lo que supuso y lo que propone (decidido el 2026-12-01: «Sí, sumalas», AB-170) | OpenSpec (`@fission-ai/openspec` 2.2.0) no se instala: sus cambios, sus specs y su archivo repiten `docs/plans`, `docs/features`, el auditor documental y este bot. De las instrucciones de sus 13 skills, sólo esas reglas faltaban acá. Que un criterio sin verificar vaya a arreglo lo garantiza el orquestador y no sólo el pedido, para que no dependa de que el agente se acuerde |
+| BD13 | Las columnas de AB son de todos: moverlas dispara el bot sólo si el ticket está asignado a «Bot de desarrollo», una cuenta de servicio de Atlassian sin credenciales y miembro de AB. Las dos reglas siguen como antes (las mismas columnas, sólo si mueve el titular y el mismo token de GitHub) y suman esa condición; «Para el bot» pasa a llamarse «Para planificar». El bot no planifica un ticket que no tenga asignado, y si una persona se lo saca mientras programa, frena al terminar la subtarea en curso y deja la cola libre. Sigue con el token de Jira del titular (BD10) (decidido el 2026-12-01: «Sí, esa cuenta», «yo entiendo q serian 2 reglas… solo se disparan aquellos tickets q tienen el usuario bot asignado», «Para planificar» y «Sigue el mío», AB-171) | El titular quiere mover tickets por las columnas, también los que trabaja en un chat, sin que se ejecute el bot. Una cuenta de servicio no ocupa un asiento del plan Standard (Atlassian da cinco por organización) y se le puede asignar un ticket. La regla la reconoce por su id con una condición de JQL, porque la lista de personas de Automation no muestra las cuentas de servicio. Amplía BD5 |
 
 ## Los agentes
 
@@ -62,7 +64,7 @@ eso lo hace una persona (BD1), así que el agente queda en verificar dev.
 
 | Agente | Cuándo | Qué hace | Qué lee | Qué no ve |
 |---|---|---|---|---|
-| Planificador | Una vez por ticket, al pasar a «Para el bot» | Escribe el plan en un comentario del ticket y crea una subtarea por corte, en orden, cada una del back o del front y con `riesgo` si toca datos, permisos o efectos fuera del sistema. Si hace falta un ADR o tocar `docs/`, esa es la primera subtarea | El ticket y sus comentarios, el plan de la funcionalidad, el diseño elegido en `docs/design` del front y las reglas | Sólo lee: no cambia archivos |
+| Planificador | Una vez por ticket, al pasar a «Para planificar» con el bot asignado | Escribe el plan en un comentario del ticket y crea una subtarea por corte, en orden, cada una del back o del front y con `riesgo` si toca datos, permisos o efectos fuera del sistema. Si hace falta un ADR o tocar `docs/`, esa es la primera subtarea | El ticket y sus comentarios, el plan de la funcionalidad, el diseño elegido en `docs/design` del front y las reglas | Sólo lee: no cambia archivos |
 | Programador | Uno por subtarea | TDD (el test en rojo primero), el build y los tests rápidos del área en cada corte, y sus commits en la rama | Su subtarea, su parte del plan, el diseño de su pantalla y los `AGENTS.md` de las carpetas que toca | El razonamiento de los otros agentes |
 | Revisor | Uno por subtarea | Busca fallas reales contra el diseño y las reglas, a fondo si la subtarea tiene `riesgo`. Separa los errores de las sugerencias, y marca lo que choca con una decisión confirmada | El diff de la subtarea, la subtarea y el diseño | Las explicaciones del programador |
 | Arreglador | Sólo si hay errores, hasta dos vueltas | Corrige cada error con su test y lo commitea | Los errores del revisor o la salida del test, y el diff | La conversación de quien programó |
@@ -80,10 +82,10 @@ subtarea, revisados como cualquier otra.
 ## Jira, el tablero de control
 
 ```text
-Ticket principal (AB-123)
-  Tareas por hacer → Para el bot → Plan por aprobar → En curso → En revisión → Finalizada
-                     una persona    el bot dejó        una persona   el bot abrió   una persona unió
-                     lo pide        el plan            lo aprueba    el PR          el PR y probó en dev
+Ticket principal (AB-123), asignado a «Bot de desarrollo»
+  Tareas por hacer → Para planificar → Plan por aprobar → En curso → En revisión → Finalizada
+                     una persona        el bot dejó        una persona   el bot abrió   una persona unió
+                     lo pide            el plan            lo aprueba    el PR          el PR y probó en dev
 
 Subtareas (AB-124, AB-125…), las mueve el bot
   Tareas por hacer → En curso → En revisión → Finalizada
@@ -92,10 +94,13 @@ Subtareas (AB-124, AB-125…), las mueve el bot
                      ← vuelve con el motivo si algo falla
 ```
 
-- **Arranca** cuando alguien pasa el ticket a «Para el bot». También se puede crear ahí, en Jira o pidiéndoselo a un
-  chat, que lo crea con el conector de Atlassian.
+- **Arranca** cuando el titular pasa a «Para planificar» un ticket asignado a «Bot de desarrollo», la cuenta de servicio
+  del bot (BD13). Primero se asigna y después se mueve: la regla mira la persona asignada al cambiar de columna. Sin esa
+  cuenta asignada, mover un ticket no dispara nada, así que las columnas sirven también para lo que se trabaja en un
+  chat. El ticket se puede crear ya asignado, en Jira o pidiéndoselo a un chat, que lo crea con el conector de
+  Atlassian, y arranca al pasarlo a «Para planificar».
 - **Freno 1.** El planificador comenta el plan en el ticket y lo deja en «Plan por aprobar». Pasarlo a «En curso» lo
-  aprueba y arranca la programación. Devolverlo a «Para el bot» con un comentario pide otro plan, que hace un
+  aprueba y arranca la programación. Devolverlo a «Para planificar» con un comentario pide otro plan, que hace un
   planificador nuevo con esos comentarios.
 - **Subtareas** con la etiqueta `back` o `front`, y `riesgo` cuando corresponde.
 - **Comentarios:** uno corto por agente en su subtarea. El del programador lleva su commit y los tests que sumó; el del
@@ -107,7 +112,10 @@ Subtareas (AB-124, AB-125…), las mueve el bot
   y los comentarios los hace el orquestador con esa cuenta, con el resumen que devuelve cada agente: no gastan tokens
   y no se olvidan.
 - **Escucha sólo a AB**, donde está el equipo. Los pedidos de Soporte de los clientes van a otro proyecto y nunca lo
-  disparan. Si Jira deja limitar quién mueve una tarjeta a «Para el bot», también se limita.
+  disparan. Cualquiera mueve una tarjeta, pero las reglas disparan sólo si la movió el titular (BD9) y el ticket está
+  asignado al bot (BD13).
+- **Si una persona le saca el ticket al bot** mientras programa, el bot frena al terminar la subtarea en curso y deja su
+  lugar en la cola al siguiente. Para seguir, se le vuelve a asignar y se corre «Bot · Programar» desde Actions.
 
 ## Cuando algo falla
 
@@ -124,7 +132,7 @@ El bot no adivina ni insiste sin fin: deja escrito por qué frenó, y a quien lo
 | Se corta (la API o el tiempo de GitHub) | Se vuelve a correr desde GitHub y sigue desde la subtarea donde quedó |
 | El PR no pasa la suite completa | No se puede unir; vuelve al bot como un arreglo más |
 | Falla el despliegue o dev queda mal | No revierte solo: comenta la evidencia y abre un PR de arreglo, y una persona decide |
-| La prueba a mano encuentra algo | Se comenta en el ticket y se lo devuelve a «Para el bot» |
+| La prueba a mano encuentra algo | Se comenta en el ticket y se lo devuelve a «Para planificar» |
 
 Si una subtarea agota sus dos vueltas, queda en «En curso» con `bot-trabado` y un resumen de lo que intentó. Las
 siguientes esperan, porque comparten la rama. Una persona decide: arreglarlo en un chat, cambiar el plan o partir la
@@ -172,7 +180,7 @@ Además de las de `AGENTS.md`:
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 122 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
+| Orquestador | `.github/bot/` (`bot.mjs`, `config.mjs`, `lib/`) | Lee y mueve Jira por REST con el token del titular, prepara la rama, llama a cada agente y guarda su estado en la propiedad `ab-bot` del ticket. Tiene 126 tests: dobles de Jira, GitHub y los agentes, y git real en carpetas temporales (`node --test .github/bot/tests/*.test.mjs`) |
 | Pedidos | `.github/bot/prompts/` | Uno por rol, con sus campos y la forma de su resumen (`lib/schemas.mjs`) |
 | Planificar | `.github/workflows/bot-planificar.yml` | En Ubuntu, una hora como mucho |
 | Programar | `.github/workflows/bot-programar.yml` | Un trabajo elige el paso. La subtarea corre en Windows si es del front, como las referencias de las capturas, y en Ubuntu si es del back, que tiene Docker para la integración. Cuando no quedan subtareas y hubo más de una, la revisión final corre en `revisar` (sólo con el token de Claude) y `aplicar-revision` aplica en Jira lo que anotó; después otro trabajo abre los PR. Una corrida por subtarea, encadenadas |
@@ -198,11 +206,15 @@ Además de las de `AGENTS.md`:
   haría falta uno que además puede empujar código.
 - **Un ticket por vez:** el grupo `bot-programar` de GitHub y la marca `programming` del estado del bot en Jira. Una corrida
   de otro ticket encuentra al activo, lo vuelve a disparar y espera. Al cerrar, el bot dispara el próximo aprobado que no
-  esté frenado, y un ticket frenado lo retoma una persona, nunca una corrida que disparó el bot.
+  esté frenado, y un ticket frenado lo retoma una persona, nunca una corrida que disparó el bot. La cola cuenta sólo los
+  tickets en curso que siguen asignados al bot: uno que una persona le sacó no la traba.
 - **Estados y tipos por id**, porque Jira traduce los nombres al idioma de cada cuenta: `STATUS_IDS` y `ISSUE_TYPE_IDS` en
-  `config.mjs`. «Para el bot» es 10006 y «Plan por aprobar», 10007 (T2), en todos los tipos de ticket.
+  `config.mjs`. «Para planificar» (antes «Para el bot», BD13) es 10006 y «Plan por aprobar», 10007 (T2), en todos los
+  tipos de ticket.
+- **La cuenta del bot**, por id: `BOT_ACCOUNT` en `config.mjs`. Las dos reglas la piden con una «Condición de JQL»
+  (`assignee = "<id>"`), después de la del iniciador (BD13).
 
-Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para el bot»),
+Queda para después del piloto: que una suite roja vuelva sola al arreglador (hoy la devuelve una persona a «Para planificar»),
 volver a revisar lo que cambió el arreglador en las subtareas con riesgo, y programar el back y el front en paralelo cuando
 no dependen entre sí. El revisor final del ticket entero que pidió el titular después del piloto ya está en BD11. El piloto
 sumó cinco ajustes chicos (AB-126):
@@ -291,6 +303,7 @@ el sí del titular.
 | T5 | Las reglas: la del bot en su carpeta (`.github/bot/AGENTS.md`; la raíz no se agrandó porque su cadena más larga ya está al borde de los 30 KB y `AGENTS.md` admite la rama como «pedido explícito»), su carpeta en el mapa, la [guía](../guides/bot-de-desarrollo.md) y el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md) | Claude | Hecha el 2026-11-29 |
 | T6 | Piloto 1, O21. El titular crea el ticket y lo pasa a «Para el bot». Tiene que salir bien: el disparo solo; el plan y las subtareas en AB; un comentario por agente; el PR con la suite en verde; dev sano al unirlo; nada sensible en GitHub; el costo y el tiempo, contra lo estimado | El titular y Claude | Hecha el 2026-11-29: el disparo solo, el plan con AB-122 (front) y AB-123 (docs del back), un comentario por agente, [ArquitecturaBase#1](https://github.com/ezeellena2/ArquitecturaBase/pull/1) y [ArquitecturaBaseFront#1](https://github.com/ezeellena2/ArquitecturaBaseFront/pull/1) con la suite en verde y unidos con merge commit (front a182077f, back 218a0e97), dev sano, y nada sensible en GitHub; el cupo y el tiempo, en [Costo y tiempo](#costo-y-tiempo). La prueba en dev la hizo Claude en el Chrome del titular: con un formulario de prueba, el visor muestra la fecha en el detalle, la pestaña Fotos y la planilla |
 | T7 | Piloto 2: una tarea del back que toque datos o permisos, para la revisión a fondo | A elegir | Pendiente |
-| T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para el bot». SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |
+| T8 | Soporte, fase 1: registrar su diseño (SO1 a SO3 y SO5) en `docs/design` del front y pasar el ticket a «Para planificar», asignado al bot. SO4 espera la primera etapa del motor de acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md) | Cuándo, lo decide el titular | Pendiente |
 | T9 | El revisor final del ticket entero (BD11, AB-127): el paso `review` de `choose`, `finalReview`, su pedido, su política (`finalReviewPolicy`) y los trabajos `revisar` y `aplicar-revision` | Claude, con TDD en el orquestador | Hecha el 2026-11-29 y subida el 2026-11-30. La probó AB-124 el 2026-12-01 |
 | T10 | Las reglas de BD12 (AB-170): los pedidos del planificador, el programador, el revisor, el arreglador y el revisor final; el `arreglo` de cada error y los `criterios` del revisor final en `lib/schemas.mjs`; y en `finalReview`, que un criterio sin verificar vaya a la subtarea de arreglo de su repo. Además, la pregunta 13 de [validar un cambio](../guides/validar-un-cambio.md#antes-de-cerrar-lo-que-más-se-repite-en-las-revisiones) | Claude, con TDD en el orquestador | Hecha y subida el 2026-12-01 (122 tests del bot en verde). La prueba el primer ticket que pase por el bot |
+| T11 | El bot sólo con su cuenta asignada (BD13, AB-171): la cuenta de servicio «Bot de desarrollo» con el rol «Usuario» de Jira y miembro de AB; «Para el bot» renombrada «Para planificar», el estado y la columna; la «Condición de JQL» en las dos reglas; y en el orquestador, `BOT_ACCOUNT`, el chequeo de `plan` y `choose` y la cola sólo con tickets asignados al bot | Claude, con el sí del titular; TDD en el orquestador | Jira, hecho el 2026-12-01 en el Chrome del titular: la cuenta, que aparece en «Persona asignada», la columna y las reglas, sin «Validar». El código, en el repo el mismo día (d708cca8, 126 tests del bot en verde), sin subir: hasta subirlo, el bot planifica un ticket aunque no lo tenga asignado si alguien lo corre a mano desde Actions |

@@ -62,10 +62,10 @@ Está en GitHub desde el 29/11, con `0e8def2c`.
 ## 2. Cómo trabaja
 
 ```text
-Ticket principal (AB-123), lo mueven las personas y el bot
-  Tareas por hacer → Para el bot → Plan por aprobar → En curso → En revisión → Finalizada
-                     una persona   el bot dejó        una persona   el bot abrió   una persona unió el PR
-                     lo pide       el plan            lo aprueba    los PR         y probó a mano en dev
+Ticket principal (AB-123), asignado al bot; lo mueven las personas y el bot
+  Tareas por hacer → Para planificar → Plan por aprobar → En curso → En revisión → Finalizada
+                     una persona       el bot dejó        una persona   el bot abrió   una persona unió el PR
+                     lo pide           el plan            lo aprueba    los PR         y probó a mano en dev
 
 Subtareas (AB-124, AB-125…), las mueve el bot
   Tareas por hacer → En curso → En revisión → Finalizada
@@ -73,13 +73,14 @@ Subtareas (AB-124, AB-125…), las mueve el bot
                                  arregla
 ```
 
-1. **Planificar.** Alguien crea el ticket en AB (una Tarea o un Error) contando el problema con sus palabras, y lo pasa a
-   «Para el bot». Jira avisa a GitHub, y el planificador lee el ticket, el código y las reglas. Después:
+1. **Planificar.** Alguien crea el ticket en AB (una Tarea o un Error) contando el problema con sus palabras, se lo asigna
+   a la cuenta del bot y lo pasa a «Para planificar». Jira avisa a GitHub, y el planificador lee el ticket, el código
+   y las reglas. Después:
    - comenta el plan en el ticket y crea una subtarea por corte, en orden;
    - cada subtarea es del back o del front, y lleva `riesgo` si toca datos, permisos o efectos fuera del sistema;
    - si hace falta un ADR o tocar `docs/`, esa es la primera subtarea;
    - al terminar, deja el ticket en «Plan por aprobar».
-2. **Freno 1: aprobar el plan.** Una persona lo pasa a «En curso». Si quiere cambiarlo, lo devuelve a «Para el bot» con un
+2. **Freno 1: aprobar el plan.** Una persona lo pasa a «En curso». Si quiere cambiarlo, lo devuelve a «Para planificar» con un
    comentario, y un planificador nuevo lo rehace con esos comentarios.
 3. **Programar.** Las subtareas van en orden. Por cada una:
    - el programador trabaja con TDD;
@@ -91,7 +92,7 @@ Subtareas (AB-124, AB-125…), las mueve el bot
 4. **Freno 2: unir el PR.** Con la marca `bot/suite-completa` en verde, una persona lo revisa, lo aprueba y lo une. Unirlo
    publica en Azure dev. Cuando dev ya tiene lo unido, el bot lo comenta y le pone `bot-en-dev`.
 5. **Freno 3: la prueba a mano en dev.** Si anda, la persona pasa el ticket a «Finalizada». Si algo falla, lo devuelve a
-   «Para el bot» con el motivo.
+   «Para planificar» con el motivo.
 
 El bot frena también si una revisión choca con una decisión confirmada (`bot-pregunta`), si aparece una pantalla sin
 tablero (devuelve el ticket pidiéndolo) o si una subtarea agota sus dos vueltas (`bot-trabado`, con un resumen). Un
@@ -112,6 +113,10 @@ ticket frenado lo retoma una persona.
 | BD9 | Los agentes usan la suscripción del titular (`claude setup-token`), no una clave de la API. Las reglas de Jira disparan sólo si la tarjeta la movió el titular | Pagar por consumo en cada desarrollo era caro. Anthropic piensa la suscripción para el uso individual: si otras personas le piden trabajo, se pasa a la API |
 | BD10 | El bot usa un token de Jira de la cuenta del titular, y cada comentario empieza con «[Bot de desarrollo]» | Una cuenta aparte suma una licencia del plan Standard |
 | BD11 | Con más de una subtarea, antes de abrir los PR, una revisión final mira el cambio entero, back y front juntos. Lo que encuentra va a una subtarea de arreglo por repo, hasta dos vueltas; si quedan errores, frena el ticket (29/11, después del piloto) | Nadie miraba si el back y el front encajan ni si el ticket quedó cumplido entero, y CodeRabbit no revisa los PR del bot en una cuenta personal |
+
+Después se sumaron BD12, cuatro reglas de OpenSpec para los pedidos de los agentes, y BD13: las columnas son de todos y
+disparan el bot sólo con el ticket asignado a su cuenta de servicio, sin credenciales; «Para el bot» pasó a llamarse «Para
+planificar» (2026-12-01). El detalle está en el [plan del bot](../2026-11-29-bot-de-desarrollo.md#decisiones).
 
 **Un cambio al armarlo.** El plan queda en un comentario de Jira, no en un archivo de la rama. El planificador sólo lee,
 que es más barato y no puede romper nada.
@@ -203,7 +208,7 @@ Medido en el piloto (AB-88, 29/11): una tarea chica del front con un paso de doc
 | Secretos del backend | `BOT_CLAUDE_TOKEN` (el token de `claude setup-token`, dura un año), `BOT_JIRA_EMAIL` y `BOT_JIRA_TOKEN` (la cuenta del titular), `BOT_APP_PRIVATE_KEY` |
 | Variables del backend | `BOT_JIRA_URL`, `BOT_APP_ID`, `BOT_DEV_URL` (para mirar `/health`) |
 | GitHub | La App del bot instalada en los dos repos; una regla sobre `main` de cada repo (se entra por PR con la aprobación de una persona y `bot/suite-completa` en verde; el titular conserva el push directo y la App no está en esa excepción) |
-| Jira | Las columnas «Para el bot» (estado 10006) y «Plan por aprobar» (10007), entre «To Do» e «In Progress», en todos los tipos, y las dos reglas, que sólo corren si la tarjeta la movió el titular. Si el token fino vence, las reglas fallan y Jira le avisa al propietario |
+| Jira | La cuenta de servicio del bot, sin credenciales y miembro del espacio; las columnas «Para planificar» (estado 10006) y «Plan por aprobar» (10007), entre «To Do» e «In Progress», en todos los tipos, y las dos reglas, que sólo corren si la tarjeta la movió el titular y el ticket está asignado a esa cuenta. Si el token fino vence, las reglas fallan y Jira le avisa al propietario |
 
 ## 8. Dónde quedó (29/11) y lo que falta
 

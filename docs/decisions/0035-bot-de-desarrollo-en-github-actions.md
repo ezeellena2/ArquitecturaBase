@@ -17,9 +17,11 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
 
 ## Decisión
 
-1. **Dónde corre.** En GitHub Actions, disparado desde Jira: al pasar a «Para el bot» planifica, y al aprobar el plan
+1. **Dónde corre.** En GitHub Actions, disparado desde Jira: al pasar a «Para planificar» planifica, y al aprobar el plan
    («Plan por aprobar» → «En curso») programa. Jira llama a `workflow_dispatch` con un token que sólo puede disparar
-   workflows.
+   workflows. Desde el 2026-12-01 (BD13), sólo con el ticket asignado a «Bot de desarrollo», una cuenta de servicio de
+   Atlassian sin credenciales: las columnas son de todos, y mover un ticket sin esa cuenta asignada no dispara nada. La
+   columna se llamaba «Para el bot».
 2. **Los agentes.** Cada uno es Claude Code sin pantalla (`claude -p`) con Opus 5.5, un tope de turnos, sólo las
    herramientas de su rol y un resumen con esquema. Empieza de cero: lo que pasa de uno a otro queda en la rama, en el plan y
    en Jira. El planificador sólo lee; el revisor va en todas las subtareas, a fondo si tienen `riesgo`; hay hasta dos
@@ -54,12 +56,13 @@ raíz, porque la cadena de guías más larga ya está al borde de los 30 KB. Los
 
 ## Consecuencias
 
-- El equipo pide trabajo moviendo tarjetas, y el trabajo del bot no carga ninguna PC ni espera la corrida del día.
+- El equipo pide trabajo asignándole el ticket al bot y moviendo la tarjeta, y el trabajo del bot no carga ninguna PC ni
+  espera la corrida del día.
 - No se paga aparte: gasta del cupo de la suscripción del titular, medido en el piloto
   ([costo y tiempo](../plans/2026-11-29-bot-de-desarrollo.md#costo-y-tiempo)). Los minutos de Actions no se cobran porque
   los repos son públicos.
-- Hay piezas que se configuran fuera del repo: la App de GitHub, el token de Jira del titular, dos reglas de automatización y
-  la regla de `main` de cada repo ([guía](../guides/bot-de-desarrollo.md#lo-que-necesita-para-andar)).
+- Hay piezas que se configuran fuera del repo: la App de GitHub, el token de Jira del titular, la cuenta de servicio del
+  bot, dos reglas de automatización y la regla de `main` de cada repo ([guía](../guides/bot-de-desarrollo.md#lo-que-necesita-para-andar)).
 - El bot no cambia workflows, porque su App no tiene ese permiso; no prueba a mano, no revierte un despliegue ni arregla
   solo una suite roja.
 - Jira se entera de cada subtarea al terminarla: mientras trabaja, el avance se ve en Actions.

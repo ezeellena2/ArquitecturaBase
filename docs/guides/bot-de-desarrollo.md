@@ -29,22 +29,27 @@ en cada paso:
 1. Creá el ticket en AB, una Tarea o un Error, y contá el problema o el pedido con tus palabras: qué pasa, dónde y qué
    esperás. Si cambia una pantalla, su tablero tiene que estar elegido y registrado en `docs/design` del front: si no,
    el bot lo devuelve pidiéndolo.
-2. Pasalo a «Para el bot». También se puede pedir a un chat de Claude Code, que crea el ticket con el conector de
+2. Asignáselo a «Bot de desarrollo», la cuenta del bot, y después pasalo a «Para planificar». El orden importa: la regla
+   mira la persona asignada cuando la tarjeta cambia de columna, así que si lo movés antes de asignarlo, no arranca hasta
+   que lo vuelvas a mover. También se puede pedir a un chat de Claude Code, que crea el ticket con el conector de
    Atlassian.
 3. Para un piloto, sumale la etiqueta `bot-piloto`: el bot frena después de cada subtarea.
+
+Sin el bot asignado, las columnas son como cualquier otra: un ticket que se trabaja en un chat se mueve por «Para
+planificar», «Plan por aprobar» o «En curso» sin que se dispare nada.
 
 ## Qué hace y dónde se ve
 
 | Paso | Qué pasa | Dónde se ve |
 |---|---|---|
 | Planificar | El planificador lee el ticket, el código y las reglas, comenta el plan y crea una subtarea por corte (`back` o `front`, y `riesgo` si toca datos, permisos o efectos fuera del sistema). Deja el ticket en «Plan por aprobar» | El comentario en Jira; en Actions, la corrida «Bot · Planificar AB-n» |
-| **Freno 1** | Una persona lee el plan. Para aprobarlo, pasa el ticket a «En curso». Para cambiarlo, comenta qué cambiar y lo devuelve a «Para el bot» | Jira |
+| **Freno 1** | Una persona lee el plan. Para aprobarlo, pasa el ticket a «En curso». Para cambiarlo, comenta qué cambiar y lo devuelve a «Para planificar» | Jira |
 | Programar | Por cada subtarea, en orden: el programador, el revisor (a fondo si tiene `riesgo`), hasta dos vueltas del arreglador y el verificador. La subtarea pasa a «En curso» al empezar; al terminar se empuja la rama y aparecen juntos los comentarios de cada agente y el estado final | Mientras trabaja, en Actions, «Bot · Programar AB-n», con una línea por cada herramienta que usa el agente; al terminar, en la subtarea de Jira |
 | Revisión final | Si el ticket tuvo más de una subtarea, un revisor mira el cambio entero, back y front juntos, a fondo si alguna subtarea tiene `riesgo`, y dice de cada criterio de las subtareas dónde se cumple y qué test lo prueba. Por cada repo con errores o criterios sin verificar crea una subtarea de arreglo, que sigue el camino de siempre, y después vuelve a revisar, hasta dos vueltas | El comentario «Revisor final» en el ticket; en Actions, «Revisión final de AB-n» |
 | Cerrar | Abre un PR por repo que cambió y pide la suite completa del back y del front. Deja el ticket en «En revisión» | GitHub, Pull requests; en Actions, «Suite completa AB-n» |
 | **Freno 2** | Cuando el PR tiene la marca `bot/suite-completa` en verde, una persona lo revisa, lo aprueba y lo une con «Create a merge commit»: con squash o rebase cambian los hashes, y los docs pueden citar uno de la rama. Sin esa aprobación no se puede unir. Si `main` cambió mientras tanto, se pone al día con «Update branch» del PR. Unirlo publica en Azure dev | GitHub |
 | Seguimiento | Cuando el despliegue de dev incluye lo unido, comenta en el ticket y le pone `bot-en-dev` | Jira; en Actions, «Bot · Seguimiento» |
-| **Freno 3** | Una persona prueba en dev, y puede hacerlo con Claude en su Chrome. Si anda, pasa el ticket a «Finalizada». Si algo falla, comenta qué y lo devuelve a «Para el bot» | La app en dev |
+| **Freno 3** | Una persona prueba en dev, y puede hacerlo con Claude en su Chrome. Si anda, pasa el ticket a «Finalizada». Si algo falla, comenta qué y lo devuelve a «Para planificar» | La app en dev |
 
 ## Qué tener abierto
 
@@ -65,15 +70,16 @@ El bot no adivina ni insiste: deja escrito por qué frenó, y Jira le avisa a qu
 
 | Señal | Qué pasó | Qué hacer |
 |---|---|---|
-| El ticket vuelve a «Tareas por hacer» | Faltaba información, faltaba el tablero o hacían falta más de 8 subtareas | Completar lo que dice el comentario y pasarlo otra vez a «Para el bot» |
+| El ticket vuelve a «Tareas por hacer» | Faltaba información, faltaba el tablero o hacían falta más de 8 subtareas | Completar lo que dice el comentario y pasarlo otra vez a «Para planificar» |
 | `bot-trabado` en una subtarea | Agotó las dos vueltas, un agente no terminó, la rama chocaba con main o una prueba falla también en main (con su ticket de Error) | Arreglarlo en un chat, cambiar el plan o partir la subtarea. Después, sacar la etiqueta y, en Actions, abrir «Bot · Programar», elegir **Run workflow** y poner el ticket |
 | `bot-pregunta` en una subtarea | El revisor encontró algo que choca con una decisión ya tomada, o la subtarea cambió `.github/`, `.claude/` o un `CLAUDE.md` que ya existía, que gobiernan al bot y a los agentes | Contestar en la subtarea o hacer ese cambio a mano, sacar la etiqueta y correr «Bot · Programar» como arriba |
-| `bot-trabado` en el ticket, con un comentario de la revisión final | La revisión final agotó sus dos vueltas o no terminó | Cambiar el plan, comentando qué cambiar y devolviendo el ticket a «Para el bot», o seguir: sacar la etiqueta y correr «Bot · Programar» desde Actions. Si agotó las vueltas, el bot abre los PR igual y lo pendiente queda en el comentario para el freno 2; si no terminó, la revisión corre de nuevo |
-| `bot-pregunta` en el ticket | La revisión final encontró algo que choca con una decisión ya tomada. El revisor no lee los comentarios, así que volver a revisar daría lo mismo | Si el choque está bien visto, comentar qué cambiar y devolver el ticket a «Para el bot». Si no, sacar la etiqueta y correr «Bot · Programar»: el bot abre los PR igual y el choque queda en el comentario para el freno 2 |
+| `bot-trabado` en el ticket, con un comentario de la revisión final | La revisión final agotó sus dos vueltas o no terminó | Cambiar el plan, comentando qué cambiar y devolviendo el ticket a «Para planificar», o seguir: sacar la etiqueta y correr «Bot · Programar» desde Actions. Si agotó las vueltas, el bot abre los PR igual y lo pendiente queda en el comentario para el freno 2; si no terminó, la revisión corre de nuevo |
+| `bot-pregunta` en el ticket | La revisión final encontró algo que choca con una decisión ya tomada. El revisor no lee los comentarios, así que volver a revisar daría lo mismo | Si el choque está bien visto, comentar qué cambiar y devolver el ticket a «Para planificar». Si no, sacar la etiqueta y correr «Bot · Programar»: el bot abre los PR igual y el choque queda en el comentario para el freno 2 |
 | «Piloto: frené después de…» | Es un piloto (`bot-piloto`) | Mirar lo que dejó y correr «Bot · Programar» para seguir |
-| La suite completa falló | El PR no se puede unir | Mirar qué trabajo falló, comentar lo que haga falta y devolver el ticket a «Para el bot» |
+| La suite completa falló | El PR no se puede unir | Mirar qué trabajo falló, comentar lo que haga falta y devolver el ticket a «Para planificar» |
 | «El bot se cortó en…» | Falló algo de afuera (la API, Jira, GitHub), se acabó el tiempo o no se pudo empujar la rama. La subtarea queda con `bot-trabado` | Cuando esté resuelto, sacar la etiqueta y correr «Bot · Programar» desde Actions |
 | «En cola: el bot termina primero…» | Se programa un ticket por vez | Nada: sigue solo cuando termina el otro |
+| En Actions, «AB-n no está asignado a «Bot de desarrollo»» | Alguien le sacó el ticket al bot. Si estaba programando, frenó al terminar la subtarea en curso y dejó pasar al siguiente de la cola | Para seguir, asignárselo de nuevo y correr «Bot · Programar» desde Actions; para replanificar, asignárselo y pasarlo a «Para planificar» |
 
 ## Lo que necesita para andar
 
@@ -90,18 +96,26 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
 - **La App de GitHub del bot** está instalada en los dos repos con Contents, Pull requests, Commit statuses y Actions en
   lectura y escritura, y Metadata en lectura. No tiene el permiso Workflows, así que el bot no puede cambiar workflows. Es
   la única identidad con la que el bot escribe en GitHub: los `bot-*.yml` no usan el `GITHUB_TOKEN` de la corrida.
-- **En Jira**: las columnas «Para el bot» y «Plan por aprobar» en AB, entre «To Do» y «In Progress», y dos reglas de
-  automatización del espacio (Configuración del espacio › Automatización), «Bot · Planificar» y «Bot · Programar», que
-  sólo corren cuando la tarjeta la movió el titular (la suscripción es para su uso). Al pasar a «Para el bot», la primera
-  llama a `bot-planificar.yml`; de «Plan por aprobar» a «En curso», la segunda llama a `bot-programar.yml`. Las dos usan
-  «Enviar una solicitud web» (POST) a
-  `https://api.github.com/repos/ezeellena2/ArquitecturaBase/actions/workflows/<workflow>/dispatches`, con el cuerpo
-  `{"ref":"main","inputs":{"ticket":"{{issue.key}}"}}` y los encabezados `Accept: application/vnd.github+json`,
-  `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, `User-Agent: ab-bot-jira` y
-  `Authorization: Bearer <token>`, marcado «Oculto». El token es uno fino del titular, sólo para este repo y sólo con
-  Actions en escritura. Cuando vence, las reglas fallan (Jira le escribe al propietario) y se pega uno nuevo en las dos.
-  «Valida la configuración de tu solicitud web» manda la solicitud de verdad: con el bot subido dispara una corrida, así
-  que no se usa para probar.
+- **En Jira**: la cuenta de servicio «Bot de desarrollo», las columnas «Para planificar» y «Plan por aprobar» en AB, entre
+  «To Do» y «In Progress», y dos reglas de automatización del espacio (Configuración del espacio › Automatización),
+  «Bot · Planificar» y «Bot · Programar».
+  - La cuenta se crea en la administración de Atlassian (Directorio › Cuentas de servicio), con el rol «Usuario» de Jira y
+    sin credenciales: sólo existe para asignarle tickets, no ocupa un asiento y su id está en `BOT_ACCOUNT` de
+    `.github/bot/config.mjs`. Como AB es privado, se suma como miembro del espacio; el diálogo de «Acceso» no la encuentra
+    por nombre, así que se agregó al rol «Member» por la API (`POST /rest/api/3/project/AB/role/<id>`). Recién creada, tarda
+    unos minutos en aparecer en «Persona asignada».
+  - Las reglas sólo corren cuando la tarjeta la movió el titular (la suscripción es para su uso) y el ticket está asignado
+    al bot: una «Condición de JQL» `assignee = "<id de la cuenta>"`, porque la lista de personas de Automation no muestra
+    las cuentas de servicio. Al pasar a «Para planificar», la primera llama a `bot-planificar.yml`; de «Plan por aprobar»
+    a «En curso», la segunda llama a `bot-programar.yml`.
+  - Las dos usan «Enviar una solicitud web» (POST) a
+    `https://api.github.com/repos/ezeellena2/ArquitecturaBase/actions/workflows/<workflow>/dispatches`, con el cuerpo
+    `{"ref":"main","inputs":{"ticket":"{{issue.key}}"}}` y los encabezados `Accept: application/vnd.github+json`,
+    `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, `User-Agent: ab-bot-jira` y
+    `Authorization: Bearer <token>`, marcado «Oculto». El token es uno fino del titular, sólo para este repo y sólo con
+    Actions en escritura. Cuando vence, las reglas fallan (Jira le escribe al propietario) y se pega uno nuevo en las dos.
+    «Valida la configuración de tu solicitud web» manda la solicitud de verdad: con el bot subido dispara una corrida, así
+    que no se usa para probar. «Validar consulta», en la condición de JQL, sólo revisa la consulta.
 - **En los dos repos**, una regla sobre `main`: se entra por PR con la aprobación de una persona y la marca
   `bot/suite-completa` en verde. El titular conserva el push directo; la App del bot no está en esa excepción.
 
