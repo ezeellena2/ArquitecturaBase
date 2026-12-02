@@ -148,12 +148,17 @@ etiqueta, que el script arma como `cliente-$INSTALLATION` ([Soporte](../features
 
 | Variable | Clave | Qué buscar en Jira |
 |---|---|---|
-| `HELPDESK_JIRA_BASE_URL` | `Helpdesk__Jira__BaseUrl` | la dirección del sitio, `https://<sitio>.atlassian.net`. Prende Soporte |
+| `HELPDESK_JIRA_BASE_URL` | `Helpdesk__Jira__BaseUrl` | la dirección de la API. Con una cuenta de servicio, la del gateway de Atlassian, `https://api.atlassian.com/ex/jira/<cloudId>`, con el `cloudId` que devuelve `https://<sitio>.atlassian.net/_edge/tenant_info`; con una cuenta común, la del sitio, `https://<sitio>.atlassian.net`. Prende Soporte |
 | `HELPDESK_JIRA_PROJECT_KEY` | `Helpdesk__Jira__ProjectKey` | la clave del proyecto de soporte (`SOP`), la que encabeza sus tickets |
 | `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID` | `Helpdesk__Jira__ProblemIssueTypeId` | el id del tipo «Error» del proyecto, donde va un problema. Está en la dirección al editar el tipo (`…/issuetypes/<id>`) o en `GET /rest/api/3/project/<clave>`, en `issueTypes` |
 | `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID` | `Helpdesk__Jira__ImprovementIssueTypeId` | el id del tipo «Tarea», donde va una mejora; se busca igual que el anterior |
-| `HELPDESK_JIRA_ACCOUNT_EMAIL` | `Helpdesk__Jira__AccountEmail` | el correo de la cuenta del soporte, con la que se entra a Jira (nunca la de una persona) |
-| `HELPDESK_JIRA_API_TOKEN` | `Helpdesk__Jira__ApiToken`, como `secretref:helpdesk-jira-token` | el token de API de esa cuenta, creado en `id.atlassian.com` › Seguridad › Tokens de API. Va como secreto de la Container App |
+| `HELPDESK_JIRA_ACCOUNT_EMAIL` | `Helpdesk__Jira__AccountEmail` | el correo de la cuenta del soporte (nunca la de una persona). El de una cuenta de servicio termina en `@serviceaccount.atlassian.com` y está en su ficha |
+| `HELPDESK_JIRA_API_TOKEN` | `Helpdesk__Jira__ApiToken`, como `secretref:helpdesk-jira-token` | el token de API de esa cuenta. El de una cuenta de servicio se crea en Administración de Atlassian › Directorio › Cuentas de servicio › la cuenta › Crear credenciales › Token de API, con sólo `read:jira-work` y `write:jira-work`, y vence al año. Va como secreto de la Container App |
+
+La cuenta del soporte es una cuenta de servicio de la organización que tiene el Jira: no ocupa un asiento y no puede
+entrar a la pantalla. Lleva el rol «Usuario» de Jira y nada más. En el proyecto de soporte tiene sólo ver, crear, comentar
+y adjuntar, con un esquema de permisos propio del proyecto, y los demás espacios del sitio son privados, así no los ve
+([Soporte](../features/soporte.md#la-conexión-por-despliegue)).
 
 Con Soporte prendido, `/health` marca `helpdesk` en Degraded mientras haya un pedido «No se pudo enviar» (nunca Unhealthy: la copia sigue en el tráfico), y vuelve a Healthy cuando Jira lo recibe ([Soporte](../features/soporte.md#health)).
 

@@ -35,10 +35,11 @@
 #                            a mano; en un cliente, la publicación le pone al número un webhook propio hacia su origen.
 #   HELPDESK_JIRA_BASE_URL, HELPDESK_JIRA_PROJECT_KEY, HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID,
 #   HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID, HELPDESK_JIRA_ACCOUNT_EMAIL, HELPDESK_JIRA_API_TOKEN
-#                            opcionales: con la dirección (https://<sitio>.atlassian.net) se prende Soporte, y hacen falta
-#                            todas. Son las mismas para todas las instalaciones: el proyecto de soporte, los ids de los
-#                            tipos «Error» y «Tarea», y el correo y el token de la cuenta del soporte. El token va como
-#                            secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
+#                            opcionales: con la dirección de la API de Jira se prende Soporte, y hacen falta todas. Con
+#                            la cuenta de servicio del soporte es la del gateway, https://api.atlassian.com/ex/jira/<cloudId>
+#                            (despliegue.md). Son las mismas para todas las instalaciones: el proyecto de soporte, los ids
+#                            de los tipos «Error» y «Tarea», y el correo y el token de la cuenta del soporte. El token va
+#                            como secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
 #   LOCATION, RG y los nombres de abajo tienen valores por defecto; los que deben ser únicos en Azure llevan un sufijo
 #   derivado de la suscripción, así una segunda corrida encuentra los mismos recursos.
 set -euo pipefail
@@ -57,7 +58,7 @@ fi
 # Soporte a medias no arranca la Api: se frena antes de tocar Azure, con lo que falta.
 if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   if [[ ! "$HELPDESK_JIRA_BASE_URL" =~ ^https://[^/[:space:]]+ ]]; then
-    echo "HELPDESK_JIRA_BASE_URL va con https, como https://<sitio>.atlassian.net." >&2
+    echo "HELPDESK_JIRA_BASE_URL va con https, como https://api.atlassian.com/ex/jira/<cloudId>." >&2
     exit 1
   fi
   helpdesk_missing=()

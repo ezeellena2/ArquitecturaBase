@@ -274,9 +274,16 @@ sesión y un reinicio.
 
 Validación local del 2026-10-02: build .NET Release sin advertencias; 2.057 tests backend (incluida integración con Docker); lint, 829 tests y build front; ambos workflows validados con actionlint 1.7.12. Se generó y cargó la imagen linux/amd64, y se compararon los 76 archivos de React por SHA-256 tanto en el publicado como dentro de la imagen. El bundle Linux se generó y arrancó sin appsettings, hasta intentar la conexión ficticia de prueba; no aplicó migraciones a una base real. El wwwroot temporal se retiró después de probar para conservar el desarrollo local con Vite.
 
+**Soporte, 2026-12-01 (AB-124).** Prendido en dev con `provision-azure.sh` y las variables `HELPDESK_JIRA_*`
+([despliegue](../guides/despliegue.md#soporte-las-variables-de-jira)): la cuenta de servicio del soporte, por el gateway
+de Atlassian, con la etiqueta `cliente-dev`. Un pedido de cada tipo llegó a `SOP` con sus capturas, y `/health` siguió en
+Healthy.
+
 - Verificar el código por correo, la renovación y un reinicio contra Azure, y un mensaje de WhatsApp que llegue a la
   bandeja de Azure dev.
 - Renovar el PAT del front antes del 2027-11-26.
+- Renovar el token de la cuenta del soporte antes del 2027-12-01
+  ([skill](../../.claude/skills/publicar-en-azure/SKILL.md)).
 - Implementar Files y probar permisos/upload/download de Blob desde local y desde la identidad de la Container App.
 
 El build local, actionlint y los tests no sustituyen estas comprobaciones.

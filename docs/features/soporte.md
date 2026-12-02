@@ -1,6 +1,6 @@
 # Soporte: los pedidos al soporte de la app
 
-Regla de la fase 1, «El pedido» (en curso con AB-124). Una persona de la empresa le cuenta un problema o le pide una
+Regla de la fase 1, «El pedido» (el back, AB-124, probado en dev el 2026-12-01; el front sigue con AB-125). Una persona de la empresa le cuenta un problema o le pide una
 mejora al soporte de quien provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación
 y termina siendo un ticket en el Jira del proveedor, con la etiqueta de la instalación. Las decisiones están en el
 [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
@@ -41,7 +41,7 @@ No hay pantalla de configuración ni nada en la base: el cliente no la ve ni la 
 
 | Clave | Qué lleva |
 | --- | --- |
-| `Helpdesk:Jira:BaseUrl` | La dirección del sitio de Jira Cloud (`https://<sitio>.atlassian.net`). **Prende el módulo** |
+| `Helpdesk:Jira:BaseUrl` | La dirección de la API de Jira Cloud: con la cuenta de servicio del soporte, la del gateway de Atlassian (`https://api.atlassian.com/ex/jira/<cloudId>`); con una cuenta común, la del sitio (`https://<sitio>.atlassian.net`). **Prende el módulo** |
 | `Helpdesk:Jira:ProjectKey` | La clave del proyecto de soporte (`SOP`) |
 | `Helpdesk:Jira:ProblemIssueTypeId` | El id del tipo «Error», donde va un problema |
 | `Helpdesk:Jira:ImprovementIssueTypeId` | El id del tipo «Tarea», donde va una mejora |
@@ -55,8 +55,12 @@ No hay pantalla de configuración ni nada en la base: el cliente no la ve ni la 
   responden 404; `installedFeatures` (`IClientCapabilitySource`) no trae `helpdesk`, y el front no muestra la sección.
   Nadie llama a Jira. Los pedidos que se guardaron antes quedan en la base y se envían si se vuelve a prender.
 - **Una sola cuenta de Jira** para todas las instalaciones, propia del soporte y nunca la de una persona, con permisos
-  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte. El token no sale del servidor: ni en logs, ni en
-  respuestas, ni en el ticket.
+  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte. Es una cuenta de servicio de Atlassian
+  (`PedidosDeSoporte`, desde el 2026-12-01): no ocupa un asiento ni entra a la pantalla, y su token, con sólo
+  `read:jira-work` y `write:jira-work`, vence al año. Esos cuatro permisos se los da el esquema propio de `SOP`
+  («Soporte (SOP)»), y los demás espacios del sitio son privados, así no los ve
+  ([las variables](../guides/despliegue.md#soporte-las-variables-de-jira)). El token no sale del servidor: ni en logs,
+  ni en respuestas, ni en el ticket.
 
 ## El pedido
 
@@ -224,8 +228,9 @@ sobre el mismo pedido, la respuesta perdida, la búsqueda que todavía no ve el 
 reintento sube sólo la que faltaba), el rechazo (cuenta un intento y el siguiente deja un solo ticket), la demora dentro y
 fuera de la espera del alta (con la clave guardada y las capturas subiendo, el alta sigue esperando) y la caída con su vuelta, con `/health` y el token fuera de los logs y de las respuestas,
 incluidas la del alta y una de error. En los tests el worker no corre solo (`Helpdesk:Worker:ProcessInBackground`, que
-sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra el Jira real lo prueba el titular en dev,
-con el proyecto, la cuenta y el token que carga él.
+sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra el Jira real se probó en dev el
+2026-12-01: un pedido de cada tipo llegó a `SOP` con sus etiquetas y sus capturas
+([G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29)).
 
 ## Lo que no entra en la fase 1
 

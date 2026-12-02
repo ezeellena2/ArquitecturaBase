@@ -27,7 +27,7 @@ clientes no se listan en el repo ([producción por cliente](produccion-por-clien
 
 | Lugar | Qué | Cómo se carga |
 |---|---|---|
-| Azure, Container App de cada instalación | Secretos generados (`db-connection`, `redis-connection`, `login-code-hash-key`, los tres PFX, `pfx-password`, anillos de IA y ARCA) y los del titular (SMTP, Google, Places, WhatsApp); las variables de entorno que los referencian; probes y tamaño | `provision-azure.sh`. Un cambio puntual, con `az containerapp secret set` y reinicio de la revisión |
+| Azure, Container App de cada instalación | Secretos generados (`db-connection`, `redis-connection`, `login-code-hash-key`, los tres PFX, `pfx-password`, anillos de IA y ARCA) y los del titular (SMTP, Google, Places, WhatsApp, el token de Soporte); las variables de entorno que los referencian; probes y tamaño | `provision-azure.sh`. Un cambio puntual, con `az containerapp secret set` y reinicio de la revisión |
 | Azure, grupo de cada instalación | Presupuesto mensual (USD 70) y alerta de errores 5xx al correo del titular | `provision-azure.sh` con `ALERT_EMAIL` |
 | GitHub, backend | Environment `dev` o `prod-<cliente>` (éste con el titular como revisor) con las variables `AZURE_*`; variable de repositorio `DEV_DEPLOY_ENABLED=true` | `provision-azure.sh` con `gh` autenticado; la variable de repositorio, una vez ([etapa 4](azure-dev.md#etapa-4-conectar-github-con-azure)) |
 | GitHub, front | Secreto `BACKEND_WORKFLOW_TOKEN` (PAT fine-grained, vence el 2027-11-26) y `DEV_DEPLOY_ENABLED=true` | Una vez ([etapa 5](azure-dev.md#etapa-5-permitir-que-un-push-del-front-solicite-la-publicación)) |
@@ -49,11 +49,13 @@ entorno, sin escribirlos en archivos del repositorio ni mostrarlos.
 | `GOOGLE_PLACES_API_KEY` | `ArtificialIntelligence:GooglePlaces:ApiKey` |
 | `EXTRA_SETTINGS_FILE` | Cada `ArtificialIntelligence:Assistant:*`, con `__` en lugar de `:`, una por línea: sin esos perfiles el asistente no anda |
 | `WHATSAPP_*` | `WhatsApp:PhoneNumberId`, `AccessToken`, `AppSecret`, `VerifyToken`, `WabaId`, `DisplayPhoneNumber`, `SendArgentineMobilesWithoutNine`; sólo en la instalación dueña de ese número |
+| `HELPDESK_JIRA_ACCOUNT_EMAIL`, `HELPDESK_JIRA_API_TOKEN` | `Helpdesk:Jira:AccountEmail`, `Helpdesk:Jira:ApiToken`: la cuenta de servicio del soporte, la misma en todas las instalaciones con Soporte. Solas no prenden Soporte en la PC, porque falta la dirección |
 
 No se copian `FileStorage:*` (la cuenta de Storage del desarrollo local), los `SecretProtection` de IA y ARCA (cada
 instalación genera su anillo) ni los user-secrets del AppHost. Fijos: `AZURE_SUBSCRIPTION_ID=59608b9d-bdb8-466a-a5a3-149fe20a8e2b`,
 `GITHUB_REPOSITORY=ezeellena2/ArquitecturaBase` y `LOCATION=centralus`; dev además lleva `PG=psql-arqbase-dev-cus-689638` y
-`ACA_ENV=cae-arquitecturabase-dev-cus`.
+`ACA_ENV=cae-arquitecturabase-dev-cus`. Soporte, en la instalación que lo tenga, suma la dirección del gateway de
+Atlassian, `SOP` y los ids de sus dos tipos, que están en el [skill](../../.claude/skills/publicar-en-azure/SKILL.md).
 
 ## Procedimientos
 
@@ -109,3 +111,6 @@ grupo, el environment y el redirect de Google.
   como `Ai.Places.ConfigurationInvalid`.
 - **Asistente:** la clave de OpenAI no viaja con el script; sin los perfiles calificados tampoco anda aunque la clave esté.
 - **WhatsApp:** mientras dev use el número de prueba, que apunta al túnel de la PC, Azure dev no recibe mensajes.
+- **Soporte:** el token de la cuenta de servicio entra sólo por el gateway (`https://api.atlassian.com/ex/jira/<cloudId>`).
+  Con la dirección del sitio, Jira responde 401 y los pedidos terminan en «No se pudo enviar». El token vence al año:
+  renovarlo antes del 2027-12-01 ([skill](../../.claude/skills/publicar-en-azure/SKILL.md)).

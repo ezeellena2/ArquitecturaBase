@@ -16,8 +16,8 @@ agrega sólo cómo hacerlo desde la PC del titular.
 - **Confirmá antes de lo que cuesta o publica:** crear una instalación nueva (unos USD 35 a 60 por mes), agrandar una, y
   cada push a `main` (publica en dev). La publicación en un cliente la aprueba él en GitHub («Review deployments»).
 - **Lo que tipea él:** claves que no están en sus user-secrets (la de OpenAI va en la pantalla de cada instalación; una
-  clave nueva de Google, con un `Read-Host -AsSecureString` que le das en un bloque de PowerShell), contraseñas y códigos
-  por SMS. Vos nunca escribís una clave ni una contraseña en una página.
+  clave nueva de Google o el token de la cuenta del soporte, con un `Read-Host -AsSecureString` que le das en un bloque
+  de PowerShell), contraseñas y códigos por SMS. Vos nunca escribís una clave ni una contraseña en una página.
 - **Su Chrome:** las consolas (Azure, Google Cloud, Meta, GitHub) y la app se manejan con Claude in Chrome, en su perfil
   de Gmail, nunca en el de un cliente. Si hay varios navegadores conectados, mirá sus pestañas antes de actuar.
 
@@ -54,7 +54,8 @@ names = {"SMTP_USERNAME": "Email:Smtp:UserName", "SMTP_PASSWORD": "Email:Smtp:Pa
          "SMTP_FROM_ADDRESS": "Email:Smtp:FromAddress", "SEED_ADMIN_EMAIL": "Seed:AdminEmail",
          "ALERT_EMAIL": "Seed:AdminEmail", "GOOGLE_CLIENT_ID": "Authentication:Google:ClientId",
          "GOOGLE_CLIENT_SECRET": "Authentication:Google:ClientSecret",
-         "GOOGLE_PLACES_API_KEY": "ArtificialIntelligence:GooglePlaces:ApiKey"}
+         "GOOGLE_PLACES_API_KEY": "ArtificialIntelligence:GooglePlaces:ApiKey",
+         "HELPDESK_JIRA_ACCOUNT_EMAIL": "Helpdesk:Jira:AccountEmail", "HELPDESK_JIRA_API_TOKEN": "Helpdesk:Jira:ApiToken"}
 with open(sys.argv[3], "w", encoding="utf-8", newline="\n") as f:
     for env, key in names.items():
         if d.get(key):
@@ -71,6 +72,23 @@ WhatsApp sólo para la instalación dueña del número: sumá al diccionario `WH
 y lo mismo con `ACCESS_TOKEN`, `APP_SECRET`, `VERIFY_TOKEN`, `WABA_ID`, `DISPLAY_PHONE_NUMBER` y
 `SEND_ARGENTINE_MOBILES_WITHOUT_NINE`. El número de sus user-secrets es el de prueba: dev ya lo tiene (con su webhook
 propio hacia el túnel de la PC) y un cliente lleva siempre su propio número, nunca ése.
+
+Soporte (los pedidos al Jira del titular), en la instalación que lo tenga: el correo y el token de la cuenta de servicio
+`PedidosDeSoporte` ya salen del diccionario, y el resto es fijo. Sumá a la línea del script
+`HELPDESK_JIRA_BASE_URL=https://api.atlassian.com/ex/jira/0caac051-09ee-4d6e-a737-964299043c05 HELPDESK_JIRA_PROJECT_KEY=SOP
+HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID=10016 HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID=10014`. La dirección es la del gateway
+de Atlassian, con el cloudId del sitio: el token de una cuenta de servicio no entra por la del sitio (responde 401). La
+etiqueta `cliente-<instalación>` la pone el script.
+
+El token vence el 2027-12-01. Para renovarlo, en su Chrome: Administración de Atlassian, en la organización
+`ezequielellena0003` (la que tiene Jira; la otra organización no lo tiene) › Directorio › Cuentas de servicio ›
+`PedidosDeSoporte` › Crear credenciales › Token de API, con un año y sólo `read:jira-work` y `write:jira-work`. Vos lo
+armás hasta «Crear»; él toca «Crear» y «Copiar» y lo guarda con este bloque. Después volvé a correr el script en cada
+instalación con Soporte.
+
+```powershell
+$token = Read-Host -AsSecureString "Token (no se ve al pegarlo)"; @{ 'Helpdesk:Jira:ApiToken' = ([Net.NetworkCredential]::new('', $token).Password).Trim() } | ConvertTo-Json | dotnet user-secrets set --project "$HOME\source\repos\ArquitecturaBase\src\ArquitecturaBase.Api"
+```
 
 ## Después de crear o publicar
 
