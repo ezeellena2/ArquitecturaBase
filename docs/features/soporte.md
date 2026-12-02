@@ -237,7 +237,10 @@ sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra
 
 - **El pedido desde el asistente (SO4):** una acción declarada del
   [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor.
-- **La fase 2:** el detalle del pedido con el estado del ticket en Jira y los comentarios del soporte, la respuesta de la
-  persona y los avisos (SO6 y SO7).
+- **La fase 2:** el detalle del pedido con el estado del ticket en Jira y los comentarios del soporte, y la respuesta de
+  la persona. Se diseñó el 2026-12-02 (JT16 y JT17 de G.0, la
+  [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-2-ver-la-respuesta),
+  y SO6-A, SO7-A y SO8 en el diseño del front): la app consulta Jira a pedido y no hay avisos que lleguen solos. La
+  programan AB-173 (back) y AB-174 (front), y sus reglas se suman acá al programarla.
 - **Video y «Grabar la pantalla»** (fase 3), **pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).

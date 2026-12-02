@@ -85,8 +85,9 @@ derivado puede no tener un soporte en Jira.
 - **Pruebas:** un Jira simulado en los tests, con dos hosts sobre el mismo pedido, la respuesta perdida y la búsqueda
   que todavía no ve el ticket (ADR 0018). Contra el Jira real lo prueba el titular en dev.
 - **Multitenant:** la cuenta sigue siendo una y la etiqueta pasa a ser por organización (JT8).
-- **Fase 2:** la ida y vuelta (un webhook o una consulta periódica, filtrados por la etiqueta) y qué comentario le
-  llega a la persona (la parte de Software de JT3) se deciden con su tablero.
+- **Fase 2:** la ida y vuelta y qué comentario le llega a la persona (la parte de Software de JT3) se decidieron con su
+  tablero el 2026-12-02: a pedido, sin webhook ni consulta periódica (ver la
+  [enmienda](#enmienda-2026-12-02-la-fase-2-ver-la-respuesta)).
 
 ## Alternativas descartadas
 
@@ -105,3 +106,48 @@ derivado puede no tener un soporte en Jira.
 - **El worker sin aviso ni espera:** el aviso de la pantalla casi nunca traería el número (SO3).
 - **Un id del pedido que manda el cliente para reintentar sin duplicar:** un pedido repetido es un ticket de más que
   el soporte cierra, y la pantalla vuelve a leer la lista antes de que se reintente.
+
+## Enmienda (2026-12-02): la fase 2, ver la respuesta
+
+Decidida por el titular al diseñar la fase 2 con sus tableros: JT16 y JT17 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO6-A, SO7-A y SO8 en el
+[diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 6 y la consecuencia de la
+fase 2.
+
+1. **La ida y vuelta es a pedido.** La app consulta el Jira del proveedor al entrar a «Soporte» o a un pedido, y con
+   «Actualizar»: busca los tickets de su etiqueta que cambiaron desde la consulta anterior y lee los comentarios sólo de
+   esos. Como mucho hace una consulta por minuto en cada instalación, también con varios hosts. La pantalla muestra lo
+   guardado y se completa con la respuesta de Jira. Si Jira falla, lo guardado no cambia y la pantalla lo avisa. «Mis
+   pedidos» y el detalle leen sólo la base.
+2. **Lo que se guarda:**
+   - el estado, por su categoría en Jira: «Recibido», «En curso» o «Resuelto»;
+   - los comentarios que empiezan con `#cliente` (la parte de Software de JT3, por JT13), sin la marca y al día si se
+     editan o se borran. Nunca un comentario sin la marca;
+   - cuándo llegó lo último nuevo.
+3. **La respuesta de la persona** es un efecto fuera del sistema y sigue el punto 5:
+   - se guarda en la base y la manda el worker del envío, sin transacción durante el HTTP;
+   - el comentario lleva el id de la respuesta y, después de un alta incierta, se lo busca antes de reintentar;
+   - la escribe sólo quien pidió, y cuando el ticket existe.
+4. **Sin avisos que lleguen solos (JT17).** Lo nuevo se marca en la lista para quien pidió, hasta que abre el pedido.
+5. **La cuenta del soporte no cambia.** Ya tiene permiso para leer el estado y los comentarios, y para comentar.
+
+### Consecuencias de la enmienda
+
+- No hay nada que configurar en Jira por instalación ni tráfico en segundo plano. Si nadie entra a «Soporte», la
+  instalación no le pide nada a Jira, salvo enviar lo pendiente.
+- Quien pidió se entera de una respuesta cuando entra a «Soporte», no por un aviso. Sumar avisos pide algo que revise
+  solo.
+- La búsqueda de Jira tarda en ver lo recién cambiado. Por eso la consulta mira desde la anterior con un margen y
+  descarta lo repetido por el id de cada comentario.
+- El riesgo de JT14 no cambia: la cuenta ya podía leer los comentarios internos, y la app no los guarda.
+
+### Alternativas descartadas en la enmienda
+
+- **Un webhook por instalación:**
+  - cada instalación vive en su servidor, así que haría falta uno por empresa, registrado por un administrador de Jira
+    con su secreto;
+  - el sitio admite 100 webhooks activos;
+  - Jira no asegura la entrega, así que igual haría falta una consulta de respaldo.
+- **Una consulta periódica, cada minuto:** es tráfico de más para los pocos pedidos que hay.
+- **Los avisos** (el número en el menú, el aviso con la app abierta y WhatsApp): necesitan una de las dos anteriores y
+  quedan para cuando hagan falta.
