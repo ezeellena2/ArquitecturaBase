@@ -1,12 +1,15 @@
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 
 /// <summary>
-/// La descripción del ticket en Atlassian Document Format: arriba el encabezado (quién pidió, la pantalla, la versión y
-/// el último error), una línea y después el texto de la persona, con sus saltos de línea. Lo lee el soporte, en español.
-/// ADF no acepta nodos de texto vacíos: una línea en blanco queda como un salto.
+/// Los documentos de Jira en Atlassian Document Format. La descripción del ticket lleva arriba el encabezado (quién pidió,
+/// la pantalla, la versión y el último error), una línea y después el texto de la persona; el comentario de una respuesta,
+/// quién respondió y su marca, una línea y el texto. Lo lee el soporte, en español. ADF no acepta nodos de texto vacíos:
+/// una línea en blanco queda como un salto. <see cref="TextOf"/> hace el camino inverso: el texto de un comentario.
 /// </summary>
 internal static class JiraDocument
 {
@@ -24,30 +27,93 @@ internal static class JiraDocument
             lines.Add(("Último error", header.LastTraceId));
         }
 
-        var headerContent = new JsonArray();
+        return Document(Header(lines), Lines(draft.Description));
+    }
+
+    /// <summary>El comentario con la respuesta de la persona: su nombre y la marca arriba, y el texto debajo de una línea.</summary>
+    public static JsonObject OfComment(HelpdeskCommentDraft draft) =>
+        Document(Header([("Respondió", draft.AuthorName), ("Marca", draft.Marker)]), Lines(draft.Text));
+
+    /// <summary>
+    /// El texto de un documento: cada párrafo, título o bloque en su línea, los saltos como saltos, y de las menciones, los
+    /// emojis y los enlaces, lo que se lee. Sin espacios al final de cada línea ni más de una línea en blanco seguida.
+    /// </summary>
+    public static string TextOf(JsonElement document)
+    {
+        var text = new StringBuilder();
+        Append(document, text);
+        var joined = string.Join('\n', text.ToString().Split('\n').Select(line => line.TrimEnd()));
+        while (joined.Contains("\n\n\n", StringComparison.Ordinal)) joined = joined.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
+        return joined.Trim();
+    }
+
+    private static JsonObject Document(JsonArray header, JsonArray text) => new()
+    {
+        ["type"] = "doc",
+        ["version"] = 1,
+        ["content"] = new JsonArray(Paragraph(header), new JsonObject { ["type"] = "rule" }, Paragraph(text)),
+    };
+
+    private static JsonArray Header(IReadOnlyList<(string Label, string Value)> lines)
+    {
+        var content = new JsonArray();
         foreach (var (label, value) in lines)
         {
-            if (headerContent.Count > 0) headerContent.Add(HardBreak());
-            headerContent.Add(Text($"{label}: ", bold: true));
-            if (value.Length > 0) headerContent.Add(Text(value, bold: false));
+            if (content.Count > 0) content.Add(HardBreak());
+            content.Add(Text($"{label}: ", bold: true));
+            if (value.Length > 0) content.Add(Text(value, bold: false));
         }
 
-        var textContent = new JsonArray();
-        var textLines = draft.Description.Split('\n');
-        for (var index = 0; index < textLines.Length; index++)
-        {
-            if (index > 0) textContent.Add(HardBreak());
-            var line = textLines[index].TrimEnd('\r');
-            if (line.Length > 0) textContent.Add(Text(line, bold: false));
-        }
-
-        return new JsonObject
-        {
-            ["type"] = "doc",
-            ["version"] = 1,
-            ["content"] = new JsonArray(Paragraph(headerContent), new JsonObject { ["type"] = "rule" }, Paragraph(textContent)),
-        };
+        return content;
     }
+
+    private static JsonArray Lines(string text)
+    {
+        var content = new JsonArray();
+        var lines = text.Split('\n');
+        for (var index = 0; index < lines.Length; index++)
+        {
+            if (index > 0) content.Add(HardBreak());
+            var line = lines[index].TrimEnd('\r');
+            if (line.Length > 0) content.Add(Text(line, bold: false));
+        }
+
+        return content;
+    }
+
+    private static void Append(JsonElement node, StringBuilder text)
+    {
+        if (node.ValueKind != JsonValueKind.Object) return;
+        var type = StringOf(node, "type");
+        switch (type)
+        {
+            case "text":
+                text.Append(StringOf(node, "text"));
+                return;
+            case "hardBreak":
+                text.Append('\n');
+                return;
+            case "mention" or "emoji" or "status":
+                text.Append(Attribute(node, "text") ?? Attribute(node, "shortName"));
+                return;
+            case "inlineCard" or "blockCard":
+                text.Append(Attribute(node, "url"));
+                return;
+        }
+
+        if (node.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in content.EnumerateArray()) Append(child, text);
+        }
+
+        if (type is "paragraph" or "heading" or "codeBlock" or "rule") text.Append('\n');
+    }
+
+    private static string? Attribute(JsonElement node, string name) =>
+        node.TryGetProperty("attrs", out var attrs) && attrs.ValueKind == JsonValueKind.Object ? StringOf(attrs, name) : null;
+
+    private static string? StringOf(JsonElement node, string name) =>
+        node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static JsonObject Paragraph(JsonArray content) => new() { ["type"] = "paragraph", ["content"] = content };
 

@@ -3,12 +3,17 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Web;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 
 /// <summary>
-/// Un Jira Cloud simulado, sin red: el HttpMessageHandler primario del cliente real de Soporte. Atiende las cuatro llamadas
-/// de la REST v3 (crear, buscar por etiqueta, listar los adjuntos y adjuntar) con el Basic del soporte y guarda los tickets.
+/// Un Jira Cloud simulado, sin red: el HttpMessageHandler primario del cliente real de Soporte. Atiende las llamadas de la
+/// REST v3 (crear, buscar por etiqueta y por fecha de cambio, listar los adjuntos, adjuntar, y leer y crear comentarios) con
+/// el Basic del soporte y guarda los tickets, con la categoría de su estado y sus comentarios. El soporte trabaja con
+/// <see cref="AddIssue"/>, <see cref="SetStatus"/>, <see cref="AddComment"/>, <see cref="EditComment"/> y
+/// <see cref="DeleteComment"/>, que cambian la fecha de cambio del ticket con el reloj de los tests; un comentario se pierde
+/// al responder con <see cref="LoseNextCommentResponse"/>.
 /// Varios hosts comparten la misma instancia, como comparten el sitio. Puede tardar en contestar (<see cref="Hold"/>, o
 /// sólo en los adjuntos con <see cref="HoldAttachments"/>),
 /// crear y responder 500 (<see cref="LoseNextCreateResponse"/>), tardar en que la búsqueda vea un ticket
@@ -25,11 +30,15 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private bool holdingAttachmentsOnly;
     private TaskCompletionSource arrived = NewSignal();
     private int lostCreates;
+    private int lostComments;
+    private int nextCommentId = 10001;
     private HttpStatusCode? rejectedCreate;
     private string? failingUpload;
     private int creates;
     private int uploads;
     private int searches;
+    private int commentReads;
+    private int commentCreates;
     private int nextNumber = 100;
 
     /// <summary>Lo que tarda la búsqueda en ver un ticket recién creado, en el reloj de los tests.</summary>
@@ -44,6 +53,12 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     public int CreateCalls => Volatile.Read(ref creates);
 
     public int SearchCalls => Volatile.Read(ref searches);
+
+    /// <summary>Las lecturas de comentarios que llegaron (una por página), acumuladas: compará diferencias.</summary>
+    public int CommentReads => Volatile.Read(ref commentReads);
+
+    /// <summary>Los comentarios que se intentaron crear por la API, también el que perdió su respuesta.</summary>
+    public int CommentCreates => Volatile.Read(ref commentCreates);
 
     /// <summary>Las subidas de capturas que llegaron, también las que fallaron.</summary>
     public int UploadCalls => Volatile.Read(ref uploads);
@@ -62,6 +77,46 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     {
         lock (gate) return [.. issues.Where(issue => issue.Labels.Contains(label))];
     }
+
+    /// <summary>
+    /// Siembra un ticket con esas etiquetas, en la categoría <c>new</c> y con la fecha de cambio de ahora: el de un pedido
+    /// sembrado. La clave es única entre los tickets.
+    /// </summary>
+    public SimulatedJiraIssue AddIssue(string key, params string[] labels)
+    {
+        var issue = new SimulatedJiraIssue(key, "10001", key, labels, "", clock.GetUtcNow());
+        lock (gate)
+        {
+            if (issues.Any(existing => existing.Key == key)) throw new InvalidOperationException($"The ticket {key} already exists.");
+            issues.Add(issue);
+        }
+
+        return issue;
+    }
+
+    /// <summary>Cambia la categoría del estado del ticket (<c>new</c>, <c>indeterminate</c> o <c>done</c>).</summary>
+    public void SetStatus(string key, string categoryKey) => Required(key).SetCategory(categoryKey, clock.GetUtcNow());
+
+    /// <summary>El soporte escribe un comentario; devuelve su id.</summary>
+    public string AddComment(string key, string text)
+    {
+        string id;
+        lock (gate) id = (nextCommentId++).ToString(CultureInfo.InvariantCulture);
+        Required(key).AddComment(id, text, clock.GetUtcNow());
+        return id;
+    }
+
+    public void EditComment(string key, string id, string text) => Required(key).EditComment(id, text, clock.GetUtcNow());
+
+    public void DeleteComment(string key, string id) => Required(key).DeleteComment(id, clock.GetUtcNow());
+
+    /// <summary>El próximo comentario que crea la API se guarda y la respuesta es un 500: la respuesta se pierde.</summary>
+    public void LoseNextCommentResponse()
+    {
+        lock (gate) lostComments++;
+    }
+
+    private SimulatedJiraIssue Required(string key) => Find(key) ?? throw new InvalidOperationException($"The ticket {key} does not exist.");
 
     /// <summary>Desde ahora cada llamada espera, sin contestar, hasta <see cref="Release"/>.</summary>
     public void Hold() => HoldCalls(attachmentsOnly: false);
@@ -143,6 +198,12 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/issue") return await CreateAsync(request, cancellationToken);
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/search/jql") return await SearchAsync(request, cancellationToken);
+        if (CommentPath().Match(path) is { Success: true } commented)
+        {
+            if (request.Method == HttpMethod.Get) return ListComments(commented.Groups[1].Value, request.RequestUri!.Query);
+            if (request.Method == HttpMethod.Post) return await CreateCommentAsync(commented.Groups[1].Value, request, cancellationToken);
+        }
+
         if (IssuePath().Match(path) is { Success: true } issue)
         {
             if (request.Method == HttpMethod.Get && request.RequestUri?.Query == "?fields=attachment") return ListAttachments(issue.Groups[1].Value);
@@ -198,11 +259,81 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         var label = LabelClause().Match(jql).Groups[1].Value;
         var now = clock.GetUtcNow();
         var found = IssuesLabeled(label).Where(issue => issue.CreatedAt + SearchLag <= now);
+        if (UpdatedClause().Match(jql) is { Success: true } window)
+        {
+            var since = now - TimeSpan.FromMinutes(int.Parse(window.Groups[1].Value, CultureInfo.InvariantCulture));
+            found = found.Where(issue => issue.UpdatedAt >= since);
+        }
+
         return Json(HttpStatusCode.OK, new JsonObject
         {
-            ["issues"] = new JsonArray([.. found.Select(issue => (JsonNode)new JsonObject { ["key"] = issue.Key })]),
+            ["issues"] = new JsonArray([.. found.Select(issue => (JsonNode)new JsonObject
+            {
+                ["key"] = issue.Key,
+                ["fields"] = new JsonObject
+                {
+                    ["status"] = new JsonObject { ["statusCategory"] = new JsonObject { ["key"] = issue.CategoryKey } },
+                },
+            })]),
+            ["isLast"] = true,
         });
     }
+
+    private HttpResponseMessage ListComments(string key, string query)
+    {
+        Interlocked.Increment(ref commentReads);
+        if (Find(key) is not { } issue) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        var parameters = HttpUtility.ParseQueryString(query);
+        var startAt = int.Parse(parameters["startAt"] ?? "0", CultureInfo.InvariantCulture);
+        var maxResults = int.Parse(parameters["maxResults"] ?? "50", CultureInfo.InvariantCulture);
+        var all = issue.Comments;
+        return Json(HttpStatusCode.OK, new JsonObject
+        {
+            ["startAt"] = startAt,
+            ["maxResults"] = maxResults,
+            ["total"] = all.Count,
+            ["comments"] = new JsonArray([.. all.Skip(startAt).Take(maxResults).Select(comment => (JsonNode)new JsonObject
+            {
+                ["id"] = comment.Id,
+                ["created"] = comment.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+0000'", CultureInfo.InvariantCulture),
+                ["body"] = Document(comment.Text),
+            })]),
+        });
+    }
+
+    private async Task<HttpResponseMessage> CreateCommentAsync(string key, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref commentCreates);
+        if (Find(key) is not { } issue) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        var text = TextOf(JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["body"]!).TrimEnd('\n');
+        string id;
+        bool lose;
+        lock (gate)
+        {
+            id = (nextCommentId++).ToString(CultureInfo.InvariantCulture);
+            lose = lostComments > 0;
+            if (lose) lostComments--;
+        }
+
+        issue.AddComment(id, text, clock.GetUtcNow());
+        return lose
+            ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            : Json(HttpStatusCode.Created, new JsonObject { ["id"] = id });
+    }
+
+    // A comment as Jira returns it: one paragraph per line of text.
+    private static JsonObject Document(string text) => new()
+    {
+        ["type"] = "doc",
+        ["version"] = 1,
+        ["content"] = new JsonArray([.. text.Split('\n').Select(line => (JsonNode)new JsonObject
+        {
+            ["type"] = "paragraph",
+            ["content"] = line.Length == 0
+                ? new JsonArray()
+                : new JsonArray(new JsonObject { ["type"] = "text", ["text"] = line }),
+        })]),
+    };
 
     private HttpResponseMessage ListAttachments(string key)
     {
@@ -280,15 +411,27 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)(/attachments)?$")]
     private static partial Regex IssuePath();
 
+    [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/comment$")]
+    private static partial Regex CommentPath();
+
     [GeneratedRegex("labels = \"([^\"]+)\"")]
     private static partial Regex LabelClause();
+
+    [GeneratedRegex("updated >= \"-([0-9]+)m\"")]
+    private static partial Regex UpdatedClause();
 }
 
-/// <summary>Un ticket del Jira simulado: lo que llegó al crearlo y sus adjuntos, con su contenido.</summary>
+/// <summary>
+/// Un ticket del Jira simulado: lo que llegó al crearlo, la categoría de su estado, cuándo cambió por última vez, sus
+/// comentarios y sus adjuntos, con su contenido.
+/// </summary>
 internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string summary, IReadOnlyList<string> labels, string description,
     DateTimeOffset createdAt)
 {
     private readonly List<(string Name, byte[] Content)> attachments = [];
+    private readonly List<SimulatedJiraComment> comments = [];
+    private string categoryKey = "new";
+    private DateTimeOffset updatedAt = createdAt;
 
     public string Key { get; } = key;
     public string IssueTypeId { get; } = issueTypeId;
@@ -296,6 +439,71 @@ internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string 
     public IReadOnlyList<string> Labels { get; } = labels;
     public string Description { get; } = description;
     public DateTimeOffset CreatedAt { get; } = createdAt;
+
+    /// <summary>La categoría del estado: <c>new</c> por omisión.</summary>
+    public string CategoryKey
+    {
+        get
+        {
+            lock (comments) return categoryKey;
+        }
+    }
+
+    /// <summary>Cuándo cambió por última vez: al crearlo, al cambiar su estado y al escribir, editar o borrar un comentario.</summary>
+    public DateTimeOffset UpdatedAt
+    {
+        get
+        {
+            lock (comments) return updatedAt;
+        }
+    }
+
+    /// <summary>Los comentarios, en el orden en que se escribieron.</summary>
+    public IReadOnlyList<SimulatedJiraComment> Comments
+    {
+        get
+        {
+            lock (comments) return [.. comments];
+        }
+    }
+
+    public void SetCategory(string category, DateTimeOffset at)
+    {
+        lock (comments)
+        {
+            categoryKey = category;
+            updatedAt = at;
+        }
+    }
+
+    public void AddComment(string id, string text, DateTimeOffset at)
+    {
+        lock (comments)
+        {
+            comments.Add(new SimulatedJiraComment(id, text, at));
+            updatedAt = at;
+        }
+    }
+
+    public void EditComment(string id, string text, DateTimeOffset at)
+    {
+        lock (comments)
+        {
+            var index = comments.FindIndex(comment => comment.Id == id);
+            if (index < 0) throw new InvalidOperationException($"The comment {id} does not exist.");
+            comments[index] = comments[index] with { Text = text };
+            updatedAt = at;
+        }
+    }
+
+    public void DeleteComment(string id, DateTimeOffset at)
+    {
+        lock (comments)
+        {
+            if (comments.RemoveAll(comment => comment.Id == id) == 0) throw new InvalidOperationException($"The comment {id} does not exist.");
+            updatedAt = at;
+        }
+    }
 
     public IReadOnlyList<(string Name, byte[] Content)> Attachments
     {
@@ -312,3 +520,6 @@ internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string 
         lock (attachments) attachments.Add((name, content));
     }
 }
+
+/// <summary>Un comentario del Jira simulado: su id, su texto (una línea por párrafo) y cuándo se escribió.</summary>
+internal sealed record SimulatedJiraComment(string Id, string Text, DateTimeOffset CreatedAt);

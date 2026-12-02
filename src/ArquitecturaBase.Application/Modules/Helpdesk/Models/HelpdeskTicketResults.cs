@@ -1,3 +1,5 @@
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 // Los resultados de IHelpdeskTicketClient. Incierto: 408, 429, 5xx, timeout o falla de red, y el efecto pudo hacerse.
@@ -52,4 +54,64 @@ public abstract record HelpdeskTicketAttachResult
     public sealed record Uncertain : HelpdeskTicketAttachResult;
 
     public sealed record Rejected(int StatusCode) : HelpdeskTicketAttachResult;
+}
+
+/// <summary>Un ticket de la instalación que cambió: su clave y la categoría de su estado.</summary>
+public sealed record HelpdeskTicketChange(string Key, HelpdeskTicketStatus Status);
+
+/// <summary>Los tickets de la etiqueta de la instalación que cambiaron en la ventana, incierta o rechazada.</summary>
+public abstract record HelpdeskTicketChangesResult
+{
+    private HelpdeskTicketChangesResult() { }
+
+    public sealed record Listed(IReadOnlyList<HelpdeskTicketChange> Tickets) : HelpdeskTicketChangesResult
+    {
+        public override string ToString() => $"Listed {{ Tickets = [{string.Join(", ", Tickets.Select(ticket => ticket.Key))}] }}";
+    }
+
+    public sealed record Uncertain : HelpdeskTicketChangesResult;
+
+    public sealed record Rejected(int StatusCode) : HelpdeskTicketChangesResult;
+}
+
+/// <summary>
+/// Los comentarios de un ticket que son para la persona (empiezan con <c>#cliente</c>), sin la marca; incierta o rechazada.
+/// Los demás comentarios no salen del cliente.
+/// </summary>
+public abstract record HelpdeskCustomerCommentsResult
+{
+    private HelpdeskCustomerCommentsResult() { }
+
+    public sealed record Listed(IReadOnlyList<HelpdeskSupportCommentContent> Comments) : HelpdeskCustomerCommentsResult
+    {
+        public override string ToString() => $"Listed {{ Comments = {Comments.Count} }}";
+    }
+
+    public sealed record Uncertain : HelpdeskCustomerCommentsResult;
+
+    public sealed record Rejected(int StatusCode) : HelpdeskCustomerCommentsResult;
+}
+
+/// <summary>La búsqueda de un comentario por su marca: su id, ninguno o incierta (también si Jira la rechazó, para no comentar dos veces).</summary>
+public abstract record HelpdeskCommentFindResult
+{
+    private HelpdeskCommentFindResult() { }
+
+    public sealed record Found(string Id) : HelpdeskCommentFindResult;
+
+    public sealed record NotFound : HelpdeskCommentFindResult;
+
+    public sealed record Uncertain : HelpdeskCommentFindResult;
+}
+
+/// <summary>El alta de un comentario: su id, incierta o rechazada.</summary>
+public abstract record HelpdeskCommentCreateResult
+{
+    private HelpdeskCommentCreateResult() { }
+
+    public sealed record Created(string Id) : HelpdeskCommentCreateResult;
+
+    public sealed record Uncertain : HelpdeskCommentCreateResult;
+
+    public sealed record Rejected(int StatusCode) : HelpdeskCommentCreateResult;
 }

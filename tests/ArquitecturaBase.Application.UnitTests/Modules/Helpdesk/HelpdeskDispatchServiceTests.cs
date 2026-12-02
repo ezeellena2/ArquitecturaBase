@@ -379,6 +379,18 @@ public sealed class HelpdeskDispatchServiceTests
             return new HelpdeskTicketAttachResult.Attached();
         }
 
+        public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch of requests does not query the changes.");
+
+        public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch of requests does not read comments.");
+
+        public Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch of requests does not read comments.");
+
+        public Task<HelpdeskCommentCreateResult> CommentAsync(string key, HelpdeskCommentDraft draft, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch of requests does not comment.");
+
         internal sealed record Ticket(string Key, HelpdeskTicketDraft Draft)
         {
             public List<string> Attachments { get; } = [];

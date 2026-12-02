@@ -316,6 +316,324 @@ public sealed class JiraHelpdeskTicketClientTests
         Assert.Single(unavailable.Requests);
     }
 
+    private const string ChangesJql = "project = SOP AND labels = \"cliente-pruebas\"";
+
+    [Fact]
+    public async Task Changed_tickets_search_the_label_of_the_installation_with_the_window_relative_to_jira_and_only_the_status()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody(("SOP-7", "indeterminate"))));
+
+        var result = await Create(handler).ListChangedAsync("cliente-pruebas", 15, Ct);
+
+        Assert.Equal([new HelpdeskTicketChange("SOP-7", HelpdeskTicketStatus.InProgress)], Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets);
+        var request = Assert.Single(handler.Requests);
+        AssertCall(request, HttpMethod.Post, "/rest/api/3/search/jql");
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal(ChangesJql + " AND updated >= \"-15m\"", body.RootElement.GetProperty("jql").GetString());
+        Assert.Equal(["status"], body.RootElement.GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(JiraHelpdeskTicketClient.PageSize, body.RootElement.GetProperty("maxResults").GetInt32());
+        Assert.False(body.RootElement.TryGetProperty("nextPageToken", out _));
+    }
+
+    [Fact]
+    public async Task Changed_tickets_without_a_window_search_all_of_the_label()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody()));
+
+        var result = await Create(handler).ListChangedAsync("cliente-pruebas", null, Ct);
+
+        Assert.Empty(Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.Equal(ChangesJql, body.RootElement.GetProperty("jql").GetString());
+    }
+
+    [Fact]
+    public async Task Changed_tickets_follow_the_next_page_token_until_the_last_page()
+    {
+        var page = 0;
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ++page == 1
+            ? NotLast(ChangesBody(("SOP-1", "new")), "token-2")
+            : ChangesBody(("SOP-2", "done"))));
+
+        var result = await Create(handler).ListChangedAsync("cliente-pruebas", null, Ct);
+
+        Assert.Equal(["SOP-1", "SOP-2"], Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets.Select(ticket => ticket.Key));
+        Assert.Equal(2, handler.Requests.Count);
+        using var first = JsonDocument.Parse(handler.Requests[0].Body);
+        using var second = JsonDocument.Parse(handler.Requests[1].Body);
+        Assert.False(first.RootElement.TryGetProperty("nextPageToken", out _));
+        Assert.Equal("token-2", second.RootElement.GetProperty("nextPageToken").GetString());
+    }
+
+    [Theory]
+    [InlineData("new", HelpdeskTicketStatus.ToDo)]
+    [InlineData("indeterminate", HelpdeskTicketStatus.InProgress)]
+    [InlineData("done", HelpdeskTicketStatus.Done)]
+    [InlineData("undefined", HelpdeskTicketStatus.ToDo)]
+    public async Task The_status_category_decides_the_ticket_status(string category, HelpdeskTicketStatus expected)
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody(("SOP-7", category))));
+
+        var result = await Create(handler).ListChangedAsync("cliente-pruebas", null, Ct);
+
+        Assert.Equal(expected, Assert.Single(Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets).Status);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task A_window_of_less_than_a_minute_is_a_bug(int minutes)
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody()));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Create(handler).ListChangedAsync("cliente-pruebas", minutes, Ct));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("bad\"label")]
+    [InlineData("two words")]
+    public async Task A_label_that_could_change_the_jql_is_a_bug(string label)
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody()));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Create(handler).ListChangedAsync(label, null, Ct));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_rejected_page_of_changes_is_a_rejection_and_a_failing_second_page_is_uncertain()
+    {
+        using var rejected = new FakeJira(_ => Json(HttpStatusCode.BadRequest, "{}"));
+        Assert.Equal(new HelpdeskTicketChangesResult.Rejected(400), await Create(rejected).ListChangedAsync("cliente-pruebas", 5, Ct));
+
+        var page = 0;
+        using var failing = new FakeJira(_ => ++page == 1
+            ? Json(HttpStatusCode.OK, NotLast(ChangesBody(("SOP-1", "new")), "t"))
+            : Json(HttpStatusCode.ServiceUnavailable, "{}"));
+        Assert.IsType<HelpdeskTicketChangesResult.Uncertain>(await Create(failing).ListChangedAsync("cliente-pruebas", 5, Ct));
+    }
+
+    [Fact]
+    public async Task Customer_comments_come_page_by_page_and_only_the_ones_for_the_person_leave_without_the_marker()
+    {
+        var first = string.Join(',', Enumerable.Range(0, JiraHelpdeskTicketClient.PageSize)
+            .Select(index => CommentJson((20000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                index == 0 ? "#cliente Ya lo vemos" : "nota interna", "2026-12-02T10:12:33.123+0000")));
+        var bodies = new Queue<string>([
+            $$"""{"startAt":0,"maxResults":100,"total":101,"comments":[{{first}}]}""",
+            $$"""{"startAt":100,"maxResults":100,"total":101,"comments":[{{CommentJson("30001", "#CLIENTE: Listo, probalo", "2026-12-02T10:12:33.123-0300")}}]}""",
+        ]);
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, bodies.Dequeue()));
+
+        var result = await Create(handler).ListCustomerCommentsAsync("SOP-7", Ct);
+
+        var listed = Assert.IsType<HelpdeskCustomerCommentsResult.Listed>(result);
+        Assert.Equal(
+            [("20000", "Ya lo vemos", new DateTime(2026, 12, 2, 10, 12, 33, 123, DateTimeKind.Utc)),
+                ("30001", "Listo, probalo", new DateTime(2026, 12, 2, 13, 12, 33, 123, DateTimeKind.Utc))],
+            listed.Comments.Select(comment => (comment.JiraCommentId, comment.Text, comment.WrittenAtUtc)));
+        Assert.Equal(DateTimeKind.Utc, listed.Comments[1].WrittenAtUtc.Kind);
+        Assert.Equal(2, handler.Requests.Count);
+        AssertCall(handler.Requests[0], HttpMethod.Get, "/rest/api/3/issue/SOP-7/comment");
+        Assert.Equal("?startAt=0&maxResults=100&orderBy=created", handler.Requests[0].Uri.Query);
+        Assert.Equal("?startAt=100&maxResults=100&orderBy=created", handler.Requests[1].Uri.Query);
+        Assert.DoesNotContain("probalo", listed.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_text_of_a_comment_is_read_from_its_paragraphs_and_breaks()
+    {
+        const string Body = """
+            {"startAt":0,"maxResults":100,"total":1,"comments":[{"id":"10","created":"2026-12-02T10:00:00.000+0000","body":{"type":"doc","version":1,"content":[
+            {"type":"paragraph","content":[{"type":"text","text":"#cliente Primera"},{"type":"hardBreak"},{"type":"text","text":"línea"}]},
+            {"type":"paragraph","content":[{"type":"text","text":"Segundo "},{"type":"mention","attrs":{"id":"1","text":"@Ana"}}]}]}}]}
+            """;
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, Body));
+
+        var result = await Create(handler).ListCustomerCommentsAsync("SOP-7", Ct);
+
+        Assert.Equal("Primera\nlínea\nSegundo @Ana", Assert.Single(Assert.IsType<HelpdeskCustomerCommentsResult.Listed>(result).Comments).Text);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, 404)]
+    [InlineData(HttpStatusCode.Forbidden, 403)]
+    public async Task A_rejected_read_of_comments_is_a_rejection(HttpStatusCode status, int code)
+    {
+        using var handler = new FakeJira(_ => Json(status, "{}"));
+
+        Assert.Equal(new HelpdeskCustomerCommentsResult.Rejected(code), await Create(handler).ListCustomerCommentsAsync("SOP-7", Ct));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task A_failing_read_of_comments_is_uncertain_and_a_second_page_failing_too(HttpStatusCode status)
+    {
+        using var handler = new FakeJira(_ => Json(status, "{}"));
+        Assert.IsType<HelpdeskCustomerCommentsResult.Uncertain>(await Create(handler).ListCustomerCommentsAsync("SOP-7", Ct));
+
+        var page = 0;
+        using var second = new FakeJira(_ => ++page == 1
+            ? Json(HttpStatusCode.OK, $$"""{"startAt":0,"maxResults":1,"total":2,"comments":[{{CommentJson("1", "#cliente a", "2026-12-02T10:00:00.000+0000")}}]}""")
+            : Json(status, "{}"));
+        Assert.IsType<HelpdeskCustomerCommentsResult.Uncertain>(await Create(second).ListCustomerCommentsAsync("SOP-7", Ct));
+    }
+
+    [Fact]
+    public async Task A_comment_is_found_by_its_marker_in_any_comment_not_only_the_ones_for_the_person()
+    {
+        var body = $$"""{"startAt":0,"maxResults":100,"total":2,"comments":[{{CommentJson("1", "nota", "2026-12-02T10:00:00.000+0000")}},{{CommentJson("2", "Respondió: Ana\nMarca: respuesta-abc\nHola", "2026-12-02T10:00:00.000+0000")}}]}""";
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, body));
+
+        var result = await Create(handler).FindCommentAsync("SOP-7", "respuesta-abc", Ct);
+
+        Assert.Equal(new HelpdeskCommentFindResult.Found("2"), result);
+        AssertCall(Assert.Single(handler.Requests), HttpMethod.Get, "/rest/api/3/issue/SOP-7/comment");
+    }
+
+    [Fact]
+    public async Task A_comment_without_the_marker_is_not_found_and_a_refused_read_is_uncertain()
+    {
+        using var empty = new FakeJira(_ => Json(HttpStatusCode.OK,
+            $$"""{"startAt":0,"maxResults":100,"total":1,"comments":[{{CommentJson("1", "nota", "2026-12-02T10:00:00.000+0000")}}]}"""));
+        Assert.IsType<HelpdeskCommentFindResult.NotFound>(await Create(empty).FindCommentAsync("SOP-7", "respuesta-abc", Ct));
+
+        foreach (var status in new[] { HttpStatusCode.NotFound, HttpStatusCode.BadRequest, HttpStatusCode.InternalServerError })
+        {
+            using var refused = new FakeJira(_ => Json(status, "{}"));
+            Assert.IsType<HelpdeskCommentFindResult.Uncertain>(await Create(refused).FindCommentAsync("SOP-7", "respuesta-abc", Ct));
+        }
+    }
+
+    [Fact]
+    public async Task A_comment_posts_the_adf_with_who_answered_the_marker_and_the_text_and_returns_its_id()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.Created, """{"id":"10555","body":{}}"""));
+
+        var result = await Create(handler).CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana Gómez", "Hola\nGracias", "respuesta-abc"), Ct);
+
+        Assert.Equal(new HelpdeskCommentCreateResult.Created("10555"), result);
+        var request = Assert.Single(handler.Requests);
+        AssertCall(request, HttpMethod.Post, "/rest/api/3/issue/SOP-7/comment");
+        Assert.Equal("application/json", request.ContentType);
+        using var body = JsonDocument.Parse(request.Body);
+        var document = body.RootElement.GetProperty("body");
+        Assert.Equal("doc", document.GetProperty("type").GetString());
+        Assert.Equal(1, document.GetProperty("version").GetInt32());
+        var blocks = document.GetProperty("content").EnumerateArray().ToArray();
+        Assert.Equal("Respondió: Ana Gómez\nMarca: respuesta-abc", Text(blocks[0]));
+        Assert.Equal("rule", blocks[1].GetProperty("type").GetString());
+        Assert.Equal("Hola\nGracias", Text(blocks[2]));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "rejected")]
+    [InlineData(HttpStatusCode.NotFound, "rejected")]
+    [InlineData(HttpStatusCode.RequestTimeout, "uncertain")]
+    [InlineData(HttpStatusCode.InternalServerError, "uncertain")]
+    public async Task A_comment_that_fails_is_a_rejection_or_uncertain_by_its_status(HttpStatusCode status, string expected)
+    {
+        using var handler = new FakeJira(_ => Json(status, "{}"));
+
+        var result = await Create(handler).CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana", "Hola", "respuesta-abc"), Ct);
+
+        Assert.Equal(expected, ConversationKind(result));
+        if (result is HelpdeskCommentCreateResult.Rejected rejected) Assert.Equal((int)status, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_new_calls_are_uncertain_on_a_network_failure_an_unreadable_success_and_a_timeout()
+    {
+        foreach (var operation in ConversationOperations)
+        {
+            using var network = new FakeJira(_ => throw new HttpRequestException("Connection refused"));
+            Assert.Equal("uncertain", ConversationKind(await operation(Create(network))));
+
+            using var unreadable = new FakeJira(_ => Json(HttpStatusCode.OK, "<html>not json</html>"));
+            Assert.Equal("uncertain", ConversationKind(await operation(Create(unreadable))));
+
+            var time = new FakeTimeProvider();
+            using var slow = new FakeJira(async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+            var pending = operation(Create(slow, time));
+            await slow.Started.Task.WaitAsync(Ct);
+            time.Advance(JiraHelpdeskTicketClient.RequestTimeout);
+            Assert.Equal("uncertain", ConversationKind(await pending));
+        }
+    }
+
+    [Fact]
+    public async Task No_result_of_the_new_calls_carries_the_token_or_a_comment_text()
+    {
+        var texts = new List<string>();
+        foreach (var status in new[] { HttpStatusCode.OK, HttpStatusCode.Unauthorized, HttpStatusCode.InternalServerError })
+        {
+            foreach (var operation in ConversationOperations)
+            {
+                using var handler = new FakeJira(request => Json(status, ConversationBody(request)));
+                texts.Add((await operation(Create(handler))).ToString()!);
+            }
+        }
+
+        texts.Add(new HelpdeskCommentDraft("Ana Gómez", "secreto del texto", "respuesta-abc").ToString());
+        Assert.All(texts, text =>
+        {
+            Assert.DoesNotContain(Token, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(ExpectedBasic, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("secreto", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Ana Gómez", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("nota interna", text, StringComparison.Ordinal);
+        });
+    }
+
+    private static readonly Func<IHelpdeskTicketClient, Task<object>>[] ConversationOperations =
+    [
+        async client => await client.ListChangedAsync("cliente-pruebas", 5, Ct),
+        async client => await client.ListCustomerCommentsAsync("SOP-7", Ct),
+        async client => await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct),
+        async client => await client.CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana", "Hola", "respuesta-abc"), Ct),
+    ];
+
+    private static string ConversationKind(object result) => result switch
+    {
+        HelpdeskTicketChangesResult.Uncertain or HelpdeskCustomerCommentsResult.Uncertain or HelpdeskCommentFindResult.Uncertain
+            or HelpdeskCommentCreateResult.Uncertain => "uncertain",
+        HelpdeskTicketChangesResult.Rejected or HelpdeskCustomerCommentsResult.Rejected or HelpdeskCommentCreateResult.Rejected => "rejected",
+        _ => "success",
+    };
+
+    private static string ConversationBody(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath.EndsWith("/comment", StringComparison.Ordinal)
+            ? """{"id":"10555"}"""
+            : request.Method == HttpMethod.Post
+                ? ChangesBody(("SOP-7", "new"))
+                : $$"""{"startAt":0,"maxResults":100,"total":1,"comments":[{{CommentJson("1", "#cliente nota interna", "2026-12-02T10:00:00.000+0000")}}]}""";
+
+    private static string NotLast(string body, string token) =>
+        body.Replace("\"isLast\":true", $"\"isLast\":false,\"nextPageToken\":\"{token}\"", StringComparison.Ordinal);
+
+    private static string ChangesBody(params (string Key, string Category)[] tickets) =>
+        "{\"issues\":[" + string.Join(',', tickets.Select(ticket =>
+            "{\"id\":\"1\",\"key\":\"" + ticket.Key + "\",\"fields\":{\"status\":{\"name\":\"X\",\"statusCategory\":{\"key\":\"" + ticket.Category + "\"}}}}"))
+        + "],\"isLast\":true}";
+
+    private static string CommentJson(string id, string text, string created) => JsonSerializer.Serialize(new
+    {
+        id,
+        created,
+        body = new
+        {
+            type = "doc",
+            version = 1,
+            content = text.Split('\n').Select(line => new { type = "paragraph", content = new[] { new { type = "text", text = line } } }).ToArray(),
+        },
+    });
+
     private static readonly Func<IHelpdeskTicketClient, Task<object>>[] Operations =
     [
         async client => await client.CreateAsync(Draft(HelpdeskRequestType.Problem), Ct),

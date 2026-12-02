@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +14,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 /// <summary>
 /// El cliente de la API REST v3 de Jira Cloud del soporte, con Basic (el correo y el token de la cuenta del soporte):
 /// <c>POST /rest/api/3/issue</c>, <c>POST /rest/api/3/search/jql</c>, <c>GET /rest/api/3/issue/{key}?fields=attachment</c>
-/// y <c>POST /rest/api/3/issue/{key}/attachments</c>. Cada llamada va una vez y espera hasta <see cref="RequestTimeout"/>:
+/// y <c>POST /rest/api/3/issue/{key}/attachments</c>; en la fase 2, la misma búsqueda por la etiqueta de la instalación y
+/// la fecha de cambio, y <c>GET</c> y <c>POST /rest/api/3/issue/{key}/comment</c>, por páginas de <see cref="PageSize"/>.
+/// Cada llamada va una vez y espera hasta <see cref="RequestTimeout"/>:
 /// su HttpClient no tiene loggers, resiliencia ni redirecciones, porque los reintentos son del worker del envío. 2xx es
 /// éxito; 408, 429, 5xx, timeout y fallas de red, incierto; el resto, rechazo. Ni los resultados ni las excepciones llevan
 /// el token ni el cuerpo de la respuesta.
@@ -23,6 +26,9 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
 {
     /// <summary>Lo que espera cada llamada, incluida la subida de una captura de hasta 5 MiB.</summary>
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Cuántos tickets o comentarios pide cada página.</summary>
+    internal const int PageSize = 100;
 
     public async Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
     {
@@ -55,12 +61,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
 
     public async Task<HelpdeskTicketFindResult> FindByLabelAsync(string label, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        if (label.Any(character => character is '"' or '\\' || char.IsWhiteSpace(character)))
-        {
-            throw new ArgumentException("A Jira label has no quotes, backslashes or spaces.", nameof(label));
-        }
-
+        RequireLabel(label);
         var jira = Connection();
         var body = new JsonObject
         {
@@ -123,6 +124,143 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             Reply.Refused { StatusCode: var status } => new HelpdeskTicketAttachResult.Rejected(status),
             _ => new HelpdeskTicketAttachResult.Uncertain(),
         };
+    }
+
+    public async Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken)
+    {
+        RequireLabel(label);
+        if (changedWithinMinutes is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(changedWithinMinutes), changedWithinMinutes, "The window is at least a minute.");
+        }
+
+        var jira = Connection();
+        // Relative to Jira's clock: an absolute date would be read in the time zone of the support account.
+        var jql = $"project = {jira.Options.ProjectKey} AND labels = \"{label}\""
+            + (changedWithinMinutes is { } minutes ? $" AND updated >= \"-{minutes.ToString(CultureInfo.InvariantCulture)}m\"" : "");
+        var tickets = new List<HelpdeskTicketChange>();
+        string? pageToken = null;
+        do
+        {
+            var body = new JsonObject { ["jql"] = jql, ["fields"] = new JsonArray("status"), ["maxResults"] = PageSize };
+            if (pageToken is not null) body["nextPageToken"] = pageToken;
+            using var request = jira.Request(HttpMethod.Post, "rest/api/3/search/jql", Json(body));
+            var reply = await SendAsync(request, cancellationToken);
+            if (reply is Reply.Refused { StatusCode: var status }) return new HelpdeskTicketChangesResult.Rejected(status);
+            if ((reply is Reply.Success { Body: var json } ? Read(json, ChangesPage.Of) : null) is not { } page)
+            {
+                return new HelpdeskTicketChangesResult.Uncertain();
+            }
+
+            tickets.AddRange(page.Tickets);
+            pageToken = page.NextPageToken;
+        }
+        while (pageToken is not null);
+
+        return new HelpdeskTicketChangesResult.Listed(tickets);
+    }
+
+    public async Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken)
+    {
+        var (comments, refused) = await ReadCommentsAsync(key, cancellationToken);
+        if (comments is null)
+        {
+            return refused is { } status ? new HelpdeskCustomerCommentsResult.Rejected(status) : new HelpdeskCustomerCommentsResult.Uncertain();
+        }
+
+        // Only the comments for the person leave the client: the rest never reach the database, the logs or the screen.
+        var forCustomer = new List<HelpdeskSupportCommentContent>();
+        foreach (var comment in comments)
+        {
+            if (HelpdeskSupportComment.TextForCustomer(comment.Text) is { } text)
+            {
+                forCustomer.Add(new HelpdeskSupportCommentContent(comment.Id, text, comment.CreatedAtUtc));
+            }
+        }
+
+        return new HelpdeskCustomerCommentsResult.Listed(forCustomer);
+    }
+
+    public async Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(marker);
+        var (comments, _) = await ReadCommentsAsync(key, cancellationToken);
+
+        // A refused read cannot say the comment is not there: commenting again could duplicate it.
+        if (comments is null) return new HelpdeskCommentFindResult.Uncertain();
+        return comments.FirstOrDefault(comment => comment.Text.Contains(marker, StringComparison.Ordinal)) is { } found
+            ? new HelpdeskCommentFindResult.Found(found.Id)
+            : new HelpdeskCommentFindResult.NotFound();
+    }
+
+    public async Task<HelpdeskCommentCreateResult> CommentAsync(string key, HelpdeskCommentDraft draft, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(draft);
+        var jira = Connection();
+
+        using var request = jira.Request(HttpMethod.Post, $"rest/api/3/issue/{Uri.EscapeDataString(key)}/comment",
+            Json(new JsonObject { ["body"] = JiraDocument.OfComment(draft) }));
+        return await SendAsync(request, cancellationToken) switch
+        {
+            Reply.Success { Body: var json } when Read(json, root => root.GetProperty("id").GetString() ?? "") is { Length: > 0 } id =>
+                new HelpdeskCommentCreateResult.Created(id),
+            Reply.Refused { StatusCode: var status } => new HelpdeskCommentCreateResult.Rejected(status),
+            _ => new HelpdeskCommentCreateResult.Uncertain(),
+        };
+    }
+
+    // Every page of the ticket's comments with the text of each one. Without comments, the status when Jira refused, or
+    // nothing when the answer was uncertain.
+    private async Task<(IReadOnlyList<JiraComment>? Comments, int? RefusedStatus)> ReadCommentsAsync(string key,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var jira = Connection();
+        var comments = new List<JiraComment>();
+        while (true)
+        {
+            var path = $"rest/api/3/issue/{Uri.EscapeDataString(key)}/comment?startAt={comments.Count.ToString(CultureInfo.InvariantCulture)}"
+                + $"&maxResults={PageSize.ToString(CultureInfo.InvariantCulture)}&orderBy=created";
+            using var request = jira.Request(HttpMethod.Get, path, content: null);
+            var reply = await SendAsync(request, cancellationToken);
+            if (reply is Reply.Refused { StatusCode: var status }) return (null, status);
+            if ((reply is Reply.Success { Body: var json } ? Read(json, CommentsPage.Of) : null) is not { } page) return (null, null);
+
+            comments.AddRange(page.Comments);
+            if (page.Comments.Count == 0 || comments.Count >= page.Total) return (comments, null);
+        }
+    }
+
+    private static void RequireLabel(string label)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        if (label.Any(character => character is '"' or '\\' || char.IsWhiteSpace(character)))
+        {
+            throw new ArgumentException("A Jira label has no quotes, backslashes or spaces.", nameof(label));
+        }
+    }
+
+    // The category of the status, which does not change when the support renames or adds statuses. «No category» is to do.
+    private static HelpdeskTicketStatus StatusOf(string? categoryKey) => categoryKey switch
+    {
+        "indeterminate" => HelpdeskTicketStatus.InProgress,
+        "done" => HelpdeskTicketStatus.Done,
+        _ => HelpdeskTicketStatus.ToDo,
+    };
+
+    // Jira writes the offset without a colon (2026-12-02T10:12:33.123-0300), which the ISO parser does not take.
+    private static DateTime JiraTime(string? value)
+    {
+        var text = value ?? throw new JsonException("A comment has no creation time.");
+        if (text.Length > 5 && (text[^5] is '+' or '-') && text.AsSpan(text.Length - 4).IndexOfAnyExceptInRange('0', '9') < 0)
+        {
+            text = string.Concat(text.AsSpan(0, text.Length - 2), ":", text.AsSpan(text.Length - 2));
+        }
+
+        return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            ? parsed.UtcDateTime
+            : throw new JsonException("A comment has a creation time that is not a date.");
     }
 
     private JiraConnection Connection()
@@ -190,6 +328,35 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         }
 
         public override string ToString() => $"JiraConnection {{ Site = {Site} }}";
+    }
+
+    private sealed record ChangesPage(IReadOnlyList<HelpdeskTicketChange> Tickets, string? NextPageToken)
+    {
+        public static ChangesPage Of(JsonElement root)
+        {
+            var tickets = root.GetProperty("issues").EnumerateArray().Select(issue => new HelpdeskTicketChange(
+                issue.GetProperty("key").GetString() is { Length: > 0 } key ? key : throw new JsonException("An issue has no key."),
+                StatusOf(issue.GetProperty("fields").GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString())))
+                .ToArray();
+            var last = root.TryGetProperty("isLast", out var isLast) && isLast.ValueKind == JsonValueKind.True;
+            var token = root.TryGetProperty("nextPageToken", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
+            return new ChangesPage(tickets, last ? null : token);
+        }
+    }
+
+    private sealed record CommentsPage(IReadOnlyList<JiraComment> Comments, int Total)
+    {
+        public static CommentsPage Of(JsonElement root) => new(
+            [.. root.GetProperty("comments").EnumerateArray().Select(comment => new JiraComment(
+                comment.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("A comment has no id."),
+                comment.TryGetProperty("body", out var body) ? JiraDocument.TextOf(body) : "",
+                JiraTime(comment.GetProperty("created").GetString())))],
+            root.GetProperty("total").GetInt32());
+    }
+
+    private sealed record JiraComment(string Id, string Text, DateTime CreatedAtUtc)
+    {
+        public override string ToString() => $"JiraComment {{ Id = {Id}, Text = [REDACTED] }}";
     }
 
     private abstract record Reply
