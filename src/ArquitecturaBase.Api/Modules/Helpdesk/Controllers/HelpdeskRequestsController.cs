@@ -14,14 +14,16 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 /// <summary>
 /// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta responde 202 con el pedido y sin Location: el
 /// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera. La lista es
-/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>.
+/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. <c>refresh</c> consulta a Jira (a lo sumo
+/// una vez por minuto en la instalación) y responde 204, o 500 <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó.
 /// </summary>
 [ApiController]
 [Route("api/helpdesk")]
 [Tags("Helpdesk")]
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries) : ControllerBase
+public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
+    IHelpdeskSyncService sync) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -42,6 +44,12 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Create([FromForm] CreateHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
         (await service.CreateAsync(await MapAsync(request, cancellationToken), cancellationToken)).ToAcceptedResult(this);
+
+    [HttpPost("refresh")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> Refresh(CancellationToken cancellationToken) =>
+        (await sync.RefreshAsync(cancellationToken)).ToActionResult(this);
 
     [HttpGet("limits")]
     [ProducesResponseType<HelpdeskLimitsResponse>(StatusCodes.Status200OK)]

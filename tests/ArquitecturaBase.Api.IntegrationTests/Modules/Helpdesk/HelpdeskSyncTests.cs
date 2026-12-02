@@ -1,0 +1,250 @@
+using System.Globalization;
+using System.Net;
+using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
+
+/// <summary>
+/// La consulta a pedido a Jira por HTTP sobre PostgreSQL y un <see cref="SimulatedJira"/> compartido: 401, 403 y 404 apagado;
+/// dos consultas en el mismo minuto, también desde dos hosts, buscan una sola vez; un ticket en curso deja su estado, sólo el
+/// comentario <c>#cliente</c> sin la marca y lo nuevo; pasado un minuto se ven la edición y el borrado; con Jira caído la
+/// consulta responde el error sin tocar nada, lo repite dentro del minuto sin llamar y al volver anda. El token no sale en los
+/// logs ni en las respuestas. La fila de la consulta es una por base: cada test la deja como al principio y mueve el reloj de
+/// la factory; los contadores de Jira son acumulados, así que se comparan diferencias.
+/// </summary>
+[Collection(ApiTestGroup.Name)]
+public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
+{
+    private const string Refresh = "/api/helpdesk/refresh";
+    private const string Label = "cliente-pruebas";
+    private readonly List<Guid> seeded = [];
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => await ResetSyncAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (seeded.Count > 0)
+        {
+            await factory.InTransactionAsync(async services =>
+            {
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                db.RemoveRange(await db.Set<HelpdeskRequest>().Where(request => seeded.Contains(request.Id)).ToListAsync(Ct));
+            });
+        }
+
+        await ResetSyncAsync();
+    }
+
+    [Fact]
+    public async Task The_refresh_answers_401_without_a_session_403_without_permission_204_with_it_and_404_when_the_module_is_off()
+    {
+        using var anonymous = factory.CreateClient();
+        using var outsider = await AccountAsync(factory, []);
+        using var person = await AccountAsync(factory, [HelpdeskPermissions.Request]);
+        await using var off = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Helpdesk:Jira:BaseUrl", "")
+            .UseSetting("Helpdesk:Jira:ApiToken", "")
+            .UseSetting("Helpdesk:CustomerLabel", ""));
+        using var offPerson = await AccountAsync(off, [HelpdeskPermissions.Request]);
+
+        using var withoutSession = await anonymous.PostAsync(Refresh, null, Ct);
+        using var withoutPermission = await outsider.PostAsync(Refresh, null, Ct);
+        using var allowed = await person.PostAsync(Refresh, null, Ct);
+        using var moduleOff = await offPerson.PostAsync(Refresh, null, Ct);
+
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NoContent, HttpStatusCode.NotFound),
+            (withoutSession.StatusCode, withoutPermission.StatusCode, allowed.StatusCode, moduleOff.StatusCode));
+        Assert.Empty(await allowed.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Two_queries_in_the_same_minute_and_from_two_hosts_search_jira_once()
+    {
+        var jira = NewJira();
+        await using var first = Host(jira);
+        await using var second = Host(jira);
+        using var one = await AccountAsync(first, [HelpdeskPermissions.Request]);
+        using var other = await AccountAsync(second, [HelpdeskPermissions.Request]);
+        var before = jira.SearchCalls;
+
+        using var firstAnswer = await one.PostAsync(Refresh, null, Ct);
+        using var sameHost = await one.PostAsync(Refresh, null, Ct);
+        using var otherHost = await other.PostAsync(Refresh, null, Ct);
+
+        Assert.All([firstAnswer, sameHost, otherHost], answer => Assert.Equal(HttpStatusCode.NoContent, answer.StatusCode));
+        Assert.Equal(1, jira.SearchCalls - before);
+
+        factory.Clock.Advance(HelpdeskSync.MinimumInterval);
+        using var later = await other.PostAsync(Refresh, null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, later.StatusCode);
+        Assert.Equal(2, jira.SearchCalls - before);
+    }
+
+    [Fact]
+    public async Task An_in_progress_ticket_leaves_its_status_and_only_the_customer_comment_without_the_marker_as_news()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        using var person = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var key = await SeedAsync(jira);
+        jira.SetStatus(key, "indeterminate");
+        var customer = jira.AddComment(key, "#cliente Ya lo estamos viendo");
+        jira.AddComment(key, "Nota interna: es el cliente de siempre");
+
+        using var response = await person.PostAsync(Refresh, null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var request = await StoredAsync(key);
+        Assert.Equal(HelpdeskTicketStatus.InProgress, request.TicketStatus);
+        var comment = Assert.Single(request.SupportComments);
+        Assert.Equal((customer, "Ya lo estamos viendo"), (comment.JiraCommentId, comment.Text));
+        Assert.Equal(factory.Clock.GetUtcNow().UtcDateTime, request.NewsAtUtc);
+    }
+
+    [Fact]
+    public async Task After_a_minute_an_edit_a_new_comment_and_a_delete_in_jira_are_seen()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        using var person = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var key = await SeedAsync(jira);
+        var edited = jira.AddComment(key, "#cliente Primera versión");
+        var deleted = jira.AddComment(key, "#cliente Se borra");
+        using var first = await person.PostAsync(Refresh, null, Ct);
+        Assert.Equal(2, (await StoredAsync(key)).SupportComments.Count);
+
+        factory.Clock.Advance(HelpdeskSync.MinimumInterval);
+        jira.EditComment(key, edited, "#cliente Segunda versión");
+        jira.DeleteComment(key, deleted);
+        var added = jira.AddComment(key, "#cliente Un comentario nuevo");
+        using var second = await person.PostAsync(Refresh, null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        var comments = (await StoredAsync(key)).SupportComments.ToDictionary(comment => comment.JiraCommentId, comment => comment.Text);
+        Assert.Equal(new Dictionary<string, string> { [edited] = "Segunda versión", [added] = "Un comentario nuevo" }, comments);
+    }
+
+    [Fact]
+    public async Task With_jira_down_the_query_answers_the_error_changes_nothing_repeats_inside_the_minute_and_works_again_when_jira_is_back()
+    {
+        var jira = NewJira();
+        var logs = new HelpdeskLogCapture();
+        await using var host = Host(jira, logs);
+        using var person = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var key = await SeedAsync(jira);
+        jira.SetStatus(key, "done");
+        jira.AddComment(key, "#cliente Listo, probalo");
+        jira.Down = true;
+        var before = jira.CallsReceived;
+        var answers = new List<string>();
+
+        using var failed = await person.PostAsync(Refresh, null, Ct);
+        answers.Add(await failed.Content.ReadAsStringAsync(Ct));
+        using var repeated = await person.PostAsync(Refresh, null, Ct);
+        answers.Add(await repeated.Content.ReadAsStringAsync(Ct));
+
+        Assert.Equal((HttpStatusCode.InternalServerError, HttpStatusCode.InternalServerError), (failed.StatusCode, repeated.StatusCode));
+        Assert.Contains("Helpdesk.Sync.JiraUnavailable", answers[0], StringComparison.Ordinal);
+        Assert.Contains("Helpdesk.Sync.JiraUnavailable", answers[1], StringComparison.Ordinal);
+        // A single call: Jira was down at the first one and the second never went out.
+        Assert.Equal(1, jira.CallsReceived - before);
+        var untouched = await StoredAsync(key);
+        Assert.Null(untouched.TicketStatus);
+        Assert.Empty(untouched.SupportComments);
+        Assert.Null(untouched.NewsAtUtc);
+
+        jira.Down = false;
+        factory.Clock.Advance(HelpdeskSync.MinimumInterval);
+        using var recovered = await person.PostAsync(Refresh, null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, recovered.StatusCode);
+        var saved = await StoredAsync(key);
+        Assert.Equal(HelpdeskTicketStatus.Done, saved.TicketStatus);
+        Assert.Equal("Listo, probalo", Assert.Single(saved.SupportComments).Text);
+
+        Assert.NotEmpty(logs.Entries);
+        foreach (var secret in new[] { HelpdeskTestModule.ApiToken, jira.BasicCredentials })
+        {
+            Assert.DoesNotContain(logs.Entries, entry => entry.Contains(secret, StringComparison.Ordinal));
+            Assert.DoesNotContain(answers, answer => answer.Contains(secret, StringComparison.Ordinal));
+        }
+
+        Assert.DoesNotContain(logs.Entries, entry => entry.Contains("Listo, probalo", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_openapi_declares_204_and_500_for_the_refresh()
+    {
+        var document = await OpenApiTests.ReadDocumentAsync(factory);
+
+        var post = document.GetProperty("paths").GetProperty(Refresh).GetProperty("post").GetProperty("responses");
+        Assert.True(post.TryGetProperty("204", out _));
+        Assert.True(post.TryGetProperty("500", out _));
+    }
+
+    private SimulatedJira NewJira() => new(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
+
+    private WebApplicationFactory<Program> Host(SimulatedJira jira, HelpdeskLogCapture? logs = null) => factory.WithWebHostBuilder(builder => builder
+        .ConfigureTestServices(services =>
+        {
+            HelpdeskTestModule.UseJira(services, jira);
+            if (logs is not null) services.AddSingleton<ILoggerProvider>(logs);
+        }));
+
+    // A request of the installation with its ticket in Jira, with a key of its own: the ticket key is unique in the database.
+    private async Task<string> SeedAsync(SimulatedJira jira)
+    {
+        var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        jira.AddIssue(key, Label);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda " + key, "Lo que pasó.", Guid.CreateVersion7(), "Ana Pruebas",
+            "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], factory.Clock.GetUtcNow().UtcDateTime).Value;
+        Assert.True(request.RecordTicket(key).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        return key;
+    }
+
+    private async Task<HelpdeskRequest> StoredAsync(string key) => Assert.Single(await factory.InTransactionAsync(services =>
+        services.GetRequiredService<IHelpdeskRequestRepository>().ListForSyncAsync([key], Ct)));
+
+    // The row of the query is one per database: every test starts and ends with the one the migration seeds. It is not auditable.
+    private async Task ResetSyncAsync() => await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlRawAsync(
+        "UPDATE \"HelpdeskSyncs\" SET \"QueriedAtUtc\" = NULL, \"CheckedUpToUtc\" = NULL, \"LastQueryFailed\" = FALSE", Ct));
+
+    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
+    private async Task<HttpClient> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)
+    {
+        var id = await factory.InTransactionAsync(async services =>
+        {
+            var role = "helpdesk-" + Guid.NewGuid().ToString("N");
+            await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, permissions, Ct);
+            var users = services.GetRequiredService<IUserRepository>();
+            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("helpdesk-sync")).Value, null, false, null, "es", Ct);
+            await users.SetRolesAsync(user.Id, [role], Ct);
+            return user.Id;
+        });
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
+        return client;
+    }
+}

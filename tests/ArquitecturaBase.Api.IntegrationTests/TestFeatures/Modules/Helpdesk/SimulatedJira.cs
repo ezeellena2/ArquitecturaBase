@@ -38,6 +38,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private int uploads;
     private int searches;
     private int commentReads;
+    private int received;
     private int commentCreates;
     private int nextNumber = 100;
 
@@ -51,6 +52,9 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     public string BasicCredentials => expectedAuthorization["Basic ".Length..];
 
     public int CreateCalls => Volatile.Read(ref creates);
+
+    /// <summary>Todas las llamadas que llegaron, también las que se cortaron por <see cref="Down"/> o por el Basic.</summary>
+    public int CallsReceived => Volatile.Read(ref received);
 
     public int SearchCalls => Volatile.Read(ref searches);
 
@@ -181,6 +185,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri?.AbsolutePath ?? "";
+        Interlocked.Increment(ref received);
         Task? waiting;
         lock (gate)
         {

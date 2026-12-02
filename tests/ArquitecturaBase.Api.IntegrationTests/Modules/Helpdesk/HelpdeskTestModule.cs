@@ -21,7 +21,7 @@ internal sealed class HelpdeskTestModule : IApiTestModule
     /// <summary>La carpeta de los ejemplos HTTP para el front, propia de Soporte; la copia `copy-helpdesk-http-fixtures.ps1`.</summary>
     public const string HttpExamplesOutput = "HELPDESK_HTTP_OUTPUT";
 
-    public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "POST /api/helpdesk/requests", "GET /api/helpdesk/limits"];
+    public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "POST /api/helpdesk/requests", "GET /api/helpdesk/limits", "POST /api/helpdesk/refresh"];
 
     public void ConfigureSettings(IWebHostBuilder builder)
     {

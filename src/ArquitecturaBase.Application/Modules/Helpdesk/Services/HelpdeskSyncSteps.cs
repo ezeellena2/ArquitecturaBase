@@ -1,0 +1,81 @@
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.Results;
+using Microsoft.Extensions.Logging;
+
+namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
+
+/// <summary>
+/// Los límites de la consulta a Jira (<see cref="HelpdeskSyncService"/> los corre en orden). Reservar toma la fila de
+/// <see cref="HelpdeskSync"/>, una sola por base, y decide si toca: así hay una consulta por minuto aunque haya varios hosts.
+/// Guardar la toma otra vez y, si ninguna consulta más nueva guardó antes, aplica a cada pedido el estado y los comentarios de
+/// su ticket; anotar el fallo no toca los pedidos. Los logs llevan cantidades, nunca los textos de los comentarios.
+/// </summary>
+internal sealed partial class HelpdeskSyncSteps(
+    IHelpdeskSyncRepository syncs,
+    IHelpdeskRequestRepository requests,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider,
+    ILogger<HelpdeskSyncSteps> logger) : IHelpdeskSyncSteps
+{
+    // Inside the minute it repeats the answer of the last query: an error if it failed, nothing to do if it worked.
+    public Task<Result<HelpdeskSyncQueryResponse?>> ReserveAsync(CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync<Result<HelpdeskSyncQueryResponse?>>(async ct =>
+        {
+            var sync = await syncs.GetLockedAsync(ct);
+            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            var started = sync.Start(nowUtc);
+            if (started.IsSuccess) return Result.Success<HelpdeskSyncQueryResponse?>(new HelpdeskSyncQueryResponse(nowUtc, started.Value));
+
+            return sync.LastQueryFailed
+                ? Result.Failure<HelpdeskSyncQueryResponse?>(HelpdeskSyncErrors.JiraUnavailable)
+                : Result.Success<HelpdeskSyncQueryResponse?>(null);
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
+    public Task<Result> FailAsync(HelpdeskSyncQueryResponse query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            (await syncs.GetLockedAsync(ct)).Fail(query.StartedAtUtc);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
+    public Task<Result> SaveAsync(HelpdeskSyncQueryResponse query, IReadOnlyList<HelpdeskSyncedTicketResponse> tickets,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(tickets);
+        return unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            // A query that started later already saved: what this one brought is older, so it is dropped.
+            if (!(await syncs.GetLockedAsync(ct)).Complete(query.StartedAtUtc))
+            {
+                OlderQueryDropped(logger);
+                return Result.Success();
+            }
+
+            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            var byKey = tickets.ToDictionary(ticket => ticket.Key, StringComparer.Ordinal);
+            var affected = await requests.ListForSyncAsync([.. byKey.Keys], ct);
+            foreach (var request in affected)
+            {
+                var ticket = byKey[request.TicketKey!];
+                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc);
+            }
+
+            Applied(logger, byKey.Count, affected.Count);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]
+    private static partial void OlderQueryDropped(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk query applied: {Tickets} changed tickets, {Requests} requests updated")]
+    private static partial void Applied(ILogger logger, int tickets, int requests);
+}

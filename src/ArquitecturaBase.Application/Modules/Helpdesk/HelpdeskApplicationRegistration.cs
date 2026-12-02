@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk;
 
 /// <summary>
 /// Lo de Application del módulo Soporte (ADR 0036): los permisos, la capacidad del front, la validación de la conexión y
-/// el alta de un pedido con sus topes, la lista «Mis pedidos» y el envío a Jira.
+/// el alta de un pedido con sus topes, la lista «Mis pedidos», el envío a Jira y la consulta a pedido.
 /// Las opciones las enlaza AddHelpdeskInfrastructure con la configuración del host.
 /// </summary>
 public static class HelpdeskApplicationRegistration
@@ -31,6 +31,8 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
         services.TryAddScoped<IHelpdeskRequestQueryService, HelpdeskRequestQueryService>();
         services.TryAddScoped<IHelpdeskDispatchService, HelpdeskDispatchService>();
+        services.TryAddScoped<IHelpdeskSyncSteps, HelpdeskSyncSteps>();
+        services.TryAddScoped<IHelpdeskSyncService, HelpdeskSyncService>();
         return services;
     }
 }
