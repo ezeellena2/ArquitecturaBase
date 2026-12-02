@@ -99,6 +99,9 @@ apliquen al cambio:
 12. **Contrato y documentos:** ¿cada cuerpo nuevo, también los 4xx, está exportado y el guard estricto
     del front lo acepta tal cual? ¿Cada guía o regla que toqué dice lo que hace el código final? Si
     hay migración, ¿el `Down` no pierde datos y el snapshot quedó sin `\r`?
+13. **Lo que se quita:** si el cambio reemplaza o saca un comportamiento, ¿busqué que ya no quede, por su
+    texto (mensajes, textos del front, tests, documentos y comentarios) y no sólo por el nombre del
+    símbolo?
 
 ## Verificación y cierre
 
