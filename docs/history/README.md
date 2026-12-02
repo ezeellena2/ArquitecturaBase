@@ -203,3 +203,13 @@ Al terminar la prueba integral, con la corrida completa del 2026-11-26 en verde,
 | Tarjetas del chat, TC1-B a TC5-A (front: `docs/plans/2026-11-24-tarjetas-del-chat.md`) | [Tarjetas con datos del chat](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#tarjetas-con-datos-del-chat-y-datos-de-etiqueta-y-valor--2026-11-25), [lecturas](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#lecturas) (`DataList`) y la [tarjeta de la IA](../../../ArquitecturaBaseFront/docs/design/ia-arma-formularios.md#la-tarjeta-ordenada-tc1-b-a-tc4-a--2026-11-25). | La prueba a mano en el chat de Inicio, en [verificación y producción](../plans/verificacion-y-produccion.md#pruebas-a-mano-del-front-el-criterio). |
 
 Los enlaces a estos planes pasaron a su regla en las fuentes vigentes. En los traspasos al multitenant y en las revisiones fechadas, que son fotos de un momento, apuntan a esta entrada.
+
+## Bot de desarrollo, 2026-12-02
+
+Con sus tickets cerrados (AB-119, AB-126 y AB-170) y la regla de `main` activa en los dos repos, se retiró el plan del bot. Sus decisiones, BD1 a BD13, el costo y el tiempo, lo confirmado en la documentación oficial y las alternativas descartadas pasaron al ADR 0035, y el uso está en la guía. Se recupera desde `528daaf2`, el commit anterior a su retiro: `git show 528daaf2:docs/plans/2026-11-29-bot-de-desarrollo.md`. Git conserva el relato, las tareas T1 a T11 y sus commits.
+
+| Plan retirado | Sus decisiones | Sus pendientes |
+| --- | --- | --- |
+| Bot de desarrollo, BD1 a BD13 y T1 a T11 (`docs/plans/2026-11-29-bot-de-desarrollo.md`) | [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md#las-decisiones-del-titular), la [guía del bot](../guides/bot-de-desarrollo.md) y [`.github/bot/AGENTS.md`](../../.github/bot/AGENTS.md) | T7, el piloto del back con datos o permisos, lo cubrió AB-124. Las reglas del revisor final de BD12 las prueba el primer ticket del bot con más de una subtarea. Las mejoras posibles, sin plan, están en las [consecuencias del ADR](../decisions/0035-bot-de-desarrollo-en-github-actions.md#consecuencias) |
+
+Los enlaces al plan pasaron al ADR y a la guía. En el traspaso al multitenant, que es una foto de un momento, apuntan a esta entrada.

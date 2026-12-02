@@ -1,6 +1,6 @@
 # Bot de desarrollo: del ticket de Jira al PR
 
-El orquestador que corren los workflows `bot-*.yml`. Lee el ticket de AB, prepara la rama `bot/AB-<n>`, llama a cada agente (Claude Code sin pantalla, `claude -p`) con su pedido de `prompts/`, y deja lo suyo en Jira y en GitHub. Las decisiones están en el [plan](../../docs/plans/2026-11-29-bot-de-desarrollo.md) y el [ADR 0035](../../docs/decisions/0035-bot-de-desarrollo-en-github-actions.md); el uso, en la [guía](../../docs/guides/bot-de-desarrollo.md).
+El orquestador que corren los workflows `bot-*.yml`. Lee el ticket de AB, prepara la rama `bot/AB-<n>`, llama a cada agente (Claude Code sin pantalla, `claude -p`) con su pedido de `prompts/`, y deja lo suyo en Jira y en GitHub. Las decisiones están en el [ADR 0035](../../docs/decisions/0035-bot-de-desarrollo-en-github-actions.md); el uso, en la [guía](../../docs/guides/bot-de-desarrollo.md).
 
 ## Al modificar
 

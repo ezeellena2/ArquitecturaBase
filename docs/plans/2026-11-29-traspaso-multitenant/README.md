@@ -60,8 +60,8 @@ cambió desde el 19. El 15 está adentro, con tus decisiones 224 a 259, y del 16
   - [`produccion-por-cliente.md`](../../deploy/produccion-por-cliente.md);
   - [`despliegue.md`](../../guides/despliegue.md);
   - el plan [producción por cliente](../2026-11-27-produccion-por-cliente.md), con PR1 a PR16 y la marca.
-- **El bot:** el [plan](../2026-11-29-bot-de-desarrollo.md), el [ADR 0035](../../decisions/0035-bot-de-desarrollo-en-github-actions.md) y
-  la [guía](../../guides/bot-de-desarrollo.md).
+- **El bot:** el [ADR 0035](../../decisions/0035-bot-de-desarrollo-en-github-actions.md) y la [guía](../../guides/bot-de-desarrollo.md); el plan se retiró el
+  2026-12-02 ([procedencia](../../history/README.md#bot-de-desarrollo-2026-12-02)).
 - **La marca:** [administración](../../features/administracion.md#marca-por-empresa-me-2026-11-27) y, en el front,
   `docs/design/marca-por-empresa.md` y `docs/design/consumo.md`.
 - **Soporte:** la [sección G.0](../integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) del estudio de

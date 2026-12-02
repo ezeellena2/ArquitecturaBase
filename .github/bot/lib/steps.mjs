@@ -1,4 +1,4 @@
-// Los pasos del bot de desarrollo (docs/plans/2026-11-29-bot-de-desarrollo.md, ADR 0035). Cada uno recibe lo que usa
+// Los pasos del bot de desarrollo (ADR 0035, docs/decisions/0035-bot-de-desarrollo-en-github-actions.md). Cada uno recibe lo que usa
 // para que los tests lo prueben con dobles. `plan`, `workSubtask` y `finalReview` corren con agentes: en la corrida real
 // reciben un Jira que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
 

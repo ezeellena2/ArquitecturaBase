@@ -1,5 +1,5 @@
 // Lo fijo del bot de desarrollo: el proyecto de Jira, los repos, los estados, las etiquetas y los topes.
-// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD13) y en el ADR 0035.
+// Las decisiones (BD1 a BD13) están en el ADR 0035: docs/decisions/0035-bot-de-desarrollo-en-github-actions.md.
 
 export const PROJECT = 'AB';
 export const OWNER = 'ezeellena2';

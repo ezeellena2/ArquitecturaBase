@@ -3,7 +3,7 @@
 El bot lleva un ticket del tablero AB hasta sus PR con agentes de Claude que corren en GitHub Actions, fuera de cualquier
 PC. Planifica, programa cada subtarea con TDD, la revisa, la arregla y la verifica. Las personas deciden en tres frenos:
 aprobar el plan, unir el PR y probar a mano en dev. Qué se decidió y por qué está en el
-[plan](../plans/2026-11-29-bot-de-desarrollo.md) y en el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
+[ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
 ## Qué va al bot y qué va a un chat
 
@@ -118,8 +118,10 @@ Se arma una vez. En el repo del backend, **Settings › Secrets and variables �
     Actions en escritura. Cuando vence, las reglas fallan (Jira le escribe al propietario) y se pega uno nuevo en las dos.
     «Valida la configuración de tu solicitud web» manda la solicitud de verdad: con el bot subido dispara una corrida, así
     que no se usa para probar. «Validar consulta», en la condición de JQL, sólo revisa la consulta.
-- **En los dos repos**, una regla sobre `main`: se entra por PR con la aprobación de una persona y la marca
-  `bot/suite-completa` en verde. El titular conserva el push directo; la App del bot no está en esa excepción.
+- **En los dos repos**, el ruleset «main protegida» (Settings › Rules › Rulesets, desde el 2026-12-02): se entra a `main`
+  por PR con la aprobación de una persona y la marca `bot/suite-completa` en verde, y nadie la borra ni le hace force push.
+  El rol de administrador queda en la excepción, así que el titular sigue empujando directo y puede unir un PR que no
+  cumpla; la App del bot no está en esa excepción.
 
 ## Cómo se cuidan las credenciales
 
@@ -143,6 +145,7 @@ Los repos son públicos y un agente corre comandos, así que ningún agente est�
 ## Límites
 
 - Se programa un ticket por vez, con hasta 8 subtareas, dos vueltas de arreglo por subtarea y dos de la revisión final.
+  Cada subtarea es una corrida de GitHub de hasta 240 minutos, y cada comando de un agente espera hasta 30.
 - Un ticket frenado lo retoma una persona: una corrida que disparó el mismo bot no lo hace.
 - Antes de abrir los PR, el bot le une `main` a su rama, salvo que `main` haya cambiado un workflow: la App no puede
   empujarlo, así que lo avisa y el PR se pone al día con «Update branch» antes de unirlo.

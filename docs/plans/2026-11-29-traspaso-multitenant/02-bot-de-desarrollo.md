@@ -12,7 +12,8 @@ frenos en los que decide una persona. Se diseñó conversando, un tema por vez, 
 mismo día. El piloto se cerró esa noche (sección 8).
 
 **Las fuentes**, que mandan sobre este resumen:
-- el [plan](../2026-11-29-bot-de-desarrollo.md), con las decisiones BD1 a BD11, los agentes, el costo y las tareas T1 a T9;
+- el plan, con las decisiones BD1 a BD11, los agentes, el costo y las tareas T1 a T9, retirado el 2026-12-02
+  ([procedencia](../../history/README.md#bot-de-desarrollo-2026-12-02));
 - el [ADR 0035](../../decisions/0035-bot-de-desarrollo-en-github-actions.md);
 - la [guía](../../guides/bot-de-desarrollo.md), para pedirle trabajo, seguirlo e intervenir;
 - las reglas de su carpeta, [`.github/bot/AGENTS.md`](../../../.github/bot/AGENTS.md);
@@ -116,7 +117,7 @@ ticket frenado lo retoma una persona.
 
 Después se sumaron BD12, cuatro reglas de OpenSpec para los pedidos de los agentes, y BD13: las columnas son de todos y
 disparan el bot sólo con el ticket asignado a su cuenta de servicio, sin credenciales; «Para el bot» pasó a llamarse «Para
-planificar» (2026-12-01). El detalle está en el [plan del bot](../2026-11-29-bot-de-desarrollo.md#decisiones).
+planificar» (2026-12-01). El detalle está en el [ADR 0035](../../decisions/0035-bot-de-desarrollo-en-github-actions.md#las-decisiones-del-titular).
 
 **Un cambio al armarlo.** El plan queda en un comentario de Jira, no en un archivo de la rama. El planificador sólo lee,
 que es más barato y no puede romper nada.
