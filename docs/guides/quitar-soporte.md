@@ -49,7 +49,10 @@ los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsA
      `ErrorCodeTests.Every_error_key_belongs_to_a_code_declared_in_domain` falla y la nombra;
    - en `docs/deploy/provision-azure.sh`, las variables `HELPDESK_JIRA_*` del encabezado, el control que frena con la
      configuración a medias, el secreto del token y los valores `Helpdesk__*` de la Container App; en
-     [despliegue](despliegue.md), lo que nombre a `Helpdesk:*`;
+     [despliegue](despliegue.md), lo que nombre a `Helpdesk:*`; en `docs/deploy/README.md`, la fila de
+     `HELPDESK_JIRA_*` y la trampa de Soporte, y en `docs/deploy/azure-dev.md`, el pendiente de renovar el token;
+   - en `.claude/skills/publicar-en-azure/SKILL.md`, las dos entradas `HELPDESK_JIRA_*` del diccionario y el párrafo de
+     Soporte, con el bloque que renueva el token;
    - la configuración externa `Helpdesk:*` del host (user-secrets o variables `Helpdesk__*`) y, en cada Container App, las
      variables `Helpdesk__*` y el secreto del token.
 5. El módulo no agrega paquetes: `Directory.Packages.props` y los `.csproj` no cambian.
