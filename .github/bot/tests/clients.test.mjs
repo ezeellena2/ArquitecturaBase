@@ -78,6 +78,19 @@ test('Jira comments carry the mark of the bot and are redacted before they leave
   assert.equal(calls[0].body.body, '[Bot de desarrollo] listo con [oculto]');
 });
 
+test('Jira comments and descriptions carry wiki headings, so a plan by sections does not show «1. 1. Lo que vi»', async () => {
+  const { client, calls } = jira({
+    'POST /rest/api/2/issue/AB-1/comment': { status: 201, body: {} },
+    'POST /rest/api/2/issue': { status: 201, body: { key: 'AB-7' } },
+  });
+
+  await client.comment('AB-1', 'Plan del bot.\n\n### Lo que vi\nEl visor.');
+  await client.create({ parent: 'AB-1', type: 'Subtask', summary: 'Pasar la fecha', description: '## Criterios\n- uno', labels: ['bot'] });
+
+  assert.equal(calls[0].body.body, '[Bot de desarrollo] Plan del bot.\n\nh3. Lo que vi\nEl visor.');
+  assert.equal(calls[1].body.fields.description, 'h2. Criterios\n- uno');
+});
+
 test('Jira creates a subtask by the id of its type, under its parent and with its labels', async () => {
   const { client, calls } = jira({ 'POST /rest/api/2/issue': { status: 201, body: { key: 'AB-7' } } });
 

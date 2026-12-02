@@ -30,6 +30,12 @@ export function validTicket(value) {
   return value;
 }
 
+// Jira lee el texto de la API 2 como wiki, donde un «#» al principio del renglón es una lista numerada: un «### Lo que
+// vi» de un agente salía «1. 1. Lo que vi» (AB-170). Los títulos de Markdown pasan a los de la wiki.
+export function wikiHeadings(text) {
+  return String(text ?? '').replace(/^(#{1,6})[ \t]+(?=\S)/gm, (_, hashes) => `h${hashes.length}. `);
+}
+
 export function bullets(items) {
   return items.length ? items.map((item) => `- ${item}`).join('\n') : '- (nada)';
 }

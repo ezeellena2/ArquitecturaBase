@@ -2,7 +2,7 @@
 // Los estados y los tipos se comparan por id: Jira traduce sus nombres al idioma de cada cuenta.
 
 import { ISSUE_TYPE_IDS, PROJECT, STATE_PROPERTY, STATUS_IDS } from '../config.mjs';
-import { redact, truncate } from './text.mjs';
+import { redact, truncate, wikiHeadings } from './text.mjs';
 
 const FIELDS = 'summary,description,status,labels,assignee,parent,subtasks,project,comment,issuetype';
 const NAME_BY_ID = new Map(Object.entries(STATUS_IDS).map(([name, id]) => [id, name]));
@@ -67,7 +67,7 @@ export class Jira {
   }
 
   async comment(key, text) {
-    await this.request('POST', `/rest/api/2/issue/${key}/comment`, { body: truncate(redact(`${COMMENT_MARK} ${text}`), 30000) });
+    await this.request('POST', `/rest/api/2/issue/${key}/comment`, { body: truncate(redact(`${COMMENT_MARK} ${wikiHeadings(text)}`), 30000) });
   }
 
   async labels(key, { add = [], remove = [] }) {
@@ -80,7 +80,7 @@ export class Jira {
       project: { key: PROJECT },
       issuetype: ISSUE_TYPE_IDS[type] ? { id: ISSUE_TYPE_IDS[type] } : { name: type },
       summary: truncate(redact(summary), 250),
-      description: truncate(redact(description), 30000),
+      description: truncate(redact(wikiHeadings(description)), 30000),
       labels,
     };
     if (parent) fields.parent = { key: parent };

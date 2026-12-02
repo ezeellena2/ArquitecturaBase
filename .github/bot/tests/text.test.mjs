@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bullets, redact, truncate, validTicket } from '../lib/text.mjs';
+import { bullets, redact, truncate, validTicket, wikiHeadings } from '../lib/text.mjs';
 
 test('redact hides API keys, tokens and private keys', () => {
   const text = [
@@ -28,6 +28,12 @@ test('a ticket key must be an AB key and nothing else', () => {
   for (const value of ['KAN-1', 'AB-0', 'AB-12; rm -rf /', '', undefined]) {
     assert.throws(() => validTicket(value), /Invalid ticket key/);
   }
+});
+
+test('Markdown headings become wiki headings, because Jira reads a «#» at the start of a line as a numbered list', () => {
+  const markdown = ['### Lo que vi', '- el visor', '## Lo que propongo', 'Un #1 en el medio', '#sin-espacio', '####### siete'].join('\n');
+
+  assert.equal(wikiHeadings(markdown), ['h3. Lo que vi', '- el visor', 'h2. Lo que propongo', 'Un #1 en el medio', '#sin-espacio', '####### siete'].join('\n'));
 });
 
 test('bullets format the lists the comments show', () => {
