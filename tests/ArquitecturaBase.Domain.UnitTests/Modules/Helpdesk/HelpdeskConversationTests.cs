@@ -1,0 +1,138 @@
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+
+namespace ArquitecturaBase.Domain.UnitTests.Modules.Helpdesk;
+
+/// <summary>Lo que trae la consulta a Jira sobre un pedido: el estado del ticket, los comentarios con #cliente y lo nuevo.</summary>
+public sealed class HelpdeskConversationTests
+{
+    private static readonly DateTime Now = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData("#cliente Ya lo arreglamos.", "Ya lo arreglamos.")]
+    [InlineData("  #CLIENTE: Ya lo arreglamos.  ", "Ya lo arreglamos.")]
+    [InlineData("#cliente\nPrimera línea\nSegunda línea", "Primera línea\nSegunda línea")]
+    [InlineData("#cliente, revisalo", ", revisalo")]
+    public void A_comment_that_starts_with_the_marker_is_for_the_customer_without_it(string comment, string shown)
+    {
+        Assert.Equal(shown, HelpdeskSupportComment.TextForCustomer(comment));
+    }
+
+    [Theory]
+    [InlineData("Nota interna: revisar el log.")]
+    [InlineData("Lo vimos con #cliente adentro del texto.")]
+    [InlineData("#clientes del norte")]
+    [InlineData("#cliente2 algo")]
+    [InlineData("#cliente   ")]
+    [InlineData("#cliente:")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_comment_without_the_marker_at_the_start_or_with_nothing_after_it_is_not_for_the_customer(string? comment)
+    {
+        Assert.Null(HelpdeskSupportComment.TextForCustomer(comment));
+    }
+
+    [Fact]
+    public void The_first_query_keeps_the_status_and_the_comments_and_marks_news_only_for_the_comments()
+    {
+        var request = Received();
+
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [Comment("10001", "Lo estamos viendo.")], Now);
+
+        Assert.Equal(HelpdeskTicketStatus.ToDo, request.TicketStatus);
+        var comment = Assert.Single(request.SupportComments);
+        Assert.Equal(("10001", "Lo estamos viendo.", Now.AddMinutes(-5), request.Id),
+            (comment.JiraCommentId, comment.Text, comment.WrittenAtUtc, comment.RequestId));
+        Assert.Equal(Now, request.NewsAtUtc);
+    }
+
+    [Fact]
+    public void To_do_is_what_a_received_request_already_shows_so_it_is_not_news()
+    {
+        var request = Received();
+
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [], Now);
+
+        Assert.Equal(HelpdeskTicketStatus.ToDo, request.TicketStatus);
+        Assert.Null(request.NewsAtUtc);
+    }
+
+    [Theory]
+    [InlineData(HelpdeskTicketStatus.InProgress)]
+    [InlineData(HelpdeskTicketStatus.Done)]
+    public void A_status_that_changes_what_the_person_sees_is_news(HelpdeskTicketStatus status)
+    {
+        var request = Received();
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [], Now);
+
+        request.SyncTicket(status, [], Now.AddMinutes(2));
+
+        Assert.Equal(status, request.TicketStatus);
+        Assert.Equal(Now.AddMinutes(2), request.NewsAtUtc);
+    }
+
+    [Fact]
+    public void The_same_comment_again_is_not_news_an_edited_one_is_and_a_deleted_one_goes_away()
+    {
+        var request = Received();
+        request.SyncTicket(HelpdeskTicketStatus.InProgress, [Comment("10001", "Lo estamos viendo."), Comment("10002", "¿Pasa siempre?")], Now);
+        request.MarkSeen();
+
+        request.SyncTicket(HelpdeskTicketStatus.InProgress, [Comment("10001", "Lo estamos viendo."), Comment("10002", "¿Pasa siempre?")], Now.AddMinutes(1));
+        Assert.Null(request.NewsAtUtc);
+
+        request.SyncTicket(HelpdeskTicketStatus.InProgress, [Comment("10002", "¿Te pasa siempre o a veces?")], Now.AddMinutes(2));
+
+        var comment = Assert.Single(request.SupportComments);
+        Assert.Equal(("10002", "¿Te pasa siempre o a veces?"), (comment.JiraCommentId, comment.Text));
+        Assert.Equal(Now.AddMinutes(2), request.NewsAtUtc);
+    }
+
+    [Fact]
+    public void A_deleted_comment_alone_is_not_news()
+    {
+        var request = Received();
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [Comment("10001", "Lo estamos viendo.")], Now);
+        request.MarkSeen();
+
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [], Now.AddMinutes(1));
+
+        Assert.Empty(request.SupportComments);
+        Assert.Null(request.NewsAtUtc);
+    }
+
+    [Fact]
+    public void Opening_the_request_clears_the_news()
+    {
+        var request = Received();
+        request.SyncTicket(HelpdeskTicketStatus.Done, [], Now);
+
+        request.MarkSeen();
+
+        Assert.Null(request.NewsAtUtc);
+        Assert.Equal(HelpdeskTicketStatus.Done, request.TicketStatus);
+    }
+
+    [Fact]
+    public void A_comment_text_that_cannot_be_stored_is_cleaned_and_cut_to_what_jira_allows()
+    {
+        var request = Received();
+        var text = "a\0b" + new string('c', HelpdeskSupportComment.MaxTextLength);
+
+        request.SyncTicket(HelpdeskTicketStatus.ToDo, [Comment("10001", text)], Now);
+
+        var stored = Assert.Single(request.SupportComments).Text;
+        Assert.Equal(HelpdeskSupportComment.MaxTextLength, stored.Length);
+        Assert.StartsWith("abc", stored, StringComparison.Ordinal);
+    }
+
+    private static HelpdeskSupportCommentContent Comment(string id, string text) => new(id, text, Now.AddMinutes(-5));
+
+    internal static HelpdeskRequest Received(string ticket = "SOP-132")
+    {
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda el formulario", "Al tocar Guardar aparece un error.",
+            Guid.CreateVersion7(), "Ana Pruebas", "ana@example.com", "Formularios", "/forms/123", null, "abc1234", [], Now.AddHours(-1)).Value;
+        Assert.True(request.RecordTicket(ticket).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        return request;
+    }
+}

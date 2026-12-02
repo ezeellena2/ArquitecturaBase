@@ -33,4 +33,15 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
             .ToListAsync(cancellationToken);
         return locked.SingleOrDefault();
     }
+
+    public async Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ticketKeys);
+        if (ticketKeys.Count == 0) return [];
+
+        var keys = ticketKeys.ToArray();
+        return await dbContext.Set<HelpdeskRequest>().Include(request => request.SupportComments)
+            .Where(request => request.TicketKey != null && keys.Contains(request.TicketKey))
+            .ToListAsync(cancellationToken);
+    }
 }

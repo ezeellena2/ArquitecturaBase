@@ -79,6 +79,79 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         }
     }
 
+    [Fact]
+    public async Task A_query_keeps_the_ticket_status_the_news_and_the_support_comments_and_drops_the_ones_gone_from_jira()
+    {
+        var request = NewRequest(Guid.CreateVersion7(), []);
+        var key = "SOP-" + Random.Shared.Next(1, int.MaxValue);
+        request.RecordTicket(key);
+        request.MarkReceived();
+        var written = new DateTime(2026, 12, 2, 13, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            await factory.InTransactionAsync(services =>
+            {
+                services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+                return Task.CompletedTask;
+            });
+
+            await SyncAsync(key, HelpdeskTicketStatus.InProgress,
+                [new("10001", "Lo estamos viendo.", written), new("10002", "¿Pasa siempre?", written.AddMinutes(1))], written.AddMinutes(2));
+            await SyncAsync(key, HelpdeskTicketStatus.InProgress, [new("10002", "¿Te pasa siempre?", written.AddMinutes(1))], written.AddMinutes(3));
+
+            var saved = Assert.Single(await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().ListForSyncAsync([key], Ct)));
+            Assert.Equal((HelpdeskTicketStatus.InProgress, written.AddMinutes(3)), (saved.TicketStatus, saved.NewsAtUtc));
+            var comment = Assert.Single(saved.SupportComments);
+            Assert.Equal(("10002", "¿Te pasa siempre?", written.AddMinutes(1)), (comment.JiraCommentId, comment.Text, comment.WrittenAtUtc));
+        }
+        finally
+        {
+            await RemoveAsync(request.Id, []);
+        }
+    }
+
+    [Fact]
+    public async Task A_reply_is_saved_for_its_request_and_goes_away_with_it()
+    {
+        var request = NewRequest(Guid.CreateVersion7(), []);
+        request.RecordTicket("SOP-" + Random.Shared.Next(1, int.MaxValue));
+        request.MarkReceived();
+        var reply = HelpdeskReply.Create(request, "Sí, pasa siempre.", DateTime.UnixEpoch).Value;
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
+            return Task.CompletedTask;
+        });
+
+        var saved = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IHelpdeskReplyRepository>().GetAsync(reply.Id, Ct));
+        await RemoveAsync(request.Id, []);
+        var removed = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IHelpdeskReplyRepository>().GetAsync(reply.Id, Ct));
+
+        Assert.NotNull(saved);
+        Assert.Equal((request.Id, request.TicketKey, "Ana Pruebas", "Sí, pasa siempre.", HelpdeskReplyState.Sending, factory.Clock.GetUtcNow().UtcDateTime),
+            (saved.RequestId, saved.TicketKey, saved.AuthorName, saved.Text, saved.State, saved.CreatedAtUtc));
+        Assert.Null(removed);
+    }
+
+    [Fact]
+    public async Task The_migration_seeds_the_only_sync_row_and_a_query_takes_it_inside_its_transaction()
+    {
+        var sync = await factory.InTransactionAsync(services => services.GetRequiredService<IHelpdeskSyncRepository>().GetLockedAsync(Ct));
+
+        Assert.Equal(HelpdeskSync.SingletonId, sync.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => factory.ExecuteScopeAsync(services =>
+            services.GetRequiredService<IHelpdeskSyncRepository>().GetLockedAsync(Ct)));
+    }
+
+    private Task SyncAsync(string key, HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc) =>
+        factory.InTransactionAsync(async services =>
+        {
+            var request = Assert.Single(await services.GetRequiredService<IHelpdeskRequestRepository>().ListForSyncAsync([key], Ct));
+            request.SyncTicket(status, comments, nowUtc);
+        });
+
     private static HelpdeskRequest NewRequest(Guid requester, IReadOnlyList<Guid> files) =>
         HelpdeskRequest.Create(
             HelpdeskRequestType.Improvement,

@@ -22,6 +22,17 @@ public enum HelpdeskRequestState
 }
 
 /// <summary>
+/// La categoría del estado del ticket en Jira («Por hacer», «En curso» y «Listo»): con el pedido recibido, da lo que ve la
+/// persona («Recibido», «En curso» o «Resuelto»). Cambiar los estados del proyecto en Jira no la cambia.
+/// </summary>
+public enum HelpdeskTicketStatus
+{
+    ToDo,
+    InProgress,
+    Done,
+}
+
+/// <summary>
 /// Un pedido al soporte de la app (ADR 0036). La fila es su propia cola de envío: el worker la reserva con dueño y
 /// vencimiento, crea el ticket fuera de la transacción y confirma el resultado. Después de un alta incierta, el intento
 /// siguiente espera la búsqueda de Jira (<see cref="SearchDelay"/>) y busca antes de crear. Los fallos esperan cada vez más,
@@ -53,6 +64,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public static IReadOnlyList<string> AttachmentContentTypes { get; } = ["image/png", "image/jpeg"];
 
     private readonly List<HelpdeskRequestAttachment> attachments = [];
+    private readonly List<HelpdeskSupportComment> supportComments = [];
 
     private HelpdeskRequest() { }
 
@@ -87,6 +99,18 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>Las capturas, que EF agrega y lee con el pedido.</summary>
     public IReadOnlyCollection<HelpdeskRequestAttachment> Attachments => attachments;
+
+    /// <summary>La categoría del estado del ticket en Jira según la última consulta; nula hasta la primera.</summary>
+    public HelpdeskTicketStatus? TicketStatus { get; private set; }
+
+    /// <summary>
+    /// Cuándo llegó lo último nuevo para quien pidió (un comentario del soporte, o un estado que cambia lo que ve); nula si
+    /// no hay nada nuevo desde que lo abrió.
+    /// </summary>
+    public DateTime? NewsAtUtc { get; private set; }
+
+    /// <summary>Los comentarios del soporte para la persona, como estaban en Jira en la última consulta.</summary>
+    public IReadOnlyCollection<HelpdeskSupportComment> SupportComments => supportComments;
 
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -236,6 +260,42 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         return Result.Success();
     }
 
+    /// <summary>
+    /// Aplica lo que trajo la consulta a Jira (ADR 0036, enmienda): la categoría del estado del ticket y los comentarios con
+    /// <c>#cliente</c> como están ahora. Un comentario nuevo o editado, o un estado que cambia lo que ve la persona (sin
+    /// estado es «Por hacer»), es lo nuevo; un comentario que ya no está en Jira se borra.
+    /// </summary>
+    public void SyncTicket(HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(comments);
+        if (!Enum.IsDefined(status)) throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown ticket status.");
+
+        var news = (TicketStatus ?? HelpdeskTicketStatus.ToDo) != status;
+        TicketStatus = status;
+
+        var current = comments.DistinctBy(comment => comment.JiraCommentId, StringComparer.Ordinal)
+            .ToDictionary(comment => comment.JiraCommentId, StringComparer.Ordinal);
+        supportComments.RemoveAll(comment => !current.ContainsKey(comment.JiraCommentId));
+        foreach (var content in current.Values)
+        {
+            var stored = supportComments.Find(comment => string.Equals(comment.JiraCommentId, content.JiraCommentId, StringComparison.Ordinal));
+            if (stored is null)
+            {
+                supportComments.Add(HelpdeskSupportComment.Create(Id, content));
+                news = true;
+            }
+            else if (stored.Edit(content.Text))
+            {
+                news = true;
+            }
+        }
+
+        if (news) NewsAtUtc = nowUtc;
+    }
+
+    /// <summary>Quien pidió abrió el pedido: lo nuevo deja de serlo.</summary>
+    public void MarkSeen() => NewsAtUtc = null;
+
     /// <summary>El tipo de una captura por su firma (PNG o JPG), o null si no es una de las dos.</summary>
     public static string? AttachmentContentTypeOf(ReadOnlySpan<byte> content) =>
         content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? "image/png"
@@ -254,8 +314,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         ReleaseLease();
     }
 
-    // 1 min, 2, 4… hasta una hora; el exponente se acota antes de doblar para no desbordar.
-    private static TimeSpan RetryDelay(int attempts)
+    // 1 min, 2, 4… hasta una hora; el exponente se acota antes de doblar para no desbordar. La comparte la respuesta.
+    internal static TimeSpan RetryDelay(int attempts)
     {
         var doublings = Math.Min(attempts - 1, 10);
         var delay = FirstRetryDelay * (1 << doublings);

@@ -14,4 +14,7 @@ public interface IHelpdeskRequestRepository
     /// otra transacción la tiene (no la espera). Exige la transacción.
     /// </summary>
     Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>Los pedidos con esas claves de ticket, seguidos con sus comentarios del soporte, para aplicar una consulta a Jira.</summary>
+    Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken);
 }

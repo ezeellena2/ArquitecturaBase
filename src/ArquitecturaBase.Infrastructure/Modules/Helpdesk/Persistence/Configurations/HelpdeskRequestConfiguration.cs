@@ -26,6 +26,7 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.Property(request => request.LastTraceId).HasMaxLength(HelpdeskRequest.MaxTraceIdLength);
         builder.Property(request => request.AppVersion).HasMaxLength(HelpdeskRequest.MaxAppVersionLength);
         builder.Property(request => request.TicketKey).HasMaxLength(HelpdeskRequest.MaxTicketKeyLength);
+        builder.Property(request => request.TicketStatus).HasConversion<string>().HasMaxLength(20);
 
         builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
@@ -34,5 +35,10 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.HasMany(request => request.Attachments).WithOne().HasForeignKey(attachment => attachment.RequestId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(request => request.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Un comentario que ya no está en Jira sale de la colección y EF lo borra.
+        builder.HasMany(request => request.SupportComments).WithOne().HasForeignKey(comment => comment.RequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(request => request.SupportComments).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

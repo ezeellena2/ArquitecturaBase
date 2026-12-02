@@ -3806,6 +3806,75 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.ToTable("FormReceivedDocumentEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskReply", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CommentId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("LastAttemptUncertain")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LeaseExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LeaseOwner")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("TicketKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId", "CreatedAtUtc");
+
+                    b.HasIndex("State", "NextAttemptAtUtc");
+
+                    b.ToTable("HelpdeskReplies", (string)null);
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3850,6 +3919,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("NewsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("NextAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -3887,6 +3959,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("TicketNumber")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TicketStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -3936,6 +4012,62 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.ToTable("HelpdeskRequestAttachments", null, t =>
                         {
                             t.HasCheckConstraint("CK_HelpdeskRequestAttachments_Position", "\"Position\" >= 0 AND \"Position\" < 5");
+                        });
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSupportComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("JiraCommentId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(32767)
+                        .HasColumnType("character varying(32767)");
+
+                    b.Property<DateTime>("WrittenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId", "JiraCommentId")
+                        .IsUnique();
+
+                    b.ToTable("HelpdeskSupportComments", (string)null);
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSync", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CheckedUpToUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("LastQueryFailed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("QueriedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("HelpdeskSyncs", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0193a0c0-0000-7000-8000-000000000001"),
+                            LastQueryFailed = false
                         });
                 });
 
@@ -6384,6 +6516,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskReply", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequestAttachment", b =>
                 {
                     b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
@@ -6396,6 +6537,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("StoredFileId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSupportComment", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
+                        .WithMany("SupportComments")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -6571,6 +6721,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("SupportComments");
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.WhatsApp.WhatsAppContact", b =>

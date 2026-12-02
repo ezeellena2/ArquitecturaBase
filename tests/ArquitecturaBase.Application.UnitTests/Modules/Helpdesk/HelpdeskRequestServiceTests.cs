@@ -237,6 +237,9 @@ public sealed class HelpdeskRequestServiceTests
         public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 
+        public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not apply queries.");
+
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 

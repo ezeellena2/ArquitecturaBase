@@ -27,6 +27,8 @@ public static class HelpdeskInfrastructureRegistration
         services.AddOptions<HelpdeskOptions>().Bind(configuration.GetSection(HelpdeskOptions.SectionName));
         services.AddScoped<IHelpdeskRequestRepository, HelpdeskRequestRepository>();
         services.AddScoped<IHelpdeskRequestReader, HelpdeskRequestReader>();
+        services.AddScoped<IHelpdeskReplyRepository, HelpdeskReplyRepository>();
+        services.AddScoped<IHelpdeskSyncRepository, HelpdeskSyncRepository>();
         services.AddSingleton<HelpdeskDispatchSignal>();
         services.AddSingleton<IHelpdeskDispatchSignal>(provider => provider.GetRequiredService<HelpdeskDispatchSignal>());
         services.AddSingleton<IHelpdeskAppVersion, HelpdeskAppVersion>();

@@ -291,6 +291,9 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) =>
             GetAsync(requestId, cancellationToken);
 
+        public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not apply queries.");
+
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not read the response.");
 

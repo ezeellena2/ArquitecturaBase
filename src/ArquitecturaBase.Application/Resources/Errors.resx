@@ -676,4 +676,15 @@
   <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Elegí un estado de la lista: Enviando, Recibido o No se pudo enviar.</value></data>
   <data name="Helpdesk.Request.ScopeInvalid" xml:space="preserve"><value>Elegí Míos o De todos.</value></data>
   <data name="Helpdesk.Request.ReadAllForbidden" xml:space="preserve"><value>No tenés permiso para ver los pedidos de todos.</value></data>
+  <data name="Helpdesk.Request.NotFound" xml:space="preserve"><value>No encontramos el pedido.</value></data>
+  <data name="Helpdesk.Reply.TextRequired" xml:space="preserve"><value>Escribí tu respuesta.</value></data>
+  <data name="Helpdesk.Reply.TextTooLong" xml:space="preserve"><value>La respuesta puede tener hasta 4.000 caracteres.</value></data>
+  <data name="Helpdesk.Reply.TextInvalid" xml:space="preserve"><value>La respuesta tiene caracteres que no se pueden guardar.</value></data>
+  <data name="Helpdesk.Reply.TicketMissing" xml:space="preserve"><value>Vas a poder responder cuando el pedido llegue al soporte.</value></data>
+  <data name="Helpdesk.Reply.Reserved" xml:space="preserve"><value>Otro servidor está enviando esta respuesta.</value></data>
+  <data name="Helpdesk.Reply.NotDue" xml:space="preserve"><value>Esta respuesta no tiene un envío pendiente ahora.</value></data>
+  <data name="Helpdesk.Reply.CommentIdInvalid" xml:space="preserve"><value>Jira no devolvió un número de comentario válido.</value></data>
+  <data name="Helpdesk.Reply.CommentAlreadyRecorded" xml:space="preserve"><value>Esta respuesta ya tiene otro comentario en Jira.</value></data>
+  <data name="Helpdesk.Sync.NotDue" xml:space="preserve"><value>Ya consultamos al soporte hace menos de un minuto.</value></data>
+  <data name="Helpdesk.Sync.JiraUnavailable" xml:space="preserve"><value>No pudimos consultar al soporte: lo que ves puede no estar al día.</value></data>
 </root>
