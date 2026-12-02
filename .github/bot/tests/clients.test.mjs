@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS, STATUS_IDS } from '../config.mjs';
+import { BOT_ACCOUNT, STATUS, STATUS_IDS } from '../config.mjs';
 import { Jira } from '../lib/jira.mjs';
 import { GitHub } from '../lib/github.mjs';
 
@@ -30,7 +30,7 @@ test('Every column of the board has its status id, so no lookup depends on the l
 
 test('Jira moves an issue through the transition that reaches the target status', async () => {
   const { client, calls } = jira({
-    'GET /rest/api/2/issue/AB-1': at({ id: '10006', name: 'Para el bot' }),
+    'GET /rest/api/2/issue/AB-1': at({ id: '10006', name: 'Para planificar' }),
     'GET /rest/api/2/issue/AB-1/transitions': { body: { transitions: [{ id: '11', to: { id: '10003', name: 'Tareas por hacer' } }, { id: '61', to: { id: '10007', name: 'Plan por aprobar' } }] } },
     'POST /rest/api/2/issue/AB-1/transitions': { status: 204 },
   });
@@ -96,7 +96,7 @@ test('Jira reads an issue with its status in the names of the board, and changes
   const issue = await client.issue('AB-1');
   await client.labels('AB-1', { add: ['bot-trabado'], remove: ['bot-pregunta'] });
 
-  assert.deepEqual(issue, { key: 'AB-1', project: 'AB', summary: 'Fecha', description: '', status: 'En revisión', labels: ['bot'], parent: null, subtasks: ['AB-2'], comments: [{ author: 'Eze', body: 'dale', created: '2026-11-29' }] });
+  assert.deepEqual(issue, { key: 'AB-1', project: 'AB', summary: 'Fecha', description: '', status: 'En revisión', labels: ['bot'], assignee: null, parent: null, subtasks: ['AB-2'], comments: [{ author: 'Eze', body: 'dale', created: '2026-11-29' }] });
   assert.deepEqual(calls[1].body, { update: { labels: [{ add: 'bot-trabado' }, { remove: 'bot-pregunta' }] } });
 });
 
@@ -112,6 +112,17 @@ test('Jira reads a ticket under an epic as a main ticket, and a subtask with its
   assert.equal(ticket.parent, null);
   assert.equal(subtask.parent, 'AB-88');
   assert.match(calls[0].path, /fields=[^&]*issuetype/);
+});
+
+test('Jira reads who is assigned by account id, so the bot knows which tickets are its own', async () => {
+  const { client, calls } = jira({
+    'GET /rest/api/2/issue/AB-1': { body: { key: 'AB-1', fields: { project: { key: 'AB' }, status: { id: '10006' }, assignee: { accountId: BOT_ACCOUNT.id, displayName: 'Bot de desarrollo' } } } },
+    'GET /rest/api/2/issue/AB-2': { body: { key: 'AB-2', fields: { project: { key: 'AB' }, status: { id: '10006' }, assignee: null } } },
+  });
+
+  assert.equal((await client.issue('AB-1')).assignee, BOT_ACCOUNT.id);
+  assert.equal((await client.issue('AB-2')).assignee, null);
+  assert.match(calls[0].path, /fields=[^&]*assignee/);
 });
 
 test('Jira keeps the bot state in an issue property, reads a missing one as empty and adds up costs', async () => {

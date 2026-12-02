@@ -2,7 +2,7 @@
 // para que los tests lo prueben con dobles. `plan`, `workSubtask` y `finalReview` corren con agentes: en la corrida real
 // reciben un Jira que anota (lib/journal.mjs) y nada de GitHub. Los textos para el equipo, en español.
 
-import { ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
+import { BOT_ACCOUNT, ISSUE_TYPES, LABELS, LIMITS, OWNER, PROJECT, REPOS, STATUS, SUITE_TITLE, WORKFLOWS, branchFor, statusClause } from '../config.mjs';
 import { prompt } from './prompts.mjs';
 import { SCHEMAS } from './schemas.mjs';
 import { bullets, lastPart, redact, truncate, validTicket } from './text.mjs';
@@ -15,7 +15,8 @@ export async function plan(ticket, deps) {
   validTicket(ticket);
   const issue = await jira.issue(ticket);
   if (issue.project !== PROJECT || issue.parent) return skip(log, `${ticket} no es un ticket principal de ${PROJECT}.`);
-  if (issue.status !== STATUS.forBot) return skip(log, `${ticket} está en «${issue.status}», no en «${STATUS.forBot}».`);
+  if (issue.status !== STATUS.toPlan) return skip(log, `${ticket} está en «${issue.status}», no en «${STATUS.toPlan}».`);
+  if (issue.assignee !== BOT_ACCOUNT.id) return skip(log, notAssigned(ticket));
 
   await jira.labels(ticket, { add: [LABELS.bot], remove: [LABELS.stuck, LABELS.question, LABELS.inDev] });
   const existing = await Promise.all(issue.subtasks.map((key) => jira.issue(key)));
@@ -77,7 +78,7 @@ export async function plan(ticket, deps) {
     'Plan del bot para aprobar (freno 1).',
     output.plan,
     `Subtareas, en orden:\n${bullets(output.subtareas.map((subtask, index) => `${keys[index]} [${subtask.repo}] ${subtask.titulo}${subtask.riesgo ? ' (con riesgo)' : ''}`))}`,
-    `Para aprobarlo, pasá el ticket a «${STATUS.inProgress}» y el bot empieza a programar. Para cambiarlo, comentá qué cambiar y devolvelo a «${STATUS.forBot}».`,
+    `Para aprobarlo, pasá el ticket a «${STATUS.inProgress}» y el bot empieza a programar. Para cambiarlo, comentá qué cambiar y devolvelo a «${STATUS.toPlan}».`,
   ].join('\n\n'));
   await jira.moveTo(ticket, STATUS.planReview);
   log(`Plan listo: ${keys.length} subtareas. ${ticket} queda en «${STATUS.planReview}».`);
@@ -92,6 +93,7 @@ export async function choose(ticket, deps) {
   const issue = await jira.issue(ticket);
   if (issue.project !== PROJECT || issue.parent) return none(`${ticket} no es un ticket principal de ${PROJECT}.`);
   if (issue.status !== STATUS.inProgress) return none(`${ticket} está en «${issue.status}», no en «${STATUS.inProgress}».`);
+  if (issue.assignee !== BOT_ACCOUNT.id) return takenBack(ticket, deps);
   const state = await jira.state(ticket);
   if (!state?.subtasks?.length) return none(`${ticket} no tiene un plan del bot.`);
   if (state.halted && byBot) return none(`${ticket} está frenado: lo retoma una persona, desde Actions.`);
@@ -481,7 +483,7 @@ async function suiteFinished(ticket, run, { jira, github, log }) {
     await jira.comment(ticket, `La suite completa dio verde (${run.url}). El PR está listo: revisalo, aprobalo y unilo (freno 2). Unirlo publica en Azure dev.`);
   } else {
     await jira.labels(ticket, { add: [LABELS.stuck] });
-    await jira.comment(ticket, `La suite completa falló (${run.url}): el PR no se puede unir. Mirá qué trabajo falló; para que el bot lo arregle, comentá lo que haga falta y devolvé el ticket a «${STATUS.forBot}».`);
+    await jira.comment(ticket, `La suite completa falló (${run.url}): el PR no se puede unir. Mirá qué trabajo falló; para que el bot lo arregle, comentá lo que haga falta y devolvé el ticket a «${STATUS.toPlan}».`);
   }
   log(`Suite de ${ticket}: ${green ? 'verde' : 'roja'}.`);
   return { suite: green ? 'success' : 'failure' };
@@ -503,13 +505,13 @@ async function devDeployFinished(run, { jira, github, health, devUrl, log }) {
     const pulls = await Promise.all(state.prs.map((pr) => github.pullRequest(REPOS[pr.repo], pr.number)));
     if (!pulls.every((pull) => pull?.merged_at) || pulls.some((pull) => new Date(pull.merged_at) > new Date(run.createdAt))) continue;
     if (failed) {
-      await jira.comment(key, `El despliegue en dev que incluye este cambio falló (${run.url}). No revierto nada: puede ser este cambio u otro que entró a la vez. Revisalo; si es de este ticket, comentá qué pasó y devolvelo a «${STATUS.forBot}».`);
+      await jira.comment(key, `El despliegue en dev que incluye este cambio falló (${run.url}). No revierto nada: puede ser este cambio u otro que entró a la vez. Revisalo; si es de este ticket, comentá qué pasó y devolvelo a «${STATUS.toPlan}».`);
       continue;
     }
     const healthy = await health();
     const checked = healthy === null ? '' : healthy ? ` y /health responde bien (${devUrl})` : `, pero /health no respondió bien (${devUrl}): revisalo antes de probar`;
     await jira.labels(key, { add: [LABELS.inDev] });
-    await jira.comment(key, `Se publicó en dev${checked}. Falta la prueba a mano (freno 3): si anda, pasá el ticket a «${STATUS.done}»; si algo falla, comentá qué y devolvelo a «${STATUS.forBot}».`);
+    await jira.comment(key, `Se publicó en dev${checked}. Falta la prueba a mano (freno 3): si anda, pasá el ticket a «${STATUS.done}»; si algo falla, comentá qué y devolvelo a «${STATUS.toPlan}».`);
     if (!state.prs.some((pr) => pr.repo === 'back')) await github.deleteBranch(REPOS.back, branchFor(key));
     log(`${key} quedó en dev.`);
   }
@@ -548,7 +550,7 @@ async function haltTicket({ ticket, reason, label, set, spent, jira, log }) {
   const opensAnyway = set.finalReview?.exhausted || set.finalReview?.question
     ? `${resume}: el bot abre los PR igual y esto queda acá para el freno 2.`
     : `${resume}: la revisión final corre de nuevo.`;
-  await jira.comment(ticket, `${reason}\n\nFrené el ticket con la etiqueta ${label}. Una persona decide: cambiar el plan, comentando qué cambiar y devolviéndolo a «${STATUS.forBot}», o seguir. ${opensAnyway}`);
+  await jira.comment(ticket, `${reason}\n\nFrené el ticket con la etiqueta ${label}. Una persona decide: cambiar el plan, comentando qué cambiar y devolviéndolo a «${STATUS.toPlan}», o seguir. ${opensAnyway}`);
   await jira.updateState(ticket, { set: { halted: true, ...set }, addCosts: spent });
   log(`Frené ${ticket} en la revisión final.`);
   return { halted: ticket };
@@ -577,17 +579,31 @@ export async function keepActiveMoving(ticket, { jira, dispatcher }) {
   return active;
 }
 
+// Sólo los tickets en curso que siguen asignados al bot: uno que una persona le sacó no ocupa la cola (BD13).
 async function findTicket(ticket, jira, accept) {
-  const candidates = await jira.search(`${MAIN_TICKETS} AND ${statusClause(STATUS.inProgress)} AND key != ${ticket} ORDER BY updated ASC`);
+  const candidates = await jira.search(`${MAIN_TICKETS} AND ${statusClause(STATUS.inProgress)} AND assignee = "${BOT_ACCOUNT.id}" AND key != ${ticket} ORDER BY updated ASC`);
   for (const candidate of candidates) {
     if (accept((await jira.state(candidate.key)) ?? {})) return candidate.key;
   }
   return null;
 }
 
+// BD13: las columnas son de todos, y el bot trabaja sólo con los tickets asignados a su cuenta. Si una persona se lo
+// saca mientras programa, frena acá, al terminar el paso en curso, y deja su lugar para el siguiente de la cola.
+async function takenBack(ticket, deps) {
+  const state = await deps.jira.state(ticket);
+  if (state?.programming) {
+    await deps.jira.updateState(ticket, { set: { programming: false } });
+    await releaseQueue(ticket, deps);
+  }
+  return none(notAssigned(ticket));
+}
+
+const notAssigned = (ticket) => `${ticket} no está asignado a «${BOT_ACCOUNT.name}»: el bot no lo toca hasta que se lo asignen.`;
+
 async function backToTodo(ticket, jira, spent, reason) {
   await jira.updateState(ticket, { addCosts: spent });
-  await jira.comment(ticket, `${reason}\n\nLo devuelvo a «${STATUS.todo}». Cuando esté resuelto, pasalo otra vez a «${STATUS.forBot}».`);
+  await jira.comment(ticket, `${reason}\n\nLo devuelvo a «${STATUS.todo}». Cuando esté resuelto, pasalo otra vez a «${STATUS.toPlan}».`);
   await jira.moveTo(ticket, STATUS.todo);
   return { returned: true };
 }

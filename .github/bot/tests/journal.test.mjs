@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BOT_ACCOUNT } from '../config.mjs';
 import { JournalDispatcher, JournalJira, finalReviewPolicy, planPolicy, replay, reviewFingerprint, subtaskPolicy } from '../lib/journal.mjs';
 import { finalReview, plan, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, fakeAgent, fakeGit, ok } from './fakes.mjs';
@@ -19,12 +20,12 @@ function snapshotOf(jira, keys) {
 
 test('a plan run with agents is noted and then applied with the real keys', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Para el bot' });
+  jira.add('AB-1', { status: 'Para planificar', assignee: BOT_ACCOUNT.id });
   const journal = new JournalJira(snapshotOf(jira, ['AB-1']));
 
   await plan('AB-1', { jira: journal, agent: fakeAgent([{ role: 'planner', result: ok(planned) }]), dirs: { back: '/b', front: '/f' }, log: () => {} });
   assert.equal(jira.comments.length, 0);
-  assert.equal(jira.issues['AB-1'].status, 'Para el bot');
+  assert.equal(jira.issues['AB-1'].status, 'Para planificar');
 
   const result = await replay(JSON.parse(JSON.stringify(journal.ops)), { jira, dispatcher: new FakeGitHub() }, planPolicy({ ticket: 'AB-1', subtasks: [] }));
 

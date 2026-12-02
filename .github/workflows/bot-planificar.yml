@@ -1,14 +1,15 @@
 name: Bot · Planificar
 run-name: Bot · Planificar ${{ inputs.ticket }}
 
-# Lo dispara la regla de Jira cuando una tarjeta de AB pasa a «Para el bot»; también se corre a mano desde Actions.
+# Lo dispara la regla de Jira cuando una tarjeta de AB asignada a «Bot de desarrollo» pasa a «Para planificar»; también
+# se corre a mano desde Actions. Sin esa cuenta asignada, el planificador no hace nada (BD13).
 # El planificador sólo lee: propone el plan y las subtareas, y el ticket queda en «Plan por aprobar». El agente corre en
 # un paso que sólo tiene el token de Claude; Jira se lee antes y se escribe después. Guía: docs/guides/bot-de-desarrollo.md.
 on:
   workflow_dispatch:
     inputs:
       ticket:
-        description: Ticket de AB en «Para el bot» (por ejemplo, AB-123)
+        description: Ticket de AB en «Para planificar», asignado a «Bot de desarrollo» (por ejemplo, AB-123)
         required: true
         type: string
 

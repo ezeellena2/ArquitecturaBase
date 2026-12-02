@@ -1,16 +1,21 @@
 // Lo fijo del bot de desarrollo: el proyecto de Jira, los repos, los estados, las etiquetas y los topes.
-// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD11) y en el ADR 0035.
+// Las decisiones están en docs/plans/2026-11-29-bot-de-desarrollo.md (BD1 a BD13) y en el ADR 0035.
 
 export const PROJECT = 'AB';
 export const OWNER = 'ezeellena2';
 export const REPOS = { back: 'ArquitecturaBase', front: 'ArquitecturaBaseFront' };
 export const WORKFLOWS = { program: 'bot-programar.yml', suite: 'deploy.yml' };
 
+// La cuenta de servicio de Atlassian a la que se asignan los tickets del bot (BD13). Las columnas son de todos: las
+// reglas de Jira disparan el bot sólo con los tickets asignados a esta cuenta, y el bot no trabaja con uno que no lo
+// esté. No tiene credenciales: el bot sigue con el token de Jira del titular (BD10).
+export const BOT_ACCOUNT = { id: '712020:ecff8e71-d692-4358-ab09-f954fda3d5b8', name: 'Bot de desarrollo' };
+
 // Los nombres de las columnas del tablero AB. El bot habla con nombres; el cliente de Jira los cambia por ids, que no
 // dependen del idioma de la cuenta.
 export const STATUS = {
   todo: 'Tareas por hacer',
-  forBot: 'Para el bot',
+  toPlan: 'Para planificar',
   planReview: 'Plan por aprobar',
   inProgress: 'En curso',
   inReview: 'En revisión',
@@ -20,7 +25,7 @@ export const STATUS = {
 // Los ids de los estados de AB, los mismos para todos los tipos de ticket. Una columna nueva suma acá su id.
 export const STATUS_IDS = {
   [STATUS.todo]: '10003',
-  [STATUS.forBot]: '10006',
+  [STATUS.toPlan]: '10006',
   [STATUS.planReview]: '10007',
   [STATUS.inProgress]: '3',
   [STATUS.inReview]: '10005',

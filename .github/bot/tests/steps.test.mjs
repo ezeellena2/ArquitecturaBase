@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BOT_ACCOUNT } from '../config.mjs';
 import { choose, close, finalReview, follow, keepActiveMoving, plan, releaseQueue, reportCrash, workSubtask } from '../lib/steps.mjs';
 import { FakeGitHub, FakeJira, failed, fakeAgent, fakeGit, ok, publishedJob } from './fakes.mjs';
+
+const bot = BOT_ACCOUNT.id;
 
 function setup({ jira = new FakeJira(), agent = [], github = new FakeGitHub(), git = fakeGit(), healthy = true, byBot = false } = {}) {
   const logs = [];
@@ -29,16 +32,16 @@ const green = ok({ ok: true, corrido: ['npm run lint'], fallas: [], ajenas: [] }
 const red = ok({ ok: false, corrido: ['npx vitest related'], fallas: [{ prueba: 'PhotoViewer muestra la fecha', salida: 'expected 09/11/2026' }], ajenas: [] });
 const fixedResult = ok({ hecho: true, resumen: 'Corregido.', corregidos: ['la fecha'], motivo: '' });
 
-// Un ticket aprobado con dos subtareas: la primera del front y la segunda del back.
+// Un ticket aprobado y asignado al bot, con dos subtareas: la primera del front y la segunda del back.
 function approved(jira, { labels = ['bot'], state = {} } = {}) {
-  jira.add('AB-1', { status: 'En curso', labels, subtasks: ['AB-2', 'AB-3'], state: { subtasks: ['AB-2', 'AB-3'], summary: 'Muestra la fecha.', title: 'Fecha al pie del visor', ...state } });
+  jira.add('AB-1', { status: 'En curso', assignee: bot, labels, subtasks: ['AB-2', 'AB-3'], state: { subtasks: ['AB-2', 'AB-3'], summary: 'Muestra la fecha.', title: 'Fecha al pie del visor', ...state } });
   jira.add('AB-2', { parent: 'AB-1', status: 'Tareas por hacer', labels: ['bot', 'front'], summary: 'Pasar la fecha al visor' });
   jira.add('AB-3', { parent: 'AB-1', status: 'Tareas por hacer', labels: ['bot', 'back', 'riesgo'], summary: 'Guardar la fecha' });
 }
 
 test('plan creates the subtasks in order, saves the state and waits for approval', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Para el bot', summary: 'Fecha al pie', labels: ['bot-en-dev'] });
+  jira.add('AB-1', { status: 'Para planificar', assignee: bot, summary: 'Fecha al pie', labels: ['bot-en-dev'] });
   const deps = setup({ jira, agent: [{ role: 'planner', result: ok(planned(), 0.75) }] });
 
   const result = await plan('AB-1', deps);
@@ -66,8 +69,8 @@ test('plan creates the subtasks in order, saves the state and waits for approval
 
 test('plan does nothing unless a main ticket of AB is waiting for the bot', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'En curso' });
-  jira.add('AB-2', { status: 'Para el bot', parent: 'AB-1' });
+  jira.add('AB-1', { status: 'En curso', assignee: bot });
+  jira.add('AB-2', { status: 'Para planificar', assignee: bot, parent: 'AB-1' });
   const deps = setup({ jira });
 
   assert.equal((await plan('AB-1', deps)).skipped, true);
@@ -76,22 +79,36 @@ test('plan does nothing unless a main ticket of AB is waiting for the bot', asyn
   assert.equal(jira.comments.length, 0);
 });
 
+// BD13: las columnas son de todos; el bot trabaja sólo con los tickets que tienen su cuenta asignada.
+test('plan does nothing with a ticket that is not assigned to the bot', async () => {
+  const jira = new FakeJira();
+  jira.add('AB-1', { status: 'Para planificar' });
+  jira.add('AB-2', { status: 'Para planificar', assignee: 'otra-persona' });
+  const deps = setup({ jira });
+
+  assert.match((await plan('AB-1', deps)).reason, /AB-1 no está asignado a «Bot de desarrollo»/);
+  assert.equal((await plan('AB-2', deps)).skipped, true);
+  assert.equal(deps.agent.calls.length, 0);
+  assert.equal(jira.comments.length, 0);
+  assert.equal(jira.issues['AB-1'].status, 'Para planificar');
+});
+
 test('plan sends the ticket back when it lacks information or a board', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Para el bot' });
+  jira.add('AB-1', { status: 'Para planificar', assignee: bot });
   const deps = setup({ jira, agent: [{ role: 'planner', result: ok(planned({ estado: 'falta-tablero', explicacion: 'Cambia el visor y no hay tablero elegido.', subtareas: [] }), 0.25) }] });
 
   await plan('AB-1', deps);
 
   assert.equal(jira.issues['AB-1'].status, 'Tareas por hacer');
-  assert.match(jira.commentsOn('AB-1')[0], /no hay tablero elegido[\s\S]*Para el bot/);
+  assert.match(jira.commentsOn('AB-1')[0], /no hay tablero elegido[\s\S]*Para planificar/);
   assert.equal(jira.issues['AB-1'].state.costs.planner, 0.25);
   assert.equal(Object.keys(jira.issues).length, 1);
 });
 
 test('plan sends the ticket back when the planner does not finish', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Para el bot' });
+  jira.add('AB-1', { status: 'Para planificar', assignee: bot });
   const deps = setup({ jira, agent: [{ role: 'planner', result: failed('Claude terminó con «error_max_turns».') }] });
 
   await plan('AB-1', deps);
@@ -102,7 +119,7 @@ test('plan sends the ticket back when the planner does not finish', async () => 
 
 test('a new plan discards the pending subtasks of the previous one and keeps the finished ones', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Para el bot', subtasks: ['AB-2', 'AB-3'], state: { costs: { total: 4 }, halted: true } });
+  jira.add('AB-1', { status: 'Para planificar', assignee: bot, subtasks: ['AB-2', 'AB-3'], state: { costs: { total: 4 }, halted: true } });
   jira.add('AB-2', { parent: 'AB-1', status: 'Finalizada', labels: ['bot', 'front'] });
   jira.add('AB-3', { parent: 'AB-1', status: 'Tareas por hacer', labels: ['bot', 'back'] });
   const deps = setup({ jira, agent: [{ role: 'planner', result: ok(planned({ subtareas: [front] })) }] });
@@ -237,11 +254,40 @@ test('a halt lets the next approved ticket run, and an idle run keeps the active
 
 test('choose does nothing for a ticket that is not in progress or has no plan', async () => {
   const jira = new FakeJira();
-  jira.add('AB-1', { status: 'Plan por aprobar' });
-  jira.add('AB-5', { status: 'En curso' });
+  jira.add('AB-1', { status: 'Plan por aprobar', assignee: bot });
+  jira.add('AB-5', { status: 'En curso', assignee: bot });
 
   assert.equal((await choose('AB-1', setup({ jira }))).action, 'none');
   assert.match((await choose('AB-5', setup({ jira }))).reason, /no tiene un plan del bot/);
+});
+
+// Sacarle el ticket al bot lo frena al terminar el paso en curso, y su lugar en la cola queda libre para el siguiente.
+test('choose stops a ticket that a person took back from the bot and lets the queue move on', async () => {
+  const jira = new FakeJira();
+  approved(jira, { state: { programming: true } });
+  jira.issues['AB-1'].assignee = 'otra-persona';
+  jira.add('AB-7', { status: 'En curso', assignee: bot, labels: ['bot'], state: { subtasks: ['AB-70'], queued: true, programming: false } });
+  jira.searchResults = [{ key: 'AB-7' }];
+  const deps = setup({ jira });
+
+  const choice = await choose('AB-1', deps);
+
+  assert.equal(choice.action, 'none');
+  assert.match(choice.reason, /AB-1 no está asignado a «Bot de desarrollo»/);
+  assert.equal(jira.issues['AB-1'].state.programming, false);
+  assert.deepEqual(deps.dispatcher.dispatches.map(({ inputs }) => inputs.ticket), ['AB-7']);
+  assert.equal(jira.comments.length, 0);
+});
+
+test('choose leaves alone a ticket without the bot assigned that was not programming', async () => {
+  const jira = new FakeJira();
+  approved(jira);
+  jira.issues['AB-1'].assignee = null;
+  const deps = setup({ jira });
+
+  assert.equal((await choose('AB-1', deps)).action, 'none');
+  assert.equal(jira.issues['AB-1'].state.programming, undefined);
+  assert.deepEqual([deps.dispatcher.dispatches.length, jira.searches.length, jira.comments.length], [0, 0, 0]);
 });
 
 test('one ticket is programmed at a time: the next waits and keeps the active one moving', async () => {
@@ -258,6 +304,8 @@ test('one ticket is programmed at a time: the next waits and keeps the active on
   assert.match(jira.commentsOn('AB-1')[0], /En cola: el bot termina primero AB-8/);
   assert.match(jira.searches[0], /issuetype not in subTaskIssueTypes\(\)/);
   assert.match(jira.searches[0], /status = 3/);
+  // Un ticket que una persona le sacó al bot no ocupa la cola.
+  assert.ok(jira.searches[0].includes(`assignee = "${bot}"`), jira.searches[0]);
 });
 
 test('a halted ticket does not hold the queue', async () => {

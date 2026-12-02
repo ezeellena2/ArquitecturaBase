@@ -1,8 +1,9 @@
 name: Bot · Programar
 run-name: Bot · Programar ${{ inputs.ticket }}
 
-# Lo dispara la regla de Jira al aprobar el plan («Plan por aprobar» → «En curso») y después se dispara solo: una corrida
-# por subtarea, porque un trabajo de GitHub corta a las 6 horas. Cuando no quedan subtareas, si el ticket tuvo más de
+# Lo dispara la regla de Jira al aprobar el plan («Plan por aprobar» → «En curso», con el ticket asignado a «Bot de
+# desarrollo») y después se dispara solo: una corrida por subtarea, porque un trabajo de GitHub corta a las 6 horas. Si
+# una persona le saca el ticket al bot, frena al terminar la subtarea en curso (BD13). Cuando no quedan subtareas, si el ticket tuvo más de
 # una, una corrida hace la revisión final del ticket entero; después abre los PR y pide la suite completa a deploy.yml. Para seguir después de un freno se corre a mano desde Actions: una corrida que disparó el mismo
 # bot no retoma un ticket frenado. Guía: docs/guides/bot-de-desarrollo.md.
 #

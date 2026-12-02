@@ -19,6 +19,7 @@ export class FakeJira {
       description: '',
       status: 'Tareas por hacer',
       labels: [],
+      assignee: null,
       parent: null,
       subtasks: [],
       comments: [],
