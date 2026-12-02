@@ -2,8 +2,8 @@
 
 Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
 2026-12-02); falta sólo la prueba a mano del titular en dev. Y de la fase 2, «Ver la respuesta»
-([abajo](#ver-la-respuesta-fase-2)), programada en el back con AB-173 el 2026-12-02; faltan el front (AB-174) y la prueba
-a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
+([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
+prueba a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
 persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el
