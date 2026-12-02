@@ -44,7 +44,8 @@ front. Los logs quedan en el directorio de ejecución. El runner no inicia Aspir
 ## Etapas reales
 
 1. **Inventariar:** lee archivos versionados y nuevos no ignorados, con hashes, branch y
-   cambios locales. Requiere ambos repositorios en `main`. Revisa enlaces e instrucciones.
+   cambios locales. Requiere ambos repositorios en `main` o en la rama de un ticket del bot
+   de desarrollo (`bot/AB-<n>`). Revisa enlaces e instrucciones.
 2. **Analizar:** entrega el mismo workflow e inventario al motor. El agente lee código/docs
    y devuelve el [schema común](report.schema.json). Se registran documentos efectivamente
    revisados declarados por el agente; recibir el inventario no acredita revisarlo entero.

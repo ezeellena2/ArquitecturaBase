@@ -49,7 +49,7 @@ jobs:
     steps:
       - name: Pedir el token de la App del bot
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -82,12 +82,17 @@ jobs:
 
   # Las subtareas del front corren en Windows, como las referencias de las capturas; las del back, en Ubuntu, que tiene
   # Docker para la integración. Este trabajo no nombra otro secreto que el token de Claude.
+  #
+  # Los trabajos que se pueden saltear llevan un nombre fijo: de uno salteado, GitHub muestra la expresión `${{ … }}`
+  # sin evaluar. El ticket está en el nombre de la corrida, y la subtarea, en las líneas de avance.
   trabajar:
-    name: Subtarea ${{ needs.elegir.outputs.subtask }}
+    name: Programar la subtarea
     needs: elegir
     if: needs.elegir.outputs.action == 'subtask'
     runs-on: ${{ needs.elegir.outputs.repo == 'front' && 'windows-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    # Alcanza para programar, revisar y las dos vueltas de arreglo con sus verificaciones (BD6): con 90 minutos, una
+    # subtarea del front en Windows se cortaba en la primera verificación (AB-125).
+    timeout-minutes: 240
     outputs:
       anotado: ${{ steps.sellar.outputs.anotado }}
     env:
@@ -179,7 +184,7 @@ jobs:
   # Sin agentes, en una máquina nueva: abre el sobre, empuja el paquete desde una copia limpia y aplica en Jira lo anotado
   # que su política permite. Corre aunque el trabajo de los agentes haya fallado, para que el ticket lo diga.
   entregar:
-    name: Entregar ${{ needs.elegir.outputs.subtask }}
+    name: Entregar la subtarea
     needs: [elegir, trabajar]
     if: always() && needs.elegir.outputs.action == 'subtask'
     runs-on: ubuntu-latest
@@ -189,7 +194,7 @@ jobs:
     steps:
       - name: Pedir el token de la App del bot
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -231,7 +236,7 @@ jobs:
   # corre pruebas, así que va en Ubuntu sin preparar los repos. Como `trabajar`, no nombra otro secreto que el token de
   # Claude.
   revisar:
-    name: Revisión final de ${{ inputs.ticket }}
+    name: Revisión final
     needs: elegir
     if: needs.elegir.outputs.action == 'review'
     runs-on: ubuntu-latest
@@ -289,7 +294,7 @@ jobs:
   # Sin agentes, en una máquina nueva: abre el sobre y aplica en Jira lo anotado que permite la política de la revisión
   # final. Corre aunque la revisión haya fallado, para que el ticket lo diga.
   aplicar-revision:
-    name: Aplicar la revisión final de ${{ inputs.ticket }}
+    name: Aplicar la revisión final
     needs: [elegir, revisar]
     if: always() && needs.elegir.outputs.action == 'review'
     runs-on: ubuntu-latest
@@ -297,7 +302,7 @@ jobs:
     steps:
       - name: Pedir el token de la App del bot
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -329,7 +334,7 @@ jobs:
         run: node bot/.github/bot/bot.mjs aplicar-revision
 
   cerrar:
-    name: Abrir los PR de ${{ inputs.ticket }}
+    name: Abrir los PR
     needs: elegir
     if: needs.elegir.outputs.action == 'close'
     runs-on: ubuntu-latest
@@ -337,7 +342,7 @@ jobs:
     steps:
       - name: Pedir el token de la App del bot
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}

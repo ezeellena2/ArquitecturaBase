@@ -15,6 +15,9 @@ export function buildArgs({ role, schema, extraDir }) {
     '--effort', effort,
     '--max-turns', String(maxTurns),
     '--permission-mode', 'dontAsk',
+    // --tools deja ver sólo las herramientas del rol, y --allowedTools las aprueba: con la lista sola, el planificador
+    // veía Bash, lo intentaba y dontAsk se lo rechazaba.
+    '--tools', tools.join(','),
     '--allowedTools', tools.join(','),
     '--output-format', 'stream-json',
     '--verbose',
@@ -76,9 +79,11 @@ export function claudeBinary(env = process.env, platform = process.platform) {
 // algún día se cambia, una clave de la API), que su CLI necesita. Los pasos con
 // agentes ya corren sin las otras: esto cuida que tampoco aparezcan si alguien las agrega al entorno por error.
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PRIVATE|CREDENTIAL|^JIRA_|^BOT_APP|^ACTIONS_/i;
-// Un comando espera en primer plano hasta 10 minutos y nunca pasa a segundo plano: en el piloto, el build y las escenas
+// Un comando espera en primer plano hasta 30 minutos y nunca pasa a segundo plano: en el piloto, el build y las escenas
 // iban a segundo plano y el agente los esperaba con `sleep` y Monitor, turno tras turno (docs: env-vars y tools-reference).
-const BASH_SETTINGS = { BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' };
+// Con 10 minutos, las pruebas del front en el runner de Windows se cortaban (AB-125); en la suite completa, el trabajo
+// más largo tiene 30.
+const BASH_SETTINGS = { BASH_DEFAULT_TIMEOUT_MS: '1800000', BASH_MAX_TIMEOUT_MS: '1800000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' };
 const CLAUDE_CREDENTIALS = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
 
 export function agentEnv(env = process.env) {

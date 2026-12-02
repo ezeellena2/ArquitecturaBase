@@ -183,6 +183,17 @@ test('the delivery has nothing to push when the branch adds nothing to main', (t
   assert.deepEqual(w.deliver(), { pushed: false, reason: 'sin cambios' });
 });
 
+test('the package is made even if its folder is missing, because a cut step never got to create it', (t) => {
+  const w = world();
+  t.after(w.cleanup);
+  w.git.prepareBranch(w.copy, 'Repo', 'bot/AB-1');
+  w.change('src/fecha.ts', 'export const fecha = 1;\n', 'feat: fecha');
+  const out = path.join(w.root, 'sin-crear', 'rama.bundle');
+
+  assert.deepEqual(createBundle({ cwd: w.copy, branch: 'bot/AB-1', out }), { bundled: true });
+  assert.ok(existsSync(out));
+});
+
 test('there is no package when the agents copy is not on the ticket branch', (t) => {
   const w = world();
   t.after(w.cleanup);

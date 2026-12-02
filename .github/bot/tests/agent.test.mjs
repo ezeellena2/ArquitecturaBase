@@ -16,6 +16,8 @@ test('the programmer runs with Opus, its turn limit, an allowlist and the other 
   assert.equal(value('--max-turns'), '150');
   assert.equal(value('--permission-mode'), 'dontAsk');
   assert.equal(value('--allowedTools'), 'Read,Grep,Glob,Edit,Write,Bash');
+  // Con --tools el agente ve sólo las herramientas de su rol; --allowedTools las aprueba.
+  assert.equal(value('--tools'), 'Read,Grep,Glob,Edit,Write,Bash');
   assert.equal(value('--output-format'), 'stream-json');
   assert.ok(args.includes('--verbose'));
   assert.deepEqual(JSON.parse(value('--json-schema')), schema);
@@ -30,6 +32,8 @@ test('the planner only reads and the verifier spends little effort', () => {
   const verifier = buildArgs({ role: 'verifier', schema });
 
   assert.equal(planner[planner.indexOf('--allowedTools') + 1], 'Read,Grep,Glob');
+  // Ni siquiera ve Bash: con --allowedTools solo lo veía, lo intentaba y dontAsk se lo rechazaba.
+  assert.equal(planner[planner.indexOf('--tools') + 1], 'Read,Grep,Glob');
   assert.ok(!planner.includes('--add-dir'));
   assert.equal(verifier[verifier.indexOf('--effort') + 1], 'low');
 });
@@ -125,7 +129,7 @@ test('runAgent sends the prompt by stdin, prints progress and returns the result
   assert.deepEqual(result, { ok: true, output: { ok: true }, cost: 0.5, turns: 3 });
   assert.equal(prompt, 'corré las pruebas');
   assert.equal(spawned[0].options.cwd, '/w/repo');
-  assert.deepEqual(spawned[0].options.env, { ...env, BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' });
+  assert.deepEqual(spawned[0].options.env, { ...env, BASH_DEFAULT_TIMEOUT_MS: '1800000', BASH_MAX_TIMEOUT_MS: '1800000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' });
   assert.deepEqual(spawned[0].args.slice(spawned[0].args.indexOf('--disallowedTools'), spawned[0].args.indexOf('--disallowedTools') + 2), ['--disallowedTools', 'Monitor']);
   assert.deepEqual(logs, ['    · Read a.md']);
 });

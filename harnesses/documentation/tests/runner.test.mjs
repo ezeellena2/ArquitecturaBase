@@ -54,6 +54,24 @@ for (const engine of ['codex', 'claude']) {
   });
 }
 
+const onBranch = (f, branch) => execFileSync('git', ['-C', path.join(f.root, 'backend'), 'symbolic-ref', 'HEAD', `refs/heads/${branch}`], { stdio: 'ignore' });
+
+test('audit also runs on the ticket branch of the development bot, the one branch the project allows', async t => {
+  const f = await fixture(t);
+  onBranch(f, 'bot/AB-12');
+  const report = await run({ ...f.options, engineRunner: async () => proposal() });
+  assert.equal(report.error, undefined);
+  assert.equal(report.status, 'audited');
+});
+
+test('audit refuses any other branch', async t => {
+  const f = await fixture(t);
+  onBranch(f, 'feature/fecha');
+  const report = await run({ ...f.options, engineRunner: async () => proposal() });
+  assert.equal(report.status, 'incomplete');
+  assert.match(report.error, /works on main/);
+});
+
 test('audit records a proposal without applying it', async t => {
   const f = await fixture(t);
   const report = await run({ ...f.options, engineRunner: async () => proposal() });

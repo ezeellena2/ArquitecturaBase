@@ -96,6 +96,8 @@ function isNewGuide(git, cwd, head, file) {
 export function createBundle({ cwd, branch, out, run = execFileSync }) {
   const git = runner(run, process.env);
   if (git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']) !== branch) return { bundled: false, reason: `la copia no está en ${branch}` };
+  // Si el paso de los agentes se cortó, la carpeta puede no existir, y sin ella se perdía lo hecho (AB-125).
+  mkdirSync(path.dirname(out), { recursive: true });
   git(cwd, ['bundle', 'create', out, branch]);
   return { bundled: true };
 }

@@ -102,7 +102,8 @@ export async function run({ engine = 'codex', mode = 'audit', checks = 'full', d
     log(`Resultados: ${directory}`);
     log('1/4 Inventario y controles iniciales');
     const inventory = await collectInventory(repositories);
-    if (inventory.repositories.some(x => x.branch !== 'main')) throw new Error('This project works on main. No branch was changed.');
+    // La única rama que admite el proyecto es la de un ticket del bot de desarrollo (BD4), donde programa sus subtareas.
+    if (inventory.repositories.some(x => x.branch !== 'main' && !/^bot\/AB-[1-9]\d*$/.test(x.branch))) throw new Error('This project works on main. No branch was changed.');
     report.repositories = inventory.repositories;
     report.documentCount = inventory.files.filter(x => x.path.endsWith('.md')).length;
     const { documents } = plannedDocuments(inventory);
