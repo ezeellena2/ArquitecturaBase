@@ -5,6 +5,25 @@ PC. Planifica, programa cada subtarea con TDD, la revisa, la arregla y la verifi
 aprobar el plan, unir el PR y probar a mano en dev. Qué se decidió y por qué está en el
 [plan](../plans/2026-11-29-bot-de-desarrollo.md) y en el [ADR 0035](../decisions/0035-bot-de-desarrollo-en-github-actions.md).
 
+## Qué va al bot y qué va a un chat
+
+Desde el 1/12/2026 el bot hace sólo arreglos simples. Los dos tickets grandes que se le dieron necesitaron a una persona
+en cada paso:
+- AB-124, del back: la revisión final agotó sus vueltas, la suite falló por una carrera de otra prueba y el PR chocó con
+  `main`.
+- AB-125, del front: la primera subtarea se cortó a los 90 minutos corriendo pruebas y perdió lo hecho.
+
+- **Va al bot** un arreglo con causa conocida, en un solo repo, que entra en una o dos subtareas: un error acotado, un
+  texto, una validación, un test que falta o una regla de documentación.
+- **Va a un chat**, uno por ticket:
+  - una función o una pantalla nueva, o un cambio que mueve escenas;
+  - lo que toca los dos repos, una pieza de `shared/ui` o algo que usan muchas pantallas;
+  - una migración o un contrato nuevo;
+  - un efecto fuera del sistema: Meta, Jira, correo, archivos o ARCA;
+  - todo lo que haya que decidir con el titular.
+- **Si un ticket del bot frena por algo que no es simple**, sale del bot: se le saca la etiqueta `bot` y sigue en un chat
+  con el mismo plan y las mismas subtareas, como AB-125.
+
 ## Pedirle algo
 
 1. Creá el ticket en AB, una Tarea o un Error, y contá el problema o el pedido con tus palabras: qué pasa, dónde y qué
