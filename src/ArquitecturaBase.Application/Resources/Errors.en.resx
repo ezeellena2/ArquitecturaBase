@@ -435,6 +435,11 @@
     <value>The message was reviewed as not sent. You can retry it.</value>
   </data>
   <data name="Assistant.Operation.Unavailable" xml:space="preserve"><value>The assistant is unavailable.</value></data>
+  <data name="Assistant.SupportRequest.NotInstalled" xml:space="preserve"><value>Support requests are not available in this installation.</value></data>
+  <data name="Assistant.SupportRequest.Forbidden" xml:space="preserve"><value>Your account does not have permission to send support requests.</value></data>
+  <data name="Assistant.SupportRequest.Invalid" xml:space="preserve"><value>Check the support request data.</value></data>
+  <data name="Assistant.SupportRequest.RateLimited" xml:space="preserve"><value>You reached the hourly limit of support requests. Try again later.</value></data>
+  <data name="Assistant.SupportRequest.AlreadyCreated" xml:space="preserve"><value>This proposal already created a support request.</value></data>
   <data name="WhatsApp.Chat.SessionRequired" xml:space="preserve"><value>Sign in to change the service mode.</value></data>
   <data name="WhatsApp.Chat.Forbidden" xml:space="preserve"><value>Your account cannot switch to that service mode.</value></data>
   <data name="WhatsApp.Chat.AssistantUnavailable" xml:space="preserve"><value>The assistant is unavailable. Check the AI connection.</value></data>

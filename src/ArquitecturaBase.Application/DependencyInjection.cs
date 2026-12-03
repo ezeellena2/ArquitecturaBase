@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.TryAddScoped<IStructuredDocumentRowsChannel, UnavailableStructuredDocumentRowsChannel>();
         services.TryAddScoped<IStructuredRecordSource, UnavailableStructuredRecordSource>();
         services.TryAddScoped<IBusinessKnowledgeSource, UnavailableBusinessKnowledgeSource>();
+        services.TryAddScoped<ISupportRequestChannel, UnavailableSupportRequestChannel>();
         services.TryAddSingleton<IPermissionCatalog, PermissionCatalog>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, UsersSystemQuerySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, RolesSystemQuerySource>());

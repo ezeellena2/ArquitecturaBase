@@ -435,6 +435,11 @@
     <value>Se revisó que el aviso no salió. Podés reintentarlo.</value>
   </data>
   <data name="Assistant.Operation.Unavailable" xml:space="preserve"><value>El asistente no está disponible.</value></data>
+  <data name="Assistant.SupportRequest.NotInstalled" xml:space="preserve"><value>Los pedidos al soporte no están disponibles en esta instalación.</value></data>
+  <data name="Assistant.SupportRequest.Forbidden" xml:space="preserve"><value>Tu cuenta no tiene permiso para enviar pedidos al soporte.</value></data>
+  <data name="Assistant.SupportRequest.Invalid" xml:space="preserve"><value>Revisá los datos del pedido al soporte.</value></data>
+  <data name="Assistant.SupportRequest.RateLimited" xml:space="preserve"><value>Llegaste al tope de pedidos al soporte por hora. Probá de nuevo más tarde.</value></data>
+  <data name="Assistant.SupportRequest.AlreadyCreated" xml:space="preserve"><value>Esta propuesta ya creó un pedido al soporte.</value></data>
   <data name="WhatsApp.Chat.SessionRequired" xml:space="preserve"><value>Ingresá para cambiar el modo de atención.</value></data>
   <data name="WhatsApp.Chat.Forbidden" xml:space="preserve"><value>Tu cuenta no tiene permiso para cambiar a ese modo de atención.</value></data>
   <data name="WhatsApp.Chat.AssistantUnavailable" xml:space="preserve"><value>El asistente no está disponible. Revisá la conexión de IA.</value></data>

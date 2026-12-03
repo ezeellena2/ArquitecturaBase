@@ -19,11 +19,9 @@ IClientCapabilitySource aporta identificadores instalados neutrales; Settings lo
 - [Vínculos e invitaciones por canales](../../../../docs/features/administracion.md).
 - [Verificación al quitar un módulo](../../../../docs/guides/quitar-whatsapp.md).
 
-IStructuredFormChannel es el puerto neutral de chequeo de formularios estructurados. Primer consumidor: consulta BusinessForms; primer adaptador: canal opcional de teléfono. TryAddEnumerable, sin versión apagada ficticia; duplicados como error de configuración; sin canales, BusinessForms publica sólo en la app. Consulta local sin UoW, locks ni proveedor. Modelos en Models/StructuredData; JSON/mapping/codec pertenecen al adaptador. No agregar métodos futuros sin consumidor.
+`IStructuredFormChannel` es el puerto neutral de formularios estructurados (`TryAddEnumerable`, sin versión apagada; duplicados como error de composición; sin canales, BusinessForms publica sólo en la app). `Check` es consulta local pura sin UoW, locks ni proveedor; aceptación durable, estado y vista previa se invocan fuera de transacciones de otro módulo. Modelos en `Models/StructuredData`; JSON y mapeo quedan en el adaptador.
 
-IStructuredFormChannel tiene consumidores 2b de aceptación durable/status/preview; sólo Check es puro. El coordinador técnico llama fuera de transacciones de otro módulo. No importa tipos de módulo, EF/HTTP ni un canal opcional concreto.
-
-IStructuredFormSource aporta selección neutral al servicio WhatsApp: destinatario/idioma resueltos por servidor, modelos StructuredData. Core TryAddSingleton apagado conserva paginado y cancelación; BusinessForms Replace scoped verifica permiso del empleado y consulta su lector SQL de versión activa sellada. Sin referencias cruzadas entre módulos.
+`IStructuredFormSource` aporta selección neutral al canal: destinatario e idioma resueltos por servidor, formularios publicados que el asistente puede mandar (`ListAssistantFormsAsync`, vacío apagado) y aclaración real por propuesta auténtica y destinatario con pregunta fija y referencias con etiquetas del dueño. El núcleo aporta fallback apagado (`TryAddSingleton`) y BusinessForms lo reemplaza verificando permisos y su lector SQL activo, sin intérprete de payloads opcionales en el núcleo.
 
 IStructuredRecordSink y IStructuredRecordSource son los puertos neutrales de captura/lectura de registros por un canal; el núcleo aporta fallbacks apagados y BusinessForms los reemplaza sólo cuando está instalado. No aceptar tipos de proveedor ni payloads JSON brutos.
 
@@ -41,9 +39,7 @@ IAssistantOperations es el puerto productivo neutral del motor opcional: disponi
 
 IAssistantProposalLookup lee una propuesta de la conversación propia del actor para que actúe su dueño: un turno completo del mismo actor, de Inicio o de un canal en modo Asistente con Actor igual a Subject, buscado por su RequestId, con el sello, el acceso y la reserva de permisos revalidados antes de descifrar. Dice si una propuesta posterior de la misma capacidad o de su grupo (las que el llamador nombra como reemplazables entre sí; fuera del grupo rige la propia) en esa conversación del motor la reemplazó; la procedencia usa la hora del turno en Inicio y el instante sellado en un canal. Trae el descriptor de la planilla del turno, propia o heredada (clave, nombre, media type, tamaño y SHA-256), para que el dueño abra la copia. El núcleo registra la versión apagada (Unavailable) y la IA reemplaza el adaptador. Lo consumen el servicio dueño de lo que la propuesta crea, que antes busca lo ya creado, y el dueño que importa la planilla de una propuesta, que no crea nada.
 
-IBusinessKnowledgeSource da a un canal sólo los hechos confirmados de Información del negocio, por zona y con id estable, con el estado de cada zona y cuántas preguntas no tienen respuesta; nunca un texto sin revisar. El núcleo registra `UnavailableBusinessKnowledgeSource` (`NotInstalled`) y la IA lo reemplaza. `IStructuredFormSource.ListAssistantFormsAsync` lista los formularios publicados que el asistente puede mandar, con su nombre en la cultura pedida y su «cuándo ofrecerlo», para la pantalla «Asistente»; apagado, vacío.
-
-H5: IStructuredFormSource valida la aclaración real del asistente por propuesta auténtica y destinatario; su respuesta contiene pregunta fija y referencias con etiquetas del dueño. El adaptador apagado rechaza la operación, sin catálogo ni intérprete de payloads opcionales en el núcleo.
+IBusinessKnowledgeSource da a un canal sólo los hechos confirmados de Información del negocio, por zona y con id estable, con el estado de cada zona y cuántas preguntas no tienen respuesta; nunca un texto sin revisar. El núcleo registra `UnavailableBusinessKnowledgeSource` (`NotInstalled`) y la IA lo reemplaza.
 
 IStructuredCatalogProposalSink recibe una propuesta tipada auténtica y su procedencia del motor. El dueño la valida y guarda dentro de su único caso de uso; el consumidor llama fuera de una UoW propia. Sin el módulo dueño, la versión del núcleo responde `SystemQueryErrors.NotFound`.
 
@@ -72,3 +68,5 @@ IAssistantOperationCompletionSignal avisa el cierre confirmado de una operación
 `IStructuredDocumentRowsChannel` (VC1-A) registra las filas de una planilla en la bandeja, idempotente por canal y fuente: una entrada por fila o una sola (ninguna encaja, que `RecognizeRowsAsync` vuelve filas con el formulario elegido; repetida, sin cupo); cada carga, con `PrepareSendAsync`. Apagado, `Unavailable`.
 
 `IStructuredDocumentChannel.FindLoadingAsync` dice si algún formulario publicado en un canal lee documentos y si la persona nombrada puede cargar en uno, con la regla con que se ofrecen las capacidades de documentos; apagado, ninguno lee.
+
+`ISupportRequestChannel` deja a un canal consultar si los pedidos al soporte están instalados y prendidos, si una cuenta puede pedir, qué capacidad propone un pedido y sus topes, y crear un pedido por propuesta con la persona explícita y descriptores de capturas privadas, sin que el canal ni el dueño se nombren. El núcleo aporta la versión apagada (`NotInstalled`) y el dueño la reemplaza.
