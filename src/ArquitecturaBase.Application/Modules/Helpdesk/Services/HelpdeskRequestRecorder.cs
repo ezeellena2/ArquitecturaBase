@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
-using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
@@ -15,25 +15,55 @@ using ArquitecturaBase.Domain.Users;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
-/// Lo que entra en un pedido además de lo que escribió la persona: la cuenta, las capturas y la versión de la Api.
-/// <see cref="PrepareAsync"/> corre antes del límite y sube las capturas con claves nuevas, como las fotos de la carga de un
-/// formulario: si el límite no confirma, quedan sin <see cref="StoredFile"/> y las borra la limpieza diaria. Sin almacenamiento
-/// privado el tope de capturas es 0, y una captura es un dato inválido de <c>files</c>.
-/// <see cref="Record"/> corre adentro del límite de quien lo llama y no guarda.
+/// Lo que entra en un pedido además de lo que escribió la persona: la cuenta, las capturas, el video opcional y la versión de
+/// la Api. <see cref="PrepareAsync"/> corre antes del límite, valida primero el video ya subido en el Storage (sin bajarlo
+/// entero) y después sube las capturas con claves nuevas: si algo falla o el límite no confirma, lo no referenciado queda para
+/// la limpieza diaria. <see cref="Record"/> corre adentro del límite de quien lo llama y no guarda.
 /// </summary>
 internal sealed class HelpdeskRequestRecorder(
     IUserReader users,
     IPrivateFileStore files,
+    IStoredFileReader storedFileReader,
     IStoredFileRepository storedFiles,
     IHelpdeskRequestRepository requests,
     IHelpdeskSettingsReader settings,
     IHelpdeskAppVersion appVersion,
     TimeProvider timeProvider)
 {
+    private const int VideoHeaderBytes = 16;
+
     public async Task<Result<PreparedHelpdeskRequest>> PrepareAsync(Guid userId, IReadOnlyList<byte[]> captures,
-        CancellationToken cancellationToken)
+        string? videoKey, CancellationToken cancellationToken)
     {
         if (captures.Count > MaxCaptures) return FieldErrors.On(HelpdeskRequestErrors.AttachmentsUnavailable, "files");
+
+        StoredFile? video = null;
+        if (videoKey is not null)
+        {
+            if (!files.IsAvailable) return FieldErrors.On(HelpdeskRequestErrors.VideoUnavailable, "videoKey");
+            if (!HelpdeskRequest.TryParseVideoKey(videoKey, out var keyOwnerId) || keyOwnerId != userId)
+            {
+                return FieldErrors.On(HelpdeskRequestErrors.VideoKeyInvalid, "videoKey");
+            }
+
+            if ((await storedFileReader.ListReferencedKeysAsync([videoKey], cancellationToken)).Count > 0)
+            {
+                return FieldErrors.On(HelpdeskRequestErrors.VideoKeyInvalid, "videoKey");
+            }
+
+            var currentSettings = await settings.FindAsync(cancellationToken);
+            var maxVideoBytes = currentSettings.MaxVideoMiB * 1024L * 1024L;
+            var header = await files.ReadHeaderAsync(videoKey, VideoHeaderBytes, cancellationToken);
+            if (header is null) return FieldErrors.On(HelpdeskRequestErrors.VideoMissing, "videoKey");
+            if (header.Size <= 0 || header.Size > maxVideoBytes) return FieldErrors.On(HelpdeskRequestErrors.VideoTooLarge, "videoKey");
+            if (HelpdeskRequest.VideoContentTypeOf(header.Header) is not { } videoType)
+            {
+                return FieldErrors.On(HelpdeskRequestErrors.VideoTypeInvalid, "videoKey");
+            }
+
+            video = StoredFile.Create(userId, HelpdeskRequest.VideoFileNameOf(videoType), videoType, header.Size, "", videoKey, null);
+        }
+
         if (await users.FindByIdAsync(userId, cancellationToken) is not { } account) return UserErrors.NotFound;
 
         var uploaded = new List<StoredFile>(captures.Count);
@@ -53,13 +83,14 @@ internal sealed class HelpdeskRequestRecorder(
             uploaded.Add(StoredFile.Create(userId, name, contentType, content.LongLength, Convert.ToHexStringLower(SHA256.HashData(content)), key, null));
         }
 
-        return new PreparedHelpdeskRequest(account, uploaded);
+        return new PreparedHelpdeskRequest(account, uploaded, video);
     }
 
     /// <summary>Agrega los archivos y el pedido, con el nombre y el correo de la cuenta y la fecha del reloj.</summary>
     public Result<HelpdeskRequest> Record(CreateHelpdeskRequestRequest request, PreparedHelpdeskRequest prepared)
     {
         foreach (var file in prepared.Files) storedFiles.Add(file);
+        if (prepared.Video is { } video) storedFiles.Add(video);
         var created = HelpdeskRequest.Create(
             HelpdeskRequestCodes.TypeOf(request.Type) ?? throw new InvalidOperationException("The validator lets through only known types."),
             request.Title!,
@@ -72,7 +103,8 @@ internal sealed class HelpdeskRequestRecorder(
             request.LastTraceId,
             appVersion.Version,
             [.. prepared.Files.Select(file => file.Id)],
-            timeProvider.GetUtcNow().UtcDateTime);
+            timeProvider.GetUtcNow().UtcDateTime,
+            prepared.Video?.Id);
         if (created.IsSuccess) requests.Add(created.Value);
         return created;
     }
@@ -98,8 +130,9 @@ internal sealed class HelpdeskRequestRecorder(
     private int MaxCaptures => files.IsAvailable ? HelpdeskRequest.MaxAttachments : 0;
 }
 
-/// <summary>La cuenta de quien pide y las capturas ya subidas, sin confirmar todavía.</summary>
-internal sealed record PreparedHelpdeskRequest(UserAccount Account, IReadOnlyList<StoredFile> Files)
+/// <summary>La cuenta de quien pide, las capturas ya subidas y el video verificado, sin confirmar todavía.</summary>
+internal sealed record PreparedHelpdeskRequest(UserAccount Account, IReadOnlyList<StoredFile> Files, StoredFile? Video)
 {
-    public override string ToString() => $"PreparedHelpdeskRequest {{ Files = {Files.Count}, Content = [REDACTED] }}";
+    public override string ToString() =>
+        $"PreparedHelpdeskRequest {{ Files = {Files.Count}, HasVideo = {Video is not null}, Content = [REDACTED] }}";
 }

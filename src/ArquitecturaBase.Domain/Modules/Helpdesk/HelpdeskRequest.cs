@@ -113,6 +113,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <summary>Las capturas, que EF agrega y lee con el pedido.</summary>
     public IReadOnlyCollection<HelpdeskRequestAttachment> Attachments => attachments;
 
+    /// <summary>El video opcional subido al Storage antes del alta, confirmado como <c>StoredFile</c> con el pedido.</summary>
+    public Guid? VideoFileId { get; private set; }
+
     /// <summary>La categoría del estado del ticket en Jira según la última consulta; nula hasta la primera.</summary>
     public HelpdeskTicketStatus? TicketStatus { get; private set; }
 
@@ -142,7 +145,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         string? lastTraceId,
         string appVersion,
         IReadOnlyList<Guid> attachmentFileIds,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        Guid? videoFileId = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(requesterUserId, Guid.Empty);
         ArgumentNullException.ThrowIfNull(requesterName);
@@ -175,6 +179,11 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
         if (attachmentFileIds.Count > MaxAttachments) return HelpdeskRequestErrors.TooManyAttachments;
         if (attachmentFileIds.Distinct().Count() != attachmentFileIds.Count) return HelpdeskRequestErrors.AttachmentRepeated;
+        if (videoFileId is { } videoId)
+        {
+            ArgumentOutOfRangeException.ThrowIfEqual(videoId, Guid.Empty, nameof(videoFileId));
+            if (attachmentFileIds.Contains(videoId)) return HelpdeskRequestErrors.AttachmentRepeated;
+        }
 
         var request = new HelpdeskRequest
         {
@@ -188,6 +197,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             ScreenPath = screenPath,
             LastTraceId = lastTraceId,
             AppVersion = appVersion,
+            VideoFileId = videoFileId,
             State = HelpdeskRequestState.Sending,
             NextAttemptAtUtc = nowUtc,
         };
@@ -314,6 +324,41 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? "image/png"
         : content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
         : null;
+
+    /// <summary>Lee quién es el dueño de una clave de video bien formada (<c>helpdesk/videos/&lt;userId&gt;/&lt;videoId&gt;</c>).</summary>
+    public static bool TryParseVideoKey(string? key, out Guid requesterUserId)
+    {
+        requesterUserId = Guid.Empty;
+        if (key is null || !key.StartsWith(VideoKeyPrefix, StringComparison.Ordinal)) return false;
+        var rest = key.AsSpan(VideoKeyPrefix.Length);
+        var slash = rest.IndexOf('/');
+        if (slash <= 0 || slash == rest.Length - 1 || rest[(slash + 1)..].IndexOf('/') >= 0) return false;
+        return Guid.TryParseExact(rest[..slash], "D", out requesterUserId)
+            && requesterUserId != Guid.Empty
+            && Guid.TryParseExact(rest[(slash + 1)..], "D", out var videoId)
+            && videoId != Guid.Empty;
+    }
+
+    /// <summary>El tipo de un video por sus primeros bytes (MP4 o MOV con <c>ftyp</c> en el byte 4, o WebM EBML), o null.</summary>
+    public static string? VideoContentTypeOf(ReadOnlySpan<byte> header)
+    {
+        if (header.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return "video/webm";
+        if (header.Length >= 12 && header.Slice(4, 4).SequenceEqual("ftyp"u8) && header.Slice(8, 4).SequenceEqual("qt  "u8))
+        {
+            return "video/quicktime";
+        }
+
+        return header.Length >= 8 && header.Slice(4, 4).SequenceEqual("ftyp"u8) ? "video/mp4" : null;
+    }
+
+    /// <summary>El nombre fijo del <c>StoredFile</c> de un video según su tipo.</summary>
+    public static string VideoFileNameOf(string contentType) => contentType switch
+    {
+        "video/mp4" => "video.mp4",
+        "video/quicktime" => "video.mov",
+        "video/webm" => "video.webm",
+        _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported video content type."),
+    };
 
     public override string ToString() =>
         $"HelpdeskRequest {{ Id = {Id}, State = {State}, Attempts = {Attempts}, Ticket = {TicketKey}, Content = [REDACTED] }}";

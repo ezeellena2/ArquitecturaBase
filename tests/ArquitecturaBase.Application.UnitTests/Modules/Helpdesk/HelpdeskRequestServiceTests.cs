@@ -165,6 +165,96 @@ public sealed class HelpdeskRequestServiceTests
         Assert.Equal((0, 0L, 480), (off.MaxCaptures, off.MaxVideoBytes, off.MaxRecordingSeconds));
     }
 
+    [Fact]
+    public async Task Foreign_missing_oversized_non_video_or_unavailable_video_keys_are_rejected_on_video_key_without_uploading_or_saving()
+    {
+        byte[] mp4 = [0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 1, 2, 3, 4];
+
+        // 1. Storage unavailable.
+        var unavailable = await Fixture.CreateAsync(new MemoryPrivateFileStore(available: false));
+        var keyWhenUnavailable = HelpdeskRequest.VideoKeyFor(unavailable.UserId, Guid.CreateVersion7());
+        var offResult = await unavailable.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with { VideoKey = keyWhenUnavailable });
+        var offError = Assert.IsType<ValidationError>(offResult.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoUnavailable.Code, offError.Code);
+        Assert.Equal(["videoKey"], offError.Errors.Keys);
+
+        // 2. Foreign key (belongs to another account).
+        var fixture = await Fixture.CreateAsync(settings: new HelpdeskSettingsResponse(1, 5, 90, 1));
+        var foreignKey = HelpdeskRequest.VideoKeyFor(Guid.CreateVersion7(), Guid.CreateVersion7());
+        await using (var foreignStream = new MemoryStream(mp4))
+            await fixture.Store.WriteOnceAsync(foreignKey, foreignStream, "application/octet-stream", Ct);
+        var foreignResult = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with
+        {
+            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png],
+            VideoKey = foreignKey,
+        });
+        var foreignError = Assert.IsType<ValidationError>(foreignResult.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoKeyInvalid.Code, foreignError.Code);
+        Assert.Equal(["videoKey"], foreignError.Errors.Keys);
+        Assert.Equal((1, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Signal.Notices));
+
+        // 3. Missing object.
+        var missingKey = HelpdeskRequest.VideoKeyFor(fixture.UserId, Guid.CreateVersion7());
+        var missingResult = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with { VideoKey = missingKey });
+        var missingError = Assert.IsType<ValidationError>(missingResult.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoMissing.Code, missingError.Code);
+        Assert.Equal(["videoKey"], missingError.Errors.Keys);
+
+        // 4. Oversized (> 1 MiB configured in fixture).
+        var oversizedKey = HelpdeskRequest.VideoKeyFor(fixture.UserId, Guid.CreateVersion7());
+        var oversizedBytes = new byte[1024 * 1024 + 1];
+        mp4.CopyTo(oversizedBytes, 0);
+        await using (var oversizedStream = new MemoryStream(oversizedBytes))
+            await fixture.Store.WriteOnceAsync(oversizedKey, oversizedStream, "application/octet-stream", Ct);
+        var oversizedResult = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with { VideoKey = oversizedKey });
+        var oversizedError = Assert.IsType<ValidationError>(oversizedResult.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoTooLarge.Code, oversizedError.Code);
+        Assert.Equal(["videoKey"], oversizedError.Errors.Keys);
+
+        // 5. Not a video by header bytes (e.g. a PNG disguised as a video).
+        var fakeVideoKey = HelpdeskRequest.VideoKeyFor(fixture.UserId, Guid.CreateVersion7());
+        await using (var fakeStream = new MemoryStream(CreateHelpdeskRequestRequestValidatorTests.Png))
+            await fixture.Store.WriteOnceAsync(fakeVideoKey, fakeStream, "video/mp4", Ct);
+        var fakeResult = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with { VideoKey = fakeVideoKey });
+        var fakeError = Assert.IsType<ValidationError>(fakeResult.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoTypeInvalid.Code, fakeError.Code);
+        Assert.Equal(["videoKey"], fakeError.Errors.Keys);
+        Assert.Equal(0, fixture.UnitOfWork.Transactions);
+    }
+
+    [Theory]
+    [InlineData("video/mp4", "video.mp4", new byte[] { 0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m', 1, 2 })]
+    [InlineData("video/quicktime", "video.mov", new byte[] { 0x00, 0x00, 0x00, 0x14, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'q', (byte)'t', (byte)' ', (byte)' ', 3, 4 })]
+    [InlineData("video/webm", "video.webm", new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 5, 6 })]
+    public async Task A_valid_video_is_saved_as_a_stored_file_in_the_same_boundary_and_cannot_be_reused(
+        string expectedContentType, string expectedName, byte[] videoBytes)
+    {
+        var fixture = await Fixture.CreateAsync();
+        var videoKey = HelpdeskRequest.VideoKeyFor(fixture.UserId, Guid.CreateVersion7());
+        await using (var stream = new MemoryStream(videoBytes))
+            await fixture.Store.WriteOnceAsync(videoKey, stream, "application/octet-stream", Ct);
+
+        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with
+        {
+            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png],
+            VideoKey = videoKey,
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, fixture.UnitOfWork.Transactions);
+        var saved = Assert.Single(fixture.Requests.Added);
+        Assert.NotNull(saved.VideoFileId);
+        var videoFile = Assert.Single(fixture.StoredFiles.Files, file => file.Id == saved.VideoFileId);
+        Assert.Equal((fixture.UserId, expectedName, expectedContentType, (long)videoBytes.Length, videoKey),
+            (videoFile.OwnerUserId, videoFile.Name, videoFile.ContentType, videoFile.Size, videoFile.StorageKey));
+
+        // Claiming the same videoKey in a second request is rejected on videoKey.
+        var reused = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with { VideoKey = videoKey });
+        var reusedError = Assert.IsType<ValidationError>(reused.Error);
+        Assert.Equal(HelpdeskRequestErrors.VideoKeyInvalid.Code, reusedError.Code);
+        Assert.Equal(["videoKey"], reusedError.Errors.Keys);
+    }
+
     private sealed class Fixture
     {
         public List<string> Events { get; } = [];
@@ -175,11 +265,12 @@ public sealed class HelpdeskRequestServiceTests
         public FakeRequests Requests { get; private set; } = null!;
         public RecordingSignal Signal { get; private set; } = null!;
         public FakeUnitOfWork UnitOfWork { get; set; } = null!;
+        public HelpdeskSettingsResponse? Settings { get; private init; }
         public Guid UserId { get; private set; }
 
-        public static async Task<Fixture> CreateAsync(MemoryPrivateFileStore? store = null)
+        public static async Task<Fixture> CreateAsync(MemoryPrivateFileStore? store = null, HelpdeskSettingsResponse? settings = null)
         {
-            var fixture = new Fixture { Store = store ?? new MemoryPrivateFileStore() };
+            var fixture = new Fixture { Store = store ?? new MemoryPrivateFileStore(), Settings = settings };
             fixture.UnitOfWork = new FakeUnitOfWork(fixture.Events);
             fixture.Requests = new FakeRequests(fixture.Time);
             fixture.Signal = new RecordingSignal(fixture.Events);
@@ -195,7 +286,7 @@ public sealed class HelpdeskRequestServiceTests
         // The wait reads the row on the fake clock: the test moves it until the answer arrives.
         public async Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request)
         {
-            var pending = Service(Store).CreateAsync(request, Ct);
+            var pending = Service(Store, Settings).CreateAsync(request, Ct);
             for (var step = 0; step < 100 && !pending.IsCompleted; step++)
             {
                 Time.Advance(HelpdeskRequestService.PollInterval);
@@ -209,7 +300,7 @@ public sealed class HelpdeskRequestServiceTests
         private HelpdeskRequestService Service(MemoryPrivateFileStore store, HelpdeskSettingsResponse? settings = null) => new(
             RequestValidators.For(new CreateHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new HelpdeskRequestRecorder(Accounts, store, StoredFiles, Requests, new FakeSettings(settings), new FixedVersion(), Time),
+            new HelpdeskRequestRecorder(Accounts, store, StoredFiles, StoredFiles, Requests, new FakeSettings(settings), new FixedVersion(), Time),
             Requests,
             Signal,
             UnitOfWork,

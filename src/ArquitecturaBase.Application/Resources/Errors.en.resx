@@ -669,6 +669,11 @@
   <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>The description has characters that cannot be saved.</value></data>
   <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>This installation cannot keep screenshots: send the request without them.</value></data>
   <data name="Helpdesk.Request.VideoStorageUnavailable" xml:space="preserve"><value>This installation cannot keep videos: send the request without it.</value></data>
+  <data name="Helpdesk.Request.VideoUnavailable" xml:space="preserve"><value>This installation cannot keep videos: send the request without it.</value></data>
+  <data name="Helpdesk.Request.VideoKeyInvalid" xml:space="preserve"><value>We do not recognize the attached video. Choose it again and retry.</value></data>
+  <data name="Helpdesk.Request.VideoMissing" xml:space="preserve"><value>We could not find the uploaded video. Send the request again to complete the upload.</value></data>
+  <data name="Helpdesk.Request.VideoTooLarge" xml:space="preserve"><value>The video exceeds the maximum allowed size.</value></data>
+  <data name="Helpdesk.Request.VideoTypeInvalid" xml:space="preserve"><value>The video must be in MP4, MOV or WebM format.</value></data>
   <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Each screenshot can weigh up to 5 MiB.</value></data>
   <data name="Helpdesk.Request.AttachmentTypeInvalid" xml:space="preserve"><value>Screenshots must be PNG or JPG images.</value></data>
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>You attached the same screenshot twice.</value></data>

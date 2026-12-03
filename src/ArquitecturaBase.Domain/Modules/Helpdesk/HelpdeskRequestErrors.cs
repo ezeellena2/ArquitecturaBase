@@ -14,6 +14,11 @@ public static class HelpdeskRequestErrors
     public static readonly Error TooManyAttachments = Error.Validation("Helpdesk.Request.TooManyAttachments", $"The request has more than {HelpdeskRequest.MaxAttachments} screenshots.");
     public static readonly Error AttachmentsUnavailable = Error.Validation("Helpdesk.Request.AttachmentsUnavailable", "The installation has no private storage for screenshots.");
     public static readonly Error VideoStorageUnavailable = Error.Conflict("Helpdesk.Request.VideoStorageUnavailable", "The installation has no private storage for videos.");
+    public static readonly Error VideoUnavailable = Error.Validation("Helpdesk.Request.VideoUnavailable", "The installation has no private storage for videos.");
+    public static readonly Error VideoKeyInvalid = Error.Validation("Helpdesk.Request.VideoKeyInvalid", "The video key is malformed or does not belong to the requester.");
+    public static readonly Error VideoMissing = Error.Validation("Helpdesk.Request.VideoMissing", "The uploaded video was not found in private storage.");
+    public static readonly Error VideoTooLarge = Error.Validation("Helpdesk.Request.VideoTooLarge", "The uploaded video is empty or exceeds the configured maximum size.");
+    public static readonly Error VideoTypeInvalid = Error.Validation("Helpdesk.Request.VideoTypeInvalid", "The uploaded object is not an MP4, MOV or WebM video.");
     public static readonly Error AttachmentTooLarge = Error.Validation("Helpdesk.Request.AttachmentTooLarge", $"A screenshot is empty or exceeds {HelpdeskRequest.MaxAttachmentBytes} bytes.");
     public static readonly Error AttachmentTypeInvalid = Error.Validation("Helpdesk.Request.AttachmentTypeInvalid", "A screenshot is not a PNG or JPG image.");
     public static readonly Error AttachmentRepeated = Error.Validation("Helpdesk.Request.AttachmentRepeated", "The request has the same screenshot twice.");

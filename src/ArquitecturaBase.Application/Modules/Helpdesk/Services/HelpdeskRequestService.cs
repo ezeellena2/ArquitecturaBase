@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
@@ -40,11 +41,20 @@ internal sealed class HelpdeskRequestService(
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } validationError) return validationError;
             var userId = currentUser.UserId ?? throw new InvalidOperationException("Creating a support request needs a signed-in user.");
-            var prepared = await recorder.PrepareAsync(userId, request.Captures, cancellationToken);
+            var prepared = await recorder.PrepareAsync(userId, request.Captures, request.VideoKey, cancellationToken);
             if (prepared.IsFailure) return prepared.Error;
 
-            var created = await unitOfWork.ExecuteInTransactionAsync<Result<HelpdeskRequest>>(
-                _ => Task.FromResult(recorder.Record(request, prepared.Value)), CommitPolicy.OnSuccess, cancellationToken);
+            Result<HelpdeskRequest> created;
+            try
+            {
+                created = await unitOfWork.ExecuteInTransactionAsync<Result<HelpdeskRequest>>(
+                    _ => Task.FromResult(recorder.Record(request, prepared.Value)), CommitPolicy.OnSuccess, cancellationToken);
+            }
+            catch (UniqueConstraintViolationException) when (request.VideoKey is not null)
+            {
+                return FieldErrors.On(HelpdeskRequestErrors.VideoKeyInvalid, "videoKey");
+            }
+
             if (created.IsFailure) return created.Error;
 
             signal.Notify();

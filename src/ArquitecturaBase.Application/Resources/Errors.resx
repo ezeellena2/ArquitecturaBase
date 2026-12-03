@@ -669,6 +669,11 @@
   <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>La descripción tiene caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar capturas: enviá el pedido sin ellas.</value></data>
   <data name="Helpdesk.Request.VideoStorageUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar videos: enviá el pedido sin él.</value></data>
+  <data name="Helpdesk.Request.VideoUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar videos: enviá el pedido sin él.</value></data>
+  <data name="Helpdesk.Request.VideoKeyInvalid" xml:space="preserve"><value>No reconocemos el video adjuntado. Volvé a elegirlo y probá de nuevo.</value></data>
+  <data name="Helpdesk.Request.VideoMissing" xml:space="preserve"><value>No encontramos el video subido. Volvé a enviar el pedido para completar la subida.</value></data>
+  <data name="Helpdesk.Request.VideoTooLarge" xml:space="preserve"><value>El video supera el tamaño máximo permitido.</value></data>
+  <data name="Helpdesk.Request.VideoTypeInvalid" xml:space="preserve"><value>El video tiene que estar en formato MP4, MOV o WebM.</value></data>
   <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Cada captura puede pesar hasta 5 MiB.</value></data>
   <data name="Helpdesk.Request.AttachmentTypeInvalid" xml:space="preserve"><value>Las capturas tienen que ser imágenes PNG o JPG.</value></data>
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>Adjuntaste la misma captura dos veces.</value></data>

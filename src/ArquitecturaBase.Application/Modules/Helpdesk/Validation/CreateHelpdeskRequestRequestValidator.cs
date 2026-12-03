@@ -53,6 +53,10 @@ internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractVa
             .Must(captures => captures.Select(capture => Convert.ToHexString(SHA256.HashData(capture))).Distinct(StringComparer.Ordinal).Count() == captures.Count)
             .WithMessage(_ => Message(HelpdeskRequestErrors.AttachmentRepeated))
             .OverridePropertyName("files");
+
+        RuleFor(request => request.VideoKey)
+            .Must(videoKey => videoKey is null || HelpdeskRequest.TryParseVideoKey(videoKey, out _))
+            .WithMessage(_ => Message(HelpdeskRequestErrors.VideoKeyInvalid));
     }
 
     private static string Message(Error error) => ErrorMessages.Get(error.Code);

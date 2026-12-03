@@ -21,13 +21,15 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
     {
         var requester = Guid.CreateVersion7();
         var files = new[] { NewFile(requester), NewFile(requester) };
-        var request = NewRequest(requester, [files[0].Id, files[1].Id]);
+        var video = StoredFile.Create(requester, "video.mp4", "video/mp4", 120, "", "tests/helpdesk/" + Guid.CreateVersion7().ToString("N"), null);
+        var request = NewRequest(requester, [files[0].Id, files[1].Id], video.Id);
         try
         {
             await factory.InTransactionAsync(services =>
             {
                 var fileRepository = services.GetRequiredService<IStoredFileRepository>();
                 foreach (var file in files) fileRepository.Add(file);
+                fileRepository.Add(video);
                 services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
                 return Task.CompletedTask;
             });
@@ -37,8 +39,8 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
 
             Assert.NotNull(saved);
             Assert.Equal(
-                (HelpdeskRequestType.Improvement, "Exportar a planilla", requester, "Ana Pruebas", HelpdeskRequestState.Sending),
-                (saved.Type, saved.Title, saved.RequesterUserId, saved.RequesterName, saved.State));
+                (HelpdeskRequestType.Improvement, "Exportar a planilla", requester, "Ana Pruebas", HelpdeskRequestState.Sending, video.Id),
+                (saved.Type, saved.Title, saved.RequesterUserId, saved.RequesterName, saved.State, saved.VideoFileId));
             Assert.Equal(factory.Clock.GetUtcNow().UtcDateTime, saved.CreatedAtUtc);
             Assert.Equal(
                 [(files[0].Id, 0), (files[1].Id, 1)],
@@ -46,7 +48,7 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         }
         finally
         {
-            await RemoveAsync(request.Id, files);
+            await RemoveAsync(request.Id, [.. files, video]);
         }
     }
 
@@ -152,7 +154,7 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
             request.SyncTicket(status, comments, nowUtc);
         });
 
-    private static HelpdeskRequest NewRequest(Guid requester, IReadOnlyList<Guid> files) =>
+    private static HelpdeskRequest NewRequest(Guid requester, IReadOnlyList<Guid> files, Guid? videoFileId = null) =>
         HelpdeskRequest.Create(
             HelpdeskRequestType.Improvement,
             "Exportar a planilla",
@@ -165,7 +167,8 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
             null,
             "abc1234",
             files,
-            DateTime.UnixEpoch).Value;
+            DateTime.UnixEpoch,
+            videoFileId).Value;
 
     private static StoredFile NewFile(Guid owner)
     {
@@ -177,7 +180,12 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
     {
         var dbContext = services.GetRequiredService<ApplicationDbContext>();
         var request = await dbContext.Set<HelpdeskRequest>().Include(x => x.Attachments).SingleOrDefaultAsync(x => x.Id == requestId, Ct);
-        if (request is not null) dbContext.Remove(request);
+        if (request is not null)
+        {
+            dbContext.Remove(request);
+            await dbContext.SaveChangesAsync(Ct);
+        }
+
         var ids = files.Select(file => file.Id).ToArray();
         dbContext.RemoveRange(await dbContext.Set<StoredFile>().Where(file => ids.Contains(file.Id)).ToListAsync(Ct));
     });

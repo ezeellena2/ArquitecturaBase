@@ -483,6 +483,62 @@ public sealed class HelpdeskRequestTests
         if (expected is not null) Assert.Contains(expected, HelpdeskRequest.AttachmentContentTypes);
     }
 
+    [Fact]
+    public void A_request_with_a_video_keeps_its_file_id_and_rejects_sharing_it_with_a_screenshot()
+    {
+        var capture = Guid.CreateVersion7();
+        var video = Guid.CreateVersion7();
+
+        var created = Create(attachments: [capture], videoFileId: video).Value;
+
+        Assert.Equal(video, created.VideoFileId);
+        Assert.Equal(HelpdeskRequestErrors.AttachmentRepeated, Create(attachments: [capture], videoFileId: capture).Error);
+        Assert.ThrowsAny<ArgumentException>(() => Create(videoFileId: Guid.Empty));
+    }
+
+    [Fact]
+    public void A_video_key_parses_only_with_the_prefix_and_two_non_empty_guids()
+    {
+        var userId = Guid.CreateVersion7();
+        var videoId = Guid.CreateVersion7();
+        var valid = HelpdeskRequest.VideoKeyFor(userId, videoId);
+
+        Assert.True(HelpdeskRequest.TryParseVideoKey(valid, out var owner));
+        Assert.Equal(userId, owner);
+
+        Assert.False(HelpdeskRequest.TryParseVideoKey(null, out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey("", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"other/{userId:D}/{videoId:D}", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"helpdesk/videos/{userId:N}/{videoId:D}", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"helpdesk/videos/{Guid.Empty:D}/{videoId:D}", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"helpdesk/videos/{userId:D}/{Guid.Empty:D}", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"helpdesk/videos/{userId:D}/{videoId:D}/extra", out _));
+        Assert.False(HelpdeskRequest.TryParseVideoKey($"helpdesk/videos/{userId:D}/../{videoId:D}", out _));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2' }, "video/mp4", "video.mp4")]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x14, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'q', (byte)'t', (byte)' ', (byte)' ' }, "video/quicktime", "video.mov")]
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81 }, "video/webm", "video.webm")]
+    public void A_video_is_mp4_mov_or_webm_by_its_header_bytes(byte[] header, string expectedType, string expectedName)
+    {
+        var type = HelpdeskRequest.VideoContentTypeOf(header);
+
+        Assert.Equal(expectedType, type);
+        Assert.Contains(expectedType, HelpdeskRequest.VideoContentTypes);
+        Assert.Equal(expectedName, HelpdeskRequest.VideoFileNameOf(type!));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { })]
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF })]
+    [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x08, (byte)'m', (byte)'o', (byte)'o', (byte)'v' })]
+    public void Non_video_headers_are_rejected(byte[] header)
+    {
+        Assert.Null(HelpdeskRequest.VideoContentTypeOf(header));
+    }
+
     private static Result<HelpdeskRequest> Create(
         HelpdeskRequestType type = HelpdeskRequestType.Problem,
         string title = "No guarda el formulario",
@@ -493,7 +549,8 @@ public sealed class HelpdeskRequestTests
         string screenName = "Formularios",
         string screenPath = "/forms/123",
         string? lastTraceId = "0123456789abcdef0123456789abcdef",
-        string appVersion = "abc1234") =>
+        string appVersion = "abc1234",
+        Guid? videoFileId = null) =>
         HelpdeskRequest.Create(
             type,
             title,
@@ -506,5 +563,6 @@ public sealed class HelpdeskRequestTests
             lastTraceId,
             appVersion,
             attachments ?? [],
-            Now);
+            Now,
+            videoFileId);
 }

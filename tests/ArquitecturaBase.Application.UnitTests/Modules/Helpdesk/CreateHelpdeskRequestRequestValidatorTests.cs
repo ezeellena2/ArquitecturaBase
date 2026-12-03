@@ -200,6 +200,26 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
         AssertSingle(await ValidateAsync(Request() with { Captures = [Png, [.. Png]] }), "files", "Helpdesk.Request.AttachmentRepeated");
     }
 
+    [Fact]
+    public async Task An_absent_or_well_formed_video_key_is_valid()
+    {
+        var key = HelpdeskRequest.VideoKeyFor(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        Assert.True((await ValidateAsync(Request())).IsValid);
+        Assert.True((await ValidateAsync(Request() with { VideoKey = key })).IsValid);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("uploads/other/key")]
+    [InlineData("helpdesk/videos/not-a-guid/0193a0c0-0000-7000-8000-000000000001")]
+    [InlineData("helpdesk/videos/0193a0c0-0000-7000-8000-000000000001/../../etc")]
+    public async Task A_malformed_video_key_is_rejected_on_video_key_before_uploading(string videoKey)
+    {
+        AssertSingle(await ValidateAsync(Request() with { VideoKey = videoKey }), "videoKey", "Helpdesk.Request.VideoKeyInvalid");
+    }
+
     internal static CreateHelpdeskRequestRequest Request() =>
         new("problem", "No guarda el formulario", "Al tocar Guardar no pasa nada.", "Formularios", "/forms/123", TraceId, []);
 

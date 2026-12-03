@@ -108,6 +108,6 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
             captures.Add(content.ToArray());
         }
 
-        return new(request.Type, request.Title, request.Description, request.ScreenName, request.ScreenPath, request.LastTraceId, captures);
+        return new(request.Type, request.Title, request.Description, request.ScreenName, request.ScreenPath, request.LastTraceId, captures, request.VideoKey);
     }
 }

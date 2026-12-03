@@ -1,3 +1,4 @@
+using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -31,6 +32,8 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
         builder.HasIndex(request => request.TicketKey).IsUnique().HasFilter("\"TicketKey\" IS NOT NULL");
+        builder.HasIndex(request => request.VideoFileId);
+        builder.HasOne<StoredFile>().WithMany().HasForeignKey(request => request.VideoFileId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(request => request.Attachments).WithOne().HasForeignKey(attachment => attachment.RequestId)
             .OnDelete(DeleteBehavior.Cascade);

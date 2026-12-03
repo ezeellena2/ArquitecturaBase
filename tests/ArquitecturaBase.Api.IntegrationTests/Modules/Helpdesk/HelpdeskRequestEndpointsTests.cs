@@ -4,7 +4,11 @@ using System.Reflection;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Files;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using Azure;
+using Azure.Storage.Blobs.Models;
+using Azure.Storage.Blobs.Specialized;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
@@ -152,6 +156,76 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_video_uploaded_with_a_grant_to_azurite_is_accepted_on_creation_and_saved_with_its_stored_file_while_a_foreign_key_answers_400()
+    {
+        await using var emulator = new AzuriteFixture();
+        await emulator.StartAsync(Ct);
+
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("FileStorage:Enabled", "true")
+            .UseSetting("FileStorage:ContentContainer", "files-content")
+            .UseSetting("FileStorage:CredentialMode", "ConnectionString")
+            .UseSetting("FileStorage:ConnectionString", emulator.ConnectionString));
+
+        var (person, _, userId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request], "Ana Pruebas");
+        using var client = person;
+        Guid? requestId = null;
+        try
+        {
+            using var grantResponse = await client.PostAsync(Videos, content: null, Ct);
+            Assert.Equal(HttpStatusCode.OK, grantResponse.StatusCode);
+            var grant = await grantResponse.ReadJsonAsync();
+            var videoKey = grant.GetProperty("key").GetString()!;
+            var uploadUrl = new Uri(grant.GetProperty("uploadUrl").GetString()!);
+
+            byte[] part1 = [0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p'];
+            byte[] part2 = [(byte)'m', (byte)'p', (byte)'4', (byte)'2', 10, 20, 30, 40];
+            string block1 = Convert.ToBase64String("block-0001"u8);
+            string block2 = Convert.ToBase64String("block-0002"u8);
+
+            var blockBlob = new BlockBlobClient(uploadUrl);
+            await using (var s1 = new MemoryStream(part1)) await blockBlob.StageBlockAsync(block1, s1, cancellationToken: Ct);
+            await using (var s2 = new MemoryStream(part2)) await blockBlob.StageBlockAsync(block2, s2, cancellationToken: Ct);
+            await blockBlob.CommitBlockListAsync(
+                [block1, block2],
+                new CommitBlockListOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } },
+                Ct);
+
+            // Another person cannot claim Ana's uploaded videoKey.
+            using var other = await PersonAsync(host, [HelpdeskPermissions.Request]);
+            using var foreignAttempt = await other.PostAsync(Requests, Form(videoKey: videoKey), Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, foreignAttempt.StatusCode);
+            var foreignProblem = await foreignAttempt.ReadJsonAsync();
+            Assert.Equal(HelpdeskRequestErrors.VideoKeyInvalid.Code, foreignProblem.GetProperty("code").GetString());
+            Assert.True(foreignProblem.GetProperty("errors").TryGetProperty("videoKey", out _));
+
+            // Ana submits the request with her videoKey and a screenshot.
+            using var createdResponse = await SendWhileTheClockRunsAsync(client.PostAsync(Requests, Form(files: [Png], videoKey: videoKey), Ct));
+            Assert.Equal(HttpStatusCode.Accepted, createdResponse.StatusCode);
+            requestId = (await createdResponse.ReadJsonAsync()).GetProperty("id").GetGuid();
+
+            var saved = await factory.ExecuteScopeAsync(async services =>
+            {
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                var request = await db.Set<HelpdeskRequest>().AsNoTracking().Include(x => x.Attachments).SingleAsync(x => x.Id == requestId, Ct);
+                var video = request.VideoFileId is { } videoId
+                    ? await db.Set<StoredFile>().AsNoTracking().SingleAsync(file => file.Id == videoId, Ct)
+                    : null;
+                return (request, video);
+            });
+
+            Assert.NotNull(saved.video);
+            Assert.Equal((userId, "video.mp4", "video/mp4", (long)(part1.Length + part2.Length), videoKey),
+                (saved.video.OwnerUserId, saved.video.Name, saved.video.ContentType, saved.video.Size, saved.video.StorageKey));
+            Assert.Single(saved.request.Attachments);
+        }
+        finally
+        {
+            if (requestId is { } id) await RemoveAsync(id);
+        }
+    }
+
+    [Fact]
     public async Task Video_upload_answers_409_without_storage_200_with_the_person_key_when_enabled_and_429_past_ten_in_an_hour()
     {
         using var withoutStorage = await PersonAsync(factory, [HelpdeskPermissions.Request]);
@@ -261,7 +335,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     }
 
     private static MultipartFormDataContent Form(string? title = "No guarda el formulario", string screenPath = "/forms/123",
-        IReadOnlyList<byte[]>? files = null)
+        IReadOnlyList<byte[]>? files = null, string? videoKey = null)
     {
         var form = new MultipartFormDataContent
         {
@@ -272,6 +346,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
             { new StringContent("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"), "lastTraceId" },
         };
         if (title is not null) form.Add(new StringContent(title), "title");
+        if (videoKey is not null) form.Add(new StringContent(videoKey), "videoKey");
         foreach (var (content, index) in (files ?? []).Select((content, index) => (content, index)))
         {
             var file = new ByteArrayContent(content);
@@ -340,7 +415,9 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
         var request = await db.Set<HelpdeskRequest>().Include(x => x.Attachments).SingleAsync(x => x.Id == requestId, Ct);
-        var ids = request.Attachments.Select(x => x.StoredFileId).ToArray();
+        var ids = request.Attachments.Select(x => x.StoredFileId)
+            .Concat(request.VideoFileId is { } videoId ? [videoId] : [])
+            .ToArray();
         db.Remove(request);
         await db.SaveChangesAsync(Ct);
         db.RemoveRange(await db.Set<StoredFile>().Where(file => ids.Contains(file.Id)).ToListAsync(Ct));

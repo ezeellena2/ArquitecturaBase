@@ -3974,11 +3974,16 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("VideoFileId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TicketKey")
                         .IsUnique()
                         .HasFilter("\"TicketKey\" IS NOT NULL");
+
+                    b.HasIndex("VideoFileId");
 
                     b.HasIndex("RequesterUserId", "CreatedAtUtc");
 
@@ -6561,6 +6566,14 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Files.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("VideoFileId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequestAttachment", b =>
