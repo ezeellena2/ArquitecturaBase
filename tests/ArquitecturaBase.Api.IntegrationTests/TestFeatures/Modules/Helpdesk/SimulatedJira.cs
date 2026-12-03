@@ -34,6 +34,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private int nextCommentId = 10001;
     private HttpStatusCode? rejectedCreate;
     private string? failingUpload;
+    private (string Prefix, HttpStatusCode Status)? lostUploadResponse;
     private int creates;
     private int uploads;
     private int searches;
@@ -180,6 +181,15 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     public void FailNextUploadOf(string fileNamePrefix)
     {
         lock (gate) failingUpload = fileNamePrefix;
+    }
+
+    /// <summary>
+    /// La próxima subida cuyo nombre empieza con <paramref name="fileNamePrefix"/> guarda el adjunto en el ticket y responde
+    /// <paramref name="status"/> (por ejemplo, el 413 de Jira Cloud cuando igual se queda con el archivo).
+    /// </summary>
+    public void LoseNextUploadResponseOf(string fileNamePrefix, HttpStatusCode status = HttpStatusCode.RequestEntityTooLarge)
+    {
+        lock (gate) lostUploadResponse = (fileNamePrefix, status);
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -376,6 +386,14 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
             }
 
             issue.Attach(name, await part.ReadAsByteArrayAsync(cancellationToken));
+            lock (gate)
+            {
+                if (lostUploadResponse is { } lost && name.StartsWith(lost.Prefix, StringComparison.Ordinal))
+                {
+                    lostUploadResponse = null;
+                    return new HttpResponseMessage(lost.Status);
+                }
+            }
         }
 
         return Json(HttpStatusCode.OK, new JsonArray());

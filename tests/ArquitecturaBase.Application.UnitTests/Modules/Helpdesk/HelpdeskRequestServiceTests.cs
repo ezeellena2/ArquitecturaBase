@@ -360,6 +360,9 @@ public sealed class HelpdeskRequestServiceTests
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 
+        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not dispatch.");
+
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
         {
             Reads++;

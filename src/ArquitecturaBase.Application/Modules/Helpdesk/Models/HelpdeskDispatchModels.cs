@@ -11,10 +11,11 @@ public sealed record HelpdeskDispatchWorkResponse(
     string? TicketKey,
     bool SearchFirst,
     HelpdeskTicketDraft Draft,
-    IReadOnlyList<HelpdeskDispatchCapture> Captures)
+    IReadOnlyList<HelpdeskDispatchCapture> Captures,
+    HelpdeskDispatchCapture? Video = null)
 {
     public override string ToString() =>
-        $"HelpdeskDispatchWorkResponse {{ RequestId = {RequestId}, TicketKey = {TicketKey}, SearchFirst = {SearchFirst}, Captures = {Captures.Count}, Content = [REDACTED] }}";
+        $"HelpdeskDispatchWorkResponse {{ RequestId = {RequestId}, TicketKey = {TicketKey}, SearchFirst = {SearchFirst}, Captures = {Captures.Count}, HasVideo = {Video is not null}, Content = [REDACTED] }}";
 }
 
 /// <summary>Una captura para adjuntar: su nombre estable en Jira, la clave en el almacenamiento privado y su tipo.</summary>
@@ -51,3 +52,6 @@ public enum HelpdeskDispatchOutcome
 
 /// <summary>Una captura del pedido con el archivo guardado: su orden, el archivo, la clave en el almacenamiento y el tipo.</summary>
 public sealed record HelpdeskAttachmentFileRow(int Position, Guid StoredFileId, string StorageKey, string ContentType);
+
+/// <summary>El video del pedido con su archivo guardado: el archivo, la clave en el almacenamiento y su tipo.</summary>
+public sealed record HelpdeskVideoFileRow(Guid StoredFileId, string StorageKey, string ContentType);

@@ -142,6 +142,29 @@ public sealed class JiraHelpdeskTicketClientTests
         Assert.Contains("Content-Type: image/png", request.Body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_attachment_with_a_longer_timeout_waits_past_thirty_seconds_and_stops_at_its_own_deadline()
+    {
+        var time = new FakeTimeProvider();
+        using var handler = new FakeJira(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var client = Create(handler, time);
+        using var content = new MemoryStream([0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p']);
+
+        var pending = client.AttachAsync("SOP-132", "video-1.mp4", "video/mp4", content, Ct, TimeSpan.FromMinutes(10));
+        await handler.Started.Task.WaitAsync(Ct);
+
+        time.Advance(TimeSpan.FromMinutes(5));
+        await Task.Yield();
+        Assert.False(pending.IsCompleted);
+
+        time.Advance(TimeSpan.FromMinutes(5));
+        Assert.IsType<HelpdeskTicketAttachResult.Uncertain>(await pending);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Created, "success")]
     [InlineData(HttpStatusCode.BadRequest, "rejected")]

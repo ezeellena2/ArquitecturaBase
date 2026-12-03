@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Files;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -129,6 +131,7 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         Assert.Equal(
             request.FileIds.Select(id => (id, "image/png")),
             detail.GetProperty("captures").EnumerateArray().Select(capture => (capture.GetProperty("id").GetGuid(), capture.GetProperty("contentType").GetString()!)));
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("video").ValueKind);
         var messages = detail.GetProperty("messages").EnumerateArray().ToArray();
         Assert.Equal(
             [("support", "Ya lo estamos viendo", (string?)null), ("requester", "Gracias, quedo atenta", "sending")],
@@ -168,6 +171,76 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         var capture = document.GetProperty("paths").GetProperty(Requests + "/{id}/captures/{fileId}").GetProperty("get").GetProperty("responses");
         Assert.True(capture.TryGetProperty("404", out _));
         Assert.True(capture.GetProperty("200").GetProperty("content").TryGetProperty("image/png", out _));
+        Assert.True(capture.GetProperty("200").GetProperty("content").TryGetProperty("video/mp4", out _));
+    }
+
+    [Fact]
+    public async Task The_detail_exposes_the_video_and_the_capture_route_serves_byte_ranges_from_azurite_with_206()
+    {
+        await using var emulator = new AzuriteFixture();
+        await emulator.StartAsync(Ct);
+
+        await using var azuriteHost = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("FileStorage:Enabled", "true")
+            .UseSetting("FileStorage:ContentContainer", "files-content")
+            .UseSetting("FileStorage:CredentialMode", "ConnectionString")
+            .UseSetting("FileStorage:ConnectionString", emulator.ConnectionString));
+
+        var (person, personId) = await AccountAsync(azuriteHost, [HelpdeskPermissions.Request]);
+        using var client = person;
+
+        byte[] mp4 = [0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 1, 2, 3, 4];
+        var videoKey = HelpdeskRequest.VideoKeyFor(personId, Guid.CreateVersion7());
+        await using (var videoStream = new MemoryStream(mp4))
+        {
+            await azuriteHost.Services.GetRequiredService<IPrivateFileStore>()
+                .WriteOnceAsync(videoKey, videoStream, "video/mp4", Ct);
+        }
+
+        var videoFile = StoredFile.Create(personId, "video.mp4", "video/mp4", mp4.Length, "", videoKey, null);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var request = HelpdeskRequest.Create(
+            HelpdeskRequestType.Problem,
+            "El botón no responde",
+            "Grabé el video del problema.",
+            personId,
+            "Ana Pruebas",
+            "ana@example.com",
+            "Pedidos",
+            "/orders",
+            null,
+            "abc1234",
+            [],
+            now,
+            videoFile.Id).Value;
+        request.RecordTicket("SOP-" + Random.Shared.Next(10_000_000, 99_999_999));
+        request.MarkReceived();
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IStoredFileRepository>().Add(videoFile);
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        seededFiles.Add(videoFile.Id);
+
+        using var detailResponse = await client.GetAsync($"{Requests}/{request.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(detailResponse, "helpdesk-request-detail-video", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        var detail = await detailResponse.ReadJsonAsync();
+        var video = detail.GetProperty("video");
+        Assert.Equal((videoFile.Id, "video/mp4"), (video.GetProperty("id").GetGuid(), video.GetProperty("contentType").GetString()));
+
+        using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, $"{Requests}/{request.Id}/captures/{videoFile.Id}");
+        rangeRequest.Headers.Range = new RangeHeaderValue(4, 7);
+        using var rangeResponse = await client.SendAsync(rangeRequest, Ct);
+
+        Assert.Equal(HttpStatusCode.PartialContent, rangeResponse.StatusCode);
+        Assert.Equal("video/mp4", rangeResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", rangeResponse.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal(new ContentRangeHeaderValue(4, 7, mp4.Length), rangeResponse.Content.Headers.ContentRange);
+        Assert.Equal("ftyp"u8.ToArray(), await rangeResponse.Content.ReadAsByteArrayAsync(Ct));
     }
 
     private sealed record Seeded(Guid Id, string TicketKey, Guid[] FileIds);

@@ -245,6 +245,9 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not read captures.");
 
+        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not read videos.");
+
         public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not read the detail.");
 
@@ -300,7 +303,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
             throw new NotSupportedException("The reply dispatch does not list attachments.");
 
         public Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken, TimeSpan? timeout = null) =>
             throw new NotSupportedException("The reply dispatch does not attach files.");
 
         public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>

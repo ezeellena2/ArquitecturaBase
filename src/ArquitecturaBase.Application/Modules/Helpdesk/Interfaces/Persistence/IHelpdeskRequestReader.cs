@@ -29,6 +29,9 @@ public interface IHelpdeskRequestReader
     /// <summary>Las capturas del pedido con su archivo guardado, en su orden.</summary>
     Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken);
 
+    /// <summary>El video del pedido con su archivo guardado, o null si el pedido no lleva video.</summary>
+    Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken);
+
     /// <summary>El pedido entero para el detalle, sea de quien sea; null si no existe.</summary>
     Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken);
 

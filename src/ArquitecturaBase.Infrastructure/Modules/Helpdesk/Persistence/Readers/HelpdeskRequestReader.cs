@@ -105,6 +105,13 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 (attachment, file) => new HelpdeskAttachmentFileRow(attachment.Position, file.Id, file.StorageKey, file.ContentType))
             .ToListAsync(cancellationToken);
 
+    public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
+        (from request in dbContext.Set<HelpdeskRequest>().AsNoTracking()
+         join file in dbContext.Set<StoredFile>() on request.VideoFileId equals file.Id
+         where request.Id == requestId && request.VideoFileId != null
+         select new HelpdeskVideoFileRow(file.Id, file.StorageKey, file.ContentType))
+        .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken)
     {
         var head = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
@@ -122,6 +129,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.RequesterUserId,
                 request.RequesterName,
                 request.NewsAtUtc,
+                request.VideoFileId,
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (head is null) return null;
@@ -132,6 +140,12 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Join(dbContext.Set<StoredFile>(), attachment => attachment.StoredFileId, file => file.Id,
                 (attachment, file) => new HelpdeskCaptureRow(file.Id, file.ContentType))
             .ToListAsync(cancellationToken);
+        var video = head.VideoFileId is { } videoFileId
+            ? await dbContext.Set<StoredFile>().AsNoTracking()
+                .Where(file => file.Id == videoFileId)
+                .Select(file => new HelpdeskCaptureRow(file.Id, file.ContentType))
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
         var comments = await dbContext.Set<HelpdeskSupportComment>().AsNoTracking()
             .Where(comment => comment.RequestId == requestId)
             .Select(comment => new HelpdeskSupportCommentRow(comment.Id, comment.Text, comment.WrittenAtUtc))
@@ -141,14 +155,23 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Select(reply => new HelpdeskReplyRow(reply.Id, reply.Text, reply.CreatedAtUtc, reply.State))
             .ToListAsync(cancellationToken);
         return new HelpdeskRequestDetailRow(head.Id, head.TicketKey, head.Type, head.Title, head.Description, head.CreatedAtUtc, head.State,
-            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies);
+            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies, video);
     }
 
-    public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
-        (from attachment in dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
-         join request in dbContext.Set<HelpdeskRequest>() on attachment.RequestId equals request.Id
-         join file in dbContext.Set<StoredFile>() on attachment.StoredFileId equals file.Id
-         where attachment.RequestId == requestId && attachment.StoredFileId == fileId
-         select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
-        .SingleOrDefaultAsync(cancellationToken);
+    public async Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)
+    {
+        var capture = await (from attachment in dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
+            join request in dbContext.Set<HelpdeskRequest>() on attachment.RequestId equals request.Id
+            join file in dbContext.Set<StoredFile>() on attachment.StoredFileId equals file.Id
+            where attachment.RequestId == requestId && attachment.StoredFileId == fileId
+            select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (capture is not null) return capture;
+
+        return await (from request in dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            join file in dbContext.Set<StoredFile>() on request.VideoFileId equals file.Id
+            where request.Id == requestId && request.VideoFileId == fileId
+            select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 }

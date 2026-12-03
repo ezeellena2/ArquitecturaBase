@@ -259,7 +259,7 @@ public sealed class HelpdeskSyncServiceTests
             throw new NotSupportedException();
 
         public Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+            CancellationToken cancellationToken, TimeSpan? timeout = null) => throw new NotSupportedException();
 
         public Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

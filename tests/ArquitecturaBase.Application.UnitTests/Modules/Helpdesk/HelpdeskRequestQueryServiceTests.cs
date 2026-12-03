@@ -263,6 +263,19 @@ public sealed class HelpdeskRequestQueryServiceTests
         Assert.Equal(HelpdeskRequestErrors.NotFound, lost.Error);
     }
 
+    [Fact]
+    public async Task The_detail_includes_the_video_when_present_and_null_when_absent()
+    {
+        reader.Detail = Detail(UserId, news: null);
+        var withoutVideo = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        Assert.Null(withoutVideo.Video);
+
+        var videoId = Guid.CreateVersion7();
+        reader.Detail = Detail(UserId, news: null) with { Video = new HelpdeskCaptureRow(videoId, "video/mp4") };
+        var withVideo = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        Assert.Equal(new HelpdeskCaptureResponse(videoId, "video/mp4"), withVideo.Video);
+    }
+
     private static HelpdeskRequestDetailRow Detail(Guid requester, DateTime? news) =>
         new(Guid.CreateVersion7(), "SOP-99", HelpdeskRequestType.Problem, "No guarda", "Lo que pasó.", CreatedAt, HelpdeskRequestState.Received,
             null, requester, "Ana Pruebas", news, [], [], []);
@@ -320,6 +333,9 @@ public sealed class HelpdeskRequestQueryServiceTests
             throw new NotSupportedException("The list does not check the health.");
 
         public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The list does not dispatch.");
+
+        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not dispatch.");
 
         public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>

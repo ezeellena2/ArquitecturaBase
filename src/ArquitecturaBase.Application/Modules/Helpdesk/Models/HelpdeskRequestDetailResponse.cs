@@ -15,7 +15,8 @@ public sealed record HelpdeskRequestDetailResponse(
     bool IsMine,
     string Description,
     IReadOnlyList<HelpdeskCaptureResponse> Captures,
-    IReadOnlyList<HelpdeskMessageResponse> Messages)
+    IReadOnlyList<HelpdeskMessageResponse> Messages,
+    HelpdeskCaptureResponse? Video = null)
 {
     public override string ToString() => $"HelpdeskRequestDetailResponse {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }

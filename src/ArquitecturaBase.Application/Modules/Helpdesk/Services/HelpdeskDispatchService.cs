@@ -34,10 +34,13 @@ internal sealed partial class HelpdeskDispatchService(
     ILogger<HelpdeskDispatchService> logger) : IHelpdeskDispatchService
 {
     /// <summary>
-    /// Lo que dura una reserva: más que el peor caso del efecto, que son 8 llamadas de 30 s (buscar, crear, listar y cinco
-    /// capturas), unos 4 minutos.
+    /// Lo que dura una reserva: más que el peor caso del efecto, que incluye buscar, crear, listar, cinco capturas de 30 s y
+    /// un video de hasta 10 minutos (<see cref="VideoUploadTimeout"/>).
     /// </summary>
-    public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(30);
+
+    /// <summary>Lo que espera la subida del video a Jira, sin cargarlo entero en memoria.</summary>
+    public static readonly TimeSpan VideoUploadTimeout = TimeSpan.FromMinutes(10);
 
     /// <summary>Cuántos pedidos lee el worker en cada vuelta.</summary>
     public const int DueBatchSize = 20;
@@ -103,6 +106,16 @@ internal sealed partial class HelpdeskDispatchService(
         "captura-" + (position + 1).ToString(CultureInfo.InvariantCulture) + "-" + storedFileId.ToString("D")
         + (contentType == "image/png" ? ".png" : ".jpg");
 
+    /// <summary>El nombre estable del video en Jira: <c>video-&lt;id del StoredFile&gt;.&lt;extensión&gt;</c>.</summary>
+    internal static string VideoFileName(Guid storedFileId, string contentType) =>
+        "video-" + storedFileId.ToString("D") + contentType switch
+        {
+            "video/mp4" => ".mp4",
+            "video/quicktime" => ".mov",
+            "video/webm" => ".webm",
+            _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported video content type."),
+        };
+
     private async Task<Result<HelpdeskDispatchWorkResponse?>> ReserveCoreAsync(Guid requestId, CancellationToken ct)
     {
         if (await requests.GetForDispatchAsync(requestId, ct) is not { } request || request.State == HelpdeskRequestState.Received)
@@ -117,6 +130,7 @@ internal sealed partial class HelpdeskDispatchService(
         if (reserved.IsFailure) return reserved.Error;
 
         var captures = await reader.ListAttachmentFilesAsync(request.Id, ct);
+        var video = request.VideoFileId is not null ? await reader.FindVideoFileAsync(request.Id, ct) : null;
         return new HelpdeskDispatchWorkResponse(
             request.Id,
             owner,
@@ -124,7 +138,10 @@ internal sealed partial class HelpdeskDispatchService(
             request.LastAttemptUncertain,
             Draft(request),
             [.. captures.Select(file => new HelpdeskDispatchCapture(
-                CaptureFileName(file.Position, file.StoredFileId, file.ContentType), file.StorageKey, file.ContentType))]);
+                CaptureFileName(file.Position, file.StoredFileId, file.ContentType), file.StorageKey, file.ContentType))],
+            video is null
+                ? null
+                : new HelpdeskDispatchCapture(VideoFileName(video.StoredFileId, video.ContentType), video.StorageKey, video.ContentType));
     }
 
     private HelpdeskTicketDraft Draft(HelpdeskRequest request) => new(
@@ -194,7 +211,7 @@ internal sealed partial class HelpdeskDispatchService(
     private async Task<HelpdeskDispatchOutcome> AttachMissingAsync(HelpdeskDispatchWorkResponse work, string key,
         CancellationToken cancellationToken)
     {
-        if (work.Captures.Count == 0) return HelpdeskDispatchOutcome.Delivered;
+        if (work.Captures.Count == 0 && work.Video is null) return HelpdeskDispatchOutcome.Delivered;
         if (await tickets.ListAttachmentNamesAsync(key, cancellationToken) is not HelpdeskTicketAttachmentsResult.Listed listed)
         {
             AttachmentsNotListed(logger, work.RequestId, key);
@@ -204,22 +221,39 @@ internal sealed partial class HelpdeskDispatchService(
         var present = listed.FileNames.ToHashSet(StringComparer.Ordinal);
         foreach (var capture in work.Captures.Where(capture => !present.Contains(capture.FileName)))
         {
-            await using var content = await files.OpenReadAsync(capture.StorageKey, cancellationToken);
-            if (content is null)
+            if (!await AttachFileAsync(work.RequestId, key, capture, timeout: null, cancellationToken))
             {
-                CaptureMissing(logger, work.RequestId, capture.FileName);
-                return HelpdeskDispatchOutcome.Failed;
-            }
-
-            if (await tickets.AttachAsync(key, capture.FileName, capture.ContentType, content, cancellationToken)
-                is not HelpdeskTicketAttachResult.Attached)
-            {
-                CaptureNotAttached(logger, work.RequestId, key, capture.FileName);
                 return HelpdeskDispatchOutcome.Failed;
             }
         }
 
+        if (work.Video is { } video && !present.Contains(video.FileName)
+            && !await AttachFileAsync(work.RequestId, key, video, VideoUploadTimeout, cancellationToken))
+        {
+            return HelpdeskDispatchOutcome.Failed;
+        }
+
         return HelpdeskDispatchOutcome.Delivered;
+    }
+
+    private async Task<bool> AttachFileAsync(Guid requestId, string key, HelpdeskDispatchCapture file, TimeSpan? timeout,
+        CancellationToken cancellationToken)
+    {
+        await using var content = await files.OpenReadAsync(file.StorageKey, cancellationToken);
+        if (content is null)
+        {
+            CaptureMissing(logger, requestId, file.FileName);
+            return false;
+        }
+
+        if (await tickets.AttachAsync(key, file.FileName, file.ContentType, content, cancellationToken, timeout)
+            is not HelpdeskTicketAttachResult.Attached)
+        {
+            CaptureNotAttached(logger, requestId, key, file.FileName);
+            return false;
+        }
+
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk request {RequestId} created ticket {TicketKey}")]

@@ -222,6 +222,36 @@ public sealed class HelpdeskDispatchServiceTests
         Assert.Null(request.LeaseOwner);
     }
 
+    [Fact]
+    public async Task A_video_uploads_after_the_screenshots_with_a_ten_minute_timeout_a_thirty_minute_lease_and_is_not_uploaded_twice_when_413_kept_it()
+    {
+        byte[] mov = [0x00, 0x00, 0x00, 0x14, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'q', (byte)'t', (byte)' ', (byte)' ', 9, 8, 7];
+        var fixture = new Fixture();
+        var request = await fixture.AddRequestWithVideoAsync(mov, "video/quicktime", Png, Jpeg);
+        fixture.Jira.KeepAttachmentThenReturn413Prefix = "video-";
+
+        Assert.Equal(TimeSpan.FromMinutes(30), HelpdeskDispatchService.LeaseDuration);
+
+        var first = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Failed, first);
+        Assert.Equal((HelpdeskRequestState.Sending, "SOP-1", 1), (request.State, request.TicketKey, request.Attempts));
+        var ticket = Assert.Single(fixture.Jira.Tickets);
+        var files = request.Attachments.OrderBy(attachment => attachment.Position).Select(attachment => attachment.StoredFileId).ToArray();
+        Assert.Equal(
+            [$"captura-1-{files[0]:D}.png", $"captura-2-{files[1]:D}.jpg", $"video-{request.VideoFileId:D}.mov"],
+            ticket.Attachments);
+        Assert.Equal([null, null, TimeSpan.FromMinutes(10)], fixture.Jira.AttachTimeouts);
+
+        fixture.Time.Advance(HelpdeskRequest.FirstRetryDelay);
+        var second = await fixture.CycleAsync(request.Id);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, second);
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+        Assert.Equal(3, fixture.Jira.AttachCalls);
+        Assert.Equal([Png, Jpeg, mov], ticket.Contents);
+    }
+
     private sealed class Fixture
     {
         private readonly bool enabled;
@@ -241,18 +271,29 @@ public sealed class HelpdeskDispatchServiceTests
         public FakeJira Jira { get; }
         public FakeRequests Requests { get; }
 
-        public async Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures)
+        public Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures) =>
+            AddRequestWithVideoAsync(null, null, captures);
+
+        public async Task<HelpdeskRequest> AddRequestWithVideoAsync(byte[]? video, string? videoContentType, params byte[][] captures)
         {
             var fileIds = captures.Select(_ => Guid.CreateVersion7()).ToArray();
+            var videoId = video is null ? (Guid?)null : Guid.CreateVersion7();
             var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda el formulario", "Al apretar Guardar no pasa nada.",
                 Guid.CreateVersion7(), "Ana Pruebas", "ana@example.com", "Formularios", "/forms/123", null, "abc1234", fileIds,
-                Time.GetUtcNow().UtcDateTime).Value;
+                Time.GetUtcNow().UtcDateTime, videoId).Value;
             for (var position = 0; position < captures.Length; position++)
             {
                 var contentType = HelpdeskRequest.AttachmentContentTypeOf(captures[position])!;
                 var key = $"helpdesk/{fileIds[position]:N}";
                 await using (var stream = new MemoryStream(captures[position])) await Files.WriteOnceAsync(key, stream, contentType, Ct);
                 Requests.Files.Add(new HelpdeskAttachmentFileRow(position, fileIds[position], key, contentType));
+            }
+
+            if (video is not null && videoId is { } vId && videoContentType is not null)
+            {
+                var videoKey = HelpdeskRequest.VideoKeyFor(request.RequesterUserId, vId);
+                await using (var stream = new MemoryStream(video)) await Files.WriteOnceAsync(videoKey, stream, videoContentType, Ct);
+                Requests.Videos[request.Id] = new HelpdeskVideoFileRow(vId, videoKey, videoContentType);
             }
 
             Requests.Saved.Add(request);
@@ -282,6 +323,7 @@ public sealed class HelpdeskDispatchServiceTests
     {
         public List<HelpdeskRequest> Saved { get; } = [];
         public List<HelpdeskAttachmentFileRow> Files { get; } = [];
+        public Dictionary<Guid, HelpdeskVideoFileRow> Videos { get; } = [];
 
         public void Add(HelpdeskRequest request) => Saved.Add(request);
 
@@ -322,6 +364,9 @@ public sealed class HelpdeskDispatchServiceTests
             Task.FromResult<IReadOnlyList<HelpdeskAttachmentFileRow>>([.. Saved.Single(request => request.Id == requestId).Attachments
                 .OrderBy(attachment => attachment.Position)
                 .Select(attachment => Files.Single(file => file.StoredFileId == attachment.StoredFileId))]);
+
+        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Videos.GetValueOrDefault(requestId));
     }
 
     /// <summary>
@@ -336,6 +381,8 @@ public sealed class HelpdeskDispatchServiceTests
         public List<Ticket> Tickets { get; } = [];
         public Queue<string> CreateScript { get; } = new();
         public Queue<HelpdeskTicketAttachResult?> AttachScript { get; } = new();
+        public List<TimeSpan?> AttachTimeouts { get; } = [];
+        public string? KeepAttachmentThenReturn413Prefix { get; set; }
         public int? RejectCreates { get; set; }
         public bool SearchUncertain { get; set; }
         public int CreateCalls { get; private set; }
@@ -375,9 +422,10 @@ public sealed class HelpdeskDispatchServiceTests
         }
 
         public async Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, TimeSpan? timeout = null)
         {
             AttachCalls++;
+            AttachTimeouts.Add(timeout);
             events.Add("attach");
             if ((AttachScript.Count > 0 ? AttachScript.Dequeue() : null) is { } scripted) return scripted;
             using var buffer = new MemoryStream();
@@ -385,6 +433,12 @@ public sealed class HelpdeskDispatchServiceTests
             var ticket = Tickets.Single(candidate => candidate.Key == key);
             ticket.Attachments.Add(fileName);
             ticket.Contents.Add(buffer.ToArray());
+            if (KeepAttachmentThenReturn413Prefix is { } prefix && fileName.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                KeepAttachmentThenReturn413Prefix = null;
+                return new HelpdeskTicketAttachResult.Rejected(413);
+            }
+
             return new HelpdeskTicketAttachResult.Attached();
         }
 

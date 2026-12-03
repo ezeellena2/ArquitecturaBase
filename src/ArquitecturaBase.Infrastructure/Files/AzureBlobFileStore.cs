@@ -69,10 +69,9 @@ internal sealed class AzureBlobFileStore : IPrivateFileStore
     {
         try
         {
-            var response = await GetContainer().GetBlobClient(key).DownloadStreamingAsync(cancellationToken: cancellationToken);
-            return response.Value.Content;
+            return await GetContainer().GetBlobClient(key).OpenReadAsync(cancellationToken: cancellationToken);
         }
-        catch (Azure.RequestFailedException exception) when (exception.Status == 404)
+        catch (RequestFailedException exception) when (exception.Status == 404)
         {
             return null;
         }

@@ -24,7 +24,7 @@ public interface IHelpdeskTicketClient
 
     /// <summary>Sube un adjunto al ticket con su nombre estable, leyendo <paramref name="content"/> una vez.</summary>
     Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, TimeSpan? timeout = null);
 
     /// <summary>
     /// Los tickets del proyecto del soporte con la etiqueta <paramref name="label"/> (la de la instalación) que cambiaron en

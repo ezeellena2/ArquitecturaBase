@@ -35,7 +35,8 @@ public sealed record HelpdeskRequestDetailRow(
     DateTime? NewsAtUtc,
     IReadOnlyList<HelpdeskCaptureRow> Captures,
     IReadOnlyList<HelpdeskSupportCommentRow> SupportComments,
-    IReadOnlyList<HelpdeskReplyRow> Replies)
+    IReadOnlyList<HelpdeskReplyRow> Replies,
+    HelpdeskCaptureRow? Video = null)
 {
     public override string ToString() => $"HelpdeskRequestDetailRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }

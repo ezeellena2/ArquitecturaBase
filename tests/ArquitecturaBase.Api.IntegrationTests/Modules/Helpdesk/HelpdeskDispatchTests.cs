@@ -163,6 +163,53 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_video_uploads_after_the_screenshots_and_a_413_that_kept_it_across_two_hosts_leaves_a_single_video()
+    {
+        byte[] mp4 = [0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 7, 8, 9];
+        var jira = NewJira();
+        var files = new MemoryBrandFiles();
+        await using var first = Host(jira, files);
+        await using var second = Host(jira, files);
+        var (client, _, userId) = await AccountWithIdAsync(first, "Video En Dos Hosts");
+        using var person = client;
+
+        var videoKey = HelpdeskRequest.VideoKeyFor(userId, Guid.CreateVersion7());
+        await using (var videoStream = new MemoryStream(mp4))
+            await files.WriteOnceAsync(videoKey, videoStream, "application/octet-stream", Ct);
+
+        var requestId = await CreateSendingAsync(person, Title("video y 413"), [Png, Jpeg], videoKey: videoKey);
+        try
+        {
+            jira.LoseNextUploadResponseOf("video-", HttpStatusCode.RequestEntityTooLarge);
+            await Task.WhenAll(Worker(first).ProcessDueAsync(Ct), Worker(second).ProcessDueAsync(Ct));
+
+            var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId)));
+            var halfway = await SavedAsync(requestId);
+            Assert.NotNull(halfway.Request.VideoFileId);
+            Assert.Equal((HelpdeskRequestState.Sending, ticket.Key, 1),
+                (halfway.Request.State, halfway.Request.TicketKey, halfway.Request.Attempts));
+            Assert.Equal(
+                [$"captura-1-{halfway.FileIds[0]:D}.png", $"captura-2-{halfway.FileIds[1]:D}.jpg", $"video-{halfway.Request.VideoFileId:D}.mp4"],
+                ticket.AttachmentNames);
+
+            // On retry, two hosts run concurrently; one lists the ticket, sees the video already in Jira, uploads nothing more and marks Received.
+            factory.Clock.Advance(HelpdeskRequest.FirstRetryDelay);
+            await Task.WhenAll(Worker(first).ProcessDueAsync(Ct), Worker(second).ProcessDueAsync(Ct));
+
+            Assert.Equal((HelpdeskRequestState.Received, ticket.Key), await StateAsync(requestId));
+            Assert.Equal(
+                [$"captura-1-{halfway.FileIds[0]:D}.png", $"captura-2-{halfway.FileIds[1]:D}.jpg", $"video-{halfway.Request.VideoFileId:D}.mp4"],
+                ticket.AttachmentNames);
+            Assert.Equal([Png, Jpeg, mp4], ticket.Attachments.Select(attachment => attachment.Content));
+            Assert.Equal((1, 0, 3), (jira.CreateCalls, jira.SearchCalls, jira.UploadCalls));
+        }
+        finally
+        {
+            await RemoveAsync(requestId);
+        }
+    }
+
+    [Fact]
     public async Task A_rejection_from_jira_counts_one_attempt_and_the_next_one_leaves_a_single_ticket()
     {
         var jira = NewJira();
@@ -386,9 +433,9 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
 
     // Without the worker running alone, the creation waits its 5 seconds on the clock and answers «Enviando».
     private async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null,
-        List<string>? answers = null)
+        List<string>? answers = null, string? videoKey = null)
     {
-        using var response = await WhileTheClockRunsAsync(person.PostAsync(Requests, Form(title, files), Ct), TimeSpan.FromSeconds(1));
+        using var response = await WhileTheClockRunsAsync(person.PostAsync(Requests, Form(title, files, videoKey), Ct), TimeSpan.FromSeconds(1));
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var text = await response.Content.ReadAsStringAsync(Ct);
         answers?.Add(text);
@@ -476,7 +523,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         return (request, request.Attachments.OrderBy(x => x.Position).Select(x => x.StoredFileId).ToArray());
     });
 
-    private static MultipartFormDataContent Form(string title, IReadOnlyList<byte[]>? files = null)
+    private static MultipartFormDataContent Form(string title, IReadOnlyList<byte[]>? files = null, string? videoKey = null)
     {
         var form = new MultipartFormDataContent
         {
@@ -487,6 +534,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
             { new StringContent("/forms/123"), "screenPath" },
             { new StringContent(LastTraceId), "lastTraceId" },
         };
+        if (videoKey is not null) form.Add(new StringContent(videoKey), "videoKey");
         foreach (var (content, index) in (files ?? []).Select((content, index) => (content, index)))
         {
             var file = new ByteArrayContent(content);
@@ -497,8 +545,14 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         return form;
     }
 
-    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
     private async Task<(HttpClient Client, string Email)> AccountAsync(WebApplicationFactory<Program> api, string displayName)
+    {
+        var (client, email, _) = await AccountWithIdAsync(api, displayName);
+        return (client, email);
+    }
+
+    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
+    private async Task<(HttpClient Client, string Email, Guid UserId)> AccountWithIdAsync(WebApplicationFactory<Program> api, string displayName)
     {
         var email = TestEmails.Unique("helpdesk-dispatch");
         var id = await factory.InTransactionAsync(async services =>
@@ -512,14 +566,16 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         });
         var client = api.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
-        return (client, email);
+        return (client, email, id);
     }
 
     private Task RemoveAsync(Guid requestId) => factory.InTransactionAsync(async services =>
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
         if (await db.Set<HelpdeskRequest>().Include(x => x.Attachments).SingleOrDefaultAsync(x => x.Id == requestId, Ct) is not { } request) return;
-        var ids = request.Attachments.Select(x => x.StoredFileId).ToArray();
+        var ids = request.Attachments.Select(x => x.StoredFileId)
+            .Concat(request.VideoFileId is { } videoId ? [videoId] : [])
+            .ToArray();
         db.Remove(request);
         await db.SaveChangesAsync(Ct);
         db.RemoveRange(await db.Set<StoredFile>().Where(file => ids.Contains(file.Id)).ToListAsync(Ct));

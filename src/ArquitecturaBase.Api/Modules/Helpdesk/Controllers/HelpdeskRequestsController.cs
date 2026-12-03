@@ -41,12 +41,12 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
         (await queries.GetAsync(id, cancellationToken)).ToActionResult(this);
 
     [HttpGet("requests/{id:guid}/captures/{fileId:guid}")]
-    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/png", "image/jpeg")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/png", "image/jpeg", "video/mp4", "video/quicktime", "video/webm")]
     public async Task<IActionResult> OpenCapture([FromRoute] Guid id, [FromRoute] Guid fileId, CancellationToken cancellationToken)
     {
         Response.Headers.XContentTypeOptions = "nosniff";
         var result = await queries.OpenCaptureAsync(id, fileId, cancellationToken);
-        return result.IsFailure ? result.ToActionResult(this) : File(result.Value.Content, result.Value.ContentType);
+        return result.IsFailure ? result.ToActionResult(this) : File(result.Value.Content, result.Value.ContentType, enableRangeProcessing: true);
     }
 
     [HttpPost("requests")]

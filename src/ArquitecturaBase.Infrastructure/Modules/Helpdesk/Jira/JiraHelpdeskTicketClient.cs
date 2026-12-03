@@ -104,7 +104,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     }
 
     public async Task<HelpdeskTicketAttachResult> AttachAsync(string key, string fileName, string contentType, Stream content,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -118,7 +118,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         using var request = jira.Request(HttpMethod.Post, $"rest/api/3/issue/{Uri.EscapeDataString(key)}/attachments", form);
         // Without it, Jira refuses the upload as a possible cross-site request.
         request.Headers.Add("X-Atlassian-Token", "no-check");
-        return await SendAsync(request, cancellationToken) switch
+        return await SendAsync(request, cancellationToken, timeout) switch
         {
             Reply.Success => new HelpdeskTicketAttachResult.Attached(),
             Reply.Refused { StatusCode: var status } => new HelpdeskTicketAttachResult.Rejected(status),
@@ -275,9 +275,9 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         return new JiraConnection(site, jira);
     }
 
-    private async Task<Reply> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<Reply> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
-        using var deadline = new CancellationTokenSource(RequestTimeout, timeProvider);
+        using var deadline = new CancellationTokenSource(timeout ?? RequestTimeout, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {
