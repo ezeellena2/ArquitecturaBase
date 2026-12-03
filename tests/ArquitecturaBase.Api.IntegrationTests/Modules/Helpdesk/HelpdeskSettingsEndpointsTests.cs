@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
@@ -63,6 +64,7 @@ public sealed class HelpdeskSettingsEndpointsTests(ApiFactory factory)
             using var admin = await PersonAsync(factory, [Permissions.Settings.Manage]);
 
             using var initial = await admin.GetAsync(Route, Ct);
+            await ResponseContractCapture.WriteAsync(initial, "helpdesk-settings", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
             Assert.Equal((100, 5, 90, 0L), Read(await initial.ReadJsonAsync()));
 

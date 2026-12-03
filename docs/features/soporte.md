@@ -1,9 +1,10 @@
 # Soporte: los pedidos al soporte de la app
 
 Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
-2026-12-02); falta sólo la prueba a mano del titular en dev. Y de la fase 2, «Ver la respuesta»
+2026-12-02); falta sólo la prueba a mano del titular en dev. De la fase 2, «Ver la respuesta»
 ([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
-prueba a mano del titular en dev. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
+prueba a mano del titular en dev. Y de la fase 3, «Video y borrar pedidos»
+([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
 persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el
@@ -32,15 +33,18 @@ con la conexión prendida o no:
 
 | Permiso | Texto | Qué deja |
 | --- | --- | --- |
-| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, ver y abrir los propios, responderlos, consultar al soporte y leer los topes |
+| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, subir un video para un pedido, ver y abrir los propios, responderlos, borrar los propios cerrados, consultar al soporte y leer los topes |
 | `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno, y abrir los pedidos ajenos, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
+| `helpdesk.delete` | «Borrar pedidos de la empresa» | Además, borrar pedidos cerrados ajenos. Incluye `helpdesk.readall` (`Includes`) |
 
-Todas las rutas piden `helpdesk.request`. La lista con `scope=all` sin `helpdesk.readall` responde 403, y un pedido ajeno
-sin `helpdesk.readall`, 404. Sin `helpdesk.request`, «Soporte» no aparece en el menú.
+`GET` y `PUT api/helpdesk/settings` piden `settings.manage`; el resto de las rutas pide `helpdesk.request`. La lista con
+`scope=all` sin `helpdesk.readall` responde 403, y un pedido ajeno sin `helpdesk.readall` (o borrarlo sin
+`helpdesk.delete`), 404. Sin `helpdesk.request`, «Soporte» no aparece en el menú.
 
 ## La conexión, por despliegue
 
-No hay pantalla de configuración ni nada en la base: el cliente no la ve ni la cambia. La cargan las variables
+La conexión con Jira no tiene pantalla de configuración ni nada en la base: el cliente no la ve ni la cambia (las reglas
+ajustables de video y retención van aparte en [Configuración › Soporte](#configuración--soporte)). La cargan las variables
 `HELPDESK_JIRA_*` de `provision-azure.sh` ([despliegue](../guides/despliegue.md)), con el token como secreto.
 
 | Clave | Qué lleva |
@@ -78,6 +82,7 @@ la descripción y las capturas son constantes de la entidad.
 | Título | La persona | Obligatorio, hasta 120 caracteres, en una sola línea y sin caracteres que Postgres no guarda (el nulo, medio emoji). Es el resumen del ticket, y Jira no acepta saltos de línea ahí |
 | Descripción | La persona | Obligatoria, hasta 4.000 caracteres, sin caracteres que Postgres no guarda. Puede tener varias líneas |
 | Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado. La misma no va dos veces |
+| Video | La persona | Hasta 1 por pedido (fase 3), MP4, MOV o WebM detectado por sus primeros bytes, subido directo al Storage con un permiso de un solo uso y hasta el tope de «Configuración › Soporte» (100 MiB por omisión) |
 | Pantalla | El front | La anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`. Validada por su forma |
 | Último error | El front | El `traceId` del último error que vio la persona, si hubo uno, con la forma que le da `ProblemDetailsMapper` |
 | Nombre y correo | El servidor | Los de la cuenta de quien pide, copiados en la fila al crear: es lo que vio el diálogo y lo que llega a Jira |
@@ -98,19 +103,22 @@ la descripción y las capturas son constantes de la entidad.
 
 ### Los topes
 
-- **`GET api/helpdesk/limits`** le da al diálogo lo que necesita antes de enviar: cuántas capturas y de qué tamaño (0 sin
-  almacenamiento privado), los tipos admitidos, los largos del título y la descripción, y la versión
-  (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength` y `version`).
+- **`GET api/helpdesk/limits`** le da a «Nuevo pedido» lo que necesita antes de enviar: cuántas capturas y de qué tamaño
+  (0 sin almacenamiento privado), los tipos admitidos, los largos del título y la descripción, la versión y, desde la
+  fase 3, los topes del video leídos de «Configuración › Soporte» (0 sin almacenamiento privado) y sus tipos
+  (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength`, `version`,
+  `maxVideoBytes`, `maxRecordingSeconds` y `videoTypes`).
 - **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
   largos, que el título, la descripción y la pantalla no traigan caracteres que Postgres no guarda (`StorableText`), que
   el título no traiga caracteres de control (un salto de línea, una tabulación), que la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#`, espacios ni caracteres de control), que el último
-  error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`) y las capturas: cuántas, su tamaño, su tipo por
-  los bytes y que no se repita la misma. Sin almacenamiento privado, una captura la rechaza el servicio, que es quien
-  sabe si la instalación puede guardarla. Cada error va en su campo (`files` para las capturas), con 400.
+  error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`), la forma de `videoKey` cuando viene y las capturas: cuántas, su tamaño, su tipo por
+  los bytes y que no se repita la misma. Sin almacenamiento privado, una captura o un video los rechaza el servicio, que es quien
+  sabe si la instalación puede guardarlos. Cada error va en su campo (`files` para las capturas, `videoKey` para el video), con 400.
 - **El tope por persona** es una política de rate limit por actor sobre el alta (`helpdesk-create`, con
-  `HelpdeskRateLimitOptions`, como ARCA): 10 pedidos por hora, en `Helpdesk:RequestsPerHour` de `appsettings.json`,
-  porque es un límite de abuso. Cuenta también las altas rechazadas. Pasado, responde 429 con `Retry-After`
-  y `retryAfter`, y el diálogo apaga «Enviar» con la espera.
+  `HelpdeskRateLimitOptions`, como ARCA): 10 pedidos por hora, en `Helpdesk:RequestsPerHour` de `appsettings.json`, y
+  otra igual sobre el permiso de subida de video (`helpdesk-video-upload`, `Helpdesk:VideoUploadsPerHour`, 10 por hora),
+  porque son límites de abuso. Cuenta también las altas rechazadas. Pasado, responde 429 con `Retry-After`
+  y `retryAfter`, y la pantalla apaga «Enviar» con la espera.
 
 ## El envío a Jira
 
@@ -120,8 +128,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 
 1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
    como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
-   (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket y sus capturas ya llegaron, o «Enviando»
-   (con el número si el ticket ya existe y faltan capturas). La clave sola no corta la espera. El worker
+   (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus capturas y su video ya llegaron, o «Enviando»
+   (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta la espera. El worker
    (`HelpdeskDispatchBackgroundService`) despierta con el aviso o con su revisión periódica, cada 30 segundos (en el
    código), que encuentra lo que el aviso no despertó (otro host, un reinicio). En cada vuelta intenta una vez cada pedido vencido, hasta que no quede uno nuevo, y
    un pedido que falla no frena a los demás. Corta con el host y existe sólo con la conexión prendida.
@@ -134,8 +142,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    host en cada intento llega así a «No se pudo enviar». Como la reserva cambia el pedido aunque no lo tome, ese paso
    guarda con `CommitPolicy.OnAnyResult`. Lo hace `HelpdeskDispatchService`: la reserva toma la fila con
    `FOR NO KEY UPDATE SKIP LOCKED` (sin lock nombrado ni columnas nuevas) y pone un dueño nuevo en cada reserva, nunca el
-   id del host, así el resultado tardío de una reserva anterior del mismo host no cuenta. Vence a los 10 minutos, más que
-   el peor caso del efecto (8 llamadas de 30 s). La clave del ticket se guarda en su propio límite apenas existe, aunque
+   id del host, así el resultado tardío de una reserva anterior del mismo host no cuenta. Vence a los 30 minutos (desde
+   la fase 3; antes 10), más que el peor caso del efecto con las capturas y la espera propia de 10 minutos del video. La clave del ticket se guarda en su propio límite apenas existe, aunque
    la reserva haya vencido, porque el ticket ya está; el resultado final (recibido, incierto o fallido) sólo con la
    reserva propia. Con la conexión apagada no reserva nada.
 3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
@@ -145,9 +153,11 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    un rechazo, que es cierto: no hay ticket. Después de un alta incierta, el intento siguiente espera 1 minuto, porque la
    búsqueda de Jira tarda en ver lo recién creado, y busca `labels = "pedido-<id>"` antes de crear otro. Si lo encuentra,
    guarda su clave.
-5. **Las capturas** suben después, como adjuntos del ticket, cada una con un nombre estable que sale de su orden y su
-   archivo (`captura-<orden desde 1>-<id del StoredFile>.png` o `.jpg`), leídas con `IPrivateFileStore`. Un reintento lee
-   los adjuntos del ticket y sube sólo los que faltan: no se repiten. Una falla al listar o subir es un fallo, que no
+5. **Las capturas y el video** suben después, como adjuntos del ticket: primero cada captura con un nombre estable que
+   sale de su orden y su archivo (`captura-<orden desde 1>-<id del StoredFile>.png` o `.jpg`), y después el video
+   (`video-<id del StoredFile>.mp4`, `.mov` o `.webm`), leídos con `IPrivateFileStore` sin cargarse enteros en memoria y
+   con una espera de 10 minutos para el video. Un reintento lee los adjuntos del ticket y sube sólo los que faltan: no se
+   repiten (tampoco si Jira respondió 413 o 504 pero guardó el archivo). Una falla al listar o subir es un fallo, que no
    pierde la clave.
 6. **Los reintentos.** Lo que falla, incierto o rechazado, se reintenta con una espera creciente de 1 minuto hasta 1 hora.
    Después del 5.º intento fallido el pedido se ve «No se pudo enviar», y se sigue intentando: cuando se arregla la
@@ -163,8 +173,8 @@ lleva el token en nada; una búsqueda rechazada cuenta como incierta, porque no 
 
 | Estado | Valor | Cuándo |
 | --- | --- | --- |
-| «Enviando» | `sending` | Falta el ticket o alguna captura, y van menos de 5 intentos fallidos |
-| «Recibido» | `received` | El ticket y todas sus capturas están en Jira |
+| «Enviando» | `sending` | Falta el ticket, alguna captura o el video, y van menos de 5 intentos fallidos |
+| «Recibido» | `received` | El ticket, sus capturas y su video están en Jira |
 | «No se pudo enviar» | `failed` | Falta algo después del 5.º intento fallido; se sigue intentando |
 
 Son los del envío. Con el pedido «Recibido», la fase 2 muestra el estado del ticket en Jira («Recibido», «En curso» o
@@ -184,11 +194,14 @@ existe sólo con la conexión prendida.
 | --- | --- | --- |
 | `GET api/helpdesk/requests` | `helpdesk.request` (y `helpdesk.readall` con `scope=all`) | La lista paginada de pedidos |
 | `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
-| `GET api/helpdesk/limits` | `helpdesk.request` | Los topes y la versión para el diálogo |
-| `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
-| `GET api/helpdesk/requests/{id}` | `helpdesk.request` (y `helpdesk.readall` para uno ajeno) | El pedido con su conversación (fase 2) |
-| `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura del pedido |
+| `POST api/helpdesk/videos` | `helpdesk.request` | Permiso SAS de una hora para subir el video directo al Storage (fase 3): 200, 409 sin Storage o 429 |
+| `GET api/helpdesk/limits` | `helpdesk.request` | Los topes de capturas y video y la versión para «Nuevo pedido» |
+| `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional en la fase 3): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
+| `GET api/helpdesk/requests/{id}` | `helpdesk.request` (y `helpdesk.readall` para uno ajeno) | El pedido con su conversación y su video (fases 2 y 3) |
+| `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura o el video del pedido, con lectura por rangos (206) |
 | `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, sólo quien pidió | La respuesta; 202 con la respuesta «Enviando» (fase 2) |
+| `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 con `Helpdesk.Request.NotClosed` |
+| `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3) |
 
 El alta responde 202 con `ToAcceptedResult`, con el pedido en el cuerpo y sin `Location`: el ticket de Jira se crea
 después, en segundo plano, como el código de ingreso, la invitación o el robot de ARCA. No es 201 porque `ToCreatedResult`
@@ -198,8 +211,8 @@ ticket o nada, el tipo, el título, la fecha de envío y el estado del envío, y
 La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` con `SortableFields`:
 
 - **`search`:** busca en los títulos, sin distinguir mayúsculas y con `%` y `_` como texto (`ILIKE` escapado).
-- **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received`, `inProgress`, `resolved` o `failed`, el estado
-  que se ve ([abajo](#el-estado-y-lo-nuevo)).
+- **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received`, `inProgress`, `resolved`, `failed` o
+  `deleted`, el estado que se ve ([abajo](#el-estado-y-lo-nuevo)).
 - **`scope`:** `mine` (por omisión) o `all`, que pide `helpdesk.readall` y suma quién pidió cada uno.
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
 
@@ -216,7 +229,7 @@ Un filtro o un orden desconocido, o una página fuera de rango, responden 400 co
 | `type` | «Mejora» antes que «Problema», que es alfabético en los dos idiomas |
 | `title` | Por el texto |
 | `requesterName` | Por el nombre de quien pidió, la copia guardada en la fila al crear |
-| `state` | Enviando, Recibido, En curso, Resuelto, No se pudo enviar |
+| `state` | Enviando, Recibido, En curso, Resuelto, No se pudo enviar, Eliminado en Jira |
 
 ## Ver la respuesta (fase 2)
 
@@ -261,6 +274,7 @@ que lleguen solos: la app consulta a Jira cuando alguien entra a «Soporte», ab
 | `inProgress` | «En curso» | Recibido y el ticket «En curso» |
 | `resolved` | «Resuelto» | Recibido y el ticket «Listo» |
 | `failed` | «No se pudo enviar» | Del envío, como en la fase 1 |
+| `deleted` | «Eliminado en Jira» | El ticket ya no existe o la cuenta del soporte no lo ve (fase 3, [abajo](#eliminado-en-jira-y-el-borrado)) |
 
 Lo nuevo es de quien pidió: la lista lo marca (`hasNews`) sólo en sus pedidos, y **abrir el pedido lo borra**, salvo
 que haya llegado otra novedad mientras se abría. Quien ve «De todos» abre los ajenos sin borrarles lo nuevo y sin
@@ -286,20 +300,90 @@ con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id
   creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y guardable (400
   en `text`). Se guarda en `HelpdeskReplies`, despierta al worker y responde 202 con la respuesta «Enviando». Sin capturas.
 - **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
-  la reserva con dueño y vencimiento (10 minutos, como el pedido), el comentario sin transacción y la confirmación. El comentario lleva
+  la reserva con dueño y vencimiento (10 minutos), el comentario sin transacción y la confirmación. El comentario lleva
   arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
   del ticket y la busca antes de comentar otra vez. El id del comentario se guarda aunque la reserva haya vencido, porque
   el comentario existe. Lo que falla espera como el pedido y desde el 5.º intento se ve «No se pudo enviar», sin dejar de
   reintentar; `/health` queda en Degraded también con una respuesta así.
 
+## Video y borrar pedidos (fase 3)
+
+Decidida el 2026-12-02 (JT30 a JT38 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-3-video-y-borrar-pedidos)
+y SO30-B, SO31-A y SO32 a SO35 del diseño del front) y programada en el back con AB-226.
+
+### El video y su permiso
+
+- **`POST api/helpdesk/videos`** emite un permiso temporal de una hora con `IPrivateFileUploadGrantIssuer`, para una clave
+  que arma el servidor bajo el id de quien pide (`helpdesk/videos/<userId>/<guid>`). En Azure y sobre HTTPS firma un SAS de
+  delegación de usuario sólo con permiso de creación (`sp=c`) y `spr=https`: no deja leer, listar ni sobrescribir. Sin
+  almacenamiento privado responde 409 con `Helpdesk.Request.VideoStorageUnavailable`, y pasado el tope por persona
+  (`helpdesk-video-upload`, `Helpdesk:VideoUploadsPerHour`, 10 por hora), 429 con `Retry-After` y `retryAfter`.
+- **Despliegue y encabezados:** `provision-azure.sh` asigna `Storage Blob Delegator` a la identidad administrada de la Api
+  en la cuenta de Storage y habilita CORS (`PUT`, `OPTIONS`) para el origen público; `SecurityHeadersExtensions` suma el
+  origen del Storage a `connect-src` de la CSP cuando el almacenamiento está prendido. En el emulador local Azurite sobre
+  `http://`, que rechaza `sp=c` en la subida por bloques, el adaptador emite `sp=cw` con `HttpsAndHttp`, habilita CORS en
+  el emulador y exige `If-None-Match: *` en `CommitBlockList` para impedir sobrescribir.
+- **El alta con `videoKey`:** `POST api/helpdesk/requests` recibe `videoKey` opcional en el formulario. Valida su forma y
+  que pertenezca a quien pide (`Helpdesk.Request.VideoKeyInvalid`), lee el tamaño y los primeros 64 bytes del objeto con
+  `IPrivateFileStore.ReadHeaderAsync` sin bajarlo entero (400 `Helpdesk.Request.VideoMissing` si no está), controla el
+  tamaño contra el tope vigente de «Configuración › Soporte» (`Helpdesk.Request.VideoTooLarge`, o `VideoNotSupported` sin
+  almacenamiento) y detecta por los bytes MP4 (`ftyp`), MOV (`ftypqt  ` o átomos QuickTime) o WebM (`0x1A45DFA3` con DocType
+  `webm`; si no, `Helpdesk.Request.VideoUnsupportedType`). Confirma su `StoredFile` en el mismo límite que el pedido y lo
+  enlaza en `VideoFileId` (`DeleteBehavior.Restrict`). Lo que se subió y no llegó a un pedido lo borra la limpieza de
+  archivos privados al día.
+- **En Jira y en el detalle:** el worker sube el video después de las capturas como `video-<id del StoredFile>.<mp4|mov|webm>`,
+  pasando el stream del Storage a Jira sin cargarlo entero en memoria y con una espera de 10 minutos (cubierta por la
+  reserva de 30 minutos del pedido). `GET api/helpdesk/requests/{id}` suma `video` (`{ id, contentType }` o `null`), y
+  `GET api/helpdesk/requests/{id}/captures/{fileId}` sirve también el video sobre un stream buscable con
+  `enableRangeProcessing: true` (`206 Partial Content` y `Accept-Ranges: bytes`).
+
+### Configuración › Soporte
+
+`GET` y `PUT api/helpdesk/settings` (`HelpdeskSettings`, fila única `SingletonId`), con `settings.manage`, lock
+`helpdesk:settings`, revisión y 409 (`Helpdesk.Settings.RevisionConflict`):
+
+| Regla | Por defecto | Rango |
+| --- | --- | --- |
+| Tamaño máximo de un video (`maxVideoMiB`) | 100 MiB | 1 a 100 MiB |
+| Duración máxima de una grabación (`maxRecordingMinutes`) | 5 minutos | 1 a 10 minutos |
+| Borrar los pedidos cerrados después de (`closedRequestRetentionDays`) | 90 días | 1 a 3.650 días |
+
+Antes del primer guardado responde los valores por omisión con `revision = 0`; guardar los mismos valores no escribe ni
+sube la revisión. Con el módulo apagado responde 404, como el resto de sus rutas.
+
+### «Eliminado en Jira» y el borrado
+
+- **La fecha de cierre (`ClosedAtUtc`):** la consulta a Jira lee también `statuscategorychangedate` de cada ticket; cuando
+  la categoría pasa a «Listo» guarda esa fecha en `ClosedAtUtc`, y si el ticket vuelve a «Por hacer» o «En curso» la limpia.
+- **«Eliminado en Jira» (`deleted`):** `POST api/helpdesk/refresh` acepta `{ "requestId": "…" }` opcional. Si ese pedido
+  tiene ticket y quien consulta puede verlo (propio o con `helpdesk.readall`), aunque la búsqueda general esté dentro del
+  minuto de espera, pregunta `GET /rest/api/3/issue/{key}?fields=status` fuera de transacción: un 404 (el ticket fue
+  eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), sin contar como falla;
+  si existe, actualiza su categoría y su fecha de cierre; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
+  cambiar lo guardado. Un `requestId` inexistente, sin ticket o ajeno sin `helpdesk.readall` se ignora sin llamar a Jira.
+- **Borrar a mano (`DELETE api/helpdesk/requests/{id}`):** responde 204. Autoriza primero pertenencia o `helpdesk.delete`
+  (si no, 404 `Helpdesk.Request.NotFound`, sin revelar si está abierto o cerrado) y exige que esté cerrado (`Done` o
+  `Deleted`; si está abierto o «No se pudo enviar», 409 `Helpdesk.Request.NotClosed`). Toma la fila con `FOR UPDATE` y en
+  un único límite borra el pedido (con cascada sobre capturas, comentarios y respuestas) y sus `StoredFile` de capturas y
+  video. El ticket sigue en Jira y los objetos del Storage los retira la limpieza de archivos privados.
+- **La pasada diaria (`HelpdeskClosedRequestRetentionBackgroundService`):** corre cada 24 horas cuando la conexión está
+  prendida (y `Helpdesk:Worker:ProcessInBackground` es verdadero), toma sin esperar el lock de sesión `helpdesk:retention`
+  y borra en lotes de 100, sin llamar a Jira, los pedidos cerrados cuyo `ClosedAtUtc` venció según
+  `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema en «Listo» que todavía espera «¿Se arregló?»
+  (7 días desde `ClosedAtUtc`, JT62). Sus logs anotan sólo cantidades.
+
 ## Topes técnicos
 
-Van en el código, porque son técnicos ([robustez](../decisions/0018-robustez-proporcional-al-efecto.md)); sólo el tope
-por persona va en `appsettings.json`.
+Van en el código, porque son técnicos ([robustez](../decisions/0018-robustez-proporcional-al-efecto.md)); los topes de
+abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Configuración › Soporte](#configuración--soporte).
 
 | Tope | Valor |
 | --- | --- |
 | Capturas | 5 de 5 MiB, PNG o JPG por los bytes; 0 sin almacenamiento privado |
+| Video | 1 por pedido, MP4, MOV o WebM por los primeros 64 bytes; hasta 100 MiB (ajustable en Configuración); 0 sin almacenamiento privado |
+| Permiso SAS del video | 1 hora, clave `helpdesk/videos/<userId>/<guid>`; 10 por hora por persona (`Helpdesk:VideoUploadsPerHour`), 429 |
+| Reserva y subida del pedido | Reserva de 30 minutos; espera de 10 minutos al adjuntar el video a Jira y 30 s en las demás llamadas |
 | Título y descripción | 120 y 4000 caracteres |
 | Espera del alta | 5 segundos |
 | Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
@@ -307,6 +391,7 @@ por persona va en `appsettings.json`.
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`), 429 |
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
 | Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
+| Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
 
 ## Pruebas
 
@@ -326,12 +411,21 @@ la marca; que Jira caído no cambia lo guardado; los 404 del detalle y de la res
 sólo para quien pidió; y que una respuesta perdida al comentar, o tomada por dos hosts, deja un solo comentario. Contra el
 Jira real la prueba el titular en dev, con `SOP`.
 
+La fase 3 prueba el permiso SAS contra el SDK y contra Azurite real (subida en dos bloques, `If-None-Match: *` que frena
+sobrescrituras, rechazo de lectura y listado, `ReadHeaderAsync`), `POST api/helpdesk/videos` (409 sin Storage, 200 y 429),
+el alta con `videoKey` (clave ajena, inexistente, pesada o que no es video, y confirmación del `StoredFile`), el envío del
+video al Jira simulado después de las capturas (y la deduplicación tras un 413 con el archivo ya guardado), el detalle con
+`video` y la lectura por rangos (206), Configuración › Soporte (valores por omisión, revisión, 409 y rangos), el borrado
+manual (`DELETE`, 404 ajeno sin `helpdesk.delete`, 409 abierto, cascada de archivos y filas), `deleted` al refrescar con
+`requestId` incluso dentro del minuto de espera, y la pasada diaria de cerrados vencidos con dos corridas simultáneas.
+
 ## Lo que no entra
 
 - **El pedido desde el asistente (SO4):** una acción declarada del
   [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor.
 - **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y WhatsApp. Para tenerlos
   haría falta algo que revise solo, una consulta periódica o un webhook.
-- **Las capturas en la respuesta** y responder por WhatsApp.
-- **Video y «Grabar la pantalla»** (fase 3), **pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
+- **Las capturas o el video en la respuesta**, el audio o más de un video por pedido, borrar el ticket en Jira y responder
+  por WhatsApp.
+- **Pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).

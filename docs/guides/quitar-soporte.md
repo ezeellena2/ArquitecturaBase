@@ -7,9 +7,11 @@ Quitá código, configuración y rutas, y generá la migración del modelo nuevo
 
 Quitar el módulo borra sus tablas, con los pedidos de la instalación y su cola de envío: respaldá la base si querés
 conservarlos. Un pedido que todavía estaba «Enviando» o «No se pudo enviar» no llega a Jira. Los tickets ya creados
-siguen en el proyecto de soporte, con la etiqueta de la instalación. Las capturas quedan en el almacenamiento privado con
-su metadata del núcleo (`StoredFiles`): la migración no las borra. **La cuenta y el token de Jira no se revocan:** son
-los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
+siguen en el proyecto de soporte, con la etiqueta de la instalación. Las capturas y los videos quedan en el almacenamiento
+privado con su metadata del núcleo (`StoredFiles`): la migración no los borra. El permiso neutral de subida directa
+(`IPrivateFileUploadGrantIssuer`), el rol `Storage Blob Delegator`, el CORS del Storage y `connect-src` son del núcleo de
+archivos privados y se quedan. **La cuenta y el token de Jira no se revocan:** son los mismos para todas las instalaciones.
+El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
 
 ## Backend
 
@@ -76,22 +78,24 @@ los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsA
    ```
 
    Aplicala con el bundle antes de la imagen nueva ([despliegue](despliegue.md#el-orden-bundle-después-imagen)), con
-   las rutas y el worker de Soporte de la versión vieja detenidos. Los permisos `helpdesk.*` quedan sin efecto, porque el
+   las rutas y los workers de Soporte de la versión vieja detenidos. Los permisos `helpdesk.*` quedan sin efecto, porque el
    catálogo ya no los tiene, pero siguen guardados en los roles: si después volvés a agregar el módulo, revisá los roles,
    porque en los que nadie guardó mientras tanto esos permisos vuelven a valer solos.
 
 ## Front
 
-Quitá la feature de Soporte de `src/features` (la de AB-125) y lo que la compone afuera:
+Quitá la feature de Soporte de `src/features` y lo que la compone afuera:
 
-- En `src/app/routes.tsx`, la rama protegida por `helpdesk.request` de `/soporte`.
-- En `src/layouts/navigation.ts`, el ítem de Soporte al pie del menú, y su texto en `common.json`, en español y en
-  inglés.
+- En `src/app/routes.tsx`, las rutas protegidas por `helpdesk.request` de `/soporte` (con `/soporte/nuevo`) y la ruta
+  `/configuracion/soporte` protegida por `settings.manage`.
+- En `src/layouts/navigation.ts`, el ítem de Soporte al pie del menú y el de Configuración › Soporte, con sus textos en
+  `common.json`, en español y en inglés; y en `src/layouts`, la barra global de grabación de pantalla.
 - Su namespace de `src/locales/{es,en}`. Se carga solo, no hay que registrar nada más.
-- Sus escenas de `src/test/visual`, sus datos de prueba y sus capturas, y lo que les sume `src/test/visual/fixtures.ts`.
+- Sus escenas de `src/test/visual`, sus datos de prueba (incluido `src/test/fixtures/helpdesk-http`) y sus capturas, y lo
+  que les sume `src/test/visual/fixtures.ts`.
 
-Las piezas de `src/shared` que usa la pantalla (el ícono de ayuda, las miniaturas de las capturas) son de la biblioteca
-común y se quedan, aunque alguna quede sin otro uso.
+Las piezas de `src/shared` que usa la pantalla (el ícono de ayuda, las miniaturas de las capturas y del video) son de la
+biblioteca común y se quedan, aunque alguna quede sin otro uso.
 
 ```powershell
 npm run build
