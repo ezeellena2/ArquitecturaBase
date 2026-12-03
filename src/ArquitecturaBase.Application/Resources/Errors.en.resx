@@ -687,4 +687,7 @@
   <data name="Helpdesk.Reply.CommentAlreadyRecorded" xml:space="preserve"><value>This reply already has another comment in Jira.</value></data>
   <data name="Helpdesk.Sync.NotDue" xml:space="preserve"><value>We checked with support less than a minute ago.</value></data>
   <data name="Helpdesk.Sync.JiraUnavailable" xml:space="preserve"><value>We could not reach support: what you see may not be up to date.</value></data>
+  <data name="Helpdesk.Settings.RevisionConflict" xml:space="preserve"><value>Another person changed the support settings. Review their changes before saving.</value></data>
+  <data name="Helpdesk.Settings.Invalid" xml:space="preserve"><value>Review the support settings.</value></data>
+  <data name="Helpdesk.Settings.OutOfRange" xml:space="preserve"><value>Enter a number between {0} and {1}.</value></data>
 </root>

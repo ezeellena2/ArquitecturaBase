@@ -4015,6 +4015,44 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ClosedRequestRetentionDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MaxRecordingMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxVideoMiB")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("HelpdeskSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpdeskSettings_SingleRow", "\"Id\" = '0193a0c0-0000-7000-8000-000000000002'");
+                        });
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSupportComment", b =>
                 {
                     b.Property<Guid>("Id")

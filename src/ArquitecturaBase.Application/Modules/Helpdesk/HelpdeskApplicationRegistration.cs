@@ -36,6 +36,8 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<IHelpdeskReplyDispatchService, HelpdeskReplyDispatchService>();
         services.TryAddScoped<IHelpdeskSyncSteps, HelpdeskSyncSteps>();
         services.TryAddScoped<IHelpdeskSyncService, HelpdeskSyncService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<UpdateHelpdeskSettingsRequest>, UpdateHelpdeskSettingsRequestValidator>());
+        services.TryAddScoped<IHelpdeskSettingsService, HelpdeskSettingsService>();
         return services;
     }
 }
