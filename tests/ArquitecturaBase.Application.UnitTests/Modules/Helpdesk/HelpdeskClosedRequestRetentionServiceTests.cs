@@ -126,6 +126,7 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
         public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task LockAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

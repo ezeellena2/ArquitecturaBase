@@ -40,4 +40,10 @@ public interface IHelpdeskRequestReader
 
     /// <summary>Lo necesario para consultar en Jira si el ticket de un pedido sigue existiendo.</summary>
     Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>El pedido que ya creó la propuesta <paramref name="proposalId"/>, o null si todavía no existe.</summary>
+    Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken);
+
+    /// <summary>Hasta <paramref name="limit"/> fechas de creación posteriores a <paramref name="sinceExclusiveUtc"/> de la persona, de la más reciente a la más vieja.</summary>
+    Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(Guid requesterUserId, DateTime sinceExclusiveUtc, int limit, CancellationToken cancellationToken);
 }

@@ -21,3 +21,15 @@ public sealed record HelpdeskRequestRow(
 {
     public override string ToString() => $"HelpdeskRequestRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }
+
+/// <summary>El pedido que ya creó una propuesta de un canal: su id, de quién es y la clave del ticket si ya llegó.</summary>
+public sealed record HelpdeskProposalRequestRow(Guid Id, Guid RequesterUserId, string? TicketKey)
+{
+    public override string ToString() => $"HelpdeskProposalRequestRow {{ Id = {Id}, TicketKey = {TicketKey} }}";
+}
+
+/// <summary>El acceso al soporte desde un canal para una persona, envuelto como respuesta del servicio.</summary>
+public sealed record HelpdeskChannelAccessResponse(ArquitecturaBase.Application.Models.Assistant.SupportRequestAccess Access)
+{
+    public override string ToString() => Access.ToString();
+}

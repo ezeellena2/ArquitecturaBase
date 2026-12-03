@@ -13,6 +13,13 @@ public enum HelpdeskRequestType
     Improvement,
 }
 
+/// <summary>Por dónde llegó el pedido: la pantalla de la app o el chat de WhatsApp.</summary>
+public enum HelpdeskRequestOrigin
+{
+    App,
+    WhatsApp,
+}
+
 /// <summary>El estado del envío a Jira, no el del ticket: «Enviando», «Recibido» y «No se pudo enviar».</summary>
 public enum HelpdeskRequestState
 {
@@ -83,6 +90,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     private HelpdeskRequest() { }
 
     public HelpdeskRequestType Type { get; private set; }
+    public HelpdeskRequestOrigin Origin { get; private set; } = HelpdeskRequestOrigin.App;
+    public Guid? ProposalId { get; private set; }
     public string Title { get; private set; } = "";
     public string Description { get; private set; } = "";
     public Guid RequesterUserId { get; private set; }
@@ -150,7 +159,74 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         string appVersion,
         IReadOnlyList<Guid> attachmentFileIds,
         DateTime nowUtc,
-        Guid? videoFileId = null)
+        Guid? videoFileId = null) =>
+        CreateCore(
+            type,
+            title,
+            description,
+            requesterUserId,
+            requesterName,
+            requesterEmail,
+            HelpdeskRequestOrigin.App,
+            proposalId: null,
+            screenName,
+            screenPath,
+            lastTraceId,
+            appVersion,
+            attachmentFileIds,
+            nowUtc,
+            videoFileId);
+
+    public static Result<HelpdeskRequest> CreateFromChannel(
+        HelpdeskRequestType type,
+        string title,
+        string description,
+        Guid requesterUserId,
+        string requesterName,
+        string requesterEmail,
+        HelpdeskRequestOrigin origin,
+        Guid proposalId,
+        string appVersion,
+        IReadOnlyList<Guid> attachmentFileIds,
+        DateTime nowUtc)
+    {
+        if (!Enum.IsDefined(origin) || origin == HelpdeskRequestOrigin.App) return HelpdeskRequestErrors.OriginInvalid;
+        if (proposalId == Guid.Empty) return HelpdeskRequestErrors.ProposalInvalid;
+
+        return CreateCore(
+            type,
+            title,
+            description,
+            requesterUserId,
+            requesterName,
+            requesterEmail,
+            origin,
+            proposalId,
+            screenName: "",
+            screenPath: "",
+            lastTraceId: null,
+            appVersion,
+            attachmentFileIds,
+            nowUtc,
+            videoFileId: null);
+    }
+
+    private static Result<HelpdeskRequest> CreateCore(
+        HelpdeskRequestType type,
+        string title,
+        string description,
+        Guid requesterUserId,
+        string requesterName,
+        string requesterEmail,
+        HelpdeskRequestOrigin origin,
+        Guid? proposalId,
+        string screenName,
+        string screenPath,
+        string? lastTraceId,
+        string appVersion,
+        IReadOnlyList<Guid> attachmentFileIds,
+        DateTime nowUtc,
+        Guid? videoFileId)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(requesterUserId, Guid.Empty);
         ArgumentNullException.ThrowIfNull(requesterName);
@@ -192,6 +268,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         var request = new HelpdeskRequest
         {
             Type = type,
+            Origin = origin,
+            ProposalId = proposalId,
             Title = trimmedTitle,
             Description = trimmedDescription,
             RequesterUserId = requesterUserId,

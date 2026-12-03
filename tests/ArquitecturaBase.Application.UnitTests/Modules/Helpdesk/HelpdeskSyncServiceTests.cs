@@ -252,6 +252,8 @@ public sealed class HelpdeskSyncServiceTests
         public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(Guid requesterUserId, DateTime sinceExclusiveUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeSyncs(HelpdeskSync sync) : IHelpdeskSyncRepository
@@ -272,6 +274,7 @@ public sealed class HelpdeskSyncServiceTests
             Task.FromResult<IReadOnlyList<HelpdeskRequest>>([.. saved.Where(request => request.TicketKey is { } key && ticketKeys.Contains(key))]);
 
         public Task LockAsync(Guid requestId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -164,6 +164,8 @@ public sealed class HelpdeskReplyServiceTests
         public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("A reply does not delete requests.");
 
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException("A reply does not delete requests.");
 

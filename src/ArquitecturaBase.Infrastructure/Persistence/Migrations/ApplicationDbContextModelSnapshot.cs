@@ -3928,6 +3928,16 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("NextAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("App");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("RequesterEmail")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -3981,6 +3991,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProposalId")
+                        .IsUnique()
+                        .HasFilter("\"ProposalId\" IS NOT NULL");
 
                     b.HasIndex("TicketKey")
                         .IsUnique()

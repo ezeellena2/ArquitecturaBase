@@ -133,6 +133,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.RequesterName,
                 request.NewsAtUtc,
                 request.VideoFileId,
+                request.Origin,
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (head is null) return null;
@@ -158,7 +159,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Select(reply => new HelpdeskReplyRow(reply.Id, reply.Text, reply.CreatedAtUtc, reply.State))
             .ToListAsync(cancellationToken);
         return new HelpdeskRequestDetailRow(head.Id, head.TicketKey, head.Type, head.Title, head.Description, head.CreatedAtUtc, head.State,
-            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies, video);
+            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies, video, head.Origin);
     }
 
     public async Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)
@@ -183,4 +184,22 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Where(request => request.Id == requestId)
             .Select(request => new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.ProposalId == proposalId)
+            .Select(request => new HelpdeskProposalRequestRow(request.Id, request.RequesterUserId, request.TicketKey))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(
+        Guid requesterUserId,
+        DateTime sinceExclusiveUtc,
+        int limit,
+        CancellationToken cancellationToken) =>
+        await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.RequesterUserId == requesterUserId && request.CreatedAtUtc > sinceExclusiveUtc)
+            .OrderByDescending(request => request.CreatedAtUtc)
+            .Select(request => request.CreatedAtUtc)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
 }

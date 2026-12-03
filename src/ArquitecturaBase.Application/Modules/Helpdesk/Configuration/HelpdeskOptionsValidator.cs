@@ -37,6 +37,11 @@ internal sealed partial class HelpdeskOptionsValidator : IValidateOptions<Helpde
             failures.Add("Helpdesk:CustomerLabel must be cliente-<short installation name>: 2 to 12 lowercase letters and digits, starting with a letter.");
         }
 
+        if (options.RequestsPerHour is < 1 or > 100_000)
+        {
+            failures.Add("Helpdesk:RequestsPerHour must be between 1 and 100000.");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

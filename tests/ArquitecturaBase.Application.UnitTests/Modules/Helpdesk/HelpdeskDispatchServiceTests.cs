@@ -339,6 +339,8 @@ public sealed class HelpdeskDispatchServiceTests
         public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not delete requests.");
 
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not delete requests.");
 
@@ -380,6 +382,9 @@ public sealed class HelpdeskDispatchServiceTests
 
         public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not apply queries.");
+
+        public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(Guid requesterUserId, DateTime sinceExclusiveUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     /// <summary>

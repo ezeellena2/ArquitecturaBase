@@ -20,15 +20,16 @@ public sealed record HelpdeskTicketDraft(
     public override string ToString() => $"HelpdeskTicketDraft {{ Type = {Type}, Labels = [{string.Join(", ", Labels)}] }}";
 }
 
-/// <summary>Quién pidió (nombre y correo), desde qué pantalla, con qué versión y el último error que vio.</summary>
+/// <summary>Quién pidió (nombre y correo), desde qué pantalla o canal, con qué versión y el último error que vio.</summary>
 public sealed record HelpdeskTicketHeader(
     string RequesterName,
     string RequesterEmail,
     string ScreenName,
     string ScreenPath,
     string AppVersion,
-    string? LastTraceId)
+    string? LastTraceId,
+    HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App)
 {
     public override string ToString() =>
-        $"HelpdeskTicketHeader {{ Requester = [REDACTED], ScreenPath = {ScreenPath}, AppVersion = {AppVersion}, LastTraceId = {LastTraceId} }}";
+        $"HelpdeskTicketHeader {{ Requester = [REDACTED], Origin = {Origin}, ScreenPath = {ScreenPath}, AppVersion = {AppVersion}, LastTraceId = {LastTraceId} }}";
 }

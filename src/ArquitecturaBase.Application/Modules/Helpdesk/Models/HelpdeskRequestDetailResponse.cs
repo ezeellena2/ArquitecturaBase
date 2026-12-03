@@ -1,8 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
 /// El detalle de un pedido: el estado que se ve (<see cref="HelpdeskRequestCodes.Shown"/>), quién pidió, si es de quien lo abre,
-/// la descripción, las capturas y la conversación en orden de fecha. El <see cref="ToString"/> no muestra el contenido.
+/// la descripción, las capturas y la conversación en orden de fecha. <c>origin</c> va sólo en un pedido de WhatsApp. El <see cref="ToString"/> no muestra el contenido.
 /// </summary>
 public sealed record HelpdeskRequestDetailResponse(
     Guid Id,
@@ -16,7 +18,8 @@ public sealed record HelpdeskRequestDetailResponse(
     string Description,
     IReadOnlyList<HelpdeskCaptureResponse> Captures,
     IReadOnlyList<HelpdeskMessageResponse> Messages,
-    HelpdeskCaptureResponse? Video = null)
+    HelpdeskCaptureResponse? Video = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null)
 {
     public override string ToString() => $"HelpdeskRequestDetailResponse {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }

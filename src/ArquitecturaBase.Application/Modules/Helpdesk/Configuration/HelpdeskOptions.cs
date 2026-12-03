@@ -13,6 +13,9 @@ public sealed record HelpdeskOptions
     /// <summary>La etiqueta de la instalación en cada ticket: <c>cliente-&lt;nombre corto&gt;</c>.</summary>
     public string? CustomerLabel { get; init; }
 
+    /// <summary>El tope de abuso por persona y por hora (<c>Helpdesk:RequestsPerHour</c>), compartido entre la app y los canales.</summary>
+    public int RequestsPerHour { get; init; } = 10;
+
     public bool IsEnabled => !string.IsNullOrWhiteSpace(Jira.BaseUrl);
 }
 

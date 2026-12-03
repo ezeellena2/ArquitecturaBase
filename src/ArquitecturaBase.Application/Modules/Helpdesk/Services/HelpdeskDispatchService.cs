@@ -151,7 +151,7 @@ internal sealed partial class HelpdeskDispatchService(
         [options.Value.CustomerLabel ?? throw new InvalidOperationException("The validator requires the customer label with Helpdesk on."),
             HelpdeskTicketDraft.RequestLabel(request.Id)],
         new HelpdeskTicketHeader(request.RequesterName, request.RequesterEmail, request.ScreenName, request.ScreenPath,
-            request.AppVersion, request.LastTraceId));
+            request.AppVersion, request.LastTraceId, request.Origin));
 
     private async Task<HelpdeskDispatchOutcome> SendCoreAsync(HelpdeskDispatchWorkResponse work, CancellationToken cancellationToken)
     {

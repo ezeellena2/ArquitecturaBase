@@ -19,6 +19,22 @@ public static class HelpdeskRequestCodes
     public const string ReplySending = "sending";
     public const string ReplySent = "sent";
     public const string ReplyFailed = "failed";
+    public const string App = "app";
+    public const string WhatsApp = "whatsapp";
+
+    public static HelpdeskRequestOrigin? OriginOf(string? code) => code switch
+    {
+        App => HelpdeskRequestOrigin.App,
+        WhatsApp => HelpdeskRequestOrigin.WhatsApp,
+        _ => null,
+    };
+
+    public static string? DetailOrigin(HelpdeskRequestOrigin origin) => origin switch
+    {
+        HelpdeskRequestOrigin.WhatsApp => WhatsApp,
+        HelpdeskRequestOrigin.App => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(origin), origin, "Unknown request origin."),
+    };
 
     public static HelpdeskRequestType? TypeOf(string? code) => code switch
     {

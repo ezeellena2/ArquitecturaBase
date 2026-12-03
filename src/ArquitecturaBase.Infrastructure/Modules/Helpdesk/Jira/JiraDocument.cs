@@ -2,12 +2,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 
 /// <summary>
 /// Los documentos de Jira en Atlassian Document Format. La descripción del ticket lleva arriba el encabezado (quién pidió,
-/// la pantalla, la versión y el último error), una línea y después el texto de la persona; el comentario de una respuesta,
+/// la pantalla o «Pidió por WhatsApp», la versión y el último error), una línea y después el texto de la persona; el comentario de una respuesta,
 /// quién respondió y su marca, una línea y el texto. Lo lee el soporte, en español. ADF no acepta nodos de texto vacíos:
 /// una línea en blanco queda como un salto. <see cref="TextOf"/> hace el camino inverso: el texto de un comentario.
 /// </summary>
@@ -16,10 +17,13 @@ internal static class JiraDocument
     public static JsonObject Of(HelpdeskTicketDraft draft)
     {
         var header = draft.Header;
+        var originLine = header.Origin == HelpdeskRequestOrigin.WhatsApp
+            ? ("Pidió por WhatsApp", "")
+            : ("Pantalla", $"{header.ScreenName} ({header.ScreenPath})");
         var lines = new List<(string Label, string Value)>
         {
             ("Pidió", $"{header.RequesterName} ({header.RequesterEmail})"),
-            ("Pantalla", $"{header.ScreenName} ({header.ScreenPath})"),
+            originLine,
             ("Versión", header.AppVersion),
         };
         if (!string.IsNullOrWhiteSpace(header.LastTraceId))
@@ -60,8 +64,15 @@ internal static class JiraDocument
         foreach (var (label, value) in lines)
         {
             if (content.Count > 0) content.Add(HardBreak());
-            content.Add(Text($"{label}: ", bold: true));
-            if (value.Length > 0) content.Add(Text(value, bold: false));
+            if (value.Length > 0)
+            {
+                content.Add(Text($"{label}: ", bold: true));
+                content.Add(Text(value, bold: false));
+            }
+            else
+            {
+                content.Add(Text(label, bold: true));
+            }
         }
 
         return content;

@@ -71,7 +71,8 @@ internal sealed partial class HelpdeskRequestQueryService(
         return new HelpdeskRequestDetailResponse(row.Id, row.TicketKey, HelpdeskRequestCodes.Of(row.Type), row.Title, row.CreatedAtUtc,
             HelpdeskRequestCodes.Shown(row.State, row.TicketStatus), row.RequesterName, isMine, row.Description,
             [.. row.Captures.Select(capture => new HelpdeskCaptureResponse(capture.FileId, capture.ContentType))], messages,
-            row.Video is { } video ? new HelpdeskCaptureResponse(video.FileId, video.ContentType) : null);
+            row.Video is { } video ? new HelpdeskCaptureResponse(video.FileId, video.ContentType) : null,
+            HelpdeskRequestCodes.DetailOrigin(row.Origin));
     }
 
     public async Task<Result<HelpdeskCaptureFileResponse>> OpenCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)

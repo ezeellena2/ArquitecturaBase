@@ -54,6 +54,9 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
             $"SELECT 1 FROM \"HelpdeskRequests\" WHERE \"Id\" = {requestId} FOR UPDATE", cancellationToken);
     }
 
+    public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
+        dbContext.AcquireAdvisoryLocksAsync([HelpdeskAdvisoryLockKeys.Requester(requesterUserId)], cancellationToken);
+
     public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

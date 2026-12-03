@@ -100,6 +100,8 @@ public sealed class HelpdeskRequestDeleteServiceTests
             return Task.CompletedTask;
         }
 
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken)
         {
             Removed.Add(request.Id);

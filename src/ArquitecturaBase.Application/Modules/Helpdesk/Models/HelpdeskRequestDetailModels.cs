@@ -36,7 +36,8 @@ public sealed record HelpdeskRequestDetailRow(
     IReadOnlyList<HelpdeskCaptureRow> Captures,
     IReadOnlyList<HelpdeskSupportCommentRow> SupportComments,
     IReadOnlyList<HelpdeskReplyRow> Replies,
-    HelpdeskCaptureRow? Video = null)
+    HelpdeskCaptureRow? Video = null,
+    HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App)
 {
     public override string ToString() => $"HelpdeskRequestDetailRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }
