@@ -98,3 +98,19 @@ pantallas, y la confirma la pantalla de siempre, que guarda como siempre: la IA 
   persona (ADR 0020); buscar le manda al proveedor datos de otros registros.
 - **Varias acciones por turno, o un agente que encadena pasos:** cuesta confirmarlas de a una y un error se arrastra. Es una
   por turno y el asistente no sigue solo.
+
+## Enmienda (2026-12-02): el pedido al soporte por WhatsApp
+
+Decidida por el titular al diseñar la fase 7 de Soporte (JT70 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) y la
+[enmienda del ADR 0036](0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-7-pedidos-por-whatsapp)).
+Decide, sólo para el pedido al soporte de la app, la excepción que la regla 6 dejaba para decidir aparte:
+
+- **Se crea en el chat.** El asistente automático propone el pedido con «Crear pedido» y «Cambiar algo», y el toque lo
+  crea. Es la confirmación propia que pide la regla 7 para un efecto fuera del sistema, el ticket en Jira.
+- **No es una acción declarada.** Va con su capacidad y su DTO, `helpdesk.propose-request@1`, como armar un formulario,
+  y no espera la etapa 1 del motor ni el lugar para sus dos herramientas. Cuando el motor exista, se decide si pasa a
+  ser una acción.
+- **Una por turno, y sola:** mezclada con otras acciones no sale.
+
+El resto de la regla 6 no cambia: crear, guardar o borrar otra cosa desde el chat sigue esperando su decisión.

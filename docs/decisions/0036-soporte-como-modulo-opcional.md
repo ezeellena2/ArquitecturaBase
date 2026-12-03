@@ -339,3 +339,35 @@ del punto 3 y le suma al módulo una entrada: las fallas que la app anota.
 - **Un recorrido guiado o una guía:** una pieza nueva y un contenido que mantener, contra la regla de no explicar la
   pantalla.
 - **Mandar el texto de la excepción o su pila:** pueden traer datos de personas, y el código alcanza para buscarla.
+
+## Enmienda (2026-12-02): la fase 7, pedidos por WhatsApp
+
+Decidida por el titular al diseñar la fase 7 con sus tableros: JT70 a JT74 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO70, SO71-A y SO72-A en el
+[diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 7.
+
+1. **Un pedido también nace en el chat de WhatsApp.** El asistente automático lo propone con lo que la persona contó en
+   un texto, un audio o una foto, y «Crear pedido» lo crea en el mismo chat (JT70). No espera el motor del
+   [ADR 0034](0034-acciones-del-asistente.md), que suma por eso su excepción a la regla 6.
+2. **Un puerto del núcleo, `ISupportRequestChannel`,** con su versión apagada, deja que un canal cree un pedido sin
+   nombrar a Soporte. La persona va explícita, no sale de la sesión, y el pedido lleva su origen. Soporte aporta además
+   la capacidad de propuesta `helpdesk.propose-request@1`.
+3. **El pedido es el mismo** que el de la app (punto 4): se guarda, se envía sin duplicarse y se ve en «Mis pedidos». En
+   lugar de la pantalla lleva el origen WhatsApp, y sus capturas son las fotos del chat, que Soporte copia a su
+   almacenamiento. El tope por persona cuenta los dos orígenes, en la base.
+4. **Una propuesta crea un solo pedido,** y la respuesta trae su número si el ticket llega en la espera del alta.
+
+### Consecuencias de la enmienda
+
+- A Jira le llega lo mismo, más el origen. Nada de lo que escribe la IA sale sin que la persona toque «Crear pedido», y
+  lo crea quien tiene el permiso, desde su número vinculado.
+- WhatsApp y Soporte siguen sin nombrarse: los une el puerto del núcleo, como a Formularios con WhatsApp.
+- Sin WhatsApp, sin IA o sin Soporte no hay pedidos por WhatsApp, y nada más cambia.
+
+### Alternativas descartadas en la enmienda
+
+- **«Revisar en la app»** (JT12): pedía entrar a la app desde el teléfono y esperar el motor del ADR 0034.
+- **Un formulario de WhatsApp propio de Soporte:** hoy los formularios de WhatsApp son de Formularios, y uno de Soporte
+  pedía su publicación en Meta, su sesión y su recepción.
+- **Esperar el motor del ADR 0034:** su etapa 1 no está programada, y su regla 6 pide lugar para dos herramientas que el
+  asistente automático no tiene.
