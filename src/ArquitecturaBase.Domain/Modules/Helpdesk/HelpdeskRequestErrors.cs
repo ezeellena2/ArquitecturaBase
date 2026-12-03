@@ -24,7 +24,7 @@ public static class HelpdeskRequestErrors
     public static readonly Error AttachmentRepeated = Error.Validation("Helpdesk.Request.AttachmentRepeated", "The request has the same screenshot twice.");
     public static readonly Error ScreenInvalid = Error.Validation("Helpdesk.Request.ScreenInvalid", "The screen name or path of the request is too long or cannot be stored.");
     public static readonly Error TraceIdInvalid = Error.Validation("Helpdesk.Request.TraceIdInvalid", "The last error id of the request is too long or cannot be stored.");
-    public static readonly Error StateInvalid = Error.Validation("Helpdesk.Request.StateInvalid", "The request state is not sending, received, inProgress, resolved or failed.");
+    public static readonly Error StateInvalid = Error.Validation("Helpdesk.Request.StateInvalid", "The request state is not sending, received, inProgress, resolved, failed or deleted.");
     public static readonly Error ScopeInvalid = Error.Validation("Helpdesk.Request.ScopeInvalid", "The list scope is not mine or all.");
     public static readonly Error NotFound = Error.NotFound("Helpdesk.Request.NotFound", "The request does not exist or the account cannot see it.");
     public static readonly Error ReadAllForbidden = Error.Forbidden("Helpdesk.Request.ReadAllForbidden", "The account cannot list the requests of everyone.");
@@ -33,4 +33,5 @@ public static class HelpdeskRequestErrors
     public static readonly Error TicketKeyInvalid = Error.Validation("Helpdesk.Request.TicketKeyInvalid", "The ticket key is not a project key and a number.");
     public static readonly Error TicketAlreadyRecorded = Error.Conflict("Helpdesk.Request.TicketAlreadyRecorded", "The request already has another ticket.");
     public static readonly Error TicketMissing = Error.Conflict("Helpdesk.Request.TicketMissing", "The request has no ticket yet.");
+    public static readonly Error NotClosed = Error.Conflict("Helpdesk.Request.NotClosed", "The request can only be deleted once its ticket is closed in Jira.");
 }

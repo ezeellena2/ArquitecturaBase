@@ -39,6 +39,9 @@ public interface IHelpdeskTicketClient
     /// </summary>
     Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken);
 
+    /// <summary>Pregunta si el ticket existe en Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>); 404 es eliminado.</summary>
+    Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken);
+
     /// <summary>El comentario del ticket que lleva <paramref name="marker"/>; una lectura rechazada vuelve incierta, para no comentar dos veces.</summary>
     Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken);
 

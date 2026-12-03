@@ -1,6 +1,9 @@
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
@@ -14,15 +17,19 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// La consulta a pedido a Jira (ADR 0018): reserva con <see cref="IHelpdeskSyncSteps"/>, llama a Jira sin transacción (los
 /// tickets que cambiaron y los comentarios <c>#cliente</c> de cada uno) y guarda en otro límite; si Jira no contesta para
 /// alguno, anota el fallo y no se toca ningún pedido. Dentro del minuto la reserva repite el resultado de la anterior sin
-/// llamar a Jira. No abre límites: cada uno es un método de <see cref="IHelpdeskSyncSteps"/>.
+/// llamar a la búsqueda global. Cuando llega <c>requestId</c> (al abrir un pedido), comprueba también si su ticket sigue en
+/// Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>) y, si Jira responde 404, lo marca como eliminado en Jira.
 /// </summary>
 internal sealed partial class HelpdeskSyncService(
     IHelpdeskSyncSteps steps,
+    IHelpdeskRequestReader reader,
+    ICurrentUser currentUser,
+    IPermissionService permissions,
     IHelpdeskTicketClient tickets,
     IOptions<HelpdeskOptions> options,
     ILogger<HelpdeskSyncService> logger) : IHelpdeskSyncService
 {
-    public async Task<Result> RefreshAsync(CancellationToken cancellationToken)
+    public async Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null)
     {
         if (!options.Value.IsEnabled) return Result.Success();
 
@@ -30,17 +37,58 @@ internal sealed partial class HelpdeskSyncService(
         {
             var reserved = await steps.ReserveAsync(cancellationToken);
             if (reserved.IsFailure) return Result.Failure(reserved.Error);
-            if (reserved.Value is not { } query) return Result.Success();
 
-            var fetched = await FetchAsync(query.Minutes, cancellationToken);
-            if (fetched is null)
+            IReadOnlyList<HelpdeskSyncedTicketResponse>? fetched = null;
+            if (reserved.Value is { } query)
             {
-                var failed = await steps.FailAsync(query, cancellationToken);
-                return failed.IsFailure ? failed : Result.Failure(HelpdeskSyncErrors.JiraUnavailable);
+                fetched = await FetchAsync(query.Minutes, cancellationToken);
+                if (fetched is null)
+                {
+                    var failed = await steps.FailAsync(query, cancellationToken);
+                    return failed.IsFailure ? failed : Result.Failure(HelpdeskSyncErrors.JiraUnavailable);
+                }
+
+                var saved = await steps.SaveAsync(query, fetched, cancellationToken);
+                if (saved.IsFailure) return saved;
             }
 
-            return await steps.SaveAsync(query, fetched, cancellationToken);
+            if (requestId is not { } id) return Result.Success();
+            return await CheckOpenedTicketAsync(id, fetched, cancellationToken);
         });
+    }
+
+    private async Task<Result> CheckOpenedTicketAsync(Guid requestId, IReadOnlyList<HelpdeskSyncedTicketResponse>? fetched,
+        CancellationToken cancellationToken)
+    {
+        var target = await reader.FindSyncTargetAsync(requestId, cancellationToken);
+        if (target?.TicketKey is not { } ticketKey || target.TicketStatus == HelpdeskTicketStatus.Deleted)
+        {
+            return Result.Success();
+        }
+
+        if (currentUser.UserId is not { } userId
+            || (target.RequesterUserId != userId && !await permissions.HasPermissionAsync(userId, HelpdeskPermissions.ReadAll, cancellationToken)))
+        {
+            return Result.Success();
+        }
+
+        if (fetched?.Any(ticket => string.Equals(ticket.Key, ticketKey, StringComparison.Ordinal)) == true)
+        {
+            return Result.Success();
+        }
+
+        return await tickets.CheckTicketAsync(ticketKey, cancellationToken) switch
+        {
+            HelpdeskTicketPresenceResult.Exists => Result.Success(),
+            HelpdeskTicketPresenceResult.NotFound => await steps.MarkDeletedAsync(requestId, cancellationToken),
+            _ => FailCheck(ticketKey),
+        };
+    }
+
+    private Result FailCheck(string ticketKey)
+    {
+        TicketNotChecked(logger, ticketKey);
+        return Result.Failure(HelpdeskSyncErrors.JiraUnavailable);
     }
 
     // The changed tickets with the comments for the person of each one, or null if Jira did not answer for any of them.
@@ -62,7 +110,7 @@ internal sealed partial class HelpdeskSyncService(
                 return null;
             }
 
-            fetched.Add(new HelpdeskSyncedTicketResponse(change.Key, change.Status, comments.Comments));
+            fetched.Add(new HelpdeskSyncedTicketResponse(change.Key, change.Status, comments.Comments, change.StatusCategoryChangedAtUtc));
         }
 
         return fetched;
@@ -73,4 +121,7 @@ internal sealed partial class HelpdeskSyncService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Jira did not list the comments of ticket {TicketKey}; nothing stored changed")]
     private static partial void CommentsNotListed(ILogger logger, string ticketKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Jira did not answer for ticket {TicketKey}; nothing stored changed")]
+    private static partial void TicketNotChecked(ILogger logger, string ticketKey);
 }

@@ -179,23 +179,24 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task The_state_goes_sending_received_in_progress_resolved_failed_and_the_type_improvement_before_problem()
+    public async Task The_state_goes_sending_received_in_progress_resolved_failed_deleted_and_the_type_improvement_before_problem()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);
+        await SeedAsync(personId, "Eliminado", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Deleted);
         await SeedAsync(personId, "Fallido", state: HelpdeskRequestState.Failed);
         await SeedAsync(personId, "Resuelto", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Done);
         await SeedAsync(personId, "Recibido", HelpdeskRequestType.Improvement, ticket: Ticket(), state: HelpdeskRequestState.Received);
         await SeedAsync(personId, "En curso", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.InProgress);
         await SeedAsync(personId, "Enviando");
 
-        Assert.Equal(["Enviando", "Recibido", "En curso", "Resuelto", "Fallido"], await TitlesAsync(person, "sort=state"));
-        Assert.Equal(["Fallido", "Resuelto", "En curso", "Recibido", "Enviando"], await TitlesAsync(person, "sort=-state"));
+        Assert.Equal(["Enviando", "Recibido", "En curso", "Resuelto", "Fallido", "Eliminado"], await TitlesAsync(person, "sort=state"));
+        Assert.Equal(["Eliminado", "Fallido", "Resuelto", "En curso", "Recibido", "Enviando"], await TitlesAsync(person, "sort=-state"));
         Assert.Equal("Recibido", (await TitlesAsync(person, "sort=type"))[0]);
         Assert.Equal("Recibido", (await TitlesAsync(person, "sort=-type"))[^1]);
     }
 
     [Fact]
-    public async Task Each_of_the_five_states_filters_by_what_the_person_sees_and_a_received_request_without_a_query_is_received()
+    public async Task Each_of_the_six_states_filters_by_what_the_person_sees_and_a_received_request_without_a_query_is_received()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);
         await SeedAsync(personId, "Enviando");
@@ -204,6 +205,7 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         await SeedAsync(personId, "Por hacer", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.ToDo);
         await SeedAsync(personId, "En curso", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.InProgress);
         await SeedAsync(personId, "Resuelto", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Done);
+        await SeedAsync(personId, "Eliminado", ticket: Ticket(), state: HelpdeskRequestState.Received, ticketStatus: HelpdeskTicketStatus.Deleted);
 
         Assert.Equal(["Enviando"], await TitlesAsync(person, "state=sending"));
         Assert.Equal(["Fallido"], await TitlesAsync(person, "state=failed"));
@@ -211,6 +213,8 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         Assert.Equal(["En curso"], await TitlesAsync(person, "state=inProgress"));
         Assert.Equal(["Resuelto"], await TitlesAsync(person, "state=resolved"));
         Assert.Equal(["resolved"], await StatesAsync(person, "state=resolved"));
+        Assert.Equal(["Eliminado"], await TitlesAsync(person, "state=deleted"));
+        Assert.Equal(["deleted"], await StatesAsync(person, "state=deleted"));
     }
 
     [Fact]
@@ -299,8 +303,16 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         {
             // What a query to Jira leaves: the category of the ticket and, with news, a comment of the support not seen yet.
             Assert.Equal(HelpdeskRequestState.Received, state);
-            request.SyncTicket(ticketStatus ?? HelpdeskTicketStatus.ToDo,
-                news ? [new HelpdeskSupportCommentContent("10001", "Ya lo estamos viendo", now)] : [], now);
+            if (ticketStatus == HelpdeskTicketStatus.Deleted)
+            {
+                request.MarkDeletedInJira(now);
+            }
+            else
+            {
+                request.SyncTicket(ticketStatus ?? HelpdeskTicketStatus.ToDo,
+                    news ? [new HelpdeskSupportCommentContent("10001", "Ya lo estamos viendo", now)] : [], now);
+            }
+
             if (!news) request.MarkSeen();
         }
 

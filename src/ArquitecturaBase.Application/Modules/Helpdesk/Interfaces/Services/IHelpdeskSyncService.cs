@@ -13,5 +13,5 @@ public interface IHelpdeskSyncService
     /// Consulta a Jira si toca y guarda lo que trae. Éxito también cuando no toca (o con el módulo apagado);
     /// <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó: lo guardado no cambia.
     /// </summary>
-    Task<Result> RefreshAsync(CancellationToken cancellationToken);
+    Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null);
 }

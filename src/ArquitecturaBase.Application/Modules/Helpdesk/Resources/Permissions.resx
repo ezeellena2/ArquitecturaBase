@@ -7,4 +7,6 @@
   <data name="PermissionDescription.helpdesk.request" xml:space="preserve"><value>Contarle un problema o pedirle una mejora al soporte de la app, y ver los pedidos propios.</value></data>
   <data name="Permission.helpdesk.readall" xml:space="preserve"><value>Ver los pedidos de la empresa</value></data>
   <data name="PermissionDescription.helpdesk.readall" xml:space="preserve"><value>Ver los pedidos al soporte de todas las personas de la empresa, con quién pidió cada uno.</value></data>
+  <data name="Permission.helpdesk.delete" xml:space="preserve"><value>Borrar pedidos de la empresa</value></data>
+  <data name="PermissionDescription.helpdesk.delete" xml:space="preserve"><value>Borrar de la app los pedidos cerrados de cualquier persona de la empresa.</value></data>
 </root>

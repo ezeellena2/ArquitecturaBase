@@ -3889,6 +3889,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -3988,6 +3991,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("RequesterUserId", "CreatedAtUtc");
 
                     b.HasIndex("State", "NextAttemptAtUtc");
+
+                    b.HasIndex("TicketStatus", "ClosedAtUtc");
 
                     b.ToTable("HelpdeskRequests", (string)null);
                 });

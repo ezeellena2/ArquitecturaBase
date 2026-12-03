@@ -36,7 +36,8 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
     [InlineData("inProgress")]
     [InlineData("resolved")]
     [InlineData("failed")]
-    public async Task Each_of_the_five_shown_states_filters(string state)
+    [InlineData("deleted")]
+    public async Task Each_of_the_six_shown_states_filters(string state)
     {
         var result = await ValidateAsync(new ListHelpdeskRequestsRequest { State = state });
 

@@ -25,7 +25,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             ["state"] = request => request.State == HelpdeskRequestState.Sending ? 0
                 : request.State == HelpdeskRequestState.Failed ? 4
                 : request.TicketStatus == HelpdeskTicketStatus.InProgress ? 2
-                : request.TicketStatus == HelpdeskTicketStatus.Done ? 3 : 1,
+                : request.TicketStatus == HelpdeskTicketStatus.Done ? 3
+                : request.TicketStatus == HelpdeskTicketStatus.Deleted ? 5 : 1,
         };
 
     private static readonly SortDescriptor DefaultSort = new("createdAtUtc", Descending: true);
@@ -65,6 +66,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 && row.TicketStatus == HelpdeskTicketStatus.InProgress),
             HelpdeskRequestCodes.Resolved => query.Where(row => row.State == HelpdeskRequestState.Received
                 && row.TicketStatus == HelpdeskTicketStatus.Done),
+            HelpdeskRequestCodes.Deleted => query.Where(row => row.State == HelpdeskRequestState.Received
+                && row.TicketStatus == HelpdeskTicketStatus.Deleted),
             _ => query,
         };
 
@@ -174,4 +177,10 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
             .SingleOrDefaultAsync(cancellationToken);
     }
+
+    public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.Id == requestId)
+            .Select(request => new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus))
+            .SingleOrDefaultAsync(cancellationToken);
 }

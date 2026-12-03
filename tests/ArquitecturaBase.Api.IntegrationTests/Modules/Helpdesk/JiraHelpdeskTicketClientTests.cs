@@ -342,20 +342,44 @@ public sealed class JiraHelpdeskTicketClientTests
     private const string ChangesJql = "project = SOP AND labels = \"cliente-pruebas\"";
 
     [Fact]
-    public async Task Changed_tickets_search_the_label_of_the_installation_with_the_window_relative_to_jira_and_only_the_status()
+    public async Task Changed_tickets_search_the_label_of_the_installation_with_the_window_relative_to_jira_and_the_status_and_category_date()
     {
-        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, ChangesBody(("SOP-7", "indeterminate"))));
+        const string Body = """
+            {"issues":[{"id":"1","key":"SOP-7","fields":{"status":{"name":"X","statusCategory":{"key":"done"}},"statuscategorychangedate":"2026-12-02T10:12:33.123-0300"}}],"isLast":true}
+            """;
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, Body));
 
         var result = await Create(handler).ListChangedAsync("cliente-pruebas", 15, Ct);
 
-        Assert.Equal([new HelpdeskTicketChange("SOP-7", HelpdeskTicketStatus.InProgress)], Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets);
+        Assert.Equal(
+            [new HelpdeskTicketChange("SOP-7", HelpdeskTicketStatus.Done, new DateTime(2026, 12, 2, 13, 12, 33, 123, DateTimeKind.Utc))],
+            Assert.IsType<HelpdeskTicketChangesResult.Listed>(result).Tickets);
         var request = Assert.Single(handler.Requests);
         AssertCall(request, HttpMethod.Post, "/rest/api/3/search/jql");
         using var body = JsonDocument.Parse(request.Body);
         Assert.Equal(ChangesJql + " AND updated >= \"-15m\"", body.RootElement.GetProperty("jql").GetString());
-        Assert.Equal(["status"], body.RootElement.GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["status", "statuscategorychangedate"], body.RootElement.GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(JiraHelpdeskTicketClient.PageSize, body.RootElement.GetProperty("maxResults").GetInt32());
         Assert.False(body.RootElement.TryGetProperty("nextPageToken", out _));
+    }
+
+    [Fact]
+    public async Task Checking_a_ticket_asks_fields_status_and_distinguishes_existing_404_and_unavailable()
+    {
+        using var ok = new FakeJira(_ => Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""));
+        Assert.IsType<HelpdeskTicketPresenceResult.Exists>(await Create(ok).CheckTicketAsync("SOP-7", Ct));
+        var call = Assert.Single(ok.Requests);
+        AssertCall(call, HttpMethod.Get, "/rest/api/3/issue/SOP-7");
+        Assert.Equal("?fields=status", call.Uri.Query);
+
+        using var missing = new FakeJira(_ => Json(HttpStatusCode.NotFound, "{}"));
+        Assert.IsType<HelpdeskTicketPresenceResult.NotFound>(await Create(missing).CheckTicketAsync("SOP-7", Ct));
+
+        foreach (var status in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.ServiceUnavailable })
+        {
+            using var unavailable = new FakeJira(_ => Json(status, "{}"));
+            Assert.IsType<HelpdeskTicketPresenceResult.Unavailable>(await Create(unavailable).CheckTicketAsync("SOP-7", Ct));
+        }
     }
 
     [Fact]
@@ -620,12 +644,13 @@ public sealed class JiraHelpdeskTicketClientTests
         async client => await client.ListCustomerCommentsAsync("SOP-7", Ct),
         async client => await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct),
         async client => await client.CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana", "Hola", "respuesta-abc"), Ct),
+        async client => await client.CheckTicketAsync("SOP-7", Ct),
     ];
 
     private static string ConversationKind(object result) => result switch
     {
         HelpdeskTicketChangesResult.Uncertain or HelpdeskCustomerCommentsResult.Uncertain or HelpdeskCommentFindResult.Uncertain
-            or HelpdeskCommentCreateResult.Uncertain => "uncertain",
+            or HelpdeskCommentCreateResult.Uncertain or HelpdeskTicketPresenceResult.Unavailable => "uncertain",
         HelpdeskTicketChangesResult.Rejected or HelpdeskCustomerCommentsResult.Rejected or HelpdeskCommentCreateResult.Rejected => "rejected",
         _ => "success",
     };
@@ -635,7 +660,9 @@ public sealed class JiraHelpdeskTicketClientTests
             ? """{"id":"10555"}"""
             : request.Method == HttpMethod.Post
                 ? ChangesBody(("SOP-7", "new"))
-                : $$"""{"startAt":0,"maxResults":100,"total":1,"comments":[{{CommentJson("1", "#cliente nota interna", "2026-12-02T10:00:00.000+0000")}}]}""";
+                : request.RequestUri!.Query == "?fields=status"
+                    ? """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"new"}}}}"""
+                    : $$"""{"startAt":0,"maxResults":100,"total":1,"comments":[{{CommentJson("1", "#cliente nota interna", "2026-12-02T10:00:00.000+0000")}}]}""";
 
     private static string NotLast(string body, string token) =>
         body.Replace("\"isLast\":true", $"\"isLast\":false,\"nextPageToken\":\"{token}\"", StringComparison.Ordinal);

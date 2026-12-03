@@ -24,4 +24,7 @@ public interface IHelpdeskSyncSteps
     /// de ésta es más viejo.
     /// </summary>
     Task<Result> SaveAsync(HelpdeskSyncQueryResponse query, IReadOnlyList<HelpdeskSyncedTicketResponse> tickets, CancellationToken cancellationToken);
+
+    /// <summary>Marca el pedido como eliminado en Jira con la fecha de cierre de ese momento, dentro de su único límite.</summary>
+    Task<Result> MarkDeletedAsync(Guid requestId, CancellationToken cancellationToken);
 }

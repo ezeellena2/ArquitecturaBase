@@ -679,10 +679,11 @@
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>Adjuntaste la misma captura dos veces.</value></data>
   <data name="Helpdesk.Request.ScreenInvalid" xml:space="preserve"><value>No se pudo registrar la pantalla desde la que escribís.</value></data>
   <data name="Helpdesk.Request.TraceIdInvalid" xml:space="preserve"><value>No se pudo registrar el último error de la pantalla.</value></data>
-  <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Elegí un estado de la lista: Enviando, Recibido, En curso, Resuelto o No se pudo enviar.</value></data>
+  <data name="Helpdesk.Request.StateInvalid" xml:space="preserve"><value>Elegí un estado de la lista: Enviando, Recibido, En curso, Resuelto, No se pudo enviar o Eliminado en Jira.</value></data>
   <data name="Helpdesk.Request.ScopeInvalid" xml:space="preserve"><value>Elegí Míos o De todos.</value></data>
   <data name="Helpdesk.Request.ReadAllForbidden" xml:space="preserve"><value>No tenés permiso para ver los pedidos de todos.</value></data>
   <data name="Helpdesk.Request.NotFound" xml:space="preserve"><value>No encontramos el pedido.</value></data>
+  <data name="Helpdesk.Request.NotClosed" xml:space="preserve"><value>Se puede borrar cuando el pedido está cerrado en Jira.</value></data>
   <data name="Helpdesk.Reply.TextRequired" xml:space="preserve"><value>Escribí tu respuesta.</value></data>
   <data name="Helpdesk.Reply.TextTooLong" xml:space="preserve"><value>La respuesta puede tener hasta 4.000 caracteres.</value></data>
   <data name="Helpdesk.Reply.TextInvalid" xml:space="preserve"><value>La respuesta tiene caracteres que no se pueden guardar.</value></data>

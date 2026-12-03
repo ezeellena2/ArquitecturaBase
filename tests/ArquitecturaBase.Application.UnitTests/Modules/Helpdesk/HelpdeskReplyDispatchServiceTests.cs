@@ -253,6 +253,9 @@ public sealed class HelpdeskReplyDispatchServiceTests
 
         public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not read the detail.");
+
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not apply queries.");
     }
 
     /// <summary>Jira en memoria: guarda los comentarios con su id y los busca por marca; los guiones pierden la respuesta o rechazan.</summary>
@@ -311,6 +314,9 @@ public sealed class HelpdeskReplyDispatchServiceTests
 
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not read comments.");
+
+        public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The reply dispatch does not check ticket presence.");
 
         internal sealed record Comment(string Id, string Key, HelpdeskCommentDraft Draft);
     }

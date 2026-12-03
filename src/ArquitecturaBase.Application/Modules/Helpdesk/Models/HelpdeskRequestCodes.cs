@@ -12,6 +12,7 @@ public static class HelpdeskRequestCodes
     public const string Failed = "failed";
     public const string InProgress = "inProgress";
     public const string Resolved = "resolved";
+    public const string Deleted = "deleted";
 
     public const string Support = "support";
     public const string Requester = "requester";
@@ -26,8 +27,8 @@ public static class HelpdeskRequestCodes
         _ => null,
     };
 
-    /// <summary>Si es uno de los cinco estados que se ven (<see cref="Shown"/>) y sirve de filtro de la lista.</summary>
-    public static bool IsShownState(string? code) => code is Sending or Received or InProgress or Resolved or Failed;
+    /// <summary>Si es uno de los seis estados que se ven (<see cref="Shown"/>) y sirve de filtro de la lista.</summary>
+    public static bool IsShownState(string? code) => code is Sending or Received or InProgress or Resolved or Failed or Deleted;
 
     public static string Of(HelpdeskRequestType type) => type switch
     {
@@ -62,6 +63,7 @@ public static class HelpdeskRequestCodes
             {
                 HelpdeskTicketStatus.InProgress => InProgress,
                 HelpdeskTicketStatus.Done => Resolved,
+                HelpdeskTicketStatus.Deleted => Deleted,
                 _ => Received,
             }
             : Of(state);

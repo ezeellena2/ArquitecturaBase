@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
@@ -24,7 +25,8 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
-    IHelpdeskSyncService sync, IHelpdeskReplyService replies, IHelpdeskVideoUploadService videos) : ControllerBase
+    IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync, IHelpdeskReplyService replies,
+    IHelpdeskVideoUploadService videos) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -68,11 +70,19 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     public async Task<IActionResult> Reply([FromRoute] Guid id, [FromBody] ReplyToHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
         (await replies.CreateAsync(id, new ReplyToHelpdeskRequestRequest(request.Text), cancellationToken)).ToAcceptedResult(this);
 
+    [HttpDelete("requests/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken cancellationToken) =>
+        (await deletes.DeleteAsync(id, cancellationToken)).ToActionResult(this);
+
     [HttpPost("refresh")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesProblem(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> Refresh(CancellationToken cancellationToken) =>
-        (await sync.RefreshAsync(cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> Refresh([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RefreshHelpdeskHttpRequest? request,
+        CancellationToken cancellationToken) =>
+        (await sync.RefreshAsync(cancellationToken, request?.RequestId)).ToActionResult(this);
 
     [HttpPost("videos")]
     [EnableRateLimiting(HelpdeskApiRegistration.VideoUploadPolicy)]

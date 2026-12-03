@@ -30,6 +30,7 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<HelpdeskRequestRecorder>();
         services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
         services.TryAddScoped<IHelpdeskRequestQueryService, HelpdeskRequestQueryService>();
+        services.TryAddScoped<IHelpdeskRequestDeleteService, HelpdeskRequestDeleteService>();
         services.TryAddScoped<IHelpdeskDispatchService, HelpdeskDispatchService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ReplyToHelpdeskRequestRequest>, ReplyToHelpdeskRequestRequestValidator>());
         services.TryAddScoped<IHelpdeskReplyService, HelpdeskReplyService>();

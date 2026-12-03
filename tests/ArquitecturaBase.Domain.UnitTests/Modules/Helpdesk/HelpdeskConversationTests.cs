@@ -125,6 +125,50 @@ public sealed class HelpdeskConversationTests
         Assert.StartsWith("abc", stored, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Done_keeps_the_closure_date_from_jira_reopening_clears_it_and_deleted_marks_news_and_closes_at_that_moment()
+    {
+        var request = Received();
+        var closedInJira = Now.AddMinutes(-20);
+
+        request.SyncTicket(HelpdeskTicketStatus.Done, [], Now, closedInJira);
+        Assert.Equal(closedInJira, request.ClosedAtUtc);
+        Assert.True(request.IsClosed);
+
+        request.SyncTicket(HelpdeskTicketStatus.InProgress, [], Now.AddMinutes(5), Now.AddMinutes(5));
+        Assert.Null(request.ClosedAtUtc);
+        Assert.False(request.IsClosed);
+
+        request.MarkSeen();
+        var deletedAt = Now.AddMinutes(10);
+        request.MarkDeletedInJira(deletedAt);
+        Assert.Equal(HelpdeskTicketStatus.Deleted, request.TicketStatus);
+        Assert.Equal(deletedAt, request.ClosedAtUtc);
+        Assert.Equal(deletedAt, request.NewsAtUtc);
+        Assert.True(request.IsClosed);
+    }
+
+    [Fact]
+    public void Only_whoever_asked_or_has_delete_permission_can_delete_and_only_when_closed()
+    {
+        var open = Received();
+        var otherUser = Guid.CreateVersion7();
+
+        // An outsider without delete permission gets 404 even on an open request, never leaking its state.
+        Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false).Error);
+        Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(open.RequesterUserId, canDeleteCompanyRequests: false).Error);
+        Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).Error);
+
+        open.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
+        Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false).Error);
+        Assert.True(open.EnsureCanDelete(open.RequesterUserId, canDeleteCompanyRequests: false).IsSuccess);
+        Assert.True(open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).IsSuccess);
+
+        var deleted = Received("SOP-133");
+        deleted.MarkDeletedInJira(Now);
+        Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId, canDeleteCompanyRequests: false).IsSuccess);
+    }
+
     private static HelpdeskSupportCommentContent Comment(string id, string text) => new(id, text, Now.AddMinutes(-5));
 
     internal static HelpdeskRequest Received(string ticket = "SOP-132")

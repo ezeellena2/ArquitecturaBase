@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Modules.Helpdesk.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -157,6 +158,32 @@ public sealed class HelpdeskSyncServiceTests
         Assert.Equal(0, fixture.UnitOfWork.Transactions);
     }
 
+    [Fact]
+    public async Task Refreshing_a_request_whose_ticket_returns_404_marks_it_deleted_even_inside_the_minute_and_done_saves_closure_date()
+    {
+        var fixture = new Fixture();
+        var closedInJira = fixture.Time.GetUtcNow().UtcDateTime.AddMinutes(-30);
+        var doneRequest = fixture.AddReceivedRequest("SOP-1");
+        var deletedRequest = fixture.AddReceivedRequest("SOP-2");
+        fixture.Jira.Tickets["SOP-1"] = (HelpdeskTicketStatus.Done, []);
+        fixture.Jira.ClosureDates["SOP-1"] = closedInJira;
+        fixture.Jira.DeletedKeys.Add("SOP-2");
+
+        // First: list refresh runs JQL sync, storing ClosedAtUtc on SOP-1.
+        Assert.True((await fixture.Service().RefreshAsync(Ct)).IsSuccess);
+        Assert.Equal(closedInJira, doneRequest.ClosedAtUtc);
+        Assert.Null(deletedRequest.TicketStatus);
+
+        // Two seconds later (inside the minute!), opening SOP-2 checks GET /rest/api/3/issue/SOP-2?fields=status -> 404.
+        fixture.Time.Advance(TimeSpan.FromSeconds(2));
+        var opened = await fixture.Service().RefreshAsync(Ct, deletedRequest.Id);
+
+        Assert.True(opened.IsSuccess);
+        Assert.Equal(HelpdeskTicketStatus.Deleted, deletedRequest.TicketStatus);
+        Assert.Equal(fixture.Time.GetUtcNow().UtcDateTime, deletedRequest.ClosedAtUtc);
+        Assert.Equal(["SOP-2"], fixture.Jira.CheckedKeys);
+    }
+
     private static HelpdeskSupportCommentContent Comment(string id, string text) =>
         new(id, text, new DateTime(2026, 12, 1, 11, 0, 0, DateTimeKind.Utc));
 
@@ -176,25 +203,55 @@ public sealed class HelpdeskSyncServiceTests
         public FakeUnitOfWork UnitOfWork { get; }
         public FakeJira Jira { get; }
         public HelpdeskSync Sync { get; } = HelpdeskSync.Create();
+        public Guid UserId { get; } = Guid.CreateVersion7();
+        public FakePermissionService Permissions { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
 
         public HelpdeskRequest AddRequest(string ticketKey)
         {
-            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", Guid.CreateVersion7(), "Ana", "ana@example.com",
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", UserId, "Ana", "ana@example.com",
                 "Formularios", "/forms/1", null, "abc1234", [], Time.GetUtcNow().UtcDateTime).Value;
             Assert.True(request.RecordTicket(ticketKey).IsSuccess);
             Requests.Add(request);
             return request;
         }
 
+        public HelpdeskRequest AddReceivedRequest(string ticketKey)
+        {
+            var request = AddRequest(ticketKey);
+            Assert.True(request.MarkReceived().IsSuccess);
+            return request;
+        }
+
         // Each query with a new service, as each request gets a new scope.
         public HelpdeskSyncService Service() => new(
             new HelpdeskSyncSteps(new FakeSyncs(Sync), new FakeRequests(Requests), UnitOfWork, Time, NullLogger<HelpdeskSyncSteps>.Instance),
+            new FakeReader(Requests),
+            new FakeCurrentUser { UserId = UserId },
+            Permissions,
             Jira,
             Options.Create(enabled
                 ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
                 : new HelpdeskOptions()),
             NullLogger<HelpdeskSyncService>.Instance);
+    }
+
+    private sealed class FakeReader(List<HelpdeskRequest> saved) : IHelpdeskRequestReader
+    {
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(saved.SingleOrDefault(request => request.Id == requestId) is { } request
+                ? new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus)
+                : null);
+
+        public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ArquitecturaBase.Application.Common.Pagination.PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeSyncs(HelpdeskSync sync) : IHelpdeskSyncRepository
@@ -206,17 +263,25 @@ public sealed class HelpdeskSyncServiceTests
     {
         public void Add(HelpdeskRequest request) => throw new NotSupportedException();
 
-        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(saved.SingleOrDefault(request => request.Id == requestId));
 
         public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<HelpdeskRequest>>([.. saved.Where(request => request.TicketKey is { } key && ticketKeys.Contains(key))]);
+
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeJira(List<string> events) : IHelpdeskTicketClient
     {
         public Dictionary<string, (HelpdeskTicketStatus Status, IReadOnlyList<HelpdeskSupportCommentContent> Comments)> Tickets { get; } = [];
+        public Dictionary<string, DateTime?> ClosureDates { get; } = [];
+        public HashSet<string> DeletedKeys { get; } = [];
+        public List<string> CheckedKeys { get; } = [];
         public List<int?> Windows { get; } = [];
         public bool ChangesFail { get; set; }
         public string? CommentsFailFor { get; set; }
@@ -231,7 +296,8 @@ public sealed class HelpdeskSyncServiceTests
             if (ChangesFail) return new HelpdeskTicketChangesResult.Uncertain();
 
             // The answer is what Jira had when it was asked; the held query answers late, with that.
-            var answer = new HelpdeskTicketChangesResult.Listed([.. Tickets.Select(ticket => new HelpdeskTicketChange(ticket.Key, ticket.Value.Status))]);
+            var answer = new HelpdeskTicketChangesResult.Listed([.. Tickets.Select(ticket =>
+                new HelpdeskTicketChange(ticket.Key, ticket.Value.Status, ClosureDates.GetValueOrDefault(ticket.Key)))]);
             if (HoldFirstChanges is { } gate)
             {
                 HoldFirstChanges = null;
@@ -248,6 +314,15 @@ public sealed class HelpdeskSyncServiceTests
             return Task.FromResult<HelpdeskCustomerCommentsResult>(key == CommentsFailFor
                 ? new HelpdeskCustomerCommentsResult.Uncertain()
                 : new HelpdeskCustomerCommentsResult.Listed(Tickets[key].Comments));
+        }
+
+        public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken)
+        {
+            CheckedKeys.Add(key);
+            events.Add("check:" + key);
+            return Task.FromResult<HelpdeskTicketPresenceResult>(DeletedKeys.Contains(key)
+                ? new HelpdeskTicketPresenceResult.NotFound()
+                : new HelpdeskTicketPresenceResult.Exists());
         }
 
         public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken) =>

@@ -336,6 +336,12 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not apply queries.");
 
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not delete requests.");
+
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not delete requests.");
+
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch does not read the response.");
 
@@ -367,6 +373,9 @@ public sealed class HelpdeskDispatchServiceTests
 
         public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Videos.GetValueOrDefault(requestId));
+
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch does not apply queries.");
     }
 
     /// <summary>
@@ -447,6 +456,9 @@ public sealed class HelpdeskDispatchServiceTests
 
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not read comments.");
+
+        public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The dispatch of requests does not check ticket presence.");
 
         public Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not read comments.");

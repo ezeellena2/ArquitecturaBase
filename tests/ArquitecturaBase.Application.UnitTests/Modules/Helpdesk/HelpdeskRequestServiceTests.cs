@@ -342,6 +342,12 @@ public sealed class HelpdeskRequestServiceTests
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not apply queries.");
 
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not delete requests.");
+
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not delete requests.");
+
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
 
@@ -362,6 +368,9 @@ public sealed class HelpdeskRequestServiceTests
 
         public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
+
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The creation does not apply queries.");
 
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
         {

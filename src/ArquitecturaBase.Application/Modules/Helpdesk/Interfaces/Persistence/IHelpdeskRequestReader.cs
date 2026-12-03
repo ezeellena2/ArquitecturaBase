@@ -37,4 +37,7 @@ public interface IHelpdeskRequestReader
 
     /// <summary>La captura de ese pedido con su archivo y de quién es el pedido; null si el pedido no la tiene.</summary>
     Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken);
+
+    /// <summary>Lo necesario para consultar en Jira si el ticket de un pedido sigue existiendo.</summary>
+    Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken);
 }

@@ -12,7 +12,11 @@ public sealed record HelpdeskSyncQueryResponse(DateTime StartedAtUtc, int? Minut
 /// Un ticket que cambió, como lo trajo Jira: su clave, la categoría de su estado y sus comentarios para la persona. El
 /// <see cref="ToString"/> no muestra los textos.
 /// </summary>
-public sealed record HelpdeskSyncedTicketResponse(string Key, HelpdeskTicketStatus Status, IReadOnlyList<HelpdeskSupportCommentContent> Comments)
+public sealed record HelpdeskSyncedTicketResponse(string Key, HelpdeskTicketStatus Status, IReadOnlyList<HelpdeskSupportCommentContent> Comments,
+    DateTime? StatusCategoryChangedAtUtc = null)
 {
     public override string ToString() => $"HelpdeskSyncedTicketResponse {{ Key = {Key}, Status = {Status}, Comments = {Comments.Count} }}";
 }
+
+/// <summary>Lo mínimo de un pedido para decidir si la consulta puntual pregunta por su ticket en Jira.</summary>
+public sealed record HelpdeskRequestSyncTargetRow(Guid RequesterUserId, string? TicketKey, HelpdeskRequestState State, HelpdeskTicketStatus? TicketStatus);

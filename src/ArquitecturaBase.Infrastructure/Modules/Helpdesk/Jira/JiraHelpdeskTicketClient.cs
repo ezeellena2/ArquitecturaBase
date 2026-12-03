@@ -142,7 +142,12 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         string? pageToken = null;
         do
         {
-            var body = new JsonObject { ["jql"] = jql, ["fields"] = new JsonArray("status"), ["maxResults"] = PageSize };
+            var body = new JsonObject
+            {
+                ["jql"] = jql,
+                ["fields"] = new JsonArray("status", "statuscategorychangedate"),
+                ["maxResults"] = PageSize,
+            };
             if (pageToken is not null) body["nextPageToken"] = pageToken;
             using var request = jira.Request(HttpMethod.Post, "rest/api/3/search/jql", Json(body));
             var reply = await SendAsync(request, cancellationToken);
@@ -158,6 +163,22 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         while (pageToken is not null);
 
         return new HelpdeskTicketChangesResult.Listed(tickets);
+    }
+
+    public async Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var jira = Connection();
+
+        using var request = jira.Request(HttpMethod.Get, $"rest/api/3/issue/{Uri.EscapeDataString(key)}?fields=status", content: null);
+        return await SendAsync(request, cancellationToken) switch
+        {
+            Reply.Success { Body: var json } when Read(json, root =>
+                root.GetProperty("fields").GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString() ?? "")
+                is { Length: > 0 } => new HelpdeskTicketPresenceResult.Exists(),
+            Reply.Refused { StatusCode: 404 } => new HelpdeskTicketPresenceResult.NotFound(),
+            _ => new HelpdeskTicketPresenceResult.Unavailable(),
+        };
     }
 
     public async Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken)
@@ -334,10 +355,19 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     {
         public static ChangesPage Of(JsonElement root)
         {
-            var tickets = root.GetProperty("issues").EnumerateArray().Select(issue => new HelpdeskTicketChange(
-                issue.GetProperty("key").GetString() is { Length: > 0 } key ? key : throw new JsonException("An issue has no key."),
-                StatusOf(issue.GetProperty("fields").GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString())))
-                .ToArray();
+            var tickets = root.GetProperty("issues").EnumerateArray().Select(issue =>
+            {
+                var fields = issue.GetProperty("fields");
+                var changedAt = fields.TryGetProperty("statuscategorychangedate", out var rawChanged)
+                    && rawChanged.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(rawChanged.GetString())
+                        ? JiraTime(rawChanged.GetString())
+                        : (DateTime?)null;
+                return new HelpdeskTicketChange(
+                    issue.GetProperty("key").GetString() is { Length: > 0 } key ? key : throw new JsonException("An issue has no key."),
+                    StatusOf(fields.GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString()),
+                    changedAt);
+            }).ToArray();
             var last = root.TryGetProperty("isLast", out var isLast) && isLast.ValueKind == JsonValueKind.True;
             var token = root.TryGetProperty("nextPageToken", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
             return new ChangesPage(tickets, last ? null : token);

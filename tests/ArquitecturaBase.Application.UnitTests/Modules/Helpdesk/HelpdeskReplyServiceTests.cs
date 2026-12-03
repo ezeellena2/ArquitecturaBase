@@ -160,5 +160,11 @@ public sealed class HelpdeskReplyServiceTests
 
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             throw new NotSupportedException("A reply does not apply queries.");
+
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("A reply does not delete requests.");
+
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("A reply does not delete requests.");
     }
 }

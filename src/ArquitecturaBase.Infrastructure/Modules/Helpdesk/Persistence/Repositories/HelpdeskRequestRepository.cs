@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
@@ -43,5 +44,29 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
         return await dbContext.Set<HelpdeskRequest>().Include(request => request.SupportComments)
             .Where(request => request.TicketKey != null && keys.Contains(request.TicketKey))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task LockAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        dbContext.RequireTransaction();
+
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"HelpdeskRequests\" WHERE \"Id\" = {requestId} FOR UPDATE", cancellationToken);
+    }
+
+    public async Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        dbContext.RequireTransaction();
+
+        var fileIds = request.Attachments.Select(attachment => attachment.StoredFileId).ToList();
+        if (request.VideoFileId is { } videoFileId) fileIds.Add(videoFileId);
+
+        dbContext.Set<HelpdeskRequest>().Remove(request);
+        if (fileIds.Count > 0)
+        {
+            var files = await dbContext.Set<StoredFile>().Where(file => fileIds.Contains(file.Id)).ToListAsync(cancellationToken);
+            dbContext.Set<StoredFile>().RemoveRange(files);
+        }
     }
 }

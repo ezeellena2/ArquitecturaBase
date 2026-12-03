@@ -65,7 +65,7 @@ internal sealed partial class HelpdeskSyncSteps(
             foreach (var request in affected)
             {
                 var ticket = byKey[request.TicketKey!];
-                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc);
+                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
             }
 
             Applied(logger, byKey.Count, affected.Count);
@@ -73,9 +73,24 @@ internal sealed partial class HelpdeskSyncSteps(
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
 
+    public Task<Result> MarkDeletedAsync(Guid requestId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await requests.LockAsync(requestId, ct);
+            var request = await requests.GetAsync(requestId, ct);
+            if (request?.TicketKey is not { } ticketKey) return Result.Success();
+
+            request.MarkDeletedInJira(timeProvider.GetUtcNow().UtcDateTime);
+            MarkedDeleted(logger, requestId, ticketKey);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]
     private static partial void OlderQueryDropped(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk query applied: {Tickets} changed tickets, {Requests} requests updated")]
     private static partial void Applied(ILogger logger, int tickets, int requests);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk request {RequestId} marked deleted because ticket {TicketKey} is missing in Jira")]
+    private static partial void MarkedDeleted(ILogger logger, Guid requestId, string ticketKey);
 }

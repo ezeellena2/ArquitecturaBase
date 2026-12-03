@@ -30,6 +30,7 @@ public enum HelpdeskTicketStatus
     ToDo,
     InProgress,
     Done,
+    Deleted,
 }
 
 /// <summary>
@@ -118,6 +119,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>La categoría del estado del ticket en Jira según la última consulta; nula hasta la primera.</summary>
     public HelpdeskTicketStatus? TicketStatus { get; private set; }
+
+    /// <summary>Cuándo se cerró el ticket en Jira (<c>statuscategorychangedate</c> en «Listo», o el momento en que se vio eliminado); nula si sigue abierto o se reabrió.</summary>
+    public DateTime? ClosedAtUtc { get; private set; }
 
     /// <summary>
     /// Cuándo llegó lo último nuevo para quien pidió (un comentario del soporte, o un estado que cambia lo que ve); nula si
@@ -288,13 +292,18 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <c>#cliente</c> como están ahora. Un comentario nuevo o editado, o un estado que cambia lo que ve la persona (sin
     /// estado es «Por hacer»), es lo nuevo; un comentario que ya no está en Jira se borra.
     /// </summary>
-    public void SyncTicket(HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc)
+    public void SyncTicket(HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc,
+        DateTime? statusCategoryChangedAtUtc = null)
     {
         ArgumentNullException.ThrowIfNull(comments);
-        if (!Enum.IsDefined(status)) throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown ticket status.");
+        if (!Enum.IsDefined(status) || status == HelpdeskTicketStatus.Deleted)
+        {
+            throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown live ticket status.");
+        }
 
         var news = (TicketStatus ?? HelpdeskTicketStatus.ToDo) != status;
         TicketStatus = status;
+        ClosedAtUtc = status == HelpdeskTicketStatus.Done ? statusCategoryChangedAtUtc ?? ClosedAtUtc ?? nowUtc : null;
 
         var current = comments.DistinctBy(comment => comment.JiraCommentId, StringComparer.Ordinal)
             .ToDictionary(comment => comment.JiraCommentId, StringComparer.Ordinal);
@@ -314,6 +323,29 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         }
 
         if (news) NewsAtUtc = nowUtc;
+    }
+
+    /// <summary>El ticket ya no existe en Jira (o la cuenta ya no lo ve): queda eliminado con la fecha de cierre de ese momento.</summary>
+    public void MarkDeletedInJira(DateTime nowUtc)
+    {
+        if (TicketKey is null) throw new InvalidOperationException("A request without a ticket cannot be marked deleted in Jira.");
+        if (TicketStatus == HelpdeskTicketStatus.Deleted) return;
+
+        TicketStatus = HelpdeskTicketStatus.Deleted;
+        ClosedAtUtc ??= nowUtc;
+        NewsAtUtc = nowUtc;
+    }
+
+    /// <summary>Si está cerrado en Jira («Resuelto» o «Eliminado en Jira»): condición para borrarlo a mano o en el barrido.</summary>
+    public bool IsClosed =>
+        State == HelpdeskRequestState.Received && TicketStatus is HelpdeskTicketStatus.Done or HelpdeskTicketStatus.Deleted;
+
+    /// <summary>Si <paramref name="userId"/> puede borrar el pedido: primero quién (dueño o <c>helpdesk.delete</c>, si no 404) y después si está cerrado (si no, 409).</summary>
+    public Result EnsureCanDelete(Guid userId, bool canDeleteCompanyRequests)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(userId, Guid.Empty);
+        if (userId != RequesterUserId && !canDeleteCompanyRequests) return HelpdeskRequestErrors.NotFound;
+        return IsClosed ? Result.Success() : HelpdeskRequestErrors.NotClosed;
     }
 
     /// <summary>Quien pidió abrió el pedido: lo nuevo deja de serlo.</summary>

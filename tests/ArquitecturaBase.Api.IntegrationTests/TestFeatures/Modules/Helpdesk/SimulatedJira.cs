@@ -102,6 +102,18 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     /// <summary>Cambia la categoría del estado del ticket (<c>new</c>, <c>indeterminate</c> o <c>done</c>).</summary>
     public void SetStatus(string key, string categoryKey) => Required(key).SetCategory(categoryKey, clock.GetUtcNow());
 
+    /// <summary>Borra el ticket del Jira simulado: desaparece de la búsqueda y su lectura responde 404.</summary>
+    public void DeleteIssue(string key)
+    {
+        lock (gate)
+        {
+            if (issues.RemoveAll(existing => existing.Key == key) == 0)
+            {
+                throw new InvalidOperationException($"The ticket {key} does not exist.");
+            }
+        }
+    }
+
     /// <summary>El soporte escribe un comentario; devuelve su id.</summary>
     public string AddComment(string key, string text)
     {
@@ -221,6 +233,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (IssuePath().Match(path) is { Success: true } issue)
         {
+            if (request.Method == HttpMethod.Get && request.RequestUri?.Query == "?fields=status") return GetStatus(issue.Groups[1].Value);
             if (request.Method == HttpMethod.Get && request.RequestUri?.Query == "?fields=attachment") return ListAttachments(issue.Groups[1].Value);
             if (request.Method == HttpMethod.Post && issue.Groups[2].Success) return await AttachAsync(issue.Groups[1].Value, request, cancellationToken);
         }
@@ -288,9 +301,23 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
                 ["fields"] = new JsonObject
                 {
                     ["status"] = new JsonObject { ["statusCategory"] = new JsonObject { ["key"] = issue.CategoryKey } },
+                    ["statuscategorychangedate"] = issue.CategoryChangedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+0000'", CultureInfo.InvariantCulture),
                 },
             })]),
             ["isLast"] = true,
+        });
+    }
+
+    private HttpResponseMessage GetStatus(string key)
+    {
+        if (Find(key) is not { } issue) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        return Json(HttpStatusCode.OK, new JsonObject
+        {
+            ["key"] = issue.Key,
+            ["fields"] = new JsonObject
+            {
+                ["status"] = new JsonObject { ["statusCategory"] = new JsonObject { ["key"] = issue.CategoryKey } },
+            },
         });
     }
 
@@ -454,6 +481,7 @@ internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string 
     private readonly List<(string Name, byte[] Content)> attachments = [];
     private readonly List<SimulatedJiraComment> comments = [];
     private string categoryKey = "new";
+    private DateTimeOffset categoryChangedAt = createdAt;
     private DateTimeOffset updatedAt = createdAt;
 
     public string Key { get; } = key;
@@ -469,6 +497,15 @@ internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string 
         get
         {
             lock (comments) return categoryKey;
+        }
+    }
+
+    /// <summary>Cuándo cambió la categoría del estado (<c>statuscategorychangedate</c> de Jira).</summary>
+    public DateTimeOffset CategoryChangedAt
+    {
+        get
+        {
+            lock (comments) return categoryChangedAt;
         }
     }
 
@@ -494,6 +531,7 @@ internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string 
     {
         lock (comments)
         {
+            if (categoryKey != category) categoryChangedAt = at;
             categoryKey = category;
             updatedAt = at;
         }

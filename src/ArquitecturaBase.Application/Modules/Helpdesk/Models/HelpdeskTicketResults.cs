@@ -56,8 +56,20 @@ public abstract record HelpdeskTicketAttachResult
     public sealed record Rejected(int StatusCode) : HelpdeskTicketAttachResult;
 }
 
-/// <summary>Un ticket de la instalación que cambió: su clave y la categoría de su estado.</summary>
-public sealed record HelpdeskTicketChange(string Key, HelpdeskTicketStatus Status);
+/// <summary>Un ticket de la instalación que cambió: su clave, la categoría de su estado y cuándo cambió esa categoría en Jira.</summary>
+public sealed record HelpdeskTicketChange(string Key, HelpdeskTicketStatus Status, DateTime? StatusCategoryChangedAtUtc = null);
+
+/// <summary>Si un ticket existe en Jira al abrir su pedido (<c>GET /rest/api/3/issue/{key}?fields=status</c>).</summary>
+public abstract record HelpdeskTicketPresenceResult
+{
+    private HelpdeskTicketPresenceResult() { }
+
+    public sealed record Exists : HelpdeskTicketPresenceResult;
+
+    public sealed record NotFound : HelpdeskTicketPresenceResult;
+
+    public sealed record Unavailable : HelpdeskTicketPresenceResult;
+}
 
 /// <summary>Los tickets de la etiqueta de la instalación que cambiaron en la ventana, incierta o rechazada.</summary>
 public abstract record HelpdeskTicketChangesResult

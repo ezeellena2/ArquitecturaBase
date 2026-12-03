@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -197,6 +198,54 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         Assert.True(post.TryGetProperty("500", out _));
     }
 
+    [Fact]
+    public async Task Done_records_jira_status_category_change_date_reopening_clears_it_and_404_on_opened_request_marks_deleted()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        var (owner, ownerId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+        var (outsider, _) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+
+        var doneKey = await SeedForUserAsync(jira, ownerId);
+        var deletedKey = await SeedForUserAsync(jira, ownerId);
+        var deletedRequest = await StoredAsync(deletedKey);
+
+        factory.Clock.Advance(TimeSpan.FromMinutes(10));
+        var closedInJira = TruncateToMilliseconds(factory.Clock.GetUtcNow().UtcDateTime);
+        jira.SetStatus(doneKey, "done");
+        factory.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        using var firstRefresh = await owner.PostAsync(Refresh, null, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, firstRefresh.StatusCode);
+        Assert.Equal(closedInJira, (await StoredAsync(doneKey)).ClosedAtUtc);
+
+        // Delete SOP in Jira, then within the same minute check first as outsider (ignored) and then as owner (marked deleted).
+        jira.DeleteIssue(deletedKey);
+        factory.Clock.Advance(TimeSpan.FromSeconds(5));
+        using var byOutsider = await outsider.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, byOutsider.StatusCode);
+        Assert.Equal(HelpdeskTicketStatus.ToDo, (await StoredAsync(deletedKey)).TicketStatus);
+
+        var deletedMoment = factory.Clock.GetUtcNow().UtcDateTime;
+        using var byOwner = await owner.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, byOwner.StatusCode);
+        var afterDelete = await StoredAsync(deletedKey);
+        Assert.Equal(HelpdeskTicketStatus.Deleted, afterDelete.TicketStatus);
+        Assert.Equal(deletedMoment, afterDelete.ClosedAtUtc);
+
+        // Reopening SOP in Jira clears ClosedAtUtc on the next query.
+        factory.Clock.Advance(HelpdeskSync.MinimumInterval);
+        jira.SetStatus(doneKey, "indeterminate");
+        using var reopenRefresh = await owner.PostAsync(Refresh, null, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, reopenRefresh.StatusCode);
+        var reopened = await StoredAsync(doneKey);
+        Assert.Equal(HelpdeskTicketStatus.InProgress, reopened.TicketStatus);
+        Assert.Null(reopened.ClosedAtUtc);
+    }
+
+    private static DateTime TruncateToMilliseconds(DateTime utc) =>
+        new(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
+
     private SimulatedJira NewJira() => new(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
 
     private WebApplicationFactory<Program> Host(SimulatedJira jira, HelpdeskLogCapture? logs = null) => factory.WithWebHostBuilder(builder => builder
@@ -207,11 +256,13 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         }));
 
     // A request of the installation with its ticket in Jira, with a key of its own: the ticket key is unique in the database.
-    private async Task<string> SeedAsync(SimulatedJira jira)
+    private Task<string> SeedAsync(SimulatedJira jira) => SeedForUserAsync(jira, Guid.CreateVersion7());
+
+    private async Task<string> SeedForUserAsync(SimulatedJira jira, Guid requesterUserId)
     {
         var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
         jira.AddIssue(key, Label);
-        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda " + key, "Lo que pasó.", Guid.CreateVersion7(), "Ana Pruebas",
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda " + key, "Lo que pasó.", requesterUserId, "Ana Pruebas",
             "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], factory.Clock.GetUtcNow().UtcDateTime).Value;
         Assert.True(request.RecordTicket(key).IsSuccess);
         Assert.True(request.MarkReceived().IsSuccess);
@@ -232,7 +283,10 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         "UPDATE \"HelpdeskSyncs\" SET \"QueriedAtUtc\" = NULL, \"CheckedUpToUtc\" = NULL, \"LastQueryFailed\" = FALSE", Ct));
 
     // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
-    private async Task<HttpClient> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)
+    private async Task<HttpClient> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions) =>
+        (await AccountWithIdAsync(api, permissions)).Client;
+
+    private async Task<(HttpClient Client, Guid Id)> AccountWithIdAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)
     {
         var id = await factory.InTransactionAsync(async services =>
         {
@@ -245,6 +299,6 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         });
         var client = api.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
-        return client;
+        return (client, id);
     }
 }

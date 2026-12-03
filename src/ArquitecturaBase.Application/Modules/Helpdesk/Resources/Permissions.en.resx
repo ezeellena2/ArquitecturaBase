@@ -7,4 +7,6 @@
   <data name="PermissionDescription.helpdesk.request" xml:space="preserve"><value>Report a problem or ask the app's support for an improvement, and see your own requests.</value></data>
   <data name="Permission.helpdesk.readall" xml:space="preserve"><value>View the company's requests</value></data>
   <data name="PermissionDescription.helpdesk.readall" xml:space="preserve"><value>See the support requests of everyone in the company, with who made each one.</value></data>
+  <data name="Permission.helpdesk.delete" xml:space="preserve"><value>Delete the company's requests</value></data>
+  <data name="PermissionDescription.helpdesk.delete" xml:space="preserve"><value>Delete from the app the closed support requests of anyone in the company.</value></data>
 </root>

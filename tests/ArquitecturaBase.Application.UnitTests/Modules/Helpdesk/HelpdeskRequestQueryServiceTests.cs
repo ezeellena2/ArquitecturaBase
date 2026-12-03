@@ -276,6 +276,12 @@ public sealed class HelpdeskRequestQueryServiceTests
         Assert.Equal(new HelpdeskCaptureResponse(videoId, "video/mp4"), withVideo.Video);
     }
 
+    [Fact]
+    public void Shown_state_maps_deleted_in_jira_to_deleted()
+    {
+        Assert.Equal("deleted", HelpdeskRequestCodes.Shown(HelpdeskRequestState.Received, HelpdeskTicketStatus.Deleted));
+    }
+
     private static HelpdeskRequestDetailRow Detail(Guid requester, DateTime? news) =>
         new(Guid.CreateVersion7(), "SOP-99", HelpdeskRequestType.Problem, "No guarda", "Lo que pasó.", CreatedAt, HelpdeskRequestState.Received,
             null, requester, "Ana Pruebas", news, [], [], []);
@@ -343,6 +349,9 @@ public sealed class HelpdeskRequestQueryServiceTests
 
         public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
             Task.FromResult(Capture);
+
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The list does not apply queries.");
     }
 
     private sealed class FakeRequests : IHelpdeskRequestRepository
@@ -358,5 +367,11 @@ public sealed class HelpdeskRequestQueryServiceTests
 
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The detail does not sync.");
+
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The detail does not delete requests.");
+
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The detail does not delete requests.");
     }
 }
