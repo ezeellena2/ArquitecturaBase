@@ -154,6 +154,53 @@ fase 2.
 - **Los avisos** (el número en el menú, el aviso con la app abierta y WhatsApp): necesitan una de las dos anteriores y
   quedan para cuando hagan falta.
 
+## Enmienda (2026-12-02): la fase 3, video y borrar pedidos
+
+Decidida por el titular al diseñar la fase 3 con sus tableros: JT30 a JT38 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO30-B, SO31-A y SO32 a SO35
+en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 4 con el video y le
+suma al módulo el borrado de pedidos.
+
+1. **El video sube directo al Storage de la instalación, no por la Api** (JT34). Es la excepción a la regla de
+   `Infrastructure/Files`, que no le da al navegador permisos del Storage:
+   - la Api da un permiso de delegación de usuario que sólo deja crear una clave, que arma el servidor con el id de
+     quien pide, y vence en una hora. No deja leer, listar ni sobrescribir;
+   - el alta controla que el objeto exista, que la clave sea de quien pide, el tamaño contra el tope y que sea un video
+     por sus bytes (MP4, MOV o WebM). Lo guarda como `StoredFile` en el mismo límite que el pedido, como las capturas;
+   - lo que se sube y no llega a un pedido lo borra la limpieza de archivos privados, al día.
+2. **El video llega a Jira como un adjunto más** (JT30), de hasta 100 MB, por el envío del punto 5. Va después de las
+   capturas, con nombre fijo, sin cargarse entero en memoria, y con su propia espera, que la reserva cubre.
+3. **«Configuración › Soporte»**, la página de la enmienda de la fase 6, suma los topes del video (JT31) y el plazo de
+   borrado (JT37), con sus límites, su revisión y 409.
+4. **Borrar un pedido** (JT35 y JT36). Se puede sólo si está cerrado: el ticket está en la categoría «Listo» o fue
+   eliminado en Jira. Lo borra quien lo pidió o quien tiene `helpdesk.delete` («Borrar pedidos de la empresa», que
+   incluye `helpdesk.readall`). Se borran la fila, sus respuestas, sus comentarios y sus archivos; el ticket sigue en
+   Jira.
+   - «Eliminado en Jira» es un estado nuevo. Al abrir el pedido, la consulta pregunta por su ticket y, si no existe o
+     la cuenta ya no lo ve, lo marca.
+   - Una pasada diaria del módulo borra los cerrados cuando vence el plazo, contado desde que Jira cambió la categoría
+     del estado. No llama a Jira y no borra uno que espera «¿Se arregló?».
+5. **«Nuevo pedido» es una pantalla propia** (JT38). «Reportar el problema» lleva a ella; ya no la abre encima de la
+   pantalla, como decía el punto 5 de la enmienda de la fase 6.
+
+### Consecuencias de la enmienda
+
+- `provision-azure.sh` suma dos cosas al Storage: el rol de la Api que firma la delegación, en la cuenta y no sólo en
+  el contenedor, y CORS para el origen de la app, sólo con `PUT`. La CSP de la Api suma el Storage a `connect-src`.
+- Un permiso filtrado deja crear un objeto en esa clave durante una hora, nada más. La Api no lo acepta si no es de
+  quien pide ni si pasa el tope.
+- Borrar es para siempre en la app: no hay papelera. El ticket queda en Jira con sus adjuntos.
+- La cuenta del soporte no cambia: ya puede ver y adjuntar.
+
+### Alternativas descartadas en la enmienda
+
+- **El video por la Api, como las capturas:** 100 MB pasarían por el mismo proceso que atiende las pantallas, con los
+  topes de la petición y del ingreso de Azure.
+- **Un enlace al video en lugar del adjunto:** pediría un usuario del soporte en cada instalación, o un enlace firmado
+  que vence a los 7 días.
+- **Borrar sólo a mano:** el titular pidió el plazo.
+- **Borrar el ticket en Jira:** es el registro del soporte, y la cuenta no tiene ese permiso.
+
 ## Enmienda (2026-12-02): la fase 4, pedidos parecidos
 
 Decidida por el titular al diseñar la fase 4 con sus tableros: JT40 a JT42 de
