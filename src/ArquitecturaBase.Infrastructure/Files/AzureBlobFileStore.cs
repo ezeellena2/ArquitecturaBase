@@ -19,6 +19,11 @@ internal sealed class AzureBlobFileStore : IPrivateFileStore
     {
         var settings = options.Value;
         if (!settings.Enabled) return;
+        container = CreateServiceClient(settings).GetBlobContainerClient(settings.ContentContainer);
+    }
+
+    internal static BlobServiceClient CreateServiceClient(FileStorageOptions settings)
+    {
         var clientOptions = new BlobClientOptions();
         // Idempotent reads/writes with deterministic keys: SDK retries suffice. Never log names, bytes or keys.
         clientOptions.Retry.MaxRetries = 2;
@@ -27,10 +32,9 @@ internal sealed class AzureBlobFileStore : IPrivateFileStore
         clientOptions.Retry.NetworkTimeout = TimeSpan.FromSeconds(30);
         clientOptions.Diagnostics.IsLoggingEnabled = false;
         clientOptions.Diagnostics.IsDistributedTracingEnabled = false;
-        var service = settings.CredentialMode == "ConnectionString"
+        return settings.CredentialMode == "ConnectionString"
             ? new BlobServiceClient(settings.ConnectionString, clientOptions)
             : new BlobServiceClient(new Uri(settings.ServiceUri), Credential(settings), clientOptions);
-        container = service.GetBlobContainerClient(settings.ContentContainer);
     }
 
     public async Task WriteAsync(string key, Stream content, string contentType, CancellationToken cancellationToken)
@@ -69,6 +73,27 @@ internal sealed class AzureBlobFileStore : IPrivateFileStore
             return response.Value.Content;
         }
         catch (Azure.RequestFailedException exception) when (exception.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    public async Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(headerBytes);
+        try
+        {
+            var blob = GetContainer().GetBlobClient(key);
+            var properties = (await blob.GetPropertiesAsync(cancellationToken: cancellationToken)).Value;
+            if (properties.ContentLength == 0) return new PrivateFileHeader(0, []);
+
+            var length = (int)Math.Min(properties.ContentLength, headerBytes);
+            var range = await blob.DownloadContentAsync(
+                new BlobDownloadOptions { Range = new HttpRange(0, length) },
+                cancellationToken);
+            return new PrivateFileHeader(properties.ContentLength, range.Value.Content.ToArray());
+        }
+        catch (RequestFailedException exception) when (exception.Status == 404)
         {
             return null;
         }

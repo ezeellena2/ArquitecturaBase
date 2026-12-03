@@ -22,6 +22,7 @@ internal sealed class WhatsAppAudioDispatchProbe : IPrivateFileStore,IWhatsAppMe
     public async Task<bool> WriteOnceAsync(string key,Stream content,string contentType,CancellationToken ct)
     {if(files.ContainsKey(key))return false;using var buffer=new MemoryStream();await content.CopyToAsync(buffer,ct);files.Add(key,buffer.ToArray());Writes++;return true;}
     public Task WriteAsync(string key,Stream content,string contentType,CancellationToken ct)=>throw new NotSupportedException();
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key,int headerBytes,CancellationToken ct)=>throw new NotSupportedException();
     public Task<Stream?> OpenReadAsync(string key,CancellationToken ct)
     {ct.ThrowIfCancellationRequested();Reads++;return Task.FromResult<Stream?>(files.TryGetValue(key,out var bytes)?new MemoryStream(bytes,false):null);}
     public Task DeleteAsync(string key,CancellationToken ct){files.Remove(key);return Task.CompletedTask;}

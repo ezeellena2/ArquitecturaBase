@@ -14,3 +14,7 @@ public sealed record ProcessedPrivateFile(string Sha256, byte[]? Thumbnail)
 {
     public override string ToString() => "ProcessedPrivateFile { Content = [REDACTED] }";
 }
+public sealed record PrivateFileHeader(long Size, byte[] Header)
+{
+    public override string ToString() => $"PrivateFileHeader {{ Size = {Size}, Content = [REDACTED] }}";
+}

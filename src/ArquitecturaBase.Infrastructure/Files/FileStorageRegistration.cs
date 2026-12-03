@@ -11,6 +11,7 @@ internal static class FileStorageRegistration
             .Validate(options => options.IsValid(), "FileStorage requires a private container and an explicit Azure credential mode.")
             .ValidateOnStart();
         services.AddSingleton<IPrivateFileStore, AzureBlobFileStore>();
+        services.AddSingleton<IPrivateFileUploadGrantIssuer, AzureBlobUploadGrantIssuer>();
         services.AddSingleton<IFileContentProcessor, FileContentProcessor>();
         services.AddSingleton<IImageInspector, SkiaImageInspector>();
         services.AddHostedService<PrivateFileCleanupBackgroundService>();

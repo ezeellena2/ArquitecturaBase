@@ -103,6 +103,7 @@ internal sealed class ActionPrivateFiles : IPrivateFileStore
     public bool IsAvailable => true;
     public Task<bool> WriteOnceAsync(string key, Stream content, string contentType, CancellationToken ct) => throw new NotSupportedException();
     public Task WriteAsync(string key, Stream content, string contentType, CancellationToken ct) => throw new NotSupportedException();
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken ct) => throw new NotSupportedException();
     public Task<Stream?> OpenReadAsync(string key, CancellationToken ct) => Task.FromResult<Stream?>(Content.TryGetValue(key, out var content) ? new MemoryStream(content, false) : null);
     public Task DeleteAsync(string key, CancellationToken ct) { Content.Remove(key); return Task.CompletedTask; }
     // Lists nothing, so the cleanup never deletes through it.

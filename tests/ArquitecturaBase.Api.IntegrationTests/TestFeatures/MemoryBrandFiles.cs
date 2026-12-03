@@ -34,6 +34,14 @@ internal sealed class MemoryBrandFiles : IPrivateFileStore
     public Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken) =>
         Task.FromResult<Stream?>(objects.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
 
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(headerBytes);
+        return Task.FromResult(objects.TryGetValue(key, out var bytes)
+            ? new PrivateFileHeader(bytes.LongLength, bytes[..Math.Min(bytes.Length, headerBytes)])
+            : null);
+    }
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task DeleteIfUnchangedAsync(string key, string version, CancellationToken cancellationToken) => throw new NotSupportedException();

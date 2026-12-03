@@ -26,6 +26,8 @@ internal sealed class HomeAudioFiles : IPrivateFileStore
     }
     public Task<Stream?> OpenReadAsync(string key, CancellationToken ct) =>
         Task.FromResult<Stream?>(content.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, false) : null);
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken ct) =>
+        Task.FromResult(content.TryGetValue(key, out var bytes) ? new PrivateFileHeader(bytes.LongLength, bytes[..Math.Min(bytes.Length, headerBytes)]) : null);
     public Task DeleteAsync(string key, CancellationToken ct)
     {
         content.TryRemove(key, out _);

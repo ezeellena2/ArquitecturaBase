@@ -37,6 +37,9 @@ internal sealed class AssistantCopyFiles : IPrivateFileStore
         return Task.FromResult<Stream?>(content.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, false) : null);
     }
 
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         content.TryRemove(key, out _);

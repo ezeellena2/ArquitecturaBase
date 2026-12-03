@@ -44,6 +44,7 @@ internal sealed class WhatsAppDocumentProbe : IPrivateFileStore, IWhatsAppMediaC
     }
 
     public Task WriteAsync(string key, Stream content, string contentType, CancellationToken ct) => throw new NotSupportedException();
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken ct) => throw new NotSupportedException();
 
     public Task<Stream?> OpenReadAsync(string key, CancellationToken ct) =>
         Task.FromResult<Stream?>(files.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, false) : null);

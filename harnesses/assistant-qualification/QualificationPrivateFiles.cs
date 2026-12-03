@@ -35,6 +35,13 @@ internal sealed class QualificationPrivateFiles : IPrivateFileStore
         ct.ThrowIfCancellationRequested();var target=Resolve(key);
         return Task.FromResult<Stream?>(File.Exists(target)?new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read):null);
     }
+    public async Task<PrivateFileHeader?> ReadHeaderAsync(string key,int headerBytes,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();var target=Resolve(key);if(!File.Exists(target))return null;
+        await using var file=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read,4096,FileOptions.Asynchronous);
+        var buffer=new byte[(int)Math.Min(file.Length,headerBytes)];var read=await file.ReadAsync(buffer,ct);
+        return new(file.Length,buffer[..read]);
+    }
     public Task DeleteAsync(string key,CancellationToken ct){ct.ThrowIfCancellationRequested();File.Delete(Resolve(key));return Task.CompletedTask;}
     // The app's cleanup stays registered in the isolated host and deletes with the version ListAsync returned (N28): a local file's is its
     // last write, so a copy written again with the same key after the listing is kept.

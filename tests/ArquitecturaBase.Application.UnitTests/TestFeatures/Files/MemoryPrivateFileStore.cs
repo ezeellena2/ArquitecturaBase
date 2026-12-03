@@ -40,6 +40,16 @@ internal sealed class MemoryPrivateFileStore(bool available = true) : IPrivateFi
             return Task.FromResult<Stream?>(LastOpenedStream);
         }
     }
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(headerBytes);
+        lock (content)
+        {
+            return Task.FromResult(content.TryGetValue(key, out var bytes)
+                ? new PrivateFileHeader(bytes.LongLength, bytes[..Math.Min(bytes.Length, headerBytes)])
+                : null);
+        }
+    }
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         lock (content) { content.Remove(key); Modified.Remove(key); versions.Remove(key); } return Task.CompletedTask;

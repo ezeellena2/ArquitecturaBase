@@ -39,6 +39,9 @@ internal sealed class ArcaMemoryFiles : IPrivateFileStore
     public Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken) =>
         Task.FromResult<Stream?>(objects.TryGetValue(key, out var bytes) ? new MemoryStream(bytes) : null);
 
+    public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         objects.TryRemove(key, out _);

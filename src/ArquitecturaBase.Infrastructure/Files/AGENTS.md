@@ -2,7 +2,7 @@
 
 Implementa el puerto neutral `IPrivateFileStore`; el consumidor autoriza y guarda los metadatos en su transacción.
 - SDK de Azure sólo acá. Credencial explícita: AzureCli, VisualStudio, ManagedIdentity o ConnectionString (Azurite local). Sin fallback ni credenciales en logs.
-- No crear contenedores al arrancar; se provisionan privados fuera de la API. Nunca devolver URLs o SAS al navegador.
+- No crear contenedores al arrancar; se provisionan privados fuera de la API. Nunca devolver URLs o SAS al navegador, salvo la única excepción de `AzureBlobUploadGrantIssuer` (`IPrivateFileUploadGrantIssuer`, ADR 0036, fase 3): un SAS para una clave que arma el servidor y por hasta una hora, sin permitir leer, listar ni sobrescribir. En modos cloud (`ManagedIdentity`, `AzureCli`, `VisualStudio`, con `GetUserDelegationKey`) y sobre HTTPS emite sólo `sp=c` (`Create`) y `spr=https`. Sólo en el emulador local Azurite (`ConnectionString` sobre `http://`), donde Azurite rechaza `sp=c` en `Put Block`/`Put Block List`, emite `sp=cw` con `HttpsAndHttp`, habilita CORS (`PUT,OPTIONS`) en el emulador y el cliente manda `If-None-Match: *` en `CommitBlockList` para no sobrescribir. `ReadHeaderAsync` lee el tamaño total y los primeros bytes de un objeto sin bajarlo entero.
 - Claves determinísticas del servidor: sobreescribir y borrar son idempotentes; reintentos del SDK, sin staging ni estados durables.
 - Pruebas de configuración sin red; contenido/reescritura/borrado contra Azurite al cierre. Azure real se prueba cuando exista la cuenta (ADR 0012).
 
