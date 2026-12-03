@@ -238,3 +238,57 @@ de IA del [ADR 0020](0020-motor-unico-de-ia-con-capacidades.md), siempre por los
   podría pisar la prioridad que ya puso el soporte.
 - **Despertar al worker con el aviso de cierre del motor:** `IAssistantOperationCompletionSignal` es uno solo y lo
   reemplaza WhatsApp; volverlo una colección tocaría el núcleo y WhatsApp para ganar unos segundos.
+
+## Enmienda (2026-12-02): la fase 6, reportar el problema y el cierre
+
+Decidida por el titular al diseñar la fase 6 con sus tableros: JT60 a JT65 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO60-A, SO61-A, SO62-A, SO63
+y SO64 en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia lo que puede la cuenta
+del punto 3 y le suma al módulo una entrada: las fallas que la app anota.
+
+1. **La cuenta del soporte puede mover tickets en `SOP`** (JT61): suma «Transicionar incidencias» a ver, crear, comentar
+   y adjuntar. Sólo lo usa para volver a «Por hacer» un ticket «Listo»: el cliente de Jira pide las transiciones del
+   ticket y usa la que lleva a un estado de la categoría «Por hacer».
+2. **Confirmar o reabrir es una respuesta de otro tipo** (JT62), que viaja por la cola de la respuesta (punto 3 de la
+   enmienda de la fase 2). «Se arregló» comenta; «Sigue pasando» mueve el ticket y después comenta.
+   - Antes de mover, el worker lee el estado: si ya no está «Listo», no lo toca, así un reintento no lo reabre dos veces.
+   - La pregunta la decide el servidor: el pedido es un problema, es de quien pregunta, está «Resuelto», no tiene una
+     confirmación desde que se resolvió y no venció el plazo. El plazo cuenta desde que Jira cambió la categoría del
+     estado, no desde la consulta que lo vio.
+3. **El plazo es una regla ajustable del módulo,** en su propia página de Configuración (`api/helpdesk/settings`, con
+   `settings.manage`), como la de Formularios: se guarda con su límite, su revisión y 409.
+4. **Las fallas que la app anota crean pedidos «Sistema»** (JT64):
+   - el módulo registra un proveedor de logs (`ILoggerProvider`) que toma Error y Critical y los deja en una cola en
+     memoria acotada. Nunca bloquea ni lanza, descarta si se llena y no mira las categorías del módulo, así una falla
+     al guardar no se realimenta. El núcleo no lo nombra: lo compone la registración del módulo;
+   - un worker del módulo agrupa por falla (la categoría, el EventId y el tipo de la excepción; en la Api, la ruta que
+     `GlobalExceptionHandler` suma al log) y guarda un pedido por falla, sin persona, con origen «Sistema» y una huella
+     única;
+   - el envío y la ida y vuelta son los de cualquier pedido, con la etiqueta `origen-sistema`. Si la falla vuelve con
+     el pedido «Resuelto», se reabre como en el punto 2;
+   - el tope de pedidos «Sistema» nuevos por día es técnico y va en el código;
+   - el ticket lleva dónde pasó, la falla, el código y la versión. Nunca el texto de la excepción ni su pila, que
+     pueden traer datos de personas: con el código se la busca en los logs de la instalación.
+5. **«Reportar el problema»** (JT60) no cambia el alta: el pedido ya lleva la pantalla y el último error (punto 4).
+   Desde el aviso van la pantalla actual y el código de ese aviso.
+
+### Consecuencias de la enmienda
+
+- Antes de la prueba, el titular le da a la cuenta del soporte «Transicionar incidencias» en `SOP`. El riesgo de JT14
+  crece: una instalación comprometida también puede mover los tickets de otras empresas, pero no borrarlos ni editarlos.
+- El soporte se entera de las fallas sin que nadie las reporte, una vez por falla. La alerta `api-5xx` de Azure sigue
+  para cuando la app entera no responde, que es justo cuando no puede crear el pedido.
+- Una falla en cascada crea pedidos hasta el tope del día; lo demás queda en los logs.
+- Vencido el plazo, la pregunta no vuelve: lo que siga pasando entra como un pedido nuevo.
+
+### Alternativas descartadas en la enmienda
+
+- **Reabrir con sólo un comentario:** el ticket seguiría «Listo», fuera de la vista del tablero, y la persona lo vería
+  «Resuelto».
+- **Un ticket nuevo enlazado al anterior:** parte la historia en dos.
+- **Una extensión de Chrome o skills de Claude:** habría que instalarlas en cada computadora, no andan en el celular y
+  saben menos que la app. Las skills, además, son para quien usa Claude, no para las personas de cada empresa.
+- **Sólo las fallas de los procesos en segundo plano:** las de la Api quedarían en el correo de Azure, sin decir cuál.
+- **Un recorrido guiado o una guía:** una pieza nueva y un contenido que mantener, contra la regla de no explicar la
+  pantalla.
+- **Mandar el texto de la excepción o su pila:** pueden traer datos de personas, y el código alcanza para buscarla.
