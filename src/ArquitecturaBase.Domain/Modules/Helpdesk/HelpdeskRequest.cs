@@ -60,8 +60,21 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
 
+    public const string VideoKeyPrefix = "helpdesk/videos/";
+
     /// <summary>Lo que se acepta como captura, detectado por los bytes, nunca por el nombre ni el tipo declarado.</summary>
     public static IReadOnlyList<string> AttachmentContentTypes { get; } = ["image/png", "image/jpeg"];
+
+    /// <summary>Lo que se acepta como video (MP4, MOV o WebM), detectado por los bytes en el alta.</summary>
+    public static IReadOnlyList<string> VideoContentTypes { get; } = ["video/mp4", "video/quicktime", "video/webm"];
+
+    /// <summary>La clave en el Storage de un video por subir: lleva el id de quien pide para que nadie reclame uno ajeno.</summary>
+    public static string VideoKeyFor(Guid requesterUserId, Guid videoId)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(requesterUserId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfEqual(videoId, Guid.Empty);
+        return $"{VideoKeyPrefix}{requesterUserId:D}/{videoId:D}";
+    }
 
     private readonly List<HelpdeskRequestAttachment> attachments = [];
     private readonly List<HelpdeskSupportComment> supportComments = [];

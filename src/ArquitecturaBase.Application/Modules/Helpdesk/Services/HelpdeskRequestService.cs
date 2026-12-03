@@ -52,7 +52,8 @@ internal sealed class HelpdeskRequestService(
         });
     }
 
-    public Result<HelpdeskLimitsResponse> GetLimits() => recorder.Limits();
+    public Task<Result<HelpdeskLimitsResponse>> GetLimitsAsync(CancellationToken cancellationToken) =>
+        OperationLog.RunAsync(logger, "GetHelpdeskLimits", () => recorder.LimitsAsync(cancellationToken));
 
     // Reads the row on the injected clock until it stops being «Enviando» or the wait is over. The key alone is not enough:
     // the worker saves it before uploading the screenshots and marks the request received in a later boundary.

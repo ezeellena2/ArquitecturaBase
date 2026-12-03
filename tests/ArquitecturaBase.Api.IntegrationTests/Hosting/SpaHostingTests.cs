@@ -92,8 +92,25 @@ public sealed class SpaHostingTests(ApiFactory factory)
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'self'", policy, StringComparison.Ordinal);
+        Assert.Contains("connect-src 'self';", policy, StringComparison.Ordinal);
         Assert.Contains("frame-ancestors 'self'", policy, StringComparison.Ordinal);
         Assert.Contains("form-action 'self' https://accounts.google.com", policy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_private_storage_enabled_the_csp_allows_connecting_to_the_storage_origin()
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("FileStorage:Enabled", "true")
+            .UseSetting("FileStorage:ContentContainer", "files-content")
+            .UseSetting("FileStorage:CredentialMode", "ManagedIdentity")
+            .UseSetting("FileStorage:ServiceUri", "https://stinstalacion.blob.core.windows.net/"));
+        using var client = host.CreateClient();
+
+        using var response = await client.SendAsync(HttpMethod.Get, "/");
+
+        var policy = response.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("connect-src 'self' https://stinstalacion.blob.core.windows.net;", policy, StringComparison.Ordinal);
     }
 
     /// <summary>El index.html no se cachea: nombra los assets por hash y después de un despliegue cambia.</summary>

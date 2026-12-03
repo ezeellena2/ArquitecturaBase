@@ -43,7 +43,7 @@ los mismos para todas las instalaciones. El núcleo no nombra el módulo: WhatsA
 4. Quitá lo que nombra al módulo fuera de sus carpetas:
    - en el `.editorconfig` de la raíz, la sección
      `[src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/HelpdeskInfrastructureRegistration.cs]`, que suprime `EXTEXP0001`;
-   - la sección `Helpdesk` de `src/ArquitecturaBase.Api/appsettings.json` (con `RequestsPerHour`) y, si es la última,
+   - la sección `Helpdesk` de `src/ArquitecturaBase.Api/appsettings.json` (con `RequestsPerHour` y `VideoUploadsPerHour`) y, si es la última,
      también la coma que cierra la sección anterior;
    - las claves `Helpdesk.*` de `Errors.resx` y `Errors.en.resx`. Si queda una,
      `ErrorCodeTests.Every_error_key_belongs_to_a_code_declared_in_domain` falla y la nombra;

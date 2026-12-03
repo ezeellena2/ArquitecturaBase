@@ -149,15 +149,20 @@ public sealed class HelpdeskRequestServiceTests
     }
 
     [Fact]
-    public void The_limits_follow_the_entity_the_private_storage_and_the_version()
+    public async Task The_limits_follow_the_entity_the_settings_the_private_storage_and_the_version()
     {
-        var on = Fixture.Limits(new MemoryPrivateFileStore());
-        var off = Fixture.Limits(new MemoryPrivateFileStore(available: false));
+        var defaults = await Fixture.LimitsAsync(new MemoryPrivateFileStore());
+        var configured = await Fixture.LimitsAsync(new MemoryPrivateFileStore(), new HelpdeskSettingsResponse(40, 8, 120, 3));
+        var off = await Fixture.LimitsAsync(new MemoryPrivateFileStore(available: false), new HelpdeskSettingsResponse(40, 8, 120, 3));
 
-        Assert.Equal((5, 5L * 1024 * 1024, 120, 4000, "abc1234"),
-            (on.MaxCaptures, on.MaxCaptureBytes, on.MaxTitleLength, on.MaxDescriptionLength, on.Version));
-        Assert.Equal(["image/png", "image/jpeg"], on.AcceptedTypes);
-        Assert.Equal(0, off.MaxCaptures);
+        Assert.Equal((5, 5L * 1024 * 1024, 100L * 1024 * 1024, 300, 120, 4000, "abc1234"),
+            (defaults.MaxCaptures, defaults.MaxCaptureBytes, defaults.MaxVideoBytes, defaults.MaxRecordingSeconds,
+                defaults.MaxTitleLength, defaults.MaxDescriptionLength, defaults.Version));
+        Assert.Equal(["image/png", "image/jpeg"], defaults.AcceptedTypes);
+        Assert.Equal(["video/mp4", "video/quicktime", "video/webm"], defaults.VideoTypes);
+
+        Assert.Equal((40L * 1024 * 1024, 480), (configured.MaxVideoBytes, configured.MaxRecordingSeconds));
+        Assert.Equal((0, 0L, 480), (off.MaxCaptures, off.MaxVideoBytes, off.MaxRecordingSeconds));
     }
 
     private sealed class Fixture
@@ -184,8 +189,8 @@ public sealed class HelpdeskRequestServiceTests
             return fixture;
         }
 
-        public static HelpdeskLimitsResponse Limits(MemoryPrivateFileStore store) =>
-            new Fixture().Service(store).GetLimits().Value;
+        public static async Task<HelpdeskLimitsResponse> LimitsAsync(MemoryPrivateFileStore store, HelpdeskSettingsResponse? settings = null) =>
+            (await new Fixture().Service(store, settings).GetLimitsAsync(Ct)).Value;
 
         // The wait reads the row on the fake clock: the test moves it until the answer arrives.
         public async Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request)
@@ -201,15 +206,21 @@ public sealed class HelpdeskRequestServiceTests
             return await pending;
         }
 
-        private HelpdeskRequestService Service(MemoryPrivateFileStore store) => new(
+        private HelpdeskRequestService Service(MemoryPrivateFileStore store, HelpdeskSettingsResponse? settings = null) => new(
             RequestValidators.For(new CreateHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new HelpdeskRequestRecorder(Accounts, store, StoredFiles, Requests, new FixedVersion(), Time),
+            new HelpdeskRequestRecorder(Accounts, store, StoredFiles, Requests, new FakeSettings(settings), new FixedVersion(), Time),
             Requests,
             Signal,
             UnitOfWork,
             Time,
             NullLogger<HelpdeskRequestService>.Instance);
+    }
+
+    private sealed class FakeSettings(HelpdeskSettingsResponse? response) : IHelpdeskSettingsReader
+    {
+        public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(response ?? HelpdeskSettingsResponse.From(HelpdeskSettings.Create()));
     }
 
     private sealed class FakeRequests(TimeProvider time) : IHelpdeskRequestRepository, IHelpdeskRequestReader

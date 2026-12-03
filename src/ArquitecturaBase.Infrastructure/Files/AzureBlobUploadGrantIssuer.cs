@@ -37,9 +37,12 @@ internal sealed class AzureBlobUploadGrantIssuer : IPrivateFileUploadGrantIssuer
         isConnectionString = settings.CredentialMode == "ConnectionString";
         service = AzureBlobFileStore.CreateServiceClient(settings);
         container = service.GetBlobContainerClient(settings.ContentContainer);
+        UploadOrigin = container.Uri.GetLeftPart(UriPartial.Authority);
     }
 
     public bool IsAvailable => container is not null;
+
+    public string? UploadOrigin { get; }
 
     public async Task<Uri> CreateUploadGrantAsync(string key, DateTime expiresAtUtc, CancellationToken cancellationToken)
     {

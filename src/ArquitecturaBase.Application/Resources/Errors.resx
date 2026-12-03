@@ -668,6 +668,7 @@
   <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>El título va en una sola línea y sin caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>La descripción tiene caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar capturas: enviá el pedido sin ellas.</value></data>
+  <data name="Helpdesk.Request.VideoStorageUnavailable" xml:space="preserve"><value>Esta instalación no puede guardar videos: enviá el pedido sin él.</value></data>
   <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Cada captura puede pesar hasta 5 MiB.</value></data>
   <data name="Helpdesk.Request.AttachmentTypeInvalid" xml:space="preserve"><value>Las capturas tienen que ser imágenes PNG o JPG.</value></data>
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>Adjuntaste la misma captura dos veces.</value></data>

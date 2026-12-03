@@ -10,5 +10,7 @@ public interface IPrivateFileUploadGrantIssuer
 
     bool IsAvailable { get; }
 
+    string? UploadOrigin { get; }
+
     Task<Uri> CreateUploadGrantAsync(string key, DateTime expiresAtUtc, CancellationToken cancellationToken);
 }

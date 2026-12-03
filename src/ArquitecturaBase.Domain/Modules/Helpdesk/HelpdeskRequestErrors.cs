@@ -13,6 +13,7 @@ public static class HelpdeskRequestErrors
     public static readonly Error DescriptionInvalid = Error.Validation("Helpdesk.Request.DescriptionInvalid", "The request description has characters that cannot be stored.");
     public static readonly Error TooManyAttachments = Error.Validation("Helpdesk.Request.TooManyAttachments", $"The request has more than {HelpdeskRequest.MaxAttachments} screenshots.");
     public static readonly Error AttachmentsUnavailable = Error.Validation("Helpdesk.Request.AttachmentsUnavailable", "The installation has no private storage for screenshots.");
+    public static readonly Error VideoStorageUnavailable = Error.Conflict("Helpdesk.Request.VideoStorageUnavailable", "The installation has no private storage for videos.");
     public static readonly Error AttachmentTooLarge = Error.Validation("Helpdesk.Request.AttachmentTooLarge", $"A screenshot is empty or exceeds {HelpdeskRequest.MaxAttachmentBytes} bytes.");
     public static readonly Error AttachmentTypeInvalid = Error.Validation("Helpdesk.Request.AttachmentTypeInvalid", "A screenshot is not a PNG or JPG image.");
     public static readonly Error AttachmentRepeated = Error.Validation("Helpdesk.Request.AttachmentRepeated", "The request has the same screenshot twice.");

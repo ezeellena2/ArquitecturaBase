@@ -162,6 +162,8 @@ y adjuntar, con un esquema de permisos propio del proyecto, y los demás espacio
 
 Con Soporte prendido, `/health` marca `helpdesk` en Degraded mientras haya un pedido «No se pudo enviar» (nunca Unhealthy: la copia sigue en el tráfico), y vuelve a Healthy cuando Jira lo recibe ([Soporte](../features/soporte.md#health)).
 
+Para la subida directa de videos al almacenamiento privado (`POST api/helpdesk/videos`, con un tope por persona en `Helpdesk:VideoUploadsPerHour`, 10 por omisión), `provision-azure.sh` le da a la identidad administrada de la Container App el rol «Storage Blob Delegator» en el alcance de la cuenta de Storage (`$ST_ID`, además de «Storage Blob Data Contributor» en `files-content`), y configura CORS en el servicio de blobs para el origen público (`$ORIGIN`) con `PUT` y `OPTIONS`. Con `FileStorage:Enabled=true`, la CSP de la Api suma automáticamente ese origen a `connect-src`. Si después se enlaza un dominio propio (`CUSTOM_DOMAIN`), volver a correr `provision-azure.sh` deja la regla de CORS alineada con el nuevo origen.
+
 ## Redis
 
 El despliegue actual fuera de Aspire debe provisionar Redis por separado. El AppHost levanta `redis:8.6` solo para desarrollo; ni el pipeline de imagen ni las instrucciones previas de Azure crean un servidor Redis. Antes de desplegar esta versión, configurá `ConnectionStrings__cache` como secreto del orquestador y acceso privado con TLS, y `Caching__KeyPrefix` con un valor compartido entre las réplicas y distinto por instalación/ambiente. Sin prefijo la Api no arranca: sólo Development y Testing lo derivan de aplicación, ambiente y nombre de la base, que no distingue instalaciones que comparten Redis con bases del mismo nombre.

@@ -33,7 +33,7 @@ public sealed class AzureBlobUploadGrantIntegrationTests
         var store = new AzureBlobFileStore(options);
         using var issuer = new AzureBlobUploadGrantIssuer(options, clock);
 
-        const string key = "helpdesk/videos/user-1/recording-1";
+        const string key = "uploads/user-1/recording-1";
         var grantUri = await issuer.CreateUploadGrantAsync(key, now.UtcDateTime.AddHours(1), Ct);
 
         // Browser preflight (CORS OPTIONS for PUT + If-None-Match) succeeds on local Azurite.
@@ -68,7 +68,7 @@ public sealed class AzureBlobUploadGrantIntegrationTests
         Assert.NotNull(header);
         Assert.Equal(part1.Length + part2.Length, header.Size);
         Assert.Equal(part1, header.Header);
-        Assert.Null(await store.ReadHeaderAsync("helpdesk/videos/user-1/missing", 8, Ct));
+        Assert.Null(await store.ReadHeaderAsync("uploads/user-1/missing", 8, Ct));
 
         byte[] expected = [.. part1, .. part2];
         await using (var full = await store.OpenReadAsync(key, Ct))
@@ -116,7 +116,7 @@ public sealed class AzureBlobUploadGrantIntegrationTests
         // Expired grant fails.
         var pastClock = new FakeTimeProvider(now.AddMinutes(-15));
         using var pastIssuer = new AzureBlobUploadGrantIssuer(options, pastClock);
-        var expiredGrant = await pastIssuer.CreateUploadGrantAsync("helpdesk/videos/user-1/expired", pastClock.GetUtcNow().UtcDateTime.AddMinutes(5), Ct);
+        var expiredGrant = await pastIssuer.CreateUploadGrantAsync("uploads/user-1/expired", pastClock.GetUtcNow().UtcDateTime.AddMinutes(5), Ct);
         await using var expiredStream = new MemoryStream([1, 2, 3]);
         var expiredFailure = await Assert.ThrowsAsync<RequestFailedException>(() =>
             new BlockBlobClient(expiredGrant).StageBlockAsync(block1, expiredStream, cancellationToken: Ct));

@@ -10,12 +10,13 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk;
 
 /// <summary>
 /// Lo de Api del módulo Soporte (ADR 0036): la convención que saca sus rutas con la conexión apagada, como las de WhatsApp,
-/// y el tope por persona del alta, como los de ARCA. Program.cs lo llama en el bloque del módulo; el núcleo no nombra nada
-/// de acá.
+/// y los topes por persona del alta y de la subida de video, como los de ARCA. Program.cs lo llama en el bloque del módulo;
+/// el núcleo no nombra nada de acá.
 /// </summary>
 public static class HelpdeskApiRegistration
 {
     public const string CreatePolicy = "helpdesk-create";
+    public const string VideoUploadPolicy = "helpdesk-video-upload";
 
     public static IServiceCollection AddHelpdeskApi(this IServiceCollection services)
     {
@@ -23,16 +24,32 @@ public static class HelpdeskApiRegistration
             .Configure<IOptions<HelpdeskOptions>>((options, helpdesk) =>
                 options.Conventions.Add(new ConditionalHelpdeskRouteConvention(helpdesk.Value.IsEnabled)));
         services.AddOptions<HelpdeskRateLimitOptions>().BindConfiguration(HelpdeskOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
-        services.Configure<RateLimiterOptions>(options => options.AddPolicy(CreatePolicy, PerActor));
+        services.Configure<RateLimiterOptions>(options =>
+        {
+            options.AddPolicy(CreatePolicy, PerActorCreate);
+            options.AddPolicy(VideoUploadPolicy, PerActorVideoUpload);
+        });
         return services;
     }
 
     // Una ventana de una hora por persona; sin sesión no se llega (el permiso responde 401 antes), pero la IP queda de respaldo.
-    private static RateLimitPartition<string> PerActor(HttpContext context)
+    private static RateLimitPartition<string> PerActorCreate(HttpContext context)
     {
         var options = context.RequestServices.GetRequiredService<IOptions<HelpdeskRateLimitOptions>>().Value;
+        return Partition(context, "create:", options.RequestsPerHour);
+    }
+
+    private static RateLimitPartition<string> PerActorVideoUpload(HttpContext context)
+    {
+        var options = context.RequestServices.GetRequiredService<IOptions<HelpdeskRateLimitOptions>>().Value;
+        return Partition(context, "video:", options.VideoUploadsPerHour);
+    }
+
+    private static RateLimitPartition<string> Partition(HttpContext context, string prefix, int permitLimit)
+    {
         var actorId = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
-        return RateLimitPartition.GetFixedWindowLimiter(actorId?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = options.RequestsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 });
+        var actorKey = actorId?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(prefix + actorKey,
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromHours(1), QueueLimit = 0 });
     }
 }

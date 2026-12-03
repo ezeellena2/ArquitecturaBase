@@ -294,6 +294,13 @@ fi
 ST_ID=$(az storage account show --resource-group "$RG" --name "$ST" --query id --output tsv)
 az role assignment create --assignee-object-id "$APP_IDENTITY" --assignee-principal-type ServicePrincipal \
   --role "Storage Blob Data Contributor" --scope "$ST_ID/blobServices/default/containers/files-content" --output none
+# Para emitir SAS de delegación de usuario de un solo uso y que el navegador suba directo al contenedor privado.
+az role assignment create --assignee-object-id "$APP_IDENTITY" --assignee-principal-type ServicePrincipal \
+  --role "Storage Blob Delegator" --scope "$ST_ID" --output none
+az storage account blob-service-properties cors-rule clear --resource-group "$RG" --account-name "$ST" --output none
+az storage account blob-service-properties cors-rule add --resource-group "$RG" --account-name "$ST" \
+  --allowed-origins "$ORIGIN" --allowed-methods PUT OPTIONS --allowed-headers "*" \
+  --exposed-headers "ETag" "x-ms-request-id" --max-age 3600 --output none
 
 # Los secretos de la Api viven en la Container App: se crean sólo los que faltan y nunca se muestran. deploy.yml lee
 # de ahí la conexión de la base para las migraciones.

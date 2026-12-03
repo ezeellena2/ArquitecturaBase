@@ -24,7 +24,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
-    IHelpdeskSyncService sync, IHelpdeskReplyService replies) : ControllerBase
+    IHelpdeskSyncService sync, IHelpdeskReplyService replies, IHelpdeskVideoUploadService videos) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -74,9 +74,18 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     public async Task<IActionResult> Refresh(CancellationToken cancellationToken) =>
         (await sync.RefreshAsync(cancellationToken)).ToActionResult(this);
 
+    [HttpPost("videos")]
+    [EnableRateLimiting(HelpdeskApiRegistration.VideoUploadPolicy)]
+    [ProducesResponseType<HelpdeskVideoUploadGrantResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesProblem(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> CreateVideoUpload(CancellationToken cancellationToken) =>
+        (await videos.CreateAsync(cancellationToken)).ToActionResult(this);
+
     [HttpGet("limits")]
     [ProducesResponseType<HelpdeskLimitsResponse>(StatusCodes.Status200OK)]
-    public IActionResult GetLimits() => service.GetLimits().ToActionResult(this);
+    public async Task<IActionResult> GetLimits(CancellationToken cancellationToken) =>
+        (await service.GetLimitsAsync(cancellationToken)).ToActionResult(this);
 
     private static ListHelpdeskRequestsRequest Map(HelpdeskRequestsQuery query) => new()
     {

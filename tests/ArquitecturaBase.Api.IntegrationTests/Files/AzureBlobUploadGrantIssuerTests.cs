@@ -16,6 +16,7 @@ public sealed class AzureBlobUploadGrantIssuerTests
         using var issuer = new AzureBlobUploadGrantIssuer(Options.Create(new FileStorageOptions()), new FakeTimeProvider());
 
         Assert.False(issuer.IsAvailable);
+        Assert.Null(issuer.UploadOrigin);
     }
 
     [Theory]
@@ -53,12 +54,13 @@ public sealed class AzureBlobUploadGrantIssuerTests
             });
 
         Assert.True(issuer.IsAvailable);
-        var uri = await issuer.CreateUploadGrantAsync("helpdesk/videos/user-1/video-1", expiresAtUtc, Ct);
+        Assert.Equal("https://instalacion.blob.core.windows.net", issuer.UploadOrigin);
+        var uri = await issuer.CreateUploadGrantAsync("uploads/user-1/video-1", expiresAtUtc, Ct);
 
         Assert.Equal((now, new DateTimeOffset(expiresAtUtc, TimeSpan.Zero)), requested);
         Assert.Equal("https", uri.Scheme);
         Assert.Equal("instalacion.blob.core.windows.net", uri.Host);
-        Assert.Equal("/files-content/helpdesk/videos/user-1/video-1", uri.AbsolutePath);
+        Assert.Equal("/files-content/uploads/user-1/video-1", uri.AbsolutePath);
 
         var query = ParseQuery(uri);
         Assert.Equal("c", query["sp"]);
@@ -88,9 +90,10 @@ public sealed class AzureBlobUploadGrantIssuerTests
             clock);
 
         Assert.True(issuer.IsAvailable);
-        var uri = await issuer.CreateUploadGrantAsync("helpdesk/videos/user-1/video-2", expiresAtUtc, Ct);
+        Assert.Equal("https://127.0.0.1:10000", issuer.UploadOrigin);
+        var uri = await issuer.CreateUploadGrantAsync("uploads/user-1/video-2", expiresAtUtc, Ct);
 
-        Assert.Equal("/devstoreaccount1/files-content/helpdesk/videos/user-1/video-2", uri.AbsolutePath);
+        Assert.Equal("/devstoreaccount1/files-content/uploads/user-1/video-2", uri.AbsolutePath);
         var query = ParseQuery(uri);
         Assert.Equal("c", query["sp"]);
         Assert.Equal("b", query["sr"]);
@@ -124,8 +127,9 @@ public sealed class AzureBlobUploadGrantIssuerTests
                 return Task.CompletedTask;
             });
 
-        var uri = await issuer.CreateUploadGrantAsync("helpdesk/videos/user-1/video-local-1", expiresAtUtc, Ct);
-        _ = await issuer.CreateUploadGrantAsync("helpdesk/videos/user-1/video-local-2", expiresAtUtc, Ct);
+        Assert.Equal("http://127.0.0.1:10000", issuer.UploadOrigin);
+        var uri = await issuer.CreateUploadGrantAsync("uploads/user-1/video-local-1", expiresAtUtc, Ct);
+        _ = await issuer.CreateUploadGrantAsync("uploads/user-1/video-local-2", expiresAtUtc, Ct);
 
         Assert.Equal(1, corsCalls);
         var query = ParseQuery(uri);
@@ -155,7 +159,7 @@ public sealed class AzureBlobUploadGrantIssuerTests
             clock);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            issuer.CreateUploadGrantAsync("helpdesk/videos/user-1/video-3", now.UtcDateTime.AddMinutes(minutesFromNow), Ct));
+            issuer.CreateUploadGrantAsync("uploads/user-1/video-3", now.UtcDateTime.AddMinutes(minutesFromNow), Ct));
     }
 
     private static Dictionary<string, string> ParseQuery(Uri uri) =>

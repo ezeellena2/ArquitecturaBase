@@ -12,6 +12,6 @@ public interface IHelpdeskRequestService
     /// </summary>
     Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Los topes del diálogo y la versión.</summary>
-    Result<HelpdeskLimitsResponse> GetLimits();
+    /// <summary>Los topes de «Nuevo pedido» y la versión.</summary>
+    Task<Result<HelpdeskLimitsResponse>> GetLimitsAsync(CancellationToken cancellationToken);
 }

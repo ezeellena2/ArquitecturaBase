@@ -28,6 +28,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
 {
     private const string Requests = "/api/helpdesk/requests";
+    private const string Videos = "/api/helpdesk/videos";
     private const string Limits = "/api/helpdesk/limits";
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 4, 5, 6];
@@ -40,12 +41,18 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         using var anonymous = factory.CreateClient();
         using var anonymousLimits = await anonymous.GetAsync(Limits, Ct);
         using var anonymousCreate = await anonymous.PostAsync(Requests, Form(), Ct);
-        Assert.Equal((HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized), (anonymousLimits.StatusCode, anonymousCreate.StatusCode));
+        using var anonymousVideos = await anonymous.PostAsync(Videos, content: null, Ct);
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized),
+            (anonymousLimits.StatusCode, anonymousCreate.StatusCode, anonymousVideos.StatusCode));
 
         using var outsider = await PersonAsync(factory, []);
         using var outsiderLimits = await outsider.GetAsync(Limits, Ct);
         using var outsiderCreate = await outsider.PostAsync(Requests, Form(), Ct);
-        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (outsiderLimits.StatusCode, outsiderCreate.StatusCode));
+        using var outsiderVideos = await outsider.PostAsync(Videos, content: null, Ct);
+        Assert.Equal(
+            (HttpStatusCode.Forbidden, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden),
+            (outsiderLimits.StatusCode, outsiderCreate.StatusCode, outsiderVideos.StatusCode));
     }
 
     [Fact]
@@ -59,8 +66,11 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
 
         using var limits = await person.GetAsync(Limits, Ct);
         using var created = await person.PostAsync(Requests, Form(), Ct);
+        using var video = await person.PostAsync(Videos, content: null, Ct);
 
-        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (limits.StatusCode, created.StatusCode));
+        Assert.Equal(
+            (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
+            (limits.StatusCode, created.StatusCode, video.StatusCode));
     }
 
     [Fact]
@@ -142,6 +152,45 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Video_upload_answers_409_without_storage_200_with_the_person_key_when_enabled_and_429_past_ten_in_an_hour()
+    {
+        using var withoutStorage = await PersonAsync(factory, [HelpdeskPermissions.Request]);
+        using var conflict = await withoutStorage.PostAsync(Videos, content: null, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Equal(HelpdeskRequestErrors.VideoStorageUnavailable.Code, (await conflict.ReadJsonAsync()).GetProperty("code").GetString());
+
+        await using var host = WithGrantIssuer();
+        var (person, _, userId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request], "Ana Pruebas");
+        using var client = person;
+
+        using var first = await client.PostAsync(Videos, content: null, Ct);
+        await ResponseContractCapture.WriteAsync(first, "helpdesk-video-upload", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var grant = await first.ReadJsonAsync();
+        var key = grant.GetProperty("key").GetString();
+        Assert.NotNull(key);
+        Assert.StartsWith($"helpdesk/videos/{userId:D}/", key, StringComparison.Ordinal);
+        Assert.Contains(key, grant.GetProperty("uploadUrl").GetString(), StringComparison.Ordinal);
+        Assert.True(grant.TryGetProperty("expiresAtUtc", out _));
+
+        for (var upload = 1; upload < 10; upload++)
+        {
+            using var allowed = await client.PostAsync(Videos, content: null, Ct);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var limited = await client.PostAsync(Videos, content: null, Ct);
+        using var other = await PersonAsync(host, [HelpdeskPermissions.Request]);
+        using var otherResponse = await other.PostAsync(Videos, content: null, Ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.NotNull(limited.Headers.RetryAfter);
+        Assert.True((await limited.ReadJsonAsync()).GetProperty("retryAfter").GetInt32() >= 1);
+        Assert.Equal(HttpStatusCode.OK, otherResponse.StatusCode);
+    }
+
+    [Fact]
     public async Task The_limits_answer_the_caps_of_the_dialog_and_the_version()
     {
         await using var host = WithFiles(new MemoryBrandFiles());
@@ -155,12 +204,18 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var limits = await response.ReadJsonAsync();
         var expectedVersion = HelpdeskAppVersion.Of(Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
-        Assert.Equal((5, 5L * 1024 * 1024, 120, 4000, expectedVersion),
+        Assert.Equal((5, 5L * 1024 * 1024, 100L * 1024 * 1024, 300, 120, 4000, expectedVersion),
             (limits.GetProperty("maxCaptures").GetInt32(), limits.GetProperty("maxCaptureBytes").GetInt64(),
+                limits.GetProperty("maxVideoBytes").GetInt64(), limits.GetProperty("maxRecordingSeconds").GetInt32(),
                 limits.GetProperty("maxTitleLength").GetInt32(), limits.GetProperty("maxDescriptionLength").GetInt32(),
                 limits.GetProperty("version").GetString()));
         Assert.Equal(["image/png", "image/jpeg"], limits.GetProperty("acceptedTypes").EnumerateArray().Select(type => type.GetString()));
-        Assert.Equal(0, (await withoutStorageResponse.ReadJsonAsync()).GetProperty("maxCaptures").GetInt32());
+        Assert.Equal(["video/mp4", "video/quicktime", "video/webm"], limits.GetProperty("videoTypes").EnumerateArray().Select(type => type.GetString()));
+
+        var offLimits = await withoutStorageResponse.ReadJsonAsync();
+        Assert.Equal((0, 0L, 300),
+            (offLimits.GetProperty("maxCaptures").GetInt32(), offLimits.GetProperty("maxVideoBytes").GetInt64(),
+                offLimits.GetProperty("maxRecordingSeconds").GetInt32()));
     }
 
     [Theory]
@@ -184,6 +239,10 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         Assert.True(created.TryGetProperty("429", out _));
         var limits = paths.GetProperty(Limits).GetProperty("get").GetProperty("responses");
         Assert.Equal("#/components/schemas/HelpdeskLimitsResponse", Schema(limits.GetProperty("200")));
+        var videos = paths.GetProperty(Videos).GetProperty("post").GetProperty("responses");
+        Assert.Equal("#/components/schemas/HelpdeskVideoUploadGrantResponse", Schema(videos.GetProperty("200")));
+        Assert.True(videos.TryGetProperty("409", out _));
+        Assert.True(videos.TryGetProperty("429", out _));
     }
 
     private static string? Schema(JsonElement response) =>
@@ -227,8 +286,15 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     private async Task<HttpClient> PersonAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions) =>
         (await AccountAsync(api, permissions, null)).Client;
 
-    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
     private async Task<(HttpClient Client, string Email)> AccountAsync(WebApplicationFactory<Program> api,
+        IReadOnlyCollection<string> permissions, string? displayName)
+    {
+        var (client, email, _) = await AccountWithIdAsync(api, permissions, displayName);
+        return (client, email);
+    }
+
+    // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
+    private async Task<(HttpClient Client, string Email, Guid UserId)> AccountWithIdAsync(WebApplicationFactory<Program> api,
         IReadOnlyCollection<string> permissions, string? displayName)
     {
         var email = TestEmails.Unique("helpdesk");
@@ -243,7 +309,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         });
         var client = api.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
-        return (client, email);
+        return (client, email, id);
     }
 
     private WebApplicationFactory<Program> WithFiles(MemoryBrandFiles files) => factory.WithWebHostBuilder(builder =>
@@ -252,6 +318,23 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
             services.RemoveAll<IPrivateFileStore>();
             services.AddSingleton<IPrivateFileStore>(files);
         }));
+
+    private WebApplicationFactory<Program> WithGrantIssuer() => factory.WithWebHostBuilder(builder =>
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPrivateFileUploadGrantIssuer>();
+            services.AddSingleton<IPrivateFileUploadGrantIssuer>(new FakeUploadGrantIssuer());
+        }));
+
+    private sealed class FakeUploadGrantIssuer : IPrivateFileUploadGrantIssuer
+    {
+        public bool IsAvailable => true;
+
+        public string? UploadOrigin => "https://storage.example.test";
+
+        public Task<Uri> CreateUploadGrantAsync(string key, DateTime expiresAtUtc, CancellationToken cancellationToken) =>
+            Task.FromResult(new Uri($"https://storage.example.test/files-content/{key}?sv=2024-11-04&sp=c&sr=b&spr=https&se={Uri.EscapeDataString(expiresAtUtc.ToString("O"))}&sig=fake"));
+    }
 
     private Task RemoveAsync(Guid requestId) => factory.InTransactionAsync(async services =>
     {

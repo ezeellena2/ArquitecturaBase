@@ -668,6 +668,7 @@
   <data name="Helpdesk.Request.TitleInvalid" xml:space="preserve"><value>The title goes on a single line, without characters that cannot be saved.</value></data>
   <data name="Helpdesk.Request.DescriptionInvalid" xml:space="preserve"><value>The description has characters that cannot be saved.</value></data>
   <data name="Helpdesk.Request.AttachmentsUnavailable" xml:space="preserve"><value>This installation cannot keep screenshots: send the request without them.</value></data>
+  <data name="Helpdesk.Request.VideoStorageUnavailable" xml:space="preserve"><value>This installation cannot keep videos: send the request without it.</value></data>
   <data name="Helpdesk.Request.AttachmentTooLarge" xml:space="preserve"><value>Each screenshot can weigh up to 5 MiB.</value></data>
   <data name="Helpdesk.Request.AttachmentTypeInvalid" xml:space="preserve"><value>Screenshots must be PNG or JPG images.</value></data>
   <data name="Helpdesk.Request.AttachmentRepeated" xml:space="preserve"><value>You attached the same screenshot twice.</value></data>
