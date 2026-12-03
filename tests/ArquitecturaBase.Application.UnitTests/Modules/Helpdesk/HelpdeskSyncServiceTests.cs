@@ -274,6 +274,10 @@ public sealed class HelpdeskSyncServiceTests
         public Task LockAsync(Guid requestId, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeJira(List<string> events) : IHelpdeskTicketClient

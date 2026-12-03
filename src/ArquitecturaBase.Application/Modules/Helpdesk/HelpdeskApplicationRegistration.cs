@@ -40,6 +40,7 @@ public static class HelpdeskApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<UpdateHelpdeskSettingsRequest>, UpdateHelpdeskSettingsRequestValidator>());
         services.TryAddScoped<IHelpdeskSettingsService, HelpdeskSettingsService>();
         services.TryAddScoped<IHelpdeskVideoUploadService, HelpdeskVideoUploadService>();
+        services.TryAddScoped<IHelpdeskClosedRequestRetentionService, HelpdeskClosedRequestRetentionService>();
         return services;
     }
 }

@@ -23,4 +23,14 @@ public interface IHelpdeskRequestRepository
 
     /// <summary>Borra en la transacción el pedido (con sus respuestas, comentarios y adjuntos) y sus filas <c>StoredFile</c>.</summary>
     Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Toma sin esperar el lock de la retención de pedidos cerrados; devuelve <c>true</c> si otra copia ya lo tiene.</summary>
+    Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken);
+
+    /// <summary>Hasta <paramref name="limit"/> pedidos cerrados vencidos que no esperan «¿Se arregló?», el más viejo primero.</summary>
+    Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit,
+        CancellationToken cancellationToken);
+
+    /// <summary>Borra en la transacción varios pedidos (con sus hijos) y todas sus filas <c>StoredFile</c>.</summary>
+    Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken);
 }

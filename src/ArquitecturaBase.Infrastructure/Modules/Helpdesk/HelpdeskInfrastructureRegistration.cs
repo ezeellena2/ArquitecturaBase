@@ -53,6 +53,8 @@ public static class HelpdeskInfrastructureRegistration
         services.AddOptions<HelpdeskDispatchWorkerOptions>().BindConfiguration(HelpdeskDispatchWorkerOptions.SectionName);
         services.AddSingleton<HelpdeskDispatchBackgroundService>();
         services.AddHostedService(provider => provider.GetRequiredService<HelpdeskDispatchBackgroundService>());
+        services.AddSingleton<HelpdeskClosedRequestRetentionBackgroundService>();
+        services.AddHostedService(provider => provider.GetRequiredService<HelpdeskClosedRequestRetentionBackgroundService>());
         services.AddHealthChecks().AddCheck<HelpdeskHealthCheck>(HelpdeskHealthCheck.Name, failureStatus: HealthStatus.Degraded);
     }
 }

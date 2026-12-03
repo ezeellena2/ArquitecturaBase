@@ -54,18 +54,54 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
             $"SELECT 1 FROM \"HelpdeskRequests\" WHERE \"Id\" = {requestId} FOR UPDATE", cancellationToken);
     }
 
-    public async Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken)
+    public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return RemoveRangeAsync([request], cancellationToken);
+    }
+
+    public async Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) =>
+        !await dbContext.TryAcquireAdvisoryLockAsync(HelpdeskAdvisoryLockKeys.Retention, cancellationToken);
+
+    public async Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc,
+        int limit, CancellationToken cancellationToken)
+    {
         dbContext.RequireTransaction();
 
-        var fileIds = request.Attachments.Select(attachment => attachment.StoredFileId).ToList();
-        if (request.VideoFileId is { } videoFileId) fileIds.Add(videoFileId);
+        return await dbContext.Set<HelpdeskRequest>().Include(request => request.Attachments)
+            .Where(request => request.State == HelpdeskRequestState.Received
+                && (request.TicketStatus == HelpdeskTicketStatus.Done || request.TicketStatus == HelpdeskTicketStatus.Deleted)
+                && request.ClosedAtUtc != null
+                && request.ClosedAtUtc <= retentionCutoffUtc
+                && !(request.Type == HelpdeskRequestType.Problem
+                    && request.TicketStatus == HelpdeskTicketStatus.Done
+                    && request.ClosedAtUtc > confirmationCutoffUtc
+                    && !dbContext.Set<HelpdeskReply>().Any(reply =>
+                        reply.RequestId == request.Id && reply.CreatedAtUtc >= request.ClosedAtUtc)))
+            .OrderBy(request => request.ClosedAtUtc)
+            .ThenBy(request => request.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
 
-        dbContext.Set<HelpdeskRequest>().Remove(request);
+    public async Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        dbContext.RequireTransaction();
+        if (requests.Count == 0) return;
+
+        var fileIds = new HashSet<Guid>();
+        foreach (var request in requests)
+        {
+            foreach (var attachment in request.Attachments) fileIds.Add(attachment.StoredFileId);
+            if (request.VideoFileId is { } videoFileId) fileIds.Add(videoFileId);
+        }
+
+        dbContext.Set<HelpdeskRequest>().RemoveRange(requests);
         if (fileIds.Count > 0)
         {
-            var files = await dbContext.Set<StoredFile>().Where(file => fileIds.Contains(file.Id)).ToListAsync(cancellationToken);
+            var ids = fileIds.ToArray();
+            var files = await dbContext.Set<StoredFile>().Where(file => ids.Contains(file.Id)).ToListAsync(cancellationToken);
             dbContext.Set<StoredFile>().RemoveRange(files);
         }
     }

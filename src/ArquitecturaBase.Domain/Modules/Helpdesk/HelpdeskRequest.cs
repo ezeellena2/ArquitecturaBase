@@ -348,6 +348,22 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         return IsClosed ? Result.Success() : HelpdeskRequestErrors.NotClosed;
     }
 
+    /// <summary>Si es un problema «Resuelto» que todavía espera «¿Se arregló?» (JT62): sin respuesta desde el cierre y dentro del plazo.</summary>
+    public bool IsAwaitingConfirmation(DateTime nowUtc, int confirmationDays, bool answeredSinceClosure) =>
+        Type == HelpdeskRequestType.Problem
+        && State == HelpdeskRequestState.Received
+        && TicketStatus == HelpdeskTicketStatus.Done
+        && !answeredSinceClosure
+        && ClosedAtUtc is { } closedAtUtc
+        && closedAtUtc.AddDays(confirmationDays) > nowUtc;
+
+    /// <summary>Si está cerrado, venció su plazo de retención (JT37) y no espera «¿Se arregló?» (JT62).</summary>
+    public bool IsExpiredClosed(DateTime nowUtc, int retentionDays, int confirmationDays, bool answeredSinceClosure) =>
+        IsClosed
+        && ClosedAtUtc is { } closedAtUtc
+        && closedAtUtc.AddDays(retentionDays) <= nowUtc
+        && !IsAwaitingConfirmation(nowUtc, confirmationDays, answeredSinceClosure);
+
     /// <summary>Quien pidió abrió el pedido: lo nuevo deja de serlo.</summary>
     public void MarkSeen() => NewsAtUtc = null;
 

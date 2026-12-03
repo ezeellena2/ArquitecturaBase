@@ -43,15 +43,15 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
     }
 
     [Fact]
-    public void On_the_dispatch_worker_and_the_health_check_exist_and_off_neither_does()
+    public void On_the_dispatch_and_retention_workers_and_the_health_check_exist_and_off_none_does()
     {
         using var off = factory.WithWebHostBuilder(builder => builder
             .UseSetting("Helpdesk:Jira:BaseUrl", "")
             .UseSetting("Helpdesk:Jira:ApiToken", "")
             .UseSetting("Helpdesk:CustomerLabel", ""));
 
-        Assert.Equal((true, true), Dispatch(factory));
-        Assert.Equal((false, false), Dispatch(off));
+        Assert.Equal((true, true, true), Dispatch(factory));
+        Assert.Equal((false, false, false), Dispatch(off));
     }
 
     [Theory]
@@ -104,9 +104,10 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
         Assert.Contains(application.Controllers, controller => controller.ControllerType == typeof(Program).GetTypeInfo());
     }
 
-    // Whether the host runs the dispatch worker and has the helpdesk readiness check.
-    private static (bool Worker, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
+    // Whether the host runs the dispatch and retention workers and has the helpdesk readiness check.
+    private static (bool Worker, bool Retention, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
         (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchBackgroundService>().Any(),
+            api.Services.GetServices<IHostedService>().OfType<HelpdeskClosedRequestRetentionBackgroundService>().Any(),
             api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Any(check => check.Name == HelpdeskHealthCheck.Name));
 
     private static async Task<string?[]> InstalledFeaturesAsync(WebApplicationFactory<Program> api)

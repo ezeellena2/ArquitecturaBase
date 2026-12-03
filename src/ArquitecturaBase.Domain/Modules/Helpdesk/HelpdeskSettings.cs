@@ -22,6 +22,9 @@ public sealed class HelpdeskSettings : Entity, IAuditable
     public static readonly HelpdeskSettingRange MaxRecordingMinutesRange = new(1, 10, 5);
     public static readonly HelpdeskSettingRange ClosedRequestRetentionDaysRange = new(1, 3650, 90);
 
+    /// <summary>Plazo por omisión de «¿Se arregló?» (JT62), contado desde <c>ClosedAtUtc</c>.</summary>
+    public const int DefaultConfirmationDays = 7;
+
     private HelpdeskSettings()
         : base(SingletonId)
     {

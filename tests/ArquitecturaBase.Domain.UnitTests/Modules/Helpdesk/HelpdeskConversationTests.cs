@@ -169,6 +169,25 @@ public sealed class HelpdeskConversationTests
         Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId, canDeleteCompanyRequests: false).IsSuccess);
     }
 
+    [Fact]
+    public void Closed_retention_expires_only_after_the_configured_days_and_never_while_awaiting_confirmation_or_reopened()
+    {
+        var problem = Received("SOP-201");
+        problem.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
+
+        // With 3-day retention and 7-day confirmation window, at day 4 an unanswered problem still awaits «¿Se arregló?».
+        Assert.True(problem.IsAwaitingConfirmation(Now.AddDays(4), confirmationDays: 7, answeredSinceClosure: false));
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
+        // Once answered since closure, or once the 7-day confirmation window passes, it is expired.
+        Assert.True(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: true));
+        Assert.True(problem.IsExpiredClosed(Now.AddDays(7), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
+
+        // Before retentionDays, never expired; if reopened, never expired.
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(2), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: true));
+        problem.SyncTicket(HelpdeskTicketStatus.InProgress, [], Now.AddDays(8), Now.AddDays(8));
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(100), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
+    }
+
     private static HelpdeskSupportCommentContent Comment(string id, string text) => new(id, text, Now.AddMinutes(-5));
 
     internal static HelpdeskRequest Received(string ticket = "SOP-132")
