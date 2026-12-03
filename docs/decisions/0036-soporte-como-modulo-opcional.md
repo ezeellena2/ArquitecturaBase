@@ -88,6 +88,8 @@ derivado puede no tener un soporte en Jira.
 - **Fase 2:** la ida y vuelta y qué comentario le llega a la persona (la parte de Software de JT3) se decidieron con su
   tablero el 2026-12-02: a pedido, sin webhook ni consulta periódica (ver la
   [enmienda](#enmienda-2026-12-02-la-fase-2-ver-la-respuesta)).
+- **Fase 4:** quién abre un pedido ajeno y quién lo responde cambiaron con los pedidos parecidos (ver la
+  [enmienda](#enmienda-2026-12-02-la-fase-4-pedidos-parecidos)).
 
 ## Alternativas descartadas
 
@@ -151,3 +153,88 @@ fase 2.
 - **Una consulta periódica, cada minuto:** es tráfico de más para los pocos pedidos que hay.
 - **Los avisos** (el número en el menú, el aviso con la app abierta y WhatsApp): necesitan una de las dos anteriores y
   quedan para cuando hagan falta.
+
+## Enmienda (2026-12-02): la fase 4, pedidos parecidos
+
+Decidida por el titular al diseñar la fase 4 con sus tableros: JT40 a JT42 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO40-A, SO41, SO42 y SO43 en
+el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia quién abre un pedido ajeno y quién
+lo responde, del punto 6 y de la enmienda de la fase 2.
+
+1. **Los parecidos salen de la base de la instalación, nunca de Jira.** Son los pedidos abiertos (con ticket y sin
+   resolver) de la empresa, buscados con la búsqueda de texto de Postgres sobre un texto normalizado del pedido, sin
+   extensiones. La base tiene todos los de la empresa y ninguno de otra.
+2. **Un pedido abierto de la empresa lo abre cualquiera que pueda pedir ayuda** (JT40): entero, con quién lo pidió.
+   `helpdesk.readall` sigue siendo «De todos» y el resto de los pedidos ajenos, que sin él responden 404.
+3. **Quien toca «A mí también me pasa» sigue el pedido** (JT41): lo tiene en «Mis pedidos», con su propio lo nuevo, y lo
+   responde con su nombre. Se suma una vez; no se suma quien lo pidió, ni a un pedido sin ticket o resuelto.
+4. **La adhesión es un comentario en el ticket que ya existe** (JT42), con quién se suma, la pantalla, la versión, el
+   último error y lo que escriba, sin capturas. Es un efecto fuera del sistema y viaja por la cola de la respuesta del
+   punto 3 de la enmienda de la fase 2: se guarda como una respuesta de otro tipo, con su autor, y el worker la manda sin
+   duplicar, con su marca.
+5. **La cuenta del soporte no cambia:** comentar ya lo podía.
+
+### Consecuencias de la enmienda
+
+- Una persona lee los pedidos abiertos de sus compañeros, con su nombre, su descripción y sus capturas. El titular lo
+  aceptó porque son de la misma empresa.
+- El soporte ve en el ticket quiénes más tienen el problema, y no recibe un ticket por cada uno.
+- Lo nuevo deja de ser sólo de quien pidió: cada seguidor tiene el suyo.
+
+### Alternativas descartadas en la enmienda
+
+- **Buscar en Jira:** la cuenta ve los pedidos de todas las empresas (JT14), así que un error mostraría los de otra, y
+  cada búsqueda sería una llamada a Jira mientras se escribe.
+- **Ver sólo el encabezado, sin abrir el pedido:** el titular quiso poder verlo entero antes de sumarse.
+- **Sumarse sin seguir el pedido:** la persona no se enteraría de que se resolvió y volvería a abrir el suyo.
+- **Elegir el pedido en el mismo diálogo (SO40-B):** se podía sumar sin ver el pedido.
+- **Los votos o los observadores de Jira:** la cuenta es una sola, así que contarían uno por empresa.
+- **Las capturas en la adhesión:** sumarían subir archivos al envío del comentario, que la respuesta no tiene.
+
+## Enmienda (2026-12-02): la fase 5, la clasificación con IA
+
+Decidida por el titular al diseñar la fase 5 con su tablero: JT50 a JT53 de
+[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO50-A en el
+[diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Suma una dependencia de Soporte con el motor
+de IA del [ADR 0020](0020-motor-unico-de-ia-con-capacidades.md), siempre por los puertos neutrales del núcleo.
+
+1. **Clasifica la IA de la instalación** (JT50): al enviar, elige el componente y la prioridad del ticket. Soporte la
+   pide con `IAssistantOperations`, en su canal `helpdesk-classification` y con quien pidió como Actor, y aporta la
+   capacidad de propuesta `helpdesk.classify@1` con `IAssistantCapabilitySource`. Ni la IA ni el núcleo nombran a
+   Soporte. Sin el módulo de IA, o con la IA no disponible, no hay clasificación.
+2. **Las opciones son del Jira del proveedor** (JT51): los componentes de `SOP` y las prioridades de su esquema, con su
+   descripción, leídos al clasificar con la misma cuenta y guardados con el pedido. Nada se configura en la app ni en el
+   despliegue. Lo elegido va en los campos «Componentes» y «Prioridad» del alta, y una línea del encabezado dice qué
+   eligió la IA y por qué, o por qué no clasificó.
+3. **La IA lee** el tipo, el título, la descripción y la pantalla, como datos. Nunca el nombre, el correo, la versión ni
+   el último error. La propuesta sólo vale con las opciones guardadas, y la capacidad no escribe nada.
+4. **El ticket espera a la IA un minuto como mucho** (JT52). El worker pide la clasificación antes del alta y vuelve a
+   mirarla cada pocos segundos, sin frenar a los demás pedidos; pasado el minuto, cancela la operación y crea el ticket
+   sin ella. El alta sigue siendo el único efecto fuera del sistema (punto 5). Si Jira rechaza el componente o la
+   prioridad, se repite sin ellos: el rechazo es cierto y no duplica.
+5. **La persona lo ve en el diálogo** (JT53): «Lo ordena: La IA de la app» en «Lo que se envía», cuando
+   `GET api/helpdesk/limits` dice `classifies`. Nunca ve la clasificación.
+
+### Consecuencias de la enmienda
+
+- La cuenta del soporte no cambia: ya puede leer los componentes y las prioridades, y crear con ellos.
+- La persona casi nunca ve el número en el diálogo: la IA tarda más que la espera de 5 s del alta, y el número llega a
+  la lista solo (SO3).
+- Cada pedido clasificado cuenta en el consumo y en los cupos de IA de la instalación, unos US$ 0,01 con el modelo de
+  hoy. Pasado el cupo de la persona, sale sin clasificar.
+- La capacidad decide sobre lenguaje, así que tiene casos de ejemplo en el arnés de calificación (ADR 0020, punto 6).
+- La guarda de los topes del front es estricta: el front que acepta `classifies` se sube antes que el back que lo manda.
+
+### Alternativas descartadas en la enmienda
+
+- **Una regla automática de Jira:** el plan Standard no asegura la IA en las reglas, sin IA sólo clasifica por palabras
+  y las 1.700 ejecuciones por mes se comparten con el bot.
+- **Las áreas y las gravedades en la Configuración de cada empresa:** su administrador armaría una lista para algo que
+  no ve, y cada empresa tendría la suya. **En el despliegue:** cambiarlas sería volver a correr el script en cada
+  instalación.
+- **Las etiquetas `area-…` y `gravedad-…`:** los campos de Jira ya existen, ordenan el tablero y filtran sin etiquetas
+  de más.
+- **Crear el ticket enseguida y clasificarlo después:** la cuenta necesitaría editar todos los tickets de `SOP`, y la IA
+  podría pisar la prioridad que ya puso el soporte.
+- **Despertar al worker con el aviso de cierre del motor:** `IAssistantOperationCompletionSignal` es uno solo y lo
+  reemplaza WhatsApp; volverlo una colección tocaría el núcleo y WhatsApp para ganar unos segundos.
