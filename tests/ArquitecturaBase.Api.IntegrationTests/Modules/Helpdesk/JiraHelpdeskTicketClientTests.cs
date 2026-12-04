@@ -615,6 +615,50 @@ public sealed class JiraHelpdeskTicketClientTests
     }
 
     [Fact]
+    public async Task Comment_for_me_too_adhesion_posts_the_spanish_join_header_above_a_mi_tambien_me_pasa_and_optional_text()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.Created, """{"id":"10999"}"""));
+        var client = Create(handler);
+
+        var withText = await client.CommentAsync("SOP-132", new HelpdeskCommentDraft(
+            "Bruno Pruebas",
+            "También me pasa en el cierre.",
+            "respuesta-111",
+            HelpdeskReplyKind.MeToo,
+            "bruno@example.com",
+            "Formularios",
+            "/forms/1",
+            "abc1234",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"), Ct);
+        var withoutText = await client.CommentAsync("SOP-132", new HelpdeskCommentDraft(
+            "Carla Pruebas",
+            "",
+            "respuesta-222",
+            HelpdeskReplyKind.MeToo,
+            "carla@example.com",
+            "Pedidos",
+            "/orders",
+            "abc1234",
+            null), Ct);
+
+        Assert.IsType<HelpdeskCommentCreateResult.Created>(withText);
+        Assert.IsType<HelpdeskCommentCreateResult.Created>(withoutText);
+        Assert.Equal(2, handler.Requests.Count);
+
+        using var firstDoc = JsonDocument.Parse(handler.Requests[0].Body);
+        var firstText = JiraDocument.TextOf(firstDoc.RootElement.GetProperty("body"));
+        Assert.Equal(
+            "Se sumó: Bruno Pruebas (bruno@example.com)\nPantalla: Formularios (/forms/1)\nVersión: abc1234\nÚltimo error: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01\nMarca: respuesta-111\n\nA mí también me pasa.\nTambién me pasa en el cierre.",
+            firstText);
+
+        using var secondDoc = JsonDocument.Parse(handler.Requests[1].Body);
+        var secondText = JiraDocument.TextOf(secondDoc.RootElement.GetProperty("body"));
+        Assert.Equal(
+            "Se sumó: Carla Pruebas (carla@example.com)\nPantalla: Pedidos (/orders)\nVersión: abc1234\nMarca: respuesta-222\n\nA mí también me pasa.",
+            secondText);
+    }
+
+    [Fact]
     public async Task No_result_of_the_new_calls_carries_the_token_or_a_comment_text()
     {
         var texts = new List<string>();

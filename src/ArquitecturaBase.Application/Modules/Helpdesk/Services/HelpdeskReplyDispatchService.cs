@@ -90,8 +90,21 @@ internal sealed partial class HelpdeskReplyDispatchService(
         var reserved = reply.Reserve(owner, nowUtc.Add(HelpdeskDispatchService.LeaseDuration), nowUtc);
         if (reserved.IsFailure) return reserved.Error;
 
-        return new HelpdeskReplyWorkResponse(reply.Id, owner, reply.TicketKey, reply.LastAttemptUncertain,
-            new HelpdeskCommentDraft(reply.AuthorName, reply.Text, reply.CommentMarker));
+        return new HelpdeskReplyWorkResponse(
+            reply.Id,
+            owner,
+            reply.TicketKey,
+            reply.LastAttemptUncertain,
+            new HelpdeskCommentDraft(
+                reply.AuthorName,
+                reply.Text,
+                reply.CommentMarker,
+                reply.Kind,
+                reply.AuthorEmail,
+                reply.ScreenName,
+                reply.ScreenPath,
+                reply.AppVersion,
+                reply.LastTraceId));
     }
 
     private async Task<HelpdeskReplySendResponse> SendCoreAsync(HelpdeskReplyWorkResponse work, CancellationToken cancellationToken)

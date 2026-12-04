@@ -26,7 +26,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
     IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync,
-    IHelpdeskReplyService replies, IHelpdeskVideoUploadService videos) : ControllerBase
+    IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -75,6 +75,15 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reply([FromRoute] Guid id, [FromBody] ReplyToHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
         (await replies.CreateAsync(id, new ReplyToHelpdeskRequestRequest(request.Text), cancellationToken)).ToAcceptedResult(this);
+
+    [HttpPost("requests/{id:guid}/joins")]
+    [ProducesResponseType<HelpdeskMessageResponse>(StatusCodes.Status202Accepted)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Join([FromRoute] Guid id, [FromBody] JoinHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
+        (await joins.JoinAsync(id, new JoinHelpdeskRequestRequest(request.Text, request.ScreenName, request.ScreenPath, request.LastTraceId), cancellationToken))
+            .ToAcceptedResult(this);
 
     [HttpDelete("requests/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -61,6 +61,11 @@ internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractVa
 
     private static string Message(Error error) => ErrorMessages.Get(error.Code);
 
+    internal static bool IsValidScreenPath(string? path) =>
+        path is { Length: <= HelpdeskRequest.MaxScreenPathLength } && ScreenPathFormat().IsMatch(path) && StorableText.IsStorable(path);
+
+    internal static bool IsValidTraceId(string? traceId) => traceId is null || TraceIdFormat().IsMatch(traceId);
+
     // Una ruta de la app: empieza con una sola barra y no trae consulta, fragmento, espacios, caracteres de control ni barras
     // invertidas.
     [GeneratedRegex(@"^/(?!/)[^\s\p{Cc}?#\\]*$", RegexOptions.CultureInvariant)]

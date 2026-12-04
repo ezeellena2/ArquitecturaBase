@@ -34,9 +34,35 @@ internal static class JiraDocument
         return Document(Header(lines), Lines(draft.Description));
     }
 
-    /// <summary>El comentario con la respuesta de la persona: su nombre y la marca arriba, y el texto debajo de una línea.</summary>
-    public static JsonObject OfComment(HelpdeskCommentDraft draft) =>
-        Document(Header([("Respondió", draft.AuthorName), ("Marca", draft.Marker)]), Lines(draft.Text));
+    /// <summary>
+    /// El comentario con la respuesta o la adhesión de una persona: en una respuesta común lleva quién respondió y la marca; en una
+    /// adhesión (<see cref="HelpdeskReplyKind.MeToo"/>), «Se sumó», «Pantalla», «Versión», «Último error» si hay y «Marca» arriba,
+    /// y debajo de la línea «A mí también me pasa.» y el texto, si hay.
+    /// </summary>
+    public static JsonObject OfComment(HelpdeskCommentDraft draft)
+    {
+        if (draft.Kind == HelpdeskReplyKind.MeToo)
+        {
+            var lines = new List<(string Label, string Value)>
+            {
+                ("Se sumó", $"{draft.AuthorName} ({draft.AuthorEmail})"),
+                ("Pantalla", $"{draft.ScreenName} ({draft.ScreenPath})"),
+                ("Versión", draft.AppVersion ?? ""),
+            };
+            if (!string.IsNullOrWhiteSpace(draft.LastTraceId))
+            {
+                lines.Add(("Último error", draft.LastTraceId));
+            }
+
+            lines.Add(("Marca", draft.Marker));
+            var bodyText = string.IsNullOrEmpty(draft.Text)
+                ? "A mí también me pasa."
+                : $"A mí también me pasa.\n{draft.Text}";
+            return Document(Header(lines), Lines(bodyText));
+        }
+
+        return Document(Header([("Respondió", draft.AuthorName), ("Marca", draft.Marker)]), Lines(draft.Text));
+    }
 
     /// <summary>
     /// El texto de un documento: cada párrafo, título o bloque en su línea, los saltos como saltos, y de las menciones, los

@@ -156,6 +156,27 @@ public sealed class HelpdeskReplyDispatchServiceTests
     }
 
     [Fact]
+    public async Task Reserving_a_me_too_adhesion_passes_the_account_email_screen_version_and_trace_id_to_the_comment_draft()
+    {
+        var fixture = new Fixture();
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", Guid.CreateVersion7(), "Ana Pruebas",
+            "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], fixture.Time.GetUtcNow().UtcDateTime).Value;
+        Assert.True(request.RecordTicket("SOP-77").IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        var adhesion = request.Join(Guid.CreateVersion7(), "Bruno Pruebas", "bruno@example.com", "Formularios", "/forms/1",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "def5678", "También me pasa",
+            fixture.Time.GetUtcNow().UtcDateTime).Value;
+        fixture.Replies.Saved.Add(adhesion);
+
+        var reserved = await fixture.Service().ReserveAsync(adhesion.Id, Ct);
+
+        Assert.NotNull(reserved);
+        Assert.Equal(
+            (HelpdeskReplyKind.MeToo, "Bruno Pruebas", "bruno@example.com", "Formularios", "/forms/1", "def5678", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "También me pasa", adhesion.CommentMarker),
+            (reserved.Draft.Kind, reserved.Draft.AuthorName, reserved.Draft.AuthorEmail, reserved.Draft.ScreenName, reserved.Draft.ScreenPath, reserved.Draft.AppVersion, reserved.Draft.LastTraceId, reserved.Draft.Text, reserved.Draft.Marker));
+    }
+
+    [Fact]
     public async Task With_the_connection_off_nothing_is_due_or_reserved()
     {
         var fixture = new Fixture(enabled: false);

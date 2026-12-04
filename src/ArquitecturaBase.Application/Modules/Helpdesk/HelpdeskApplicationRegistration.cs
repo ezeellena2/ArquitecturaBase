@@ -41,7 +41,9 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<IHelpdeskRequestDeleteService, HelpdeskRequestDeleteService>();
         services.TryAddScoped<IHelpdeskDispatchService, HelpdeskDispatchService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ReplyToHelpdeskRequestRequest>, ReplyToHelpdeskRequestRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<JoinHelpdeskRequestRequest>, JoinHelpdeskRequestRequestValidator>());
         services.TryAddScoped<IHelpdeskReplyService, HelpdeskReplyService>();
+        services.TryAddScoped<IHelpdeskJoinService, HelpdeskJoinService>();
         services.TryAddScoped<IHelpdeskReplyDispatchService, HelpdeskReplyDispatchService>();
         services.TryAddScoped<IHelpdeskSyncSteps, HelpdeskSyncSteps>();
         services.TryAddScoped<IHelpdeskSyncService, HelpdeskSyncService>();
