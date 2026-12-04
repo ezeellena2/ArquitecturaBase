@@ -6,8 +6,8 @@ $backendRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../../../..")).Path
 $sourceRoot = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $targetRoot = [IO.Path]::GetFullPath((Join-Path $backendRoot "../ArquitecturaBaseFront/src/test/fixtures/helpdesk-http"))
 $names = @("helpdesk-request-accepted.json", "helpdesk-video-upload.json", "helpdesk-limits.json", "helpdesk-requests-mine.json",
-    "helpdesk-requests-all.json", "helpdesk-request-detail.json", "helpdesk-request-detail-video.json", "helpdesk-reply-accepted.json",
-    "helpdesk-settings.json")
+    "helpdesk-requests-all.json", "helpdesk-request-detail.json", "helpdesk-request-detail-video.json",
+    "helpdesk-request-detail-whatsapp.json", "helpdesk-reply-accepted.json", "helpdesk-settings.json")
 $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestEndpointsTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestListTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestDetailTests.cs",
@@ -16,7 +16,7 @@ $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/H
 
 $produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
 if (@(Compare-Object -ReferenceObject $names -DifferenceObject $produced).Count -ne 0) {
-    throw "The Soporte examples in $sourceRoot are not exactly the nine expected ones."
+    throw "The Soporte examples in $sourceRoot are not exactly the ten expected ones."
 }
 foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot $name) -Raw | ConvertFrom-Json }
 

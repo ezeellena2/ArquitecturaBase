@@ -17,18 +17,19 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
 
 1. Leé [módulos opcionales](../architecture/backend.md#módulos-opcionales), la [regla de Soporte](../features/soporte.md)
    y [migración](migracion.md).
-2. Borrá las carpetas del módulo: `Modules/Helpdesk` en los cuatro proyectos de `src` y en los de `tests` que la tengan,
-   y `TestFeatures/Modules/Helpdesk` donde exista. Antes de borrar, verificá que cada ruta esté dentro de tu proyecto. No
-   toques los otros módulos.
+2. Borrá las carpetas del módulo: `Modules/Helpdesk` en los cuatro proyectos de `src`, en los de `tests` que la tengan y
+   en `harnesses/assistant-qualification`, y `TestFeatures/Modules/Helpdesk` donde exista. Antes de borrar, verificá que
+   cada ruta esté dentro de tu proyecto. No toques los otros módulos.
 
    ```bash
-   git ls-files -- 'src/**/Modules/Helpdesk/**' 'tests/**/Modules/Helpdesk/**' | cut -d/ -f1-2 | sort -u
+   git ls-files -- 'src/**/Modules/Helpdesk/**' 'tests/**/Modules/Helpdesk/**' 'harnesses/**/Modules/Helpdesk/**' | cut -d/ -f1-2 | sort -u
    rm -rf src/ArquitecturaBase.Domain/Modules/Helpdesk \
           src/ArquitecturaBase.Application/Modules/Helpdesk \
           src/ArquitecturaBase.Infrastructure/Modules/Helpdesk \
           src/ArquitecturaBase.Api/Modules/Helpdesk \
           tests/*/Modules/Helpdesk \
-          tests/*/TestFeatures/Modules/Helpdesk
+          tests/*/TestFeatures/Modules/Helpdesk \
+          harnesses/assistant-qualification/Modules/Helpdesk
    ```
 
 3. En `src/ArquitecturaBase.Api/Program.cs`, quitá los `using` marcados con `// módulo Soporte` y el bloque del módulo,

@@ -315,6 +315,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         var offManager = await withoutSupport.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
         using var readOff = await withoutSupport.SendAsync("GET", Route, offManager);
         Assert.False((await readOff.ReadJsonAsync()).TryGetProperty("supportCase", out _));
+        await WhatsAppAssistantAgentContractCapture.WriteAsync(readOff, "agent-without-support", Ct);
 
         using var forbiddenAction = await withoutSupport.SendAsync("PUT", Route, offManager, new
         {
@@ -400,6 +401,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         var savedJson = await saved.ReadJsonAsync();
         Assert.False(savedJson.GetProperty("supportCase").GetProperty("isActive").GetBoolean());
         Assert.Equal("SupportRequest", Assert.Single(savedJson.GetProperty("cases").EnumerateArray()).GetProperty("action").GetProperty("kind").GetString());
+        await WhatsAppAssistantAgentContractCapture.WriteAsync(saved, "agent-support-saved", Ct);
 
         var testId = Guid.NewGuid();
         using var started = await withSupport.SendAsync("POST", Route + "/tests", onManager, new { requestId = testId, contactId, messages = new[] { "No anda el botón de exportar." } });
@@ -414,6 +416,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
             (preview.GetProperty("kind").GetString(), preview.GetProperty("caseSource").GetString(), preview.GetProperty("caseTitle").GetString()));
         Assert.Contains("*Pedido al soporte de la app · Problema*", preview.GetProperty("text").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, enabledSupport.CreatedCount);
+        await WhatsAppAssistantAgentContractCapture.WriteAsync(completed, "test-support-completed", Ct);
     }
 
     private sealed class NeutralSupportPort(SupportRequestChannelAvailability availability, AssistantCapabilityReference? capability) : ISupportRequestChannel

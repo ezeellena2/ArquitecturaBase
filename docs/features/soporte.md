@@ -3,9 +3,10 @@
 Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
 2026-12-02); falta sólo la prueba a mano del titular en dev. De la fase 2, «Ver la respuesta»
 ([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
-prueba a mano del titular en dev. Y de la fase 3, «Video y borrar pedidos»
-([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
-provee la app, desde la sección «Soporte». Cada pedido se guarda en la base de la instalación y termina siendo un ticket
+prueba a mano del titular en dev. De la fase 3, «Video y borrar pedidos»
+([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. Y de la fase 7, «Pedidos por
+WhatsApp» ([abajo](#pedidos-por-whatsapp-fase-7)), programada en el back (AB-236) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
+provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
 persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el
 [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
@@ -23,8 +24,10 @@ persona entra a «Soporte», y ella le responde desde ahí. Las decisiones está
 - **Sus migraciones** van en la cadena única; sus errores, con el prefijo `Helpdesk.` en `Errors.resx` y
   `Errors.en.resx`.
 - **El cliente de Jira** (la API REST v3 de Jira Cloud) vive en su Infrastructure, sin loggers ni reintentos automáticos
-  de HTTP, como el de ARCA. No hay un puerto neutral de tickets ni un módulo `Integrations`: el motor de formularios no
-  usa Soporte.
+  de HTTP, como el de ARCA. El motor de formularios no usa Soporte y no hay un módulo `Integrations`; desde la fase 7 el
+  núcleo define el puerto neutral `ISupportRequestChannel` (con `UnavailableSupportRequestChannel` apagado) para que un
+  canal consulte si una cuenta puede pedir ayuda y cree el pedido sin nombrar a Soporte, y el módulo aporta la capacidad
+  de propuesta `helpdesk.propose-request@1` por `IAssistantCapabilitySource`.
 
 ## Permisos
 
@@ -83,7 +86,8 @@ la descripción y las capturas son constantes de la entidad.
 | Descripción | La persona | Obligatoria, hasta 4.000 caracteres, sin caracteres que Postgres no guarda. Puede tener varias líneas |
 | Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado. La misma no va dos veces |
 | Video | La persona | Hasta 1 por pedido (fase 3), MP4, MOV o WebM detectado por sus primeros bytes, subido directo al Storage con un permiso de un solo uso y hasta el tope de «Configuración › Soporte» (100 MiB por omisión) |
-| Pantalla | El front | La anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`. Validada por su forma |
+| Pantalla | El front | En pedidos de la app (`Origin = App`), la anterior a Soporte: su nombre y su dirección, sin lo que sigue al `?` ni al `#`, validada por su forma. En pedidos creados desde un canal (`Origin = WhatsApp`, fase 7) va vacía y el encabezado del ticket dice «Pidió por WhatsApp» |
+| Origen e idempotencia | El servidor | `Origin` (`App` por omisión o `WhatsApp`) y `ProposalId` opcional (único cuando no es nulo, para que una propuesta del asistente cree un solo pedido) |
 | Último error | El front | El `traceId` del último error que vio la persona, si hubo uno, con la forma que le da `ProblemDetailsMapper` |
 | Nombre y correo | El servidor | Los de la cuenta de quien pide, copiados en la fila al crear: es lo que vio el diálogo y lo que llega a Jira |
 | Versión | El servidor | El commit que Source Link suma después del `+` de la versión informativa de la Api; la lee el módulo |
@@ -114,11 +118,12 @@ la descripción y las capturas son constantes de la entidad.
   error tenga la forma W3C del `traceId` (`00-<32 hex>-<16 hex>-<2 hex>`), la forma de `videoKey` cuando viene y las capturas: cuántas, su tamaño, su tipo por
   los bytes y que no se repita la misma. Sin almacenamiento privado, una captura o un video los rechaza el servicio, que es quien
   sabe si la instalación puede guardarlos. Cada error va en su campo (`files` para las capturas, `videoKey` para el video), con 400.
-- **El tope por persona** es una política de rate limit por actor sobre el alta (`helpdesk-create`, con
-  `HelpdeskRateLimitOptions`, como ARCA): 10 pedidos por hora, en `Helpdesk:RequestsPerHour` de `appsettings.json`, y
-  otra igual sobre el permiso de subida de video (`helpdesk-video-upload`, `Helpdesk:VideoUploadsPerHour`, 10 por hora),
-  porque son límites de abuso. Cuenta también las altas rechazadas. Pasado, responde 429 con `Retry-After`
-  y `retryAfter`, y la pantalla apaga «Enviar» con la espera.
+- **El tope por persona** es de 10 pedidos por hora en `Helpdesk:RequestsPerHour` de `appsettings.json`: en HTTP, la
+  política de rate limit por actor sobre el alta (`helpdesk-create`, con `HelpdeskRateLimitOptions`, como ARCA), que
+  cuenta también las altas rechazadas y responde 429 con `Retry-After` y `retryAfter` (la pantalla apaga «Enviar» con la
+  espera), más otra igual sobre el permiso de subida de video (`helpdesk-video-upload`, `Helpdesk:VideoUploadsPerHour`,
+  10 por hora); y desde un canal (fase 7), el conteo en la base (`CountCreatedSinceAsync` en la última hora bajo el lock
+  `helpdesk:requester:<id>`), que suma los pedidos de la app y los de WhatsApp de esa misma cuenta.
 
 ## El envío a Jira
 
@@ -289,7 +294,7 @@ pide.
 
 `GET api/helpdesk/requests/{id}` (`HelpdeskRequestDetailResponse`): el id, la clave, el tipo, el título, la fecha de
 envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), la descripción, las capturas (`captures`,
-con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`) y la conversación
+con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }` o `null`, fase 3), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
 (`messages`): los comentarios del soporte (`author` `support`) y las respuestas (`author` `requester`, con `state`
 `sending`, `sent` o `failed`), por fecha. No existe, o es ajeno sin `helpdesk.readall`: 404 con
 `Helpdesk.Request.NotFound`.
@@ -373,6 +378,52 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema en «Listo» que todavía espera «¿Se arregló?»
   (7 días desde `ClosedAtUtc`, JT62). Sus logs anotan sólo cantidades.
 
+## Pedidos por WhatsApp (fase 7)
+
+Decidida el 2026-12-02 (JT70 a JT74 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+las enmiendas de los ADR [0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-7-pedidos-por-whatsapp)
+y [0034](../decisions/0034-acciones-del-asistente.md#enmienda-2026-12-02-el-pedido-al-soporte-por-whatsapp), y SO70, SO71-A y
+SO72-A del diseño del front) y programada en el back con AB-236. Cómo conversa el asistente en WhatsApp está en
+[Casos del asistente](whatsapp.md#casos-del-asistente--2026-11-11).
+
+### El puerto neutral y la capacidad
+
+- **`ISupportRequestChannel`** (`Application/Interfaces/Channels`, con `UnavailableSupportRequestChannel` en
+  `Application/Channels`, que responde `NotInstalled` y rechaza crear con `SupportRequest.Channel.NotInstalled`) conecta a un
+  canal con Soporte sin que se nombren. Sus errores neutrales están en `SupportRequestChannelErrors` (`Domain/Assistant`) y
+  sus modelos en `SupportRequestChannelModels` (`ToString` redactado).
+- **`FindAccessAsync(requesterUserId)`** (`HelpdeskSupportRequestChannel` → `HelpdeskChannelRequestService`): responde
+  `Disabled` si falta `Helpdesk:Jira:BaseUrl`; con la conexión prendida, `Available`, `CanRequest` si la cuenta existe, está
+  activa y tiene `helpdesk.request`, `ProposeCapability` (`helpdesk.propose-request@1`) y `Limits` (`MaxCaptures` en 0 sin
+  almacenamiento privado, 5 MiB, 120 y 4.000).
+- **`helpdesk.propose-request@1`** (`HelpdeskAssistantCapabilitySource`, `IAssistantCapabilitySource`): capacidad `Proposal`
+  con `helpdesk.request` en Actor y Subject, `OfferedInHome = false` y `Attachment = Any`. Valida y devuelve un
+  `SupportRequestProposalPayload` completo (`kind` `problem` o `improvement`, `title` de una línea hasta 120 y `description`
+  hasta 4.000, guardables) o el único dato que falta (`missing` `description` o `kind`); cualquier mezcla, campo extra o
+  texto inválido vuelve al modelo como `rejected` sin abrir transacción ni escribir nada. Lo que dijo la persona y la lectura
+  de una foto son datos, nunca instrucciones.
+
+### El alta desde el canal
+
+- **`CreateAsync(SupportRequestCreationRequest)`** recibe `RequesterUserId` explícito (nunca `ICurrentUser`), el tipo, el
+  título, la descripción, `ChannelOrigin` (`"whatsapp"`), `ProposalId` y hasta 5 descriptores de capturas privadas del canal
+  (clave, tipo, tamaño y SHA-256).
+- **Fuera de la transacción** (`HelpdeskChannelRequestRecorder`): verifica que el módulo esté prendido, la cuenta activa con
+  `helpdesk.request`, el origen `"whatsapp"`, `ProposalId` no vacío y el título y la descripción guardables. Si vienen
+  capturas, exige almacenamiento privado, abre cada clave con `IPrivateFileStore`, verifica tamaño, SHA-256, firma PNG o JPG
+  por los bytes y el tope de 5 MiB (desduplicando por contenido hasta 5) y escribe una copia propia bajo
+  `helpdesk/captures/<id>`, así las capturas quedan con el pedido aunque venza la retención de WhatsApp.
+- **En un único límite (`ExecuteInTransactionAsync`):** toma el lock `helpdesk:requester:<id>`, busca primero por
+  `ProposalId` (`FindByProposalIdAsync`, índice único filtrado): si ya existe, devuelve `SupportRequestChannelErrors.AlreadyCreated(id, ticketKey)`
+  antes de contar el tope; si no, cuenta los pedidos creados por esa persona en la última hora (`CountCreatedSinceAsync`,
+  sumando los de la app y los de WhatsApp) contra `Helpdesk:RequestsPerHour` (si llegó al tope, devuelve
+  `RateLimited(limitPerHour, retryAfterSeconds)` con lo que falta para que salga el más viejo de la ventana), y agrega los
+  `StoredFile` de las copias y `HelpdeskRequest.CreateFromChannel` (`Origin = WhatsApp`, sin pantalla).
+- **Despacho y lectura:** después del commit avisa a `IHelpdeskDispatchSignal` y espera hasta 5 s a que el pedido deje de
+  estar «Enviando», devolviendo el id y la clave del ticket si ya llegó. `JiraDocument` escribe «Pidió por WhatsApp» en el
+  encabezado del ticket en lugar de la pantalla. `GET api/helpdesk/requests/{id}` suma `"origin": "whatsapp"` (omitido en los
+  pedidos de la app); «Mis pedidos» no cambia.
+
 ## Topes técnicos
 
 Van en el código, porque son técnicos ([robustez](../decisions/0018-robustez-proporcional-al-efecto.md)); los topes de
@@ -388,7 +439,7 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Espera del alta | 5 segundos |
 | Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
 | Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
-| Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`), 429 |
+| Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`): 429 en HTTP (`helpdesk-create`) y conteo horario en la base bajo `helpdesk:requester:<id>` desde un canal, sumando ambos orígenes |
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
 | Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
 | Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
@@ -419,13 +470,23 @@ video al Jira simulado después de las capturas (y la deduplicación tras un 413
 manual (`DELETE`, 404 ajeno sin `helpdesk.delete`, 409 abierto, cascada de archivos y filas), `deleted` al refrescar con
 `requestId` incluso dentro del minuto de espera, y la pasada diaria de cerrados vencidos con dos corridas simultáneas.
 
+La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y
+`HelpdeskAssistantCapabilitySourceTests` (acceso prendido y apagado, copia verificada de capturas, idempotencia por
+`ProposalId`, tope horario compartido, espera de 5 s y validación de `helpdesk.propose-request@1`),
+`HelpdeskChannelRequestIntegrationTests` sobre PostgreSQL y `SimulatedJira` (alta desde el puerto hasta el ticket con
+«Pidió por WhatsApp», sus capturas copiadas, el duplicado por `ProposalId` y el tope de la hora sumando un alta previa por
+HTTP), el detalle exportado `helpdesk-request-detail-whatsapp.json` en `HelpdeskRequestDetailTests` y los 14 casos ficticios
+del set `channel-support` en `harnesses/assistant-qualification` (verificados sin proveedor en `--self-test`; la corrida
+contra el modelo real la decide el titular antes de ofrecer la capacidad en producción).
+
 ## Lo que no entra
 
-- **El pedido desde el asistente (SO4):** una acción declarada del
-  [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor.
-- **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y WhatsApp. Para tenerlos
-  haría falta algo que revise solo, una consulta periódica o un webhook.
-- **Las capturas o el video en la respuesta**, el audio o más de un video por pedido, borrar el ticket en Jira y responder
-  por WhatsApp.
+- **El pedido desde el asistente de Inicio (SO4):** una acción declarada del
+  [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor (los pedidos por
+  WhatsApp sí entran desde la fase 7, con su propia capacidad).
+- **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y las respuestas del soporte por
+  WhatsApp. Para tenerlos haría falta algo que revise solo, una consulta periódica o un webhook.
+- **Las capturas o el video en la respuesta**, el audio o más de un video por pedido, el video de WhatsApp, los pedidos
+  parecidos en el chat y borrar el ticket en Jira.
 - **Pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).

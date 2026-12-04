@@ -243,6 +243,52 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         Assert.Equal("ftyp"u8.ToArray(), await rangeResponse.Content.ReadAsByteArrayAsync(Ct));
     }
 
+    [Fact]
+    public async Task The_detail_of_a_channel_request_exposes_its_whatsapp_origin_while_app_requests_omit_it()
+    {
+        var (person, personId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var appRequest = await SeedAsync(personId);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var capture = NewFile(personId);
+        await files.WriteOnceAsync(capture.StorageKey, new MemoryStream(Png), "image/png", Ct);
+        var channelRequest = HelpdeskRequest.CreateFromChannel(
+            HelpdeskRequestType.Problem,
+            "No abre el listado",
+            "Al entrar queda cargando y muestra un error.",
+            personId,
+            "Ana Pruebas",
+            "ana@example.com",
+            HelpdeskRequestOrigin.WhatsApp,
+            Guid.CreateVersion7(),
+            "abc1234",
+            [capture.Id],
+            now).Value;
+        Assert.True(channelRequest.RecordTicket("SOP-" + Random.Shared.Next(10_000_000, 99_999_999)).IsSuccess);
+        Assert.True(channelRequest.MarkReceived().IsSuccess);
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IStoredFileRepository>().Add(capture);
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(channelRequest);
+            return Task.CompletedTask;
+        });
+        seeded.Add(channelRequest.Id);
+        seededFiles.Add(capture.Id);
+
+        using var appResponse = await person.GetAsync($"{Requests}/{appRequest.Id}", Ct);
+        Assert.False((await appResponse.ReadJsonAsync()).TryGetProperty("origin", out _));
+
+        using var channelResponse = await person.GetAsync($"{Requests}/{channelRequest.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(channelResponse, "helpdesk-request-detail-whatsapp", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+
+        Assert.Equal(HttpStatusCode.OK, channelResponse.StatusCode);
+        var detail = await channelResponse.ReadJsonAsync();
+        Assert.Equal(("whatsapp", "problem", "received", "No abre el listado"),
+            (detail.GetProperty("origin").GetString(), detail.GetProperty("type").GetString(),
+                detail.GetProperty("state").GetString(), detail.GetProperty("title").GetString()));
+        Assert.Equal(capture.Id, Assert.Single(detail.GetProperty("captures").EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
     private sealed record Seeded(Guid Id, string TicketKey, Guid[] FileIds);
 
     // A received request of the person with two screenshots; with news, one that moved to «En curso»; with a conversation, also a
