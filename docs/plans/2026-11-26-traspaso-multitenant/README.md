@@ -5,7 +5,7 @@ y su front.
 
 ## Para qué es
 
-El [traspaso 18](../2026-11-23-traspaso-multitenant/README.md) dejó la prueba integral al 23/11 y el diseño del 17 a medias.
+El traspaso 18 (retirado: `git show 022f3686:docs/plans/2026-11-23-traspaso-multitenant/README.md`) dejó la prueba integral al 23/11 y el diseño del 17 a medias.
 Este trae lo que entró desde entonces en los dos repos, hasta que el usuario dio el proyecto por terminado el 26/11.
 
 - **Rango.** Backend `208d1ad0..76bca76d` (42 commits, del 23 al 26/11; cinco son del traspaso 18) y front
@@ -82,6 +82,8 @@ no tiene código. El 18 decía que seguías en `c339b58d`: era una lectura vieja
   [traspaso 20](../2026-11-29-traspaso-multitenant/README.md).
 
 ## Prompt para el chat guía del multitenant: incorporar del 16 al 19
+
+> **Desde el 2026-12-04,** los traspasos 15 a 18 que nombra este prompt ya no están en `main`: se leen con `git show 022f3686:<ruta>` ([procedencia](../../history/README.md#traspasos-2-a-18-al-multitenant-2026-12-04)).
 
 Reemplaza al prompt del traspaso 18: con este se empieza por todo lo que el multitenant todavía no tomó.
 

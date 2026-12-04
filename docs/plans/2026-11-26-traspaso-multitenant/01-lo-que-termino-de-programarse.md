@@ -1,6 +1,6 @@
 # Traspaso 19 · 01 · Lo que terminó de programarse del diseño
 
-El [18](../2026-11-23-traspaso-multitenant/02-lo-programado-del-diseno.md) dejó el diseño del 17 a medias: el orden de las
+El 18 (retirado: `git show 022f3686:docs/plans/2026-11-23-traspaso-multitenant/02-lo-programado-del-diseno.md`) dejó el diseño del 17 a medias: el orden de las
 tablas sin front, la pieza única sin su pasada final, la respuesta como formulario sin cerrar, y Formularios en una sola
 entrada e Información del negocio sin programar. Del 23 al 26/11 se terminó todo eso y se sumaron dos decisiones nuevas: la
 falta de permiso dentro de la app (SP1-B) y las tarjetas con datos del chat (TC1-B a TC5-A). Las reglas del 17 siguen

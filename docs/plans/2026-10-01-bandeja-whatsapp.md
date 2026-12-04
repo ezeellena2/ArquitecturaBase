@@ -380,7 +380,7 @@ al multitenant, que avisa el paso de datos de H16.
 ### Lo que queda de los arreglos
 
 Barrido del 2026-11-18, contra el código. Lo hecho tiene su regla en [WhatsApp](../features/whatsapp.md), H16 su ADR, la
-revisión anota el commit de cada hallazgo y el [traspaso del 2026-11-16](2026-11-16-traspaso-multitenant/03-whatsapp.md) lo
+revisión anota el commit de cada hallazgo y el traspaso del 2026-11-16 ([retirado](../history/README.md#traspasos-2-a-18-al-multitenant-2026-12-04)) lo
 lleva al multitenant. El test intermitente de la etapa 4 dependía del orden de las cargas, arreglado en 9cbf0ad0. Queda:
 
 - **H25, lo que todavía no espera a otra copia:** un Flow preparado con otro perfil, una respuesta cuyo envío escribió otra

@@ -1,6 +1,6 @@
 # Traspaso 19 · 04 · El estado al 26/11
 
-Reemplaza al [05 del 18](../2026-11-23-traspaso-multitenant/05-estado-al-23-11.md). Está tomado de lo commiteado hasta el
+Reemplaza al 05 del 18 (retirado: `git show 022f3686:docs/plans/2026-11-23-traspaso-multitenant/05-estado-al-23-11.md`). Está tomado de lo commiteado hasta el
 mediodía del 26/11: backend `76bca76d` y front `45c5115f`.
 
 ## 1. El proyecto quedó cerrado
