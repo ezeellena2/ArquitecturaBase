@@ -19,5 +19,7 @@ internal sealed record WhatsAppAssistantTerminalResponse(Guid ProposalId, string
     public IReadOnlyList<WhatsAppAssistantSpreadsheetLoad>? Loads { get; init; }
     /// <summary>VC1-A (task 29): «Por qué lo propuso» of the notice of the loads.</summary>
     public string? SpreadsheetRowsJson { get; init; }
+    /// <summary>Casos del asistente: «Por qué respondió esto» when a terminal action comes from a saved agent's case.</summary>
+    public string? AssistantReplyJson { get; init; }
     public override string ToString() => "WhatsAppAssistantTerminalResponse { Content = [REDACTED] }";
 }

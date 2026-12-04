@@ -150,6 +150,7 @@ internal sealed partial class WhatsAppInboundProcessor(
             await ProcessFlowLocationsAsync(contactId, cancellationToken);
             await ProcessAuthoringTapAsync(contactId, cancellationToken);
             await ProcessDocumentTapAsync(contactId, cancellationToken);
+            await ProcessSupportTapAsync(contactId, cancellationToken);
             // A received spreadsheet is downloaded, prepared and copied before the interpretation: it is a source, or its contiguous
             // text's pair, only once it is stored.
             await PrepareSpreadsheetAsync(contactId, cancellationToken);
@@ -245,6 +246,12 @@ internal sealed partial class WhatsAppInboundProcessor(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDocumentService>().ProcessTapAsync(contactId, cancellationToken);
+    }
+
+    private async Task ProcessSupportTapAsync(Guid contactId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantSupportService>().ProcessTapAsync(contactId, cancellationToken);
     }
 
     private async Task<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantWorkResponse?> PrepareAssistantAsync(Guid contactId, CancellationToken cancellationToken)

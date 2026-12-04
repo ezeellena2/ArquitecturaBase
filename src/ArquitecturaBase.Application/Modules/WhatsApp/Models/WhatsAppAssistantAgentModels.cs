@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
@@ -25,13 +26,18 @@ public sealed record WhatsAppAssistantAgentRow(long Revision, string OriginalCul
 /// <summary>A published form the assistant can send, with «Cuándo lo ofrece» when the form has one (the cases of the forms block).</summary>
 public sealed record WhatsAppAssistantFormResponse(Guid DefinitionId, string Name, string? OfferWhen);
 
+/// <summary>The built-in Support case shown in «De Soporte · 1» when Support is installed.</summary>
+public sealed record WhatsAppAssistantSupportCaseResponse(string When, bool IsActive);
+
 /// <summary>
 /// The screen «Asistente»: the main agent (revision 0 until its first save, with the defaults: «Cualquier otra cosa» in «No
-/// responder»), the forms it can send, the business information as knowledge (read only) and whether the assistant can run.
+/// responder»), the forms it can send, the business information as knowledge (read only), whether the assistant can run and,
+/// when Support is installed, its built-in case.
 /// </summary>
 public sealed record WhatsAppAssistantAgentResponse(long Revision, string OriginalCulture, WhatsAppAssistantProfile Profile,
     IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
-    IReadOnlyList<WhatsAppAssistantFormResponse> Forms, BusinessKnowledge Knowledge, AssistantAvailabilityResponse AssistantAvailability)
+    IReadOnlyList<WhatsAppAssistantFormResponse> Forms, BusinessKnowledge Knowledge, AssistantAvailabilityResponse AssistantAvailability,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WhatsAppAssistantSupportCaseResponse? SupportCase = null)
 {
     public override string ToString() => "WhatsAppAssistantAgentResponse { content: [REDACTED] }";
 }

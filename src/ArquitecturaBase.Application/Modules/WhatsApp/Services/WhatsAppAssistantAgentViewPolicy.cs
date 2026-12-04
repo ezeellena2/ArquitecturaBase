@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Application.Modules.WhatsApp.Resources;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -18,19 +19,22 @@ internal static class WhatsAppAssistantAgentViewPolicy
     /// <summary>The budget of one read of the engine, with room for its envelope.</summary>
     public const int ViewBytes = 15000;
 
-    public static WhatsAppAssistantAgentPayload Agent(WhatsAppAssistantAgentRow agent, string culture)
+    public static WhatsAppAssistantAgentPayload Agent(WhatsAppAssistantAgentRow agent, string culture, bool supportInstalled = false)
     {
         var order = 0;
         var cases = agent.Cases.Where(item => item.IsActive).Select(item => new WhatsAppAssistantCaseView(item.Id, ++order, item.When, Input(item.InputType),
             Action(item.Action.Kind), item.Action.FormDefinitionId, item.Action.Instructions, Buttons(item.Action, culture, agent.OriginalCulture))).ToArray();
+        var supportCase = supportInstalled && agent.SupportCaseActive
+            ? new WhatsAppAssistantSupportCaseView(AssistantTerminalTexts.Get("SupportCaseWhen", culture), "any", "supportRequest")
+            : null;
         return new(agent.Profile.Name, agent.Profile.Introduction, agent.Profile.Tone, agent.Profile.Does, agent.Profile.DoesNot, cases,
             new(Action(agent.Fallback.Kind), agent.Fallback.FormDefinitionId, agent.Fallback.Instructions, Buttons(agent.Fallback, culture, agent.OriginalCulture)),
-            agent.Limits.BlockedTopics, agent.Limits.CannotPromise, agent.Limits.MaxReplyLength, [.. agent.Limits.AllowedActions.Select(Action)]);
+            agent.Limits.BlockedTopics, agent.Limits.CannotPromise, agent.Limits.MaxReplyLength, [.. agent.Limits.AllowedActions.Select(Action)], supportCase);
     }
 
     /// <summary>Whether the model's view of the agent fits one read: the save says so before it can fail at a conversation.</summary>
-    public static bool Fits(WhatsAppAssistantAgentRow agent) =>
-        Cultures.All(culture => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(new { state = "complete", payload = Agent(agent, culture) }, JsonOptions)) <= ViewBytes);
+    public static bool Fits(WhatsAppAssistantAgentRow agent, bool supportInstalled = false) =>
+        Cultures.All(culture => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(new { state = "complete", payload = Agent(agent, culture, supportInstalled) }, JsonOptions)) <= ViewBytes);
 
     /// <summary>The confirmed facts in their order, up to the budget of one read.</summary>
     public static WhatsAppAssistantKnowledgePayload Knowledge(BusinessKnowledge knowledge)

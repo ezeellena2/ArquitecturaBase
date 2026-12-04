@@ -92,4 +92,18 @@
   <data name="SpreadsheetUnknown" xml:space="preserve"><value>I didn't recognize the rows of this spreadsheet. What do you want to load with it?</value></data>
   <data name="SpreadsheetDuplicate" xml:space="preserve"><value>This spreadsheet already reached me on {0}. I won't load it again.</value></data>
   <data name="SpreadsheetReason" xml:space="preserve"><value>It read row {1} of the spreadsheet “{0}” the person sent.</value></data>
+  <data name="SupportCaseWhen" xml:space="preserve"><value>Reports a problem with the app or asks for an improvement.</value></data>
+  <data name="SupportProposalProblemHeader" xml:space="preserve"><value>*Request to the app's support · Problem*</value></data>
+  <data name="SupportProposalImprovementHeader" xml:space="preserve"><value>*Request to the app's support · Improvement*</value></data>
+  <data name="SupportProposalWhatHappened" xml:space="preserve"><value>*What happened:* {0}</value></data>
+  <data name="SupportProposalWhatNeeded" xml:space="preserve"><value>*What you need:* {0}</value></data>
+  <data name="SupportProposalPhotos" xml:space="preserve"><value>Photos: {0}</value></data>
+  <data name="SupportProposalFooter" xml:space="preserve"><value>It goes to the app's support with your name and email.</value></data>
+  <data name="SupportCreateButton" xml:space="preserve"><value>Create request</value></data>
+  <data name="SupportChangePrompt" xml:space="preserve"><value>Tell me what to change, in writing or with an audio.</value></data>
+  <data name="SupportAskWhatHappened" xml:space="preserve"><value>Tell me what happened: what you were doing and what came up. Send it in writing or with an audio, and if you have a screenshot, send it too.</value></data>
+  <data name="SupportAskWhatNeeded" xml:space="preserve"><value>Tell me what you need: what you want to do and how it would help you. Send it in writing or with an audio, and if you have a screenshot, send it too.</value></data>
+  <data name="SupportAskKind" xml:space="preserve"><value>Is it something that isn't working or an improvement?</value></data>
+  <data name="SupportKindProblemButton" xml:space="preserve"><value>Something broken</value></data>
+  <data name="SupportKindImprovementButton" xml:space="preserve"><value>An improvement</value></data>
 </root>

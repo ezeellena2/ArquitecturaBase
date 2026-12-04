@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Common.Time;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -18,7 +19,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 /// read or propose: what goes out is taken from the saved configuration or checked by the server, and WhatsApp sends it.
 /// </summary>
 internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantAgentReader agents, IBusinessKnowledgeSource knowledge,
-    IWhatsAppAssistantHistoryReader history, IWhatsAppAssistantReader references, TimeProvider clock) : IAssistantCapabilitySource
+    IWhatsAppAssistantHistoryReader history, IWhatsAppAssistantReader references, TimeProvider clock,
+    IWhatsAppSupportAccessReader? support = null) : IAssistantCapabilitySource
 {
     public const string AgentId = "whatsapp.agent";
     public const string KnowledgeId = "whatsapp.agent-knowledge";
@@ -32,7 +34,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private const string NoInput = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private const string ReplyInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply"]},"handoffReason":{"type":["string","null"],"enum":["case","blockedTopic","unknown",null]},"reason":{"type":"string","maxLength":300}},"required":["caseSource","caseId","kind","handoffReason","reason"],"additionalProperties":false}""";
     private const string DraftInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"text":{"type":"string","maxLength":1000},"reason":{"type":"string","maxLength":300},"usedFactIds":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":80}}},"required":["caseSource","caseId","text","reason","usedFactIds"],"additionalProperties":false}""";
-    private const string AgentOutput = """{"type":"object","properties":{"name":{"type":"string"},"introduction":{"type":"string"},"tone":{"type":"string"},"does":{"type":"string"},"doesNot":{"type":"string"},"cases":{"type":"array","maxItems":20},"fallback":{"type":"object"},"blockedTopics":{"type":"array","maxItems":20},"cannotPromise":{"type":"string"},"maxReplyLength":{"type":"integer"},"allowedActions":{"type":"array","maxItems":6}},"required":["name","introduction","tone","does","doesNot","cases","fallback","blockedTopics","cannotPromise","maxReplyLength","allowedActions"],"additionalProperties":false}""";
+    private const string AgentOutput = """{"type":"object","properties":{"name":{"type":"string"},"introduction":{"type":"string"},"tone":{"type":"string"},"does":{"type":"string"},"doesNot":{"type":"string"},"cases":{"type":"array","maxItems":20},"fallback":{"type":"object"},"blockedTopics":{"type":"array","maxItems":20},"cannotPromise":{"type":"string"},"maxReplyLength":{"type":"integer"},"allowedActions":{"type":"array","maxItems":6},"supportCase":{"type":["object","null"]}},"required":["name","introduction","tone","does","doesNot","cases","fallback","blockedTopics","cannotPromise","maxReplyLength","allowedActions"],"additionalProperties":false}""";
     private const string KnowledgeOutput = """{"type":"object","properties":{"available":{"type":"boolean"},"facts":{"type":"array"},"truncated":{"type":"boolean"}},"required":["available","facts","truncated"],"additionalProperties":false}""";
     private const string HistoryOutput = """{"type":"object","properties":{"messages":{"type":"array","maxItems":10},"actions":{"type":"array","maxItems":10},"repliesToday":{"type":"integer","minimum":0},"dailyReplyLimit":{"type":"integer","minimum":1},"offers":{"type":"object"}},"required":["messages","actions","repliesToday","dailyReplyLimit","offers"],"additionalProperties":false}""";
     private const string ReplyOutput = """{"type":"object","properties":{"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply"]},"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"caseTitle":{"type":["string","null"]},"reason":{"type":"string"},"text":{"type":["string","null"]},"buttons":{"type":["array","null"],"maxItems":3},"handoffReasonCode":{"type":["string","null"]},"handoffReason":{"type":["string","null"]}},"required":["kind","caseSource","caseId","caseTitle","reason","text","buttons","handoffReasonCode","handoffReason"],"additionalProperties":false}""";
@@ -45,7 +47,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
 
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
     [
-        new(AgentId, 1, AssistantCapabilityKind.Read, "Read the business's assistant: its profile, its own cases in order, «anything else» (the fallback), the blocked topics, what it cannot promise, the maximum reply length and the allowed actions. The business wrote the cases to decide what to do with each message: for each thing the person asks, follow the first active case, in order, whose «when» matches it and the input type; then a form whose «when to offer» matches (the form candidates); else the fallback. Messages that ask several things that match different cases get one action for each, up to three, in the order the person asked them. A message that is the title of a button of a question the assistant just sent is the person's tap: follow that button's destination (for sendForm, propose its form).",
+        new(AgentId, 1, AssistantCapabilityKind.Read, "Read the business's assistant: its profile, its own cases in order, the active app support case when present, «anything else» (the fallback), the blocked topics, what it cannot promise, the maximum reply length and the allowed actions. The business wrote the cases to decide what to do with each message: for each thing the person asks, follow the first active case, in order, whose «when» matches it and the input type (for action supportRequest, propose a support request with its capability alone); then a form whose «when to offer» matches (the form candidates); then supportCase when present and matching (propose a support request alone); else the fallback. Messages that ask several things that match different cases get one action for each, up to three, in the order the person asked them, except a form or a support request which always goes alone. A message that is the title of a button of a question the assistant just sent is the person's tap: follow that button's destination (for sendForm, propose its form).",
             NoInput, AgentOutput, new([], []), new(256, ResultBytes, 1, 5)),
         new(KnowledgeId, 1, AssistantCapabilityKind.Read, "Read the confirmed business information as facts with ids. Only these facts can support a drafted reply; unanswered questions and unreviewed earlier texts are left out on purpose.",
             NoInput, KnowledgeOutput, new([], []), new(256, ResultBytes, 1, 5)),
@@ -76,7 +78,10 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
             if (agent is null) return WhatsAppAssistantErrors.Unavailable;
             return request.Capability.Id switch
             {
-                AgentId when empty => Read(WhatsAppAssistantAgentViewPolicy.Agent(agent, request.Context.Culture)),
+                AgentId when empty => Read(WhatsAppAssistantAgentViewPolicy.Agent(
+                    agent,
+                    request.Context.Culture,
+                    support is not null && (await support.FindAccessAsync(Guid.Empty, ct)).IsEnabled)),
                 KnowledgeId when empty => Read(WhatsAppAssistantAgentViewPolicy.Knowledge(await knowledge.ReadAsync(request.Context.Culture, ct))),
                 HistoryId when empty => Read(await HistoryAsync(request.Context, subject, agent, ct)),
                 // I5: a preloaded agent read that failed is unavailable and the turn goes on; without its cases the model could pick the

@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.ArchitectureTests.Support;
 namespace ArquitecturaBase.ArchitectureTests.Modules.WhatsApp;
@@ -14,7 +15,7 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
         "ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories.WhatsAppMessageRetentionRepository";
 
     public IReadOnlyCollection<Type> CapabilityReadPorts =>
-        [typeof(IWhatsAppAssistantReader), typeof(IWhatsAppAssistantAgentReader), typeof(IWhatsAppAssistantHistoryReader)];
+        [typeof(IWhatsAppAssistantReader), typeof(IWhatsAppAssistantAgentReader), typeof(IWhatsAppAssistantHistoryReader), typeof(IWhatsAppSupportAccessReader)];
     public IReadOnlyCollection<string> LockOwners => [WhatsAppLockKeys];
 
     public IReadOnlyCollection<string> LockPrefixes => ["whatsapp-contact:user:", "whatsapp-contact:wa:", "whatsapp-message:", "whatsapp-flow:", "whatsapp-form-action:",

@@ -75,6 +75,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddScoped<IWhatsAppConversationRepository, WhatsAppConversationRepository>();
         services.AddScoped<IWhatsAppFormActionReader, WhatsAppFormActionReader>();
         services.AddScoped<IWhatsAppFormActionRepository, WhatsAppFormActionRepository>();
+        services.AddScoped<IWhatsAppSupportAccessReader, WhatsAppSupportAccessReader>();
 
         var section = configuration.GetSection(WhatsAppOptions.SectionName);
         var enabled = !string.IsNullOrWhiteSpace(section[nameof(WhatsAppOptions.PhoneNumberId)]);

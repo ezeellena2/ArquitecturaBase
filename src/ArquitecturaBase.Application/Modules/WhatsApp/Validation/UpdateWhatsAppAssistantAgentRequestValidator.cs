@@ -106,7 +106,8 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
             return;
         }
 
-        if (action.Kind != WhatsAppAssistantActionKind.SupportRequest && !allowed.Contains(action.Kind)) context.AddFailure(path + ".Kind", Messages.ActionNotAllowed);
+        if (action.Kind != WhatsAppAssistantActionKind.SupportRequest && !allowed.Contains(action.Kind))
+            context.AddFailure(path + ".Kind", Messages.ActionNotAllowed);
         var buttons = action.Buttons ?? [];
         // Only what the action uses: anything else is a mistake of the client, never something kept for later.
         if (action.Kind != WhatsAppAssistantActionKind.SendForm && action.FormDefinitionId is not null) context.AddFailure(path + ".FormDefinitionId", Messages.Invalid);

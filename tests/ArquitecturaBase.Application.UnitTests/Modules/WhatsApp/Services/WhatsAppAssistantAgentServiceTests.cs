@@ -226,7 +226,7 @@ public sealed class WhatsAppAssistantAgentServiceTests
     [Fact]
     public async Task Support_case_active_and_support_request_action_save_and_tolerate_omitted_field()
     {
-        var host = new Host();
+        var host = new Host(supportInstalled: true);
         var supportActionCase = new WhatsAppAssistantCase(
             Guid.CreateVersion7(),
             "Dice que algo de la app no anda.",
@@ -268,11 +268,21 @@ public sealed class WhatsAppAssistantAgentServiceTests
         public FakeUnitOfWork UnitOfWork { get; } = new();
         public WhatsAppAssistantAgentService Service { get; }
 
-        public Host()
+        public Host(bool supportInstalled = false)
         {
             var operations = new WhatsAppAssistantSuggestionFixture.Operations(UnitOfWork);
-            Service = new(Agents, Agents, RequestValidators.For(new UpdateWhatsAppAssistantAgentRequestValidator()), UnitOfWork, Forms, Knowledge,
-                operations, NullLogger<WhatsAppAssistantAgentService>.Instance);
+            ISupportRequestChannel support = supportInstalled ? new EnabledSupport() : new ArquitecturaBase.Application.Channels.UnavailableSupportRequestChannel();
+            var readPolicy = new WhatsAppAssistantAgentReadPolicy(Agents, Forms, Knowledge, operations, support);
+            Service = new(Agents, RequestValidators.For(new UpdateWhatsAppAssistantAgentRequestValidator()), UnitOfWork,
+                readPolicy, NullLogger<WhatsAppAssistantAgentService>.Instance);
+        }
+
+        private sealed class EnabledSupport : ISupportRequestChannel
+        {
+            public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
+                Task.FromResult(new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, new("support.propose", 1), new(5, 5_000_000, 120, 4000)));
+            public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken) =>
+                throw new NotSupportedException();
         }
     }
 

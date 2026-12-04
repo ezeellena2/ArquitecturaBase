@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 // what to tell the person.
 internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringProposalChannel authoring,
     IStructuredMissingFormRequestSink missing, IPublicOrigin origin, IWhatsAppAssistantReader reader, WhatsAppAssistantDocumentPolicy documents,
-    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantLoadAcceptancePolicy loads)
+    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantLoadAcceptancePolicy loads, WhatsAppAssistantSupportPolicy? support = null)
 {
     private static readonly string[] Ids = ["forms.missing-request.propose", "forms.catalog-filters.propose", "forms.authoring.propose-form",
         "forms.authoring.propose-catalog", "forms.authoring.propose-import", "forms.authoring.decline"];
@@ -45,7 +45,11 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
         WhatsAppAssistantSourceRow source, AssistantOperationResponse operation, CancellationToken ct)
     {
         var documentOnly = HandlesDocumentWithoutProposal(reference, operation);
-        if (!documentOnly && (operation.State != "completed" || operation.Proposal is not {} handled || operation.Provenance is null || !Handles(handled.Capability)))
+        var supportProposal = WhatsAppAssistantSupportPolicy.Handles(operation.Proposal);
+        if (!documentOnly && !supportProposal
+            && (operation.State != "completed" || operation.Proposal is not {} handled || operation.Provenance is null || !Handles(handled.Capability)))
+            return Result.Success<WhatsAppAssistantTerminalResponse?>(null);
+        if (operation.State != "completed" || (!documentOnly && operation.Provenance is null))
             return Result.Success<WhatsAppAssistantTerminalResponse?>(null);
         if (operation.RequestId != reference.RequestId || source.Id != reference.SourceMessageId || source.ContactId != reference.ContactId)
             return WhatsAppAssistantErrors.InvalidProposal;
@@ -56,6 +60,8 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
             || reference.Kind == WhatsAppAssistantRequestKind.Automatic && reference.ActorUserId != reference.SubjectUserId)
             return WhatsAppAssistantErrors.InvalidProposal;
         var automatic = reference.Kind == WhatsAppAssistantRequestKind.Automatic;
+        if (supportProposal)
+            return support is null ? WhatsAppAssistantErrors.Unavailable : await support.PrepareProposalAsync(reference, operation, context, ct);
         // VC1-A (task 29): the rows of a spreadsheet go to the inbox in the person's own conversation, which says what became of each; a
         // spreadsheet alone that closed without a proposal too, which the inbox leaves unclassified with the forms to choose.
         if (RegistersRows(reference, operation))
@@ -100,6 +106,9 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
 
     // The conversation has a spreadsheet when this request carries one or an operation it continues did, as the engine inherits it:
     // the references of a conversation chain by the operation each one continues.
+    public async Task<bool> HasSpreadsheetInChainAsync(Guid contactId, Guid requestId, CancellationToken ct) =>
+        await reader.FindAsync(contactId, requestId, ct) is { } first && await HasSpreadsheetAsync(first, ct);
+
     private async Task<bool> HasSpreadsheetAsync(WhatsAppAssistantReferenceRow reference, CancellationToken ct)
     {
         var seen = new HashSet<Guid>();

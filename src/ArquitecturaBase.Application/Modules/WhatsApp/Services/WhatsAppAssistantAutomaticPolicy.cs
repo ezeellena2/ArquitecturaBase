@@ -41,6 +41,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     public Task HandOffFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffFailureAsync(contact,row,ct);
     public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
     public Task<bool> WaitsForBurstAsync(Guid contactId,DateTime latestUtc,CancellationToken ct)=>replies.WaitsForBurstAsync(contactId,latestUtc,ct);
+    public Task<bool> HasSpreadsheetInChainAsync(Guid contactId,Guid requestId,CancellationToken ct)=>terminals.HasSpreadsheetInChainAsync(contactId,requestId,ct);
 
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
     {
@@ -61,6 +62,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
                 contact.LinkRevision,contact.WaId!,row.ModeRevision);
         var fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.RequestId.ToString("N")+terminal.ProposalId.ToString("N"))));
         if(!row.Ready(terminal.ProposalId,null,nowUtc) || !row.Accept(outgoing.Id,fingerprint,null,nowUtc)) return false;
+        if(terminal.AssistantReplyJson is {} why) outgoing.ExplainAssistantReply(why);
         conversations.Add(outgoing);
         return true;
     }
@@ -80,7 +82,12 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         {
             var nowUtc=clock.GetUtcNow().UtcDateTime;
             var outgoing=await acceptance.HandOffAsync(contact,row,handoff,message,ct);
-            if(outgoing is null) return row.FinishWithoutReply(false,nowUtc);
+            if(outgoing is null)
+            {
+                if(terminal.AssistantReplyJson is {} why && !row.RecordOutcome(why)) return false;
+                return row.FinishWithoutReply(false,nowUtc);
+            }
+            if(terminal.AssistantReplyJson is {} explain) outgoing.ExplainAssistantReply(explain);
             var fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.RequestId.ToString("N")+terminal.ProposalId.ToString("N"))));
             return row.Ready(terminal.ProposalId,null,nowUtc) && row.Accept(outgoing.Id,fingerprint,null,nowUtc);
         }

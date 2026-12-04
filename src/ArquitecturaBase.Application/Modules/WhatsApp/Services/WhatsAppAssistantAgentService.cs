@@ -1,7 +1,5 @@
-using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
-using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -17,12 +15,15 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// Casos del asistente (AS1-A): the screen «Asistente» reads the main agent with the forms it can send, the knowledge and whether
 /// the assistant can run, and saves the four tabs at once with the revision it read (409 if someone saved first).
 /// </summary>
-internal sealed class WhatsAppAssistantAgentService(IWhatsAppAssistantAgentRepository agents, IWhatsAppAssistantAgentReader reader,
-    IRequestValidator validator, IUnitOfWork unitOfWork, IStructuredFormSource forms, IBusinessKnowledgeSource knowledge,
-    IAssistantOperations operations, ILogger<WhatsAppAssistantAgentService> logger) : IWhatsAppAssistantAgentService
+internal sealed class WhatsAppAssistantAgentService(
+    IWhatsAppAssistantAgentRepository agents,
+    IRequestValidator validator,
+    IUnitOfWork unitOfWork,
+    WhatsAppAssistantAgentReadPolicy readPolicy,
+    ILogger<WhatsAppAssistantAgentService> logger) : IWhatsAppAssistantAgentService
 {
     public Task<Result<WhatsAppAssistantAgentResponse>> GetAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<WhatsAppAssistantAgentResponse>>(logger, "GetWhatsAppAssistantAgent", () => ReadAsync(cancellationToken));
+        OperationLog.RunAsync<Result<WhatsAppAssistantAgentResponse>>(logger, "GetWhatsAppAssistantAgent", () => readPolicy.ReadAsync(cancellationToken));
 
     public Task<Result<WhatsAppAssistantAgentResponse>> UpdateAsync(UpdateWhatsAppAssistantAgentRequest request, CancellationToken cancellationToken)
     {
@@ -30,6 +31,8 @@ internal sealed class WhatsAppAssistantAgentService(IWhatsAppAssistantAgentRepos
         return OperationLog.RunAsync<Result<WhatsAppAssistantAgentResponse>>(logger, "UpdateWhatsAppAssistantAgent", async () =>
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } validationError) return validationError;
+            var supportInstalled = await readPolicy.IsSupportInstalledAsync(cancellationToken);
+            if (!supportInstalled && RejectUnsupportedCases(request.Cases) is { } unsupportedError) return unsupportedError;
             var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 await agents.LockAsync(ct);
@@ -49,23 +52,25 @@ internal sealed class WhatsAppAssistantAgentService(IWhatsAppAssistantAgentRepos
                 var updated = agent.Update(request.Profile, request.Cases, request.Fallback, request.Limits, supportCaseActive);
                 if (updated.IsFailure) return Result.Failure(updated.Error);
                 // What the model reads of the agent has to fit one read of the engine: the save says so, never a conversation.
-                return WhatsAppAssistantAgentViewPolicy.Fits(new(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive))
+                return WhatsAppAssistantAgentViewPolicy.Fits(new(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive), supportInstalled)
                     ? Result.Success() : Result.Failure(FieldErrors.Validation("cases", WhatsAppAssistantAgentValidationMessages.TooLong));
             }, CommitPolicy.OnSuccess, cancellationToken);
-            return saved.IsFailure ? saved.Error : await ReadAsync(cancellationToken);
+            return saved.IsFailure ? saved.Error : await readPolicy.ReadAsync(cancellationToken);
         });
     }
 
-    private async Task<Result<WhatsAppAssistantAgentResponse>> ReadAsync(CancellationToken cancellationToken)
+    private static ValidationError? RejectUnsupportedCases(IReadOnlyList<WhatsAppAssistantCase> cases)
     {
-        var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
-        var row = await reader.FindMainAsync(cancellationToken);
-        var defaults = WhatsAppAssistantAgent.Create(culture);
-        var formRows = await forms.ListAssistantFormsAsync(culture, cancellationToken);
-        var businessKnowledge = await knowledge.ReadAsync(culture, cancellationToken);
-        var availability = await operations.GetAvailabilityAsync(cancellationToken);
-        return new WhatsAppAssistantAgentResponse(row?.Revision ?? 0, row?.OriginalCulture ?? culture, row?.Profile ?? defaults.Profile,
-            row?.Cases ?? defaults.Cases, row?.Fallback ?? defaults.Fallback, row?.Limits ?? defaults.Limits,
-            [.. formRows.Select(form => new WhatsAppAssistantFormResponse(form.DefinitionId, form.Name, form.OfferWhen))], businessKnowledge, availability);
+        Dictionary<string, string[]>? errors = null;
+        for (var index = 0; index < cases.Count; index++)
+        {
+            if (cases[index]?.Action.Kind == WhatsAppAssistantActionKind.SupportRequest)
+            {
+                errors ??= new(StringComparer.Ordinal);
+                errors[$"cases[{index}].action.kind"] = [WhatsAppAssistantAgentValidationMessages.ActionNotAllowed];
+            }
+        }
+
+        return errors is null ? null : new ValidationError(errors);
     }
 }

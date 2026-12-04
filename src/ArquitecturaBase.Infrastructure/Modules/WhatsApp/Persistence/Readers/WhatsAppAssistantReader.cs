@@ -28,6 +28,8 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.AudioContentExpiresAtUtc>clock.GetUtcNow().UtcDateTime
                 // Casos del asistente: a tap on a case's button reads as its title; a fixed text or a handoff is answered before.
                 || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantCaseButtonCodec.Prefix+"%")
+                // Fase 7: a tap on a missing-kind support question reads as its title and continues that operation.
+                || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.KindPrefix+"%")
                 // Task 9 of the documents: a form chosen for a document that was not recognized, once its continuation carries the document; a
                 // tap that was only answered is no source, so it never replaces an interpretation in course.
                 || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantDocumentReplyCodec.Prefix+"%")
@@ -199,6 +201,19 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%"))
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
     }
+    public async Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId,CancellationToken ct)
+    {
+        var days=await RetentionDaysAsync(ct);
+        var latest=BusinessInbound().Where(message=>message.ContactId==contactId).OrderByDescending(message=>message.InboundSequence)
+            .ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
+        return await BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)
+                && message.Kind==WhatsAppMessageKind.ButtonReply && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
+                && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
+                && message.ReplyId!=null
+                && (EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%")
+                    || EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.KindPrefix+"%")))
+            .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
+    }
     // Task 9 of the documents: the read document a reference carries, by its message, whatever pairs with it now.
     public async Task<WhatsAppAssistantDocumentRow?> FindDocumentAsync(Guid contactId,Guid messageId,CancellationToken ct)
     {
@@ -281,8 +296,22 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && outgoing.AssistantReplyJson==null
              orderby reference.CreatedAtUtc descending,reference.Id descending
              select new {reference.RequestId,reference.AttachmentMessageId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
-        return latest.FirstOrDefault(row=>row.AttachmentMessageId is null
-            || row.QuickRepliesJson?.Contains(WhatsAppAssistantDocumentReplyCodec.Prefix,StringComparison.Ordinal)!=true)?.RequestId;
+        return latest.FirstOrDefault(row=>
+            row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.Prefix,StringComparison.Ordinal)!=true
+            && row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.KindPrefix,StringComparison.Ordinal)!=true
+            && (row.AttachmentMessageId is null
+                || row.QuickRepliesJson?.Contains(WhatsAppAssistantDocumentReplyCodec.Prefix,StringComparison.Ordinal)!=true))?.RequestId;
+    }
+    public async Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)
+    {
+        var latest=await (from reference in References()
+             join outgoing in db.Set<WhatsAppOutgoingMessage>().AsNoTracking() on reference.OutgoingId equals outgoing.Id
+             where reference.ContactId==contactId && reference.Kind==WhatsAppAssistantRequestKind.Automatic
+                && outgoing.Kind==WhatsAppOutgoingMessageKind.QuickReplies && outgoing.Origin==WhatsAppMessageOrigin.Assistant
+                && outgoing.QuickRepliesJson!=null
+             orderby reference.CreatedAtUtc descending,reference.Id descending
+             select new {reference.RequestId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
+        return latest.FirstOrDefault(row=>row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.Prefix,StringComparison.Ordinal)==true)?.RequestId;
     }
     // A spreadsheet's rejection answers with a fixed text that names its own request as the proposal: it is no turn of the conversation.
     public Task<Guid?> FindChangeRequestAsync(Guid contactId,CancellationToken ct)=>
@@ -339,6 +368,11 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                     || BusinessInbound().Any(message=>message.Id==latest && message.Kind==WhatsAppMessageKind.ButtonReply
                         && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null && message.ReplyId!=null
                         && EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%")
+                        && message.OccurredAtUtc>nowUtc.AddDays(-days))
+                    // Fase 7: a tap on a button of a proposed support request («Crear pedido» or «Cambiar algo»).
+                    || BusinessInbound().Any(message=>message.Id==latest && message.Kind==WhatsAppMessageKind.ButtonReply
+                        && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null && message.ReplyId!=null
+                        && EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%")
                         && message.OccurredAtUtc>nowUtc.AddDays(-days))
                     // Task 9 of the documents: a tap on an option of a document question.
                     || BusinessInbound().Any(message=>message.Id==latest && message.Kind==WhatsAppMessageKind.ButtonReply

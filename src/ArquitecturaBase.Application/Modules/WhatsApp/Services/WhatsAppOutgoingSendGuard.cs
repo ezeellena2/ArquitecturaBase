@@ -87,6 +87,25 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
             return outgoing.Id == reference.OutgoingId && outgoing.QuickReplies.Select((reply, place) =>
                 WhatsAppAssistantCaseButtonCodec.TryParse(reply.Id, out var requestId, out var index)
                     && requestId == reference.RequestId && index == place).All(valid => valid);
+        // Fase 7: a proposed support request carries «Crear pedido» and «Cambiar algo», and a missing-kind question carries the two kind options.
+        if (outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies
+            && outgoing.QuickReplies.Any(reply => reply.Id.StartsWith(WhatsAppAssistantSupportReplyCodec.Prefix, StringComparison.Ordinal)))
+        {
+            if (outgoing.Id != reference.OutgoingId || reference.ProposalId is not { } supportProposal) return false;
+            string?[] supportActions = [.. outgoing.QuickReplies.Select(reply =>
+                WhatsAppAssistantSupportReplyCodec.TryParse(reply.Id, out var requestId, out var proposal, out var action)
+                    && requestId == reference.RequestId && proposal == supportProposal ? action : null).Order(StringComparer.Ordinal)];
+            return supportActions.SequenceEqual([WhatsAppAssistantSupportReplyCodec.Change, WhatsAppAssistantSupportReplyCodec.Create]);
+        }
+        if (outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies
+            && outgoing.QuickReplies.Any(reply => reply.Id.StartsWith(WhatsAppAssistantSupportReplyCodec.KindPrefix, StringComparison.Ordinal)))
+        {
+            if (outgoing.Id != reference.OutgoingId || reference.ProposalId is null) return false;
+            string?[] kinds = [.. outgoing.QuickReplies.Select(reply =>
+                WhatsAppAssistantSupportReplyCodec.TryParseKind(reply.Id, out var requestId, out var kind)
+                    && requestId == reference.RequestId ? kind : null).Order(StringComparer.Ordinal)];
+            return kinds.SequenceEqual([WhatsAppAssistantSupportReplyCodec.Improvement, WhatsAppAssistantSupportReplyCodec.Problem]);
+        }
         // IA3-A: an authoring summary carries exactly «Cambiar algo» of its own operation and proposal, with «Crear» or, in an import's
         // summary (IA, Stage 2), «Revisar importación».
         if (outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies && outgoing.Id == reference.OutgoingId)

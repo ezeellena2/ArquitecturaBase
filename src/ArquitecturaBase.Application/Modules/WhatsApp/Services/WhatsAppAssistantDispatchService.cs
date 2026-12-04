@@ -67,7 +67,8 @@ internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPo
             // VC1-A (task 29): a spreadsheet prepared to load its rows without a request is also loaded, with only the loading capabilities.
             var loads=WhatsAppAssistantSpreadsheetPolicy.Loads(latest.Spreadsheet);
             var interpretable=latest.State==WhatsAppAssistantSourceState.Ready || alone && (previous is not null || latest.Document is not null || loads);
-            var captured=interpretable?await access.CaptureAsync(contact,null,ct):null;
+            var carriesSpreadsheet=latest.Spreadsheet is not null || previous is {} continued && await automatic.HasSpreadsheetInChainAsync(contactId,continued,ct);
+            var captured=interpretable?await access.CaptureAsync(contact,null,ct,spreadsheet:carriesSpreadsheet):null;
             if(captured is not {IsSuccess:true} || latest.ContentExpiresAtUtc<=proposals.NowUtc)
             {
                 await automatic.MarkSourceAsync(latest,ct);
@@ -267,7 +268,9 @@ internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPo
         var current = !(quota || outcome.IsSuccess && WhatsAppAssistantTerminalPolicy.RegistersRows(original, outcome.Value))
             || await reader.FindLatestSourceAsync(contactId, ct) is {} newest
                 && MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
-        if (current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability) || document)
+        if (current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
+                || WhatsAppAssistantSupportPolicy.Handles(outcome.Value.Proposal)
+                || document)
             && await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) is {} terminalSource)
             terminal=await automatic.PrepareTerminalAsync(original,terminalSource,outcome.Value,ct);
         if (current && quota && await reader.FindSourceAsync(contactId, original.SourceMessageId, ct) is { Spreadsheet: {} quotaSheet } quotaSource

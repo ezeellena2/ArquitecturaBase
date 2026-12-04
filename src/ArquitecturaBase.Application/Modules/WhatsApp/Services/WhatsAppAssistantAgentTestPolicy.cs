@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
@@ -14,8 +15,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// proposals, checked like a conversation checks them (without spending its daily limit).
 /// </summary>
 internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientReader recipients, ISystemSettingsReader settings, IStructuredFormSource forms,
-    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities)
+    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel? support = null)
 {
+    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
     public const string ChannelId = "whatsapp-assistant-test";
 
     // As in a conversation with the agent: the engine preloads the agent, the form candidates and the history, and the test closes on
@@ -42,9 +44,9 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
         var presentation = await settings.FindPresentationAsync(ct);
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(presentation.DefaultTimeZoneId, out _)) return WhatsAppAssistantErrors.Unavailable;
         // B5: without Formularios, Probar asks only for what is installed, like the conversation.
-        return capabilities.Installed(new AssistantChannelContext(ChannelId, actorUserId, subject, recipient.Culture, presentation.DefaultTimeZoneId,
+        return await capabilities.ForTestAsync(new AssistantChannelContext(ChannelId, actorUserId, subject, recipient.Culture, presentation.DefaultTimeZoneId,
             new([WhatsAppPermissions.ConfigureAssistant, WhatsAppPermissions.Read], []), Capabilities, [new("assistant_proposal", 2)])
-        { InteractionMode = AssistantInteractionMode.Assistant, ChannelConversationId = contactId, PreloadedCapabilities = Preloaded });
+        { InteractionMode = AssistantInteractionMode.Assistant, ChannelConversationId = contactId, PreloadedCapabilities = Preloaded }, ct);
     }
 
     /// <summary>
@@ -66,9 +68,9 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
     {
         var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
         if (proposals.Count == 0) return [];
-        // A form or a question about which form goes alone, as in a conversation; mixed with other actions it hands off.
+        // A form, a question about which form or a support request goes alone, as in a conversation; mixed with other actions it hands off.
         if (proposals is [var single] && !WhatsAppAssistantReplyPolicy.IsAgent(single))
-            return await FormAsync(single, context, ct) is { } form ? [form] : [];
+            return await NonAgentAsync(single, agent, context, ct) is { } action ? [action] : [];
         var (steps, failure) = proposals.All(WhatsAppAssistantReplyPolicy.IsAgent)
             ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture) : ([], "replyNotAllowed");
         if (failure is not null)
@@ -89,9 +91,38 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
             Form = action.Form is { } form ? form with { Fields = [] } : null,
         })];
 
-    private async Task<WhatsAppAssistantAgentTestAction?> FormAsync(AssistantObservedProposal proposal, AssistantChannelContext context, CancellationToken ct)
+    private async Task<WhatsAppAssistantAgentTestAction?> NonAgentAsync(
+        AssistantObservedProposal proposal,
+        WhatsAppAssistantAgentRow agent,
+        AssistantChannelContext context,
+        CancellationToken ct)
     {
         var subject = context.SubjectUserId!.Value;
+        if (proposal.Payload is SupportRequestProposalPayload supportPayload)
+        {
+            var access = await supportChannel.FindAccessAsync(subject, ct);
+            if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != proposal.Capability) return null;
+            if (!WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
+            {
+                return Action(WhatsAppAssistantReplyPolicy.HandOff(proposal, agent, context.Culture, "replyNotAllowed").Steps[0]);
+            }
+
+            var preview = WhatsAppAssistantSupportText.FromProposal(Guid.CreateVersion7(), proposal.Id, supportPayload, photoCount: 0, context.Culture);
+            if (preview is null) return null;
+            var record = WhatsAppAssistantSupportPolicy.CaseRecord(agent, context.Culture);
+            return new(
+                WhatsAppAssistantActionKind.SupportRequest,
+                record.CaseSource,
+                record.CaseTitle,
+                "",
+                [],
+                preview.Body,
+                preview.Buttons?.Select(button => button.Title).ToArray(),
+                null,
+                null,
+                null);
+        }
+
         if (proposal.Capability is { Id: "forms.propose-registration", Version: 1 })
         {
             var prefill = await forms.ValidatePrefillAsync(new(subject, context.Culture, proposal), ct);

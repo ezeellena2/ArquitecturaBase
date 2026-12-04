@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 
@@ -14,10 +15,14 @@ public sealed record WhatsAppAssistantCaseView(Guid Id, int Order, string When, 
 public sealed record WhatsAppAssistantFallbackView(string Action, Guid? FormDefinitionId, string? Instructions,
     IReadOnlyList<WhatsAppAssistantCaseButtonView>? Buttons);
 
+/// <summary>«De Soporte»: active built-in case when Support is installed.</summary>
+public sealed record WhatsAppAssistantSupportCaseView(string When, string Input, string Action);
+
 /// <summary>whatsapp.agent@1: the profile, the own cases in order, «Cualquier otra cosa», the limits and the allowed actions.</summary>
 public sealed record WhatsAppAssistantAgentPayload(string Name, string Introduction, string Tone, string Does, string DoesNot,
     IReadOnlyList<WhatsAppAssistantCaseView> Cases, WhatsAppAssistantFallbackView Fallback, IReadOnlyList<string> BlockedTopics,
-    string CannotPromise, int MaxReplyLength, IReadOnlyList<string> AllowedActions) : AssistantCapabilityPayload;
+    string CannotPromise, int MaxReplyLength, IReadOnlyList<string> AllowedActions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WhatsAppAssistantSupportCaseView? SupportCase = null) : AssistantCapabilityPayload;
 
 /// <summary>A confirmed fact of the business information, with the id «Usó» names.</summary>
 public sealed record WhatsAppAssistantFactView(string Id, string Zone, string Label, string Text);

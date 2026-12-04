@@ -92,4 +92,18 @@
   <data name="SpreadsheetUnknown" xml:space="preserve"><value>No reconocí las filas de esta planilla. ¿Qué querés cargar con ella?</value></data>
   <data name="SpreadsheetDuplicate" xml:space="preserve"><value>Esta planilla ya me llegó el {0}. No la cargo de nuevo.</value></data>
   <data name="SpreadsheetReason" xml:space="preserve"><value>Leyó la fila {1} de la planilla «{0}» que mandó la persona.</value></data>
+  <data name="SupportCaseWhen" xml:space="preserve"><value>Cuenta un problema con la app o pide una mejora.</value></data>
+  <data name="SupportProposalProblemHeader" xml:space="preserve"><value>*Pedido al soporte de la app · Problema*</value></data>
+  <data name="SupportProposalImprovementHeader" xml:space="preserve"><value>*Pedido al soporte de la app · Mejora*</value></data>
+  <data name="SupportProposalWhatHappened" xml:space="preserve"><value>*Qué pasó:* {0}</value></data>
+  <data name="SupportProposalWhatNeeded" xml:space="preserve"><value>*Qué necesitás:* {0}</value></data>
+  <data name="SupportProposalPhotos" xml:space="preserve"><value>Fotos: {0}</value></data>
+  <data name="SupportProposalFooter" xml:space="preserve"><value>Le llega al soporte de la app con tu nombre y tu correo.</value></data>
+  <data name="SupportCreateButton" xml:space="preserve"><value>Crear pedido</value></data>
+  <data name="SupportChangePrompt" xml:space="preserve"><value>Contame qué cambio, por escrito o con un audio.</value></data>
+  <data name="SupportAskWhatHappened" xml:space="preserve"><value>Contame qué pasó: qué estabas haciendo y qué salió. Mandalo por escrito o con un audio, y si tenés una captura, mandala también.</value></data>
+  <data name="SupportAskWhatNeeded" xml:space="preserve"><value>Contame qué necesitás: qué querés hacer y cómo te ayudaría. Mandalo por escrito o con un audio, y si tenés una captura, mandala también.</value></data>
+  <data name="SupportAskKind" xml:space="preserve"><value>¿Es algo que no anda o una mejora?</value></data>
+  <data name="SupportKindProblemButton" xml:space="preserve"><value>Algo que no anda</value></data>
+  <data name="SupportKindImprovementButton" xml:space="preserve"><value>Una mejora</value></data>
 </root>

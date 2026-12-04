@@ -29,7 +29,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         return account;
     }
 
-    public async Task<Result<WhatsAppAssistantContextResponse>> CaptureAsync(WhatsAppContact contact, Guid? operatorUserId, CancellationToken ct)
+    public async Task<Result<WhatsAppAssistantContextResponse>> CaptureAsync(WhatsAppContact contact, Guid? operatorUserId, CancellationToken ct, bool spreadsheet = false)
     {
         var automatic = operatorUserId is null;
         if (contact.Mode != (automatic ? WhatsAppConversationMode.Assistant : WhatsAppConversationMode.Manual))
@@ -57,7 +57,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
             new("forms.authoring.forms",1),new("forms.authoring.catalogs",1),new("forms.authoring.propose-form",2),new("forms.authoring.propose-catalog",2),
             new("forms.authoring.propose-import",1),new("forms.authoring.decline",1)]};
         // With a saved agent, its capabilities; and B5: without Formularios only what is installed, or the engine rejects every turn.
-        context = await capabilities.ForConversationAsync(context, automatic, ct);
+        context = await capabilities.ForConversationAsync(context, automatic, ct, spreadsheet);
         return new WhatsAppAssistantContextResponse(context, WhatsAppFormRecipientRevision.Create(actorUserId, recipient));
     }
 
@@ -117,7 +117,10 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     public static AssistantChannelContext WithSpreadsheet(AssistantChannelContext context) => context with
     {
         PreloadedCapabilities = context.PreloadedCapabilities?.Where(capability => !TextRegistration.Contains(capability)).ToArray(),
-        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability => !TextRegistration.Contains(capability) && !SpreadsheetCapabilities.Contains(capability)),
+        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability =>
+            (capability.Id.StartsWith("forms.", StringComparison.Ordinal) || capability.Id.StartsWith("whatsapp.", StringComparison.Ordinal))
+            && !TextRegistration.Contains(capability)
+            && !SpreadsheetCapabilities.Contains(capability)),
             .. SpreadsheetCapabilities],
     };
 

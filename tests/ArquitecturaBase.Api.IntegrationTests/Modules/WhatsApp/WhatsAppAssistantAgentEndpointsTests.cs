@@ -304,13 +304,138 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         await WhatsAppAssistantAgentContractCapture.WriteAsync(ready, "suggestion-text-ready", Ct);
     }
 
+    [Fact]
+    public async Task Support_case_and_action_depend_on_the_neutral_support_port_and_probar_previews_the_proposal()
+    {
+        var supportCapability = new AssistantCapabilityReference("support.propose-request", 1);
+        var enabledSupport = new NeutralSupportPort(SupportRequestChannelAvailability.Available, supportCapability);
+        var disabledSupport = new NeutralSupportPort(SupportRequestChannelAvailability.NotInstalled, null);
+
+        await using var withoutSupport = await Host.CreateAsync(factory, Ct, support: disabledSupport);
+        var offManager = await withoutSupport.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using var readOff = await withoutSupport.SendAsync("GET", Route, offManager);
+        Assert.False((await readOff.ReadJsonAsync()).TryGetProperty("supportCase", out _));
+
+        using var forbiddenAction = await withoutSupport.SendAsync("PUT", Route, offManager, new
+        {
+            expectedRevision = 0,
+            originalCulture = "es",
+            profile = new
+            {
+                name = "Asistente",
+                introduction = "",
+                tone = "",
+                does = "",
+                doesNot = "",
+                handoffMessage = new { es = "Te paso con una persona.", en = (string?)null },
+            },
+            cases = new object[]
+            {
+                new { id = Hours, when = "Pide soporte de la app", inputType = "Any", isActive = true, action = new { kind = "SupportRequest" } },
+            },
+            fallback = new { kind = "NoReply" },
+            limits = new
+            {
+                blockedTopics = Array.Empty<string>(),
+                cannotPromise = "",
+                maxReplyLength = 400,
+                dailyReplyLimit = 10,
+                dailyOfferLimit = 2,
+                allowedActions = new[] { "SendForm", "ExactText", "DraftedReply", "AskButtons", "Handoff", "NoReply" },
+                maxSpreadsheetLoads = 3,
+                maxDocumentPages = 10,
+                declinedReofferDays = (int?)null,
+            },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, forbiddenAction.StatusCode);
+        Assert.True((await forbiddenAction.ReadJsonAsync()).GetProperty("errors").TryGetProperty("cases[0].action.kind", out _));
+
+        await using var withSupport = await Host.CreateAsync(factory, Ct, support: enabledSupport);
+        var onManager = await withSupport.OperatorAsync(WhatsAppPermissions.ConfigureAssistant, WhatsAppPermissions.Read);
+        var contactId = await withSupport.LinkedContactAsync("Laura Ríos", "laura.probar@example.com");
+
+        using var readEs = await withSupport.SendAsync("GET", Route, onManager);
+        var esSupportCase = (await readEs.ReadJsonAsync()).GetProperty("supportCase");
+        Assert.Equal(("Cuenta un problema con la app o pide una mejora.", true),
+            (esSupportCase.GetProperty("when").GetString(), esSupportCase.GetProperty("isActive").GetBoolean()));
+
+        using var readEn = await withSupport.SendAsync("GET", Route, onManager, acceptLanguage: "en");
+        var enSupportCase = (await readEn.ReadJsonAsync()).GetProperty("supportCase");
+        Assert.Equal(("Reports a problem with the app or asks for an improvement.", true),
+            (enSupportCase.GetProperty("when").GetString(), enSupportCase.GetProperty("isActive").GetBoolean()));
+
+        using var saved = await withSupport.SendAsync("PUT", Route, onManager, new
+        {
+            expectedRevision = 0,
+            originalCulture = "es",
+            supportCaseActive = false,
+            profile = new
+            {
+                name = "Asistente",
+                introduction = "",
+                tone = "",
+                does = "",
+                doesNot = "",
+                handoffMessage = new { es = "Te paso con una persona.", en = (string?)null },
+            },
+            cases = new object[]
+            {
+                new { id = Hours, when = "Pide soporte de la app", inputType = "Any", isActive = true, action = new { kind = "SupportRequest" } },
+            },
+            fallback = new { kind = "NoReply" },
+            limits = new
+            {
+                blockedTopics = Array.Empty<string>(),
+                cannotPromise = "",
+                maxReplyLength = 400,
+                dailyReplyLimit = 10,
+                dailyOfferLimit = 2,
+                allowedActions = new[] { "SendForm", "ExactText", "DraftedReply", "AskButtons", "Handoff", "NoReply" },
+                maxSpreadsheetLoads = 3,
+                maxDocumentPages = 10,
+                declinedReofferDays = (int?)null,
+            },
+        });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var savedJson = await saved.ReadJsonAsync();
+        Assert.False(savedJson.GetProperty("supportCase").GetProperty("isActive").GetBoolean());
+        Assert.Equal("SupportRequest", Assert.Single(savedJson.GetProperty("cases").EnumerateArray()).GetProperty("action").GetProperty("kind").GetString());
+
+        var testId = Guid.NewGuid();
+        using var started = await withSupport.SendAsync("POST", Route + "/tests", onManager, new { requestId = testId, contactId, messages = new[] { "No anda el botón de exportar." } });
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        withSupport.Operations.Complete(
+            testId,
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), supportCapability,
+                new SupportRequestProposalPayload("problem", "No exporta", "El botón de exportar da error.", null)));
+        using var completed = await withSupport.SendAsync("GET", Route + $"/tests/{testId}?contactId={contactId}", onManager);
+        var preview = Assert.Single((await completed.ReadJsonAsync()).GetProperty("actions").EnumerateArray());
+        Assert.Equal(("SupportRequest", "Own", "Pide soporte de la app"),
+            (preview.GetProperty("kind").GetString(), preview.GetProperty("caseSource").GetString(), preview.GetProperty("caseTitle").GetString()));
+        Assert.Contains("*Pedido al soporte de la app · Problema*", preview.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, enabledSupport.CreatedCount);
+    }
+
+    private sealed class NeutralSupportPort(SupportRequestChannelAvailability availability, AssistantCapabilityReference? capability) : ISupportRequestChannel
+    {
+        public int CreatedCount { get; private set; }
+        public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(new SupportRequestAccess(availability, availability == SupportRequestChannelAvailability.Available, capability,
+                availability == SupportRequestChannelAvailability.Available ? new(5, 5_000_000, 120, 4000) : SupportRequestLimits.None));
+        public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken)
+        {
+            CreatedCount++;
+            return Task.FromResult(Result.Failure<SupportRequestCreatedResponse>(Error.Conflict("Test", "Not expected")));
+        }
+    }
+
     private sealed partial class Host : IAsyncDisposable
     {
         private Host(WebApplicationFactory<Program> app) => App = app;
         public WebApplicationFactory<Program> App { get; }
         public Operations Operations { get; } = new();
 
-        public static async Task<Host> CreateAsync(ApiFactory factory, CancellationToken ct, FakeMetaHandler? meta = null)
+        public static async Task<Host> CreateAsync(ApiFactory factory, CancellationToken ct, FakeMetaHandler? meta = null, ISupportRequestChannel? support = null)
         {
             var connection = factory.NewDatabaseConnectionString("assistant_agent");
             Host? host = null;
@@ -318,6 +443,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                 .ConfigureTestServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(_ => host!.Operations));
+                    if (support is not null) services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(support));
                     if (meta is not null) Dispatching(services, meta);
                 }));
             host = new Host(app);
@@ -327,11 +453,12 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
             return host;
         }
 
-        public async Task<HttpResponseMessage> SendAsync(string method, string path, Guid? actor, object? body = null)
+        public async Task<HttpResponseMessage> SendAsync(string method, string path, Guid? actor, object? body = null, string? acceptLanguage = null)
         {
             using var client = App.CreateClient();
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
             if (actor is { } id) request.Headers.Add(TestAuthHandler.UserIdHeader, id.ToString());
+            if (acceptLanguage is not null) request.Headers.Add("Accept-Language", acceptLanguage);
             if (body is not null || method is "PUT" or "POST") request.Content = JsonContent.Create(body ?? new { });
             return await client.SendAsync(request, Ct);
         }

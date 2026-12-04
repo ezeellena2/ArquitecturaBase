@@ -5,8 +5,10 @@ using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -79,5 +81,79 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
 
         Assert.Equal([15, 16, 13, 3, 15, 3, 15, 16, 14, 3, 16, 3], counts);
         Assert.All(counts, count => Assert.InRange(count, 1, 16));
+    }
+
+    // Fase 7: when the person may request support, the automatic conversation adds the support proposal capability, except on spreadsheet
+    // turns, so no turn passes the engine's cap of sixteen definitions.
+    [Fact]
+    public async Task With_support_allowed_the_automatic_assistant_omits_it_with_a_spreadsheet_and_never_passes_sixteen_definitions()
+    {
+        var supportCapability = new AssistantCapabilityReference("support.propose-request", 1);
+        var support = new NeutralSupportDouble(supportCapability);
+        var supportSource = new NeutralSupportCapabilitySource(supportCapability);
+        await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(support));
+            services.AddSingleton<IAssistantCapabilitySource>(supportSource);
+        }));
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var (withoutSpreadsheet, withSpreadsheet, definitions) = await host.ScopeAsync(async services =>
+        {
+            var contact = await services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().SingleAsync(row => row.Id == person.ContactId, Ct);
+            var normal = await services.GetRequiredService<WhatsAppAssistantAccessPolicy>().CaptureAsync(contact, null, Ct);
+            var sheet = await services.GetRequiredService<WhatsAppAssistantAccessPolicy>().CaptureAsync(contact, null, Ct, spreadsheet: true);
+            Assert.True(normal.IsSuccess);
+            Assert.True(sheet.IsSuccess);
+            var declared = services.GetServices<IAssistantCapabilitySource>().SelectMany(source => source.Definitions)
+                .ToDictionary(definition => new AssistantCapabilityReference(definition.Id, definition.Version));
+            return (normal.Value.Context, sheet.Value.Context, declared);
+        });
+        int Offered(AssistantChannelContext offered, AssistantAttachmentKind file) =>
+            offered.AllowedCapabilities.Count(reference => definitions[reference].OfferedWith(file)) + offered.AllowedTerminals.Count;
+
+        Assert.Contains(supportCapability, withoutSpreadsheet.AllowedCapabilities);
+        Assert.DoesNotContain(supportCapability, withSpreadsheet.AllowedCapabilities);
+
+        var counts = new[]
+        {
+            Offered(withoutSpreadsheet, AssistantAttachmentKind.None),
+            Offered(withSpreadsheet, AssistantAttachmentKind.Spreadsheet),
+            Offered(WhatsAppAssistantAccessPolicy.WithDocument(withoutSpreadsheet), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
+            Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
+            Offered(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), AssistantAttachmentKind.None),
+            Offered(WhatsAppAssistantAccessPolicy.WithAgent(withSpreadsheet, automatic: true), AssistantAttachmentKind.Spreadsheet),
+            Offered(WhatsAppAssistantAccessPolicy.WithDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
+            Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
+        };
+
+        Assert.Equal([16, 16, 14, 3, 15, 3, 16, 16, 15, 3, 16, 3], counts);
+        Assert.All(counts, count => Assert.InRange(count, 1, 16));
+    }
+
+    private sealed class NeutralSupportDouble(AssistantCapabilityReference capability) : ISupportRequestChannel
+    {
+        public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, capability, new(5, 5_000_000, 120, 4000)));
+        public Task<ArquitecturaBase.Domain.Results.Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class NeutralSupportCapabilitySource(AssistantCapabilityReference capability) : IAssistantCapabilitySource
+    {
+        public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
+        [
+            new(capability.Id, capability.Version, AssistantCapabilityKind.Proposal, "Neutral support proposal",
+                """{"type":"object","properties":{},"required":[],"additionalProperties":false}""",
+                """{"type":"object","properties":{},"required":[],"additionalProperties":false}""",
+                new([], []), new(1024, 1024, 1, 5)),
+        ];
+        public Task<ArquitecturaBase.Domain.Results.Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public ArquitecturaBase.Domain.Results.Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference reference, string outputJson) =>
+            throw new NotSupportedException();
     }
 }

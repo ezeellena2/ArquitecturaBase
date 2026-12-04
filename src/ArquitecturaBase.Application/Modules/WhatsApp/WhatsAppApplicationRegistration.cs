@@ -57,11 +57,14 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppAssistantTerminalPolicy>();
         services.AddScoped<WhatsAppAssistantAuthoringPolicy>();
         services.AddScoped<IWhatsAppAssistantAuthoringService, WhatsAppAssistantAuthoringService>();
+        services.AddScoped<WhatsAppAssistantSupportPolicy>();
+        services.AddScoped<IWhatsAppAssistantSupportService, WhatsAppAssistantSupportService>();
         services.AddScoped<WhatsAppAssistantDocumentPolicy>();
         services.AddScoped<WhatsAppAssistantSpreadsheetPolicy>();
         services.AddScoped<WhatsAppAssistantLoadAcceptancePolicy>();
         services.AddScoped<IWhatsAppAssistantDocumentService, WhatsAppAssistantDocumentService>();
         services.AddScoped<IWhatsAppAssistantService, WhatsAppAssistantService>();
+        services.AddScoped<WhatsAppAssistantAgentReadPolicy>();
         services.AddScoped<IWhatsAppAssistantAgentService, WhatsAppAssistantAgentService>();
         services.AddScoped<WhatsAppAssistantHandoffPolicy>();
         services.AddScoped<WhatsAppAssistantReplyPolicy>();

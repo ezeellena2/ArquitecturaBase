@@ -17,6 +17,12 @@ public interface IWhatsAppAssistantReader
     Task<WhatsAppAssistantChoiceRow?> FindLatestCaseTapAsync(Guid contactId, CancellationToken ct);
     /// <summary>The operation of the latest authoring summary sent to the contact: only its buttons count.</summary>
     Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId, CancellationToken ct);
+    /// <summary>Fase 7: the newest business inbound when it is an unanswered tap on a support proposal or kind button.</summary>
+    Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId, CancellationToken ct) =>
+        Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
+    /// <summary>Fase 7: the operation of the latest proposed support request sent to the contact: only its buttons count.</summary>
+    Task<Guid?> FindLatestSupportRequestAsync(Guid contactId, CancellationToken ct) =>
+        Task.FromResult<Guid?>(null);
     /// <summary>The operation the next message changes, when the latest automatic reference is the reply to «Cambiar algo».</summary>
     Task<Guid?> FindChangeRequestAsync(Guid contactId, CancellationToken ct);
     /// <summary>Task 9 of the documents: the read document of a message, with its copy and its reading, whatever pairs with it now.</summary>
