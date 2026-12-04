@@ -3,6 +3,11 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 
+public sealed record WhatsAppSupportPhotoRow(Guid MessageId, string StorageKey, long Size, string Sha256)
+{
+    public override string ToString() => "WhatsAppSupportPhotoRow { Content = [REDACTED] }";
+}
+
 public interface IWhatsAppAssistantReader
 {
     Task<WhatsAppAssistantSuggestionPointerResponse?> FindCurrentAsync(Guid contactId, CancellationToken ct);
@@ -23,6 +28,14 @@ public interface IWhatsAppAssistantReader
     /// <summary>Fase 7: the operation of the latest proposed support request sent to the contact: only its buttons count.</summary>
     Task<Guid?> FindLatestSupportRequestAsync(Guid contactId, CancellationToken ct) =>
         Task.FromResult<Guid?>(null);
+    /// <summary>Fase 7: the stored JPEG/PNG photos of the support request's message and its paired messages across the operation chain.</summary>
+    Task<IReadOnlyList<WhatsAppSupportPhotoRow>> ListSupportPhotosAsync(
+        Guid contactId,
+        Guid requestId,
+        Guid sourceMessageId,
+        Guid? previousRequestId,
+        CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<WhatsAppSupportPhotoRow>>([]);
     /// <summary>The operation the next message changes, when the latest automatic reference is the reply to «Cambiar algo».</summary>
     Task<Guid?> FindChangeRequestAsync(Guid contactId, CancellationToken ct);
     /// <summary>Task 9 of the documents: the read document of a message, with its copy and its reading, whatever pairs with it now.</summary>

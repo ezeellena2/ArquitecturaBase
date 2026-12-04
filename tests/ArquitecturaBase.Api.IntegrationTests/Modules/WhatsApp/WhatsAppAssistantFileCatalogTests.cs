@@ -119,18 +119,20 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
             Offered(withoutSpreadsheet, AssistantAttachmentKind.None),
             Offered(withSpreadsheet, AssistantAttachmentKind.Spreadsheet),
             Offered(WhatsAppAssistantAccessPolicy.WithDocument(withoutSpreadsheet), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet, photo: true), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet, photo: false), AssistantAttachmentKind.Document),
             Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
             Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
             Offered(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), AssistantAttachmentKind.None),
             Offered(WhatsAppAssistantAccessPolicy.WithAgent(withSpreadsheet, automatic: true), AssistantAttachmentKind.Spreadsheet),
             Offered(WhatsAppAssistantAccessPolicy.WithDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), photo: true), AssistantAttachmentKind.Document),
+            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), photo: false), AssistantAttachmentKind.Document),
             Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
             Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
         };
 
-        Assert.Equal([16, 16, 14, 3, 15, 3, 16, 16, 15, 3, 16, 3], counts);
+        Assert.Equal([16, 16, 14, 4, 3, 15, 3, 16, 16, 15, 4, 3, 16, 3], counts);
         Assert.All(counts, count => Assert.InRange(count, 1, 16));
     }
 

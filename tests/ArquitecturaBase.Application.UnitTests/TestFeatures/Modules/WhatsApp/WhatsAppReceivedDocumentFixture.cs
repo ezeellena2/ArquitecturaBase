@@ -30,6 +30,7 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
     public StructuredAttachmentPreparation? Preparation { get; set; }
     public StructuredDocumentLoading Loading { get; set; } = new(true, true);
     public bool MayAuthor { get; set; }
+    public bool CanRequestSupport { get; set; }
     public bool InstallationReadsDocuments { get; set; } = true;
     public bool FollowedByText { get; set; }
     /// <summary>Task 9: the contiguous text or audio, before or after it, is its request (the reader pairs them as a spreadsheet).</summary>
@@ -60,7 +61,8 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
         Assert.True(Message.SetDocumentDescriptor("1234", contentType, metaHash ?? Hash(Content), fileName));
         var recipientGuard = new WhatsAppFormActionPolicy(Host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true), Host.Context.Clock);
         var conversations = new Conversations(this);
-        var preparation = new WhatsAppReceivedDocumentPreparationPolicy(this, this, Files, Host.Context.Recipients, recipientGuard, this, this, Host.Agents);
+        var supportPolicy = new WhatsAppAssistantSupportPolicy(Host.Reader, Host.Agents, new SupportAccess(this));
+        var preparation = new WhatsAppReceivedDocumentPreparationPolicy(this, this, Files, Host.Context.Recipients, recipientGuard, this, this, supportPolicy);
         var replies = new WhatsAppReceivedDocumentReplyPolicy(Host.Context.Policy, WhatsAppAssistantAcceptanceFixture.CreateAutomatic(Host), Host.Requests,
             new WhatsAppAssistantHandoffPolicy(conversations, recipientGuard, Host.Context.Clock), Host.Context.Clock);
         var reading = new WhatsAppReceivedDocumentReadingPolicy(Host.Context.Users, Host.Context.Recipients, Host.Context.Settings, new FakeWhatsAppSettings(),
@@ -198,5 +200,16 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
         public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(DateTime cutoffUtc, CancellationToken ct) => throw new NotSupportedException();
         public void Add(WhatsAppReadState state) => throw new NotSupportedException();
         public void Add(WhatsAppOutgoingMessage outgoing) => host.Host.Conversation.Add(outgoing);
+    }
+
+    private sealed class SupportAccess(WhatsAppReceivedDocumentFixture host) : ISupportRequestChannel
+    {
+        public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(host.CanRequestSupport && requesterUserId == host.Host.Context.Subject.Id
+                ? new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, new("support.propose-request", 1), new(5, 5 * 1024 * 1024, 120, 4000))
+                : SupportRequestAccess.NotInstalled);
+
+        public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

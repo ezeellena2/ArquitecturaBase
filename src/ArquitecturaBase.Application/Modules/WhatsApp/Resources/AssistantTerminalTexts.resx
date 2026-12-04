@@ -106,4 +106,11 @@
   <data name="SupportAskKind" xml:space="preserve"><value>¿Es algo que no anda o una mejora?</value></data>
   <data name="SupportKindProblemButton" xml:space="preserve"><value>Algo que no anda</value></data>
   <data name="SupportKindImprovementButton" xml:space="preserve"><value>Una mejora</value></data>
+  <data name="SupportCreatedWithKey" xml:space="preserve"><value>Listo: tu pedido es {0}. Lo seguís en la app: {1}</value></data>
+  <data name="SupportCreatedWithoutKey" xml:space="preserve"><value>Listo: creé tu pedido al soporte. El número lo ves en la app: {0}</value></data>
+  <data name="SupportAlreadyCreatedWithKey" xml:space="preserve"><value>Ese pedido ya lo creé: es {0}.</value></data>
+  <data name="SupportAlreadyCreatedWithoutKey" xml:space="preserve"><value>Ese pedido ya lo creé. Lo seguís en la app: {0}</value></data>
+  <data name="SupportRateLimited" xml:space="preserve"><value>Llegaste al tope de {0} pedidos por hora. Probá de nuevo a las {1}.</value></data>
+  <data name="SupportNoPermission" xml:space="preserve"><value>Tu cuenta ya no puede pedir ayuda al soporte desde acá.</value></data>
+  <data name="SupportNotCreated" xml:space="preserve"><value>No pude crear el pedido. Tocá «Cambiar algo» y probá de nuevo, o envialo desde la app.</value></data>
 </root>

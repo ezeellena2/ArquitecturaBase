@@ -114,14 +114,25 @@ internal static class MetaWebhook
     public static JsonObject TemplateButton(string waMessageId, string? from, string? fromUserIdentifier, DateTime sentAtUtc, string payload, string text) =>
         Message(waMessageId, from, fromUserIdentifier, sentAtUtc, "button", new JsonObject { ["payload"] = payload, ["text"] = text });
 
-    public static JsonObject Image(string waMessageId, string? from, string? fromUserIdentifier, DateTime sentAtUtc) =>
-        Message(waMessageId, from, fromUserIdentifier, sentAtUtc, "image", new JsonObject
+    public static JsonObject Image(
+        string waMessageId,
+        string? from,
+        string? fromUserIdentifier,
+        DateTime sentAtUtc,
+        string? caption = "Mirá esta foto",
+        string mimeType = "image/jpeg",
+        string sha256 = "JTF3Dq2S5uMyJnl2OZw6a0VvbQuVWb0uYUCb+KeBP4U=",
+        string mediaId = "1003383421387256")
+    {
+        var image = new JsonObject
         {
-            ["caption"] = "Mirá esta foto",
-            ["mime_type"] = "image/jpeg",
-            ["sha256"] = "JTF3Dq2S5uMyJnl2OZw6a0VvbQuVWb0uYUCb+KeBP4U=",
-            ["id"] = "1003383421387256",
-        });
+            ["mime_type"] = mimeType,
+            ["sha256"] = sha256,
+            ["id"] = mediaId,
+        };
+        if (caption is not null) image["caption"] = caption;
+        return Message(waMessageId, from, fromUserIdentifier, sentAtUtc, "image", image);
+    }
 
     /// <summary>Un documento, con su nombre y su <c>caption</c> si los trae (referencia del tipo <c>document</c>).</summary>
     public static JsonObject Document(string waMessageId, string? from, string? fromUserIdentifier, DateTime sentAtUtc, string? fileName,

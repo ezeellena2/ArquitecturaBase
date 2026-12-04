@@ -1,5 +1,8 @@
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -10,8 +13,14 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAssistantSupportPolicy(
     IWhatsAppAssistantReader reader,
     IWhatsAppAssistantAgentReader agents,
-    ISupportRequestChannel support)
+    ISupportRequestChannel support,
+    IAssistantOperations? operations = null,
+    IPublicOrigin? origin = null,
+    TimeProvider? clock = null)
 {
+    private const string ChannelOrigin = "whatsapp";
+    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
+
     public static bool Handles(AssistantObservedProposal? proposal) =>
         proposal?.Payload is SupportRequestProposalPayload;
 
@@ -26,6 +35,43 @@ internal sealed class WhatsAppAssistantSupportPolicy(
         return own is not null
             ? new(WhatsAppAssistantActionKind.SupportRequest, WhatsAppAssistantCaseSource.Own, own.Id, own.When, "", [], 1, 1)
             : new(WhatsAppAssistantActionKind.SupportRequest, WhatsAppAssistantCaseSource.Own, null, WhatsAppAssistantSupportText.Text("SupportCaseWhen", culture), "", [], 1, 1);
+    }
+
+    public async Task<(int MaxDocumentPages, bool CanProposeSupport)> FindDocumentSupportAsync(Guid subjectUserId, CancellationToken ct)
+    {
+        var agent = await agents.FindMainAsync(ct);
+        var maxPages = agent?.Limits.MaxDocumentPages ?? WhatsAppAssistantAgentLimits.DefaultDocumentPages;
+        if (!HasActiveSupportCase(agent))
+        {
+            return (maxPages, false);
+        }
+
+        var access = await supportChannel.FindAccessAsync(subjectUserId, ct);
+        return (maxPages, access is { IsEnabled: true, CanRequest: true, ProposeCapability: not null });
+    }
+
+    public static IReadOnlyList<SupportRequestCaptureDescriptor> SelectCaptures(
+        IReadOnlyList<WhatsAppSupportPhotoRow> photos,
+        SupportRequestLimits limits)
+    {
+        if (photos.Count == 0 || limits.MaxCaptures <= 0 || limits.MaxCaptureBytes <= 0) return [];
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var selected = new List<SupportRequestCaptureDescriptor>(Math.Min(photos.Count, limits.MaxCaptures));
+        foreach (var photo in photos)
+        {
+            if (photo.Size <= 0 || photo.Size > limits.MaxCaptureBytes) continue;
+            if (!WhatsAppReceivedDocumentPreparationPolicy.TryParseKey(photo.StorageKey, out _, out var kind)
+                || kind is not (StructuredDocumentKind.Jpeg or StructuredDocumentKind.Png))
+            {
+                continue;
+            }
+
+            if (!seenHashes.Add(photo.Sha256)) continue;
+            selected.Add(new(photo.StorageKey, WhatsAppReceivedDocumentPreparationPolicy.MediaType(kind), photo.Size, photo.Sha256));
+            if (selected.Count >= limits.MaxCaptures) break;
+        }
+
+        return selected;
     }
 
     public async Task<Result<WhatsAppAssistantTerminalResponse?>> PrepareProposalAsync(
@@ -57,7 +103,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
         }
 
         var single = proposals[0];
-        var access = await support.FindAccessAsync(reference.SubjectUserId, ct);
+        var access = await supportChannel.FindAccessAsync(reference.SubjectUserId, ct);
         if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != single.Capability)
         {
             return WhatsAppAssistantErrors.Unavailable;
@@ -68,7 +114,11 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return ReplyNotAllowedHandOff(single.Id, agent, context.Culture);
         }
 
-        var terminal = WhatsAppAssistantSupportText.FromProposal(reference.RequestId, single.Id, payload, photoCount: 0, context.Culture);
+        var photos = payload.IsComplete
+            ? await reader.ListSupportPhotosAsync(reference.ContactId, reference.RequestId, reference.SourceMessageId, reference.PreviousRequestId, ct)
+            : [];
+        var captures = SelectCaptures(photos, access.Limits);
+        var terminal = WhatsAppAssistantSupportText.FromProposal(reference.RequestId, single.Id, payload, captures.Count, context.Culture);
         if (terminal is null) return WhatsAppAssistantErrors.InvalidProposal;
 
         return agent is null
@@ -127,7 +177,8 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return WhatsAppAssistantSupportTapOutcome.MarkOnly;
         }
 
-        var culture = WhatsAppAssistantSuggestionPolicy.Context(reference).Culture;
+        var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
+        var culture = context.Culture;
         if (await reader.FindLatestSupportRequestAsync(contactId, ct) != requestId)
         {
             return new(reference, WhatsAppAssistantSupportText.Text("AuthoringReplaced", culture), culture, null, StaleNotice: true);
@@ -138,7 +189,54 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return new(reference, WhatsAppAssistantSupportText.Text("SupportChangePrompt", culture), culture, requestId, StaleNotice: false);
         }
 
-        return WhatsAppAssistantSupportTapOutcome.MarkOnly;
+        if (!await reader.ExistsCurrentLinkAsync(reference, ct))
+        {
+            return WhatsAppAssistantSupportTapOutcome.MarkOnly;
+        }
+
+        var failed = WhatsAppAssistantSupportText.Text("SupportNotCreated", culture);
+        if (operations is null || origin?.Value is not { } publicOrigin)
+        {
+            return new(reference, failed, culture, null, StaleNotice: false);
+        }
+
+        var operation = await operations.GetAsync(context, requestId, ct);
+        if (operation.IsFailure
+            || operation.Value.Proposal is not { } proposal
+            || proposal.Id != proposalId
+            || proposal.Payload is not SupportRequestProposalPayload payload
+            || !payload.IsComplete
+            || !payload.TryGetKind(out var kind)
+            || string.IsNullOrWhiteSpace(payload.Title)
+            || string.IsNullOrWhiteSpace(payload.Description))
+        {
+            return new(reference, failed, culture, null, StaleNotice: false);
+        }
+
+        var access = await supportChannel.FindAccessAsync(reference.SubjectUserId, ct);
+        if (!access.IsEnabled)
+        {
+            return new(reference, failed, culture, null, StaleNotice: false);
+        }
+
+        var photos = await reader.ListSupportPhotosAsync(contactId, requestId, reference.SourceMessageId, reference.PreviousRequestId, ct);
+        var captures = SelectCaptures(photos, access.Limits);
+        var created = await supportChannel.CreateAsync(new(
+            reference.SubjectUserId,
+            kind,
+            payload.Title.Trim(),
+            payload.Description.Trim(),
+            ChannelOrigin,
+            captures,
+            proposalId), ct);
+
+        var body = WhatsAppAssistantSupportText.FromCreationResult(
+            created,
+            culture,
+            context.TimeZoneId,
+            publicOrigin,
+            (clock ?? TimeProvider.System).GetUtcNow());
+        return new(reference, body, culture, null, StaleNotice: false);
     }
 }
 

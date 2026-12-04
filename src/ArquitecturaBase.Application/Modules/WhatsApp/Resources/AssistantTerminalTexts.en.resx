@@ -106,4 +106,11 @@
   <data name="SupportAskKind" xml:space="preserve"><value>Is it something that isn't working or an improvement?</value></data>
   <data name="SupportKindProblemButton" xml:space="preserve"><value>Something broken</value></data>
   <data name="SupportKindImprovementButton" xml:space="preserve"><value>An improvement</value></data>
+  <data name="SupportCreatedWithKey" xml:space="preserve"><value>Done: your request is {0}. Follow it in the app: {1}</value></data>
+  <data name="SupportCreatedWithoutKey" xml:space="preserve"><value>Done: I created your support request. You'll see the number in the app: {0}</value></data>
+  <data name="SupportAlreadyCreatedWithKey" xml:space="preserve"><value>I already created that request: it's {0}.</value></data>
+  <data name="SupportAlreadyCreatedWithoutKey" xml:space="preserve"><value>I already created that request. Follow it in the app: {0}</value></data>
+  <data name="SupportRateLimited" xml:space="preserve"><value>You reached the limit of {0} requests per hour. Try again at {1}.</value></data>
+  <data name="SupportNoPermission" xml:space="preserve"><value>Your account can no longer request support from here.</value></data>
+  <data name="SupportNotCreated" xml:space="preserve"><value>I couldn't create the request. Tap "Change something" and try again, or send it from the app.</value></data>
 </root>

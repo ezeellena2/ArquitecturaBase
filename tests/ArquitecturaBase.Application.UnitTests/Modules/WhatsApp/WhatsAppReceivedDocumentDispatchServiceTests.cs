@@ -889,4 +889,43 @@ public sealed class WhatsAppReceivedDocumentDispatchServiceTests
 
         Assert.Equal((WhatsAppDocumentState.Pending, 0), (f.Message.DocumentState, f.Message.DocumentReadAttempts));
     }
+
+    [Fact]
+    public async Task A_support_only_person_gets_a_photo_downloaded_with_or_without_engine_reading_and_waits_ten_minutes_when_alone()
+    {
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4 };
+
+        // With caption and without ReadsDocuments: downloaded and stored as a capture without calling ReadDocument.
+        var withoutReading = new WhatsAppReceivedDocumentFixture(png, caption: "No anda este botón", contentType: "image/png", fileName: null)
+        {
+            Loading = new(true, false),
+            MayAuthor = false,
+            CanRequestSupport = true,
+            InstallationReadsDocuments = false,
+            Preparation = WhatsAppReceivedDocumentFixture.Prepared(StructuredDocumentKind.Png, png, pages: null),
+        };
+        var storedOnly = await withoutReading.Dispatch.PrepareAsync(withoutReading.Contact.Id, Ct);
+        Assert.True(storedOnly.IsSuccess);
+        Assert.Null(storedOnly.Value);
+        Assert.Equal((1, WhatsAppDocumentState.Stored), (withoutReading.Downloads, withoutReading.Message.DocumentState));
+        Assert.Empty(withoutReading.Replies);
+
+        // Standalone photo with ReadsDocuments: waits 10 minutes first, then downloads and requests ReadDocument.
+        var alone = new WhatsAppReceivedDocumentFixture(png, caption: null, contentType: "image/png", fileName: null)
+        {
+            Loading = StructuredDocumentLoading.None,
+            MayAuthor = false,
+            CanRequestSupport = true,
+            InstallationReadsDocuments = true,
+            Preparation = WhatsAppReceivedDocumentFixture.Prepared(StructuredDocumentKind.Png, png, pages: null),
+        };
+        Assert.Null((await alone.Dispatch.PrepareAsync(alone.Contact.Id, Ct)).Value);
+        Assert.Equal((0, WhatsAppDocumentState.Pending, (DateTime?)alone.Message.OccurredAtUtc.AddMinutes(10)),
+            (alone.Downloads, alone.Message.DocumentState, alone.Message.DocumentRequestAwaitedUntilUtc));
+
+        alone.Host.Context.Clock.Advance(TimeSpan.FromMinutes(10));
+        var readAlone = await alone.Dispatch.PrepareAsync(alone.Contact.Id, Ct);
+        Assert.NotNull(readAlone.Value?.Operation?.Document);
+        Assert.Equal((1, WhatsAppDocumentState.Reading), (alone.Downloads, alone.Message.DocumentState));
+    }
 }

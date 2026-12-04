@@ -32,6 +32,9 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
 
     public static bool Handles(AssistantCapabilityReference capability) => capability == ProposeEntry;
 
+    public async Task<bool> CanLoadAsync(Guid subjectUserId, CancellationToken ct) =>
+        (await documents.FindLoadingAsync(subjectUserId, ct)).CanLoad;
+
     /// <summary>
     /// The interpretation of a read document closed: its proposal (the documents' one, or none when a document alone closed without one)
     /// goes to the inbox with the copy and the reading, and the inbox says what to tell the person.

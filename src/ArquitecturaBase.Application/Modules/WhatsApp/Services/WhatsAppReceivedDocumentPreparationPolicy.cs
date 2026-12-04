@@ -30,7 +30,7 @@ internal enum WhatsAppReceivedDocumentDecision { Keep, NotLinked, NotAllowed, Wa
 // bytes of a macro-enabled Word nor a photo over the pixel limit); registering it is retried for a person who loads.
 internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaClient media, IStructuredAttachmentReader attachments,
     IPrivateFileStore files, IWhatsAppFormRecipientReader recipients, WhatsAppFormActionPolicy recipientGuard, IStructuredDocumentChannel documents,
-    IAssistantOperations operations, IWhatsAppAssistantAgentReader agents)
+    IAssistantOperations operations, WhatsAppAssistantSupportPolicy support)
 {
     /// <summary>The channel's id in the inbox; the source id is the message's.</summary>
     public const string ChannelId = "whatsapp";
@@ -92,7 +92,9 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
         !source.FollowedByText && nowUtc < source.OccurredAtUtc + WhatsAppAssistantSourcePolicy.PairingWindow;
 
     // What only the engine reads, as Meta declares it: a PDF or a photo. A Word is read with what its owner prepares.
-    private static bool NeedsEngine(string? contentType) => contentType?.Split(';')[0].Trim().ToLowerInvariant() is "application/pdf" or "image/jpeg" or "image/png";
+    private static bool NeedsEngine(string? contentType) => DeclaredType(contentType) is "application/pdf" or "image/jpeg" or "image/png";
+
+    private static bool IsPhoto(string? contentType) => DeclaredType(contentType) is "image/jpeg" or "image/png";
 
     public async Task<WhatsAppReceivedDocumentPlan> DecideAsync(WhatsAppReceivedDocumentSourceRow source, DateTime nowUtc, CancellationToken ct)
     {
@@ -106,22 +108,35 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
             || recipient.Culture is not ("es" or "en") || !await recipientGuard.CanReachAsync(recipient.WaId, subject, ct))
             return WhatsAppReceivedDocumentPlan.Keep;
         var loading = await documents.FindLoadingAsync(subject, ct);
-        // Only someone who can load or build forms gets it downloaded; anyone else is told so only while some form reads documents.
-        if (!loading.CanLoad && !(await attachments.CanAttachAsync(subject, ct)).Documents)
+        var (maxPages, supportPossible) = await support.FindDocumentSupportAsync(subject, ct);
+        var canSupport = IsPhoto(source.ContentType) && supportPossible;
+        var canBuild = (await attachments.CanAttachAsync(subject, ct)).Documents;
+        // Only someone who can load, build forms or attach a support screenshot gets it downloaded; anyone else is told so only while some form reads documents.
+        if (!loading.CanLoad && !canBuild && !canSupport)
             return loading.AnyFormReads ? new(WhatsAppReceivedDocumentDecision.NotAllowed, recipient.Culture) : WhatsAppReceivedDocumentPlan.Keep;
         if (!files.IsAvailable) return WhatsAppReceivedDocumentPlan.Keep;
         var engineReads = (await operations.GetAvailabilityAsync(ct)).ReadsDocuments;
-        if (!engineReads && NeedsEngine(source.ContentType)) return WhatsAppReceivedDocumentPlan.Keep;
         var requested = HasRequest(source);
+        if (!engineReads && NeedsEngine(source.ContentType))
+        {
+            if (!canSupport) return WhatsAppReceivedDocumentPlan.Keep;
+            if (!requested)
+            {
+                return MayStillBeAsked(source, nowUtc)
+                    ? new(WhatsAppReceivedDocumentDecision.Wait, recipient.Culture) { AwaitedUntilUtc = source.OccurredAtUtc + WhatsAppAssistantSourcePolicy.PairingWindow }
+                    : WhatsAppReceivedDocumentPlan.Keep;
+            }
+
+            return new(WhatsAppReceivedDocumentDecision.Download, recipient.Culture)
+                { Reads = false, CanLoad = loading.CanLoad, CanSupport = canSupport, EngineReads = false, MaxDocumentPages = maxPages };
+        }
         // One without a request that the person could not load waits for the request that may follow it (task 9: the text or the
-        // audio that follows is its request), without being downloaded; then, while no form reads documents, it stays as today.
+        // audio that follows is its request), without being downloaded; then, while no form reads documents (and it is no support photo), it stays as today.
         if (!requested && !loading.CanLoad && MayStillBeAsked(source, nowUtc))
             return new(WhatsAppReceivedDocumentDecision.Wait, recipient.Culture) { AwaitedUntilUtc = source.OccurredAtUtc + WhatsAppAssistantSourcePolicy.PairingWindow };
-        if (!loading.AnyFormReads && !requested) return WhatsAppReceivedDocumentPlan.Keep;
-        // RC2-B: «Páginas de un PDF» of the saved agent (10 until it is saved), decided with the rest of the plan.
-        var maxPages = (await agents.FindMainAsync(ct))?.Limits.MaxDocumentPages ?? WhatsAppAssistantAgentLimits.DefaultDocumentPages;
+        if (!loading.AnyFormReads && !requested && !canSupport) return WhatsAppReceivedDocumentPlan.Keep;
         return new(WhatsAppReceivedDocumentDecision.Download, recipient.Culture)
-            { Reads = requested || loading.CanLoad, CanLoad = loading.CanLoad, EngineReads = engineReads, MaxDocumentPages = maxPages };
+            { Reads = requested || loading.CanLoad || canSupport, CanLoad = loading.CanLoad, CanSupport = canSupport, EngineReads = engineReads, MaxDocumentPages = maxPages };
     }
 
     public async Task<Result<WhatsAppPreparedDocument>> AcquireAsync(WhatsAppReceivedDocumentSourceRow source, WhatsAppReceivedDocumentPlan plan, CancellationToken ct)
@@ -141,6 +156,10 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
         var sha256 = Sha256(content);
         if (sha256 != source.Sha256) return FileErrors.HashMismatch;
         var prepared = await attachments.PrepareAsync(content, source.FileName ?? string.Empty, ct);
+        if (prepared.Rejection == StructuredAttachmentRejection.Unavailable && plan.CanSupport)
+        {
+            prepared = PrepareSupportPhoto(content, source.FileName, sha256);
+        }
         // RC2-B: a PDF over the agent's pages is the person's reason, as one over the reader's own limit, and goes to the inbox with its copy.
         if (prepared.Document is { Kind: StructuredDocumentKind.Pdf, Pages: { } pages } && pages > plan.MaxDocumentPages)
             return await RejectAsync(source, plan, sender, culture, StructuredAttachmentRejection.TooManyPages, StructuredAttachmentFileKind.Pdf, content.LongLength,
@@ -243,6 +262,91 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
     }
 
     private static string Sha256(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
+
+    private static StructuredAttachmentPreparation PrepareSupportPhoto(byte[] content, string? fileName, string sha256)
+    {
+        if (TryReadPngDimensions(content, out var pngWidth, out var pngHeight))
+        {
+            return WithinImageLimits(pngWidth, pngHeight)
+                ? StructuredAttachmentPreparation.Prepared(new StructuredDocument(
+                    WhatsAppMessage.DocumentName(fileName, "image/png"),
+                    StructuredDocumentKind.Png,
+                    "image/png",
+                    content.LongLength,
+                    sha256,
+                    null,
+                    null))
+                : StructuredAttachmentPreparation.Rejected(StructuredAttachmentRejection.TooLarge, StructuredAttachmentFileKind.Image);
+        }
+
+        if (TryReadJpegDimensions(content, out var jpegWidth, out var jpegHeight))
+        {
+            return WithinImageLimits(jpegWidth, jpegHeight)
+                ? StructuredAttachmentPreparation.Prepared(new StructuredDocument(
+                    WhatsAppMessage.DocumentName(fileName, "image/jpeg"),
+                    StructuredDocumentKind.Jpeg,
+                    "image/jpeg",
+                    content.LongLength,
+                    sha256,
+                    null,
+                    null))
+                : StructuredAttachmentPreparation.Rejected(StructuredAttachmentRejection.TooLarge, StructuredAttachmentFileKind.Image);
+        }
+
+        return StructuredAttachmentPreparation.Rejected(StructuredAttachmentRejection.Unreadable, StructuredAttachmentFileKind.Unknown);
+    }
+
+    private static bool WithinImageLimits(int width, int height) =>
+        width > 0
+        && height > 0
+        && width <= StructuredAttachmentLimits.MaximumImageSide
+        && height <= StructuredAttachmentLimits.MaximumImageSide
+        && (long)width * height <= StructuredAttachmentLimits.MaximumImagePixels;
+
+    private static bool TryReadPngDimensions(ReadOnlySpan<byte> bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (bytes.Length < 24
+            || !bytes[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            || !bytes.Slice(12, 4).SequenceEqual("IHDR"u8))
+        {
+            return false;
+        }
+
+        width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(16, 4));
+        height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.Slice(20, 4));
+        return width > 0 && height > 0;
+    }
+
+    private static bool TryReadJpegDimensions(ReadOnlySpan<byte> bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return false;
+        var offset = 2;
+        while (offset + 4 <= bytes.Length)
+        {
+            if (bytes[offset] != 0xFF) return false;
+            while (offset < bytes.Length && bytes[offset] == 0xFF) offset++;
+            if (offset >= bytes.Length) return false;
+            var marker = bytes[offset++];
+            if (marker is 0xD8 or 0xD9 || marker is >= 0xD0 and <= 0xD7 || marker == 0x01) continue;
+            if (offset + 2 > bytes.Length) return false;
+            var length = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset, 2));
+            if (length < 2 || offset + length > bytes.Length) return false;
+            if (marker is 0xC0 or 0xC1 or 0xC2 && length >= 7)
+            {
+                height = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 3, 2));
+                width = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 5, 2));
+                return width > 0 && height > 0;
+            }
+
+            offset += length;
+        }
+
+        return false;
+    }
 }
 
 /// <summary>What is done with a received document: the decision and the language of the person, for the inbox and the replies.</summary>
@@ -256,6 +360,9 @@ internal sealed record WhatsAppReceivedDocumentPlan(WhatsAppReceivedDocumentDeci
 
     /// <summary>The person loads documents: the inbox takes theirs, so a registration that did not happen is retried.</summary>
     public bool CanLoad { get; init; }
+
+    /// <summary>The file is a JPEG or PNG screenshot of someone who may request support.</summary>
+    public bool CanSupport { get; init; }
 
     /// <summary>The installation reads a PDF or a photo (ReadDocument).</summary>
     public bool EngineReads { get; init; }

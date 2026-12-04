@@ -27,6 +27,10 @@ internal static class FieldErrors
     public static ValidationError Validation(string field, string message) =>
         new(new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] });
 
+    /// <summary>Un error de validación común (<c>Validation.Failed</c>) en uno o más campos.</summary>
+    public static ValidationError Validation(IReadOnlyDictionary<string, string[]> errors) =>
+        new(errors);
+
     /// <summary>Opt-in for errors whose declared metadata belongs in the field response, including conflicts.</summary>
     public static ValidationError OnWithMetadata(Error error, string field)
     {

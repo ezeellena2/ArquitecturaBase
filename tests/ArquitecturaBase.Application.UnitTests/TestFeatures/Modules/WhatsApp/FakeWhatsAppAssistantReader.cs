@@ -33,6 +33,9 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(SupportTap);
     public Guid? LatestSupportRequest {get;set;}
     public Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestSupportRequest);
+    public Dictionary<Guid,IReadOnlyList<WhatsAppSupportPhotoRow>> SupportPhotos {get;}=[];
+    public Task<IReadOnlyList<WhatsAppSupportPhotoRow>> ListSupportPhotosAsync(Guid contactId,Guid requestId,Guid sourceMessageId,Guid? previousRequestId,CancellationToken ct)=>
+        Task.FromResult(SupportPhotos.TryGetValue(requestId,out var photos)?photos:[]);
     public Guid? ChangeRequest {get;set;}
     public Task<Guid?> FindChangeRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(ChangeRequest);
     // Task 9 of the documents: the read documents by their message, the tap on a document question and the latest question's operation.

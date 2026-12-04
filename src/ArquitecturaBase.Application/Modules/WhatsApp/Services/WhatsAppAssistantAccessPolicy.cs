@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.Identity;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -94,13 +95,36 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     };
 
     /// <summary>
-    /// A read document without a request (task 9): only loading it, with or without an agent: the documents' capabilities, no preloads
-    /// and one proposal, which formularios registers in the inbox and says what to tell the person.
+    /// A read document without a request (task 9; Fase 7 for a standalone photo): only loading it when the person can load documents,
+    /// plus the support proposal capability when the standalone file is a photo and the person may request support.
     /// </summary>
-    public static AssistantChannelContext ForDocument(AssistantChannelContext context) => context with
+    public static AssistantChannelContext ForDocument(AssistantChannelContext context, bool photo = false, bool canLoadDocument = true)
     {
-        PreloadedCapabilities = null, AllowedTerminals = [new("assistant_proposal", 1)], AllowedCapabilities = DocumentCapabilities,
-    };
+        var external = photo
+            ? context.AllowedCapabilities.Where(IsExternalCapability).ToArray()
+            : [];
+        var allowed = !photo || external.Length == 0
+            ? DocumentCapabilities
+            : canLoadDocument
+                ? [.. DocumentCapabilities, .. external]
+                : [new AssistantCapabilityReference("whatsapp.no-reply", 1), .. external];
+        return context with
+        {
+            PreloadedCapabilities = null,
+            AllowedTerminals = [new("assistant_proposal", 1)],
+            AllowedCapabilities = allowed,
+        };
+    }
+
+    public static bool IsPhotoKey(string? storageKey) =>
+        WhatsAppReceivedDocumentPreparationPolicy.TryParseKey(storageKey, out _, out var kind)
+        && kind is StructuredDocumentKind.Jpeg or StructuredDocumentKind.Png;
+
+    public AssistantChannelContext Installed(AssistantChannelContext context) => capabilities.Installed(context);
+
+    private static bool IsExternalCapability(AssistantCapabilityReference capability) =>
+        !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
+        && !capability.Id.StartsWith("whatsapp.", StringComparison.Ordinal);
 
     /// <summary>VC1-A (task 29): the candidates and the rows' proposal, what loads the rows of a spreadsheet into forms.</summary>
     public static readonly AssistantCapabilityReference[] SpreadsheetCapabilities = [new("forms.documents.candidates", 1), new("forms.documents.propose-rows", 1)];
@@ -143,7 +167,8 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
 
     /// <summary>Whether a sealed context only loads a document (<see cref="ForDocument"/>).</summary>
     public static bool LoadsDocumentOnly(AssistantChannelContext context) =>
-        context.AllowedCapabilities.Count == DocumentCapabilities.Length && context.AllowedCapabilities.All(DocumentCapabilities.Contains);
+        context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
+        && context.AllowedCapabilities.All(capability => DocumentCapabilities.Contains(capability) || IsExternalCapability(capability));
 
     // A suggestion after a capture (C4) keeps its own contract, with or without an agent: its tools, no preloads and one proposal.
     public static AssistantChannelContext ForCapturedRecord(AssistantChannelContext context, Guid recordId)=>context with

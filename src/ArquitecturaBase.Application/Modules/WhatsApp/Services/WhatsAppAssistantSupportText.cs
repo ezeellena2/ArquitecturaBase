@@ -3,11 +3,13 @@ using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Resources;
+using ArquitecturaBase.Domain.Assistant;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 /// <summary>
-/// Fixed localized messages for a proposed support request or its missing datum in the WhatsApp automatic assistant (SO70).
+/// Fixed localized messages for a proposed support request, its missing datum, and «Crear pedido» in the WhatsApp automatic assistant (SO70).
 /// </summary>
 internal static class WhatsAppAssistantSupportText
 {
@@ -76,10 +78,50 @@ internal static class WhatsAppAssistantSupportText
         };
     }
 
+    public static string FromCreationResult(
+        Result<SupportRequestCreatedResponse> result,
+        string culture,
+        string timeZoneId,
+        Uri publicOrigin,
+        DateTimeOffset nowUtc)
+    {
+        if (result.IsSuccess)
+        {
+            var link = Link(publicOrigin, result.Value.RequestId);
+            return !string.IsNullOrWhiteSpace(result.Value.TicketKey)
+                ? Text("SupportCreatedWithKey", culture, result.Value.TicketKey, link)
+                : Text("SupportCreatedWithoutKey", culture, link);
+        }
+
+        if (SupportRequestChannelErrors.TryGetAlreadyCreated(result.Error, out var existingId, out var existingKey))
+        {
+            return !string.IsNullOrWhiteSpace(existingKey)
+                ? Text("SupportAlreadyCreatedWithKey", culture, existingKey)
+                : Text("SupportAlreadyCreatedWithoutKey", culture, Link(publicOrigin, existingId));
+        }
+
+        if (SupportRequestChannelErrors.TryGetRateLimit(result.Error, out var limitPerHour, out var retryAfterSeconds))
+        {
+            var zone = TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var found) ? found : TimeZoneInfo.Utc;
+            var retryAtLocal = TimeZoneInfo.ConvertTime(nowUtc.AddSeconds(retryAfterSeconds), zone);
+            return Text("SupportRateLimited", culture, DisplayNumbers.Number(limitPerHour, culture), retryAtLocal.ToString("HH:mm", CultureInfo.InvariantCulture));
+        }
+
+        if (result.Error.Code == SupportRequestChannelErrors.ForbiddenCode || result.Error.Type == ErrorType.Forbidden)
+        {
+            return Text("SupportNoPermission", culture);
+        }
+
+        return Text("SupportNotCreated", culture);
+    }
+
     public static string Text(string key, string culture, params object[] values) =>
         values.Length == 0
             ? AssistantTerminalTexts.Get(key, culture)
             : string.Format(CultureInfo.InvariantCulture, AssistantTerminalTexts.Get(key, culture), values);
+
+    private static string Link(Uri publicOrigin, Guid requestId) =>
+        new Uri(publicOrigin, $"soporte/{requestId:D}").AbsoluteUri;
 
     private static string FormatBody(SupportRequestKind kind, string title, string description, int photoCount, string culture)
     {

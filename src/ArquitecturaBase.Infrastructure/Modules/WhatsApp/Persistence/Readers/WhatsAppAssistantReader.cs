@@ -42,7 +42,11 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.SpreadsheetSize!=null && message.SpreadsheetCopySha256!=null && message.SpreadsheetPreparedJson!=null
             // Task 9 of the documents: a read document, with its copy and its reading, like a stored spreadsheet.
             || message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentState==WhatsAppDocumentState.Read && message.DocumentStorageKey!=null
-                && message.DocumentSize!=null && message.DocumentCopySha256!=null && message.DocumentReadingJson!=null));
+                && message.DocumentSize!=null && message.DocumentCopySha256!=null && message.DocumentReadingJson!=null
+            // Fase 7: a stored JPEG/PNG screenshot when the installation does not read documents.
+            || message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentState==WhatsAppDocumentState.Stored && message.DocumentStorageKey!=null
+                && (EF.Functions.Like(message.DocumentStorageKey,"%.jpg") || EF.Functions.Like(message.DocumentStorageKey,"%.png"))
+                && message.DocumentSize!=null && message.DocumentCopySha256!=null));
     private static IQueryable<WhatsAppAssistantSourceRow> SourceRows(IQueryable<WhatsAppMessage> messages,int days)=>messages.Select(message=>new WhatsAppAssistantSourceRow(
         message.Id,message.ContactId!.Value,SourceBody(message.Kind,message.Body),message.OccurredAtUtc,
         message.Kind==WhatsAppMessageKind.Audio && message.AudioContentExpiresAtUtc<message.OccurredAtUtc.AddDays(days)
@@ -103,8 +107,9 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     private async Task<WhatsAppAssistantNeighborRow?> FindPreviousAsync(WhatsAppAssistantSourceRow source,CancellationToken ct)
     {
         var nowUtc=clock.GetUtcNow().UtcDateTime;var days=await RetentionDaysAsync(ct);
-        var previous=await PreviousRows(source).FirstOrDefaultAsync(ct);
-        if(previous is null)return null;
+        var candidates=await PreviousRows(source).Take(6).ToListAsync(ct);
+        if(candidates.Count==0)return null;
+        var previous=SelectNeighbor(source,candidates,nowUtc);
         var expiresAtUtc=previous.OccurredAtUtc.AddDays(days);
         var audible=previous.Kind==WhatsAppMessageKind.Audio && previous.AudioState==WhatsAppAudioState.Completed && previous.AudioContentExpiresAtUtc>nowUtc;
         if(audible && previous.AudioContentExpiresAtUtc<expiresAtUtc)expiresAtUtc=previous.AudioContentExpiresAtUtc!.Value;
@@ -125,6 +130,32 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && previous.SpreadsheetPreparedJson is {} prepared
                 ? new(previous.Id,key,previous.SpreadsheetFileName??string.Empty,size,sha256,previous.OccurredAtUtc.AddDays(days),prepared) : null,
         };
+    }
+
+    private static PreviousRow SelectNeighbor(WhatsAppAssistantSourceRow source,IReadOnlyList<PreviousRow> candidates,DateTime nowUtc)
+    {
+        if(source.Kind==WhatsAppMessageKind.ReceivedDocument && string.IsNullOrWhiteSpace(source.Body))
+        {
+            foreach(var row in candidates)
+            {
+                if(row.AnsweredSince || source.OccurredAtUtc-row.OccurredAtUtc>=WhatsAppAssistantSourcePolicy.PairingWindow) break;
+                if(row.Kind==WhatsAppMessageKind.ReceivedDocument && string.IsNullOrWhiteSpace(row.Body)) continue;
+                return row;
+            }
+        }
+        else if(source.Kind is WhatsAppMessageKind.Text or WhatsAppMessageKind.Audio)
+        {
+            foreach(var row in candidates)
+            {
+                if(row.AnsweredSince || source.OccurredAtUtc-row.OccurredAtUtc>=WhatsAppAssistantSourcePolicy.PairingWindow) break;
+                if(row.Kind!=WhatsAppMessageKind.ReceivedDocument || !string.IsNullOrWhiteSpace(row.Body)) break;
+                if(row.DocumentState==WhatsAppDocumentState.Reading
+                    || row.DocumentState==WhatsAppDocumentState.Pending && !WhatsAppAcquisitionRetry.StopsHolding(row.AcquisitionFailures,row.FirstAcquisitionFailureAtUtc,nowUtc))
+                    return row;
+            }
+        }
+
+        return candidates[0];
     }
     private async Task<WhatsAppAssistantSourceRow?> ResolveAsync(WhatsAppAssistantSourceRow? source,CancellationToken ct)
     {
@@ -312,6 +343,116 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
              orderby reference.CreatedAtUtc descending,reference.Id descending
              select new {reference.RequestId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
         return latest.FirstOrDefault(row=>row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.Prefix,StringComparison.Ordinal)==true)?.RequestId;
+    }
+
+    public async Task<IReadOnlyList<WhatsAppSupportPhotoRow>> ListSupportPhotosAsync(
+        Guid contactId,
+        Guid requestId,
+        Guid sourceMessageId,
+        Guid? previousRequestId,
+        CancellationToken ct)
+    {
+        var anchorIds=new List<Guid> { sourceMessageId };
+        var visited=new HashSet<Guid> { requestId };
+        var cursor=previousRequestId;
+        while(cursor is {} prior && visited.Add(prior) && visited.Count<=20)
+        {
+            var step=await References()
+                .Where(row=>row.ContactId==contactId && row.RequestId==prior)
+                .Select(row=>new { row.SourceMessageId, row.PreviousRequestId })
+                .SingleOrDefaultAsync(ct);
+            if(step is null) break;
+            anchorIds.Add(step.SourceMessageId);
+            cursor=step.PreviousRequestId;
+        }
+        anchorIds.Reverse();
+
+        var anchors=await BusinessInbound()
+            .Where(message=>message.ContactId==contactId && anchorIds.Contains(message.Id))
+            .Select(message=>new { message.Id, message.InboundSequence, message.OccurredAtUtc })
+            .ToListAsync(ct);
+        if(anchors.Count==0) return [];
+
+        var cutoffUtc=clock.GetUtcNow().UtcDateTime.AddDays(-await RetentionDaysAsync(ct));
+        var minUtc=anchors.Min(anchor=>anchor.OccurredAtUtc)-WhatsAppAssistantSourcePolicy.PairingWindow;
+        var maxUtc=anchors.Max(anchor=>anchor.OccurredAtUtc)+WhatsAppAssistantSourcePolicy.PairingWindow;
+        var windowMessages=await BusinessInbound()
+            .Where(message=>message.ContactId==contactId && message.OccurredAtUtc>=minUtc && message.OccurredAtUtc<=maxUtc)
+            .OrderBy(message=>message.InboundSequence).ThenBy(message=>message.Id)
+            .Select(message=>new
+            {
+                message.Id,
+                message.InboundSequence,
+                message.OccurredAtUtc,
+                message.Kind,
+                HasBody=message.Body!=null,
+                message.DocumentState,
+                message.DocumentStorageKey,
+                message.DocumentSize,
+                message.DocumentCopySha256,
+            })
+            .ToListAsync(ct);
+        var assistantOutgoingUtc=await db.Set<WhatsAppOutgoingMessage>().AsNoTracking()
+            .Where(outgoing=>outgoing.ContactId==contactId && outgoing.Origin==WhatsAppMessageOrigin.Assistant
+                && outgoing.State!=WhatsAppOutgoingMessageState.Failed
+                && outgoing.RequestedAtUtc>=minUtc && outgoing.RequestedAtUtc<=maxUtc)
+            .Select(outgoing=>outgoing.RequestedAtUtc)
+            .ToListAsync(ct);
+
+        bool HasReplyBetween(DateTime a, DateTime b)
+        {
+            var start=a<b?a:b;
+            var end=a<b?b:a;
+            return assistantOutgoingUtc.Any(at=>at>start && at<end);
+        }
+
+        var collected=new List<(long Sequence, WhatsAppSupportPhotoRow Row)>();
+        var seenIds=new HashSet<Guid>();
+        foreach(var anchorId in anchorIds)
+        {
+            var anchorIndex=windowMessages.FindIndex(item=>item.Id==anchorId);
+            if(anchorIndex<0) continue;
+            var anchor=windowMessages[anchorIndex];
+
+            void TryCollect(int index)
+            {
+                var candidate=windowMessages[index];
+                if(candidate.OccurredAtUtc<=cutoffUtc
+                    || candidate.Kind!=WhatsAppMessageKind.ReceivedDocument
+                    || candidate.DocumentState is not (WhatsAppDocumentState.Stored or WhatsAppDocumentState.Read)
+                    || candidate.DocumentStorageKey is not {} key
+                    || !(key.EndsWith(".jpg",StringComparison.Ordinal) || key.EndsWith(".png",StringComparison.Ordinal))
+                    || candidate.DocumentSize is not {} size
+                    || candidate.DocumentCopySha256 is not {} sha)
+                    return;
+                if(seenIds.Add(candidate.Id))
+                    collected.Add((candidate.InboundSequence, new(candidate.Id, key, size, sha)));
+            }
+
+            TryCollect(anchorIndex);
+            for(var back=anchorIndex-1;back>=0;back--)
+            {
+                var item=windowMessages[back];
+                if(anchor.OccurredAtUtc-item.OccurredAtUtc>=WhatsAppAssistantSourcePolicy.PairingWindow
+                    || item.Kind!=WhatsAppMessageKind.ReceivedDocument
+                    || item.HasBody
+                    || HasReplyBetween(item.OccurredAtUtc,anchor.OccurredAtUtc))
+                    break;
+                TryCollect(back);
+            }
+            for(var forward=anchorIndex+1;forward<windowMessages.Count;forward++)
+            {
+                var item=windowMessages[forward];
+                if(item.OccurredAtUtc-anchor.OccurredAtUtc>=WhatsAppAssistantSourcePolicy.PairingWindow
+                    || item.Kind!=WhatsAppMessageKind.ReceivedDocument
+                    || item.HasBody
+                    || HasReplyBetween(anchor.OccurredAtUtc,item.OccurredAtUtc))
+                    break;
+                TryCollect(forward);
+            }
+        }
+
+        return [.. collected.OrderBy(item=>item.Sequence).Select(item=>item.Row)];
     }
     // A spreadsheet's rejection answers with a fixed text that names its own request as the proposal: it is no turn of the conversation.
     public Task<Guid?> FindChangeRequestAsync(Guid contactId,CancellationToken ct)=>

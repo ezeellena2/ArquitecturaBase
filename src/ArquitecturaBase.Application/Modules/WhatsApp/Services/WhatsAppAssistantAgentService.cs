@@ -71,6 +71,6 @@ internal sealed class WhatsAppAssistantAgentService(
             }
         }
 
-        return errors is null ? null : new ValidationError(errors);
+        return errors is null ? null : FieldErrors.Validation(errors);
     }
 }

@@ -27,6 +27,9 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
         || capability is { Id: "forms.authoring.propose-catalog" or "forms.authoring.propose-form", Version: 2 }
         || WhatsAppAssistantDocumentPolicy.Handles(capability) || WhatsAppAssistantSpreadsheetPolicy.Handles(capability);
 
+    public Task<bool> CanLoadDocumentsAsync(Guid subjectUserId, CancellationToken ct) =>
+        documents.CanLoadAsync(subjectUserId, ct);
+
     /// <summary>
     /// Task 9: an interpretation that only loads a read document and closed without a proposal still goes to the inbox, which leaves it
     /// unclassified and offers what the person can complete. VC1-A (task 29): so does one that only loads a spreadsheet.

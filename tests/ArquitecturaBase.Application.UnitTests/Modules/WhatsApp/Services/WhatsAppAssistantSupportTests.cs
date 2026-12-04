@@ -351,11 +351,95 @@ public sealed class WhatsAppAssistantSupportTests
             (staleOutcome.Body, staleOutcome.ChangeRequestId, staleOutcome.StaleNotice));
     }
 
+    [Fact]
+    public async Task Create_tap_sends_proposal_and_eligible_photos_to_port_and_formats_each_fixed_reply()
+    {
+        var reader = new FakeWhatsAppAssistantReader();
+        var agents = new FakeWhatsAppAssistantAgentReader();
+        var support = new NeutralSupportChannel { Availability = SupportRequestChannelAvailability.Available, CanRequest = true };
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 5, 0, TimeSpan.Zero));
+        var operations = new FakeSupportOperations();
+        var policy = new WhatsAppAssistantSupportPolicy(
+            reader,
+            agents,
+            support,
+            operations,
+            new FixedOrigin(new Uri("https://app.example.com")),
+            clock);
+
+        var contactId = Guid.CreateVersion7();
+        var subjectId = Guid.CreateVersion7();
+        var requestId = Guid.Parse("0193a5c2-0000-7000-8000-000000000001");
+        var proposalId = Guid.CreateVersion7();
+        var context = new AssistantChannelContext("whatsapp-assistant", subjectId, subjectId, "es", "America/Argentina/Buenos_Aires",
+            new([], []), [SupportCapability], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
+        var reference = new WhatsAppAssistantReferenceRow(
+            requestId, contactId, Guid.CreateVersion7(), subjectId, subjectId, WhatsAppAssistantRequestKind.Automatic, 0, 1,
+            System.Text.Json.JsonSerializer.Serialize(context, System.Text.Json.JsonSerializerOptions.Web),
+            NowUtc.AddDays(30), WhatsAppAssistantRequestState.Sent, proposalId, null, Guid.CreateVersion7());
+        reader.References[requestId] = reference;
+        reader.LatestSupportRequest = requestId;
+        var photo1Id = Guid.CreateVersion7();
+        var duplicateId = Guid.CreateVersion7();
+        var tooBigId = Guid.CreateVersion7();
+        var photo2Id = Guid.CreateVersion7();
+        reader.SupportPhotos[requestId] =
+        [
+            new(photo1Id, WhatsAppReceivedDocumentPreparationPolicy.Key(photo1Id, ArquitecturaBase.Application.Models.StructuredData.StructuredDocumentKind.Jpeg), 120_000, new string('1', 64)),
+            new(duplicateId, WhatsAppReceivedDocumentPreparationPolicy.Key(duplicateId, ArquitecturaBase.Application.Models.StructuredData.StructuredDocumentKind.Jpeg), 120_000, new string('1', 64)),
+            new(tooBigId, WhatsAppReceivedDocumentPreparationPolicy.Key(tooBigId, ArquitecturaBase.Application.Models.StructuredData.StructuredDocumentKind.Png), 6 * 1024 * 1024, new string('2', 64)),
+            new(photo2Id, WhatsAppReceivedDocumentPreparationPolicy.Key(photo2Id, ArquitecturaBase.Application.Models.StructuredData.StructuredDocumentKind.Png), 240_000, new string('3', 64)),
+        ];
+
+        var proposal = new AssistantObservedProposal(
+            Guid.CreateVersion7(),
+            proposalId,
+            SupportCapability,
+            new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null));
+        operations.Completed[requestId] = new(requestId, "completed", proposal, new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
+
+        // Proposal preview counts only the 2 valid unique photos <= 5 MiB.
+        var prepared = (await policy.PrepareProposalAsync(reference, operations.Completed[requestId], context, Ct)).Value!;
+        Assert.Contains("\nFotos: 2\n", prepared.Body, StringComparison.Ordinal);
+
+        var createTap = new WhatsAppAssistantChoiceRow(
+            Guid.CreateVersion7(), "wamid.create", WhatsAppAssistantSupportReplyCodec.Encode(requestId, proposalId, WhatsAppAssistantSupportReplyCodec.Create), NowUtc);
+
+        var createdId = Guid.Parse("0193a5d7-0000-7000-8000-000000000099");
+        support.NextCreateResult = Result.Success(new SupportRequestCreatedResponse(createdId, "SOP-132"));
+        var withKey = await policy.ReplyTapAsync(contactId, createTap, Ct);
+        Assert.Equal($"Listo: tu pedido es SOP-132. Lo seguís en la app: https://app.example.com/soporte/{createdId:D}", withKey.Body);
+        var sentRequest = Assert.Single(support.CreatedRequests);
+        Assert.Equal((subjectId, SupportRequestKind.Problem, "whatsapp", proposalId, 2),
+            (sentRequest.RequesterUserId, sentRequest.Kind, sentRequest.ChannelOrigin, sentRequest.ProposalId, sentRequest.Captures.Count));
+        Assert.Equal(["image/jpeg", "image/png"], sentRequest.Captures.Select(item => item.ContentType));
+
+        support.NextCreateResult = Result.Success(new SupportRequestCreatedResponse(createdId, null));
+        var withoutKey = await policy.ReplyTapAsync(contactId, createTap, Ct);
+        Assert.Equal($"Listo: creé tu pedido al soporte. El número lo ves en la app: https://app.example.com/soporte/{createdId:D}", withoutKey.Body);
+
+        support.NextCreateResult = Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.AlreadyCreated(createdId, "SOP-132"));
+        var duplicate = await policy.ReplyTapAsync(contactId, createTap, Ct);
+        Assert.Equal("Ese pedido ya lo creé: es SOP-132.", duplicate.Body);
+
+        // 12:05 UTC + 3420s (57 min) = 13:02 UTC = 10:02 America/Argentina/Buenos_Aires (-03:00).
+        support.NextCreateResult = Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.RateLimited(10, 57 * 60));
+        var limited = await policy.ReplyTapAsync(contactId, createTap, Ct);
+        Assert.Equal("Llegaste al tope de 10 pedidos por hora. Probá de nuevo a las 10:02.", limited.Body);
+
+        support.NextCreateResult = Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.Forbidden);
+        var forbidden = await policy.ReplyTapAsync(contactId, createTap, Ct);
+        Assert.Equal("Tu cuenta ya no puede pedir ayuda al soporte desde acá.", forbidden.Body);
+    }
+
     private sealed class NeutralSupportChannel : ISupportRequestChannel
     {
         public SupportRequestChannelAvailability Availability { get; set; } = SupportRequestChannelAvailability.Available;
         public bool CanRequest { get; set; } = true;
-        public int CreatedCount { get; private set; }
+        public int CreatedCount => CreatedRequests.Count;
+        public List<SupportRequestCreationRequest> CreatedRequests { get; } = [];
+        public Result<SupportRequestCreatedResponse> NextCreateResult { get; set; } =
+            Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.NotInstalled);
 
         public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
             Task.FromResult(Availability == SupportRequestChannelAvailability.Available
@@ -364,9 +448,29 @@ public sealed class WhatsAppAssistantSupportTests
 
         public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken)
         {
-            CreatedCount++;
-            return Task.FromResult(Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.NotInstalled));
+            CreatedRequests.Add(request);
+            return Task.FromResult(NextCreateResult);
         }
+    }
+
+    private sealed class FixedOrigin(Uri? value) : ArquitecturaBase.Application.Interfaces.Integrations.Identity.IPublicOrigin
+    {
+        public Uri? Value => value;
+    }
+
+    private sealed class FakeSupportOperations : IAssistantOperations
+    {
+        public Dictionary<Guid, AssistantOperationResponse> Completed { get; } = [];
+        public Task<AssistantAvailabilityResponse> GetAvailabilityAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new AssistantAvailabilityResponse("available"));
+        public Task<Result<AssistantOperationAcceptedResponse>> SubmitAsync(AssistantOperationRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task<Result> CancelAsync(AssistantChannelContext context, Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success());
+        public Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context, Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Completed.TryGetValue(requestId, out var response)
+                ? Result.Success(response)
+                : Result.Failure<AssistantOperationResponse>(Error.NotFound("Assistant.Operation.NotFound", "Not found.")));
     }
 
     private sealed class FakeSupportAccessReader : IWhatsAppSupportAccessReader

@@ -74,9 +74,14 @@ internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPo
                 await automatic.MarkSourceAsync(latest,ct);
                 return Result.Success<WhatsAppAssistantWorkResponse?>(null);
             }
-            // A read document goes with the documents' capabilities: only them when it comes alone, or with the whole conversation.
+            // A read document goes with the documents' capabilities: only them (plus support on a photo) when it comes alone, or with the whole conversation.
             var context=latest.Document is not null
-                ? alone && previous is null ? WhatsAppAssistantAccessPolicy.ForDocument(captured.Value.Context) : WhatsAppAssistantAccessPolicy.WithDocument(captured.Value.Context)
+                ? alone && previous is null
+                    ? access.Installed(WhatsAppAssistantAccessPolicy.ForDocument(
+                        captured.Value.Context,
+                        photo:WhatsAppAssistantAccessPolicy.IsPhotoKey(latest.Document.StorageKey),
+                        canLoadDocument:await automatic.CanLoadDocumentsAsync(contact.UserId!.Value,ct)))
+                    : access.Installed(WhatsAppAssistantAccessPolicy.WithDocument(captured.Value.Context))
                 : loads ? alone && previous is null ? WhatsAppAssistantAccessPolicy.ForSpreadsheet(captured.Value.Context) : WhatsAppAssistantAccessPolicy.WithSpreadsheet(captured.Value.Context)
                 : captured.Value.Context;
             row=WhatsAppAssistantRequest.Create(Guid.CreateVersion7(),contactId,latest.Id,context.ActorUserId,
