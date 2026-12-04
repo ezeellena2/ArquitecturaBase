@@ -16,11 +16,19 @@ public static class HelpdeskRequestCodes
 
     public const string Support = "support";
     public const string Requester = "requester";
+    public const string MeToo = "meToo";
     public const string ReplySending = "sending";
     public const string ReplySent = "sent";
     public const string ReplyFailed = "failed";
     public const string App = "app";
     public const string WhatsApp = "whatsapp";
+
+    public static string? DetailKind(HelpdeskReplyKind kind) => kind switch
+    {
+        HelpdeskReplyKind.MeToo => MeToo,
+        HelpdeskReplyKind.Reply => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown reply kind."),
+    };
 
     public static HelpdeskRequestOrigin? OriginOf(string? code) => code switch
     {

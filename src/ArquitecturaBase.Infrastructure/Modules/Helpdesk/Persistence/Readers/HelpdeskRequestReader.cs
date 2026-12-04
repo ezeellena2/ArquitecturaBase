@@ -44,11 +44,16 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
     }
 
     public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId,
-        CancellationToken cancellationToken)
+        Guid viewerUserId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var query = dbContext.Set<HelpdeskRequest>().AsNoTracking();
-        if (requesterUserId is { } requester) query = query.Where(row => row.RequesterUserId == requester);
+        if (requesterUserId is { } requester)
+        {
+            query = query.Where(row => row.RequesterUserId == requester
+                || dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == requester));
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var pattern = LikePatterns.Contains(request.Search.Trim());
@@ -72,8 +77,18 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         };
 
         return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, DefaultSort, row => row.Id)
-            .Select(row => new HelpdeskRequestRow(row.Id, row.TicketKey, row.Type, row.Title, row.CreatedAtUtc, row.State, row.TicketStatus,
-                row.RequesterName, row.RequesterUserId, row.NewsAtUtc != null))
+            .Select(row => new HelpdeskRequestRow(
+                row.Id,
+                row.TicketKey,
+                row.Type,
+                row.Title,
+                row.CreatedAtUtc,
+                row.State,
+                row.TicketStatus,
+                row.RequesterName,
+                row.RequesterUserId,
+                row.NewsAtUtc != null,
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == viewerUserId && follower.NewsAtUtc != null)))
             .ToPagedResultAsync(request, cancellationToken);
     }
 
@@ -115,7 +130,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
          select new HelpdeskVideoFileRow(file.Id, file.StorageKey, file.ContentType))
         .SingleOrDefaultAsync(cancellationToken);
 
-    public async Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken)
+    public async Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken)
     {
         var head = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
             .Where(request => request.Id == requestId)
@@ -138,6 +153,12 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .SingleOrDefaultAsync(cancellationToken);
         if (head is null) return null;
 
+        var follower = viewerUserId == Guid.Empty
+            ? null
+            : await dbContext.Set<HelpdeskRequestFollower>().AsNoTracking()
+                .Where(item => item.RequestId == requestId && item.UserId == viewerUserId)
+                .Select(item => new { item.NewsAtUtc })
+                .SingleOrDefaultAsync(cancellationToken);
         var captures = await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
             .Where(attachment => attachment.RequestId == requestId)
             .OrderBy(attachment => attachment.Position)
@@ -156,26 +177,57 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .ToListAsync(cancellationToken);
         var replies = await dbContext.Set<HelpdeskReply>().AsNoTracking()
             .Where(reply => reply.RequestId == requestId)
-            .Select(reply => new HelpdeskReplyRow(reply.Id, reply.Text, reply.CreatedAtUtc, reply.State))
+            .Select(reply => new HelpdeskReplyRow(reply.Id, reply.Text, reply.CreatedAtUtc, reply.State, reply.Kind, reply.AuthorUserId, reply.AuthorName))
             .ToListAsync(cancellationToken);
-        return new HelpdeskRequestDetailRow(head.Id, head.TicketKey, head.Type, head.Title, head.Description, head.CreatedAtUtc, head.State,
-            head.TicketStatus, head.RequesterUserId, head.RequesterName, head.NewsAtUtc, captures, comments, replies, video, head.Origin);
+        return new HelpdeskRequestDetailRow(
+            head.Id,
+            head.TicketKey,
+            head.Type,
+            head.Title,
+            head.Description,
+            head.CreatedAtUtc,
+            head.State,
+            head.TicketStatus,
+            head.RequesterUserId,
+            head.RequesterName,
+            head.NewsAtUtc,
+            captures,
+            comments,
+            replies,
+            video,
+            head.Origin,
+            IsFollowing: follower is not null,
+            FollowerNewsAtUtc: follower?.NewsAtUtc);
     }
 
-    public async Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)
+    public async Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken)
     {
         var capture = await (from attachment in dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()
             join request in dbContext.Set<HelpdeskRequest>() on attachment.RequestId equals request.Id
             join file in dbContext.Set<StoredFile>() on attachment.StoredFileId equals file.Id
             where attachment.RequestId == requestId && attachment.StoredFileId == fileId
-            select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
+            select new HelpdeskCaptureFileRow(
+                request.RequesterUserId,
+                file.StorageKey,
+                file.ContentType,
+                request.State,
+                request.TicketKey,
+                request.TicketStatus,
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId)))
             .SingleOrDefaultAsync(cancellationToken);
         if (capture is not null) return capture;
 
         return await (from request in dbContext.Set<HelpdeskRequest>().AsNoTracking()
             join file in dbContext.Set<StoredFile>() on request.VideoFileId equals file.Id
             where request.Id == requestId && request.VideoFileId == fileId
-            select new HelpdeskCaptureFileRow(request.RequesterUserId, file.StorageKey, file.ContentType))
+            select new HelpdeskCaptureFileRow(
+                request.RequesterUserId,
+                file.StorageKey,
+                file.ContentType,
+                request.State,
+                request.TicketKey,
+                request.TicketStatus,
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

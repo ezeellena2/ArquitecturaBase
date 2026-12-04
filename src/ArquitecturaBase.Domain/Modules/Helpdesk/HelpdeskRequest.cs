@@ -424,10 +424,14 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         MarkNews(nowUtc);
     }
 
-    /// <summary>Si está abierto en la instalación: recibido en Jira y su ticket no está resuelto ni eliminado.</summary>
-    public bool IsOpen =>
-        State == HelpdeskRequestState.Received
-        && TicketStatus is null or HelpdeskTicketStatus.ToDo or HelpdeskTicketStatus.InProgress;
+    /// <summary>Si está abierto en la instalación: recibido en Jira, con clave de ticket y sin estar resuelto ni eliminado.</summary>
+    public bool IsOpen => IsOpenState(State, TicketKey, TicketStatus);
+
+    /// <summary>La misma condición sobre una proyección del lector, sin cargar el agregado entero.</summary>
+    public static bool IsOpenState(HelpdeskRequestState state, string? ticketKey, HelpdeskTicketStatus? ticketStatus) =>
+        state == HelpdeskRequestState.Received
+        && ticketKey is not null
+        && ticketStatus is null or HelpdeskTicketStatus.ToDo or HelpdeskTicketStatus.InProgress;
 
     /// <summary>Si <paramref name="userId"/> se sumó al pedido con «A mí también me pasa».</summary>
     public bool IsFollowedBy(Guid userId) => userId != Guid.Empty && followers.Any(follower => follower.UserId == userId);

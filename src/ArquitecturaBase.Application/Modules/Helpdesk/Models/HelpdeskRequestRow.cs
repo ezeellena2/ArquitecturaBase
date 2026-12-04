@@ -17,7 +17,8 @@ public sealed record HelpdeskRequestRow(
     HelpdeskTicketStatus? TicketStatus,
     string RequesterName,
     Guid RequesterUserId,
-    bool HasNews)
+    bool HasNews,
+    bool FollowerHasNews = false)
 {
     public override string ToString() => $"HelpdeskRequestRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }

@@ -89,28 +89,131 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
     }
 
     [Fact]
-    public async Task A_request_of_someone_else_is_404_and_with_readall_it_is_read_as_not_mine_without_clearing_the_news()
+    public async Task A_colleague_opens_an_open_request_with_can_join_gets_404_on_resolved_or_sending_and_readall_still_reads_all_without_clearing_news()
     {
         var (owner, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
-        var (other, _) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var (colleague, _) = await AccountAsync(host, [HelpdeskPermissions.Request]);
         var (reader, _) = await AccountAsync(host, [HelpdeskPermissions.ReadAll]);
-        var request = await SeedAsync(ownerId, news: true);
+        var openRequest = await SeedAsync(ownerId, news: true);
+        var resolvedRequest = await SeedStateAsync(ownerId, HelpdeskRequestState.Received, HelpdeskTicketStatus.Done, news: true);
+        var sendingRequest = await SeedStateAsync(ownerId, HelpdeskRequestState.Sending, ticketStatus: null, news: false);
 
-        using var foreign = await other.GetAsync($"{Requests}/{request.Id}", Ct);
-        using var foreignCapture = await other.GetAsync($"{Requests}/{request.Id}/captures/{request.FileIds[0]}", Ct);
-        using var read = await reader.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var colleagueOpen = await colleague.GetAsync($"{Requests}/{openRequest.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(colleagueOpen, "helpdesk-request-detail-colleague", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+        using var colleagueOpenCapture = await colleague.GetAsync($"{Requests}/{openRequest.Id}/captures/{openRequest.FileIds[0]}", Ct);
 
-        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.OK),
-            (foreign.StatusCode, foreignCapture.StatusCode, read.StatusCode));
-        var detail = await read.ReadJsonAsync();
-        Assert.False(detail.GetProperty("isMine").GetBoolean());
-        Assert.Equal("Ana Pruebas", detail.GetProperty("requesterName").GetString());
-        Assert.NotNull((await StoredAsync(request.Id)).NewsAtUtc);
+        using var colleagueResolved = await colleague.GetAsync($"{Requests}/{resolvedRequest.Id}", Ct);
+        using var colleagueResolvedCapture = await colleague.GetAsync($"{Requests}/{resolvedRequest.Id}/captures/{resolvedRequest.FileIds[0]}", Ct);
+        using var colleagueSending = await colleague.GetAsync($"{Requests}/{sendingRequest.Id}", Ct);
+        using var colleagueSendingCapture = await colleague.GetAsync($"{Requests}/{sendingRequest.Id}/captures/{sendingRequest.FileIds[0]}", Ct);
 
-        using var opened = await owner.GetAsync($"{Requests}/{request.Id}", Ct);
+        using var readResolved = await reader.GetAsync($"{Requests}/{resolvedRequest.Id}", Ct);
+        using var readOpen = await reader.GetAsync($"{Requests}/{openRequest.Id}", Ct);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (colleagueOpen.StatusCode, colleagueOpenCapture.StatusCode));
+        var openDetail = await colleagueOpen.ReadJsonAsync();
+        Assert.False(openDetail.GetProperty("isMine").GetBoolean());
+        Assert.Equal("Ana Pruebas", openDetail.GetProperty("requesterName").GetString());
+        Assert.True(openDetail.GetProperty("canJoin").GetBoolean());
+        Assert.False(openDetail.TryGetProperty("isFollowing", out _));
+        Assert.False(openDetail.TryGetProperty("canReply", out _));
+
+        Assert.Equal(
+            (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
+            (colleagueResolved.StatusCode, colleagueResolvedCapture.StatusCode, colleagueSending.StatusCode, colleagueSendingCapture.StatusCode));
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (readResolved.StatusCode, readOpen.StatusCode));
+        var resolvedDetail = await readResolved.ReadJsonAsync();
+        Assert.False(resolvedDetail.GetProperty("isMine").GetBoolean());
+        Assert.False(resolvedDetail.TryGetProperty("canJoin", out _));
+        Assert.NotNull((await StoredAsync(openRequest.Id)).NewsAtUtc);
+        Assert.NotNull((await StoredAsync(resolvedRequest.Id)).NewsAtUtc);
+
+        using var opened = await owner.GetAsync($"{Requests}/{openRequest.Id}", Ct);
 
         Assert.True((await opened.ReadJsonAsync()).GetProperty("isMine").GetBoolean());
-        Assert.Null((await StoredAsync(request.Id)).NewsAtUtc);
+        Assert.Null((await StoredAsync(openRequest.Id)).NewsAtUtc);
+    }
+
+    [Fact]
+    public async Task A_followed_request_opens_with_is_following_can_reply_and_multi_person_messages_and_clears_only_the_follower_news()
+    {
+        var (_, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var (follower, followerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var ticket = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999);
+        var capture = NewFile(ownerId);
+        await files.WriteOnceAsync(capture.StorageKey, new MemoryStream(Png), "image/png", Ct);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "Error al guardar cambios",
+            "Toco Guardar y aparece un mensaje inesperado.", ownerId, "Ana Pruebas", "ana@example.com",
+            "Formularios", "/forms", null, "abc1234", [capture.Id], now).Value;
+        Assert.True(request.RecordTicket(ticket).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        factory.Clock.Advance(TimeSpan.FromMinutes(1));
+        var adhesion = request.Join(followerId, "Bruno Pruebas", "bruno@example.com", "Formularios", "/forms", null,
+            "abc1234", "Me pasa también desde hoy a la mañana.", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        adhesion.MarkSent("20001");
+        request.SyncTicket(HelpdeskTicketStatus.InProgress,
+            [new HelpdeskSupportCommentContent("10001", "Identificamos la causa y estamos preparando el arreglo.", now.AddMinutes(2))],
+            now.AddMinutes(2));
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IStoredFileRepository>().Add(capture);
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            services.GetRequiredService<IHelpdeskReplyRepository>().Add(adhesion);
+            return Task.CompletedTask;
+        });
+
+        factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        var ownerReply = HelpdeskReply.Create(request, ownerId, "Ana Pruebas", "Avísenme cuando esté disponible.",
+            factory.Clock.GetUtcNow().UtcDateTime).Value;
+        ownerReply.MarkSent("20002");
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskReplyRepository>().Add(ownerReply);
+            return Task.CompletedTask;
+        });
+
+        factory.Clock.Advance(TimeSpan.FromMinutes(1));
+        var followerReply = HelpdeskReply.Create(request, followerId, "Bruno Pruebas", "Quedo atento también.",
+            factory.Clock.GetUtcNow().UtcDateTime).Value;
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskReplyRepository>().Add(followerReply);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        seededFiles.Add(capture.Id);
+
+        using var response = await follower.GetAsync($"{Requests}/{request.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-request-detail-followed", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = await response.ReadJsonAsync();
+        Assert.False(detail.GetProperty("isMine").GetBoolean());
+        Assert.True(detail.GetProperty("isFollowing").GetBoolean());
+        Assert.True(detail.GetProperty("canReply").GetBoolean());
+        Assert.False(detail.TryGetProperty("canJoin", out _));
+        var messages = detail.GetProperty("messages").EnumerateArray().ToArray();
+        Assert.Equal(4, messages.Length);
+        Assert.Equal(("requester", "Bruno Pruebas", true, "meToo"),
+            (messages[0].GetProperty("author").GetString(), messages[0].GetProperty("authorName").GetString(),
+                messages[0].GetProperty("isMine").GetBoolean(), messages[0].GetProperty("kind").GetString()));
+        Assert.Equal(("support", false),
+            (messages[1].GetProperty("author").GetString(), messages[1].TryGetProperty("authorName", out _)));
+        Assert.Equal(("requester", "Ana Pruebas", false, false),
+            (messages[2].GetProperty("author").GetString(), messages[2].GetProperty("authorName").GetString(),
+                messages[2].TryGetProperty("isMine", out _), messages[2].TryGetProperty("kind", out _)));
+        Assert.Equal(("requester", "Bruno Pruebas", true, false),
+            (messages[3].GetProperty("author").GetString(), messages[3].GetProperty("authorName").GetString(),
+                messages[3].GetProperty("isMine").GetBoolean(), messages[3].TryGetProperty("kind", out _)));
+
+        Assert.NotNull((await StoredAsync(request.Id)).NewsAtUtc);
+        var followerStored = await factory.InTransactionAsync(async services =>
+            await services.GetRequiredService<ApplicationDbContext>().Set<HelpdeskRequestFollower>().AsNoTracking()
+                .SingleAsync(f => f.RequestId == request.Id && f.UserId == followerId, Ct));
+        Assert.Null(followerStored.NewsAtUtc);
     }
 
     [Fact]
@@ -132,11 +235,17 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
             request.FileIds.Select(id => (id, "image/png")),
             detail.GetProperty("captures").EnumerateArray().Select(capture => (capture.GetProperty("id").GetGuid(), capture.GetProperty("contentType").GetString()!)));
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("video").ValueKind);
+        Assert.True(detail.GetProperty("canReply").GetBoolean());
         var messages = detail.GetProperty("messages").EnumerateArray().ToArray();
         Assert.Equal(
-            [("support", "Ya lo estamos viendo", (string?)null), ("requester", "Gracias, quedo atenta", "sending")],
-            messages.Select(message => (message.GetProperty("author").GetString()!, message.GetProperty("text").GetString()!,
-                message.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String ? state.GetString() : null)));
+            [("support", "Ya lo estamos viendo", (string?)null, (string?)null, false),
+                ("requester", "Gracias, quedo atenta", "sending", "Ana Pruebas", true)],
+            messages.Select(message => (
+                message.GetProperty("author").GetString()!,
+                message.GetProperty("text").GetString()!,
+                message.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String ? state.GetString() : null,
+                message.TryGetProperty("authorName", out var authorName) ? authorName.GetString() : null,
+                message.TryGetProperty("isMine", out var isMine) && isMine.GetBoolean())));
     }
 
     [Fact]
@@ -329,6 +438,37 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         seeded.Add(request.Id);
         seededFiles.AddRange(stored.Select(file => file.Id));
         return new Seeded(request.Id, ticket, [.. stored.Select(file => file.Id)]);
+    }
+
+    private async Task<Seeded> SeedStateAsync(Guid requester, HelpdeskRequestState state, HelpdeskTicketStatus? ticketStatus, bool news)
+    {
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var ticket = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999);
+        var stored = new[] { NewFile(requester) };
+        await files.WriteOnceAsync(stored[0].StorageKey, new MemoryStream(Png), "image/png", Ct);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "Lo que pasó.", requester,
+            "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [stored[0].Id], now).Value;
+        if (state == HelpdeskRequestState.Received)
+        {
+            Assert.True(request.RecordTicket(ticket).IsSuccess);
+            Assert.True(request.MarkReceived().IsSuccess);
+            if (ticketStatus is not null || news)
+            {
+                request.SyncTicket(ticketStatus ?? HelpdeskTicketStatus.ToDo, [], now.AddMinutes(1),
+                    ticketStatus == HelpdeskTicketStatus.Done ? now.AddMinutes(1) : null);
+                if (!news) request.MarkSeen();
+            }
+        }
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IStoredFileRepository>().Add(stored[0]);
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        seededFiles.Add(stored[0].Id);
+        return new Seeded(request.Id, ticket, [stored[0].Id]);
     }
 
     private static StoredFile NewFile(Guid owner) =>

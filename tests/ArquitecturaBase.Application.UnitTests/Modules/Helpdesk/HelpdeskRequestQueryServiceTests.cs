@@ -32,14 +32,14 @@ public sealed class HelpdeskRequestQueryServiceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Without_scope_it_reads_only_the_requests_of_the_person_without_who_asked()
+    public async Task Without_scope_it_reads_only_the_requests_of_the_person_with_who_asked()
     {
         var result = await ListAsync(new ListHelpdeskRequestsRequest());
 
         Assert.True(result.IsSuccess);
         Assert.Equal([UserId], reader.ListedFor);
         var item = Assert.Single(result.Value.Items);
-        Assert.Equal(("SOP-99", "improvement", "Exportar a planilla", CreatedAt, "received", (string?)null),
+        Assert.Equal(("SOP-99", "improvement", "Exportar a planilla", CreatedAt, "received", "Ana Pruebas"),
             (item.TicketKey, item.Type, item.Title, item.CreatedAtUtc, item.State, item.RequesterName));
         Assert.Equal((1, 20, 1), (result.Value.Page, result.Value.PageSize, result.Value.TotalCount));
     }
@@ -79,7 +79,7 @@ public sealed class HelpdeskRequestQueryServiceTests
     }
 
     [Fact]
-    public async Task The_list_shows_the_ticket_state_and_marks_the_news_only_on_the_requests_of_the_person()
+    public async Task The_list_shows_the_ticket_state_and_marks_the_news_of_the_person_for_own_and_followed_requests()
     {
         permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
         reader.Rows =
@@ -88,22 +88,24 @@ public sealed class HelpdeskRequestQueryServiceTests
                 HelpdeskTicketStatus.InProgress, "Ana Pruebas", UserId, true),
             new(Guid.CreateVersion7(), "SOP-2", HelpdeskRequestType.Problem, "Ajeno con novedades", CreatedAt, HelpdeskRequestState.Received,
                 HelpdeskTicketStatus.Done, "Bruno Pruebas", Guid.CreateVersion7(), true),
-            new(Guid.CreateVersion7(), "SOP-3", HelpdeskRequestType.Problem, "Mío sin novedades", CreatedAt, HelpdeskRequestState.Failed,
+            new(Guid.CreateVersion7(), "SOP-3", HelpdeskRequestType.Problem, "Seguido con novedades", CreatedAt, HelpdeskRequestState.Received,
+                HelpdeskTicketStatus.InProgress, "Carla Pruebas", Guid.CreateVersion7(), false, FollowerHasNews: true),
+            new(Guid.CreateVersion7(), "SOP-4", HelpdeskRequestType.Problem, "Mío sin novedades", CreatedAt, HelpdeskRequestState.Failed,
                 HelpdeskTicketStatus.Done, "Ana Pruebas", UserId, false),
         ];
 
         var result = await ListAsync(new ListHelpdeskRequestsRequest { Scope = "all" });
 
-        Assert.Equal([("inProgress", true), ("resolved", false), ("failed", false)],
+        Assert.Equal([("inProgress", true), ("resolved", false), ("inProgress", true), ("failed", false)],
             result.Value.Items.Select(item => (item.State, item.HasNews)));
     }
 
     [Fact]
     public void A_row_without_news_has_no_has_news_in_the_json_and_one_with_news_has_it()
     {
-        var without = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", null),
+        var without = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", "Ana Pruebas"),
             System.Text.Json.JsonSerializerOptions.Web);
-        var with = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", null, true),
+        var with = System.Text.Json.JsonSerializer.Serialize(new HelpdeskRequestListItemResponse(Guid.CreateVersion7(), null, "problem", "T", CreatedAt, "sending", "Ana Pruebas", true),
             System.Text.Json.JsonSerializerOptions.Web);
 
         Assert.DoesNotContain("hasNews", without, StringComparison.Ordinal);
@@ -233,21 +235,38 @@ public sealed class HelpdeskRequestQueryServiceTests
     }
 
     [Fact]
-    public async Task A_capture_opens_with_its_type_for_the_owner_and_for_readall_but_not_for_others_and_leaves_the_news()
+    public async Task A_capture_opens_with_its_type_for_the_owner_follower_open_colleague_and_readall_but_not_closed_foreign_and_leaves_the_news()
     {
         var fileId = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
         await files.WriteAsync("helpdesk/captura.png", new MemoryStream([1, 2, 3]), "image/png", Ct);
         reader.Capture = new HelpdeskCaptureFileRow(UserId, "helpdesk/captura.png", "image/png");
 
         var mine = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
-        reader.Capture = new HelpdeskCaptureFileRow(Guid.CreateVersion7(), "helpdesk/captura.png", "image/png");
-        var foreign = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+
+        permissions.Permissions[UserId] = [HelpdeskPermissions.Request];
+        reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
+            HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.InProgress);
+        var openColleague = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+
+        reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
+            HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done);
+        var closedForeign = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+
+        reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
+            HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done, IsFollowing: true);
+        var followedClosed = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+
         permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
+        reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
+            HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done);
         var all = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
 
         Assert.Equal("image/png", mine.Value.ContentType);
         Assert.Equal(new byte[] { 1, 2, 3 }, ((MemoryStream)mine.Value.Content).ToArray());
-        Assert.Equal(HelpdeskRequestErrors.NotFound, foreign.Error);
+        Assert.True(openColleague.IsSuccess);
+        Assert.Equal(HelpdeskRequestErrors.NotFound, closedForeign.Error);
+        Assert.True(followedClosed.IsSuccess);
         Assert.True(all.IsSuccess);
         Assert.Equal(0, unitOfWork.Transactions);
     }
@@ -277,6 +296,118 @@ public sealed class HelpdeskRequestQueryServiceTests
     }
 
     [Fact]
+    public async Task A_colleague_with_request_permission_sees_an_open_request_with_can_join_and_gets_not_found_for_closed_or_sending_ones()
+    {
+        permissions.Permissions[UserId] = [HelpdeskPermissions.Request];
+        var colleague = Guid.CreateVersion7();
+
+        reader.Detail = Detail(colleague, news: CreatedAt);
+        var open = await Service().GetAsync(reader.Detail.Id, Ct);
+
+        Assert.True(open.IsSuccess);
+        Assert.False(open.Value.IsMine);
+        Assert.False(open.Value.IsFollowing);
+        Assert.True(open.Value.CanJoin);
+        Assert.False(open.Value.CanReply);
+        Assert.Equal(0, unitOfWork.Transactions);
+
+        reader.Detail = Detail(colleague, news: CreatedAt) with { TicketStatus = HelpdeskTicketStatus.Done };
+        var resolved = await Service().GetAsync(reader.Detail.Id, Ct);
+        reader.Detail = Detail(colleague, news: CreatedAt) with { TicketStatus = HelpdeskTicketStatus.Deleted };
+        var deleted = await Service().GetAsync(reader.Detail.Id, Ct);
+        reader.Detail = Detail(colleague, news: null) with { State = HelpdeskRequestState.Sending, TicketKey = null };
+        var sending = await Service().GetAsync(reader.Detail.Id, Ct);
+
+        Assert.Equal((HelpdeskRequestErrors.NotFound, HelpdeskRequestErrors.NotFound, HelpdeskRequestErrors.NotFound),
+            (resolved.Error, deleted.Error, sending.Error));
+    }
+
+    [Fact]
+    public async Task A_follower_sees_the_request_even_when_resolved_with_is_following_and_can_reply_and_clears_only_their_own_news()
+    {
+        permissions.Permissions[UserId] = [HelpdeskPermissions.Request];
+        var owner = Guid.CreateVersion7();
+        var stored = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "Lo que pasó.", owner, "Ana Pruebas", "ana@example.com",
+            "Pedidos", "/orders", null, "abc1234", [], CreatedAt).Value;
+        stored.RecordTicket("SOP-99");
+        stored.MarkReceived();
+        Assert.True(stored.Join(UserId, "Bruno Pruebas", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null, CreatedAt).IsSuccess);
+        var newsAt = CreatedAt.AddMinutes(10);
+        stored.SyncTicket(HelpdeskTicketStatus.Done, [new HelpdeskSupportCommentContent("100", "Listo", newsAt)], newsAt, newsAt);
+        requests.Request = stored;
+
+        reader.Detail = Detail(owner, news: newsAt) with
+        {
+            Id = stored.Id,
+            TicketStatus = HelpdeskTicketStatus.Done,
+            IsFollowing = true,
+            FollowerNewsAtUtc = newsAt,
+        };
+
+        var result = await Service().GetAsync(stored.Id, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsMine);
+        Assert.True(result.Value.IsFollowing);
+        Assert.False(result.Value.CanJoin);
+        Assert.True(result.Value.CanReply);
+        Assert.Equal(newsAt, stored.NewsAtUtc);
+        Assert.Null(Assert.Single(stored.Followers).NewsAtUtc);
+        Assert.Equal((1, 1), (unitOfWork.Transactions, unitOfWork.Commits));
+    }
+
+    [Fact]
+    public async Task Can_reply_requires_owning_or_following_and_having_a_ticket_and_messages_carry_author_name_is_mine_and_me_too_kind()
+    {
+        var other = Guid.CreateVersion7();
+        reader.Detail = Detail(UserId, news: null) with
+        {
+            TicketKey = null,
+            State = HelpdeskRequestState.Sending,
+        };
+        var withoutTicket = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        Assert.False(withoutTicket.CanReply);
+
+        reader.Detail = Detail(UserId, news: null) with
+        {
+            SupportComments = [new(Guid.CreateVersion7(), "Del soporte", CreatedAt)],
+            Replies =
+            [
+                new(Guid.CreateVersion7(), "", CreatedAt.AddMinutes(1), HelpdeskReplyState.Sent, HelpdeskReplyKind.MeToo, other, "Bruno Pruebas"),
+                new(Guid.CreateVersion7(), "Gracias", CreatedAt.AddMinutes(2), HelpdeskReplyState.Sending, HelpdeskReplyKind.Reply, UserId, "Ana Pruebas"),
+            ],
+        };
+        var withMessages = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        Assert.True(withMessages.CanReply);
+        Assert.False(withMessages.CanJoin);
+        Assert.Equal(
+            [
+                ("support", "Del soporte", (string?)null, false, (string?)null),
+                ("requester", "", "Bruno Pruebas", false, "meToo"),
+                ("requester", "Gracias", "Ana Pruebas", true, null),
+            ],
+            withMessages.Messages.Select(m => (m.Author, m.Text, m.AuthorName, m.IsMine, m.Kind)));
+    }
+
+    [Fact]
+    public void Optional_detail_and_message_flags_only_serialize_when_present_or_true()
+    {
+        var plainMessage = new HelpdeskMessageResponse(Guid.CreateVersion7(), "requester", "Hola", CreatedAt, "sent", "Bruno Pruebas");
+        var plainDetail = new HelpdeskRequestDetailResponse(Guid.CreateVersion7(), "SOP-1", "problem", "Título", CreatedAt, "received",
+            "Bruno Pruebas", false, "Descripción", [], [plainMessage]);
+        var json = System.Text.Json.JsonSerializer.Serialize(plainDetail, System.Text.Json.JsonSerializerOptions.Web);
+
+        Assert.DoesNotContain("isFollowing", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("canJoin", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("canReply", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"authorName\":\"Bruno Pruebas\"", json, StringComparison.Ordinal);
+        // On the message, isMine is false so it is omitted (only the detail's own isMine:false is present).
+        var messageJson = System.Text.Json.JsonSerializer.Serialize(plainMessage, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.DoesNotContain("isMine", messageJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Shown_state_maps_deleted_in_jira_to_deleted()
     {
         Assert.Equal("deleted", HelpdeskRequestCodes.Shown(HelpdeskRequestState.Received, HelpdeskTicketStatus.Deleted));
@@ -298,8 +429,8 @@ public sealed class HelpdeskRequestQueryServiceTests
     }
 
     private HelpdeskRequestQueryService Service() =>
-        new(RequestValidators.For(new ListHelpdeskRequestsRequestValidator()), new FakeCurrentUser { UserId = UserId }, permissions, reader,
-            requests, files, unitOfWork, NullLogger<HelpdeskRequestQueryService>.Instance);
+        new(RequestValidators.For(new ListHelpdeskRequestsRequestValidator()), new FakeCurrentUser { UserId = UserId },
+            new HelpdeskAccessPolicy(permissions), reader, requests, files, unitOfWork, NullLogger<HelpdeskRequestQueryService>.Instance);
 
     private Task<Result<PagedResult<HelpdeskRequestListItemResponse>>> ListAsync(ListHelpdeskRequestsRequest request) =>
         Service().ListAsync(request, Ct);
@@ -323,7 +454,7 @@ public sealed class HelpdeskRequestQueryServiceTests
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not read one request.");
 
-        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken)
+        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, Guid viewerUserId, CancellationToken cancellationToken)
         {
             ListedFor.Add(requesterUserId);
             return Task.FromResult(new PagedResult<HelpdeskRequestRow>(Rows, request.Page, request.PageSize, Rows.Count));
@@ -344,10 +475,10 @@ public sealed class HelpdeskRequestQueryServiceTests
         public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not dispatch.");
 
-        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) =>
+        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(Detail is { } detail && detail.Id == requestId ? detail : null);
 
-        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) =>
+        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(Capture);
 
         public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>

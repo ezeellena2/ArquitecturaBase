@@ -4,7 +4,9 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
 /// El detalle de un pedido: el estado que se ve (<see cref="HelpdeskRequestCodes.Shown"/>), quién pidió, si es de quien lo abre,
-/// la descripción, las capturas y la conversación en orden de fecha. <c>origin</c> va sólo en un pedido de WhatsApp. El <see cref="ToString"/> no muestra el contenido.
+/// si lo sigue, qué acciones ofrece (<c>canJoin</c>, <c>canReply</c>), la descripción, las capturas y la conversación en orden de
+/// fecha. <c>origin</c> va sólo en un pedido de WhatsApp, y los booleanos nuevos sólo cuando son verdaderos. El <see cref="ToString"/>
+/// no muestra el contenido.
 /// </summary>
 public sealed record HelpdeskRequestDetailResponse(
     Guid Id,
@@ -19,7 +21,10 @@ public sealed record HelpdeskRequestDetailResponse(
     IReadOnlyList<HelpdeskCaptureResponse> Captures,
     IReadOnlyList<HelpdeskMessageResponse> Messages,
     HelpdeskCaptureResponse? Video = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsFollowing = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanJoin = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanReply = false)
 {
     public override string ToString() => $"HelpdeskRequestDetailResponse {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }
@@ -28,12 +33,21 @@ public sealed record HelpdeskRequestDetailResponse(
 public sealed record HelpdeskCaptureResponse(Guid Id, string ContentType);
 
 /// <summary>
-/// Un mensaje de la conversación: <c>support</c> (lo que escribió el soporte, sin estado) o <c>requester</c> (una respuesta de
-/// quien pidió, con su estado de envío <c>sending</c>, <c>sent</c> o <c>failed</c>).
+/// Un mensaje de la conversación: <c>support</c> (lo que escribió el soporte, sin estado) o <c>requester</c> (una respuesta o una
+/// adhesión <c>kind = meToo</c> de alguien de la empresa, con <c>authorName</c>, <c>isMine</c> cuando es de quien abre y su estado
+/// de envío <c>sending</c>, <c>sent</c> o <c>failed</c>).
 /// </summary>
-public sealed record HelpdeskMessageResponse(Guid Id, string Author, string Text, DateTime CreatedAtUtc, string? State)
+public sealed record HelpdeskMessageResponse(
+    Guid Id,
+    string Author,
+    string Text,
+    DateTime CreatedAtUtc,
+    string? State,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthorName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsMine = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind = null)
 {
-    public override string ToString() => $"HelpdeskMessageResponse {{ Id = {Id}, Author = {Author}, State = {State}, Text = [REDACTED] }}";
+    public override string ToString() => $"HelpdeskMessageResponse {{ Id = {Id}, Author = {Author}, State = {State}, Kind = {Kind}, Text = [REDACTED] }}";
 }
 
 /// <summary>El contenido de una captura y su tipo; quien lo recibe cierra el flujo.</summary>

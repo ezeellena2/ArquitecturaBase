@@ -10,9 +10,10 @@ public interface IHelpdeskRequestReader
 
     /// <summary>
     /// Una página de pedidos con la búsqueda, los filtros y el orden de <paramref name="request"/> (ya validados). Con
-    /// <paramref name="requesterUserId"/>, sólo los de esa persona; con null, los de todos.
+    /// <paramref name="requesterUserId"/>, los propios y los que sigue esa persona; con null, los de todos. Proyecta también si
+    /// quien lista (<paramref name="viewerUserId"/>) tiene novedades como seguidor.
     /// </summary>
-    Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, CancellationToken cancellationToken);
+    Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, Guid viewerUserId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Hasta <paramref name="limit"/> pedidos sin recibir a los que les toca un intento (sin reserva) o cuya reserva venció
@@ -32,11 +33,11 @@ public interface IHelpdeskRequestReader
     /// <summary>El video del pedido con su archivo guardado, o null si el pedido no lleva video.</summary>
     Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken);
 
-    /// <summary>El pedido entero para el detalle, sea de quien sea; null si no existe.</summary>
-    Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken);
+    /// <summary>El pedido entero para el detalle, con si <paramref name="viewerUserId"/> lo sigue y cuándo tuvo novedades; null si no existe.</summary>
+    Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken);
 
-    /// <summary>La captura de ese pedido con su archivo y de quién es el pedido; null si el pedido no la tiene.</summary>
-    Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken);
+    /// <summary>La captura o video de ese pedido con su archivo y el contexto de visibilidad para <paramref name="viewerUserId"/>; null si no existe.</summary>
+    Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken);
 
     /// <summary>Lo necesario para consultar en Jira si el ticket de un pedido sigue existiendo.</summary>
     Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken);

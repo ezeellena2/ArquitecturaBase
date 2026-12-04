@@ -78,13 +78,46 @@ public sealed class HelpdeskReplyTests(ApiFactory factory)
             Assert.Null(accepted.Headers.Location);
             var body = await accepted.ReadJsonAsync();
             var stored = Assert.Single(await RepliesOfAsync(withTicket));
-            Assert.Equal((stored.Id, "requester", "Gracias, quedo atenta", "sending"),
-                (body.GetProperty("id").GetGuid(), body.GetProperty("author").GetString(), body.GetProperty("text").GetString(), body.GetProperty("state").GetString()));
+            Assert.Equal((stored.Id, "requester", "Gracias, quedo atenta", "sending", "Ana Pruebas", true),
+                (body.GetProperty("id").GetGuid(), body.GetProperty("author").GetString(), body.GetProperty("text").GetString(),
+                    body.GetProperty("state").GetString(), body.GetProperty("authorName").GetString(), body.GetProperty("isMine").GetBoolean()));
             Assert.Equal((HelpdeskReplyState.Sending, "Ana Pruebas"), (stored.State, stored.AuthorName));
         }
         finally
         {
             await RemoveAsync(withTicket, withoutTicket);
+        }
+    }
+
+    [Fact]
+    public async Task A_follower_replies_with_202_and_the_comment_reaches_jira_with_their_account_name()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        var (_, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request], "Ana Pruebas");
+        var (follower, followerId) = await AccountAsync(host, [HelpdeskPermissions.Request], "Bruno Pruebas");
+        var (colleague, _) = await AccountAsync(host, [HelpdeskPermissions.Request], "Carla Pruebas");
+        var request = await SeedFollowedAsync(jira, ownerId, followerId);
+        try
+        {
+            // A colleague who does not follow the open request cannot reply (404), even though they can open the request.
+            using var notFollowing = await colleague.PostAsJsonAsync(Replies(request), new { text = "Intento responder sin sumarme" }, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, notFollowing.StatusCode);
+
+            using var accepted = await follower.PostAsJsonAsync(Replies(request), new { text = "Aporto el caso desde mi pantalla" }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+            var body = await accepted.ReadJsonAsync();
+            Assert.Equal(("Bruno Pruebas", true), (body.GetProperty("authorName").GetString(), body.GetProperty("isMine").GetBoolean()));
+
+            await Worker(host).ProcessDueAsync(Ct);
+
+            var comment = Assert.Single(Ticket(jira, await TicketOfAsync(request)).Comments);
+            Assert.Contains("Respondió: Bruno Pruebas", comment.Text, StringComparison.Ordinal);
+            Assert.Contains("Aporto el caso desde mi pantalla", comment.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await RemoveAsync(request);
         }
     }
 
@@ -305,15 +338,35 @@ public sealed class HelpdeskReplyTests(ApiFactory factory)
         db.RemoveRange(await db.Set<HelpdeskRequest>().Where(request => requestIds.Contains(request.Id)).ToListAsync(Ct));
     });
 
+    private async Task<Guid> SeedFollowedAsync(SimulatedJira jira, Guid requester, Guid follower)
+    {
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "Lo que pasó.", requester, "Ana Pruebas", "ana@example.com",
+            "Pedidos", "/orders", null, "abc1234", [], now).Value;
+        var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        jira.AddIssue(key, Label);
+        Assert.True(request.RecordTicket(key).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        Assert.True(request.Join(follower, "Bruno Inicial", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null, now).IsSuccess);
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        return request.Id;
+    }
+
     // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
-    private async Task<(HttpClient Client, Guid Id)> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)
+    private async Task<(HttpClient Client, Guid Id)> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions,
+        string? displayName = "Ana Pruebas")
     {
         var id = await factory.InTransactionAsync(async services =>
         {
             var role = "helpdesk-" + Guid.NewGuid().ToString("N");
             await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, permissions, Ct);
             var users = services.GetRequiredService<IUserRepository>();
-            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("helpdesk-reply")).Value, null, false, null, "es", Ct);
+            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("helpdesk-reply")).Value, null, false, displayName, "es", Ct);
             await users.SetRolesAsync(user.Id, [role], Ct);
             return user.Id;
         });

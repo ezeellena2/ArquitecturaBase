@@ -1,13 +1,16 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -89,32 +92,78 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Mine_brings_only_the_requests_of_the_person_without_who_asked()
+    public async Task Mine_brings_own_and_followed_requests_with_who_asked()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);
         await SeedAsync(personId, "No guarda el formulario", ticket: "SOP-131", state: HelpdeskRequestState.Received,
             ticketStatus: HelpdeskTicketStatus.InProgress, news: true);
         factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        await SeedFollowedAsync(Guid.CreateVersion7(), personId, "El filtro tarda en abrir", ticket: "SOP-132", requesterName: "Bruno Pruebas");
+        factory.Clock.Advance(TimeSpan.FromSeconds(1));
         await SeedAsync(personId, "Exportar a planilla", HelpdeskRequestType.Improvement);
-        await SeedAsync(Guid.CreateVersion7(), "El pedido de otra persona", requesterName: "Bruno Pruebas");
+        await SeedAsync(Guid.CreateVersion7(), "El pedido de otra persona", requesterName: "Carla Pruebas");
 
         using var response = await person.GetAsync(Requests, Ct);
         await ResponseContractCapture.WriteAsync(response, "helpdesk-requests-mine", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.ReadJsonAsync();
-        Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
+        Assert.Equal(3, page.GetProperty("totalCount").GetInt32());
         var items = page.GetProperty("items").EnumerateArray().ToArray();
-        Assert.Equal(["Exportar a planilla", "No guarda el formulario"], items.Select(item => item.GetProperty("title").GetString()));
-        Assert.All(items, item => Assert.True(
-            !item.TryGetProperty("requesterName", out var name) || name.ValueKind == JsonValueKind.Null));
-        var received = items[1];
+        Assert.Equal(["Exportar a planilla", "El filtro tarda en abrir", "No guarda el formulario"],
+            items.Select(item => item.GetProperty("title").GetString()));
+        Assert.Equal(["Ana Pruebas", "Bruno Pruebas", "Ana Pruebas"],
+            items.Select(item => item.GetProperty("requesterName").GetString()));
+        var followed = items[1];
+        Assert.Equal(("SOP-132", "problem", "received", "Bruno Pruebas"),
+            (followed.GetProperty("ticketKey").GetString(), followed.GetProperty("type").GetString(),
+                followed.GetProperty("state").GetString(), followed.GetProperty("requesterName").GetString()));
+        Assert.False(followed.TryGetProperty("hasNews", out _));
+        var received = items[2];
         Assert.Equal(("SOP-131", "problem", "inProgress", true),
             (received.GetProperty("ticketKey").GetString(), received.GetProperty("type").GetString(), received.GetProperty("state").GetString(),
                 received.GetProperty("hasNews").GetBoolean()));
         Assert.False(items[0].TryGetProperty("hasNews", out _));
         Assert.Equal(JsonValueKind.Null, items[0].GetProperty("ticketKey").ValueKind);
         Assert.Equal(("improvement", "sending"), (items[0].GetProperty("type").GetString(), items[0].GetProperty("state").GetString()));
+    }
+
+    [Fact]
+    public async Task A_follower_sees_the_request_in_mine_gets_has_news_after_refresh_with_a_comment_and_opening_it_clears_only_theirs()
+    {
+        var jira = new SimulatedJira(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Helpdesk:Worker:ProcessInBackground", "false")
+            .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
+        var (owner, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var (follower, followerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var ticket = Ticket();
+        jira.AddIssue(ticket, "cliente-pruebas");
+        var marker = Marker();
+        var requestId = await SeedFollowedAsync(ownerId, followerId, $"Problema compartido {marker}", ticket: ticket, requesterName: "Ana Pruebas");
+
+        using var initialMine = await follower.GetAsync($"{Requests}?search={marker}", Ct);
+        var initialItem = Assert.Single((await initialMine.ReadJsonAsync()).GetProperty("items").EnumerateArray());
+        Assert.False(initialItem.TryGetProperty("hasNews", out _));
+
+        // Advance past the 1-minute sync cooldown so refresh queries Jira.
+        factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        jira.AddComment(ticket, "#cliente Ya identificamos el problema");
+        using var refreshed = await follower.PostAsJsonAsync("/api/helpdesk/refresh", new { }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, refreshed.StatusCode);
+
+        using var followerAfterSync = await follower.GetAsync($"{Requests}?search={marker}", Ct);
+        using var ownerAfterSync = await owner.GetAsync($"{Requests}?search={marker}", Ct);
+        Assert.True(Assert.Single((await followerAfterSync.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("hasNews").GetBoolean());
+        Assert.True(Assert.Single((await ownerAfterSync.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("hasNews").GetBoolean());
+
+        using var openedByFollower = await follower.GetAsync($"{Requests}/{requestId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, openedByFollower.StatusCode);
+
+        using var followerAfterOpen = await follower.GetAsync($"{Requests}?search={marker}", Ct);
+        using var ownerAfterOpen = await owner.GetAsync($"{Requests}?search={marker}", Ct);
+        Assert.False(Assert.Single((await followerAfterOpen.ReadJsonAsync()).GetProperty("items").EnumerateArray()).TryGetProperty("hasNews", out _));
+        Assert.True(Assert.Single((await ownerAfterOpen.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("hasNews").GetBoolean());
     }
 
     [Fact]
@@ -289,6 +338,26 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     private static string Ticket() => "SOP-" + Random.Shared.Next(10_000_000, int.MaxValue);
 
     private static string Marker() => "marca" + Guid.NewGuid().ToString("N")[..12];
+
+    private async Task<Guid> SeedFollowedAsync(Guid requester, Guid followerId, string title, string ticket, string requesterName)
+    {
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, title, "Lo que pasó.", requester, requesterName, "bruno@example.com",
+            "Pedidos", "/orders", null, "abc1234", [], now).Value;
+        Assert.True(request.RecordTicket(ticket).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        Assert.True(request.Join(followerId, "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", null, now).IsSuccess);
+        request.MarkSeen();
+        request.MarkSeenBy(followerId);
+
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        return request.Id;
+    }
 
     private async Task SeedAsync(Guid requester, string title, HelpdeskRequestType type = HelpdeskRequestType.Problem, string? ticket = null,
         HelpdeskRequestState state = HelpdeskRequestState.Sending, string requesterName = "Ana Pruebas",

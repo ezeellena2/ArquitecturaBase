@@ -29,8 +29,10 @@ public static class HelpdeskApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateHelpdeskRequestRequest>, CreateHelpdeskRequestRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListHelpdeskRequestsRequest>, ListHelpdeskRequestsRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListSimilarHelpdeskRequestsRequest>, ListSimilarHelpdeskRequestsRequestValidator>());
+        services.TryAddScoped<HelpdeskAccessPolicy>();
         services.TryAddScoped<HelpdeskRequestRecorder>();
         services.TryAddScoped<HelpdeskChannelRequestRecorder>();
+        services.TryAddScoped<HelpdeskReplyRecorder>();
         services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
         services.TryAddScoped<IHelpdeskChannelRequestService, HelpdeskChannelRequestService>();
         services.Replace(ServiceDescriptor.Scoped<ISupportRequestChannel, HelpdeskSupportRequestChannel>());

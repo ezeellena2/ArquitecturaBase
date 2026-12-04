@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Validation;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,6 +83,26 @@ public sealed class HelpdeskReplyServiceTests
     }
 
     [Fact]
+    public async Task A_follower_replies_with_their_account_name_and_marks_the_message_as_mine()
+    {
+        var fixture = new Fixture("Bruno Pruebas");
+        var owner = Guid.CreateVersion7();
+        var request = fixture.AddRequest(owner, "SOP-15");
+        Assert.True(request.MarkReceived().IsSuccess);
+        Assert.True(request.Join(fixture.UserId, "Bruno Anterior", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null,
+            fixture.Time.GetUtcNow().UtcDateTime).IsSuccess);
+
+        var result = await fixture.Service().CreateAsync(request.Id, new ReplyToHelpdeskRequestRequest("Yo también puedo aportar"), Ct);
+
+        Assert.True(result.IsSuccess);
+        var saved = Assert.Single(fixture.Replies.Added);
+        Assert.Equal((fixture.UserId, "Bruno Pruebas", HelpdeskReplyKind.Reply, true),
+            (saved.AuthorUserId, saved.AuthorName, saved.Kind, result.Value.IsMine));
+        Assert.Equal("Bruno Pruebas", result.Value.AuthorName);
+        Assert.Equal(["commit", "notify"], fixture.Events);
+    }
+
+    [Fact]
     public async Task A_request_without_its_ticket_yet_answers_conflict_and_saves_nothing()
     {
         var fixture = new Fixture();
@@ -96,15 +117,19 @@ public sealed class HelpdeskReplyServiceTests
 
     private sealed class Fixture
     {
-        public Fixture()
+        public Fixture(string displayName = "Ana Pruebas")
         {
             UnitOfWork = new FakeUnitOfWork(Events);
             Signal = new RecordingSignal(Events);
+            var user = Accounts.AddUser("persona@example.com");
+            Accounts.ArrangeAsync(accounts => accounts.SetDisplayNameAsync(user.Id, displayName, CancellationToken.None)).GetAwaiter().GetResult();
+            UserId = user.Id;
         }
 
         public List<string> Events { get; } = [];
         public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
-        public Guid UserId { get; } = Guid.CreateVersion7();
+        public InMemoryUserAccounts Accounts { get; } = new();
+        public Guid UserId { get; }
         public FakeUnitOfWork UnitOfWork { get; }
         public RecordingSignal Signal { get; }
         public FakeReplies Replies { get; } = new();
@@ -122,11 +147,9 @@ public sealed class HelpdeskReplyServiceTests
         public HelpdeskReplyService Service() => new(
             RequestValidators.For(new ReplyToHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new FakeRequests(Requests),
-            Replies,
+            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time),
             Signal,
             UnitOfWork,
-            Time,
             NullLogger<HelpdeskReplyService>.Instance);
     }
 

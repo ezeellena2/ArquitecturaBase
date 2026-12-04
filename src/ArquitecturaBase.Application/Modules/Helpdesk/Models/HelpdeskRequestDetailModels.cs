@@ -11,15 +11,22 @@ public sealed record HelpdeskSupportCommentRow(Guid Id, string Text, DateTime Wr
     public override string ToString() => $"HelpdeskSupportCommentRow {{ Id = {Id}, Text = [REDACTED] }}";
 }
 
-/// <summary>Una respuesta de quien pidió, con el estado de su envío a Jira.</summary>
-public sealed record HelpdeskReplyRow(Guid Id, string Text, DateTime CreatedAtUtc, HelpdeskReplyState State)
+/// <summary>Una respuesta o adhesión de alguien de la empresa, con su autor y el estado de su envío a Jira.</summary>
+public sealed record HelpdeskReplyRow(
+    Guid Id,
+    string Text,
+    DateTime CreatedAtUtc,
+    HelpdeskReplyState State,
+    HelpdeskReplyKind Kind = HelpdeskReplyKind.Reply,
+    Guid AuthorUserId = default,
+    string AuthorName = "")
 {
-    public override string ToString() => $"HelpdeskReplyRow {{ Id = {Id}, State = {State}, Text = [REDACTED] }}";
+    public override string ToString() => $"HelpdeskReplyRow {{ Id = {Id}, Kind = {Kind}, State = {State}, Text = [REDACTED] }}";
 }
 
 /// <summary>
-/// El pedido entero como lo lee el detalle: sus datos, quién pidió (para decidir si lo ve y si lo nuevo es suyo), cuándo hubo
-/// novedades, las capturas en su orden, los comentarios del soporte y las respuestas. El <see cref="ToString"/> no muestra el contenido.
+/// El pedido entero como lo lee el detalle: sus datos, quién pidió, si quien lo lee lo sigue y cuándo hubo novedades para cada uno,
+/// las capturas en su orden, los comentarios del soporte y las respuestas. El <see cref="ToString"/> no muestra el contenido.
 /// </summary>
 public sealed record HelpdeskRequestDetailRow(
     Guid Id,
@@ -37,10 +44,19 @@ public sealed record HelpdeskRequestDetailRow(
     IReadOnlyList<HelpdeskSupportCommentRow> SupportComments,
     IReadOnlyList<HelpdeskReplyRow> Replies,
     HelpdeskCaptureRow? Video = null,
-    HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App)
+    HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App,
+    bool IsFollowing = false,
+    DateTime? FollowerNewsAtUtc = null)
 {
     public override string ToString() => $"HelpdeskRequestDetailRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }
 
-/// <summary>El archivo de una captura y de quién es el pedido, para abrirla sólo a quien puede verlo.</summary>
-public sealed record HelpdeskCaptureFileRow(Guid RequesterUserId, string StorageKey, string ContentType);
+/// <summary>El archivo de una captura o video y el contexto del pedido, para abrirlo sólo a quien puede verlo.</summary>
+public sealed record HelpdeskCaptureFileRow(
+    Guid RequesterUserId,
+    string StorageKey,
+    string ContentType,
+    HelpdeskRequestState State = HelpdeskRequestState.Received,
+    string? TicketKey = "SOP-1",
+    HelpdeskTicketStatus? TicketStatus = null,
+    bool IsFollowing = false);
