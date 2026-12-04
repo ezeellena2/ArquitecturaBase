@@ -14,9 +14,15 @@ internal sealed class HelpdeskReplyConfiguration : IEntityTypeConfiguration<Help
     {
         builder.ToTable("HelpdeskReplies");
         builder.HasKey(reply => reply.Id);
+        builder.Property(reply => reply.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(HelpdeskReplyKind.Reply);
         builder.Property(reply => reply.State).HasConversion<string>().HasMaxLength(20);
         builder.Property(reply => reply.TicketKey).HasMaxLength(HelpdeskRequest.MaxTicketKeyLength);
         builder.Property(reply => reply.AuthorName).HasMaxLength(HelpdeskRequest.MaxRequesterNameLength);
+        builder.Property(reply => reply.AuthorEmail).HasMaxLength(HelpdeskRequest.MaxRequesterEmailLength);
+        builder.Property(reply => reply.ScreenName).HasMaxLength(HelpdeskRequest.MaxScreenNameLength);
+        builder.Property(reply => reply.ScreenPath).HasMaxLength(HelpdeskRequest.MaxScreenPathLength);
+        builder.Property(reply => reply.LastTraceId).HasMaxLength(HelpdeskRequest.MaxTraceIdLength);
+        builder.Property(reply => reply.AppVersion).HasMaxLength(HelpdeskRequest.MaxAppVersionLength);
         builder.Property(reply => reply.Text).HasMaxLength(HelpdeskReply.MaxTextLength);
         builder.Property(reply => reply.CommentId).HasMaxLength(HelpdeskSupportComment.MaxJiraCommentIdLength);
         builder.Ignore(reply => reply.CommentMarker);

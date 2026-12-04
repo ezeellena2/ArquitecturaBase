@@ -6,7 +6,11 @@ using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
@@ -145,6 +149,140 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         Assert.Equal(HelpdeskSync.SingletonId, sync.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() => factory.ExecuteScopeAsync(services =>
             services.GetRequiredService<IHelpdeskSyncRepository>().GetLockedAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Followers_adhesions_and_search_text_are_saved_enforced_by_database_and_deleted_with_the_request()
+    {
+        var requester = Guid.CreateVersion7();
+        var follower = Guid.CreateVersion7();
+        var request = HelpdeskRequest.Create(
+            HelpdeskRequestType.Problem,
+            "¡Los totales del Tablero no dan!",
+            "En el año 2026 falla el camión en pingüino.",
+            requester,
+            "Ana Pruebas",
+            "ana@example.com",
+            "Pedidos",
+            "/orders",
+            null,
+            "abc1234",
+            [],
+            DateTime.UnixEpoch).Value;
+        var key = "SOP-" + Random.Shared.Next(1, int.MaxValue);
+        request.RecordTicket(key);
+        request.MarkReceived();
+        var adhesion = request.Join(
+            follower,
+            "Luis Pruebas",
+            "luis@example.com",
+            "Respuestas",
+            "/forms/1/responses",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "def5678",
+            "En el listado también pasa.",
+            DateTime.UnixEpoch).Value;
+
+        try
+        {
+            await factory.InTransactionAsync(services =>
+            {
+                services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+                services.GetRequiredService<IHelpdeskReplyRepository>().Add(adhesion);
+                return Task.CompletedTask;
+            });
+
+            var savedRequest = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(request.Id, Ct));
+            Assert.NotNull(savedRequest);
+            Assert.Equal("¡los totales del tablero no dan! en el ano 2026 falla el camion en pinguino.", savedRequest.SearchText);
+            var savedFollower = Assert.Single(savedRequest.Followers);
+            Assert.Equal((request.Id, follower, (DateTime?)null), (savedFollower.RequestId, savedFollower.UserId, savedFollower.NewsAtUtc));
+
+            var syncedAt = new DateTime(2026, 12, 3, 10, 0, 0, DateTimeKind.Utc);
+            await SyncAsync(key, HelpdeskTicketStatus.InProgress, [new("20001", "Lo revisamos.", syncedAt)], syncedAt);
+
+            var reloaded = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(request.Id, Ct));
+            Assert.Equal(syncedAt, Assert.Single(reloaded!.Followers).NewsAtUtc);
+
+            var duplicate = await Assert.ThrowsAsync<PostgresException>(() => factory.InTransactionAsync(async services =>
+            {
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO \"HelpdeskRequestFollowers\" (\"Id\", \"RequestId\", \"UserId\") VALUES ({Guid.CreateVersion7()}, {request.Id}, {follower})",
+                    Ct);
+            }));
+            Assert.Equal(("23505", "IX_HelpdeskRequestFollowers_RequestId_UserId"), (duplicate.SqlState, duplicate.ConstraintName));
+
+            var savedAdhesion = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskReplyRepository>().GetAsync(adhesion.Id, Ct));
+            Assert.NotNull(savedAdhesion);
+            Assert.Equal(
+                (HelpdeskReplyKind.MeToo, follower, "Luis Pruebas", "luis@example.com", "Respuestas", "/forms/1/responses",
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "def5678", "En el listado también pasa."),
+                (savedAdhesion.Kind, savedAdhesion.AuthorUserId, savedAdhesion.AuthorName, savedAdhesion.AuthorEmail,
+                    savedAdhesion.ScreenName, savedAdhesion.ScreenPath, savedAdhesion.LastTraceId, savedAdhesion.AppVersion, savedAdhesion.Text));
+        }
+        finally
+        {
+            await RemoveAsync(request.Id, []);
+        }
+
+        var remainingFollowers = await factory.ExecuteDbContextAsync(db =>
+            db.Set<HelpdeskRequestFollower>().CountAsync(row => row.RequestId == request.Id, Ct));
+        Assert.Equal(0, remainingFollowers);
+    }
+
+    [Fact]
+    public async Task Migrating_existing_requests_and_replies_backfills_search_text_and_reply_author_and_kind()
+    {
+        const string before = "20261204014527_AddWhatsAppAssistantSupportCase";
+        await using var database = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("helpdesksimilar")));
+        await using var scope = database.Services.CreateAsyncScope();
+        await using var dbContext = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        var migrator = dbContext.GetService<IMigrator>();
+        var requestId = Guid.CreateVersion7();
+        var requester = Guid.CreateVersion7();
+        var replyId = Guid.CreateVersion7();
+        var createdAt = new DateTime(2026, 12, 2, 15, 0, 0, DateTimeKind.Utc);
+
+        try
+        {
+            await migrator.MigrateAsync(before, Ct);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO "HelpdeskRequests"
+                    ("Id", "Type", "Origin", "Title", "Description", "RequesterUserId", "RequesterName", "RequesterEmail",
+                     "ScreenName", "ScreenPath", "AppVersion", "State", "TicketKey", "TicketNumber", "Attempts", "LastAttemptUncertain", "CreatedAtUtc")
+                VALUES
+                    ({requestId}, 'Problem', 'App', '¡Año de CAMIÓN!', 'Falla la contraseña en pingüino.', {requester}, 'Ana Pruebas', 'ana@example.com',
+                     'Pedidos', '/orders', 'abc1234', 'Received', 'SOP-501', 501, 0, FALSE, {createdAt})
+                """,
+                Ct);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO "HelpdeskReplies"
+                    ("Id", "RequestId", "TicketKey", "AuthorName", "Text", "State", "Attempts", "LastAttemptUncertain", "CreatedAtUtc")
+                VALUES
+                    ({replyId}, {requestId}, 'SOP-501', 'Ana Pruebas', 'Sigue igual.', 'Sent', 0, FALSE, {createdAt})
+                """,
+                Ct);
+
+            await migrator.MigrateAsync(cancellationToken: Ct);
+
+            var migratedRequest = await dbContext.Set<HelpdeskRequest>().AsNoTracking().SingleAsync(x => x.Id == requestId, Ct);
+            var migratedReply = await dbContext.Set<HelpdeskReply>().AsNoTracking().SingleAsync(x => x.Id == replyId, Ct);
+
+            Assert.Equal("¡ano de camion! falla la contrasena en pinguino.", migratedRequest.SearchText);
+            Assert.Equal((HelpdeskReplyKind.Reply, requester), (migratedReply.Kind, migratedReply.AuthorUserId));
+            Assert.Null(migratedReply.AuthorEmail);
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(Ct);
+        }
     }
 
     private Task SyncAsync(string key, HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc) =>

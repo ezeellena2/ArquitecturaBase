@@ -3812,13 +3812,24 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
+
+                    b.Property<string>("AuthorEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
 
                     b.Property<string>("AuthorName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("CommentId")
                         .HasMaxLength(32)
@@ -3830,8 +3841,19 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Reply");
+
                     b.Property<bool>("LastAttemptUncertain")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("LastTraceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime?>("LeaseExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -3850,6 +3872,14 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ScreenName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("ScreenPath")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -3961,6 +3991,13 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(4121)
+                        .HasColumnType("character varying(4121)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -3995,6 +4032,11 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProposalId")
                         .IsUnique()
                         .HasFilter("\"ProposalId\" IS NOT NULL");
+
+                    b.HasIndex("SearchText")
+                        .HasAnnotation("Npgsql:TsVectorConfig", "simple");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchText"), "GIN");
 
                     b.HasIndex("TicketKey")
                         .IsUnique()
@@ -4037,6 +4079,30 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_HelpdeskRequestAttachments_Position", "\"Position\" >= 0 AND \"Position\" < 5");
                         });
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequestFollower", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("NewsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId", "UserId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "RequestId");
+
+                    b.ToTable("HelpdeskRequestFollowers", (string)null);
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSettings", b =>
@@ -6615,6 +6681,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequestFollower", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
+                        .WithMany("Followers")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskSupportComment", b =>
                 {
                     b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
@@ -6796,6 +6871,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Followers");
 
                     b.Navigation("SupportComments");
                 });

@@ -16,7 +16,9 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
     }
 
     public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
-        dbContext.Set<HelpdeskRequest>().Include(request => request.Attachments)
+        dbContext.Set<HelpdeskRequest>()
+            .Include(request => request.Attachments)
+            .Include(request => request.Followers)
             .SingleOrDefaultAsync(request => request.Id == requestId, cancellationToken);
 
     /// <summary>
@@ -41,7 +43,9 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
         if (ticketKeys.Count == 0) return [];
 
         var keys = ticketKeys.ToArray();
-        return await dbContext.Set<HelpdeskRequest>().Include(request => request.SupportComments)
+        return await dbContext.Set<HelpdeskRequest>()
+            .Include(request => request.SupportComments)
+            .Include(request => request.Followers)
             .Where(request => request.TicketKey != null && keys.Contains(request.TicketKey))
             .ToListAsync(cancellationToken);
     }

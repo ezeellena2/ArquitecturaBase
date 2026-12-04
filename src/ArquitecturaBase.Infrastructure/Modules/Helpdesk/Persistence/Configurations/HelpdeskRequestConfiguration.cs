@@ -21,6 +21,7 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.Property(request => request.State).HasConversion<string>().HasMaxLength(20);
         builder.Property(request => request.Title).HasMaxLength(HelpdeskRequest.MaxTitleLength);
         builder.Property(request => request.Description).HasMaxLength(HelpdeskRequest.MaxDescriptionLength);
+        builder.Property(request => request.SearchText).HasMaxLength(HelpdeskRequest.MaxSearchTextLength).HasDefaultValue("");
         builder.Property(request => request.RequesterName).HasMaxLength(HelpdeskRequest.MaxRequesterNameLength);
         builder.Property(request => request.RequesterEmail).HasMaxLength(HelpdeskRequest.MaxRequesterEmailLength);
         builder.Property(request => request.ScreenName).HasMaxLength(HelpdeskRequest.MaxScreenNameLength);
@@ -35,6 +36,7 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.HasIndex(request => new { request.TicketStatus, request.ClosedAtUtc });
         builder.HasIndex(request => request.TicketKey).IsUnique().HasFilter("\"TicketKey\" IS NOT NULL");
         builder.HasIndex(request => request.ProposalId).IsUnique().HasFilter("\"ProposalId\" IS NOT NULL");
+        builder.HasIndex(request => request.SearchText).HasMethod("GIN").IsTsVectorExpressionIndex("simple");
         builder.HasIndex(request => request.VideoFileId);
         builder.HasOne<StoredFile>().WithMany().HasForeignKey(request => request.VideoFileId).OnDelete(DeleteBehavior.Restrict);
 
@@ -46,5 +48,9 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.HasMany(request => request.SupportComments).WithOne().HasForeignKey(comment => comment.RequestId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(request => request.SupportComments).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(request => request.Followers).WithOne().HasForeignKey(follower => follower.RequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(request => request.Followers).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
