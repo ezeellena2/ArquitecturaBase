@@ -4,7 +4,8 @@ Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev
 2026-12-02); falta sólo la prueba a mano del titular en dev. De la fase 2, «Ver la respuesta»
 ([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
 prueba a mano del titular en dev. De la fase 3, «Video y borrar pedidos»
-([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. Y de la fase 7, «Pedidos por
+([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. De la fase 4, «Pedidos parecidos»
+([abajo](#pedidos-parecidos-fase-4)), programada en el back (AB-189) el 2026-12-04. Y de la fase 7, «Pedidos por
 WhatsApp» ([abajo](#pedidos-por-whatsapp-fase-7)), programada en el back (AB-236) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
@@ -36,13 +37,13 @@ con la conexión prendida o no:
 
 | Permiso | Texto | Qué deja |
 | --- | --- | --- |
-| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, subir un video para un pedido, ver y abrir los propios, responderlos, borrar los propios cerrados, consultar al soporte y leer los topes |
-| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno, y abrir los pedidos ajenos, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
+| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, buscar pedidos abiertos parecidos, subir un video para un pedido, ver y abrir los propios, los que se siguen y los abiertos de la empresa, sumarse a un pedido abierto, responder los propios y los que se siguen, borrar los propios cerrados, consultar al soporte y leer los topes |
+| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno, y abrir los pedidos ajenos cerrados o todavía sin ticket que no se siguen, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
 | `helpdesk.delete` | «Borrar pedidos de la empresa» | Además, borrar pedidos cerrados ajenos. Incluye `helpdesk.readall` (`Includes`) |
 
 `GET` y `PUT api/helpdesk/settings` piden `settings.manage`; el resto de las rutas pide `helpdesk.request`. La lista con
-`scope=all` sin `helpdesk.readall` responde 403, y un pedido ajeno sin `helpdesk.readall` (o borrarlo sin
-`helpdesk.delete`), 404. Sin `helpdesk.request`, «Soporte» no aparece en el menú.
+`scope=all` sin `helpdesk.readall` responde 403; un pedido ajeno cerrado o todavía sin ticket que no se sigue responde 404 sin
+`helpdesk.readall` (y borrarlo sin `helpdesk.delete`, 404). Sin `helpdesk.request`, «Soporte» no aparece en el menú.
 
 ## La conexión, por despliegue
 
@@ -198,13 +199,15 @@ existe sólo con la conexión prendida.
 | Ruta | Permiso | Qué hace |
 | --- | --- | --- |
 | `GET api/helpdesk/requests` | `helpdesk.request` (y `helpdesk.readall` con `scope=all`) | La lista paginada de pedidos |
+| `GET api/helpdesk/requests/similar` | `helpdesk.request` | Hasta 3 pedidos abiertos parecidos al título que se va escribiendo (fase 4) |
 | `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
 | `POST api/helpdesk/videos` | `helpdesk.request` | Permiso SAS de una hora para subir el video directo al Storage (fase 3): 200, 409 sin Storage o 429 |
 | `GET api/helpdesk/limits` | `helpdesk.request` | Los topes de capturas y video y la versión para «Nuevo pedido» |
 | `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional en la fase 3): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
-| `GET api/helpdesk/requests/{id}` | `helpdesk.request` (y `helpdesk.readall` para uno ajeno) | El pedido con su conversación y su video (fases 2 y 3) |
+| `GET api/helpdesk/requests/{id}` | `helpdesk.request` (propio, seguido o abierto; `helpdesk.readall` para el resto de los ajenos) | El pedido con su conversación y su video (fases 2, 3 y 4) |
 | `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura o el video del pedido, con lectura por rangos (206) |
-| `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, sólo quien pidió | La respuesta; 202 con la respuesta «Enviando» (fase 2) |
+| `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando» (fases 2 y 4) |
+| `POST api/helpdesk/requests/{id}/joins` | `helpdesk.request` | Sumarse a un pedido abierto («A mí también me pasa», fase 4): 202 con la adhesión «Enviando», 404 o 409 |
 | `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 con `Helpdesk.Request.NotClosed` |
 | `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3) |
 
@@ -218,12 +221,14 @@ La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` 
 - **`search`:** busca en los títulos, sin distinguir mayúsculas y con `%` y `_` como texto (`ILIKE` escapado).
 - **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received`, `inProgress`, `resolved`, `failed` o
   `deleted`, el estado que se ve ([abajo](#el-estado-y-lo-nuevo)).
-- **`scope`:** `mine` (por omisión) o `all`, que pide `helpdesk.readall` y suma quién pidió cada uno.
+- **`scope`:** `mine` (por omisión: los propios y los que se siguen, fase 4) o `all`, que pide `helpdesk.readall` y trae
+  todos los de la instalación.
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
 
 Cada fila (`HelpdeskRequestListItemResponse`) trae el id, la clave del ticket (o nada mientras no existe), el tipo, el
-título, la fecha de envío (`createdAtUtc`), el estado que se ve y si tiene algo nuevo para quien lista (`hasNews`, sólo
-en los propios, también con «De todos»); quién lo pidió (`requesterName`) va sólo con `scope=all`.
+título, la fecha de envío (`createdAtUtc`), el estado que se ve, quién lo pidió (`requesterName`, siempre presente,
+también con `scope=mine`) y si tiene algo nuevo para quien lista (`hasNews`: en el propio, lo del pedido; en el que sigue,
+lo suyo, y sólo en el JSON cuando es verdadero).
 Un filtro o un orden desconocido, o una página fuera de rango, responden 400 con el campo; `scope=all` sin
 `helpdesk.readall` (o lo que lo incluye), 403 con `Helpdesk.Request.ReadAllForbidden`. Los órdenes son los del diseño:
 
@@ -281,29 +286,33 @@ que lleguen solos: la app consulta a Jira cuando alguien entra a «Soporte», ab
 | `failed` | «No se pudo enviar» | Del envío, como en la fase 1 |
 | `deleted` | «Eliminado en Jira» | El ticket ya no existe o la cuenta del soporte no lo ve (fase 3, [abajo](#eliminado-en-jira-y-el-borrado)) |
 
-Lo nuevo es de quien pidió: la lista lo marca (`hasNews`) sólo en sus pedidos, y **abrir el pedido lo borra**, salvo
-que haya llegado otra novedad mientras se abría. Quien ve «De todos» abre los ajenos sin borrarles lo nuevo y sin
-responder. El alta (202) sigue con los estados del envío.
+Lo nuevo es por persona: el pedido lleva el de quien pidió y cada fila de `HelpdeskRequestFollowers` el de ese seguidor;
+la lista marca `hasNews` para quien lista (en los propios y en los que sigue), y **abrir el pedido lo borra sólo para esa
+persona**, salvo que haya llegado otra novedad mientras se abría. Quien abre un pedido ajeno que no sigue (porque está
+abierto o con `helpdesk.readall`) no le borra lo nuevo ni lo responde. El alta (202) sigue con los estados del envío.
 
-**Compatible con el front de la fase 1** ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md)): un push de
-cualquiera de los dos repos publica `main` en dev, y ese front lee la lista con una guarda estricta. Por eso `hasNews`
-sólo va en el JSON cuando es verdadero, y los estados nuevos sólo aparecen después de una consulta, que ese front no
-pide.
+**Compatible con el front anterior** ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md)): un push de
+cualquiera de los dos repos publica `main` en dev, y el front lee con una guarda estricta. Por eso `hasNews`,
+`isFollowing`, `canJoin`, `canReply` e `isMine` en los mensajes sólo van en el JSON cuando son verdaderos, y `origin` y
+`kind` sólo cuando aplican.
 
 ### El detalle
 
 `GET api/helpdesk/requests/{id}` (`HelpdeskRequestDetailResponse`): el id, la clave, el tipo, el título, la fecha de
-envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), la descripción, las capturas (`captures`,
+envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), los indicadores aditivos `isFollowing`,
+`canJoin` y `canReply` (omitidos cuando son falsos, fase 4), la descripción, las capturas (`captures`,
 con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }` o `null`, fase 3), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
-(`messages`): los comentarios del soporte (`author` `support`) y las respuestas (`author` `requester`, con `state`
-`sending`, `sent` o `failed`), por fecha. No existe, o es ajeno sin `helpdesk.readall`: 404 con
+(`messages`): los comentarios del soporte (`author` `support`) y los mensajes de la empresa (`author` `requester`, con
+`authorName`, `isMine` cuando es de quien abre, `kind: "meToo"` en las adhesiones y `state` `sending`, `sent` o `failed`),
+por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pedido-ajeno-seguir-y-lo-nuevo)): 404 con
 `Helpdesk.Request.NotFound`.
 
 ### La respuesta
 
-- **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: sólo quien pidió (si no, 404) y con el ticket ya
-  creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y guardable (400
-  en `text`). Se guarda en `HelpdeskReplies`, despierta al worker y responde 202 con la respuesta «Enviando». Sin capturas.
+- **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: quien pidió o quien sigue el pedido (si no, 404) y
+  con el ticket ya creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y
+  guardable (400 en `text`). Lee el nombre actual de la cuenta que responde, guarda en `HelpdeskReplies`, despierta al
+  worker y responde 202 con la respuesta «Enviando» (`authorName` e `isMine: true`). Sin capturas.
 - **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
   la reserva con dueño y vencimiento (10 minutos), el comentario sin transacción y la confirmación. El comentario lleva
   arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
@@ -378,6 +387,60 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema en «Listo» que todavía espera «¿Se arregló?»
   (7 días desde `ClosedAtUtc`, JT62). Sus logs anotan sólo cantidades.
 
+## Pedidos parecidos (fase 4)
+
+Decidida el 2026-12-02 (JT40 a JT42 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-4-pedidos-parecidos)
+y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con AB-189.
+
+### La búsqueda de parecidos
+
+- **Siempre en la base de la instalación, nunca en Jira:** la base guarda todos los pedidos de la empresa y ninguno de otra.
+- **Texto normalizado (`SearchText`):** al crear el pedido (en la app o desde un canal) `HelpdeskRequest` normaliza título y
+  descripción concatenados (`FormD` sin marcas diacríticas, en minúsculas y con los espacios colapsados, hasta 4.121
+  caracteres), indexados en PostgreSQL con una expresión GIN `to_tsvector('simple', "SearchText")` sin extensiones. La
+  migración rellena las filas existentes.
+- **`GET api/helpdesk/requests/similar?title=`:** exige `helpdesk.request` y valida `title` entre 3 y 120 caracteres
+  recortados y guardables (400 en `title` con `Helpdesk.Request.SimilarTitleTooShort`, `TitleTooLong` o `TitleInvalid`).
+  `HelpdeskRequest.SearchTermsOf` extrae hasta 8 palabras distintas de al menos 3 letras o dígitos ASCII; si ninguna llega a
+  3 caracteres responde `[]` sin consultar la base. Con términos arma `to_tsquery('simple', 't1:* | t2:* …')` sobre los
+  pedidos abiertos (`State = Received`, con `TicketKey` y `TicketStatus` nulo, `ToDo` o `InProgress`, incluidos los propios
+  y los que ya se siguen), ordenados por `ts_rank` descendente, `CreatedAtUtc` descendente e `Id`, y devuelve hasta 3 filas
+  (`id`, `ticketKey`, `title` y `state` mostrado: `received` o `inProgress`).
+
+### Quién abre un pedido ajeno, seguir y lo nuevo
+
+- **Quién lo ve (`HelpdeskAccessPolicy`):** el detalle y las capturas o el video los abre quien pidió el pedido, quien lo
+  sigue, quien tiene `helpdesk.readall` o, si el pedido está abierto (`IsOpen`), cualquiera con `helpdesk.request`. En
+  cualquier otro caso responde 404 con `Helpdesk.Request.NotFound`.
+- **Seguidores (`HelpdeskRequestFollowers`):** una fila por `(RequestId, UserId)` único, en cascada con el pedido y con su
+  propio `NewsAtUtc`. `SyncTicket` y `MarkDeletedInJira` marcan `NewsAtUtc` en el pedido y en todos sus seguidores.
+- **«Mis pedidos» y el detalle:** `scope=mine` lista los pedidos propios y los seguidos, siempre con `requesterName`, y
+  calcula `hasNews` para quien lista (el del pedido si es propio; el de su fila de seguidor si lo sigue). Abrir el detalle
+  borra en su único límite lo nuevo de quien pidió (`MarkSeen`) o de ese seguidor (`MarkSeenBy`) sólo si coincide con lo
+  leído. El detalle suma `isFollowing`, `canJoin` (abierto, no propio y sin seguir) y `canReply` (propio o seguido, con
+  ticket), omitidos cuando son falsos; quien sigue responde en `POST .../replies` con el nombre de su cuenta, y los mensajes
+  `requester` llevan `authorName`, `isMine` cuando son de quien abre y `kind: "meToo"` en las adhesiones (cuyo `text` puede
+  ser `""`).
+
+### Sumarse y el comentario en Jira
+
+- **`POST api/helpdesk/requests/{id}/joins`:** pide `helpdesk.request` y recibe `{ text, screenName, screenPath, lastTraceId }`
+  (`ToString` redactado). Valida `text` opcional hasta 4.000 caracteres recortados y guardables y la pantalla y el `traceId`
+  como en el alta del pedido (400 por campo). Sin tope horario: cada cuenta se suma a lo sumo una vez por pedido.
+- **En un único límite (`HelpdeskJoinService`):** lee el pedido con sus seguidores; si quien llama no puede verlo según la
+  regla de arriba responde 404 (`Helpdesk.Request.NotFound`); si es propio, 409 `Helpdesk.Request.JoinOwn`; si no está
+  abierto o no tiene ticket, 409 `Helpdesk.Request.JoinNotOpen`; y si ya lo sigue (o choca en carrera contra el índice único
+  de `HelpdeskRequestFollowers`), 409 `Helpdesk.Request.AlreadyJoined`. Agrega el seguidor y la respuesta `Kind = MeToo` con
+  el nombre y el correo de la cuenta y la versión de `IHelpdeskAppVersion`, despierta al worker después del commit y responde
+  202 (`ToAcceptedResult`) con la adhesión «Enviando» (`HelpdeskMessageResponse` con `kind: "meToo"`, `authorName` e
+  `isMine: true`).
+- **El comentario en Jira:** viaja por `HelpdeskReplyDispatchService` con la misma reserva de 10 minutos, la marca
+  `respuesta-<id>`, la búsqueda antes de reintentar un alta incierta y los reintentos. Para `Kind = MeToo`,
+  `JiraDocument.OfComment` escribe arriba en español «Se sumó: ‹nombre› (‹correo›)», «Pantalla: ‹nombre› (‹ruta›)»,
+  «Versión: ‹versión›», «Último error: ‹traceId›» cuando vino y «Marca: respuesta-‹id›», y debajo de la línea divisoria
+  «A mí también me pasa.» seguido del texto si lo escribió. El token no aparece nunca.
+
 ## Pedidos por WhatsApp (fase 7)
 
 Decidida el 2026-12-02 (JT70 a JT74 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
@@ -442,6 +505,7 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`): 429 en HTTP (`helpdesk-create`) y conteo horario en la base bajo `helpdesk:requester:<id>` desde un canal, sumando ambos orígenes |
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
 | Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
+| Pedidos parecidos y adhesión | Título de 3 a 120 caracteres; hasta 8 palabras de al menos 3 letras o dígitos ASCII como prefijos; hasta 3 pedidos abiertos devueltos; una adhesión por persona y pedido (sin tope horario), texto opcional hasta 4.000 caracteres |
 | Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
 
 ## Pruebas
@@ -470,6 +534,18 @@ video al Jira simulado después de las capturas (y la deduplicación tras un 413
 manual (`DELETE`, 404 ajeno sin `helpdesk.delete`, 409 abierto, cascada de archivos y filas), `deleted` al refrescar con
 `requestId` incluso dentro del minuto de espera, y la pasada diaria de cerrados vencidos con dos corridas simultáneas.
 
+La fase 4 suma `HelpdeskSimilarAndJoinTests` en dominio, `HelpdeskSimilarRequestServiceTests` y `HelpdeskJoinServiceTests`
+en Application (más los casos de visibilidad, seguidores, `canJoin`, `canReply` y borrador `MeToo` en
+`HelpdeskRequestQueryServiceTests`, `HelpdeskReplyServiceTests` y `HelpdeskReplyDispatchServiceTests`), y en integración sobre
+PostgreSQL y `SimulatedJira`: el backfill de `SearchText` y `AuthorUserId` y la unicidad de seguidores en
+`HelpdeskRequestPersistenceTests`, la búsqueda por prefijos sin tildes ni cerrados en `HelpdeskSimilarRequestsTests`, la
+apertura por un compañero y por un seguidor con borrado independiente de `NewsAtUtc` en `HelpdeskRequestDetailTests` y
+`HelpdeskRequestListTests`, la respuesta de quien sigue con el nombre de su cuenta en `HelpdeskReplyTests`, la adhesión en
+`HelpdeskJoinTests` (202, 404 en pedido invisible, 409 propio/resuelto/repetido, 400, respuesta perdida al comentar y dos
+hosts a la vez dejando un solo comentario) y el documento ADF en `JiraHelpdeskTicketClientTests`, junto con los 14 ejemplos
+HTTP exportados (`helpdesk-similar`, `helpdesk-join-accepted`, `helpdesk-request-detail-colleague` y
+`helpdesk-request-detail-followed` incluidos).
+
 La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y
 `HelpdeskAssistantCapabilitySourceTests` (acceso prendido y apagado, copia verificada de capturas, idempotencia por
 `ProposalId`, tope horario compartido, espera de 5 s y validación de `helpdesk.propose-request@1`),
@@ -486,7 +562,7 @@ contra el modelo real la decide el titular antes de ofrecer la capacidad en prod
   WhatsApp sí entran desde la fase 7, con su propia capacidad).
 - **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y las respuestas del soporte por
   WhatsApp. Para tenerlos haría falta algo que revise solo, una consulta periódica o un webhook.
-- **Las capturas o el video en la respuesta**, el audio o más de un video por pedido, el video de WhatsApp, los pedidos
-  parecidos en el chat y borrar el ticket en Jira.
-- **Pedidos parecidos** (fase 4) y **la clasificación con IA** (fase 5).
+- **Las capturas o el video en la respuesta, las capturas al sumarse**, dejar de seguir un pedido, el audio o más de un video
+  por pedido, el video de WhatsApp, los pedidos parecidos en el chat y borrar el ticket en Jira.
+- **La clasificación con IA** (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).
