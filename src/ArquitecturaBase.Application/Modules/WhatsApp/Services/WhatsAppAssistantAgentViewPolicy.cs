@@ -67,6 +67,7 @@ internal static class WhatsAppAssistantAgentViewPolicy
         WhatsAppAssistantActionKind.DraftedReply => "draftedReply",
         WhatsAppAssistantActionKind.AskButtons => "askButtons",
         WhatsAppAssistantActionKind.Handoff => "handoff",
+        WhatsAppAssistantActionKind.SupportRequest => "supportRequest",
         _ => "noReply",
     };
 

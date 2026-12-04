@@ -8,14 +8,16 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 /// for its first save; <see cref="ExpectedRevision"/> is 0 before that first save.
 /// </summary>
 public sealed record UpdateWhatsAppAssistantAgentRequest(long ExpectedRevision, string OriginalCulture, WhatsAppAssistantProfile Profile,
-    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits)
+    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
+    bool? SupportCaseActive = null)
 {
     public override string ToString() => "UpdateWhatsAppAssistantAgentRequest { content: [REDACTED] }";
 }
 
 /// <summary>The main agent as saved; null fields of an action are the ones it does not use.</summary>
 public sealed record WhatsAppAssistantAgentRow(long Revision, string OriginalCulture, WhatsAppAssistantProfile Profile,
-    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits)
+    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
+    bool SupportCaseActive = true)
 {
     public override string ToString() => "WhatsAppAssistantAgentRow { content: [REDACTED] }";
 }

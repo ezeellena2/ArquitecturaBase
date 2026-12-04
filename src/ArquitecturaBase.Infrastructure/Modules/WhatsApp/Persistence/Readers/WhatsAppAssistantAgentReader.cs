@@ -11,7 +11,7 @@ internal sealed class WhatsAppAssistantAgentReader(ApplicationDbContext db) : IW
 {
     public Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken) =>
         db.Set<WhatsAppAssistantAgent>().AsNoTracking().Where(agent => agent.IsMain)
-            .Select(agent => new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits))
+            .Select(agent => new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<WhatsAppAssistantTestRecipientRow>> ListTestRecipientsAsync(string? search, bool withEmail, int limit,

@@ -35,7 +35,7 @@ public sealed partial class WhatsAppAssistantAgent
             Require(cases.Count <= WhatsAppAssistantAgentLimits.Cases);
             var ids = new HashSet<Guid>();
             var normalizedCases = cases.Select(item => Case(item, ids, allowed)).ToArray();
-            return (normalizedProfile, normalizedCases, Action(fallback, allowed), normalizedLimits);
+            return (normalizedProfile, normalizedCases, Action(fallback, allowed, ownCase: false), normalizedLimits);
         }
 
         private WhatsAppAssistantCase Case(WhatsAppAssistantCase? item, HashSet<Guid> ids, IReadOnlyList<WhatsAppAssistantActionKind> allowed)
@@ -47,12 +47,14 @@ public sealed partial class WhatsAppAssistantAgent
             }
 
             Require(item.Id != Guid.Empty && ids.Add(item.Id) && Enum.IsDefined(item.InputType));
-            return new(item.Id, Text(item.When, WhenLength, true), item.InputType, item.IsActive, Action(item.Action, allowed));
+            return new(item.Id, Text(item.When, WhenLength, true), item.InputType, item.IsActive, Action(item.Action, allowed, ownCase: true));
         }
 
-        private WhatsAppAssistantAction Action(WhatsAppAssistantAction? action, IReadOnlyList<WhatsAppAssistantActionKind> allowed)
+        private WhatsAppAssistantAction Action(WhatsAppAssistantAction? action, IReadOnlyList<WhatsAppAssistantActionKind> allowed, bool ownCase)
         {
-            if (action is null || !Enum.IsDefined(action.Kind) || !allowed.Contains(action.Kind))
+            if (action is null
+                || !Enum.IsDefined(action.Kind)
+                || !(ownCase && action.Kind == WhatsAppAssistantActionKind.SupportRequest) && !allowed.Contains(action.Kind))
             {
                 Valid = false;
                 return new(WhatsAppAssistantActionKind.NoReply);
@@ -127,7 +129,7 @@ public sealed partial class WhatsAppAssistantAgent
         private List<WhatsAppAssistantActionKind> Allowed(IReadOnlyList<WhatsAppAssistantActionKind>? actions)
         {
             var values = actions ?? [];
-            Require(values.Count > 0 && values.All(Enum.IsDefined) && values.Distinct().Count() == values.Count);
+            Require(values.Count > 0 && values.All(ConfigurableActions.Contains) && values.Distinct().Count() == values.Count);
             return [.. values.Distinct().Order()];
         }
 

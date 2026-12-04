@@ -24,7 +24,7 @@ internal sealed class HelpdeskAssistantCapabilitySource(
         """;
 
     private const string OutputSchema = """
-        {"type":"object","properties":{"kind":{"type":["string","null"],"enum":["problem","improvement",null]},"title":{"type":["string","null"],"maxLength":120},"description":{"type":["string","null"],"maxLength":4000},"missing":{"type":["string","null"],"enum":["kind","description",null]},"paths":{"type":"array","maxItems":4,"items":{"type":"string"}}},"additionalProperties":false}
+        {"type":"object","properties":{"kind":{"type":["string","null"],"enum":["problem","improvement",null]},"title":{"type":["string","null"],"maxLength":120},"description":{"type":["string","null"],"maxLength":4000},"missing":{"type":["string","null"],"enum":["kind","description",null]},"paths":{"type":"array","maxItems":4,"items":{"type":"string"}}},"required":[],"additionalProperties":false}
         """;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

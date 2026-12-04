@@ -4,7 +4,7 @@ namespace ArquitecturaBase.Domain.Modules.WhatsApp;
 public enum WhatsAppAssistantInputType { Any, Text, Audio }
 
 /// <summary>«Qué hacer», the closed menu: the only part of the cases that lives in the code (AS2).</summary>
-public enum WhatsAppAssistantActionKind { SendForm, ExactText, DraftedReply, AskButtons, Handoff, NoReply }
+public enum WhatsAppAssistantActionKind { SendForm, ExactText, DraftedReply, AskButtons, Handoff, NoReply, SupportRequest }
 
 /// <summary>Where a button of «Preguntar con botones» leads.</summary>
 public enum WhatsAppAssistantButtonDestination { SendForm, ExactText, Handoff }
@@ -96,10 +96,21 @@ public static class WhatsAppAssistantAgentLimits
     public const int MinDeclinedReofferDays = 1;
     public const int MaxDeclinedReofferDays = 365;
 
+    /// <summary>The six actions toggled in «Acciones que puede usar» of Límites.</summary>
+    public static IReadOnlyList<WhatsAppAssistantActionKind> ConfigurableActions { get; } =
+    [
+        WhatsAppAssistantActionKind.SendForm,
+        WhatsAppAssistantActionKind.ExactText,
+        WhatsAppAssistantActionKind.DraftedReply,
+        WhatsAppAssistantActionKind.AskButtons,
+        WhatsAppAssistantActionKind.Handoff,
+        WhatsAppAssistantActionKind.NoReply,
+    ];
+
     /// <summary>
     /// Until the profile is saved: every action allowed, 400 characters, 10 replies and 2 form offers per conversation and day, 3 forms
     /// per spreadsheet, 10 pages per PDF and a declined form never offered again (AS5, TO1-A, RC2-B).
     /// </summary>
-    public static WhatsAppAssistantLimits DefaultLimits { get; } = new([], "", 400, 10, Enum.GetValues<WhatsAppAssistantActionKind>(), DefaultDailyOffers,
+    public static WhatsAppAssistantLimits DefaultLimits { get; } = new([], "", 400, 10, ConfigurableActions, DefaultDailyOffers,
         DefaultSpreadsheetLoads, DefaultDocumentPages);
 }

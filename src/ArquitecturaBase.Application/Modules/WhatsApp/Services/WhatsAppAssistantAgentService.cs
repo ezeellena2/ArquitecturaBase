@@ -45,10 +45,11 @@ internal sealed class WhatsAppAssistantAgentService(IWhatsAppAssistantAgentRepos
                     return Result.Failure(WhatsAppAssistantAgentErrors.RevisionConflict);
                 }
 
-                var updated = agent.Update(request.Profile, request.Cases, request.Fallback, request.Limits);
+                var supportCaseActive = request.SupportCaseActive ?? agent.SupportCaseActive;
+                var updated = agent.Update(request.Profile, request.Cases, request.Fallback, request.Limits, supportCaseActive);
                 if (updated.IsFailure) return Result.Failure(updated.Error);
                 // What the model reads of the agent has to fit one read of the engine: the save says so, never a conversation.
-                return WhatsAppAssistantAgentViewPolicy.Fits(new(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits))
+                return WhatsAppAssistantAgentViewPolicy.Fits(new(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive))
                     ? Result.Success() : Result.Failure(FieldErrors.Validation("cases", WhatsAppAssistantAgentValidationMessages.TooLong));
             }, CommitPolicy.OnSuccess, cancellationToken);
             return saved.IsFailure ? saved.Error : await ReadAsync(cancellationToken);

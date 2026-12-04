@@ -20,6 +20,7 @@ internal sealed class WhatsAppAssistantAgentConfiguration : IEntityTypeConfigura
         builder.HasIndex(agent => agent.IsMain).IsUnique().HasFilter("\"IsMain\"");
         builder.Property(agent => agent.OriginalCulture).HasMaxLength(2);
         builder.Property(agent => agent.Revision).IsConcurrencyToken();
+        builder.Property(agent => agent.SupportCaseActive).HasDefaultValue(true);
         Json(builder.Property(agent => agent.Profile));
         Json(builder.Property(agent => agent.Cases));
         Json(builder.Property(agent => agent.Fallback));

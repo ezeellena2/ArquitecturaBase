@@ -26,6 +26,7 @@ public sealed partial class WhatsAppAssistantAgent : Entity, IAuditable
     public WhatsAppAssistantAction Fallback { get; private set; } = new(WhatsAppAssistantActionKind.NoReply);
 
     public WhatsAppAssistantLimits Limits { get; private set; } = WhatsAppAssistantAgentLimits.DefaultLimits;
+    public bool SupportCaseActive { get; private set; } = true;
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
     public DateTime? ModifiedAtUtc { get; private set; }
@@ -43,17 +44,18 @@ public sealed partial class WhatsAppAssistantAgent : Entity, IAuditable
     /// writes nothing and keeps the revision (the value is false).
     /// </summary>
     public Result<bool> Update(WhatsAppAssistantProfile profile, IReadOnlyList<WhatsAppAssistantCase> cases,
-        WhatsAppAssistantAction fallback, WhatsAppAssistantLimits limits)
+        WhatsAppAssistantAction fallback, WhatsAppAssistantLimits limits, bool supportCaseActive = true)
     {
         var rules = new Rules(OriginalCulture);
         var normalized = rules.Normalize(profile, cases, fallback, limits);
         if (!rules.Valid) return WhatsAppAssistantAgentErrors.Invalid;
-        if (Revision > 0 && Same(normalized))
+        if (Revision > 0 && Same(normalized, supportCaseActive))
         {
             return false;
         }
 
         (Profile, Cases, Fallback, Limits) = normalized;
+        SupportCaseActive = supportCaseActive;
         Revision = checked(Revision + 1);
         return true;
     }
@@ -61,8 +63,12 @@ public sealed partial class WhatsAppAssistantAgent : Entity, IAuditable
     public override string ToString() => "WhatsAppAssistantAgent { content: [REDACTED] }";
 
     private bool Same((WhatsAppAssistantProfile Profile, IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback,
-        WhatsAppAssistantLimits Limits) next) =>
-        Json(Profile) == Json(next.Profile) && Json(Cases) == Json(next.Cases) && Json(Fallback) == Json(next.Fallback) && Json(Limits) == Json(next.Limits);
+        WhatsAppAssistantLimits Limits) next, bool supportCaseActive) =>
+        SupportCaseActive == supportCaseActive
+        && Json(Profile) == Json(next.Profile)
+        && Json(Cases) == Json(next.Cases)
+        && Json(Fallback) == Json(next.Fallback)
+        && Json(Limits) == Json(next.Limits);
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
 }

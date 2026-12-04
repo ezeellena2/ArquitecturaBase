@@ -11,21 +11,21 @@ Contiene migraciones EF, sus metadatos y el snapshot. Representa la secuencia qu
 - EF construye el host de diseño: necesita configuración de `appdb` y `cache`; crear el bundle no requiere conectarse a Redis.
 - Production aplica el bundle antes de la imagen y la Api valida el estado; no habilitar migraciones automáticas en producción.
 
-La migración de sugerencias y audio conserva Conversation y bytea vacío como defaults para el intervalo bundle→imagen. Su Down toma locks de las tablas del canal y rechaza hechos Assistant o QuickReplies antes de cualquier borrado; no inventa operadores ni elimina respuestas confirmadas. Sólo el audio representable vuelve a Media sin conservar su transcripción como cuerpo original. Las pruebas de migración verifican datos e historia antes/después, no sólo el esquema vacío.
+La migración de sugerencias y audio conserva Conversation y bytea vacío como defaults para el intervalo bundle→imagen. Su Down bloquea las tablas del canal y rechaza hechos Assistant o QuickReplies antes del DDL; sólo el audio representable vuelve a Media sin transcripción.
 
-AddCatalogValueType agrega el tipo cerrado con default Text y valores nullable de ítems/referencias; Filters permanece Text y la referencia exige valor/tipo juntos. No rellena valores desde etiquetas ni cambia JSON, manifiestos, hashes o recibos históricos. Down toma locks de las tres tablas y rechaza tipos distintos de Text o cualquier valor almacenado antes de quitar columnas; nunca descarta información para volver atrás. FormCatalogValueMigrationTests prepara Up/Down/Up, checks reales, historia conservada y un intercambio HTTP de códigos sobre la base migrada.
+AddCatalogValueType agrega el tipo cerrado con default Text y valores nullable de ítems/referencias; Down bloquea las tres tablas y rechaza tipos distintos de Text o valores guardados antes de quitar columnas (FormCatalogValueMigrationTests).
 
-AddCatalogImportMarker agrega sólo las dos columnas nullable de la última planilla aplicada y su CHECK de pareja. Los catálogos existentes comienzan sin marca; no se reescriben ítems, respuestas ni snapshots. Down quita esa metadata y conserva las columnas históricas, verificadas por proyección explícita en el test Up/Down/Up preparado.
+AddCatalogImportMarker agrega las dos columnas nullable de la última planilla aplicada y su CHECK de pareja; Down quita esa metadata conservando las columnas históricas.
 
-AddFormMultipleChoiceValues agrega Position con default 0 y CHECK 0–19, y cambia sólo los índices únicos de valores y referencias para admitir varias elecciones. Conserva JSON, versiones, hashes y recibos. Down toma locks de definiciones, campos, valores y referencias y rechaza multiChoice en el borrador SchemaJson.fields, aun sin versión publicada o con activa escalar, o una identidad BusinessFormFields.Type=multiChoice incluso sin valores o con una sola elegida en Position 0, cualquier Position mayor que 0 o varias referencias por pregunta antes de cualquier DDL; nunca adapta ni borra hechos para volver atrás.
+AddFormMultipleChoiceValues agrega Position con default 0 y CHECK 0–19 y ajusta los índices únicos para varias elecciones; Down bloquea definiciones, campos, valores y referencias y rechaza multiChoice, Position > 0 o varias referencias antes del DDL.
 
-AddCatalogFieldsAndPresentation agrega FieldsJson/PresentationJson nullable sólo para Manual, FieldValuesJson de ítems con default `{}` e índice GIN `jsonb_path_ops`, y snapshot nullable en referencias. No reescribe historia. Down toma locks de las tres tablas y rechaza metadata o valores E2 antes de cualquier DDL. FormCatalogFieldsMigrationTests prepara conservación Up/Down/Up, default, CHECK, índice y rechazo sin pérdida por cada columna; PostgreSQL sólo se ejecuta al cierre conjunto.
+AddCatalogFieldsAndPresentation agrega FieldsJson/PresentationJson nullable para Manual, FieldValuesJson con default `{}` e índice GIN, y snapshot en referencias; Down bloquea las tres tablas y rechaza metadata o valores E2 (FormCatalogFieldsMigrationTests).
 
-AddFormPersonData crea las tablas de atributos y valores con revisiones independientes, Key y UserId únicos, CHECK de fuente y FK restrictiva al catálogo, sin FK de UserId al núcleo. Conserva íntegros catálogos y capturas anteriores. Down bloquea ambas tablas y rechaza cualquier fila antes del DDL; las pruebas preparan Up/Down/Up y rechazo de cada tabla.
+AddFormPersonData crea las tablas de atributos y valores con Key y UserId únicos, CHECK de fuente y FK restrictiva al catálogo; Down bloquea ambas tablas y rechaza cualquier fila antes del DDL.
 
-AddCatalogAndPersonAttributeOriginalCulture agrega `OriginalCulture` con default `es` a catálogos y atributos de personas y toma el de cada propuesta H4 de su evidencia. Down bloquea ambas tablas y rechaza, antes del DDL, un catálogo no propuesto o un atributo con original distinto de `es`. FormCatalogOriginalCultureMigrationTests prepara Up/Down/Up con historia conservada y ese rechazo.
+AddCatalogAndPersonAttributeOriginalCulture agrega `OriginalCulture` con default `es` a catálogos y atributos de personas; Down bloquea ambas tablas y rechaza un catálogo no propuesto o un atributo con original distinto de `es`.
 
-AllowCatalogItemsWithoutSpanishText vuelve nullable `TextEs` de las opciones, sin reescribir filas; la imagen anterior siempre lo escribe. Down bloquea la tabla y rechaza, antes del DDL, una opción sin texto en español; no inventa uno ni deja un default. FormCatalogItemSpanishTextMigrationTests prepara Up/Down/Up con historia conservada y ese rechazo.
+AllowCatalogItemsWithoutSpanishText vuelve nullable `TextEs` de las opciones; Down bloquea la tabla y rechaza una opción sin texto en español.
 
 AddFormRecordRows agrega `Row` (de 0 a 99, default 0) a valores y referencias, con los índices únicos `RecordId, FieldId, Row, Position` y `RecordId, FieldId, Row, ItemId`, y `RejectedRow` nullable al recibo, que exige `RejectedFieldId`. No reescribe filas: lo guardado queda en el ítem 0. Down toma locks de respuestas, valores, referencias y recibos y rechaza, antes del DDL, una respuesta de una versión con bloque (aun sin ítems), un `Row` mayor que 0 o un `RejectedRow`; los bloques de borradores y versiones sin respuestas no lo frenan. FormRecordRowsMigrationTests prepara Up/Down/Up con historia conservada, los índices y CHECK reales, el lector de referencias y cada rechazo.
 
@@ -66,6 +66,8 @@ EncryptWhatsAppOutgoingContent (H16, parte 2) hace lo mismo con lo que dice una 
 EncryptWhatsAppMessageContent (H16, parte 3) hace lo mismo con las trece columnas de contenido de un mensaje, y WhatsAppMessageContentEncryptionMigrationTests lo prueba igual. Un test que baja por debajo de H16 vacía antes el contenido (`WhatsAppChatContentMigration`) y escribe lo de antes en el esquema anterior al cifrado.
 
 FoldersAsMenus (CM1 a CM6) es el primero de dos despliegues: deja dos niveles y quita sólo el CHECK viejo del ícono; `MenuPlacement` y su CHECK quedan, con default `None`, hasta la migración siguiente ([pendiente](../../../../docs/plans/verificacion-y-produccion.md)). Lo prueba FormFolderMenuMigrationTests.
+
+AddWhatsAppAssistantSupportCase suma `SupportCaseActive` (`boolean`, `true` por defecto) a `WhatsAppAssistantAgents` sin reescribir filas; su `Down` bloquea la tabla y se niega antes del DDL si el caso quedó desactivado o si un caso propio usa `SupportRequest`. Lo prueba WhatsAppAssistantAgentMigrationTests.
 
 ## Referencias
 

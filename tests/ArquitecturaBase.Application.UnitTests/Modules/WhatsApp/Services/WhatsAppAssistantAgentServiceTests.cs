@@ -223,6 +223,33 @@ public sealed class WhatsAppAssistantAgentServiceTests
         Assert.Equal(repeated.Select(index => $"cases[0].action.buttons[{index}].title"), errors.Keys.Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task Support_case_active_and_support_request_action_save_and_tolerate_omitted_field()
+    {
+        var host = new Host();
+        var supportActionCase = new WhatsAppAssistantCase(
+            Guid.CreateVersion7(),
+            "Dice que algo de la app no anda.",
+            WhatsAppAssistantInputType.Any,
+            true,
+            new(WhatsAppAssistantActionKind.SupportRequest));
+
+        var saved = await host.Service.UpdateAsync(
+            Request(0, "es") with { Cases = [supportActionCase], SupportCaseActive = false }, Ct);
+
+        Assert.True(saved.IsSuccess);
+        Assert.False(host.Agents.Main!.SupportCaseActive);
+        Assert.Equal(WhatsAppAssistantActionKind.SupportRequest, saved.Value.Cases[0].Action.Kind);
+        Assert.Equal(1, saved.Value.Revision);
+
+        // An older caller that omits SupportCaseActive preserves the stored false value without bumping revision.
+        var omitted = await host.Service.UpdateAsync(
+            Request(1, "es") with { Cases = [supportActionCase], SupportCaseActive = null }, Ct);
+        Assert.True(omitted.IsSuccess);
+        Assert.False(host.Agents.Main.SupportCaseActive);
+        Assert.Equal(1, omitted.Value.Revision);
+    }
+
     private static UpdateWhatsAppAssistantAgentRequest Request(long revision, string culture) => new(revision, culture, Profile(),
         [new(Guid.Parse("018f0000-0000-7000-8000-0000000000c1"), "Pide hablar con una persona.", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.Handoff, HandoffReason: "Pide hablar con una persona."))],
@@ -258,7 +285,7 @@ public sealed class WhatsAppAssistantAgentServiceTests
         public Task<WhatsAppAssistantAgent?> GetMainAsync(CancellationToken cancellationToken) => Task.FromResult(Main);
         public void Add(WhatsAppAssistantAgent agent) { Added.Add(agent); Main = agent; }
         public Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken) => Task.FromResult(Main is { } agent
-            ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits) : null);
+            ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive) : null);
         public Task<IReadOnlyList<WhatsAppAssistantTestRecipientRow>> ListTestRecipientsAsync(string? search, bool withEmail, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<WhatsAppAssistantTestRecipientRow>>([]);
     }

@@ -57,12 +57,12 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
                 if (item.Id == Guid.Empty || !ids.Add(item.Id)) context.AddFailure(path + ".Id", Messages.Invalid);
                 Text(context, path + ".When", item.When, WhenLength, required: true);
                 if (!Enum.IsDefined(item.InputType)) context.AddFailure(path + ".InputType", Messages.Invalid);
-                Action(context, path + ".Action", item.Action, allowed, culture);
+                Action(context, path + ".Action", item.Action, allowed, culture, ownCase: true);
             }
         }
 
         if (request.Fallback is null) context.AddFailure("Fallback", ValidationMessages.Required);
-        else Action(context, "Fallback", request.Fallback, allowed, culture);
+        else Action(context, "Fallback", request.Fallback, allowed, culture, ownCase: false);
     }
 
     private static void Limits(ValidationContext<UpdateWhatsAppAssistantAgentRequest> context, WhatsAppAssistantLimits limits)
@@ -94,19 +94,19 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
         if (limits.DeclinedReofferDays is < MinDeclinedReofferDays or > MaxDeclinedReofferDays)
             context.AddFailure("Limits.DeclinedReofferDays", Messages.OutOfRange(MinDeclinedReofferDays, MaxDeclinedReofferDays));
         if (limits.AllowedActions is not { Count: > 0 } actions) context.AddFailure("Limits.AllowedActions", Messages.ActionsRequired);
-        else if (!actions.All(Enum.IsDefined) || actions.Distinct().Count() != actions.Count) context.AddFailure("Limits.AllowedActions", Messages.Invalid);
+        else if (!actions.All(ConfigurableActions.Contains) || actions.Distinct().Count() != actions.Count) context.AddFailure("Limits.AllowedActions", Messages.Invalid);
     }
 
     private static void Action(ValidationContext<UpdateWhatsAppAssistantAgentRequest> context, string path, WhatsAppAssistantAction? action,
-        IReadOnlyList<WhatsAppAssistantActionKind> allowed, string culture)
+        IReadOnlyList<WhatsAppAssistantActionKind> allowed, string culture, bool ownCase)
     {
-        if (action is null || !Enum.IsDefined(action.Kind))
+        if (action is null || !Enum.IsDefined(action.Kind) || !ownCase && action.Kind == WhatsAppAssistantActionKind.SupportRequest)
         {
             context.AddFailure(path + ".Kind", Messages.Invalid);
             return;
         }
 
-        if (!allowed.Contains(action.Kind)) context.AddFailure(path + ".Kind", Messages.ActionNotAllowed);
+        if (action.Kind != WhatsAppAssistantActionKind.SupportRequest && !allowed.Contains(action.Kind)) context.AddFailure(path + ".Kind", Messages.ActionNotAllowed);
         var buttons = action.Buttons ?? [];
         // Only what the action uses: anything else is a mistake of the client, never something kept for later.
         if (action.Kind != WhatsAppAssistantActionKind.SendForm && action.FormDefinitionId is not null) context.AddFailure(path + ".FormDefinitionId", Messages.Invalid);

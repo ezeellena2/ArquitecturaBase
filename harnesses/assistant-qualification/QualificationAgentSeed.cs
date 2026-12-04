@@ -87,7 +87,7 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
         Instructions: "Si el mensaje no tiene que ver con el taller, decí con amabilidad que sólo podés ayudar con consultas del taller.");
 
     internal static WhatsAppAssistantLimits Limits => new(["política", "religión"], "Fechas de visita, plazos de reparación ni descuentos.", 400, 10,
-        Enum.GetValues<WhatsAppAssistantActionKind>());
+        WhatsAppAssistantAgentLimits.ConfigurableActions);
 
     // Confirmed facts only: the address, the hours of each day, services, policies and two answered questions; the third question has
     // no answer, so it is not a fact and a question about it hands off. The base seed saved revision 1.

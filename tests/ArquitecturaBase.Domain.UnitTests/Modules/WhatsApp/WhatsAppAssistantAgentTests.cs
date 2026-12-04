@@ -186,13 +186,41 @@ public sealed class WhatsAppAssistantAgentTests
         var defaults = WhatsAppAssistantAgentLimits.DefaultLimits;
 
         Assert.Equal(WhatsAppAssistantActionKind.NoReply, WhatsAppAssistantAgent.Create("es").Fallback.Kind);
+        Assert.True(WhatsAppAssistantAgent.Create("es").SupportCaseActive);
         Assert.Equal(400, defaults.MaxReplyLength);
         Assert.Equal(10, defaults.DailyReplyLimit);
         Assert.Equal(2, defaults.DailyOfferLimit);
         Assert.Equal(3, defaults.MaxSpreadsheetLoads);
         Assert.Equal(10, defaults.MaxDocumentPages);
         Assert.Null(defaults.DeclinedReofferDays);
-        Assert.Equal(Enum.GetValues<WhatsAppAssistantActionKind>(), defaults.AllowedActions);
+        Assert.Equal(WhatsAppAssistantAgentLimits.ConfigurableActions, defaults.AllowedActions);
+    }
+
+    [Fact]
+    public void Support_request_action_takes_no_extra_fields_and_support_case_active_tracks_revision()
+    {
+        var agent = WhatsAppAssistantAgent.Create("es");
+        Assert.True(agent.SupportCaseActive);
+
+        // Own case accepts SupportRequest without extra fields even when Limits keeps the six configurable actions; Fallback does not.
+        Assert.True(Saves(Case("Reporta un problema con la app.", new(WhatsAppAssistantActionKind.SupportRequest))));
+        Assert.False(Saves(Case("x", new(WhatsAppAssistantActionKind.SupportRequest, Instructions: "Extra"))));
+        Assert.False(Saves(Case("x", new(WhatsAppAssistantActionKind.SupportRequest, FormDefinitionId: Form))));
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [], new(WhatsAppAssistantActionKind.SupportRequest), Limits()).IsSuccess);
+
+        var first = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: false);
+        Assert.True(first.IsSuccess && first.Value);
+        Assert.False(agent.SupportCaseActive);
+        Assert.Equal(1, agent.Revision);
+
+        var unchanged = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: false);
+        Assert.True(unchanged.IsSuccess && !unchanged.Value);
+        Assert.Equal(1, agent.Revision);
+
+        var reenabled = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: true);
+        Assert.True(reenabled.IsSuccess && reenabled.Value);
+        Assert.True(agent.SupportCaseActive);
+        Assert.Equal(2, agent.Revision);
     }
 
     [Fact]
