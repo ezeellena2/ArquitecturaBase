@@ -21,8 +21,10 @@ using Microsoft.Extensions.Logging;
 
 namespace AssistantQualification;
 
-internal static class QualificationHost
+internal static partial class QualificationHost
 {
+    static partial void AddSupportModule(HostApplicationBuilder builder);
+    static partial void AddSupportOverrides(Dictionary<string, string?> overrides);
     // Public metadata from Api.csproj; this is NOT a key. Never list the secret store.
     private const string ApiUserSecretsId = "4f8d2c1a-9b3e-4d7f-a6c5-2e1b8f9d0a47";
     // Isolated STT candidates: the WhatsApp Ogg/Wav one already evaluated and, for IA4, a separate one for what the browser records
@@ -82,6 +84,7 @@ internal static class QualificationHost
         builder.Services.AddArtificialIntelligenceApplication().AddArtificialIntelligenceInfrastructure(builder.Configuration);
         builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure();
         builder.Services.AddWhatsAppApplication().AddWhatsAppInfrastructure(builder.Configuration);
+        AddSupportModule(builder);
         QualificationDataProtection.Configure(builder.Services, settings);
         // The hypothesis is local to this isolated host. It is never a production qualification declaration.
         builder.Services.PostConfigure<AiAssistantOptions>(options =>
@@ -110,7 +113,9 @@ internal static class QualificationHost
         builder.Services.AddScoped<QualificationAuthoringSeed>();
         builder.Services.AddScoped<QualificationAgentSeed>();
         builder.Services.AddScoped<QualificationDocumentSeed>();
+        builder.Services.AddScoped<QualificationSupportSeed>();
         builder.Services.AddScoped<AgentRunner>();
+        builder.Services.AddScoped<SupportRequestRunner>();
         builder.Services.RemoveAll<IPrivateFileStore>();
         builder.Services.AddSingleton<IPrivateFileStore>(_ => new QualificationPrivateFiles(Path.Combine(settings.OutputDirectory, "private-audio")));
         builder.Services.AddScoped<StatusRunner>();
@@ -127,8 +132,9 @@ internal static class QualificationHost
         return configuration;
     }
 
-    internal static Dictionary<string,string?> RuntimeOverrides(QualificationSettings settings) =>
-        new Dictionary<string, string?>
+    internal static Dictionary<string,string?> RuntimeOverrides(QualificationSettings settings)
+    {
+        var overrides = new Dictionary<string, string?>
         {
             ["ConnectionStrings:appdb"] = settings.EvaluationConnectionString,
             ["ConnectionStrings:cache"] = settings.RedisConnectionString,
@@ -142,4 +148,7 @@ internal static class QualificationHost
             ["BusinessForms:PublicationWorker:ProcessInBackground"] = "false",
             ["BusinessForms:ActionWorker:ProcessInBackground"] = "false",
         };
+        AddSupportOverrides(overrides);
+        return overrides;
+    }
 }

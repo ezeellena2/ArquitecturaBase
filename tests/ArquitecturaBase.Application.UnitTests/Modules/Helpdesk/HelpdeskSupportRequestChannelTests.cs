@@ -48,6 +48,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         var access = await permitted.Channel().FindAccessAsync(permitted.UserId, Ct);
         Assert.Equal(SupportRequestChannelAvailability.Available, access.Availability);
         Assert.True(access.CanRequest);
+        Assert.Equal(HelpdeskAssistantCapabilitySource.ProposeRequestReference, access.ProposeCapability);
         Assert.Equal(
             new SupportRequestLimits(5, HelpdeskRequest.MaxAttachmentBytes, HelpdeskRequest.MaxTitleLength, HelpdeskRequest.MaxDescriptionLength),
             access.Limits);

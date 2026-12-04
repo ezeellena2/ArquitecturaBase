@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Modules.Helpdesk.Channels;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -38,7 +39,7 @@ internal sealed class HelpdeskChannelRequestService(
         var access = new HelpdeskChannelAccessResponse(new SupportRequestAccess(
             SupportRequestChannelAvailability.Available,
             canRequest,
-            ProposeCapability: null,
+            HelpdeskAssistantCapabilitySource.ProposeRequestReference,
             recorder.Limits()));
         OperationLog.Handled(logger, "FindHelpdeskChannelAccess");
         return access;

@@ -23,6 +23,7 @@ public static class HelpdeskApplicationRegistration
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, HelpdeskPermissionCatalogSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, HelpdeskClientCapabilitySource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, HelpdeskAssistantCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<HelpdeskOptions>, HelpdeskOptionsValidator>());
         services.AddOptions<HelpdeskOptions>().ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateHelpdeskRequestRequest>, CreateHelpdeskRequestRequestValidator>());

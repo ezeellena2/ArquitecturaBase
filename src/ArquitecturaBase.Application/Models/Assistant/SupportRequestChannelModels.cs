@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ArquitecturaBase.Application.Models.Assistant;
 
 /// <summary>Whether an optional support request owner is absent, installed with its connection off, or ready to receive requests.</summary>
@@ -76,3 +78,41 @@ public sealed record SupportRequestCreatedResponse(Guid RequestId, string? Ticke
 {
     public override string ToString() => $"SupportRequestCreatedResponse {{ RequestId = {RequestId}, TicketKey = {TicketKey} }}";
 }
+
+/// <summary>
+/// A support request proposed by the assistant in a channel: either complete (<see cref="Kind"/>, single-line <see cref="Title"/> and
+/// <see cref="Description"/>, with <see cref="Missing"/> null) or asking for the one missing datum (<c>kind</c> or <c>description</c>).
+/// </summary>
+public sealed record SupportRequestProposalPayload(
+    string? Kind,
+    string? Title,
+    string? Description,
+    string? Missing) : AssistantCapabilityPayload
+{
+    public const string ProblemKind = "problem";
+    public const string ImprovementKind = "improvement";
+    public const string MissingKind = "kind";
+    public const string MissingDescription = "description";
+
+    [JsonIgnore]
+    public bool IsComplete => Missing is null;
+
+    public bool TryGetKind(out SupportRequestKind parsed)
+    {
+        switch (Kind)
+        {
+            case ProblemKind:
+                parsed = SupportRequestKind.Problem;
+                return true;
+            case ImprovementKind:
+                parsed = SupportRequestKind.Improvement;
+                return true;
+            default:
+                parsed = default;
+                return false;
+        }
+    }
+}
+
+/// <summary>Field paths to fix when the model submits an invalid or contradictory support request proposal.</summary>
+public sealed record SupportRequestProposalRejectionPayload(IReadOnlyList<string> Paths) : AssistantCapabilityPayload;
