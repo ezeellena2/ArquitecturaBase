@@ -148,7 +148,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
             services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
             if (addInitialReply)
             {
-                var reply = HelpdeskReply.Create(request, "Comentario previo", factory.Clock.GetUtcNow().UtcDateTime).Value;
+                var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Comentario previo", factory.Clock.GetUtcNow().UtcDateTime).Value;
                 services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
             }
 
@@ -163,7 +163,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
     private Task AddReplyAsync(Guid requestId) => factory.InTransactionAsync(async services =>
     {
         var request = Assert.IsType<HelpdeskRequest>(await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
-        var reply = HelpdeskReply.Create(request, "Se arregló", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Se arregló", factory.Clock.GetUtcNow().UtcDateTime).Value;
         services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
     });
 

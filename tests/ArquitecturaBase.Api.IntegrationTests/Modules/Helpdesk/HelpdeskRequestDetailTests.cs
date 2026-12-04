@@ -320,7 +320,7 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
             services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
             if (conversation)
             {
-                var reply = HelpdeskReply.Create(request, "Gracias, quedo atenta", now.AddMinutes(2)).Value;
+                var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Gracias, quedo atenta", now.AddMinutes(2)).Value;
                 services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
             }
 

@@ -3,6 +3,13 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Domain.Modules.Helpdesk;
 
+/// <summary>Qué clase de mensaje de la empresa viaja por la cola de respuestas: una respuesta común o una adhesión («A mí también me pasa»).</summary>
+public enum HelpdeskReplyKind
+{
+    Reply,
+    MeToo,
+}
+
 /// <summary>El estado del envío de una respuesta a Jira: «Enviando», enviada y «No se pudo enviar».</summary>
 public enum HelpdeskReplyState
 {
@@ -12,12 +19,12 @@ public enum HelpdeskReplyState
 }
 
 /// <summary>
-/// La respuesta de quien pidió a lo que le contestó el soporte (ADR 0036, enmienda). Se escribe sólo con el ticket creado,
-/// se guarda en la base y la manda el worker del envío como un comentario del ticket, con la cola del pedido: la reserva
-/// con dueño y vencimiento, el efecto fuera de la transacción y la confirmación. El comentario lleva
-/// <see cref="CommentMarker"/>: después de un alta incierta, el intento siguiente lo busca antes de comentar otra vez. Los
-/// fallos esperan como los del pedido, y desde el <see cref="HelpdeskRequest.FailedFromAttempt"/>.º la respuesta se ve «No
-/// se pudo enviar», sin dejar de reintentarse.
+/// La respuesta de quien pidió o sigue un pedido, o una adhesión con «A mí también me pasa» (ADR 0036, enmiendas de fases 2 y 4).
+/// Se escribe sólo con el ticket creado, se guarda en la base y la manda el worker del envío como un comentario del ticket, con la
+/// cola del pedido: la reserva con dueño y vencimiento, el efecto fuera de la transacción y la confirmación. El comentario lleva
+/// <see cref="CommentMarker"/>: después de un alta incierta, el intento siguiente lo busca antes de comentar otra vez. Los fallos
+/// esperan como los del pedido, y desde el <see cref="HelpdeskRequest.FailedFromAttempt"/>.º la respuesta se ve «No se pudo enviar»,
+/// sin dejar de reintentarse.
 /// </summary>
 public sealed class HelpdeskReply : Entity, IAuditable
 {
@@ -27,10 +34,17 @@ public sealed class HelpdeskReply : Entity, IAuditable
     private HelpdeskReply() { }
 
     public Guid RequestId { get; private set; }
+    public HelpdeskReplyKind Kind { get; private set; } = HelpdeskReplyKind.Reply;
 
-    /// <summary>El ticket del pedido y el nombre de quien pidió al responder: lo que necesita el comentario.</summary>
+    /// <summary>El ticket del pedido y quién escribió el mensaje al crearlo: lo que necesita el comentario.</summary>
     public string TicketKey { get; private set; } = "";
+    public Guid AuthorUserId { get; private set; }
     public string AuthorName { get; private set; } = "";
+    public string? AuthorEmail { get; private set; }
+    public string? ScreenName { get; private set; }
+    public string? ScreenPath { get; private set; }
+    public string? LastTraceId { get; private set; }
+    public string? AppVersion { get; private set; }
     public string Text { get; private set; } = "";
     public HelpdeskReplyState State { get; private set; }
 
@@ -59,9 +73,12 @@ public sealed class HelpdeskReply : Entity, IAuditable
     public static string MarkerOf(Guid replyId) => $"respuesta-{replyId:D}";
 
     /// <summary>La respuesta al pedido, recortada: obligatoria, guardable y hasta <see cref="MaxTextLength"/> caracteres.</summary>
-    public static Result<HelpdeskReply> Create(HelpdeskRequest request, string? text, DateTime nowUtc)
+    public static Result<HelpdeskReply> Create(HelpdeskRequest request, Guid authorUserId, string authorName, string? text, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfEqual(authorUserId, Guid.Empty);
+        ArgumentNullException.ThrowIfNull(authorName);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(authorName.Length, HelpdeskRequest.MaxRequesterNameLength, nameof(authorName));
         if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
 
         var trimmed = text?.Trim() ?? "";
@@ -72,8 +89,47 @@ public sealed class HelpdeskReply : Entity, IAuditable
         return new HelpdeskReply
         {
             RequestId = request.Id,
+            Kind = HelpdeskReplyKind.Reply,
             TicketKey = request.TicketKey,
-            AuthorName = request.RequesterName,
+            AuthorUserId = authorUserId,
+            AuthorName = authorName,
+            Text = trimmed,
+            State = HelpdeskReplyState.Sending,
+            NextAttemptAtUtc = nowUtc,
+        };
+    }
+
+    internal static Result<HelpdeskReply> CreateMeToo(
+        HelpdeskRequest request,
+        Guid authorUserId,
+        string authorName,
+        string authorEmail,
+        string screenName,
+        string screenPath,
+        string? lastTraceId,
+        string appVersion,
+        string? text,
+        DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
+
+        var trimmed = text?.Trim() ?? "";
+        if (trimmed.Length > MaxTextLength) return HelpdeskReplyErrors.TextTooLong;
+        if (trimmed.Length > 0 && !StorableText.IsStorable(trimmed)) return HelpdeskReplyErrors.TextInvalid;
+
+        return new HelpdeskReply
+        {
+            RequestId = request.Id,
+            Kind = HelpdeskReplyKind.MeToo,
+            TicketKey = request.TicketKey,
+            AuthorUserId = authorUserId,
+            AuthorName = authorName,
+            AuthorEmail = authorEmail,
+            ScreenName = screenName,
+            ScreenPath = screenPath,
+            LastTraceId = lastTraceId,
+            AppVersion = appVersion,
             Text = trimmed,
             State = HelpdeskReplyState.Sending,
             NextAttemptAtUtc = nowUtc,

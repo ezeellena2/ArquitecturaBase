@@ -119,7 +119,7 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         var request = NewRequest(Guid.CreateVersion7(), []);
         request.RecordTicket("SOP-" + Random.Shared.Next(1, int.MaxValue));
         request.MarkReceived();
-        var reply = HelpdeskReply.Create(request, "Sí, pasa siempre.", DateTime.UnixEpoch).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Sí, pasa siempre.", DateTime.UnixEpoch).Value;
         await factory.InTransactionAsync(services =>
         {
             services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);

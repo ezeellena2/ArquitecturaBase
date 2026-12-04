@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
@@ -51,6 +52,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 {
     public const int MaxTitleLength = 120;
     public const int MaxDescriptionLength = 4000;
+    public const int MaxSearchTextLength = MaxTitleLength + 1 + MaxDescriptionLength;
+    public const int MinSearchTermLength = 3;
+    public const int MaxSearchTerms = 8;
     public const int MaxAttachments = 5;
     public const int MaxAttachmentBytes = 5 * 1024 * 1024;
     public const int MaxRequesterNameLength = AccountRules.DisplayNameMaxLength;
@@ -86,6 +90,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     private readonly List<HelpdeskRequestAttachment> attachments = [];
     private readonly List<HelpdeskSupportComment> supportComments = [];
+    private readonly List<HelpdeskRequestFollower> followers = [];
 
     private HelpdeskRequest() { }
 
@@ -94,6 +99,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public Guid? ProposalId { get; private set; }
     public string Title { get; private set; } = "";
     public string Description { get; private set; } = "";
+    public string SearchText { get; private set; } = "";
     public Guid RequesterUserId { get; private set; }
 
     /// <summary>El nombre y el correo de la cuenta al crear: lo que vio el diálogo y lo que llega a Jira.</summary>
@@ -140,6 +146,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>Los comentarios del soporte para la persona, como estaban en Jira en la última consulta.</summary>
     public IReadOnlyCollection<HelpdeskSupportComment> SupportComments => supportComments;
+
+    /// <summary>Quienes se sumaron al pedido con «A mí también me pasa» (fase 4).</summary>
+    public IReadOnlyCollection<HelpdeskRequestFollower> Followers => followers;
 
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -272,6 +281,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             ProposalId = proposalId,
             Title = trimmedTitle,
             Description = trimmedDescription,
+            SearchText = BuildSearchText(trimmedTitle, trimmedDescription),
             RequesterUserId = requesterUserId,
             RequesterName = requesterName,
             RequesterEmail = requesterEmail,
@@ -400,7 +410,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             }
         }
 
-        if (news) NewsAtUtc = nowUtc;
+        if (news) MarkNews(nowUtc);
     }
 
     /// <summary>El ticket ya no existe en Jira (o la cuenta ya no lo ve): queda eliminado con la fecha de cierre de ese momento.</summary>
@@ -411,7 +421,64 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
         TicketStatus = HelpdeskTicketStatus.Deleted;
         ClosedAtUtc ??= nowUtc;
-        NewsAtUtc = nowUtc;
+        MarkNews(nowUtc);
+    }
+
+    /// <summary>Si está abierto en la instalación: recibido en Jira y su ticket no está resuelto ni eliminado.</summary>
+    public bool IsOpen =>
+        State == HelpdeskRequestState.Received
+        && TicketStatus is null or HelpdeskTicketStatus.ToDo or HelpdeskTicketStatus.InProgress;
+
+    /// <summary>Si <paramref name="userId"/> se sumó al pedido con «A mí también me pasa».</summary>
+    public bool IsFollowedBy(Guid userId) => userId != Guid.Empty && followers.Any(follower => follower.UserId == userId);
+
+    /// <summary>
+    /// Suma a <paramref name="userId"/> como seguidor del pedido abierto y crea la adhesión (<see cref="HelpdeskReplyKind.MeToo"/>)
+    /// que viaja a Jira por la cola de respuestas. No se suma quien pidió, ni a un pedido cerrado o sin ticket, ni dos veces.
+    /// </summary>
+    public Result<HelpdeskReply> Join(
+        Guid userId,
+        string authorName,
+        string authorEmail,
+        string screenName,
+        string screenPath,
+        string? lastTraceId,
+        string appVersion,
+        string? text,
+        DateTime nowUtc)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(userId, Guid.Empty);
+        ArgumentNullException.ThrowIfNull(authorName);
+        ArgumentNullException.ThrowIfNull(authorEmail);
+        ArgumentNullException.ThrowIfNull(screenName);
+        ArgumentNullException.ThrowIfNull(screenPath);
+        ArgumentNullException.ThrowIfNull(appVersion);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(authorName.Length, MaxRequesterNameLength, nameof(authorName));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(authorEmail.Length, MaxRequesterEmailLength, nameof(authorEmail));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(appVersion.Length, MaxAppVersionLength, nameof(appVersion));
+
+        if (userId == RequesterUserId) return HelpdeskRequestErrors.JoinOwn;
+        if (!IsOpen || TicketKey is null) return HelpdeskRequestErrors.JoinNotOpen;
+        if (IsFollowedBy(userId)) return HelpdeskRequestErrors.AlreadyJoined;
+
+        if (!Fits(screenName, MaxScreenNameLength) || !Fits(screenPath, MaxScreenPathLength)) return HelpdeskRequestErrors.ScreenInvalid;
+        if (lastTraceId is not null && !Fits(lastTraceId, MaxTraceIdLength)) return HelpdeskRequestErrors.TraceIdInvalid;
+
+        var reply = HelpdeskReply.CreateMeToo(
+            this,
+            userId,
+            authorName,
+            authorEmail,
+            screenName,
+            screenPath,
+            lastTraceId,
+            appVersion,
+            text,
+            nowUtc);
+        if (reply.IsFailure) return reply.Error;
+
+        followers.Add(HelpdeskRequestFollower.Create(Id, userId));
+        return reply;
     }
 
     /// <summary>Si está cerrado en Jira («Resuelto» o «Eliminado en Jira»): condición para borrarlo a mano o en el barrido.</summary>
@@ -444,6 +511,51 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>Quien pidió abrió el pedido: lo nuevo deja de serlo.</summary>
     public void MarkSeen() => NewsAtUtc = null;
+
+    /// <summary>Un seguidor abrió el pedido: borra lo nuevo sólo para él.</summary>
+    public void MarkSeenBy(Guid userId) => followers.Find(follower => follower.UserId == userId)?.MarkSeen();
+
+    /// <summary>
+    /// Las palabras del texto normalizado para buscar pedidos parecidos en Postgres (<c>simple</c>): de al menos
+    /// <see cref="MinSearchTermLength"/> caracteres, sólo letras y dígitos ASCII, sin repetir y hasta <see cref="MaxSearchTerms"/>.
+    /// </summary>
+    public static IReadOnlyList<string> SearchTermsOf(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+
+        var normalized = NormalizeSearchText(text);
+        var terms = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var tokenStart = -1;
+
+        for (var i = 0; i <= normalized.Length; i++)
+        {
+            var isWordChar = i < normalized.Length && (char.IsAsciiLetterLower(normalized[i]) || char.IsAsciiDigit(normalized[i]));
+            if (isWordChar)
+            {
+                if (tokenStart < 0) tokenStart = i;
+                continue;
+            }
+
+            if (tokenStart >= 0)
+            {
+                var length = i - tokenStart;
+                if (length >= MinSearchTermLength)
+                {
+                    var term = normalized.Substring(tokenStart, length);
+                    if (seen.Add(term))
+                    {
+                        terms.Add(term);
+                        if (terms.Count == MaxSearchTerms) break;
+                    }
+                }
+
+                tokenStart = -1;
+            }
+        }
+
+        return terms;
+    }
 
     /// <summary>El tipo de una captura por su firma (PNG o JPG), o null si no es una de las dos.</summary>
     public static string? AttachmentContentTypeOf(ReadOnlySpan<byte> content) =>
@@ -533,6 +645,50 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public static bool IsTitleText(string title) => StorableText.IsStorable(title) && !title.Any(char.IsControl);
 
     private static bool Fits(string value, int maxLength) => value.Length <= maxLength && StorableText.IsStorable(value);
+
+    private static string BuildSearchText(string title, string description) =>
+        StorableText.Truncate(NormalizeSearchText($"{title} {description}"), MaxSearchTextLength);
+
+    private static string NormalizeSearchText(string text)
+    {
+        var decomposed = StorableText.Sanitize(text).Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        var pendingSpace = false;
+
+        foreach (var character in decomposed)
+        {
+            var category = CharUnicodeInfo.GetUnicodeCategory(character);
+            if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
+            {
+                continue;
+            }
+
+            if (char.IsWhiteSpace(character))
+            {
+                if (builder.Length > 0) pendingSpace = true;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            builder.Append(char.ToLowerInvariant(character));
+        }
+
+        return builder.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private void MarkNews(DateTime nowUtc)
+    {
+        NewsAtUtc = nowUtc;
+        foreach (var follower in followers)
+        {
+            follower.MarkNews(nowUtc);
+        }
+    }
 
     private void ReleaseLease()
     {

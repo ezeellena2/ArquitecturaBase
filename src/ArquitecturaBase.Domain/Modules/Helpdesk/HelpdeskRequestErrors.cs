@@ -34,6 +34,9 @@ public static class HelpdeskRequestErrors
     public static readonly Error TicketAlreadyRecorded = Error.Conflict("Helpdesk.Request.TicketAlreadyRecorded", "The request already has another ticket.");
     public static readonly Error TicketMissing = Error.Conflict("Helpdesk.Request.TicketMissing", "The request has no ticket yet.");
     public static readonly Error NotClosed = Error.Conflict("Helpdesk.Request.NotClosed", "The request can only be deleted once its ticket is closed in Jira.");
+    public static readonly Error JoinOwn = Error.Conflict("Helpdesk.Request.JoinOwn", "The requester cannot join their own request.");
+    public static readonly Error JoinNotOpen = Error.Conflict("Helpdesk.Request.JoinNotOpen", "The request is no longer open.");
+    public static readonly Error AlreadyJoined = Error.Conflict("Helpdesk.Request.AlreadyJoined", "The account already follows this request.");
     public static readonly Error OriginInvalid = Error.Validation("Helpdesk.Request.OriginInvalid", "The channel origin of the request is invalid.");
     public static readonly Error ProposalInvalid = Error.Validation("Helpdesk.Request.ProposalInvalid", "The proposal id of the channel request is required.");
 }

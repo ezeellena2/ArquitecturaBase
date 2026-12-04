@@ -143,7 +143,7 @@ public sealed class HelpdeskRequestDeleteTests(ApiFactory factory) : IAsyncLifet
             request.SyncTicket(status, [new HelpdeskSupportCommentContent("10001", "Lo vimos.", now)], now, now);
         }
 
-        var reply = HelpdeskReply.Create(request, "Gracias", now.AddMinutes(1)).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Gracias", now.AddMinutes(1)).Value;
 
         await factory.InTransactionAsync(services =>
         {

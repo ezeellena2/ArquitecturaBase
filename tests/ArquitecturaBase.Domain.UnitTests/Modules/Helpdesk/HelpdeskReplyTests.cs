@@ -14,12 +14,28 @@ public sealed class HelpdeskReplyTests
     {
         var request = HelpdeskConversationTests.Received("SOP-140");
 
-        var reply = HelpdeskReply.Create(request, "  Sí, pasa siempre.  ", Now).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "  Sí, pasa siempre.  ", Now).Value;
 
-        Assert.Equal((request.Id, "SOP-140", "Ana Pruebas", "Sí, pasa siempre."), (reply.RequestId, reply.TicketKey, reply.AuthorName, reply.Text));
+        Assert.Equal((request.Id, "SOP-140", request.RequesterUserId, "Ana Pruebas", "Sí, pasa siempre.", HelpdeskReplyKind.Reply),
+            (reply.RequestId, reply.TicketKey, reply.AuthorUserId, reply.AuthorName, reply.Text, reply.Kind));
+        Assert.Null(reply.AuthorEmail);
         Assert.Equal((HelpdeskReplyState.Sending, 0, Now), (reply.State, reply.Attempts, reply.NextAttemptAtUtc));
         Assert.Null(reply.CommentId);
         Assert.Equal($"respuesta-{reply.Id:D}", reply.CommentMarker);
+    }
+
+    [Fact]
+    public void A_follower_reply_keeps_the_follower_id_and_name()
+    {
+        var request = HelpdeskConversationTests.Received("SOP-141");
+        var followerId = Guid.CreateVersion7();
+        Assert.True(request.Join(followerId, "Luis Pruebas", "luis@example.com", "Formularios", "/forms", null, "abc1234", null, Now).IsSuccess);
+
+        var reply = HelpdeskReply.Create(request, followerId, "Luis Pruebas", "A mí me volvió a pasar hoy.", Now.AddMinutes(3)).Value;
+
+        Assert.Equal((HelpdeskReplyKind.Reply, followerId, "Luis Pruebas", "A mí me volvió a pasar hoy."),
+            (reply.Kind, reply.AuthorUserId, reply.AuthorName, reply.Text));
+        Assert.Null(reply.AuthorEmail);
     }
 
     [Fact]
@@ -28,7 +44,8 @@ public sealed class HelpdeskReplyTests
         var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "Error al guardar.", Guid.CreateVersion7(), "Ana Pruebas",
             "ana@example.com", "Formularios", "/forms", null, "abc1234", [], Now).Value;
 
-        Assert.Equal("Helpdesk.Reply.TicketMissing", HelpdeskReply.Create(request, "Hola", Now).Error.Code);
+        Assert.Equal("Helpdesk.Reply.TicketMissing",
+            HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Hola", Now).Error.Code);
     }
 
     [Theory]
@@ -38,7 +55,9 @@ public sealed class HelpdeskReplyTests
     [InlineData("a\0b", "Helpdesk.Reply.TextInvalid")]
     public void A_reply_without_text_or_with_text_that_cannot_be_stored_is_rejected(string? text, string code)
     {
-        Assert.Equal(code, HelpdeskReply.Create(HelpdeskConversationTests.Received(), text, Now).Error.Code);
+        var request = HelpdeskConversationTests.Received();
+
+        Assert.Equal(code, HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, text, Now).Error.Code);
     }
 
     [Fact]
@@ -46,8 +65,9 @@ public sealed class HelpdeskReplyTests
     {
         var request = HelpdeskConversationTests.Received();
 
-        Assert.True(HelpdeskReply.Create(request, new string('a', HelpdeskReply.MaxTextLength), Now).IsSuccess);
-        Assert.Equal("Helpdesk.Reply.TextTooLong", HelpdeskReply.Create(request, new string('a', HelpdeskReply.MaxTextLength + 1), Now).Error.Code);
+        Assert.True(HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength), Now).IsSuccess);
+        Assert.Equal("Helpdesk.Reply.TextTooLong",
+            HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength + 1), Now).Error.Code);
     }
 
     [Fact]
@@ -137,5 +157,9 @@ public sealed class HelpdeskReplyTests
         Assert.Equal("Helpdesk.Reply.CommentIdInvalid", NewReply().MarkSent(commentId).Error.Code);
     }
 
-    private static HelpdeskReply NewReply() => HelpdeskReply.Create(HelpdeskConversationTests.Received(), "Sí, pasa siempre.", Now).Value;
+    private static HelpdeskReply NewReply()
+    {
+        var request = HelpdeskConversationTests.Received();
+        return HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Sí, pasa siempre.", Now).Value;
+    }
 }

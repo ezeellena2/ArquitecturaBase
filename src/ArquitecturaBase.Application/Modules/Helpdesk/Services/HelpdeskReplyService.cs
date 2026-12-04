@@ -43,7 +43,7 @@ internal sealed class HelpdeskReplyService(
                 }
 
                 var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-                var reply = HelpdeskReply.Create(found, request.Text, nowUtc);
+                var reply = HelpdeskReply.Create(found, found.RequesterUserId, found.RequesterName, request.Text, nowUtc);
                 if (reply.IsFailure) return reply.Error;
 
                 replies.Add(reply.Value);
