@@ -661,6 +661,7 @@
   <data name="Forms.Catalog.ProposalReplaced" xml:space="preserve"><value>Esa propuesta ya cambió. Usá la última.</value></data>
   <data name="Helpdesk.Request.TypeInvalid" xml:space="preserve"><value>Elegí si es un problema o una mejora.</value></data>
   <data name="Helpdesk.Request.TitleRequired" xml:space="preserve"><value>Escribí un título.</value></data>
+  <data name="Helpdesk.Request.SimilarTitleTooShort" xml:space="preserve"><value>Escribí al menos 3 letras en el título.</value></data>
   <data name="Helpdesk.Request.TitleTooLong" xml:space="preserve"><value>El título puede tener hasta 120 caracteres.</value></data>
   <data name="Helpdesk.Request.DescriptionRequired" xml:space="preserve"><value>Contá qué pasó o qué necesitás.</value></data>
   <data name="Helpdesk.Request.DescriptionTooLong" xml:space="preserve"><value>La descripción puede tener hasta 4.000 caracteres.</value></data>

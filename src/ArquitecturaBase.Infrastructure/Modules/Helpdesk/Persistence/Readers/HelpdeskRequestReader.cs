@@ -202,4 +202,32 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .Select(request => request.CreatedAtUtc)
             .Take(limit)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<HelpdeskSimilarRequestRow>> ListSimilarAsync(
+        IReadOnlyList<string> terms,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(terms);
+        if (terms.Count == 0 || limit <= 0) return [];
+        if (terms.Any(term => string.IsNullOrEmpty(term) || !term.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c))))
+        {
+            throw new ArgumentException("Search terms must contain only lowercase ASCII letters and digits.", nameof(terms));
+        }
+
+        var tsQuery = string.Join(" | ", terms.Select(term => term + ":*"));
+        return await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.State == HelpdeskRequestState.Received
+                && request.TicketKey != null
+                && (request.TicketStatus == null
+                    || request.TicketStatus == HelpdeskTicketStatus.ToDo
+                    || request.TicketStatus == HelpdeskTicketStatus.InProgress)
+                && EF.Functions.ToTsVector("simple", request.SearchText).Matches(EF.Functions.ToTsQuery("simple", tsQuery)))
+            .OrderByDescending(request => EF.Functions.ToTsVector("simple", request.SearchText).Rank(EF.Functions.ToTsQuery("simple", tsQuery)))
+            .ThenByDescending(request => request.CreatedAtUtc)
+            .ThenBy(request => request.Id)
+            .Take(limit)
+            .Select(request => new HelpdeskSimilarRequestRow(request.Id, request.TicketKey!, request.Title, request.State, request.TicketStatus))
+            .ToListAsync(cancellationToken);
+    }
 }

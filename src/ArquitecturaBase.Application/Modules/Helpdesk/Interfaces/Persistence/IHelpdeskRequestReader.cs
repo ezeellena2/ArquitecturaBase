@@ -46,4 +46,7 @@ public interface IHelpdeskRequestReader
 
     /// <summary>Hasta <paramref name="limit"/> fechas de creación posteriores a <paramref name="sinceExclusiveUtc"/> de la persona, de la más reciente a la más vieja.</summary>
     Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(Guid requesterUserId, DateTime sinceExclusiveUtc, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Hasta <paramref name="limit"/> pedidos abiertos de la instalación parecidos a <paramref name="terms"/> (prefijos ASCII), el más parecido primero.</summary>
+    Task<IReadOnlyList<HelpdeskSimilarRequestRow>> ListSimilarAsync(IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken);
 }

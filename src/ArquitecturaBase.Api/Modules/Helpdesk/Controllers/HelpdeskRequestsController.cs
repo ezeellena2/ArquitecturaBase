@@ -25,8 +25,8 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
-    IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync, IHelpdeskReplyService replies,
-    IHelpdeskVideoUploadService videos) : ControllerBase
+    IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync,
+    IHelpdeskReplyService replies, IHelpdeskVideoUploadService videos) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -36,6 +36,12 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> List([FromQuery] HelpdeskRequestsQuery query, CancellationToken cancellationToken) =>
         (await queries.ListAsync(Map(query), cancellationToken)).ToActionResult(this);
+
+    [HttpGet("requests/similar")]
+    [ProducesResponseType<IReadOnlyList<HelpdeskSimilarRequestResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ListSimilar([FromQuery] HelpdeskSimilarRequestsQuery query, CancellationToken cancellationToken) =>
+        (await similar.ListAsync(new ListSimilarHelpdeskRequestsRequest(query.Title), cancellationToken)).ToActionResult(this);
 
     [HttpGet("requests/{id:guid}")]
     [ProducesResponseType<HelpdeskRequestDetailResponse>(StatusCodes.Status200OK)]

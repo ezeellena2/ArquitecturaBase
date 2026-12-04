@@ -6,6 +6,7 @@ public static class HelpdeskRequestErrors
 {
     public static readonly Error TypeInvalid = Error.Validation("Helpdesk.Request.TypeInvalid", "The request type is not a problem or an improvement.");
     public static readonly Error TitleRequired = Error.Validation("Helpdesk.Request.TitleRequired", "The request title is required.");
+    public static readonly Error SimilarTitleTooShort = Error.Validation("Helpdesk.Request.SimilarTitleTooShort", $"The title to search similar requests must have at least {HelpdeskRequest.MinSearchTermLength} characters.");
     public static readonly Error TitleTooLong = Error.Validation("Helpdesk.Request.TitleTooLong", $"The request title exceeds {HelpdeskRequest.MaxTitleLength} characters.");
     public static readonly Error DescriptionRequired = Error.Validation("Helpdesk.Request.DescriptionRequired", "The request description is required.");
     public static readonly Error DescriptionTooLong = Error.Validation("Helpdesk.Request.DescriptionTooLong", $"The request description exceeds {HelpdeskRequest.MaxDescriptionLength} characters.");

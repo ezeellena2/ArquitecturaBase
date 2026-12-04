@@ -442,6 +442,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HelpdeskSimilarRequestRow>> ListSimilarAsync(IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
