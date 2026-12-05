@@ -137,10 +137,10 @@ Seguí la [auditoría documental](auditar-documentacion.md). Al terminar «Sin r
 ## Sin rastros
 
 ```bash
-git grep -nE '\bHelpdesk|\bhelpdesk\b' -- . ':!docs' ':!src/ArquitecturaBase.Infrastructure/Persistence/Migrations'
+git grep -nE '\bHelpdesk|\bhelpdesk\b' -- . ':!docs' ':!src/ArquitecturaBase.Infrastructure/Persistence/Migrations' ':!tests/ArquitecturaBase.ArchitectureTests/MigrationCoexistenceTests.cs'
 ```
 
-En el backend no devuelve nada: quedan sólo las migraciones, las anteriores y `RemoveHelpdesk`, que el filtro deja afuera.
+En el backend no devuelve nada: quedan sólo las migraciones, las anteriores y `RemoveHelpdesk`, y la excepción de convivencia de `AddHelpdeskSystemRequestsAndConfirmation` en `MigrationCoexistenceTests.cs`, que nombra una migración que se conserva; el filtro las deja afuera.
 Sin `-i`, para no encontrar `helpDesk` ni `HelpDesk`, que en los tests de usuarios nombran a una mesa de ayuda del núcleo.
 En el front, corré `git grep -nE '\bHelpdesk|\bhelpdesk\b' -- src ':!src/test/fixtures'`, y revisá a mano lo que diga
 «soporte»: la palabra también es común.

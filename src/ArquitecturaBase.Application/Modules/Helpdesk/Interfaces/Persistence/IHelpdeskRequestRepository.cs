@@ -36,4 +36,10 @@ public interface IHelpdeskRequestRepository
 
     /// <summary>Borra en la transacción varios pedidos (con sus hijos) y todas sus filas <c>StoredFile</c>.</summary>
     Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken);
+
+    /// <summary>El pedido «Sistema» de esa falla, seguido, para contarla o reabrirlo (fase 6); null si todavía no hay uno.</summary>
+    Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken);
+
+    /// <summary>Cuántos pedidos «Sistema» se crearon desde <paramref name="sinceUtc"/>, inclusive: el tope de nuevos por día (fase 6).</summary>
+    Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
 }

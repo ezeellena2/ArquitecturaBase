@@ -93,6 +93,17 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
             .ToListAsync(cancellationToken);
     }
 
+    public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+        return dbContext.Set<HelpdeskRequest>()
+            .SingleOrDefaultAsync(request => request.FailureFingerprint == fingerprint, cancellationToken);
+    }
+
+    public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskRequest>()
+            .CountAsync(request => request.Origin == HelpdeskRequestOrigin.System && request.CreatedAtUtc >= sinceUtc, cancellationToken);
+
     public async Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(requests);

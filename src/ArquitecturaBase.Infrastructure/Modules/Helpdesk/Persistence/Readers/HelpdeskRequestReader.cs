@@ -50,8 +50,10 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         var query = dbContext.Set<HelpdeskRequest>().AsNoTracking();
         if (requesterUserId is { } requester)
         {
-            query = query.Where(row => row.RequesterUserId == requester
-                || dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == requester));
+            // A system request (phase 6) belongs to no one: it only comes in «De todos», even for whoever follows it.
+            query = query.Where(row => row.Origin != HelpdeskRequestOrigin.System
+                && (row.RequesterUserId == requester
+                    || dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == requester)));
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -88,7 +90,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 row.RequesterName,
                 row.RequesterUserId,
                 row.NewsAtUtc != null,
-                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == viewerUserId && follower.NewsAtUtc != null)))
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == viewerUserId && follower.NewsAtUtc != null),
+                row.Origin))
             .ToPagedResultAsync(request, cancellationToken);
     }
 
@@ -149,6 +152,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.NewsAtUtc,
                 request.VideoFileId,
                 request.Origin,
+                request.ClosedAtUtc,
+                request.ConfirmedAtUtc,
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (head is null) return null;
@@ -197,7 +202,9 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             video,
             head.Origin,
             IsFollowing: follower is not null,
-            FollowerNewsAtUtc: follower?.NewsAtUtc);
+            FollowerNewsAtUtc: follower?.NewsAtUtc,
+            ClosedAtUtc: head.ClosedAtUtc,
+            ConfirmedAtUtc: head.ConfirmedAtUtc);
     }
 
     public async Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken)
@@ -274,7 +281,9 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
 
         var tsQuery = string.Join(" | ", terms.Select(term => term + ":*"));
         return await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            // A system request (phase 6) only opens from «De todos»: it is never offered to whoever writes a new request.
             .Where(request => request.State == HelpdeskRequestState.Received
+                && request.Origin != HelpdeskRequestOrigin.System
                 && request.TicketKey != null
                 && (request.TicketStatus == null
                     || request.TicketStatus == HelpdeskTicketStatus.ToDo

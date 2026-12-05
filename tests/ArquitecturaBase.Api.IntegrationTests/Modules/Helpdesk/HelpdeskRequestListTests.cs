@@ -199,6 +199,32 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_system_request_is_never_in_mine_even_followed_and_comes_in_everyone_without_who_asked()
+    {
+        var (reader, readerId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);
+        var marker = Marker();
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var system = HelpdeskRequest.CreateSystem(Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()), $"Worker {marker}", "System.TimeoutException",
+            null, "abc1234", now).Value;
+        Assert.True(system.RecordTicket(Ticket()).IsSuccess);
+        Assert.True(system.MarkReceived().IsSuccess);
+        Assert.True(system.Join(readerId, "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", null, now).IsSuccess);
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(system);
+            return Task.CompletedTask;
+        });
+        seeded.Add(system.Id);
+
+        Assert.Empty(await TitlesAsync(reader, $"search={marker}"));
+        using var all = await reader.GetAsync($"{Requests}?scope=all&search={marker}", Ct);
+        Assert.Equal(HttpStatusCode.OK, all.StatusCode);
+        var item = Assert.Single((await all.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToArray());
+        Assert.Equal($"Falla en Worker {marker}: TimeoutException", item.GetProperty("title").GetString());
+        Assert.False(item.TryGetProperty("requesterName", out _));
+    }
+
+    [Fact]
     public async Task The_search_looks_in_the_titles_without_case_and_with_literal_wildcards_and_the_filters_narrow_by_type_and_state()
     {
         var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);

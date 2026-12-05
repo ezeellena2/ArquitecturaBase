@@ -73,6 +73,8 @@ AddWhatsAppAssistantSupportCase suma `SupportCaseActive` (`boolean`, `true` por 
 
 AddHelpdeskTicketCheckAndBackfillClosedAt suma `TicketCheckedAtUtc` (nullable) a `HelpdeskRequests`, la última consulta puntual del ticket al abrir un pedido (una por minuto), y le pone `ClosedAtUtc` a los pedidos cerrados antes de AddHelpdeskRequestClosureAndDeletedStatus con la mejor fecha que tienen (`ModifiedAtUtc`, o `CreatedAtUtc`), para que la pasada diaria también los borre. Su Down quita sólo la columna: la fecha rellenada vale igual en el esquema anterior. Lo prueba HelpdeskRequestPersistenceTests.
 
+AddHelpdeskSystemRequestsAndConfirmation (fase 6 de Soporte) vuelve nullable `RequesterUserId` de los pedidos y `AuthorUserId` de las respuestas (anotadas en `MigrationCoexistenceTests`) y suma `FailureFingerprint` (único filtrado), `FailureOccurrences` y `ConfirmedAtUtc`, sin reescribir filas. Su Down se niega con un pedido «Sistema» o una respuesta `Fixed`, `StillHappening` o `Recurred`. Lo prueba HelpdeskSystemRequestPersistenceTests.
+
 ## Referencias
 
 - [Comandos y revisión obligatoria](../../../../docs/guides/migracion.md).

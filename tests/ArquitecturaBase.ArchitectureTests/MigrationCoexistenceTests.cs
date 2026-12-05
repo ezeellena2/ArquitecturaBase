@@ -21,6 +21,9 @@ public sealed partial class MigrationCoexistenceTests
     {
         // N16: LoginAudits.Identifier starts accepting nulls, and only the retention of this version writes them.
         ["20261116224600_AddIdentityRetentionIndexes"] = "The previous version never reads LoginAudits.Identifier (the last sign-in projects OccurredAtUtc), and EF reads a null into a string without throwing.",
+        // Phase 6 of Support: HelpdeskRequests.RequesterUserId and HelpdeskReplies.AuthorUserId start accepting nulls, which only a system
+        // request and a failure that came back write, together with values the previous version cannot read (origin System, kind Recurred).
+        ["20261205164304_AddHelpdeskSystemRequestsAndConfirmation"] = "Nothing writes those nulls until the system requests, which ship in a later deploy than this one that reads them, as the new origin and kinds.",
     };
 
     [Fact]

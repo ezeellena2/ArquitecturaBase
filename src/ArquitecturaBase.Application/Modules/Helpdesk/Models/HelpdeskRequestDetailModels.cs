@@ -26,7 +26,8 @@ public sealed record HelpdeskReplyRow(
 
 /// <summary>
 /// El pedido entero como lo lee el detalle: sus datos, quién pidió, si quien lo lee lo sigue y cuándo hubo novedades para cada uno,
-/// las capturas en su orden, los comentarios del soporte y las respuestas. El <see cref="ToString"/> no muestra el contenido.
+/// las capturas en su orden, los comentarios del soporte y las respuestas, y lo que necesita «¿Se arregló?» (la resolución en
+/// <see cref="ClosedAtUtc"/> y la última confirmación). El <see cref="ToString"/> no muestra el contenido.
 /// </summary>
 public sealed record HelpdeskRequestDetailRow(
     Guid Id,
@@ -46,7 +47,9 @@ public sealed record HelpdeskRequestDetailRow(
     HelpdeskCaptureRow? Video = null,
     HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App,
     bool IsFollowing = false,
-    DateTime? FollowerNewsAtUtc = null)
+    DateTime? FollowerNewsAtUtc = null,
+    DateTime? ClosedAtUtc = null,
+    DateTime? ConfirmedAtUtc = null)
 {
     public override string ToString() => $"HelpdeskRequestDetailRow {{ Id = {Id}, TicketKey = {TicketKey}, State = {State}, Content = [REDACTED] }}";
 }

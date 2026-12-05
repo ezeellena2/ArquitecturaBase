@@ -52,6 +52,12 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.Property(request => request.ClassificationReason).HasMaxLength(HelpdeskRequest.MaxClassificationReasonLength);
         builder.Property(request => request.UnclassifiedReason).HasConversion<string>().HasMaxLength(20);
 
+        // El pedido «Sistema» (fase 6): uno por falla distinta, así la misma falla se cuenta o reabre el que ya existe. Las
+        // ocurrencias tienen 0 por omisión en la base, así la versión anterior sigue creando pedidos sin conocer la columna.
+        builder.Property(request => request.FailureFingerprint).HasMaxLength(HelpdeskRequest.MaxFailureFingerprintLength);
+        builder.Property(request => request.FailureOccurrences).HasDefaultValue(0);
+        builder.HasIndex(request => request.FailureFingerprint).IsUnique().HasFilter("\"FailureFingerprint\" IS NOT NULL");
+
         builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
         builder.HasIndex(request => new { request.TicketStatus, request.ClosedAtUtc });
