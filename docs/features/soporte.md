@@ -7,7 +7,9 @@ prueba a mano del titular en dev. De la fase 3, «Video y borrar pedidos»
 ([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. De la fase 4, «Pedidos parecidos»
 ([abajo](#pedidos-parecidos-fase-4)), programada en el back (AB-189) el 2026-12-04. De la fase 5, «Clasificación con
 IA» ([abajo](#la-clasificación-con-ia-fase-5)), programada en el back (AB-187) y en el front (AB-188) el 2026-12-05;
-faltan la prueba a mano del titular en dev y la calificación real del arnés. Y de la fase 7, «Pedidos por
+faltan la prueba a mano del titular en dev y la calificación real del arnés. De la fase 6, «Reportar el problema» y el
+cierre ([abajo](#reportar-el-problema-y-el-cierre-fase-6)), programada en el back (AB-211) el 2026-12-05; falta el front
+(AB-212). Y de la fase 7, «Pedidos por
 WhatsApp» ([abajo](#pedidos-por-whatsapp-fase-7)), programada en el back (AB-236) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
@@ -41,8 +43,8 @@ con la conexión prendida o no:
 
 | Permiso | Texto | Qué deja |
 | --- | --- | --- |
-| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, buscar pedidos abiertos parecidos, subir un video para un pedido, ver y abrir los propios, los que se siguen y los abiertos de la empresa, sumarse a un pedido abierto, responder los propios y los que se siguen, borrar los propios cerrados, consultar al soporte y leer los topes |
-| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno, y abrir los pedidos ajenos cerrados o todavía sin ticket que no se siguen, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
+| `helpdesk.request` | «Pedir ayuda al soporte» | Enviar pedidos, buscar pedidos abiertos parecidos, subir un video para un pedido, ver y abrir los propios, los que se siguen y los abiertos de la empresa, sumarse a un pedido abierto, responder los propios y los que se siguen, contestar «¿Se arregló?» en los propios, borrar los propios cerrados, consultar al soporte y leer los topes |
+| `helpdesk.readall` | «Ver los pedidos de la empresa» | Además, la lista «De todos», con quién pidió cada uno y los pedidos «Sistema» (fase 6), y abrir los pedidos ajenos cerrados o todavía sin ticket que no se siguen, sin responderlos ni borrar lo nuevo. Incluye `helpdesk.request` (`Includes`, [administración](administracion.md)) |
 | `helpdesk.delete` | «Borrar pedidos de la empresa» | Además, borrar pedidos cerrados ajenos. Incluye `helpdesk.readall` (`Includes`) |
 
 `GET` y `PUT api/helpdesk/settings` piden `settings.manage`; el resto de las rutas pide `helpdesk.request`. La lista con
@@ -52,7 +54,7 @@ con la conexión prendida o no:
 ## La conexión, por despliegue
 
 La conexión con Jira no tiene pantalla de configuración ni nada en la base: el cliente no la ve ni la cambia (las reglas
-ajustables de video y retención van aparte en [Configuración › Soporte](#configuración--soporte)). La cargan las variables
+ajustables de video, retención y confirmación van aparte en [Configuración › Soporte](#configuración--soporte)). La cargan las variables
 `HELPDESK_JIRA_*` de `provision-azure.sh` ([despliegue](../guides/despliegue.md)), con el token como secreto.
 
 | Clave | Qué lleva |
@@ -71,9 +73,10 @@ ajustables de video y retención van aparte en [Configuración › Soporte](#con
   responden 404; `installedFeatures` (`IClientCapabilitySource`) no trae `helpdesk`, y el front no muestra la sección.
   Nadie llama a Jira. Los pedidos que se guardaron antes quedan en la base y se envían si se vuelve a prender.
 - **Una sola cuenta de Jira** para todas las instalaciones, propia del soporte y nunca la de una persona, con permisos
-  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte. Es una cuenta de servicio de Atlassian
+  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte y, desde la fase 6, transicionar incidencias
+  ([reabrir](#reabrir-en-jira-sin-repetir)). Es una cuenta de servicio de Atlassian
   (`PedidosDeSoporte`, desde el 2026-12-01): no ocupa un asiento ni entra a la pantalla, y su token, con sólo
-  `read:jira-work` y `write:jira-work`, vence al año. Esos cuatro permisos se los da el esquema propio de `SOP`
+  `read:jira-work` y `write:jira-work`, vence al año. Esos permisos se los da el esquema propio de `SOP`
   («Soporte (SOP)»), y los demás espacios del sitio son privados, así no los ve
   ([las variables](../guides/despliegue.md#soporte-las-variables-de-jira)). El token no sale del servidor: ni en logs,
   ni en respuestas, ni en el ticket.
@@ -594,31 +597,121 @@ espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviand
   `helpdesk-classification` del [arnés de calificación](../../harnesses/assistant-qualification/README.md): diez pedidos
   ficticios con sus opciones. La corrida contra el modelo real la decide el titular antes de habilitarla.
 
-## «¿Se arregló?» y los pedidos «Sistema» (fase 6)
+## Reportar el problema y el cierre (fase 6)
 
 Decidida el 2026-12-02 (JT60 a JT65 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-6-reportar-el-problema-y-el-cierre)
-y SO60-A a SO64 del diseño del front) y en programación con AB-211.
+y SO60-A a SO64 del diseño del front) y programada en el back con AB-211 (subtareas AB-213 a AB-219) el 2026-12-05.
+«Reportar el problema» (JT60) es sólo del front: el alta no cambia, porque ya lleva la pantalla y el último error
+([el pedido](#el-pedido)); desde el aviso van la pantalla actual y el código de ese aviso. Para aprender a usar Soporte no
+hay nada aparte (JT65), y todo va dentro de la app (JT63).
 
-- **Reabrir en Jira** (`IHelpdeskTicketClient.ReopenAsync`): lee la categoría del estado con `GET /rest/api/3/issue/{key}?fields=status`
-  y, sólo si es «Listo» (`done`), pide `GET .../transitions` y hace `POST` con la primera transición que lleva a la
-  categoría «Por hacer» (`new`). Si no estaba «Listo» responde «ya abierto» sin mover nada, así un reintento no lo reabre
-  dos veces. Un 4xx (el 403 sin «Transicionar incidencias») o la falta de esa transición es un rechazo; 408, 429, 5xx o
-  el vencimiento de los 30 s, incierto.
-- **`POST api/helpdesk/requests/{id}/confirmation`** con `{ "fixed": true }` («Se arregló») o `{ "fixed": false, "text": "…" }`
-  («Sigue pasando», obligatorio y que entra en 4.000 caracteres con «Sigue pasando. » adelante; si no, 400 en `text`), con
-  `helpdesk.request`. Un pedido que quien llama no puede ver es 404; si no le corresponde la pregunta (no es quien lo pidió,
-  no es un problema «Resuelto», ya contestó desde la resolución o pasaron los días de `confirmationDays` desde `ClosedAtUtc`),
-  409 `Helpdesk.Request.ConfirmationNotDue`. Guarda la respuesta `fixed` o `stillHappening` con el nombre de quien pidió y
-  `ConfirmedAtUtc`, despierta al worker y responde 202 con la respuesta «Enviando».
-- **El detalle** suma `canConfirm` (la misma regla, calculada en el servidor) y `origin` `system`; la lista, `origin`
-  (`whatsapp` o `system`, omitido en los de la app), y los mensajes, `kind` `fixed`, `stillHappening` o `recurred`. En un
-  pedido «Sistema» `canJoin`, `canReply` y `canConfirm` no van, y responder o sumarse da 404 aunque la API lo pida.
-- **El envío que reabre** (`HelpdeskReplyDispatchService`): una respuesta `stillHappening` o `recurred` busca su marca si el
-  intento anterior quedó incierto y, si no la encuentra, reabre el ticket antes de comentar (reabierto o ya abierto, sigue;
-  incierto, reintenta; rechazado, cuenta un intento fallido y desde el 5.º queda «No se pudo enviar» sin dejar de reintentar).
-  Si lo movió, la confirmación deja el pedido «Por hacer» sin `ClosedAtUtc` aunque el comentario no haya llegado. En Jira,
-  «Confirmó», «Reabrió» o «Reabrió: Sistema» arriba de la marca.
+### «¿Se arregló?»
+
+- **Quién y cuándo (JT62).** La pregunta la decide el servidor (`CanConfirm`): sólo quien pidió un problema de una persona
+  (no quien lo sigue, ni una mejora, ni un «Sistema»), mientras esté «Resuelto» (recibido, el ticket «Listo» y
+  `ClosedAtUtc`), sin haber contestado desde esa resolución (`ConfirmedAtUtc`) y antes de que pasen los días de «Esperar la
+  confirmación» (`confirmationDays` en [Configuración › Soporte](#configuración--soporte), de 1 a 90 y 7 por omisión). El
+  plazo cuenta desde que Jira pasó el ticket a «Listo» (`statuscategorychangedate`, que la consulta guarda en
+  `ClosedAtUtc`), no desde la consulta que lo vio. El detalle la ofrece con `canConfirm`.
+- **Vencido el plazo,** la pregunta se va y se toma como arreglado, sin mandar nada a Jira: lo que siga pasando entra como
+  un pedido nuevo. Si el soporte lo vuelve a resolver después de reabrirlo, la pregunta vuelve. La pasada diaria no borra
+  un problema que todavía la espera ([abajo](#eliminado-en-jira-y-el-borrado)).
+- **`POST api/helpdesk/requests/{id}/confirmation`** con `{ "fixed": true }` («Se arregló») o
+  `{ "fixed": false, "text": "…" }` («Sigue pasando»), con `helpdesk.request`. Un pedido que quien llama no puede ver es
+  404; si no le corresponde la pregunta, 409 `Helpdesk.Request.ConfirmationNotDue`. Guarda la respuesta `fixed`
+  («Se arregló.») o `stillHappening` («Sigue pasando. » y el texto) con el nombre de quien pidió y `ConfirmedAtUtc`,
+  despierta al worker y responde 202 con la respuesta «Enviando». Otra respuesta no contesta la pregunta.
+- **El texto de «Sigue pasando»** es obligatorio y, con «Sigue pasando. » adelante, entra en los 4.000 caracteres de una
+  respuesta: hasta 3.985 (`MaxStillHappeningLength`); si no, 400 en `text`. El diseño dice 4.000: el front corta en 3.985.
+- **En la app,** el detalle suma `canConfirm` (la misma regla) y los mensajes, `kind` `fixed`, `stillHappening` o
+  `recurred`. En Jira, el comentario lleva «Confirmó», «Reabrió» o «Reabrió: Sistema» arriba de la marca.
+
+### Reabrir en Jira sin repetir
+
+- **La cuenta del soporte** suma el permiso «Transicionar incidencias» en el esquema «Soporte (SOP)» (JT61), a ver, crear,
+  comentar y adjuntar. Sólo lo usa para volver a «Por hacer» un ticket «Listo». Lo da el titular antes de probar en dev:
+  sin él, Jira responde 403 al moverlo.
+- **`IHelpdeskTicketClient.ReopenAsync`** lee la categoría del estado con `GET /rest/api/3/issue/{key}?fields=status` y,
+  sólo si es «Listo» (`done`), pide `GET .../transitions` y hace `POST` con la primera transición que lleva a la categoría
+  «Por hacer» (`new`). Si no estaba «Listo», responde «ya abierto» sin mover nada. Un 4xx (el 403 sin el permiso) o la falta
+  de esa transición es un rechazo; 408, 429, 5xx o el vencimiento de los 30 s, incierto.
+- **El envío que reabre** (`HelpdeskReplyDispatchService`): una respuesta `stillHappening` o `recurred` viaja por la cola de
+  la respuesta de la fase 2, con su marca `respuesta-<id>`. Si el intento anterior quedó incierto busca la marca y, si no la
+  encuentra, reabre el ticket antes de comentar: reabierto o ya abierto, sigue; incierto, reintenta; rechazado, cuenta un
+  intento fallido y desde el 5.º queda «No se pudo enviar», sin dejar de reintentar. Así un reintento nunca lo reabre dos
+  veces ni comenta dos veces. Si lo movió, la confirmación deja el pedido «Por hacer» sin `ClosedAtUtc`, aunque el
+  comentario no haya llegado. «Se arregló» sólo comenta.
+
+### Los pedidos «Sistema»
+
+- **De dónde salen (JT64).** El módulo registra, sólo prendido, un proveedor de logs (`HelpdeskFailureLoggerProvider`) que
+  toma lo que la app anota como Error o Critical, en la Api o en un proceso que corre solo, y lo deja en una cola en memoria
+  de 256 fallas (`HelpdeskFailureQueue`): llena, descarta lo nuevo, y nunca frena ni hace fallar a quien escribe el log.
+  Toma la categoría, el EventId, el tipo completo de la excepción, la plantilla de la ruta, el código W3C de la actividad
+  (`Activity.Current`) y la hora. La ruta la suma el núcleo al log del 500: `GlobalExceptionHandler` escribe `Route`, el
+  `RoutePattern.RawText` del endpoint (nunca sus valores), sin nombrar al módulo.
+- **Lo que nunca viaja:** el mensaje del log, el texto de la excepción y su pila, que pueden traer datos de personas. Con el
+  código se la busca en los logs de la instalación.
+- **Lo que no mira:** las categorías del propio módulo (sus espacios de nombres `Modules.Helpdesk`) y lo que se anota
+  mientras su worker guarda una falla (la base caída, EF Core): una falla al guardar no se realimenta.
+- **La huella:** el SHA-256 en hexadecimal de `categoría|EventId|tipo|ruta` (64 caracteres), sin el código ni la hora. El
+  tipo es el de la excepción o, sin ella, el nombre del EventId («Evento ‹número›» si no tiene); dónde, la ruta o, sin ella,
+  el último segmento de la categoría. Hay un pedido por huella, con un índice único filtrado.
+- **El worker** (`HelpdeskFailureBackgroundService`) vacía la cola de a una falla, cada una en un scope nuevo y un solo
+  límite (`HelpdeskSystemRequestService`):
+  - **la primera vez** crea un «Problema» sin persona ni pantalla, con origen «Sistema» y sin clasificar (la IA clasifica en
+    nombre de quien pidió), titulado «Falla en ‹dónde›: ‹nombre corto del tipo›» y con «Dónde», «Falla», «Código» y
+    «Versión» como descripción, si en ese día UTC se crearon menos de 20 (`MaxNewSystemRequestsPerDay`, en el código porque
+    es técnico); si no, la descarta y queda en los logs;
+  - **si ya existe,** toma su fila y la cuenta (`FailureOccurrences`) mientras está abierto o todavía sin ticket. Si volvió
+    con el ticket «Resuelto», deja la respuesta «Volvió a pasar. Código: …», sin autor, que el envío manda como «Sigue
+    pasando»: lo reabre y comenta «Reabrió: Sistema»;
+  - **un solo «Volvió a pasar» por resolución:** el pedido no ve sus respuestas, así que, si la falla vuelve otra vez antes
+    de que el envío lo reabra (o después de encontrarlo ya abierto, hasta que una consulta traiga el estado nuevo), sólo se
+    cuenta, y no se suma otro comentario a Jira;
+  - **si otro host creó a la vez el pedido de la misma falla,** choca el índice único y la guarda otra vez en otro scope: ya
+    existe, y se cuenta. Dos hosts que cuentan la misma falla en el mismo instante pueden perder una ocurrencia, que es sólo
+    un número de la app ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md));
+  - despierta al envío, y sus logs llevan sólo la huella y el id del pedido.
+- **El ticket** es el de cualquier pedido ([el envío](#el-envío-a-jira)), con la etiqueta `origen-sistema` además de
+  `cliente-<nombre corto>` y `pedido-<id>`.
+- **En la app** se ve sólo con `helpdesk.readall`: en «De todos», con `origin: "system"` y sin `requesterName` (la pantalla
+  pone «Sistema» en «Pidió»), nunca en «Míos» ni en los parecidos. Su detalle no trae `canJoin`, `canReply` ni `canConfirm`,
+  y responder o sumarse da 404 aunque la API lo pida.
+- **Borrarlo** (cerrado, con `helpdesk.delete`) libera su huella: la falla siguiente crea uno nuevo. La pasada diaria los
+  borra al vencer, porque nunca esperan «¿Se arregló?».
+- **La alerta `api-5xx` de Azure sigue,** porque cubre la app caída, justo cuando no puede crear el pedido. Una falla en
+  cascada crea pedidos hasta el tope del día.
+
+### Las rutas y el contrato
+
+- **`POST api/helpdesk/requests/{id}/confirmation`**, nueva, con `helpdesk.request`: 202 con `HelpdeskMessageResponse`,
+  400, 404 y 409 ([arriba](#se-arregló)).
+- **`GET` y `PUT api/helpdesk/settings`** suman `confirmationDays`, con su rango y la misma revisión.
+- **El detalle** suma `canConfirm` y `origin: "system"`; **la lista**, `origin` (`whatsapp` o `system`, omitido en los de
+  la app), y **los mensajes**, `kind` `fixed`, `stillHappening` o `recurred`. Se exportan para el front
+  `helpdesk-request-detail-confirm`, `helpdesk-request-detail-system`, `helpdesk-confirmation-accepted` y
+  `helpdesk-requests-all-system`.
+
+### La subida
+
+Según la [convivencia de versiones](../guides/migracion.md#convivencia-de-versiones), en dos despliegues:
+
+1. **Primero, uno que sólo lee:** el back hasta AB-214 (`AddHelpdeskSystemRequestsAndConfirmation`). Suma las columnas,
+   tolera los nulos de `RequesterUserId` y `AuthorUserId` y lee los valores nuevos de `Origin` (`System`) y `Kind`
+   (`Fixed`, `StillHappening` y `Recurred`) sin escribirlos.
+2. **Después, el back desde AB-215 y el front de la fase 6 (AB-212), juntos:** escriben esos valores y `confirmationDays`, y
+   cambian el contrato (`canConfirm`, `origin: "system"`, los `kind` nuevos), que un front anterior con guarda estricta
+   rechaza. Una pestaña abierta con el front anterior falla hasta que se recarga.
+
+Como un push a `main` publica en dev, el titular sube primero el back hasta AB-214 y el resto con el front.
+
+### Lo que no entra en la fase 6
+
+Las capturas en «Sigue pasando», la pila de la excepción en el ticket, apagar los pedidos «Sistema» por instalación, los
+avisos que lleguen solos (JT17), una extensión del navegador o skills de Claude (JT63) y un recorrido guiado o una guía
+(JT65).
 
 ## Pedidos por WhatsApp (fase 7)
 
@@ -688,7 +781,9 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Pedidos parecidos y adhesión | Título de 3 a 120 caracteres; hasta 8 palabras de al menos 3 letras o dígitos ASCII como prefijos; hasta 3 pedidos abiertos devueltos; una adhesión por persona y pedido (sin tope horario), texto opcional hasta 4.000 caracteres |
 | Espera de la clasificación | 1 minuto desde que se pide, y después se cancela; la vuelve a mirar cada 3 s, sin contar un intento; su contenido dura 5 minutos más, para leer una propuesta que llegó a tiempo |
 | Pedido a la IA | Texto de hasta 4.000 caracteres (menos si el despliegue baja `QuestionCharacters`), cortando la descripción; hasta 50 componentes y 50 prioridades guardados, con el nombre hasta 255 y la descripción hasta 300; motivo de hasta 200; la capacidad, 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s |
-| Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
+| Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta el plazo de confirmación de un problema resuelto (`confirmationDays`, 7 días por omisión) |
+| «Sigue pasando» | 3.985 caracteres, que con «Sigue pasando. » adelante entran en los 4.000 de una respuesta |
+| Pedidos «Sistema» | 20 nuevos por día UTC en cada instalación; cola en memoria de 256 fallas, que descarta lo nuevo; huella de 64 caracteres |
 
 ## Pruebas
 
@@ -741,6 +836,16 @@ PostgreSQL, `SimulatedJira` y `SimulatedAssistant`, que como el motor no da la p
 tarde, sin IA, la IA que falla, el minuto vencido con la cancelación, la clasificación que lanza, el rechazo de los campos
 con un solo ticket y dos hosts con una operación y un ticket). Los diez casos del
 set `helpdesk-classification` se verifican sin proveedor en el `--self-test` del arnés.
+
+La fase 6 suma en dominio `HelpdeskConfirmationTests` y `HelpdeskSystemRequestTests`; en Application, «¿Se arregló?» y el
+envío que reabre en `HelpdeskReplyServiceTests`, `HelpdeskReplyDispatchServiceTests` y `HelpdeskRequestQueryServiceTests`,
+`HelpdeskFailureTests` (la huella, dónde y el tipo) y la etiqueta `origen-sistema` en `HelpdeskDispatchServiceTests`; y en
+integración, `ReopenAsync` en `JiraHelpdeskTicketClientTests`, `HelpdeskConfirmationTests` (la ruta con sus errores,
+«Sigue pasando» que reabre y comenta una vez aunque Jira pierda la respuesta, y sin el permiso, «No se pudo enviar»),
+`HelpdeskSystemRequestPersistenceTests`, `HelpdeskFailureLoggerProviderTests` (sin Docker: lo que toma, lo que ignora y la
+cola llena) y `HelpdeskSystemRequestTests`, de punta a punta con `/test/boom` y `SimulatedJira`: un 500 crea un pedido con la
+ruta y lo cuenta otra vez, el ticket lleva `origen-sistema`, resuelto y vuelto a pasar dos veces deja un solo «Volvió a
+pasar» que lo reabre, 21 fallas distintas en un día crean 20 y una del módulo, nada. Soporte exporta así 20 ejemplos HTTP.
 
 La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y
 `HelpdeskAssistantCapabilitySourceTests` (acceso prendido y apagado, copia verificada de capturas, idempotencia por
