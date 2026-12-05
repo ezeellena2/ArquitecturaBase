@@ -1,6 +1,6 @@
 # Traspaso 19 · 02 · El cierre de la prueba integral
 
-Sigue al [03 del 18](../2026-11-23-traspaso-multitenant/03-prueba-integral.md), que la dejó el 23/11 a la mañana. El 24/11 se
+Sigue al 03 del 18 (retirado: `git show 022f3686:docs/plans/2026-11-23-traspaso-multitenant/03-prueba-integral.md`), que la dejó el 23/11 a la mañana. El 24/11 se
 probó a mano lo que entró durante la prueba y aparecieron O50 a O60. El 25/11 el usuario decidió O47 y O48 y mandó arreglar el
 resto, y el 26/11, con la corrida completa en verde, **dio la prueba por cerrada sin los pasos a mano**: el micrófono, un celular
 real, el lector de pantalla, el certificado de ARCA con su CUIT (169) y el correo con un secreto mal puesto (180). Esos pasos

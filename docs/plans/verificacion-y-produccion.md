@@ -543,7 +543,7 @@ Al cerrar cada recorrido se registra su resultado y el alcance real, sin confund
 
 ## Formularios: renglones, lo que quedó de la prueba integral — 2026-11-11
 
-La prueba integral del 2026-11-09 aprobó con el usuario los ocho puntos de renglones ([traspaso 12](2026-11-11-traspaso-multitenant-renglones.md#5-cómo-se-verificó)). Quedan:
+La prueba integral del 2026-11-09 aprobó con el usuario los ocho puntos de renglones (traspaso 12, §5, [retirado](../history/README.md#traspasos-2-a-18-al-multitenant-2026-12-04)). Quedan:
 
 - [ ] Por WhatsApp, volver con la flecha del ítem 3 al 2 y contestar «No» antes de enviar. La respuesta tiene que traer
   sólo los ítems 1 y 2. El 2026-11-07 se comprobó que llegan sólo las claves de lo visitado, y la prueba integral terminó

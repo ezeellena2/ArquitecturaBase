@@ -77,6 +77,8 @@ cambió desde el 19. El 15 está adentro, con tus decisiones 224 a 259, y del 16
 
 ## Prompt para el chat guía del multitenant: incorporar del 16 al 20
 
+> **Desde el 2026-12-04,** los traspasos 15 a 18 que nombra este prompt ya no están en `main`: se leen con `git show 022f3686:<ruta>` ([procedencia](../../history/README.md#traspasos-2-a-18-al-multitenant-2026-12-04)).
+
 Reemplaza al prompt del traspaso 19: con este se empieza por todo lo que el multitenant todavía no tomó.
 
 ```text

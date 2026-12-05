@@ -1,6 +1,6 @@
 # Traspaso 19 · 03 · La forma de trabajo y los tests
 
-Sigue al [04 del 18](../2026-11-23-traspaso-multitenant/04-forma-de-trabajo.md). Para cerrar la prueba, la suite completa tenía
+Sigue al 04 del 18 (retirado: `git show 022f3686:docs/plans/2026-11-23-traspaso-multitenant/04-forma-de-trabajo.md`). Para cerrar la prueba, la suite completa tenía
 que pasar en verde, y ya no entraba en un día: la integración del backend tardaba 2 h 10 min en un hilo y el Vitest del front,
 unos 100 minutos en serie (6.436 tests). Del 25 al 26/11 cambió la regla de cuándo se corre todo y las dos suites pasaron a
 correr en paralelo. Nada de esto cambia el producto.
