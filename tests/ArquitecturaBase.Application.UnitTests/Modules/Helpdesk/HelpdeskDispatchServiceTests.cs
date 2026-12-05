@@ -772,6 +772,9 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not read comments.");
 
+        public Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not check ticket presence.");
 

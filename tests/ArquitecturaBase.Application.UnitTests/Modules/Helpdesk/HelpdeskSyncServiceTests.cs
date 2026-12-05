@@ -376,6 +376,9 @@ public sealed class HelpdeskSyncServiceTests
                 : new HelpdeskCustomerCommentsResult.Listed(Tickets[key].Comments));
         }
 
+        public Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken)
         {
             CheckedKeys.Add(key);

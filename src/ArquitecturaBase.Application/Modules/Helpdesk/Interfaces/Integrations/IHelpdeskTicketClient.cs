@@ -52,6 +52,12 @@ public interface IHelpdeskTicketClient
     /// <summary>Pregunta si el ticket existe en Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>); 404 es eliminado.</summary>
     Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Vuelve a «Por hacer» el ticket si está «Listo» (fase 6): lee la categoría de su estado y sólo si es «Listo» pide sus
+    /// transiciones y usa la primera que lleva a un estado de la categoría «Por hacer». Si no estaba «Listo», no lo mueve.
+    /// </summary>
+    Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken);
+
     /// <summary>El comentario del ticket que lleva <paramref name="marker"/>; una lectura rechazada vuelve incierta, para no comentar dos veces.</summary>
     Task<HelpdeskCommentFindResult> FindCommentAsync(string key, string marker, CancellationToken cancellationToken);
 

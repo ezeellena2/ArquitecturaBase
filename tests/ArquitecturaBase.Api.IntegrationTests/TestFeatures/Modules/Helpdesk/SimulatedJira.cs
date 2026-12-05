@@ -42,6 +42,8 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private TaskCompletionSource arrived = NewSignal();
     private int lostCreates;
     private int lostComments;
+    private int lostTransitions;
+    private int transitions;
     private int nextCommentId = 10001;
     private HttpStatusCode? rejectedCreate;
     private string? failingUpload;
@@ -169,6 +171,18 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
     public void DeleteComment(string key, string id) => Required(key).DeleteComment(id, clock.GetUtcNow());
 
+    /// <summary>Sin «Transicionar incidencias» (fase 6): mover un ticket responde 403 y no lo mueve.</summary>
+    public bool ForbidTransitions { get; set; }
+
+    /// <summary>Cuántas veces la API movió un ticket (<c>POST .../transitions</c> aceptado), acumulado.</summary>
+    public int TransitionCalls => Volatile.Read(ref transitions);
+
+    /// <summary>El próximo movimiento de un ticket se hace y la respuesta es un 500: la respuesta se pierde.</summary>
+    public void LoseNextTransitionResponse()
+    {
+        lock (gate) lostTransitions++;
+    }
+
     /// <summary>El próximo comentario que crea la API se guarda y la respuesta es un 500: la respuesta se pierde.</summary>
     public void LoseNextCommentResponse()
     {
@@ -277,6 +291,12 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         {
             if (request.Method == HttpMethod.Get) return ListComments(commented.Groups[1].Value, request.RequestUri!.Query);
             if (request.Method == HttpMethod.Post) return await CreateCommentAsync(commented.Groups[1].Value, request, cancellationToken);
+        }
+
+        if (TransitionPath().Match(path) is { Success: true } moved)
+        {
+            if (request.Method == HttpMethod.Get) return ListTransitions(moved.Groups[1].Value);
+            if (request.Method == HttpMethod.Post) return await TransitionAsync(moved.Groups[1].Value, request, cancellationToken);
         }
 
         if (IssuePath().Match(path) is { Success: true } issue)
@@ -423,6 +443,53 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         });
     }
 
+    // The transitions of the support workflow from any status: one to «En curso» and two to «Por hacer», like a reopening and a backlog.
+    private HttpResponseMessage ListTransitions(string key)
+    {
+        if (Find(key) is null) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        return Json(HttpStatusCode.OK, new JsonObject
+        {
+            ["transitions"] = new JsonArray(
+                Transition("31", "En curso", "indeterminate"),
+                Transition("11", "Por hacer", "new"),
+                Transition("41", "Backlog", "new")),
+        });
+
+        static JsonNode Transition(string id, string name, string category) => new JsonObject
+        {
+            ["id"] = id,
+            ["name"] = name,
+            ["to"] = new JsonObject { ["statusCategory"] = new JsonObject { ["key"] = category } },
+        };
+    }
+
+    private async Task<HttpResponseMessage> TransitionAsync(string key, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Find(key) is not { } issue) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (ForbidTransitions) return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        var category = body?["transition"]?["id"]?.GetValue<string>() switch
+        {
+            "31" => "indeterminate",
+            "11" or "41" => "new",
+            _ => null,
+        };
+        if (category is null) return new HttpResponseMessage(HttpStatusCode.BadRequest);
+
+        issue.SetCategory(category, clock.GetUtcNow());
+        Interlocked.Increment(ref transitions);
+        lock (gate)
+        {
+            if (lostTransitions > 0)
+            {
+                lostTransitions--;
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }
+        }
+
+        return new HttpResponseMessage(HttpStatusCode.NoContent);
+    }
+
     private HttpResponseMessage ListComments(string key, string query)
     {
         Interlocked.Increment(ref commentReads);
@@ -565,6 +632,9 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
     [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/comment$")]
     private static partial Regex CommentPath();
+
+    [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/transitions$")]
+    private static partial Regex TransitionPath();
 
     [GeneratedRegex("^/rest/api/3/project/([A-Z][A-Z0-9_]*)(/components)?$")]
     private static partial Regex ProjectPath();

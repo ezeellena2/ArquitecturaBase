@@ -86,6 +86,24 @@ public abstract record HelpdeskTicketAttachResult
 /// <summary>Un ticket de la instalación que cambió: su clave, la categoría de su estado y cuándo cambió esa categoría en Jira.</summary>
 public sealed record HelpdeskTicketChange(string Key, HelpdeskTicketStatus Status, DateTime? StatusCategoryChangedAtUtc = null);
 
+/// <summary>
+/// Volver a «Por hacer» un ticket «Listo» (fase 6, JT61): reabierto; ya abierto, si su estado no era «Listo» y no se movió (así
+/// un reintento no lo reabre dos veces); rechazado con certeza, por un 4xx (403 sin «Transicionar incidencias») o, sin estado,
+/// porque no hay una transición a «Por hacer»; o incierto (408, 429, 5xx, timeout o falla de red), que pudo haberlo movido.
+/// </summary>
+public abstract record HelpdeskTicketReopenResult
+{
+    private HelpdeskTicketReopenResult() { }
+
+    public sealed record Reopened : HelpdeskTicketReopenResult;
+
+    public sealed record AlreadyOpen : HelpdeskTicketReopenResult;
+
+    public sealed record Rejected(int? StatusCode) : HelpdeskTicketReopenResult;
+
+    public sealed record Uncertain : HelpdeskTicketReopenResult;
+}
+
 /// <summary>Si un ticket existe en Jira al abrir su pedido (<c>GET /rest/api/3/issue/{key}?fields=status</c>).</summary>
 public abstract record HelpdeskTicketPresenceResult
 {

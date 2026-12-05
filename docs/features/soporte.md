@@ -593,6 +593,18 @@ espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviand
   `helpdesk-classification` del [arnés de calificación](../../harnesses/assistant-qualification/README.md): diez pedidos
   ficticios con sus opciones. La corrida contra el modelo real la decide el titular antes de habilitarla.
 
+## «¿Se arregló?» y los pedidos «Sistema» (fase 6)
+
+Decidida el 2026-12-02 (JT60 a JT65 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-6-reportar-el-problema-y-el-cierre)
+y SO60-A a SO64 del diseño del front) y en programación con AB-211.
+
+- **Reabrir en Jira** (`IHelpdeskTicketClient.ReopenAsync`): lee la categoría del estado con `GET /rest/api/3/issue/{key}?fields=status`
+  y, sólo si es «Listo» (`done`), pide `GET .../transitions` y hace `POST` con la primera transición que lleva a la
+  categoría «Por hacer» (`new`). Si no estaba «Listo» responde «ya abierto» sin mover nada, así un reintento no lo reabre
+  dos veces. Un 4xx (el 403 sin «Transicionar incidencias») o la falta de esa transición es un rechazo; 408, 429, 5xx o
+  el vencimiento de los 30 s, incierto.
+
 ## Pedidos por WhatsApp (fase 7)
 
 Decidida el 2026-12-02 (JT70 a JT74 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),

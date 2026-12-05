@@ -17,7 +17,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 /// y <c>POST /rest/api/3/issue/{key}/attachments</c>; en la fase 2, la misma búsqueda por la etiqueta de la instalación y
 /// la fecha de cambio, y <c>GET</c> y <c>POST /rest/api/3/issue/{key}/comment</c>, por páginas de <see cref="PageSize"/>;
 /// en la fase 5, <c>GET /rest/api/3/project/{key}</c>, <c>GET /rest/api/3/project/{key}/components</c> y
-/// <c>GET /rest/api/3/priority/search?projectId={id}</c>, para las opciones de la clasificación.
+/// <c>GET /rest/api/3/priority/search?projectId={id}</c>, para las opciones de la clasificación; en la fase 6,
+/// <c>GET</c> y <c>POST /rest/api/3/issue/{key}/transitions</c>, para volver a «Por hacer» un ticket «Listo».
 /// Cada llamada va una vez y espera hasta <see cref="RequestTimeout"/>:
 /// su HttpClient no tiene loggers, resiliencia ni redirecciones, porque los reintentos son del worker del envío. 2xx es
 /// éxito; 408, 429, 5xx, timeout y fallas de red, incierto; el resto, rechazo. Ni los resultados ni las excepciones llevan
@@ -35,6 +36,10 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     // The fields of the issue that carry the classification, as Jira names them in the errors of a refused creation.
     private const string ComponentsField = "components";
     private const string PriorityField = "priority";
+
+    // The keys of the status categories, which do not change when the support renames or adds statuses.
+    private const string DoneCategory = "done";
+    private const string ToDoCategory = "new";
 
     public async Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
     {
@@ -238,6 +243,40 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         };
     }
 
+    public async Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var jira = Connection();
+        var issue = $"rest/api/3/issue/{Uri.EscapeDataString(key)}";
+
+        // The status first: a ticket that is no longer done is not moved, so a retry never reopens it twice.
+        using var statusRequest = jira.Request(HttpMethod.Get, issue + "?fields=status", content: null);
+        var statusReply = await SendAsync(statusRequest, cancellationToken);
+        if (statusReply is not Reply.Success { Body: var statusJson }) return ReopenFailure(statusReply);
+        var category = Read(statusJson, root =>
+            root.GetProperty("fields").GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString() ?? "");
+        if (category is not { Length: > 0 }) return new HelpdeskTicketReopenResult.Uncertain();
+        if (category != DoneCategory) return new HelpdeskTicketReopenResult.AlreadyOpen();
+
+        using var transitionsRequest = jira.Request(HttpMethod.Get, issue + "/transitions", content: null);
+        var transitionsReply = await SendAsync(transitionsRequest, cancellationToken);
+        if (transitionsReply is not Reply.Success { Body: var transitionsJson }) return ReopenFailure(transitionsReply);
+        var transitionId = Read(transitionsJson, root => root.GetProperty("transitions").EnumerateArray()
+            .Where(transition => transition.GetProperty("to").GetProperty("statusCategory").GetProperty("key").GetString() == ToDoCategory)
+            .Select(transition => transition.GetProperty("id").GetString())
+            .FirstOrDefault() ?? "");
+        if (transitionId is null) return new HelpdeskTicketReopenResult.Uncertain();
+        if (transitionId.Length == 0) return new HelpdeskTicketReopenResult.Rejected(null);
+
+        using var moveRequest = jira.Request(HttpMethod.Post, issue + "/transitions",
+            Json(new JsonObject { ["transition"] = new JsonObject { ["id"] = transitionId } }));
+        return await SendAsync(moveRequest, cancellationToken) switch
+        {
+            Reply.Success => new HelpdeskTicketReopenResult.Reopened(),
+            var failed => ReopenFailure(failed),
+        };
+    }
+
     public async Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken)
     {
         var (comments, refused) = await ReadCommentsAsync(key, cancellationToken);
@@ -323,7 +362,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     private static HelpdeskTicketStatus StatusOf(string? categoryKey) => categoryKey switch
     {
         "indeterminate" => HelpdeskTicketStatus.InProgress,
-        "done" => HelpdeskTicketStatus.Done,
+        DoneCategory => HelpdeskTicketStatus.Done,
         _ => HelpdeskTicketStatus.ToDo,
     };
 
@@ -380,6 +419,11 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             return new Reply.Uncertain();
         }
     }
+
+    // A refusal (another 4xx, like the 403 without «Transicionar incidencias») is certain; the rest may have moved the ticket.
+    private static HelpdeskTicketReopenResult ReopenFailure(Reply reply) => reply is Reply.Refused { StatusCode: var status }
+        ? new HelpdeskTicketReopenResult.Rejected(status)
+        : new HelpdeskTicketReopenResult.Uncertain();
 
     private static T? ValueOf<T>(Reply reply, Func<JsonElement, T> read)
         where T : class =>

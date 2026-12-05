@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -387,6 +388,130 @@ public sealed class JiraHelpdeskTicketClientTests
             using var unavailable = new FakeJira(_ => Json(status, "{}"));
             Assert.IsType<HelpdeskTicketPresenceResult.Unavailable>(await Create(unavailable).CheckTicketAsync("SOP-7", Ct));
         }
+    }
+
+    [Fact]
+    public async Task Reopening_a_done_ticket_reads_its_status_and_posts_the_first_transition_to_a_to_do_status()
+    {
+        using var handler = new FakeJira(request => (request.Method.Method, request.RequestUri!.PathAndQuery) switch
+        {
+            ("GET", "/rest/api/3/issue/SOP-7?fields=status") => Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""),
+            ("GET", "/rest/api/3/issue/SOP-7/transitions") => Json(HttpStatusCode.OK, """
+                {"transitions":[{"id":"31","name":"Reabrir en curso","to":{"statusCategory":{"key":"indeterminate"}}},{"id":"11","name":"Por hacer","to":{"statusCategory":{"key":"new"}}},{"id":"41","name":"Backlog","to":{"statusCategory":{"key":"new"}}}]}
+                """),
+            ("POST", "/rest/api/3/issue/SOP-7/transitions") => new HttpResponseMessage(HttpStatusCode.NoContent),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        });
+
+        Assert.IsType<HelpdeskTicketReopenResult.Reopened>(await Create(handler).ReopenAsync("SOP-7", Ct));
+
+        Assert.Equal(3, handler.Requests.Count);
+        AssertCall(handler.Requests[0], HttpMethod.Get, "/rest/api/3/issue/SOP-7");
+        Assert.Equal("?fields=status", handler.Requests[0].Uri.Query);
+        AssertCall(handler.Requests[1], HttpMethod.Get, "/rest/api/3/issue/SOP-7/transitions");
+        AssertCall(handler.Requests[2], HttpMethod.Post, "/rest/api/3/issue/SOP-7/transitions");
+        using var body = JsonDocument.Parse(handler.Requests[2].Body);
+        Assert.Equal("11", body.RootElement.GetProperty("transition").GetProperty("id").GetString());
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("indeterminate")]
+    public async Task A_ticket_that_is_not_done_is_already_open_and_its_transitions_are_not_asked(string category)
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK,
+            """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"CATEGORY"}}}}""".Replace("CATEGORY", category, StringComparison.Ordinal)));
+
+        Assert.IsType<HelpdeskTicketReopenResult.AlreadyOpen>(await Create(handler).ReopenAsync("SOP-7", Ct));
+        AssertCall(Assert.Single(handler.Requests), HttpMethod.Get, "/rest/api/3/issue/SOP-7");
+    }
+
+    [Fact]
+    public async Task Without_a_transition_to_a_to_do_status_the_reopening_is_rejected_without_moving_anything()
+    {
+        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath.EndsWith("/transitions", StringComparison.Ordinal)
+            ? Json(HttpStatusCode.OK, """{"transitions":[{"id":"31","to":{"statusCategory":{"key":"indeterminate"}}}]}""")
+            : Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""));
+
+        Assert.Equal(new HelpdeskTicketReopenResult.Rejected(null), await Create(handler).ReopenAsync("SOP-7", Ct));
+        Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Post);
+    }
+
+    [Theory]
+    [InlineData("POST", HttpStatusCode.Forbidden, "rejected-403")]
+    [InlineData("GET-transitions", HttpStatusCode.Forbidden, "rejected-403")]
+    [InlineData("GET-status", HttpStatusCode.NotFound, "rejected-404")]
+    [InlineData("POST", HttpStatusCode.ServiceUnavailable, "uncertain")]
+    [InlineData("GET-transitions", HttpStatusCode.TooManyRequests, "uncertain")]
+    [InlineData("GET-status", HttpStatusCode.InternalServerError, "uncertain")]
+    public async Task A_failing_call_of_the_reopening_is_rejected_by_a_4xx_like_the_403_without_permission_or_uncertain(string failing,
+        HttpStatusCode status, string expected)
+    {
+        using var handler = new FakeJira(request =>
+        {
+            var step = request.Method == HttpMethod.Post ? "POST"
+                : request.RequestUri!.AbsolutePath.EndsWith("/transitions", StringComparison.Ordinal) ? "GET-transitions" : "GET-status";
+            if (step == failing) return Json(status, "{}");
+            return step switch
+            {
+                "GET-status" => Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""),
+                "GET-transitions" => Json(HttpStatusCode.OK, """{"transitions":[{"id":"11","to":{"statusCategory":{"key":"new"}}}]}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.NoContent),
+            };
+        });
+
+        var result = await Create(handler).ReopenAsync("SOP-7", Ct);
+
+        Assert.Equal(expected, result switch
+        {
+            HelpdeskTicketReopenResult.Rejected { StatusCode: { } code } => "rejected-" + code.ToString(CultureInfo.InvariantCulture),
+            HelpdeskTicketReopenResult.Uncertain => "uncertain",
+            _ => result.ToString(),
+        });
+    }
+
+    [Fact]
+    public async Task A_reopening_call_that_passes_its_timeout_or_reads_an_unreadable_status_is_uncertain()
+    {
+        var time = new FakeTimeProvider();
+        using var hanging = new FakeJira(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var pending = Create(hanging, time).ReopenAsync("SOP-7", Ct);
+        await hanging.Started.Task.WaitAsync(Ct);
+        time.Advance(JiraHelpdeskTicketClient.RequestTimeout);
+        Assert.IsType<HelpdeskTicketReopenResult.Uncertain>(await pending);
+
+        using var unreadable = new FakeJira(_ => Json(HttpStatusCode.OK, "<html>"));
+        Assert.IsType<HelpdeskTicketReopenResult.Uncertain>(await Create(unreadable).ReopenAsync("SOP-7", Ct));
+    }
+
+    [Fact]
+    public async Task The_simulated_jira_reopens_a_done_ticket_once_and_can_refuse_or_lose_the_move()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
+        using var jira = new SimulatedJira(clock, Email, Token);
+        jira.AddIssue("SOP-7", "cliente-pruebas");
+        jira.SetStatus("SOP-7", "done");
+        var client = Create(jira);
+
+        Assert.IsType<HelpdeskTicketReopenResult.Reopened>(await client.ReopenAsync("SOP-7", Ct));
+        Assert.Equal(("new", 1), (jira.Issues.Single().CategoryKey, jira.TransitionCalls));
+        Assert.IsType<HelpdeskTicketReopenResult.AlreadyOpen>(await client.ReopenAsync("SOP-7", Ct));
+        Assert.Equal(1, jira.TransitionCalls);
+
+        jira.SetStatus("SOP-7", "done");
+        jira.ForbidTransitions = true;
+        Assert.Equal(new HelpdeskTicketReopenResult.Rejected(403), await client.ReopenAsync("SOP-7", Ct));
+        Assert.Equal("done", jira.Issues.Single().CategoryKey);
+
+        jira.ForbidTransitions = false;
+        jira.LoseNextTransitionResponse();
+        Assert.IsType<HelpdeskTicketReopenResult.Uncertain>(await client.ReopenAsync("SOP-7", Ct));
+        Assert.Equal("new", jira.Issues.Single().CategoryKey);
+        Assert.IsType<HelpdeskTicketReopenResult.AlreadyOpen>(await client.ReopenAsync("SOP-7", Ct));
     }
 
     [Fact]
@@ -1029,7 +1154,7 @@ public sealed class JiraHelpdeskTicketClientTests
         ["cliente-pruebas", HelpdeskTicketDraft.RequestLabel(RequestId)],
         new HelpdeskTicketHeader("Ana Gómez", "ana@example.com", "Formularios", "/forms/42", "1.4.0+abc123", "0af7651916cd43dd8448eb211c80319c"));
 
-    private static JiraHelpdeskTicketClient Create(FakeJira handler, TimeProvider? time = null) =>
+    private static JiraHelpdeskTicketClient Create(HttpMessageHandler handler, TimeProvider? time = null) =>
         new(new HttpClient(handler, disposeHandler: false), Microsoft.Extensions.Options.Options.Create(Options), time ?? TimeProvider.System);
 
     private static void AssertCall(RecordedRequest request, HttpMethod method, string path)
