@@ -80,6 +80,10 @@ HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID=10016 HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_I
 de Atlassian, con el cloudId del sitio: el token de una cuenta de servicio no entra por la del sitio (responde 401). La
 etiqueta `cliente-<instalación>` la pone el script.
 
+Antes de publicar la fase 3 de Soporte (el video del pedido) en una instalación que ya existe, corré el script en ella:
+el rol «Storage Blob Delegator» y el CORS de la subida de videos sólo los pone el script
+([despliegue](../../../docs/guides/despliegue.md)). Como toda corrida, con su sí.
+
 El token vence el 2027-12-01. Para renovarlo, en su Chrome: Administración de Atlassian, en la organización
 `ezequielellena0003` (la que tiene Jira; la otra organización no lo tiene) › Directorio › Cuentas de servicio ›
 `PedidosDeSoporte` › Crear credenciales › Token de API, con un año y sólo `read:jira-work` y `write:jira-work`. Vos lo
