@@ -33,7 +33,8 @@ public sealed class WhatsAppAssistantWithoutFormsCompositionTests(ApiFactory fac
         IAssistantCapabilitySource[] withoutForms = [.. all.Where(source => !source.Definitions.Any(IsForms))];
 
         var captured = await ActivatorUtilities.CreateInstance<WhatsAppAssistantAccessPolicy>(services,
-            new WhatsAppAssistantCapabilityPolicy(services.GetRequiredService<IWhatsAppAssistantAgentReader>(), withoutForms)).CaptureAsync(contact, null, Ct);
+            new WhatsAppAssistantCapabilityPolicy(services.GetRequiredService<IWhatsAppAssistantAgentReader>(), withoutForms,
+                services.GetRequiredService<ISupportRequestChannel>())).CaptureAsync(contact, null, Ct);
         var complete = await services.GetRequiredService<WhatsAppAssistantAccessPolicy>().CaptureAsync(contact, null, Ct);
 
         Assert.True(captured.IsSuccess);

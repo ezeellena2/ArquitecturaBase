@@ -22,7 +22,6 @@ internal sealed class HelpdeskChannelRequestService(
     IHelpdeskRequestReader reader,
     IHelpdeskDispatchSignal signal,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider,
     ILogger<HelpdeskChannelRequestService> logger) : IHelpdeskChannelRequestService
 {
     public async Task<HelpdeskChannelAccessResponse> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken)
@@ -99,23 +98,9 @@ internal sealed class HelpdeskChannelRequestService(
             if (created.IsFailure) return created.Error;
 
             signal.Notify();
-            return await WaitForTicketAsync(created.Value.Id, cancellationToken);
+            // Without waiting for the ticket (AB-256): the dispatch waits for the classification up to a minute, and the channel's
+            // inbound round answers its chats one at a time. The chat answers with the link to the request instead of its number.
+            return new SupportRequestCreatedResponse(created.Value.Id, null);
         });
-    }
-
-    private async Task<SupportRequestCreatedResponse> WaitForTicketAsync(Guid requestId, CancellationToken cancellationToken)
-    {
-        var deadline = timeProvider.GetUtcNow() + HelpdeskRequestService.CreationWait;
-        while (true)
-        {
-            var row = await reader.FindAsync(requestId, cancellationToken)
-                ?? throw new InvalidOperationException("The support request just saved cannot be read.");
-            if (row.State != HelpdeskRequestCodes.Sending || timeProvider.GetUtcNow() >= deadline)
-            {
-                return new SupportRequestCreatedResponse(row.Id, row.TicketKey);
-            }
-
-            await Task.Delay(HelpdeskRequestService.PollInterval, timeProvider, cancellationToken);
-        }
     }
 }

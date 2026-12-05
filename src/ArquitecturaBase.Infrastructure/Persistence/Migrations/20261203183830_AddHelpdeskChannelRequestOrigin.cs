@@ -36,6 +36,19 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // A request created from a channel (its origin and the proposal that created it) cannot be represented in the previous
+            // schema: going back would turn it into a request of the app, without a trace of the chat.
+            migrationBuilder.Sql("""
+                LOCK TABLE "HelpdeskRequests" IN ACCESS EXCLUSIVE MODE;
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM "HelpdeskRequests" WHERE "Origin" <> 'App' OR "ProposalId" IS NOT NULL) THEN
+                        RAISE EXCEPTION 'Support requests created from a channel cannot be represented by the previous schema.';
+                    END IF;
+                END;
+                $$;
+                """.ReplaceLineEndings("\n"));
+
             migrationBuilder.DropIndex(
                 name: "IX_HelpdeskRequests_ProposalId",
                 table: "HelpdeskRequests");

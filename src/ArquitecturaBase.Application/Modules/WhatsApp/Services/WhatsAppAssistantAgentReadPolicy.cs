@@ -1,5 +1,4 @@
 using System.Globalization;
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -20,10 +19,8 @@ internal sealed class WhatsAppAssistantAgentReadPolicy(
     IAssistantOperations operations,
     ISupportRequestChannel support)
 {
-    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
-
     public async Task<bool> IsSupportInstalledAsync(CancellationToken cancellationToken) =>
-        (await supportChannel.FindAccessAsync(Guid.Empty, cancellationToken)).IsEnabled;
+        (await support.FindAccessAsync(Guid.Empty, cancellationToken)).IsEnabled;
 
     public async Task<Result<WhatsAppAssistantAgentResponse>> ReadAsync(CancellationToken cancellationToken)
     {

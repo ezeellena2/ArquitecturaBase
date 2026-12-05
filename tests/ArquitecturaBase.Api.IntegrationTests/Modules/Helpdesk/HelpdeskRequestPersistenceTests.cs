@@ -417,6 +417,56 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         }
     }
 
+    [Fact]
+    public async Task Going_back_before_the_channel_origin_refuses_while_a_request_came_from_a_channel_and_without_one_goes_back_and_up_again()
+    {
+        const string migration = "20261203183830_AddHelpdeskChannelRequestOrigin";
+        await using var database = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("helpdeskorigin")));
+        await using var scope = database.Services.CreateAsyncScope();
+        await using var dbContext = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        var migrator = dbContext.GetService<IMigrator>();
+        var migrations = dbContext.Database.GetMigrations().ToList();
+        var previous = migrations[migrations.IndexOf(migration) - 1];
+        var requestId = Guid.CreateVersion7();
+        var proposalId = Guid.CreateVersion7();
+        var createdAt = new DateTime(2026, 12, 3, 19, 0, 0, DateTimeKind.Utc);
+
+        try
+        {
+            await migrator.MigrateAsync(migration, Ct);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO "HelpdeskRequests"
+                    ("Id", "Type", "Origin", "ProposalId", "Title", "Description", "RequesterUserId", "RequesterName", "RequesterEmail",
+                     "ScreenName", "ScreenPath", "AppVersion", "State", "Attempts", "LastAttemptUncertain", "CreatedAtUtc")
+                VALUES
+                    ({requestId}, 'Problem', 'WhatsApp', {proposalId}, 'No guarda el filtro', 'Queda cargando.', {Guid.CreateVersion7()},
+                     'Ana Pruebas', 'ana@example.com', '', '', 'abc1234', 'Sending', 0, FALSE, {createdAt})
+                """,
+                Ct);
+
+            // The previous schema has no origin nor proposal: going back would lose that the request came from a chat.
+            var refused = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(previous, Ct));
+            Assert.Equal("P0001", refused.SqlState);
+            Assert.Contains(migration, await dbContext.Database.GetAppliedMigrationsAsync(Ct));
+            Assert.Equal(1, await dbContext.Database
+                .SqlQuery<int>($"""SELECT COUNT(*)::int AS "Value" FROM "HelpdeskRequests" WHERE "Origin" = 'WhatsApp' AND "ProposalId" = {proposalId}""")
+                .SingleAsync(Ct));
+
+            await dbContext.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "HelpdeskRequests" WHERE "Id" = {requestId}""", Ct);
+            await migrator.MigrateAsync(previous, Ct);
+            Assert.DoesNotContain(migration, await dbContext.Database.GetAppliedMigrationsAsync(Ct));
+
+            await migrator.MigrateAsync(cancellationToken: Ct);
+            Assert.False(dbContext.Database.HasPendingModelChanges());
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(Ct);
+        }
+    }
+
     private Task SyncAsync(string key, HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc) =>
         factory.InTransactionAsync(async services =>
         {

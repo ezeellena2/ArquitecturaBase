@@ -46,21 +46,21 @@ public sealed class HelpdeskChannelRequestIntegrationTests(ApiFactory factory)
 
         try
         {
-            var created = await CreateWithClockAsync(host, new SupportRequestCreationRequest(
+            var created = await ExecuteChannelAsync(host, channel => channel.CreateAsync(new SupportRequestCreationRequest(
                 userId,
                 SupportRequestKind.Problem,
                 title,
                 "Al guardar desde el teléfono sale un cartel de error.",
                 "whatsapp",
                 [pngDescriptor, jpgDescriptor],
-                proposalId));
+                proposalId), Ct));
 
+            // The channel answers without waiting for the ticket (AB-256); the worker in the background sends it right after.
             Assert.True(created.IsSuccess);
             createdId = created.Value.RequestId;
-            Assert.NotNull(created.Value.TicketKey);
+            Assert.Null(created.Value.TicketKey);
 
-            var ticket = Assert.Single(jira.IssuesLabeled($"pedido-{created.Value.RequestId:D}"));
-            Assert.Equal(created.Value.TicketKey, ticket.Key);
+            var ticket = await TicketAsync(jira, created.Value.RequestId, attachments: 2);
             Assert.Equal(title, ticket.Summary);
             Assert.Contains($"Pidió: Ana Canal ({email})", ticket.Description, StringComparison.Ordinal);
             Assert.Contains("Pidió por WhatsApp", ticket.Description, StringComparison.Ordinal);
@@ -124,8 +124,8 @@ public sealed class HelpdeskChannelRequestIntegrationTests(ApiFactory factory)
             ids.Add(await SeedAppRequestAsync(userId));
             ids.Add(await SeedAppRequestAsync(userId));
 
-            var third = await CreateWithClockAsync(host, new SupportRequestCreationRequest(
-                userId, SupportRequestKind.Improvement, "Tercero por canal", "Descripción válida", "whatsapp", [], Guid.CreateVersion7()));
+            var third = await ExecuteChannelAsync(host, channel => channel.CreateAsync(new SupportRequestCreationRequest(
+                userId, SupportRequestKind.Improvement, "Tercero por canal", "Descripción válida", "whatsapp", [], Guid.CreateVersion7()), Ct));
             Assert.True(third.IsSuccess);
             ids.Add(third.Value.RequestId);
 
@@ -156,20 +156,18 @@ public sealed class HelpdeskChannelRequestIntegrationTests(ApiFactory factory)
             });
         });
 
-    private async Task<ArquitecturaBase.Domain.Results.Result<SupportRequestCreatedResponse>> CreateWithClockAsync(
-        WebApplicationFactory<Program> host,
-        SupportRequestCreationRequest request)
+    // The worker in the background classifies (without the assistant: unclassified) and creates the ticket, captures included, while
+    // this clock moves 100 ms each 50 ms of real time, for up to 30 s of real time.
+    private async Task<SimulatedJiraIssue> TicketAsync(SimulatedJira jira, Guid requestId, int attachments)
     {
-        // The creation waits 5 s on this clock; at 100 ms each 50 ms of real time, the worker in the background has about 2.5 s to
-        // classify (without the assistant: unclassified) and create the ticket, captures included.
-        var task = ExecuteChannelAsync(host, channel => channel.CreateAsync(request, Ct));
-        for (var round = 0; round < 600 && !task.IsCompleted; round++)
+        for (var round = 0; round < 600; round++)
         {
+            if (jira.IssuesLabeled($"pedido-{requestId:D}") is [var issue] && issue.Attachments.Count == attachments) return issue;
             factory.Clock.Advance(TimeSpan.FromMilliseconds(100));
             await Task.Delay(50, Ct);
         }
 
-        return await task;
+        return Assert.Single(jira.IssuesLabeled($"pedido-{requestId:D}"));
     }
 
     private static async Task<T> ExecuteChannelAsync<T>(WebApplicationFactory<Program> host, Func<ISupportRequestChannel, Task<T>> action)

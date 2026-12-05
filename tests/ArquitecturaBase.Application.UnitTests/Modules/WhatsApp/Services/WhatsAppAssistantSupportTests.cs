@@ -7,6 +7,8 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Validation;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
+using ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Assistant;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -305,7 +307,8 @@ public sealed class WhatsAppAssistantSupportTests
         var reader = new FakeWhatsAppAssistantReader();
         var agents = new FakeWhatsAppAssistantAgentReader();
         var support = new NeutralSupportChannel { Availability = SupportRequestChannelAvailability.Available, CanRequest = true };
-        var policy = new WhatsAppAssistantSupportPolicy(reader, agents, support);
+        var policy = new WhatsAppAssistantSupportPolicy(reader, agents, support, new FakeSupportOperations(), new FixedOrigin(new Uri("https://app.example.com")),
+            new FakeTimeProvider(new DateTimeOffset(NowUtc)), new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
 
         var contactId = Guid.CreateVersion7();
         var subjectId = Guid.CreateVersion7();
@@ -365,7 +368,9 @@ public sealed class WhatsAppAssistantSupportTests
             support,
             operations,
             new FixedOrigin(new Uri("https://app.example.com")),
-            clock);
+            clock,
+            new FakePhoneNumberParser(),
+            new FakeWhatsAppSendQueue());
 
         var contactId = Guid.CreateVersion7();
         var subjectId = Guid.CreateVersion7();
@@ -430,6 +435,50 @@ public sealed class WhatsAppAssistantSupportTests
         support.NextCreateResult = Result.Failure<SupportRequestCreatedResponse>(SupportRequestChannelErrors.Forbidden);
         var forbidden = await policy.ReplyTapAsync(contactId, createTap, Ct);
         Assert.Equal("Tu cuenta ya no puede pedir ayuda al soporte desde acá.", forbidden.Body);
+    }
+
+    [Fact]
+    public async Task Create_tap_after_the_number_changed_its_account_answers_like_without_permission_and_creates_nothing()
+    {
+        var reader = new FakeWhatsAppAssistantReader { CurrentLink = false };
+        var support = new NeutralSupportChannel
+        {
+            NextCreateResult = Result.Success(new SupportRequestCreatedResponse(Guid.CreateVersion7(), "SOP-132")),
+        };
+        var operations = new FakeSupportOperations();
+        var policy = new WhatsAppAssistantSupportPolicy(
+            reader,
+            new FakeWhatsAppAssistantAgentReader(),
+            support,
+            operations,
+            new FixedOrigin(new Uri("https://app.example.com")),
+            new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 5, 0, TimeSpan.Zero)),
+            new FakePhoneNumberParser(),
+            new FakeWhatsAppSendQueue());
+        var contactId = Guid.CreateVersion7();
+        var subjectId = Guid.CreateVersion7();
+        var requestId = Guid.CreateVersion7();
+        var proposalId = Guid.CreateVersion7();
+        var context = new AssistantChannelContext("whatsapp-assistant", subjectId, subjectId, "es", "America/Argentina/Buenos_Aires",
+            new([], []), [SupportCapability], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
+        reader.References[requestId] = new WhatsAppAssistantReferenceRow(
+            requestId, contactId, Guid.CreateVersion7(), subjectId, subjectId, WhatsAppAssistantRequestKind.Automatic, 0, 1,
+            System.Text.Json.JsonSerializer.Serialize(context, System.Text.Json.JsonSerializerOptions.Web),
+            NowUtc.AddDays(30), WhatsAppAssistantRequestState.Sent, proposalId, null, Guid.CreateVersion7());
+        reader.LatestSupportRequest = requestId;
+        operations.Completed[requestId] = new(requestId, "completed",
+            new AssistantObservedProposal(Guid.CreateVersion7(), proposalId, SupportCapability,
+                new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null)),
+            new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
+        var createTap = new WhatsAppAssistantChoiceRow(
+            Guid.CreateVersion7(), "wamid.create", WhatsAppAssistantSupportReplyCodec.Encode(requestId, proposalId, WhatsAppAssistantSupportReplyCodec.Create), NowUtc);
+
+        var outcome = await policy.ReplyTapAsync(contactId, createTap, Ct);
+
+        // H20: nothing is created for an account that no longer has this number; the number hears it, as without permission.
+        Assert.Equal(("Tu cuenta ya no puede pedir ayuda al soporte desde acá.", true, (Guid?)requestId),
+            (outcome.Body, outcome.LinkChanged, outcome.Reference?.RequestId));
+        Assert.Empty(support.CreatedRequests);
     }
 
     private sealed class NeutralSupportChannel : ISupportRequestChannel

@@ -1,8 +1,9 @@
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -14,12 +15,13 @@ internal sealed class WhatsAppAssistantSupportPolicy(
     IWhatsAppAssistantReader reader,
     IWhatsAppAssistantAgentReader agents,
     ISupportRequestChannel support,
-    IAssistantOperations? operations = null,
-    IPublicOrigin? origin = null,
-    TimeProvider? clock = null)
+    IAssistantOperations operations,
+    IPublicOrigin origin,
+    TimeProvider clock,
+    IPhoneNumberParser phoneNumbers,
+    IWhatsAppSendQueue sendQueue)
 {
     private const string ChannelOrigin = "whatsapp";
-    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
 
     public static bool Handles(AssistantObservedProposal? proposal) =>
         proposal?.Payload is SupportRequestProposalPayload;
@@ -46,7 +48,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return (maxPages, false);
         }
 
-        var access = await supportChannel.FindAccessAsync(subjectUserId, ct);
+        var access = await support.FindAccessAsync(subjectUserId, ct);
         return (maxPages, access is { IsEnabled: true, CanRequest: true, ProposeCapability: not null });
     }
 
@@ -103,7 +105,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
         }
 
         var single = proposals[0];
-        var access = await supportChannel.FindAccessAsync(reference.SubjectUserId, ct);
+        var access = await support.FindAccessAsync(reference.SubjectUserId, ct);
         if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != single.Capability)
         {
             return WhatsAppAssistantErrors.Unavailable;
@@ -191,15 +193,16 @@ internal sealed class WhatsAppAssistantSupportPolicy(
 
         if (!await reader.ExistsCurrentLinkAsync(reference, ct))
         {
-            return WhatsAppAssistantSupportTapOutcome.MarkOnly;
+            // H20: the number changed its account (or has none) since the proposal, so nothing is created; it hears it as without
+            // permission. The service sends it to the number: the assistant's output belongs to the proposal's account and link.
+            return new(reference, WhatsAppAssistantSupportText.Text("SupportNoPermission", culture), culture, null, StaleNotice: false,
+                LinkChanged: true);
         }
 
         var failed = WhatsAppAssistantSupportText.Text("SupportNotCreated", culture);
-        if (operations is null || origin?.Value is not { } publicOrigin)
-        {
-            return new(reference, failed, culture, null, StaleNotice: false);
-        }
-
+        // Taps only arrive through the webhook, which does not start without Authentication:Issuer (WhatsAppInfrastructureRegistration).
+        var publicOrigin = origin.Value
+            ?? throw new InvalidOperationException("Authentication:Issuer, the public origin, is required to answer a support request.");
         var operation = await operations.GetAsync(context, requestId, ct);
         if (operation.IsFailure
             || operation.Value.Proposal is not { } proposal
@@ -213,7 +216,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return new(reference, failed, culture, null, StaleNotice: false);
         }
 
-        var access = await supportChannel.FindAccessAsync(reference.SubjectUserId, ct);
+        var access = await support.FindAccessAsync(reference.SubjectUserId, ct);
         if (!access.IsEnabled)
         {
             return new(reference, failed, culture, null, StaleNotice: false);
@@ -221,7 +224,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
 
         var photos = await reader.ListSupportPhotosAsync(contactId, requestId, reference.SourceMessageId, reference.PreviousRequestId, ct);
         var captures = SelectCaptures(photos, access.Limits);
-        var created = await supportChannel.CreateAsync(new(
+        var created = await support.CreateAsync(new(
             reference.SubjectUserId,
             kind,
             payload.Title.Trim(),
@@ -235,8 +238,29 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             culture,
             context.TimeZoneId,
             publicOrigin,
-            (clock ?? TimeProvider.System).GetUtcNow());
+            clock.GetUtcNow());
         return new(reference, body, culture, null, StaleNotice: false);
+    }
+
+    /// <summary>
+    /// H20: the notice of a «Crear pedido» whose number changed its account (or has none) since the proposal. The assistant's output
+    /// belongs to the proposal's account and link, so the fixed text, without data, goes to the number as public instructions go, queued
+    /// in the caller's unit of work. Nothing goes with an operator in charge, without a number or with the link unchanged; false only
+    /// when the queue does not take it.
+    /// </summary>
+    public bool QueueLinkChangedNotice(WhatsAppContact contact, WhatsAppAssistantSupportTapOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+        if (outcome is not { LinkChanged: true, Reference: { } reference, Body: { } notice }
+            || contact.Mode != WhatsAppConversationMode.Assistant
+            || (contact.UserId == reference.SubjectUserId && contact.LinkRevision == reference.LinkRevision)
+            || contact.WaId is not { } waId
+            || WhatsAppIds.Parse(phoneNumbers, waId) is not { IsSuccess: true } phone)
+        {
+            return true;
+        }
+
+        return sendQueue.TryEnqueue(new WhatsAppTextMessage(phone.Value, notice));
     }
 }
 
@@ -246,7 +270,8 @@ internal sealed record WhatsAppAssistantSupportTapOutcome(
     string Culture,
     Guid? ChangeRequestId,
     bool StaleNotice,
-    bool LeaveUnprocessed = false)
+    bool LeaveUnprocessed = false,
+    bool LinkChanged = false)
 {
     public static WhatsAppAssistantSupportTapOutcome PassThrough { get; } = new(null, null, "es", null, false, LeaveUnprocessed: true);
     public static WhatsAppAssistantSupportTapOutcome MarkOnly { get; } = new(null, null, "es", null, false);

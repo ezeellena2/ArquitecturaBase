@@ -310,7 +310,10 @@ public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
         Assert.Equal((WhatsAppOutgoingMessageState.Accepted, "Tu cuenta ya no puede pedir ayuda al soporte desde acá."),
             (forbiddenReply.State, forbiddenReply.Body));
 
-        // 4. Unlinked number creates nothing (H20).
+        // 4. Unlinked number creates nothing (H20) and hears, as without permission, that the account can no longer ask from here.
+        const string noLongerAllowed = "Tu cuenta ya no puede pedir ayuda al soporte desde acá.";
+        int NoticesSent() => factory.WhatsApp.Messages.OfType<WhatsAppTextMessage>().Count(message => message.Body == noLongerAllowed);
+        var noticesBeforeUnlink = NoticesSent();
         var countBeforeUnlink = port.CreatedRequests.Count;
         await host.InTransactionAsync(async services =>
         {
@@ -322,6 +325,11 @@ public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
         Assert.Equal(countBeforeUnlink, port.CreatedRequests.Count);
         Assert.False(await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppAssistantRequest>().AsNoTracking()
             .AnyAsync(row => row.ContactId == limitedContact.ContactId && row.SourceMessageId == unlinkedTap, Ct)));
+        Assert.Equal(noticesBeforeUnlink + 1, NoticesSent());
+
+        // The tap is answered once: another round finds nothing to answer.
+        await ProcessSupportTapAsync(host, limitedContact.ContactId);
+        Assert.Equal((noticesBeforeUnlink + 1, countBeforeUnlink), (NoticesSent(), port.CreatedRequests.Count));
     }
 
     [Fact]

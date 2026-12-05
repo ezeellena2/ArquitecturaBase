@@ -129,8 +129,8 @@ la descripción y las capturas son constantes de la entidad.
   política de rate limit por actor sobre el alta (`helpdesk-create`, con `HelpdeskRateLimitOptions`, como ARCA), que
   cuenta también las altas rechazadas y responde 429 con `Retry-After` y `retryAfter` (la pantalla apaga «Enviar» con la
   espera), más otra igual sobre el permiso de subida de video (`helpdesk-video-upload`, `Helpdesk:VideoUploadsPerHour`,
-  10 por hora); y desde un canal (fase 7), el conteo en la base (`CountCreatedSinceAsync` en la última hora bajo el lock
-  `helpdesk:requester:<id>`), que suma los pedidos de la app y los de WhatsApp de esa misma cuenta.
+  10 por hora); y desde un canal (fase 7), el conteo en la base (`ListRecentCreationTimesAsync`, las altas de la última hora, bajo el
+  lock `helpdesk:requester:<id>`), que suma los pedidos de la app y los de WhatsApp de esa misma cuenta.
 
 ## El envío a Jira
 
@@ -567,7 +567,7 @@ SO72-A del diseño del front) y programada en el back con AB-236. Cómo conversa
 ### El puerto neutral y la capacidad
 
 - **`ISupportRequestChannel`** (`Application/Interfaces/Channels`, con `UnavailableSupportRequestChannel` en
-  `Application/Channels`, que responde `NotInstalled` y rechaza crear con `SupportRequest.Channel.NotInstalled`) conecta a un
+  `Application/Channels`, que responde `NotInstalled` y rechaza crear con `Assistant.SupportRequest.NotInstalled`) conecta a un
   canal con Soporte sin que se nombren. Sus errores neutrales están en `SupportRequestChannelErrors` (`Domain/Assistant`) y
   sus modelos en `SupportRequestChannelModels` (`ToString` redactado).
 - **`FindAccessAsync(requesterUserId)`** (`HelpdeskSupportRequestChannel` → `HelpdeskChannelRequestService`): responde
@@ -589,16 +589,17 @@ SO72-A del diseño del front) y programada en el back con AB-236. Cómo conversa
 - **Fuera de la transacción** (`HelpdeskChannelRequestRecorder`): verifica que el módulo esté prendido, la cuenta activa con
   `helpdesk.request`, el origen `"whatsapp"`, `ProposalId` no vacío y el título y la descripción guardables. Si vienen
   capturas, exige almacenamiento privado, abre cada clave con `IPrivateFileStore`, verifica tamaño, SHA-256, firma PNG o JPG
-  por los bytes y el tope de 5 MiB (desduplicando por contenido hasta 5) y escribe una copia propia bajo
-  `helpdesk/captures/<id>`, así las capturas quedan con el pedido aunque venza la retención de WhatsApp.
+  por los bytes y el tope de 5 MiB (no desduplica: las repetidas las saca el canal al elegirlas) y escribe una copia propia como
+  `helpdesk/<guid>.png` o `.jpg`, así las capturas quedan con el pedido aunque venza la retención de WhatsApp.
 - **En un único límite (`ExecuteInTransactionAsync`):** toma el lock `helpdesk:requester:<id>`, busca primero por
   `ProposalId` (`FindByProposalIdAsync`, índice único filtrado): si ya existe, devuelve `SupportRequestChannelErrors.AlreadyCreated(id, ticketKey)`
-  antes de contar el tope; si no, cuenta los pedidos creados por esa persona en la última hora (`CountCreatedSinceAsync`,
+  antes de contar el tope; si no, cuenta los pedidos creados por esa persona en la última hora (`ListRecentCreationTimesAsync`,
   sumando los de la app y los de WhatsApp) contra `Helpdesk:RequestsPerHour` (si llegó al tope, devuelve
   `RateLimited(limitPerHour, retryAfterSeconds)` con lo que falta para que salga el más viejo de la ventana), y agrega los
   `StoredFile` de las copias y `HelpdeskRequest.CreateFromChannel` (`Origin = WhatsApp`, sin pantalla).
-- **Despacho y lectura:** después del commit avisa a `IHelpdeskDispatchSignal` y espera hasta 5 s a que el pedido deje de
-  estar «Enviando», devolviendo el id y la clave del ticket si ya llegó. `JiraDocument` escribe «Pidió por WhatsApp» en el
+- **Despacho y respuesta:** después del commit avisa a `IHelpdeskDispatchSignal` y devuelve enseguida el id, sin esperar el
+  ticket (AB-256): el envío espera a la IA hasta un minuto y la entrada de WhatsApp atiende los chats de a uno, así que esperar
+  frenaría a los demás. El chat contesta «Listo: creé tu pedido al soporte. El número lo ves en la app: <enlace>». `JiraDocument` escribe «Pidió por WhatsApp» en el
   encabezado del ticket en lugar de la pantalla. `GET api/helpdesk/requests/{id}` suma `"origin": "whatsapp"` (omitido en los
   pedidos de la app); «Mis pedidos» no cambia.
 
@@ -614,7 +615,7 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Permiso SAS del video | 1 hora, clave `helpdesk/videos/<userId>/<guid>`; 10 por hora por persona (`Helpdesk:VideoUploadsPerHour`), 429 |
 | Reserva y subida del pedido | Reserva de 30 minutos; espera de 10 minutos al adjuntar el video a Jira y 30 s en las demás llamadas |
 | Título y descripción | 120 y 4000 caracteres |
-| Espera del alta | 5 segundos |
+| Espera del alta | 5 segundos en la app; el alta desde un canal no espera el ticket |
 | Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
 | Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`): 429 en HTTP (`helpdesk-create`) y conteo horario en la base bajo `helpdesk:requester:<id>` desde un canal, sumando ambos orígenes |
@@ -677,7 +678,7 @@ set `helpdesk-classification` se verifican sin proveedor en el `--self-test` del
 
 La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y
 `HelpdeskAssistantCapabilitySourceTests` (acceso prendido y apagado, copia verificada de capturas, idempotencia por
-`ProposalId`, tope horario compartido, espera de 5 s y validación de `helpdesk.propose-request@1`),
+`ProposalId`, tope horario compartido, la respuesta sin esperar el ticket y validación de `helpdesk.propose-request@1`),
 `HelpdeskChannelRequestIntegrationTests` sobre PostgreSQL y `SimulatedJira` (alta desde el puerto hasta el ticket con
 «Pidió por WhatsApp», sus capturas copiadas, el duplicado por `ProposalId` y el tope de la hora sumando un alta previa por
 HTTP), el detalle exportado `helpdesk-request-detail-whatsapp.json` en `HelpdeskRequestDetailTests` y los 14 casos ficticios

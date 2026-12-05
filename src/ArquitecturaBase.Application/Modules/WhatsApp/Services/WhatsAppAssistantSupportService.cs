@@ -32,6 +32,12 @@ internal sealed class WhatsAppAssistantSupportService(
                 var current = await reader.FindLatestSupportTapAsync(contactId, token);
                 if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId) return Result.Success();
                 await automatic.MarkChoiceAsync(tap, contactId, token);
+                if (outcome.LinkChanged)
+                {
+                    return support.QueueLinkChangedNotice(contact, outcome)
+                        ? Result.Success()
+                        : throw new InvalidOperationException("The WhatsApp queue did not take the support notice; the tap stays pending for the next round.");
+                }
                 if (outcome.Reference is not { ActorUserId: { } actor, ContextJson: { } contextJson, ProposalId: { } proposalId } reference
                     || outcome.Body is null
                     || contact.Mode != WhatsAppConversationMode.Assistant

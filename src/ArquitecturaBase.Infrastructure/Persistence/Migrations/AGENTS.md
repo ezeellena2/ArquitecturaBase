@@ -67,6 +67,8 @@ EncryptWhatsAppMessageContent (H16, parte 3) hace lo mismo con las trece columna
 
 FoldersAsMenus (CM1 a CM6) es el primero de dos despliegues: deja dos niveles y quita sólo el CHECK viejo del ícono; `MenuPlacement` y su CHECK quedan, con default `None`, hasta la migración siguiente ([pendiente](../../../../docs/plans/verificacion-y-produccion.md)). Lo prueba FormFolderMenuMigrationTests.
 
+AddHelpdeskChannelRequestOrigin suma `Origin` (`App` por defecto) y `ProposalId` (nullable, con índice único filtrado) a `HelpdeskRequests`, sin reescribir filas; su `Down` bloquea la tabla y se niega antes del DDL si un pedido vino de un canal (`Origin` distinto de `App` o con `ProposalId`). Lo prueba HelpdeskRequestPersistenceTests.
+
 AddWhatsAppAssistantSupportCase suma `SupportCaseActive` (`boolean`, `true` por defecto) a `WhatsAppAssistantAgents` sin reescribir filas; su `Down` bloquea la tabla y se niega antes del DDL si el caso quedó desactivado o si un caso propio usa `SupportRequest`. Lo prueba WhatsAppAssistantAgentMigrationTests.
 
 ## Referencias

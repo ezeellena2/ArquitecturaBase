@@ -58,10 +58,11 @@ public sealed class HelpdeskSupportRequestChannelTests
     }
 
     [Fact]
-    public async Task Creating_copies_verified_captures_saves_in_one_boundary_wakes_the_worker_and_waits_for_the_ticket()
+    public async Task Creating_copies_verified_captures_saves_in_one_boundary_wakes_the_worker_and_answers_without_waiting_for_the_ticket()
     {
+        // The channel answers its chat as soon as the request is saved: the ticket waits for the classification up to a minute,
+        // and WhatsApp's inbound round answers its chats one at a time (AB-256).
         var fixture = await Fixture.CreateAsync();
-        fixture.Requests.TicketOnRead = 3;
         var pngDescriptor = await fixture.StageChannelCaptureAsync("whatsapp/inbound/1.bin", Png, "image/png");
         var jpgDescriptor = await fixture.StageChannelCaptureAsync("whatsapp/inbound/2.bin", Jpeg, "image/jpeg");
         var proposalId = Guid.NewGuid();
@@ -77,8 +78,8 @@ public sealed class HelpdeskSupportRequestChannelTests
             proposalId));
 
         Assert.True(created.IsSuccess);
-        Assert.Equal("SOP-132", created.Value.TicketKey);
-        Assert.Equal(HelpdeskRequestService.PollInterval * 2, fixture.Time.GetUtcNow() - start);
+        Assert.Null(created.Value.TicketKey);
+        Assert.Equal(TimeSpan.Zero, fixture.Time.GetUtcNow() - start);
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
         Assert.Equal(["lock", "commit", "notify"], fixture.Events);
 
@@ -275,7 +276,6 @@ public sealed class HelpdeskSupportRequestChannelTests
                 Requests,
                 Signal,
                 UnitOfWork,
-                Time,
                 NullLogger<HelpdeskChannelRequestService>.Instance);
             return new HelpdeskSupportRequestChannel(service);
         }

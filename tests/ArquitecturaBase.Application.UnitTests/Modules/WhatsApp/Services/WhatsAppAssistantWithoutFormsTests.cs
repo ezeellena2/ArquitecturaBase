@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -49,7 +50,7 @@ public sealed class WhatsAppAssistantWithoutFormsTests
                 return (await fixture.Policy.CaptureAsync(fixture.Contact, fixture.Operator.Id, Ct)).Value.Context;
             default:
                 var test = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(),
-                    new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities);
+                    new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel());
                 return (await test.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
         }
     }

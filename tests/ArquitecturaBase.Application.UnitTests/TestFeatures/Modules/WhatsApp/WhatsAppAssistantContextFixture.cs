@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -35,7 +36,8 @@ internal sealed class WhatsAppAssistantContextFixture
         Permissions.Permissions[Operator.Id] = [WhatsAppPermissions.Read,WhatsAppPermissions.Send];
         Settings.Presentation = Settings.Presentation with { DefaultTimeZoneId = "America/New_York" };
         Recipients = new Recipient(this);
-        Capabilities = new(Agents, withForms ? [new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms)] : [], support);
+        Capabilities = new(Agents, withForms ? [new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms)] : [],
+            support ?? new UnavailableSupportRequestChannel());
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);
     }

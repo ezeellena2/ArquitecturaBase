@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels;
 using System.Security.Cryptography;
 using System.Text;
 using ArquitecturaBase.Application.Interfaces.Channels;
@@ -61,7 +62,8 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
         Assert.True(Message.SetDocumentDescriptor("1234", contentType, metaHash ?? Hash(Content), fileName));
         var recipientGuard = new WhatsAppFormActionPolicy(Host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true), Host.Context.Clock);
         var conversations = new Conversations(this);
-        var supportPolicy = new WhatsAppAssistantSupportPolicy(Host.Reader, Host.Agents, new SupportAccess(this));
+        var supportPolicy = new WhatsAppAssistantSupportPolicy(Host.Reader, Host.Agents, new SupportAccess(this), new DisabledAssistantOperations(),
+            new FakePublicOrigin(new Uri("https://app.example.com/")), Host.Context.Clock, new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
         var preparation = new WhatsAppReceivedDocumentPreparationPolicy(this, this, Files, Host.Context.Recipients, recipientGuard, this, this, supportPolicy);
         var replies = new WhatsAppReceivedDocumentReplyPolicy(Host.Context.Policy, WhatsAppAssistantAcceptanceFixture.CreateAutomatic(Host), Host.Requests,
             new WhatsAppAssistantHandoffPolicy(conversations, recipientGuard, Host.Context.Clock), Host.Context.Clock);

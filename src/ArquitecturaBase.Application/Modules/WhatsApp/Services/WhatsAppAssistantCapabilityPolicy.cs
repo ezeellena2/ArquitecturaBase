@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -14,10 +13,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAssistantCapabilityPolicy(
     IWhatsAppAssistantAgentReader agents,
     IEnumerable<IAssistantCapabilitySource> sources,
-    ISupportRequestChannel? support = null)
+    ISupportRequestChannel support)
 {
     private const string FormsPrefix = "forms.";
-    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
     private HashSet<AssistantCapabilityReference>? declared;
 
     /// <summary>A conversation's context: with the agent's capabilities when one is saved, and only what is installed.</summary>
@@ -31,7 +29,7 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
         if (agent is not null) context = WhatsAppAssistantAccessPolicy.WithAgent(context, automatic);
         if (automatic && !spreadsheet && context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
         {
-            var access = await supportChannel.FindAccessAsync(subject, ct);
+            var access = await support.FindAccessAsync(subject, ct);
             if (access is { IsEnabled: true, CanRequest: true, ProposeCapability: { } capability }
                 && !context.AllowedCapabilities.Contains(capability))
             {
@@ -48,7 +46,7 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
         var agent = await agents.FindMainAsync(ct);
         if (context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
         {
-            var access = await supportChannel.FindAccessAsync(subject, ct);
+            var access = await support.FindAccessAsync(subject, ct);
             if (access is { IsEnabled: true, CanRequest: true, ProposeCapability: { } capability }
                 && !context.AllowedCapabilities.Contains(capability))
             {

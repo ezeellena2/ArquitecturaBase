@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
@@ -15,9 +14,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// proposals, checked like a conversation checks them (without spending its daily limit).
 /// </summary>
 internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientReader recipients, ISystemSettingsReader settings, IStructuredFormSource forms,
-    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel? support = null)
+    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel support)
 {
-    private readonly ISupportRequestChannel supportChannel = support ?? new UnavailableSupportRequestChannel();
     public const string ChannelId = "whatsapp-assistant-test";
 
     // As in a conversation with the agent: the engine preloads the agent, the form candidates and the history, and the test closes on
@@ -100,7 +98,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
         var subject = context.SubjectUserId!.Value;
         if (proposal.Payload is SupportRequestProposalPayload supportPayload)
         {
-            var access = await supportChannel.FindAccessAsync(subject, ct);
+            var access = await support.FindAccessAsync(subject, ct);
             if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != proposal.Capability) return null;
             if (!WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
             {
