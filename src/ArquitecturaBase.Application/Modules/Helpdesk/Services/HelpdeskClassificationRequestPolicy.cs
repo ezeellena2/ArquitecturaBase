@@ -72,7 +72,9 @@ internal static class HelpdeskClassificationRequestPolicy
             text = Text(request, options, request.Description[..LongestFittingDescription(request, options)]);
         }
 
-        return new AssistantOperationRequest(operationId, Context(request.RequesterUserId, request.Id), text, requestedAtUtc,
+        // Un pedido «Sistema» sale sin clasificar desde que se crea: nunca llega a pedirla.
+        var requester = request.RequesterUserId ?? throw new InvalidOperationException("A request without a requester is not classified.");
+        return new AssistantOperationRequest(operationId, Context(requester, request.Id), text, requestedAtUtc,
             requestedAtUtc + Wait + ReadMargin);
     }
 

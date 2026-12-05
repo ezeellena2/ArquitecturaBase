@@ -39,6 +39,12 @@ public enum HelpdeskUnclassifiedReason
 
     /// <summary>Las opciones de Jira solas no entran en el texto que lee la IA: se guardaron, pero no se le pide nada.</summary>
     OptionsTooLong,
+
+    /// <summary>
+    /// Un pedido «Sistema» (fase 6) no tiene una persona en cuyo nombre pedirle la clasificación al motor (el Actor, con sus permisos
+    /// y sus cupos): sale sin clasificar desde que se crea.
+    /// </summary>
+    NoRequester,
 }
 
 /// <summary>Un componente o una prioridad del proyecto de Jira, como lo lee la IA: su id, su nombre y su descripción.</summary>

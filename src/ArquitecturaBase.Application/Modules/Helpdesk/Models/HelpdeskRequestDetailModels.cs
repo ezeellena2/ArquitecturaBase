@@ -18,7 +18,7 @@ public sealed record HelpdeskReplyRow(
     DateTime CreatedAtUtc,
     HelpdeskReplyState State,
     HelpdeskReplyKind Kind = HelpdeskReplyKind.Reply,
-    Guid AuthorUserId = default,
+    Guid? AuthorUserId = null,
     string AuthorName = "")
 {
     public override string ToString() => $"HelpdeskReplyRow {{ Id = {Id}, Kind = {Kind}, State = {State}, Text = [REDACTED] }}";
@@ -37,7 +37,7 @@ public sealed record HelpdeskRequestDetailRow(
     DateTime CreatedAtUtc,
     HelpdeskRequestState State,
     HelpdeskTicketStatus? TicketStatus,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     string RequesterName,
     DateTime? NewsAtUtc,
     IReadOnlyList<HelpdeskCaptureRow> Captures,
@@ -53,7 +53,7 @@ public sealed record HelpdeskRequestDetailRow(
 
 /// <summary>El archivo de una captura o video y el contexto del pedido, para abrirlo sólo a quien puede verlo.</summary>
 public sealed record HelpdeskCaptureFileRow(
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     string StorageKey,
     string ContentType,
     HelpdeskRequestState State = HelpdeskRequestState.Received,

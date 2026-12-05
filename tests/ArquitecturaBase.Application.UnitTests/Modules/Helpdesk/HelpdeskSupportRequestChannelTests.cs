@@ -386,8 +386,8 @@ public sealed class HelpdeskSupportRequestChannelTests
         public void Add(HelpdeskRequest request)
         {
             Added.Add(request);
-            recent.Add((request.RequesterUserId, time.GetUtcNow().UtcDateTime, request.Origin));
-            if (request.ProposalId is { } proposalId) proposals.Add((request.Id, request.RequesterUserId, proposalId, request.TicketKey));
+            recent.Add((request.RequesterUserId!.Value, time.GetUtcNow().UtcDateTime, request.Origin));
+            if (request.ProposalId is { } proposalId) proposals.Add((request.Id, request.RequesterUserId!.Value, proposalId, request.TicketKey));
         }
 
         public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken)

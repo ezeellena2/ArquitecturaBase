@@ -156,17 +156,17 @@ public sealed class HelpdeskConversationTests
 
         // An outsider without delete permission gets 404 even on an open request, never leaking its state.
         Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false).Error);
-        Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(open.RequesterUserId, canDeleteCompanyRequests: false).Error);
+        Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(open.RequesterUserId!.Value, canDeleteCompanyRequests: false).Error);
         Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).Error);
 
         open.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
         Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false).Error);
-        Assert.True(open.EnsureCanDelete(open.RequesterUserId, canDeleteCompanyRequests: false).IsSuccess);
+        Assert.True(open.EnsureCanDelete(open.RequesterUserId!.Value, canDeleteCompanyRequests: false).IsSuccess);
         Assert.True(open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).IsSuccess);
 
         var deleted = Received("SOP-133");
         deleted.MarkDeletedInJira(Now);
-        Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId, canDeleteCompanyRequests: false).IsSuccess);
+        Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId!.Value, canDeleteCompanyRequests: false).IsSuccess);
     }
 
     [Fact]

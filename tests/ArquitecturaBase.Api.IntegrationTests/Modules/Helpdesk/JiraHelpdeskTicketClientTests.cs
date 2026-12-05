@@ -915,6 +915,7 @@ public sealed class JiraHelpdeskTicketClientTests
     [InlineData(HelpdeskUnclassifiedReason.JiraRejected, "Jira no aceptó el componente o la prioridad que eligió la IA.")]
     [InlineData(HelpdeskUnclassifiedReason.OptionsUnavailable, "no se pudieron leer los componentes y las prioridades de Jira.")]
     [InlineData(HelpdeskUnclassifiedReason.OptionsTooLong, "las opciones de Jira no entran en lo que lee la IA.")]
+    [InlineData(HelpdeskUnclassifiedReason.NoRequester, "es un pedido «Sistema», y la IA sólo clasifica los de una persona.")]
     public void The_header_ends_with_why_the_ticket_goes_unclassified(HelpdeskUnclassifiedReason reason, string why)
     {
         var draft = Draft(HelpdeskRequestType.Problem) with { Classification = new HelpdeskTicketClassification.Unclassified(reason) };

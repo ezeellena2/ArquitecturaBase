@@ -58,6 +58,7 @@ internal static class JiraDocument
             HelpdeskUnclassifiedReason.JiraRejected => "Jira no aceptó el componente o la prioridad que eligió la IA.",
             HelpdeskUnclassifiedReason.OptionsUnavailable => "no se pudieron leer los componentes y las prioridades de Jira.",
             HelpdeskUnclassifiedReason.OptionsTooLong => "las opciones de Jira no entran en lo que lee la IA.",
+            HelpdeskUnclassifiedReason.NoRequester => "es un pedido «Sistema», y la IA sólo clasifica los de una persona.",
             _ => throw new ArgumentOutOfRangeException(nameof(classification), reason, "Unknown unclassified reason."),
         },
         _ => throw new ArgumentOutOfRangeException(nameof(classification), classification, "Unknown classification."),

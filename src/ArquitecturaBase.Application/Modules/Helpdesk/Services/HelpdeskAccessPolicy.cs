@@ -21,7 +21,7 @@ internal sealed class HelpdeskAccessPolicy(IPermissionService permissions)
 
     public async Task<bool> CanSeeAsync(
         Guid userId,
-        Guid requesterUserId,
+        Guid? requesterUserId,
         bool isFollowing,
         bool isOpen,
         CancellationToken cancellationToken) =>

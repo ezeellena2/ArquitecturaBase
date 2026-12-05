@@ -37,7 +37,7 @@ public sealed class HelpdeskClassificationRequestPolicyTests
         Assert.Equal(AssistantInteractionMode.Unspecified, context.InteractionMode);
         Assert.Null(operation.Attachment);
         Assert.Null(operation.PreviousRequestId);
-        Assert.Equal(JsonSerializer.Serialize(context), JsonSerializer.Serialize(HelpdeskClassificationRequestPolicy.Context(request.RequesterUserId, request.Id)));
+        Assert.Equal(JsonSerializer.Serialize(context), JsonSerializer.Serialize(HelpdeskClassificationRequestPolicy.Context(request.RequesterUserId!.Value, request.Id)));
         Assert.NotNull(TimeZoneInfo.FindSystemTimeZoneById(context.TimeZoneId));
     }
 

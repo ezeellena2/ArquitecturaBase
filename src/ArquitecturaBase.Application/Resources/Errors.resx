@@ -693,6 +693,7 @@
   <data name="Helpdesk.Request.JoinOwn" xml:space="preserve"><value>Es un pedido tuyo.</value></data>
   <data name="Helpdesk.Request.JoinNotOpen" xml:space="preserve"><value>Este pedido ya no está abierto.</value></data>
   <data name="Helpdesk.Request.AlreadyJoined" xml:space="preserve"><value>Ya te sumaste a este pedido.</value></data>
+  <data name="Helpdesk.Request.ConfirmationNotDue" xml:space="preserve"><value>Este pedido ya no espera tu confirmación.</value></data>
   <data name="Helpdesk.Request.OriginInvalid" xml:space="preserve"><value>El origen del pedido no es válido.</value></data>
   <data name="Helpdesk.Request.ProposalInvalid" xml:space="preserve"><value>Falta la propuesta del pedido.</value></data>
   <data name="Helpdesk.Request.ClassificationAlreadyRequested" xml:space="preserve"><value>La clasificación del pedido ya se pidió o ya se decidió.</value></data>

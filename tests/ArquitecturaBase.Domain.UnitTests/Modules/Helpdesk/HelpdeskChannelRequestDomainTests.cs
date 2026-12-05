@@ -72,6 +72,12 @@ public sealed class HelpdeskChannelRequestDomainTests
         Assert.True(appOrigin.IsFailure);
         Assert.Equal(HelpdeskRequestErrors.OriginInvalid, appOrigin.Error);
 
+        // «Sistema» is not a channel: it has no person, and only CreateSystem makes one.
+        var systemOrigin = HelpdeskRequest.CreateFromChannel(
+            HelpdeskRequestType.Problem, "Título válido", "Descripción válida",
+            RequesterId, "Ana Gómez", "ana@example.com", HelpdeskRequestOrigin.System, ProposalId, "abc1234", [], Now);
+        Assert.Equal(HelpdeskRequestErrors.OriginInvalid, systemOrigin.Error);
+
         var emptyProposal = HelpdeskRequest.CreateFromChannel(
             HelpdeskRequestType.Problem, "Título válido", "Descripción válida",
             RequesterId, "Ana Gómez", "ana@example.com", HelpdeskRequestOrigin.WhatsApp, Guid.Empty, "abc1234", [], Now);

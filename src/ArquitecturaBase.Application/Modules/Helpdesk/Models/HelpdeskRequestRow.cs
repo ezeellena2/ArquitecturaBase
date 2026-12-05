@@ -16,7 +16,7 @@ public sealed record HelpdeskRequestRow(
     HelpdeskRequestState State,
     HelpdeskTicketStatus? TicketStatus,
     string RequesterName,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     bool HasNews,
     bool FollowerHasNews = false)
 {
@@ -24,7 +24,7 @@ public sealed record HelpdeskRequestRow(
 }
 
 /// <summary>El pedido que ya creó una propuesta de un canal: su id, de quién es y la clave del ticket si ya llegó.</summary>
-public sealed record HelpdeskProposalRequestRow(Guid Id, Guid RequesterUserId, string? TicketKey)
+public sealed record HelpdeskProposalRequestRow(Guid Id, Guid? RequesterUserId, string? TicketKey)
 {
     public override string ToString() => $"HelpdeskProposalRequestRow {{ Id = {Id}, TicketKey = {TicketKey} }}";
 }

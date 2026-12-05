@@ -23,7 +23,7 @@ public sealed record HelpdeskSyncedTicketResponse(string Key, HelpdeskTicketStat
 /// consulta lo sigue, para la regla de <c>HelpdeskAccessPolicy</c>.
 /// </summary>
 public sealed record HelpdeskRequestSyncTargetRow(
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     string? TicketKey,
     HelpdeskRequestState State,
     HelpdeskTicketStatus? TicketStatus,

@@ -15,11 +15,15 @@ public enum HelpdeskRequestType
     Improvement,
 }
 
-/// <summary>Por dónde llegó el pedido: la pantalla de la app o el chat de WhatsApp.</summary>
+/// <summary>
+/// Por dónde llegó el pedido: la pantalla de la app o el chat de WhatsApp, los dos de una persona, o una falla que la app anotó
+/// como error (fase 6, JT64), sin persona.
+/// </summary>
 public enum HelpdeskRequestOrigin
 {
     App,
     WhatsApp,
+    System,
 }
 
 /// <summary>El estado del envío a Jira, no el del ticket: «Enviando», «Recibido» y «No se pudo enviar».</summary>
@@ -67,6 +71,12 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public const int MaxTicketKeyLength = 32;
     public const int FailedFromAttempt = 5;
 
+    /// <summary>La huella de una falla (fase 6): la arma el servidor, una por falla distinta.</summary>
+    public const int MaxFailureFingerprintLength = 64;
+
+    /// <summary>Hasta dónde se corta el lugar y el tipo de una falla en la descripción de un pedido «Sistema».</summary>
+    public const int MaxFailureTextLength = 512;
+
     /// <summary>Los topes técnicos de la clasificación (fase 5): las opciones de cada lista que se guardan y sus largos.</summary>
     public const int MaxClassificationOptions = 50;
     public const int MaxClassificationOptionIdLength = 32;
@@ -111,7 +121,21 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public string Title { get; private set; } = "";
     public string Description { get; private set; } = "";
     public string SearchText { get; private set; } = "";
-    public Guid RequesterUserId { get; private set; }
+
+    /// <summary>Quien pidió; nulo sólo en un pedido «Sistema», que no es de nadie.</summary>
+    public Guid? RequesterUserId { get; private set; }
+
+    /// <summary>La huella de la falla de un pedido «Sistema» (una por falla distinta); nula en los de una persona.</summary>
+    public string? FailureFingerprint { get; private set; }
+
+    /// <summary>Cuántas veces pasó la falla de un pedido «Sistema» mientras siguió abierto; 0 en los de una persona.</summary>
+    public int FailureOccurrences { get; private set; }
+
+    /// <summary>
+    /// La última vez que quien pidió contestó «¿Se arregló?» (fase 6, JT62); nula si nunca. Una anterior a la resolución vigente
+    /// (<see cref="ClosedAtUtc"/>) no cuenta: si el soporte lo vuelve a resolver, la pregunta vuelve.
+    /// </summary>
+    public DateTime? ConfirmedAtUtc { get; private set; }
 
     /// <summary>El nombre y el correo de la cuenta al crear: lo que vio el diálogo y lo que llega a Jira.</summary>
     public string RequesterName { get; private set; } = "";
@@ -146,7 +170,11 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <summary>La categoría del estado del ticket en Jira según la última consulta; nula hasta la primera.</summary>
     public HelpdeskTicketStatus? TicketStatus { get; private set; }
 
-    /// <summary>Cuándo se cerró el ticket en Jira (<c>statuscategorychangedate</c> en «Listo», o el momento en que se vio eliminado); nula si sigue abierto o se reabrió.</summary>
+    /// <summary>
+    /// Cuándo se cerró el ticket en Jira (<c>statuscategorychangedate</c> en «Listo», o el momento en que se vio eliminado); nula si
+    /// sigue abierto o se reabrió. Con el ticket «Listo» es la resolución, desde la que corren el plazo de «¿Se arregló?» (JT62) y el
+    /// del borrado de cerrados (JT37).
+    /// </summary>
     public DateTime? ClosedAtUtc { get; private set; }
 
     /// <summary>
@@ -230,7 +258,10 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         IReadOnlyList<Guid> attachmentFileIds,
         DateTime nowUtc)
     {
-        if (!Enum.IsDefined(origin) || origin == HelpdeskRequestOrigin.App) return HelpdeskRequestErrors.OriginInvalid;
+        if (!Enum.IsDefined(origin) || origin is HelpdeskRequestOrigin.App or HelpdeskRequestOrigin.System)
+        {
+            return HelpdeskRequestErrors.OriginInvalid;
+        }
         if (proposalId == Guid.Empty) return HelpdeskRequestErrors.ProposalInvalid;
 
         return CreateCore(
@@ -249,6 +280,60 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             attachmentFileIds,
             nowUtc,
             videoFileId: null);
+    }
+
+    /// <summary>
+    /// Un pedido «Sistema» (fase 6, JT64): el «Problema» que la app crea sola por una falla que anotó como error, sin persona ni
+    /// pantalla, con la huella de la falla y una ocurrencia. El título es «Falla en ‹dónde›: ‹el nombre corto del tipo›», cortado al
+    /// largo del título, y la descripción tiene un renglón para «Dónde», «Falla» (el tipo completo), «Código» (si hay) y «Versión».
+    /// Nunca recibe el texto de la excepción ni su pila, que pueden traer datos de personas: con el código se la busca en los logs.
+    /// No se clasifica (<see cref="HelpdeskUnclassifiedReason.NoRequester"/>): la IA clasifica en nombre de quien pidió. Todo lo
+    /// pone el servidor: una huella, un lugar o un tipo vacíos, o una huella o una versión largas, son un bug y lanzan; el lugar y el
+    /// tipo se dejan en una línea guardable y se cortan, y un código largo o de más de una línea es un error de validación.
+    /// </summary>
+    public static Result<HelpdeskRequest> CreateSystem(
+        string fingerprint,
+        string place,
+        string failureType,
+        string? traceId,
+        string appVersion,
+        DateTime nowUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(fingerprint.Length, MaxFailureFingerprintLength, nameof(fingerprint));
+        if (!IsTitleText(fingerprint)) throw new ArgumentException("The failure fingerprint must be storable text in one line.", nameof(fingerprint));
+        ArgumentException.ThrowIfNullOrWhiteSpace(place);
+        ArgumentException.ThrowIfNullOrWhiteSpace(failureType);
+        ArgumentNullException.ThrowIfNull(appVersion);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(appVersion.Length, MaxAppVersionLength, nameof(appVersion));
+
+        if (traceId is not null && (!Fits(traceId, MaxTraceIdLength) || !IsTitleText(traceId))) return HelpdeskRequestErrors.TraceIdInvalid;
+
+        var where = OneLine(place, MaxFailureTextLength);
+        var failure = OneLine(failureType, MaxFailureTextLength);
+        var title = StorableText.Truncate($"Falla en {where}: {ShortTypeName(failure)}", MaxTitleLength).TrimEnd();
+        string[] lines = traceId is null
+            ? [$"Dónde: {where}", $"Falla: {failure}", $"Versión: {appVersion}"]
+            : [$"Dónde: {where}", $"Falla: {failure}", $"Código: {traceId}", $"Versión: {appVersion}"];
+        var description = string.Join('\n', lines);
+
+        return new HelpdeskRequest
+        {
+            Type = HelpdeskRequestType.Problem,
+            Origin = HelpdeskRequestOrigin.System,
+            Title = title,
+            Description = description,
+            SearchText = BuildSearchText(title, description),
+            RequesterUserId = null,
+            LastTraceId = traceId,
+            AppVersion = appVersion,
+            FailureFingerprint = fingerprint,
+            FailureOccurrences = 1,
+            ClassificationState = HelpdeskClassificationState.Unclassified,
+            UnclassifiedReason = HelpdeskUnclassifiedReason.NoRequester,
+            State = HelpdeskRequestState.Sending,
+            NextAttemptAtUtc = nowUtc,
+        };
     }
 
     private static Result<HelpdeskRequest> CreateCore(
@@ -687,6 +772,72 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         && closedAtUtc.AddDays(retentionDays) <= nowUtc
         && !IsAwaitingConfirmation(nowUtc, confirmationDays, answeredSinceClosure);
 
+    /// <summary>
+    /// Si a <paramref name="userId"/> se le pregunta «¿Se arregló?» (fase 6, JT62): un problema de una persona, que pidió ella (quien
+    /// lo sigue no confirma), «Resuelto» (recibido, con el ticket «Listo» y su resolución), sin una confirmación desde que se resolvió
+    /// y antes de que pasen <paramref name="confirmationDays"/> desde la resolución, el plazo de la configuración del módulo.
+    /// </summary>
+    public bool CanConfirm(Guid userId, int confirmationDays, DateTime nowUtc) =>
+        Origin != HelpdeskRequestOrigin.System
+        && Type == HelpdeskRequestType.Problem
+        && userId != Guid.Empty
+        && RequesterUserId == userId
+        && State == HelpdeskRequestState.Received
+        && TicketStatus == HelpdeskTicketStatus.Done
+        && ClosedAtUtc is { } resolvedAtUtc
+        && nowUtc < resolvedAtUtc.AddDays(confirmationDays)
+        && (ConfirmedAtUtc is null || ConfirmedAtUtc < resolvedAtUtc);
+
+    /// <summary>
+    /// Contesta «¿Se arregló?»: con <paramref name="fixed"/>, «Se arregló.» (<see cref="HelpdeskReplyKind.Fixed"/>); si no, «Sigue
+    /// pasando.» con lo que sigue pasando (<see cref="HelpdeskReplyKind.StillHappening"/>, que reabre el ticket), obligatorio y que
+    /// entra en la respuesta contando el prefijo. Es un mensaje de quien pidió que viaja por la cola de respuestas, y la pregunta se
+    /// va hasta que el soporte lo vuelva a resolver. Si no corresponde, <see cref="HelpdeskRequestErrors.ConfirmationNotDue"/>.
+    /// </summary>
+    public Result<HelpdeskReply> Confirm(Guid userId, bool @fixed, string? text, int confirmationDays, DateTime nowUtc)
+    {
+        if (!CanConfirm(userId, confirmationDays, nowUtc)) return HelpdeskRequestErrors.ConfirmationNotDue;
+
+        var reply = HelpdeskReply.CreateConfirmation(this, userId, RequesterName, @fixed, text, nowUtc);
+        if (reply.IsFailure) return reply.Error;
+
+        ConfirmedAtUtc = nowUtc;
+        return reply;
+    }
+
+    /// <summary>El envío movió el ticket a «Por hacer» («Sigue pasando» o «Volvió a pasar»): ya no está resuelto.</summary>
+    public void MarkReopened()
+    {
+        TicketStatus = HelpdeskTicketStatus.ToDo;
+        ClosedAtUtc = null;
+    }
+
+    /// <summary>La falla de un pedido «Sistema» volvió a pasar mientras sigue abierto: sólo se cuenta.</summary>
+    public void RecordOccurrence()
+    {
+        EnsureSystem();
+        FailureOccurrences = checked(FailureOccurrences + 1);
+    }
+
+    /// <summary>
+    /// La falla de un pedido «Sistema» volvió a pasar. Con el ticket «Listo», devuelve el mensaje que lo reabre, sin autor
+    /// (<see cref="HelpdeskReplyKind.Recurred"/>, «Volvió a pasar. Código: ‹traceId›»), como «Sigue pasando»; si no, sólo la cuenta
+    /// (<see cref="RecordOccurrence"/>) y no devuelve nada.
+    /// </summary>
+    public HelpdeskReply? Recur(string? traceId, DateTime nowUtc)
+    {
+        EnsureSystem();
+        if (traceId is not null && (!Fits(traceId, MaxTraceIdLength) || !IsTitleText(traceId)))
+        {
+            throw new ArgumentException("The failure code must be storable text in one line within its length.", nameof(traceId));
+        }
+
+        if (TicketStatus == HelpdeskTicketStatus.Done) return HelpdeskReply.CreateRecurred(this, traceId, nowUtc);
+
+        RecordOccurrence();
+        return null;
+    }
+
     /// <summary>Quien pidió abrió el pedido: lo nuevo deja de serlo.</summary>
     public void MarkSeen() => NewsAtUtc = null;
 
@@ -870,6 +1021,32 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public static bool IsTitleText(string title) => StorableText.IsStorable(title) && !title.Any(char.IsControl);
 
     private static bool Fits(string value, int maxLength) => value.Length <= maxLength && StorableText.IsStorable(value);
+
+    private void EnsureSystem()
+    {
+        if (Origin != HelpdeskRequestOrigin.System) throw new InvalidOperationException("Only a system request counts failure occurrences.");
+    }
+
+    // El lugar y el tipo de una falla, en una sola línea guardable: sin caracteres de control, recortados y cortados.
+    private static string OneLine(string text, int maxLength)
+    {
+        var builder = new StringBuilder(StorableText.Sanitize(text));
+        for (var index = 0; index < builder.Length; index++)
+        {
+            if (char.IsControl(builder[index])) builder[index] = ' ';
+        }
+
+        return StorableText.Truncate(builder.ToString().Trim(), maxLength).TrimEnd();
+    }
+
+    // El nombre corto del tipo: sin el espacio de nombres, la clase que lo contiene ni los argumentos genéricos.
+    private static string ShortTypeName(string failureType)
+    {
+        var arguments = failureType.IndexOf('[', StringComparison.Ordinal);
+        var name = arguments > 0 ? failureType[..arguments] : failureType;
+        var shortName = name[(name.LastIndexOfAny(['.', '+']) + 1)..];
+        return shortName.Length > 0 ? shortName : name;
+    }
 
     // Vienen de Jira: hasta el tope de cada lista, sin lo que Postgres no guarda y con el nombre y la descripción cortados.
     private static List<HelpdeskClassificationOption> StorableOptions(IReadOnlyList<HelpdeskClassificationOption> options)

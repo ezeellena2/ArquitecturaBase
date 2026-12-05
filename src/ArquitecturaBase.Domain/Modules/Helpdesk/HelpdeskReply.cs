@@ -3,11 +3,17 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Domain.Modules.Helpdesk;
 
-/// <summary>Qué clase de mensaje de la empresa viaja por la cola de respuestas: una respuesta común o una adhesión («A mí también me pasa»).</summary>
+/// <summary>
+/// Qué clase de mensaje de la empresa viaja por la cola de respuestas: una respuesta común, una adhesión («A mí también me pasa»),
+/// la respuesta a «¿Se arregló?» («Se arregló» o «Sigue pasando», fase 6) o una falla de un pedido «Sistema» que volvió a pasar.
+/// </summary>
 public enum HelpdeskReplyKind
 {
     Reply,
     MeToo,
+    Fixed,
+    StillHappening,
+    Recurred,
 }
 
 /// <summary>El estado del envío de una respuesta a Jira: «Enviando», enviada y «No se pudo enviar».</summary>
@@ -31,14 +37,24 @@ public sealed class HelpdeskReply : Entity, IAuditable
     /// <summary>Lo mismo que la descripción del pedido.</summary>
     public const int MaxTextLength = HelpdeskRequest.MaxDescriptionLength;
 
+    /// <summary>Lo que mandan «Se arregló» y «Sigue pasando» (fase 6): un mensaje de quien pidió, que el soporte lee en Jira.</summary>
+    public const string FixedText = "Se arregló.";
+    public const string StillHappeningPrefix = "Sigue pasando. ";
+
+    /// <summary>El mensaje de una falla de un pedido «Sistema» que volvió a pasar después de resuelta, con su código si hay.</summary>
+    public const string RecurredText = "Volvió a pasar.";
+
     private HelpdeskReply() { }
 
     public Guid RequestId { get; private set; }
     public HelpdeskReplyKind Kind { get; private set; } = HelpdeskReplyKind.Reply;
 
-    /// <summary>El ticket del pedido y quién escribió el mensaje al crearlo: lo que necesita el comentario.</summary>
+    /// <summary>
+    /// El ticket del pedido y quién escribió el mensaje al crearlo: lo que necesita el comentario. Una falla que volvió a pasar
+    /// (<see cref="HelpdeskReplyKind.Recurred"/>) no tiene autor.
+    /// </summary>
     public string TicketKey { get; private set; } = "";
-    public Guid AuthorUserId { get; private set; }
+    public Guid? AuthorUserId { get; private set; }
     public string AuthorName { get; private set; } = "";
     public string? AuthorEmail { get; private set; }
     public string? ScreenName { get; private set; }
@@ -71,6 +87,11 @@ public sealed class HelpdeskReply : Entity, IAuditable
     public string CommentMarker => MarkerOf(Id);
 
     public static string MarkerOf(Guid replyId) => $"respuesta-{replyId:D}";
+
+    /// <summary>Si el envío mueve el ticket a «Por hacer» antes de comentar: «Sigue pasando» y una falla que volvió a pasar.</summary>
+    public bool ReopensTicket => Reopens(Kind);
+
+    public static bool Reopens(HelpdeskReplyKind kind) => kind is HelpdeskReplyKind.StillHappening or HelpdeskReplyKind.Recurred;
 
     /// <summary>La respuesta al pedido, recortada: obligatoria, guardable y hasta <see cref="MaxTextLength"/> caracteres.</summary>
     public static Result<HelpdeskReply> Create(HelpdeskRequest request, Guid authorUserId, string authorName, string? text, DateTime nowUtc)
@@ -131,6 +152,63 @@ public sealed class HelpdeskReply : Entity, IAuditable
             LastTraceId = lastTraceId,
             AppVersion = appVersion,
             Text = trimmed,
+            State = HelpdeskReplyState.Sending,
+            NextAttemptAtUtc = nowUtc,
+        };
+    }
+
+    // «Se arregló» o «Sigue pasando» de quien pidió (HelpdeskRequest.Confirm decide si corresponde). Lo que sigue pasando es
+    // obligatorio, guardable y entra en la respuesta con el prefijo.
+    internal static Result<HelpdeskReply> CreateConfirmation(
+        HelpdeskRequest request,
+        Guid authorUserId,
+        string authorName,
+        bool @fixed,
+        string? text,
+        DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentOutOfRangeException.ThrowIfEqual(authorUserId, Guid.Empty);
+        ArgumentNullException.ThrowIfNull(authorName);
+        if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
+
+        var message = FixedText;
+        if (!@fixed)
+        {
+            var trimmed = text?.Trim() ?? "";
+            if (trimmed.Length == 0) return HelpdeskReplyErrors.TextRequired;
+            if (StillHappeningPrefix.Length + trimmed.Length > MaxTextLength) return HelpdeskReplyErrors.TextTooLong;
+            if (!StorableText.IsStorable(trimmed)) return HelpdeskReplyErrors.TextInvalid;
+            message = StillHappeningPrefix + trimmed;
+        }
+
+        return new HelpdeskReply
+        {
+            RequestId = request.Id,
+            Kind = @fixed ? HelpdeskReplyKind.Fixed : HelpdeskReplyKind.StillHappening,
+            TicketKey = request.TicketKey,
+            AuthorUserId = authorUserId,
+            AuthorName = authorName,
+            Text = message,
+            State = HelpdeskReplyState.Sending,
+            NextAttemptAtUtc = nowUtc,
+        };
+    }
+
+    // La falla de un pedido «Sistema» volvió a pasar con el ticket resuelto (HelpdeskRequest.Recur): sin autor, con su código si hay.
+    internal static HelpdeskReply CreateRecurred(HelpdeskRequest request, string? traceId, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.TicketKey is null) throw new InvalidOperationException("A request without a ticket cannot be reopened.");
+
+        return new HelpdeskReply
+        {
+            RequestId = request.Id,
+            Kind = HelpdeskReplyKind.Recurred,
+            TicketKey = request.TicketKey,
+            AuthorUserId = null,
+            AuthorName = "",
+            Text = traceId is null ? RecurredText : $"{RecurredText} Código: {traceId}",
             State = HelpdeskReplyState.Sending,
             NextAttemptAtUtc = nowUtc,
         };

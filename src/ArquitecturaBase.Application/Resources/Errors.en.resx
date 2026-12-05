@@ -693,6 +693,7 @@
   <data name="Helpdesk.Request.JoinOwn" xml:space="preserve"><value>This is your own request.</value></data>
   <data name="Helpdesk.Request.JoinNotOpen" xml:space="preserve"><value>This request is no longer open.</value></data>
   <data name="Helpdesk.Request.AlreadyJoined" xml:space="preserve"><value>You already joined this request.</value></data>
+  <data name="Helpdesk.Request.ConfirmationNotDue" xml:space="preserve"><value>This request is no longer waiting for your confirmation.</value></data>
   <data name="Helpdesk.Request.OriginInvalid" xml:space="preserve"><value>The request origin is invalid.</value></data>
   <data name="Helpdesk.Request.ProposalInvalid" xml:space="preserve"><value>The request proposal is missing.</value></data>
   <data name="Helpdesk.Request.ClassificationAlreadyRequested" xml:space="preserve"><value>The classification of the request was already requested or decided.</value></data>

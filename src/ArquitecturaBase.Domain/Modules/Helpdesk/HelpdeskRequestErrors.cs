@@ -38,6 +38,7 @@ public static class HelpdeskRequestErrors
     public static readonly Error JoinOwn = Error.Conflict("Helpdesk.Request.JoinOwn", "The requester cannot join their own request.");
     public static readonly Error JoinNotOpen = Error.Conflict("Helpdesk.Request.JoinNotOpen", "The request is no longer open.");
     public static readonly Error AlreadyJoined = Error.Conflict("Helpdesk.Request.AlreadyJoined", "The account already follows this request.");
+    public static readonly Error ConfirmationNotDue = Error.Conflict("Helpdesk.Request.ConfirmationNotDue", "The request is not waiting for the requester to confirm whether it was fixed.");
     public static readonly Error OriginInvalid = Error.Validation("Helpdesk.Request.OriginInvalid", "The channel origin of the request is invalid.");
     public static readonly Error ProposalInvalid = Error.Validation("Helpdesk.Request.ProposalInvalid", "The proposal id of the channel request is required.");
     public static readonly Error ClassificationAlreadyRequested = Error.Conflict("Helpdesk.Request.ClassificationAlreadyRequested", "The classification of the request was already requested or decided.");

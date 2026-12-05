@@ -210,7 +210,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
             var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", Guid.CreateVersion7(), "Ana Pruebas",
                 "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], Time.GetUtcNow().UtcDateTime).Value;
             Assert.True(request.RecordTicket("SOP-7").IsSuccess);
-            var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Gracias, quedo atenta", Time.GetUtcNow().UtcDateTime).Value;
+            var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Gracias, quedo atenta", Time.GetUtcNow().UtcDateTime).Value;
             Replies.Saved.Add(reply);
             return reply;
         }

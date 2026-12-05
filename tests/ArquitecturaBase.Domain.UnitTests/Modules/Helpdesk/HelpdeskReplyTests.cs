@@ -14,7 +14,7 @@ public sealed class HelpdeskReplyTests
     {
         var request = HelpdeskConversationTests.Received("SOP-140");
 
-        var reply = HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "  Sí, pasa siempre.  ", Now).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "  Sí, pasa siempre.  ", Now).Value;
 
         Assert.Equal((request.Id, "SOP-140", request.RequesterUserId, "Ana Pruebas", "Sí, pasa siempre.", HelpdeskReplyKind.Reply),
             (reply.RequestId, reply.TicketKey, reply.AuthorUserId, reply.AuthorName, reply.Text, reply.Kind));
@@ -45,7 +45,7 @@ public sealed class HelpdeskReplyTests
             "ana@example.com", "Formularios", "/forms", null, "abc1234", [], Now).Value;
 
         Assert.Equal("Helpdesk.Reply.TicketMissing",
-            HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Hola", Now).Error.Code);
+            HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Hola", Now).Error.Code);
     }
 
     [Theory]
@@ -57,7 +57,7 @@ public sealed class HelpdeskReplyTests
     {
         var request = HelpdeskConversationTests.Received();
 
-        Assert.Equal(code, HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, text, Now).Error.Code);
+        Assert.Equal(code, HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, text, Now).Error.Code);
     }
 
     [Fact]
@@ -65,9 +65,9 @@ public sealed class HelpdeskReplyTests
     {
         var request = HelpdeskConversationTests.Received();
 
-        Assert.True(HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength), Now).IsSuccess);
+        Assert.True(HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength), Now).IsSuccess);
         Assert.Equal("Helpdesk.Reply.TextTooLong",
-            HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength + 1), Now).Error.Code);
+            HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, new string('a', HelpdeskReply.MaxTextLength + 1), Now).Error.Code);
     }
 
     [Fact]
@@ -160,6 +160,6 @@ public sealed class HelpdeskReplyTests
     private static HelpdeskReply NewReply()
     {
         var request = HelpdeskConversationTests.Received();
-        return HelpdeskReply.Create(request, request.RequesterUserId, request.RequesterName, "Sí, pasa siempre.", Now).Value;
+        return HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Sí, pasa siempre.", Now).Value;
     }
 }

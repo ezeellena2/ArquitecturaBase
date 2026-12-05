@@ -563,7 +563,7 @@ public sealed class HelpdeskDispatchServiceTests
 
             if (video is not null && videoId is { } vId && videoContentType is not null)
             {
-                var videoKey = HelpdeskRequest.VideoKeyFor(request.RequesterUserId, vId);
+                var videoKey = HelpdeskRequest.VideoKeyFor(request.RequesterUserId!.Value, vId);
                 await using (var stream = new MemoryStream(video)) await Files.WriteOnceAsync(videoKey, stream, videoContentType, Ct);
                 Requests.Videos[request.Id] = new HelpdeskVideoFileRow(vId, videoKey, videoContentType);
             }
