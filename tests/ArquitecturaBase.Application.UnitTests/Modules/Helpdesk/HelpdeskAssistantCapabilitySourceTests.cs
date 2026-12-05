@@ -20,6 +20,7 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
         services.AddHelpdeskApplication();
         services.AddScoped<ArquitecturaBase.Application.Interfaces.Persistence.IUserReader>(_ => new InMemoryUserAccounts());
         services.AddScoped<ArquitecturaBase.Application.Interfaces.Integrations.Identity.IPermissionService>(_ => new FakePermissions());
+        services.AddScoped<ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence.IHelpdeskClassificationReader>(_ => new NoClassificationOptions());
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -180,6 +181,13 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
             []);
 
         private sealed record FixtureWithAccounts(Guid ActorId, Guid SubjectId, InMemoryUserAccounts Accounts, FakePermissions Permissions);
+    }
+
+    // The module also registers helpdesk.classify@1, which reads the options saved with a request.
+    private sealed class NoClassificationOptions : ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence.IHelpdeskClassificationReader
+    {
+        public Task<HelpdeskClassificationOptions?> FindOptionsAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult<HelpdeskClassificationOptions?>(null);
     }
 
     private sealed class FakePermissions : ArquitecturaBase.Application.Interfaces.Integrations.Identity.IPermissionService

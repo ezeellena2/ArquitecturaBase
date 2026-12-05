@@ -179,6 +179,45 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_classification_reader_finds_the_options_saved_with_the_request_and_null_without_them()
+    {
+        var requested = NewRequest(Guid.CreateVersion7(), []);
+        var undecided = NewRequest(Guid.CreateVersion7(), []);
+        var options = new HelpdeskClassificationOptions(
+            [new("10001", "Formularios", "Cargar y publicar: \"ñandú\" 🙂.")],
+            [new("2", "High", ""), new("3", "Medium", "Molesta, pero hay otra forma de hacerlo.")]);
+        try
+        {
+            Assert.True(requested.RequestClassification(Guid.CreateVersion7(), options, new DateTime(2026, 12, 5, 13, 0, 0, DateTimeKind.Utc)).IsSuccess);
+            await factory.InTransactionAsync(services =>
+            {
+                var repository = services.GetRequiredService<IHelpdeskRequestRepository>();
+                repository.Add(requested);
+                repository.Add(undecided);
+                return Task.CompletedTask;
+            });
+
+            var (found, none, missing) = await factory.ExecuteScopeAsync(async services =>
+            {
+                var reader = services.GetRequiredService<IHelpdeskClassificationReader>();
+                return (await reader.FindOptionsAsync(requested.Id, Ct), await reader.FindOptionsAsync(undecided.Id, Ct),
+                    await reader.FindOptionsAsync(Guid.CreateVersion7(), Ct));
+            });
+
+            Assert.NotNull(found);
+            Assert.Equal(options.Components, found.Components);
+            Assert.Equal(options.Priorities, found.Priorities);
+            Assert.Null(none);
+            Assert.Null(missing);
+        }
+        finally
+        {
+            await RemoveAsync(requested.Id, []);
+            await RemoveAsync(undecided.Id, []);
+        }
+    }
+
+    [Fact]
     public async Task A_query_keeps_the_ticket_status_the_news_and_the_support_comments_and_drops_the_ones_gone_from_jira()
     {
         var request = NewRequest(Guid.CreateVersion7(), []);
