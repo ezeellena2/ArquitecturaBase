@@ -1,5 +1,8 @@
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Modules.Helpdesk.Channels;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -8,6 +11,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -15,8 +19,9 @@ using Microsoft.Extensions.Time.Testing;
 namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
 
 /// <summary>
-/// El envío a Jira sin duplicar, con un Jira falso y el reloj controlado: cada paso (reserva, efecto y confirmación) con un
-/// servicio nuevo, como los scopes del worker, sobre los mismos pedidos.
+/// El envío a Jira sin duplicar, con un Jira falso, un motor de IA en memoria y el reloj controlado: cada paso (reserva,
+/// clasificación, efecto y confirmación) con un servicio nuevo, como los scopes del worker, sobre los mismos pedidos. La
+/// clasificación (fase 5) decide antes del alta: sin IA, cupo, a tiempo, vencida, propuesta inválida y el rechazo de Jira.
 /// </summary>
 public sealed class HelpdeskDispatchServiceTests
 {
@@ -37,8 +42,10 @@ public sealed class HelpdeskDispatchServiceTests
         Assert.Equal(HelpdeskDispatchOutcome.Delivered, outcome);
         Assert.Equal((HelpdeskRequestState.Received, "SOP-1", 1), (request.State, request.TicketKey, request.TicketNumber));
         Assert.Null(request.NextAttemptAtUtc);
-        // The reservation, then the key in its own boundary before the screenshots, and the confirmation.
-        Assert.Equal(["commit", "reserve", "create", "commit", "list", "attach", "attach", "commit"], fixture.Events);
+        // The reservation; without the assistant, «sin clasificar» in its own boundary; then the key in its own boundary before the
+        // screenshots, and the confirmation.
+        Assert.Equal(["commit", "reserve", "availability", "commit", "create", "commit", "list", "attach", "attach", "commit"], fixture.Events);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.NoAssistant), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
         var ticket = Assert.Single(fixture.Jira.Tickets);
         var files = request.Attachments.OrderBy(attachment => attachment.Position).Select(attachment => attachment.StoredFileId).ToArray();
         Assert.Equal([$"captura-1-{files[0]:D}.png", $"captura-2-{files[1]:D}.jpg"], ticket.Attachments);
@@ -252,24 +259,214 @@ public sealed class HelpdeskDispatchServiceTests
         Assert.Equal([Png, Jpeg, mov], ticket.Contents);
     }
 
+    [Fact]
+    public async Task Without_the_assistant_the_ticket_goes_out_at_once_unclassified_without_reading_the_options()
+    {
+        var fixture = new Fixture();
+        fixture.Assistant.Availability = "notConfigured";
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.NoAssistant);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.NoAssistant), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        Assert.Equal((0, 0, 0), (fixture.Jira.OptionsCalls, fixture.Assistant.Submitted.Count, request.Attempts));
+    }
+
+    [Fact]
+    public async Task A_proposal_in_time_creates_the_ticket_with_its_component_and_priority_after_waits_that_count_no_attempt()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+
+        // «Pedida» is saved before the engine is asked, and the reservation is released without counting an attempt.
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        var submitted = Assert.Single(fixture.Assistant.Submitted);
+        Assert.Equal((HelpdeskClassificationState.Requested, (Guid?)submitted.RequestId), (request.ClassificationState, request.ClassificationOperationId));
+        Assert.Equal((HelpdeskClassificationRequestPolicy.ChannelId, (Guid?)request.Id, request.RequesterUserId),
+            (submitted.Context.ChannelId, submitted.Context.ChannelConversationId, submitted.Context.ActorUserId));
+        Assert.Equal((0, (Guid?)null, (DateTime?)(fixture.Now + HelpdeskRequest.ClassificationRecheckDelay)),
+            (request.Attempts, request.LeaseOwner, request.NextAttemptAtUtc));
+        Assert.Empty(fixture.Jira.Tickets);
+        Assert.Null(await fixture.Service().ReserveAsync(request.Id, Ct));
+
+        // Still running a few seconds later: it is looked at with the context it was asked with, and waits again.
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        Assert.Equal((submitted.Context.ChannelId, submitted.Context.ChannelConversationId),
+            (Assert.Single(fixture.Assistant.ReadContexts).ChannelId, fixture.Assistant.ReadContexts[0].ChannelConversationId));
+
+        fixture.Assistant.Complete(submitted.RequestId, "completed", "10001", "3", "Falla al guardar un formulario.");
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal((HelpdeskRequestState.Received, HelpdeskClassificationState.Classified, 0), (request.State, request.ClassificationState, request.Attempts));
+        Assert.Equal(
+            new HelpdeskTicketClassification.Classified(new("10001", "Formularios"), new("3", "Medium"), "Falla al guardar un formulario."),
+            Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        Assert.Equal((1, 1, 1), (fixture.Jira.OptionsCalls, fixture.Assistant.Submitted.Count, fixture.Jira.CreateCalls));
+        Assert.Empty(fixture.Assistant.Canceled);
+    }
+
+    [Fact]
+    public async Task A_submission_the_engine_refuses_for_its_quota_sends_the_ticket_unclassified_at_once()
+    {
+        var fixture = new Fixture(classifies: true);
+        fixture.Assistant.SubmitFailure = Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "The acceptance quota is exhausted.");
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.AssistantFailed);
+        Assert.Equal(Assert.Single(fixture.Assistant.Submitted).RequestId, request.ClassificationOperationId);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.AssistantFailed), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Fact]
+    public async Task Past_the_minute_the_operation_is_canceled_and_the_ticket_goes_out_unclassified()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        var operation = Assert.Single(fixture.Assistant.Submitted);
+
+        fixture.Time.Advance(HelpdeskClassificationRequestPolicy.Wait - HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal([operation.RequestId], fixture.Assistant.Canceled);
+        Assert.Single(fixture.Assistant.ReadContexts);
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.TimedOut);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.TimedOut), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Theory]
+    [InlineData("completed", "99999")]
+    [InlineData("failed", null)]
+    [InlineData("expired", null)]
+    [InlineData("canceled", null)]
+    [InlineData("uncertain", null)]
+    public async Task An_invalid_proposal_or_an_operation_that_ends_without_one_sends_the_ticket_unclassified(string state, string? componentId)
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+
+        fixture.Assistant.Complete(Assert.Single(fixture.Assistant.Submitted).RequestId, state, componentId, null, "No encaja en ninguno.");
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.AssistantFailed);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.AssistantFailed), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Fact]
+    public async Task Options_that_cannot_be_read_count_a_failed_attempt_and_without_any_the_ticket_goes_out_unclassified()
+    {
+        var fixture = new Fixture(classifies: true);
+        fixture.Jira.Options = new HelpdeskClassificationOptionsResult.Unavailable();
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Failed, await fixture.CycleAsync(request.Id));
+        Assert.Equal((1, HelpdeskClassificationState.Undecided), (request.Attempts, request.ClassificationState));
+        Assert.Empty(fixture.Jira.Tickets);
+
+        fixture.Jira.Options = new HelpdeskClassificationOptionsResult.Listed(new([], []));
+        fixture.Time.SetUtcNow(request.NextAttemptAtUtc!.Value);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.NoOptions);
+        Assert.Empty(fixture.Assistant.Submitted);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.NoOptions), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Fact]
+    public async Task An_operation_the_engine_does_not_find_is_asked_again_with_the_same_request()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        var first = Assert.Single(fixture.Assistant.Submitted);
+
+        fixture.Assistant.Lost.Add(first.RequestId);
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal(2, fixture.Assistant.Submitted.Count);
+        var again = fixture.Assistant.Submitted[1];
+        Assert.Equal((first.RequestId, first.Text, first.OccurredAtUtc, first.ContentExpiresAtUtc),
+            (again.RequestId, again.Text, again.OccurredAtUtc, again.ContentExpiresAtUtc));
+        Assert.Equal((HelpdeskClassificationState.Requested, 0), (request.ClassificationState, request.Attempts));
+    }
+
+    [Fact]
+    public async Task When_jira_rejects_the_fields_the_ticket_is_created_again_at_once_without_them_and_only_once()
+    {
+        var fixture = new Fixture(classifies: true);
+        fixture.Jira.RejectClassification = true;
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        fixture.Assistant.Complete(Assert.Single(fixture.Assistant.Submitted).RequestId, "completed", "10002", "1", "No puede entrar nadie.");
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal(2, fixture.Jira.CreateCalls);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.JiraRejected), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.JiraRejected);
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+    }
+
+    [Fact]
+    public async Task After_an_uncertain_create_the_retry_uses_the_saved_classification_without_asking_the_assistant_again()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        fixture.Assistant.Complete(Assert.Single(fixture.Assistant.Submitted).RequestId, "completed", null, "3", "Molesta, pero hay otra forma.");
+        fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
+        fixture.Jira.CreateScript.Enqueue(FakeJira.LoseResponse);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, await fixture.CycleAsync(request.Id));
+        fixture.Time.Advance(HelpdeskRequest.SearchDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal((1, 1, 1, 1), (fixture.Jira.CreateCalls, fixture.Jira.FindCalls, fixture.Assistant.Submitted.Count, fixture.Assistant.AvailabilityCalls));
+        Assert.Equal(new HelpdeskTicketClassification.Classified(null, new("3", "Medium"), "Molesta, pero hay otra forma."),
+            Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        Assert.Equal((HelpdeskRequestState.Received, HelpdeskClassificationState.Classified), (request.State, request.ClassificationState));
+    }
+
+    private static readonly HelpdeskClassificationOptions JiraOptions = new(
+        [new("10001", "Formularios", "Cargar y guardar formularios."), new("10002", "Usuarios", "Cuentas, roles e ingreso.")],
+        [new("1", "Highest", "Nadie puede trabajar."), new("3", "Medium", "Molesta, pero hay otra forma de hacerlo.")]);
+
+    private static void AssertUnclassified(HelpdeskRequest request, HelpdeskUnclassifiedReason reason) =>
+        Assert.Equal((HelpdeskClassificationState.Unclassified, (HelpdeskUnclassifiedReason?)reason), (request.ClassificationState, request.UnclassifiedReason));
+
     private sealed class Fixture
     {
         private readonly bool enabled;
 
-        public Fixture(bool enabled = true)
+        public Fixture(bool enabled = true, bool classifies = false)
         {
             this.enabled = enabled;
             UnitOfWork = new FakeUnitOfWork(Events);
             Jira = new FakeJira(Events);
             Requests = new FakeRequests();
+            Assistant = new FakeAssistant(Events) { Availability = classifies ? "available" : "notInstalled" };
+            if (classifies) Jira.Options = new HelpdeskClassificationOptionsResult.Listed(JiraOptions);
         }
 
         public List<string> Events { get; } = [];
         public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        public DateTime Now => Time.GetUtcNow().UtcDateTime;
         public MemoryPrivateFileStore Files { get; } = new();
         public FakeUnitOfWork UnitOfWork { get; }
         public FakeJira Jira { get; }
         public FakeRequests Requests { get; }
+        public FakeAssistant Assistant { get; }
 
         public Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures) =>
             AddRequestWithVideoAsync(null, null, captures);
@@ -307,12 +504,24 @@ public sealed class HelpdeskDispatchServiceTests
                 : new HelpdeskOptions()),
             UnitOfWork, Time, NullLogger<HelpdeskDispatchService>.Instance);
 
+        public HelpdeskClassificationService Classification() => new(new HelpdeskClassificationSteps(Requests, UnitOfWork, Time), Assistant, Jira,
+            Time, NullLogger<HelpdeskClassificationService>.Instance);
+
+        // As the worker: a request whose classification Jira rejected is dispatched again at once, without it.
         public async Task<HelpdeskDispatchOutcome?> CycleAsync(Guid requestId)
+        {
+            var outcome = await CycleOnceAsync(requestId);
+            return outcome == HelpdeskDispatchOutcome.ClassificationRejected ? await CycleOnceAsync(requestId) : outcome;
+        }
+
+        // The reservation, the classification, the effect and the confirmation, each with a new service, as the worker with its scopes.
+        private async Task<HelpdeskDispatchOutcome?> CycleOnceAsync(Guid requestId)
         {
             var work = await Service().ReserveAsync(requestId, Ct);
             if (work is null) return null;
             Events.Add("reserve");
-            var sent = await Service().SendAsync(work, Ct);
+            var classified = await Classification().ClassifyAsync(work, Ct);
+            var sent = classified.Ended is { } ended ? new HelpdeskSendResponse(ended) : await Service().SendAsync(classified.Work, Ct);
             var completed = await Service().CompleteAsync(work, sent, Ct);
             Assert.True(completed.IsSuccess);
             return sent.Outcome;
@@ -408,10 +617,22 @@ public sealed class HelpdeskDispatchServiceTests
         public int FindCalls { get; private set; }
         public int AttachCalls { get; private set; }
 
+        /// <summary>Los componentes y las prioridades del proyecto, o que no se pudieron leer.</summary>
+        public HelpdeskClassificationOptionsResult Options { get; set; } = new HelpdeskClassificationOptionsResult.Unavailable();
+
+        /// <summary>La pantalla de alta no tiene los campos: un alta con la clasificación de la IA se rechaza sin crear nada.</summary>
+        public bool RejectClassification { get; set; }
+        public int OptionsCalls { get; private set; }
+
         public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
         {
             CreateCalls++;
             events.Add("create");
+            if (RejectClassification && draft.Classification is HelpdeskTicketClassification.Classified)
+            {
+                return Task.FromResult<HelpdeskTicketCreateResult>(new HelpdeskTicketCreateResult.ClassificationRejected());
+            }
+
             if (RejectCreates is { } status) return Task.FromResult<HelpdeskTicketCreateResult>(new HelpdeskTicketCreateResult.Rejected(status));
             var script = CreateScript.Count > 0 ? CreateScript.Dequeue() : null;
             if (script == Unreachable) return Task.FromResult<HelpdeskTicketCreateResult>(new HelpdeskTicketCreateResult.Uncertain());
@@ -464,8 +685,12 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not query the changes.");
 
-        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The dispatch of requests does not classify yet.");
+        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken)
+        {
+            OptionsCalls++;
+            events.Add("options");
+            return Task.FromResult(Options);
+        }
 
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not read comments.");
@@ -484,5 +709,72 @@ public sealed class HelpdeskDispatchServiceTests
             public List<string> Attachments { get; } = [];
             public List<byte[]> Contents { get; } = [];
         }
+    }
+
+    /// <summary>
+    /// El motor de IA en memoria: dice si está disponible, acepta el pedido o lo rechaza, lo deja en curso hasta que el test lo
+    /// termina, puede no encontrarlo (hasta que se lo vuelve a pedir, como reconoce un pedido repetido) y anota lo que se cancela.
+    /// </summary>
+    private sealed class FakeAssistant(List<string> events) : IAssistantOperations
+    {
+        private readonly Dictionary<Guid, AssistantOperationResponse> finished = [];
+
+        public string Availability { get; set; } = "notInstalled";
+        public Error? SubmitFailure { get; set; }
+        public int AvailabilityCalls { get; private set; }
+        public List<AssistantOperationRequest> Submitted { get; } = [];
+        public List<AssistantChannelContext> ReadContexts { get; } = [];
+        public List<Guid> Canceled { get; } = [];
+        public HashSet<Guid> Lost { get; } = [];
+
+        public Task<AssistantAvailabilityResponse> GetAvailabilityAsync(CancellationToken cancellationToken)
+        {
+            AvailabilityCalls++;
+            events.Add("availability");
+            return Task.FromResult(new AssistantAvailabilityResponse(Availability));
+        }
+
+        public Task<Result<AssistantOperationAcceptedResponse>> SubmitAsync(AssistantOperationRequest request, CancellationToken cancellationToken)
+        {
+            events.Add("submit");
+            Submitted.Add(request);
+            if (SubmitFailure is { } failure) return Task.FromResult(Result.Failure<AssistantOperationAcceptedResponse>(failure));
+            Lost.Remove(request.RequestId);
+            return Task.FromResult(Result.Success(new AssistantOperationAcceptedResponse(request.RequestId, "pending")));
+        }
+
+        public Task<Result> CancelAsync(AssistantChannelContext context, Guid requestId, CancellationToken cancellationToken)
+        {
+            events.Add("cancel");
+            Canceled.Add(requestId);
+            return Task.FromResult(Result.Success());
+        }
+
+        public Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context, Guid requestId, CancellationToken cancellationToken)
+        {
+            events.Add("get");
+            ReadContexts.Add(context);
+            if (Lost.Contains(requestId) || Submitted.All(request => request.RequestId != requestId))
+            {
+                return Task.FromResult(Result.Failure<AssistantOperationResponse>(Error.NotFound("Ai.Assistant.NotFound", "The assistant resource was not found.")));
+            }
+
+            return Task.FromResult(Result.Success(finished.GetValueOrDefault(requestId) ?? new AssistantOperationResponse(requestId, "running", null, null, null)));
+        }
+
+        /// <summary>Termina la operación en <paramref name="state"/>; completa, con la propuesta de <c>helpdesk.classify@1</c>.</summary>
+        public void Complete(Guid requestId, string state, string? componentId, string? priorityId, string reason)
+        {
+            var proposal = state == "completed"
+                ? new AssistantObservedProposal(Guid.CreateVersion7(), Guid.CreateVersion7(), HelpdeskClassificationAssistantCapabilitySource.Reference,
+                    new HelpdeskClassificationProposalPayload(Choice(componentId), Choice(priorityId), reason))
+                : null;
+            finished[requestId] = new AssistantOperationResponse(requestId, state, proposal, null, proposal is null ? "provider_failed" : null)
+            {
+                Proposals = proposal is null ? [] : [proposal],
+            };
+        }
+
+        private static HelpdeskClassificationChoice? Choice(string? id) => id is null ? null : new(id, "Elegido " + id);
     }
 }

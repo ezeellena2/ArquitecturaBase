@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Domain.UnitTests.Modules.Helpdesk;
 
 /// <summary>
 /// La clasificación del pedido con IA (fase 5): sin decidir, pedida con sus opciones, clasificada entre ellas o sin
-/// clasificar con su motivo, y los topes de lo que se guarda.
+/// clasificar con su motivo, y los topes de lo que se guarda; la espera a la IA y el rechazo de Jira en la cola del envío.
 /// </summary>
 public sealed class HelpdeskClassificationTests
 {
@@ -271,6 +271,57 @@ public sealed class HelpdeskClassificationTests
         AssertError(request.MarkUnclassified(HelpdeskUnclassifiedReason.JiraRejected), "Helpdesk.Request.ClassificationNotChosen", ErrorType.Conflict);
         AssertError(Requested().MarkUnclassified(HelpdeskUnclassifiedReason.JiraRejected), "Helpdesk.Request.ClassificationNotChosen", ErrorType.Conflict);
         AssertError(NewRequest().MarkUnclassified(HelpdeskUnclassifiedReason.JiraRejected), "Helpdesk.Request.ClassificationNotChosen", ErrorType.Conflict);
+    }
+
+    [Fact]
+    public void Waiting_for_the_assistant_releases_the_reservation_without_counting_an_attempt_and_looks_again_in_three_seconds()
+    {
+        var request = Requested();
+        Assert.True(request.Reserve(Guid.CreateVersion7(), Now.AddMinutes(30), Now).IsSuccess);
+
+        Assert.True(request.AwaitClassification(Now).IsSuccess);
+
+        Assert.Equal(TimeSpan.FromSeconds(3), HelpdeskRequest.ClassificationRecheckDelay);
+        Assert.Equal((0, (DateTime?)Now.AddSeconds(3), (Guid?)null, (DateTime?)null, HelpdeskRequestState.Sending, false),
+            (request.Attempts, request.NextAttemptAtUtc, request.LeaseOwner, request.LeaseExpiresAtUtc, request.State, request.LastAttemptUncertain));
+        Assert.Equal((HelpdeskClassificationState.Requested, (Guid?)Operation), (request.ClassificationState, request.ClassificationOperationId));
+    }
+
+    [Fact]
+    public void Only_a_requested_classification_without_a_ticket_is_waited_for()
+    {
+        AssertError(NewRequest().AwaitClassification(Now), "Helpdesk.Request.ClassificationNotRequested", ErrorType.Conflict);
+
+        var classified = Requested();
+        Assert.True(classified.Classify("10001", null, "Falla al guardar.").IsSuccess);
+        AssertError(classified.AwaitClassification(Now), "Helpdesk.Request.ClassificationNotRequested", ErrorType.Conflict);
+
+        var withTicket = Requested();
+        Assert.True(withTicket.RecordTicket("SOP-7").IsSuccess);
+        AssertError(withTicket.AwaitClassification(Now), "Helpdesk.Request.ClassificationAfterTicket", ErrorType.Conflict);
+        Assert.Equal((DateTime?)Now.AddMinutes(-1), withTicket.NextAttemptAtUtc);
+    }
+
+    [Fact]
+    public void When_jira_rejects_the_fields_the_request_goes_out_unclassified_at_once_without_counting_an_attempt()
+    {
+        var request = Requested();
+        Assert.True(request.Classify("10001", "3", "Falla al guardar.").IsSuccess);
+        Assert.True(request.Reserve(Guid.CreateVersion7(), Now.AddMinutes(30), Now).IsSuccess);
+
+        Assert.True(request.RecordClassificationRejected(Now).IsSuccess);
+
+        Assert.Equal((HelpdeskClassificationState.Unclassified, (HelpdeskUnclassifiedReason?)HelpdeskUnclassifiedReason.JiraRejected),
+            (request.ClassificationState, request.UnclassifiedReason));
+        AssertNoChoice(request);
+        Assert.Equal((0, (DateTime?)Now, (Guid?)null, (DateTime?)null), (request.Attempts, request.NextAttemptAtUtc, request.LeaseOwner, request.LeaseExpiresAtUtc));
+
+        // Without a classification chosen there is nothing Jira could have rejected: nothing changes.
+        var reserved = Requested();
+        var owner = Guid.CreateVersion7();
+        Assert.True(reserved.Reserve(owner, Now.AddMinutes(30), Now).IsSuccess);
+        AssertError(reserved.RecordClassificationRejected(Now), "Helpdesk.Request.ClassificationNotChosen", ErrorType.Conflict);
+        Assert.Equal((HelpdeskClassificationState.Requested, (Guid?)owner), (reserved.ClassificationState, reserved.LeaseOwner));
     }
 
     [Fact]

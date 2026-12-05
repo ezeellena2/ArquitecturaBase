@@ -76,6 +76,9 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <summary>Lo que tarda la búsqueda de Jira en ver un ticket recién creado.</summary>
     public static readonly TimeSpan SearchDelay = TimeSpan.FromMinutes(1);
 
+    /// <summary>Cada cuánto vuelve a mirar el envío la clasificación pedida a la IA, mientras el ticket la espera (fase 5).</summary>
+    public static readonly TimeSpan ClassificationRecheckDelay = TimeSpan.FromSeconds(3);
+
     public static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
 
@@ -495,6 +498,35 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         ClassificationPriorityId = null;
         ClassificationPriorityName = null;
         ClassificationReason = null;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// La clasificación pedida sigue sin terminar: el envío suelta la reserva sin contar un intento, porque nada falló, y vuelve a
+    /// mirarla en <see cref="ClassificationRecheckDelay"/>. Mientras, el worker sigue con los demás pedidos. Sólo sin ticket.
+    /// </summary>
+    public Result AwaitClassification(DateTime nowUtc)
+    {
+        if (TicketKey is not null) return HelpdeskRequestErrors.ClassificationAfterTicket;
+        if (ClassificationState != HelpdeskClassificationState.Requested) return HelpdeskRequestErrors.ClassificationNotRequested;
+
+        NextAttemptAtUtc = nowUtc.Add(ClassificationRecheckDelay);
+        ReleaseLease();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Jira no aceptó el componente o la prioridad que eligió la IA (cambió la pantalla de alta): el pedido queda sin clasificar
+    /// (<see cref="HelpdeskUnclassifiedReason.JiraRejected"/>) y el alta se repite enseguida sin ellos. No cuenta un intento: el
+    /// rechazo es cierto, no hay ticket y repetirla no duplica.
+    /// </summary>
+    public Result RecordClassificationRejected(DateTime nowUtc)
+    {
+        var unclassified = MarkUnclassified(HelpdeskUnclassifiedReason.JiraRejected);
+        if (unclassified.IsFailure) return unclassified;
+
+        NextAttemptAtUtc = nowUtc;
+        ReleaseLease();
         return Result.Success();
     }
 

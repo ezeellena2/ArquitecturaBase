@@ -1,8 +1,10 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
@@ -40,4 +42,11 @@ internal sealed class HelpdeskTestModule : IApiTestModule
     /// <summary>El cliente real de Jira del host habla con <paramref name="jira"/>, que varios hosts pueden compartir.</summary>
     public static void UseJira(IServiceCollection services, SimulatedJira jira) =>
         services.AddHttpClient(HelpdeskInfrastructureRegistration.JiraHttpClientName).ConfigurePrimaryHttpMessageHandler(() => jira);
+
+    /// <summary>La IA del host, para la clasificación del envío (fase 5), es <paramref name="assistant"/>, que varios hosts pueden compartir.</summary>
+    public static void UseAssistant(IServiceCollection services, SimulatedAssistant assistant)
+    {
+        services.RemoveAll<IAssistantOperations>();
+        services.AddSingleton<IAssistantOperations>(assistant);
+    }
 }

@@ -21,7 +21,10 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// aunque no lo tome. El efecto corre sin transacción: busca antes de crear si el intento anterior quedó incierto, guarda la
 /// clave apenas existe en su propio límite y sube sólo las capturas que el ticket no tiene. La confirmación guarda el
 /// resultado sólo si la reserva sigue siendo propia. Los logs llevan el id del pedido, la clave y los códigos, nunca el
-/// contenido, el nombre ni el correo.
+/// contenido, el nombre ni el correo. Antes del efecto, el worker corre la clasificación con IA (fase 5,
+/// <see cref="IHelpdeskClassificationService"/>): la reserva lleva en qué iba y el borrador, la guardada; la confirmación suelta
+/// sin contar un intento el pedido que espera a la IA, y el que Jira rechazó por la clasificación queda sin ella y vuelve a
+/// tocarle enseguida.
 /// </summary>
 internal sealed partial class HelpdeskDispatchService(
     IHelpdeskRequestRepository requests,
@@ -95,6 +98,10 @@ internal sealed partial class HelpdeskDispatchService(
                 case HelpdeskDispatchOutcome.Failed:
                     request.RecordFailure(nowUtc);
                     return Result.Success();
+                case HelpdeskDispatchOutcome.Waiting:
+                    return request.AwaitClassification(nowUtc);
+                case HelpdeskDispatchOutcome.ClassificationRejected:
+                    return request.RecordClassificationRejected(nowUtc);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(sent), sent.Outcome, "Unknown dispatch outcome.");
             }
@@ -141,7 +148,13 @@ internal sealed partial class HelpdeskDispatchService(
                 CaptureFileName(file.Position, file.StoredFileId, file.ContentType), file.StorageKey, file.ContentType))],
             video is null
                 ? null
-                : new HelpdeskDispatchCapture(VideoFileName(video.StoredFileId, video.ContentType), video.StorageKey, video.ContentType));
+                : new HelpdeskDispatchCapture(VideoFileName(video.StoredFileId, video.ContentType), video.StorageKey, video.ContentType))
+        {
+            ClassificationState = request.ClassificationState,
+            ClassificationOperation = request is { TicketKey: null, ClassificationState: HelpdeskClassificationState.Requested }
+                ? HelpdeskClassificationRequestPolicy.Request(request)
+                : null,
+        };
     }
 
     private HelpdeskTicketDraft Draft(HelpdeskRequest request) => new(
@@ -151,7 +164,8 @@ internal sealed partial class HelpdeskDispatchService(
         [options.Value.CustomerLabel ?? throw new InvalidOperationException("The validator requires the customer label with Helpdesk on."),
             HelpdeskTicketDraft.RequestLabel(request.Id)],
         new HelpdeskTicketHeader(request.RequesterName, request.RequesterEmail, request.ScreenName, request.ScreenPath,
-            request.AppVersion, request.LastTraceId, request.Origin));
+            request.AppVersion, request.LastTraceId, request.Origin),
+        HelpdeskTicketClassification.Of(request));
 
     private async Task<HelpdeskDispatchOutcome> SendCoreAsync(HelpdeskDispatchWorkResponse work, CancellationToken cancellationToken)
     {
@@ -201,6 +215,10 @@ internal sealed partial class HelpdeskDispatchService(
             case HelpdeskTicketCreateResult.Rejected rejected:
                 CreateRejected(logger, work.RequestId, rejected.StatusCode);
                 return (null, HelpdeskDispatchOutcome.Failed);
+            case HelpdeskTicketCreateResult.ClassificationRejected:
+                // Certain: there is no ticket. The confirmation saves it unclassified and the create is repeated at once without them.
+                ClassificationRejected(logger, work.RequestId);
+                return (null, HelpdeskDispatchOutcome.ClassificationRejected);
             default:
                 CreateUncertain(logger, work.RequestId);
                 return (null, HelpdeskDispatchOutcome.Uncertain);
@@ -270,6 +288,9 @@ internal sealed partial class HelpdeskDispatchService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Jira rejected the ticket of helpdesk request {RequestId} with status {StatusCode}")]
     private static partial void CreateRejected(ILogger logger, Guid requestId, int statusCode);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Jira rejected the component or the priority of helpdesk request {RequestId}; its ticket is created again without them")]
+    private static partial void ClassificationRejected(ILogger logger, Guid requestId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Helpdesk request {RequestId} could not record ticket {TicketKey}: {ErrorCode}")]
     private static partial void TicketKeyNotRecorded(ILogger logger, Guid requestId, string ticketKey, string errorCode);

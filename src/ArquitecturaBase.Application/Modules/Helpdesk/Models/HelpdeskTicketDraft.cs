@@ -56,6 +56,28 @@ public abstract record HelpdeskTicketClassification
 
     /// <summary>El ticket sale sin componente ni prioridad, por <paramref name="Reason"/>.</summary>
     public sealed record Unclassified(HelpdeskUnclassifiedReason Reason) : HelpdeskTicketClassification;
+
+    /// <summary>
+    /// La clasificación que guardó el pedido, con el id y el nombre de lo elegido entre sus opciones: null mientras no se decidió
+    /// (sin decidir o pedida).
+    /// </summary>
+    public static HelpdeskTicketClassification? Of(HelpdeskRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.ClassificationState switch
+        {
+            HelpdeskClassificationState.Classified => new Classified(
+                Choice(request.ClassificationComponentId, request.ClassificationComponentName),
+                Choice(request.ClassificationPriorityId, request.ClassificationPriorityName),
+                request.ClassificationReason ?? throw new InvalidOperationException("A classified request keeps its reason.")),
+            HelpdeskClassificationState.Unclassified => new Unclassified(
+                request.UnclassifiedReason ?? throw new InvalidOperationException("An unclassified request keeps its reason.")),
+            _ => null,
+        };
+    }
+
+    private static HelpdeskClassificationChoice? Choice(string? id, string? name) =>
+        id is null ? null : new HelpdeskClassificationChoice(id, name ?? throw new InvalidOperationException("A chosen option keeps its name."));
 }
 
 /// <summary>Un componente o una prioridad que eligió la IA: el id va en el campo del alta y el nombre, en el encabezado.</summary>

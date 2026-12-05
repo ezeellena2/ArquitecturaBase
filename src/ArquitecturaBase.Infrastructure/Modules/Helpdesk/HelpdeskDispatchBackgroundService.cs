@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,9 +11,12 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// <summary>
 /// Envía a Jira los pedidos de soporte (ADR 0036). Despierta con el aviso del alta (<see cref="HelpdeskDispatchSignal"/>) o
 /// cada <see cref="PollInterval"/>, así encuentra lo que el aviso no despertó (otro host, un reinicio). Cada pedido pasa por
-/// los tres pasos de <see cref="IHelpdeskDispatchService"/>, cada uno en un scope nuevo: la reserva, el efecto y la
-/// confirmación. Una vuelta sigue hasta que no quede trabajo vencido; un pedido que falla se registra y no frena a los demás.
-/// Se registra sólo con el módulo prendido y corta con el token del host.
+/// los pasos de <see cref="IHelpdeskDispatchService"/>, cada uno en un scope nuevo: la reserva, la clasificación con IA (fase 5,
+/// <see cref="IHelpdeskClassificationService"/>), el efecto y la confirmación. Un pedido que espera a la IA suelta la reserva y
+/// la vuelta sigue con los demás; mientras alguno espere, la próxima vuelta llega a los
+/// <see cref="HelpdeskRequest.ClassificationRecheckDelay"/> y no a los 30 s. Uno cuyo alta Jira rechazó por la clasificación se
+/// envía otra vez enseguida, ya sin ella. Una vuelta sigue hasta que no quede trabajo vencido; un pedido que falla se registra y
+/// no frena a los demás. Se registra sólo con el módulo prendido y corta con el token del host.
 /// </summary>
 internal sealed partial class HelpdeskDispatchBackgroundService(
     HelpdeskDispatchSignal signal,
@@ -30,14 +34,19 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
     /// vuelta y sus tres pasos (<see cref="IHelpdeskReplyDispatchService"/>). La usan el
     /// ciclo en segundo plano y los tests, que la llaman cuando quieren.
     /// </summary>
-    public async Task ProcessDueAsync(CancellationToken cancellationToken)
+    public Task ProcessDueAsync(CancellationToken cancellationToken) => ProcessDueCoreAsync(cancellationToken);
+
+    // Whether a request was left waiting for its classification: then the next round comes in a few seconds.
+    private async Task<bool> ProcessDueCoreAsync(CancellationToken cancellationToken)
     {
+        var waiting = false;
         await ProcessRoundAsync(
             provider => provider.GetRequiredService<IHelpdeskDispatchService>().ListDueIdsAsync(cancellationToken),
-            DispatchAsync, cancellationToken);
+            async (requestId, ct) => waiting |= await DispatchAsync(requestId, ct), cancellationToken);
         await ProcessRoundAsync(
             provider => provider.GetRequiredService<IHelpdeskReplyDispatchService>().ListDueIdsAsync(cancellationToken),
             DispatchReplyAsync, cancellationToken);
+        return waiting;
     }
 
     private async Task ProcessRoundAsync(Func<IServiceProvider, Task<IReadOnlyList<Guid>>> listDue,
@@ -76,9 +85,10 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
         // The first round runs at startup: it sends what was left before a restart.
         while (!stoppingToken.IsCancellationRequested)
         {
+            var waiting = false;
             try
             {
-                await ProcessDueAsync(stoppingToken);
+                waiting = await ProcessDueCoreAsync(stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
@@ -86,11 +96,21 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
                 LogRoundFailed(logger, exception.GetType().Name);
             }
 
-            await signal.WaitAsync(PollInterval, timeProvider, stoppingToken);
+            // A request waiting for the assistant is looked at again in a few seconds; the rest, with a notice or the periodic scan.
+            await signal.WaitAsync(waiting ? HelpdeskRequest.ClassificationRecheckDelay : PollInterval, timeProvider, stoppingToken);
         }
     }
 
-    private async Task DispatchAsync(Guid requestId, CancellationToken cancellationToken)
+    // Jira did not take the classification: the confirmation saved the request without it, due at once, so it goes again now.
+    // Whether the request is left waiting for the assistant.
+    private async Task<bool> DispatchAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var outcome = await DispatchOnceAsync(requestId, cancellationToken);
+        if (outcome == HelpdeskDispatchOutcome.ClassificationRejected) outcome = await DispatchOnceAsync(requestId, cancellationToken);
+        return outcome == HelpdeskDispatchOutcome.Waiting;
+    }
+
+    private async Task<HelpdeskDispatchOutcome?> DispatchOnceAsync(Guid requestId, CancellationToken cancellationToken)
     {
         HelpdeskDispatchWorkResponse? work;
         await using (var reservation = scopes.CreateAsyncScope())
@@ -98,16 +118,30 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
             work = await reservation.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().ReserveAsync(requestId, cancellationToken);
         }
 
-        if (work is null) return;
+        if (work is null) return null;
+
+        // The classification goes before the ticket: it can end the attempt waiting for the assistant, or failed.
+        HelpdeskClassificationResponse classified;
+        await using (var classification = scopes.CreateAsyncScope())
+        {
+            classified = await classification.ServiceProvider.GetRequiredService<IHelpdeskClassificationService>()
+                .ClassifyAsync(work, cancellationToken);
+        }
 
         HelpdeskSendResponse sent;
-        await using (var effect = scopes.CreateAsyncScope())
+        if (classified.Ended is { } ended)
         {
-            sent = await effect.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().SendAsync(work, cancellationToken);
+            sent = new HelpdeskSendResponse(ended);
+        }
+        else
+        {
+            await using var effect = scopes.CreateAsyncScope();
+            sent = await effect.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().SendAsync(classified.Work, cancellationToken);
         }
 
         await using var completion = scopes.CreateAsyncScope();
         await completion.ServiceProvider.GetRequiredService<IHelpdeskDispatchService>().CompleteAsync(work, sent, cancellationToken);
+        return sent.Outcome;
     }
 
     private async Task DispatchReplyAsync(Guid replyId, CancellationToken cancellationToken)

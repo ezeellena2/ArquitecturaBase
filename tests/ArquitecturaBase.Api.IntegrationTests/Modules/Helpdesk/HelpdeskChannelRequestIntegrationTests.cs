@@ -160,10 +160,12 @@ public sealed class HelpdeskChannelRequestIntegrationTests(ApiFactory factory)
         WebApplicationFactory<Program> host,
         SupportRequestCreationRequest request)
     {
+        // The creation waits 5 s on this clock; at 100 ms each 50 ms of real time, the worker in the background has about 2.5 s to
+        // classify (without the assistant: unclassified) and create the ticket, captures included.
         var task = ExecuteChannelAsync(host, channel => channel.CreateAsync(request, Ct));
         for (var round = 0; round < 600 && !task.IsCompleted; round++)
         {
-            factory.Clock.Advance(TimeSpan.FromMilliseconds(500));
+            factory.Clock.Advance(TimeSpan.FromMilliseconds(100));
             await Task.Delay(50, Ct);
         }
 
