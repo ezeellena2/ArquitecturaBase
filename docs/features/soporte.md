@@ -228,6 +228,7 @@ existe sólo con la conexión prendida.
 | `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando» (fases 2 y 4) |
 | `POST api/helpdesk/requests/{id}/joins` | `helpdesk.request` | Sumarse a un pedido abierto («A mí también me pasa», fase 4): 202 con la adhesión «Enviando», 404 o 409 |
 | `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 con `Helpdesk.Request.NotClosed` |
+| `POST api/helpdesk/requests/{id}/confirmation` | `helpdesk.request` | «¿Se arregló?»: «Se arregló» o «Sigue pasando», 202 con la respuesta (fase 6) |
 | `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3), y la espera de «¿Se arregló?» (fase 6) |
 
 El alta responde 202 con `ToAcceptedResult`, con el pedido en el cuerpo y sin `Location`: el ticket de Jira se crea
@@ -604,6 +605,20 @@ y SO60-A a SO64 del diseño del front) y en programación con AB-211.
   categoría «Por hacer» (`new`). Si no estaba «Listo» responde «ya abierto» sin mover nada, así un reintento no lo reabre
   dos veces. Un 4xx (el 403 sin «Transicionar incidencias») o la falta de esa transición es un rechazo; 408, 429, 5xx o
   el vencimiento de los 30 s, incierto.
+- **`POST api/helpdesk/requests/{id}/confirmation`** con `{ "fixed": true }` («Se arregló») o `{ "fixed": false, "text": "…" }`
+  («Sigue pasando», obligatorio y que entra en 4.000 caracteres con «Sigue pasando. » adelante; si no, 400 en `text`), con
+  `helpdesk.request`. Un pedido que quien llama no puede ver es 404; si no le corresponde la pregunta (no es quien lo pidió,
+  no es un problema «Resuelto», ya contestó desde la resolución o pasaron los días de `confirmationDays` desde `ClosedAtUtc`),
+  409 `Helpdesk.Request.ConfirmationNotDue`. Guarda la respuesta `fixed` o `stillHappening` con el nombre de quien pidió y
+  `ConfirmedAtUtc`, despierta al worker y responde 202 con la respuesta «Enviando».
+- **El detalle** suma `canConfirm` (la misma regla, calculada en el servidor) y `origin` `system`; la lista, `origin`
+  (`whatsapp` o `system`, omitido en los de la app), y los mensajes, `kind` `fixed`, `stillHappening` o `recurred`. En un
+  pedido «Sistema» `canJoin`, `canReply` y `canConfirm` no van, y responder o sumarse da 404 aunque la API lo pida.
+- **El envío que reabre** (`HelpdeskReplyDispatchService`): una respuesta `stillHappening` o `recurred` busca su marca si el
+  intento anterior quedó incierto y, si no la encuentra, reabre el ticket antes de comentar (reabierto o ya abierto, sigue;
+  incierto, reintenta; rechazado, cuenta un intento fallido y desde el 5.º queda «No se pudo enviar» sin dejar de reintentar).
+  Si lo movió, la confirmación deja el pedido «Por hacer» sin `ClosedAtUtc` aunque el comentario no haya llegado. En Jira,
+  «Confirmó», «Reabrió» o «Reabrió: Sistema» arriba de la marca.
 
 ## Pedidos por WhatsApp (fase 7)
 

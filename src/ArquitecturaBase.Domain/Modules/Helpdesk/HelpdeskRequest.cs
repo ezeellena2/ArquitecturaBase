@@ -762,13 +762,18 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// el plazo de la configuración del módulo. Otra respuesta no la contesta: sólo <see cref="Confirm"/>.
     /// </summary>
     public bool IsAwaitingConfirmation(DateTime nowUtc, int confirmationDays) =>
-        Origin != HelpdeskRequestOrigin.System
-        && Type == HelpdeskRequestType.Problem
-        && State == HelpdeskRequestState.Received
-        && TicketStatus == HelpdeskTicketStatus.Done
-        && ClosedAtUtc is { } resolvedAtUtc
+        IsAwaitingConfirmationState(Origin, Type, State, TicketStatus, ClosedAtUtc, ConfirmedAtUtc, confirmationDays, nowUtc);
+
+    /// <summary>La misma condición sobre una proyección del lector, sin cargar el agregado entero (el detalle, para <c>canConfirm</c>).</summary>
+    public static bool IsAwaitingConfirmationState(HelpdeskRequestOrigin origin, HelpdeskRequestType type, HelpdeskRequestState state,
+        HelpdeskTicketStatus? ticketStatus, DateTime? closedAtUtc, DateTime? confirmedAtUtc, int confirmationDays, DateTime nowUtc) =>
+        origin != HelpdeskRequestOrigin.System
+        && type == HelpdeskRequestType.Problem
+        && state == HelpdeskRequestState.Received
+        && ticketStatus == HelpdeskTicketStatus.Done
+        && closedAtUtc is { } resolvedAtUtc
         && nowUtc < resolvedAtUtc.AddDays(confirmationDays)
-        && (ConfirmedAtUtc is null || ConfirmedAtUtc < resolvedAtUtc);
+        && (confirmedAtUtc is null || confirmedAtUtc < resolvedAtUtc);
 
     /// <summary>Si está cerrado, venció su plazo de retención (JT37) y no espera «¿Se arregló?» (JT62).</summary>
     public bool IsExpiredClosed(DateTime nowUtc, int retentionDays, int confirmationDays) =>

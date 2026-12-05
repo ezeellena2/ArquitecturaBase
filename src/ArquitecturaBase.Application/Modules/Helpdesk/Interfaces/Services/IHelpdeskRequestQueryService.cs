@@ -18,7 +18,4 @@ public interface IHelpdeskRequestQueryService
     /// Abrir uno propio con novedades las borra.
     /// </summary>
     Task<Result<HelpdeskRequestDetailResponse>> GetAsync(Guid requestId, CancellationToken cancellationToken);
-
-    /// <summary>El contenido de una captura del pedido, con la misma regla de quién lo ve; abrirla no borra lo nuevo.</summary>
-    Task<Result<HelpdeskCaptureFileResponse>> OpenCaptureAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken);
 }

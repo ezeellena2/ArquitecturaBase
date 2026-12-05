@@ -17,10 +17,14 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// (<c>OnAnyResult</c>, con un dueño nuevo por <see cref="HelpdeskDispatchService.LeaseDuration"/>), el efecto sin transacción
 /// (si el intento anterior quedó incierto busca primero el comentario por su marca) y la confirmación. El id de un comentario
 /// entregado se guarda aunque la reserva ya no sea propia, porque el comentario existe; un fallo o un incierto sólo cuentan con
-/// la reserva propia. Los logs llevan el id de la respuesta, el ticket y los códigos, nunca el texto ni el nombre.
+/// la reserva propia. Una respuesta que reabre el ticket («Sigue pasando» o «Volvió a pasar», fase 6) lo vuelve a «Por hacer»
+/// antes de comentar: el cliente mira el estado antes de moverlo, así un reintento no lo reabre dos veces, y si lo movió la
+/// confirmación lo anota en el pedido (<c>MarkReopened</c>) aunque el comentario no haya llegado. Los logs llevan el id de la
+/// respuesta, el ticket y los códigos, nunca el texto ni el nombre.
 /// </summary>
 internal sealed partial class HelpdeskReplyDispatchService(
     IHelpdeskReplyRepository replies,
+    IHelpdeskRequestRepository requests,
     IHelpdeskRequestReader reader,
     IHelpdeskTicketClient tickets,
     IOptions<HelpdeskOptions> options,
@@ -64,6 +68,9 @@ internal sealed partial class HelpdeskReplyDispatchService(
             if (await replies.GetAsync(work.ReplyId, ct) is not { } reply) return HelpdeskReplyErrors.Reserved;
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
+            // The ticket is back in «Por hacer» whoever holds the reservation now, even if the comment did not arrive: a fact too.
+            if (sent.Reopened && await requests.GetAsync(reply.RequestId, ct) is { } request) request.MarkReopened();
+
             // The comment exists in Jira whoever holds the reservation now: its id is a fact.
             if (sent.Outcome == HelpdeskDispatchOutcome.Delivered)
             {
@@ -104,7 +111,8 @@ internal sealed partial class HelpdeskReplyDispatchService(
                 reply.ScreenName,
                 reply.ScreenPath,
                 reply.AppVersion,
-                reply.LastTraceId));
+                reply.LastTraceId),
+            reply.ReopensTicket);
     }
 
     private async Task<HelpdeskReplySendResponse> SendCoreAsync(HelpdeskReplyWorkResponse work, CancellationToken cancellationToken)
@@ -122,19 +130,47 @@ internal sealed partial class HelpdeskReplyDispatchService(
             }
         }
 
+        // The comment goes after the move: if it is already there, the move was done before and nothing is moved again.
+        var reopened = false;
+        if (work.ReopensTicket)
+        {
+            switch (await tickets.ReopenAsync(work.TicketKey, cancellationToken))
+            {
+                case HelpdeskTicketReopenResult.Reopened:
+                    TicketReopened(logger, work.ReplyId, work.TicketKey);
+                    reopened = true;
+                    break;
+                case HelpdeskTicketReopenResult.Rejected rejected:
+                    ReopenRejected(logger, work.ReplyId, work.TicketKey, rejected.StatusCode);
+                    return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null);
+                case HelpdeskTicketReopenResult.Uncertain:
+                    ReopenUncertain(logger, work.ReplyId, work.TicketKey);
+                    return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Uncertain, null);
+            }
+        }
+
         switch (await tickets.CommentAsync(work.TicketKey, work.Draft, cancellationToken))
         {
             case HelpdeskCommentCreateResult.Created created:
                 CommentCreated(logger, work.ReplyId, work.TicketKey);
-                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Delivered, created.Id);
+                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Delivered, created.Id, reopened);
             case HelpdeskCommentCreateResult.Rejected rejected:
                 CommentRejected(logger, work.ReplyId, work.TicketKey, rejected.StatusCode);
-                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null);
+                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null, reopened);
             default:
                 CommentUncertain(logger, work.ReplyId, work.TicketKey);
-                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Uncertain, null);
+                return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Uncertain, null, reopened);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk reply {ReplyId} moved ticket {TicketKey} back to to do")]
+    private static partial void TicketReopened(ILogger logger, Guid replyId, string ticketKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Helpdesk reply {ReplyId} got no certain answer moving ticket {TicketKey} back to to do; nothing was commented")]
+    private static partial void ReopenUncertain(ILogger logger, Guid replyId, string ticketKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Jira did not move ticket {TicketKey} of helpdesk reply {ReplyId} back to to do, with status {StatusCode}")]
+    private static partial void ReopenRejected(ILogger logger, Guid replyId, string ticketKey, int? statusCode);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk reply {ReplyId} created its comment on ticket {TicketKey}")]
     private static partial void CommentCreated(ILogger logger, Guid replyId, string ticketKey);

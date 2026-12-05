@@ -26,7 +26,8 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
     IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync,
-    IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos, IHelpdeskLimitsService limits) : ControllerBase
+    IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos, IHelpdeskLimitsService limits,
+    IHelpdeskCaptureService captures) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -53,7 +54,7 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     public async Task<IActionResult> OpenCapture([FromRoute] Guid id, [FromRoute] Guid fileId, CancellationToken cancellationToken)
     {
         Response.Headers.XContentTypeOptions = "nosniff";
-        var result = await queries.OpenCaptureAsync(id, fileId, cancellationToken);
+        var result = await captures.OpenAsync(id, fileId, cancellationToken);
         return result.IsFailure ? result.ToActionResult(this) : File(result.Value.Content, result.Value.ContentType, enableRangeProcessing: true);
     }
 
@@ -75,6 +76,14 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reply([FromRoute] Guid id, [FromBody] ReplyToHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
         (await replies.CreateAsync(id, new ReplyToHelpdeskRequestRequest(request.Text), cancellationToken)).ToAcceptedResult(this);
+
+    [HttpPost("requests/{id:guid}/confirmation")]
+    [ProducesResponseType<HelpdeskMessageResponse>(StatusCodes.Status202Accepted)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Confirm([FromRoute] Guid id, [FromBody] ConfirmHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
+        (await replies.ConfirmAsync(id, new ConfirmHelpdeskRequestRequest(request.Fixed, request.Text), cancellationToken)).ToAcceptedResult(this);
 
     [HttpPost("requests/{id:guid}/joins")]
     [ProducesResponseType<HelpdeskMessageResponse>(StatusCodes.Status202Accepted)]

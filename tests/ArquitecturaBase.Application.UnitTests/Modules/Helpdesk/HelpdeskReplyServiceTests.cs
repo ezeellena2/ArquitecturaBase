@@ -128,6 +128,111 @@ public sealed class HelpdeskReplyServiceTests
         Assert.Empty(fixture.Events);
     }
 
+    [Fact]
+    public async Task Confirming_my_resolved_problem_saves_it_fixed_sending_in_one_boundary_and_wakes_the_worker()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddResolvedRequest(fixture.UserId);
+
+        var result = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(true, null), Ct);
+
+        Assert.True(result.IsSuccess);
+        var saved = Assert.Single(fixture.Replies.Added);
+        Assert.Equal((saved.Id, "requester", "Se arregló.", "sending", "fixed", true),
+            (result.Value.Id, result.Value.Author, result.Value.Text, result.Value.State, result.Value.Kind, result.Value.IsMine));
+        Assert.Equal((HelpdeskReplyKind.Fixed, fixture.Time.GetUtcNow().UtcDateTime), (saved.Kind, request.ConfirmedAtUtc));
+        Assert.Equal(["commit", "notify"], fixture.Events);
+    }
+
+    [Fact]
+    public async Task Still_happening_carries_what_still_happens_and_reopens_the_ticket()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddResolvedRequest(fixture.UserId);
+
+        var result = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(false, "  Sigue sin guardar  "), Ct);
+
+        Assert.Equal(("Sigue pasando. Sigue sin guardar", "stillHappening"), (result.Value.Text, result.Value.Kind));
+        Assert.True(Assert.Single(fixture.Replies.Added).ReopensTicket);
+    }
+
+    [Fact]
+    public async Task A_request_the_person_cannot_see_is_not_found_and_saves_nothing()
+    {
+        var fixture = new Fixture();
+        var foreign = fixture.AddResolvedRequest(Guid.CreateVersion7());
+
+        var result = await fixture.Service().ConfirmAsync(foreign.Id, new ConfirmHelpdeskRequestRequest(true, null), Ct);
+        var missing = await fixture.Service().ConfirmAsync(Guid.CreateVersion7(), new ConfirmHelpdeskRequestRequest(true, null), Ct);
+
+        Assert.Equal((HelpdeskRequestErrors.NotFound, HelpdeskRequestErrors.NotFound), (result.Error, missing.Error));
+        Assert.Empty(fixture.Replies.Added);
+        Assert.DoesNotContain("notify", fixture.Events);
+    }
+
+    [Fact]
+    public async Task A_request_that_does_not_wait_for_the_answer_conflicts_also_after_the_days_of_the_settings()
+    {
+        var fixture = new Fixture();
+        var open = fixture.AddRequest(fixture.UserId, "SOP-9");
+        Assert.True(open.MarkReceived().IsSuccess);
+        var resolved = fixture.AddResolvedRequest(fixture.UserId);
+        fixture.Settings = new HelpdeskSettingsResponse(100, 5, 90, 2, 1);
+        fixture.Time.Advance(TimeSpan.FromDays(2));
+
+        var notResolved = await fixture.Service().ConfirmAsync(open.Id, new ConfirmHelpdeskRequestRequest(true, null), Ct);
+        var expired = await fixture.Service().ConfirmAsync(resolved.Id, new ConfirmHelpdeskRequestRequest(false, "Sigue"), Ct);
+
+        Assert.Equal((HelpdeskRequestErrors.ConfirmationNotDue, HelpdeskRequestErrors.ConfirmationNotDue), (notResolved.Error, expired.Error));
+        Assert.Empty(fixture.Replies.Added);
+    }
+
+    [Theory]
+    [InlineData(false, null, "text")]
+    [InlineData(false, "   ", "text")]
+    [InlineData(null, "Sigue", "fixed")]
+    public async Task Still_happening_without_text_or_without_a_choice_is_a_validation_error_that_opens_no_boundary(bool? @fixed, string? text,
+        string field)
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddResolvedRequest(fixture.UserId);
+
+        var result = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(@fixed, text), Ct);
+
+        Assert.Equal([field], Assert.IsType<ValidationError>(result.Error).Errors.Keys);
+        Assert.Equal(0, fixture.UnitOfWork.Transactions);
+    }
+
+    [Fact]
+    public async Task What_still_happens_fits_with_its_prefix_and_its_request_hides_the_text()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddResolvedRequest(fixture.UserId);
+        var longest = new string('a', ConfirmHelpdeskRequestRequestValidator.MaxStillHappeningLength);
+
+        var tooLong = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(false, longest + "a"), Ct);
+        var fits = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(false, longest), Ct);
+
+        Assert.Equal(["text"], Assert.IsType<ValidationError>(tooLong.Error).Errors.Keys);
+        Assert.True(fits.IsSuccess);
+        Assert.DoesNotContain("aaa", new ConfirmHelpdeskRequestRequest(false, longest).ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Nobody_replies_to_a_system_request()
+    {
+        var fixture = new Fixture();
+        var system = HelpdeskRequest.CreateSystem("6f1c2b9e0a7d4c3b8e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5", "Worker",
+            "System.TimeoutException", null, "abc1234", fixture.Time.GetUtcNow().UtcDateTime).Value;
+        Assert.True(system.RecordTicket("SOP-77").IsSuccess);
+        fixture.Requests.Add(system);
+
+        var result = await fixture.Service().CreateAsync(system.Id, new ReplyToHelpdeskRequestRequest("Hola"), Ct);
+
+        Assert.Equal(HelpdeskRequestErrors.NotFound, result.Error);
+        Assert.Empty(fixture.Replies.Added);
+    }
+
     private sealed class Fixture
     {
         public Fixture(string? displayName = "Ana Pruebas")
@@ -147,6 +252,15 @@ public sealed class HelpdeskReplyServiceTests
         public RecordingSignal Signal { get; }
         public FakeReplies Replies { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
+        public HelpdeskSettingsResponse Settings { get; set; } = new(100, 5, 90, 7, 1);
+
+        public HelpdeskRequest AddResolvedRequest(Guid requester)
+        {
+            var request = AddRequest(requester, "SOP-" + (Requests.Count + 10));
+            Assert.True(request.MarkReceived().IsSuccess);
+            request.SyncTicket(HelpdeskTicketStatus.Done, [], Time.GetUtcNow().UtcDateTime, Time.GetUtcNow().UtcDateTime);
+            return request;
+        }
 
         public HelpdeskRequest AddRequest(Guid requester, string? ticketKey)
         {
@@ -158,13 +272,18 @@ public sealed class HelpdeskReplyServiceTests
         }
 
         public HelpdeskReplyService Service() => new(
-            RequestValidators.For(new ReplyToHelpdeskRequestRequestValidator()),
+            RequestValidators.For(new ReplyToHelpdeskRequestRequestValidator(), new ConfirmHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
             new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(new FakePermissionService()),
-                new FixedVersion()),
+                new FixedVersion(), new FakeSettings(() => Settings)),
             Signal,
             UnitOfWork,
             NullLogger<HelpdeskReplyService>.Instance);
+    }
+
+    private sealed class FakeSettings(Func<HelpdeskSettingsResponse> current) : IHelpdeskSettingsReader
+    {
+        public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) => Task.FromResult(current());
     }
 
     private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal

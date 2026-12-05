@@ -187,6 +187,108 @@ public sealed class HelpdeskReplyDispatchServiceTests
         Assert.Null(reply.LeaseOwner);
     }
 
+    [Fact]
+    public async Task Still_happening_moves_the_ticket_back_before_commenting_once_and_the_request_is_no_longer_resolved()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(reply.Id));
+
+        Assert.Equal(["commit", "reserve", "reopen", "comment", "commit"], fixture.Events);
+        var comment = Assert.Single(fixture.Jira.Comments);
+        Assert.Equal((HelpdeskReplyKind.StillHappening, "Sigue pasando. Sigue sin guardar"), (comment.Draft.Kind, comment.Draft.Text));
+        Assert.Equal((HelpdeskTicketStatus.ToDo, (DateTime?)null, HelpdeskReplyState.Sent),
+            (request.TicketStatus, request.ClosedAtUtc, reply.State));
+    }
+
+    [Fact]
+    public async Task Fixed_only_comments_and_a_ticket_already_open_is_only_commented()
+    {
+        var fixture = new Fixture();
+        var (fixedRequest, fixedReply) = fixture.AddConfirmation(@fixed: true);
+        var (openRequest, stillReply) = fixture.AddConfirmation(@fixed: false);
+        fixture.Jira.ReopenScript.Enqueue(new HelpdeskTicketReopenResult.AlreadyOpen());
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(fixedReply.Id));
+        Assert.Equal(0, fixture.Jira.ReopenCalls);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(stillReply.Id));
+
+        Assert.Equal((1, 2), (fixture.Jira.ReopenCalls, fixture.Jira.Comments.Count));
+        Assert.Equal((HelpdeskTicketStatus.Done, HelpdeskTicketStatus.Done), (fixedRequest.TicketStatus, openRequest.TicketStatus));
+    }
+
+    [Fact]
+    public async Task An_uncertain_move_comments_nothing_and_the_retry_moves_and_comments_once()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+        fixture.Jira.ReopenScript.Enqueue(new HelpdeskTicketReopenResult.Uncertain());
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, await fixture.CycleAsync(reply.Id));
+        Assert.Empty(fixture.Jira.Comments);
+        Assert.Equal((1, true, HelpdeskTicketStatus.Done), (reply.Attempts, reply.LastAttemptUncertain, request.TicketStatus));
+
+        fixture.Time.Advance(HelpdeskRequest.MaxRetryDelay);
+        fixture.Jira.ReopenScript.Enqueue(new HelpdeskTicketReopenResult.AlreadyOpen());
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(reply.Id));
+
+        Assert.Single(fixture.Jira.Comments);
+        Assert.Equal(HelpdeskReplyState.Sent, reply.State);
+    }
+
+    [Fact]
+    public async Task A_refused_move_counts_failed_attempts_until_it_cannot_be_sent_and_keeps_retrying()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            fixture.Jira.ReopenScript.Enqueue(new HelpdeskTicketReopenResult.Rejected(403));
+            Assert.Equal(HelpdeskDispatchOutcome.Failed, await fixture.CycleAsync(reply.Id));
+            fixture.Time.Advance(HelpdeskRequest.MaxRetryDelay);
+        }
+
+        Assert.Empty(fixture.Jira.Comments);
+        Assert.Equal((HelpdeskReplyState.Failed, 5, HelpdeskTicketStatus.Done), (reply.State, reply.Attempts, request.TicketStatus));
+        Assert.Equal([reply.Id], await fixture.Service().ListDueIdsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_moved_ticket_whose_comment_was_lost_is_marked_reopened_and_the_retry_finds_the_comment_without_moving_it_again()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+        fixture.Jira.CommentScript.Enqueue(FakeJira.LoseResponse);
+
+        Assert.Equal(HelpdeskDispatchOutcome.Uncertain, await fixture.CycleAsync(reply.Id));
+        Assert.Equal(HelpdeskTicketStatus.ToDo, request.TicketStatus);
+
+        fixture.Time.Advance(HelpdeskRequest.MaxRetryDelay);
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(reply.Id));
+
+        Assert.Equal((1, 1), (fixture.Jira.ReopenCalls, fixture.Jira.Comments.Count));
+        Assert.Equal(HelpdeskReplyState.Sent, reply.State);
+    }
+
+    private sealed class FakeRequests(List<HelpdeskRequest> requests) : IHelpdeskRequestRepository
+    {
+        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(requests.SingleOrDefault(request => request.Id == requestId));
+
+        public void Add(HelpdeskRequest request) => throw new NotSupportedException();
+        public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class Fixture
     {
         private readonly bool enabled;
@@ -215,8 +317,25 @@ public sealed class HelpdeskReplyDispatchServiceTests
             return reply;
         }
 
+        public List<HelpdeskRequest> Requests { get; } = [];
+
+        // «¿Se arregló?» of a resolved problem: «Se arregló» or «Sigue pasando», which moves the ticket back first.
+        public (HelpdeskRequest Request, HelpdeskReply Reply) AddConfirmation(bool @fixed)
+        {
+            var now = Time.GetUtcNow().UtcDateTime;
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", Guid.CreateVersion7(), "Ana Pruebas",
+                "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], now).Value;
+            Assert.True(request.RecordTicket("SOP-8").IsSuccess);
+            Assert.True(request.MarkReceived().IsSuccess);
+            request.SyncTicket(HelpdeskTicketStatus.Done, [], now, now);
+            var reply = request.Confirm(request.RequesterUserId!.Value, @fixed, @fixed ? null : "Sigue sin guardar", 7, now).Value;
+            Requests.Add(request);
+            Replies.Saved.Add(reply);
+            return (request, reply);
+        }
+
         // Each step with a new service, as the worker does with a new scope.
-        public HelpdeskReplyDispatchService Service() => new(Replies, Replies, Jira,
+        public HelpdeskReplyDispatchService Service() => new(Replies, new FakeRequests(Requests), Replies, Jira,
             Options.Create(enabled
                 ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
                 : new HelpdeskOptions()),
@@ -343,8 +462,16 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not read comments.");
 
-        public Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public Queue<HelpdeskTicketReopenResult> ReopenScript { get; } = new();
+
+        public int ReopenCalls { get; private set; }
+
+        public Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken)
+        {
+            ReopenCalls++;
+            events.Add("reopen");
+            return Task.FromResult(ReopenScript.TryDequeue(out var scripted) ? scripted : new HelpdeskTicketReopenResult.Reopened());
+        }
 
         public Task<HelpdeskTicketPresenceResult> CheckTicketAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not check ticket presence.");

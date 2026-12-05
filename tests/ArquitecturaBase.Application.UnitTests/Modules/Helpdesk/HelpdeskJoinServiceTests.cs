@@ -154,6 +154,29 @@ public sealed class HelpdeskJoinServiceTests
     private static Task<ValidationError?> ValidateAsync(JoinHelpdeskRequestRequest request) =>
         RequestValidators.For(new JoinHelpdeskRequestRequestValidator()).ValidateAsync(request, Ct);
 
+    [Fact]
+    public async Task Nobody_joins_a_system_request_not_even_who_reads_them_all()
+    {
+        var fixture = new Fixture("Bruno Pruebas", "bruno@example.com");
+        fixture.Permissions.Permissions[fixture.UserId] = [HelpdeskPermissions.ReadAll];
+        var system = HelpdeskRequest.CreateSystem("6f1c2b9e0a7d4c3b8e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5", "Worker",
+            "System.TimeoutException", null, "abc1234", fixture.Time.GetUtcNow().UtcDateTime).Value;
+        Assert.True(system.RecordTicket("SOP-77").IsSuccess);
+        Assert.True(system.MarkReceived().IsSuccess);
+        fixture.Requests.Add(system);
+
+        var result = await fixture.Service().JoinAsync(system.Id, new JoinHelpdeskRequestRequest(null, "Formularios", "/forms/123", null), Ct);
+
+        Assert.Equal(HelpdeskRequestErrors.NotFound, result.Error);
+        Assert.Empty(system.Followers);
+    }
+
+    private sealed class DefaultSettings : IHelpdeskSettingsReader
+    {
+        public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(HelpdeskSettingsResponse.From(HelpdeskSettings.Create()));
+    }
+
     private sealed class Fixture
     {
         public Fixture(string? displayName, string email)
@@ -189,7 +212,8 @@ public sealed class HelpdeskJoinServiceTests
         public HelpdeskJoinService Service() => new(
             RequestValidators.For(new JoinHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(Permissions), new FixedVersion()),
+            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(Permissions), new FixedVersion(),
+                new DefaultSettings()),
             Signal,
             UnitOfWork,
             NullLogger<HelpdeskJoinService>.Instance);

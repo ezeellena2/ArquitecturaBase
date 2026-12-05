@@ -9,6 +9,7 @@ using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
 
@@ -28,6 +29,8 @@ public sealed class HelpdeskRequestQueryServiceTests
     private readonly FakeRequests requests = new();
     private readonly MemoryPrivateFileStore files = new();
     private readonly FakeUnitOfWork unitOfWork = new();
+    private readonly FakeTimeProvider time = new(new DateTimeOffset(CreatedAt.AddDays(3), TimeSpan.Zero));
+    private HelpdeskSettingsResponse settings = new(100, 5, 90, 7, 1);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -242,25 +245,25 @@ public sealed class HelpdeskRequestQueryServiceTests
         await files.WriteAsync("helpdesk/captura.png", new MemoryStream([1, 2, 3]), "image/png", Ct);
         reader.Capture = new HelpdeskCaptureFileRow(UserId, "helpdesk/captura.png", "image/png");
 
-        var mine = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+        var mine = await Captures().OpenAsync(Guid.CreateVersion7(), fileId, Ct);
 
         permissions.Permissions[UserId] = [HelpdeskPermissions.Request];
         reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
             HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.InProgress);
-        var openColleague = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+        var openColleague = await Captures().OpenAsync(Guid.CreateVersion7(), fileId, Ct);
 
         reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
             HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done);
-        var closedForeign = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+        var closedForeign = await Captures().OpenAsync(Guid.CreateVersion7(), fileId, Ct);
 
         reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
             HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done, IsFollowing: true);
-        var followedClosed = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+        var followedClosed = await Captures().OpenAsync(Guid.CreateVersion7(), fileId, Ct);
 
         permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
         reader.Capture = new HelpdeskCaptureFileRow(other, "helpdesk/captura.png", "image/png",
             HelpdeskRequestState.Received, "SOP-99", HelpdeskTicketStatus.Done);
-        var all = await Service().OpenCaptureAsync(Guid.CreateVersion7(), fileId, Ct);
+        var all = await Captures().OpenAsync(Guid.CreateVersion7(), fileId, Ct);
 
         Assert.Equal("image/png", mine.Value.ContentType);
         Assert.Equal(new byte[] { 1, 2, 3 }, ((MemoryStream)mine.Value.Content).ToArray());
@@ -274,9 +277,9 @@ public sealed class HelpdeskRequestQueryServiceTests
     [Fact]
     public async Task A_capture_that_is_not_in_the_database_or_not_in_the_storage_is_not_found()
     {
-        var absent = await Service().OpenCaptureAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), Ct);
+        var absent = await Captures().OpenAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), Ct);
         reader.Capture = new HelpdeskCaptureFileRow(UserId, "helpdesk/perdida.png", "image/png");
-        var lost = await Service().OpenCaptureAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), Ct);
+        var lost = await Captures().OpenAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), Ct);
 
         Assert.Equal(HelpdeskRequestErrors.NotFound, absent.Error);
         Assert.Equal(HelpdeskRequestErrors.NotFound, lost.Error);
@@ -470,10 +473,74 @@ public sealed class HelpdeskRequestQueryServiceTests
 
     private HelpdeskRequestQueryService Service() =>
         new(RequestValidators.For(new ListHelpdeskRequestsRequestValidator()), new FakeCurrentUser { UserId = UserId },
-            new HelpdeskAccessPolicy(permissions), reader, requests, files, unitOfWork, NullLogger<HelpdeskRequestQueryService>.Instance);
+            new HelpdeskAccessPolicy(permissions), reader, requests, new FakeSettings(() => settings), unitOfWork, time);
+
+    private HelpdeskCaptureService Captures() =>
+        new(new FakeCurrentUser { UserId = UserId }, new HelpdeskAccessPolicy(permissions), reader, files, NullLogger<HelpdeskCaptureService>.Instance);
+
+    [Fact]
+    public async Task My_resolved_problem_asks_whether_it_was_fixed_only_within_the_days_of_the_settings_and_until_answered()
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        reader.Detail = Detail(UserId, news: null) with { TicketStatus = HelpdeskTicketStatus.Done, ClosedAtUtc = now.AddDays(-2) };
+        Assert.True((await Service().GetAsync(reader.Detail.Id, Ct)).Value.CanConfirm);
+
+        settings = new HelpdeskSettingsResponse(100, 5, 90, 2, 2);
+        Assert.False((await Service().GetAsync(reader.Detail.Id, Ct)).Value.CanConfirm);
+
+        settings = new HelpdeskSettingsResponse(100, 5, 90, 7, 3);
+        reader.Detail = reader.Detail with { ConfirmedAtUtc = now.AddDays(-1) };
+        Assert.False((await Service().GetAsync(reader.Detail.Id, Ct)).Value.CanConfirm);
+
+        permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
+        reader.Detail = Detail(Guid.CreateVersion7(), news: null) with { TicketStatus = HelpdeskTicketStatus.Done, ClosedAtUtc = now.AddDays(-2) };
+        Assert.False((await Service().GetAsync(reader.Detail.Id, Ct)).Value.CanConfirm);
+    }
+
+    [Fact]
+    public async Task A_system_request_says_its_origin_and_kinds_and_offers_no_join_reply_or_confirmation()
+    {
+        permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
+        var recurred = new HelpdeskReplyRow(Guid.CreateVersion7(), "Volvió a pasar.", CreatedAt.AddHours(1), HelpdeskReplyState.Sent,
+            HelpdeskReplyKind.Recurred);
+        reader.Detail = Detail(UserId, news: null) with
+        {
+            RequesterUserId = null,
+            RequesterName = "",
+            Origin = HelpdeskRequestOrigin.System,
+            Replies = [recurred],
+        };
+
+        var open = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        reader.Detail = reader.Detail with { IsFollowing = true };
+        var followed = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+
+        Assert.Equal(("system", false, false, false), (open.Origin, open.CanJoin, open.CanReply, open.CanConfirm));
+        Assert.False(followed.CanReply);
+        var message = Assert.Single(open.Messages);
+        Assert.Equal(("requester", "recurred", (string?)null, false), (message.Author, message.Kind, message.AuthorName, message.IsMine));
+    }
+
+    [Fact]
+    public async Task The_list_says_the_origin_of_a_system_or_whatsapp_request_and_nothing_for_one_from_the_app()
+    {
+        permissions.Permissions[UserId] = [HelpdeskPermissions.ReadAll];
+        var app = reader.Rows[0];
+        reader.Rows = [app, app with { Id = Guid.CreateVersion7(), Origin = HelpdeskRequestOrigin.System, RequesterUserId = null, RequesterName = "" },
+            app with { Id = Guid.CreateVersion7(), Origin = HelpdeskRequestOrigin.WhatsApp }];
+
+        var result = await ListAsync(new ListHelpdeskRequestsRequest { Scope = "all" });
+
+        Assert.Equal([null, "system", "whatsapp"], result.Value.Items.Select(item => item.Origin));
+    }
 
     private Task<Result<PagedResult<HelpdeskRequestListItemResponse>>> ListAsync(ListHelpdeskRequestsRequest request) =>
         Service().ListAsync(request, Ct);
+
+    private sealed class FakeSettings(Func<HelpdeskSettingsResponse> current) : IHelpdeskSettingsReader
+    {
+        public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) => Task.FromResult(current());
+    }
 
     private sealed class FakeReader : IHelpdeskRequestReader
     {

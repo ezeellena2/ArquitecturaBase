@@ -61,14 +61,18 @@ public sealed record HelpdeskDispatchCapture(string FileName, string StorageKey,
 /// Una respuesta reservada para mandarla a Jira: el dueño de la reserva, el ticket, si el intento anterior quedó incierto
 /// (entonces se busca la marca antes de comentar) y el comentario. El <see cref="ToString"/> no muestra el contenido.
 /// </summary>
-public sealed record HelpdeskReplyWorkResponse(Guid ReplyId, Guid Owner, string TicketKey, bool SearchFirst, HelpdeskCommentDraft Draft)
+public sealed record HelpdeskReplyWorkResponse(Guid ReplyId, Guid Owner, string TicketKey, bool SearchFirst, HelpdeskCommentDraft Draft,
+    bool ReopensTicket = false)
 {
     public override string ToString() =>
         $"HelpdeskReplyWorkResponse {{ ReplyId = {ReplyId}, TicketKey = {TicketKey}, SearchFirst = {SearchFirst}, Content = [REDACTED] }}";
 }
 
-/// <summary>Lo que devuelve el efecto de una respuesta: cómo terminó y, si quedó entregada, el id del comentario.</summary>
-public sealed record HelpdeskReplySendResponse(HelpdeskDispatchOutcome Outcome, string? CommentId);
+/// <summary>
+/// Lo que devuelve el efecto de una respuesta: cómo terminó, si quedó entregada el id del comentario y si movió el ticket a «Por
+/// hacer» (fase 6), que es un hecho aunque el comentario no haya llegado.
+/// </summary>
+public sealed record HelpdeskReplySendResponse(HelpdeskDispatchOutcome Outcome, string? CommentId, bool Reopened = false);
 
 /// <summary>Lo que devuelve el efecto para la confirmación.</summary>
 public sealed record HelpdeskSendResponse(HelpdeskDispatchOutcome Outcome);

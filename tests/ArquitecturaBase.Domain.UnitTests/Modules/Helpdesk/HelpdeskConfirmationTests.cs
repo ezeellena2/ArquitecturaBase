@@ -22,6 +22,24 @@ public sealed class HelpdeskConfirmationTests
     }
 
     [Fact]
+    public void The_projection_of_a_reader_row_answers_like_the_request()
+    {
+        var request = Resolved();
+        var improvement = Resolved(HelpdeskRequestType.Improvement);
+
+        foreach (var (candidate, at) in new[] { (request, Now), (request, ResolvedAt.AddDays(Days)), (improvement, Now) })
+        {
+            Assert.Equal(candidate.IsAwaitingConfirmation(at, Days), HelpdeskRequest.IsAwaitingConfirmationState(candidate.Origin,
+                candidate.Type, candidate.State, candidate.TicketStatus, candidate.ClosedAtUtc, candidate.ConfirmedAtUtc, Days, at));
+        }
+
+        Assert.True(HelpdeskRequest.IsAwaitingConfirmationState(request.Origin, request.Type, request.State, request.TicketStatus,
+            request.ClosedAtUtc, request.ConfirmedAtUtc, Days, Now));
+        Assert.False(HelpdeskRequest.IsAwaitingConfirmationState(HelpdeskRequestOrigin.System, request.Type, request.State,
+            request.TicketStatus, request.ClosedAtUtc, null, Days, Now));
+    }
+
+    [Fact]
     public void An_improvement_is_not_asked()
     {
         var request = Resolved(HelpdeskRequestType.Improvement);

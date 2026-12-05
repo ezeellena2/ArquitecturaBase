@@ -91,7 +91,15 @@ internal static class JiraDocument
             return Document(Header(lines), Lines(bodyText));
         }
 
-        return Document(Header([("Respondió", draft.AuthorName), ("Marca", draft.Marker)]), Lines(draft.Text));
+        // «¿Se arregló?» (fase 6): who confirmed or reopened it, or the app when a failure came back; the text says which.
+        var author = draft.Kind switch
+        {
+            HelpdeskReplyKind.Fixed => ("Confirmó", draft.AuthorName),
+            HelpdeskReplyKind.StillHappening => ("Reabrió", draft.AuthorName),
+            HelpdeskReplyKind.Recurred => ("Reabrió", "Sistema"),
+            _ => ("Respondió", draft.AuthorName),
+        };
+        return Document(Header([author, ("Marca", draft.Marker)]), Lines(draft.Text));
     }
 
     /// <summary>

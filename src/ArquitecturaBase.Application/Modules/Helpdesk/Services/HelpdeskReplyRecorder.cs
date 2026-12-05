@@ -19,7 +19,8 @@ internal sealed class HelpdeskReplyRecorder(
     IHelpdeskReplyRepository replies,
     TimeProvider timeProvider,
     HelpdeskAccessPolicy access,
-    IHelpdeskAppVersion appVersion)
+    IHelpdeskAppVersion appVersion,
+    IHelpdeskSettingsReader settings)
 {
     public async Task<Result<HelpdeskMessageResponse>> RecordAsync(
         Guid requestId,
@@ -27,7 +28,9 @@ internal sealed class HelpdeskReplyRecorder(
         string? text,
         CancellationToken cancellationToken)
     {
+        // Nobody answers a «Sistema» request: nobody asked for it.
         if (await requests.GetAsync(requestId, cancellationToken) is not { } found
+            || found.Origin == HelpdeskRequestOrigin.System
             || (found.RequesterUserId != userId && !found.IsFollowedBy(userId)))
         {
             return HelpdeskRequestErrors.NotFound;
@@ -50,6 +53,40 @@ internal sealed class HelpdeskReplyRecorder(
             IsMine: true);
     }
 
+    /// <summary>
+    /// «Se arregló» o «Sigue pasando» (fase 6): el pedido que <paramref name="userId"/> puede ver, con la regla de
+    /// <c>CanConfirm</c> y los días de Configuración › Soporte; la respuesta lleva el nombre de quien pidió.
+    /// </summary>
+    public async Task<Result<HelpdeskMessageResponse>> RecordConfirmationAsync(
+        Guid requestId,
+        Guid userId,
+        bool @fixed,
+        string? text,
+        CancellationToken cancellationToken)
+    {
+        if (await requests.GetAsync(requestId, cancellationToken) is not { } found
+            || !await access.CanSeeAsync(userId, found, cancellationToken))
+        {
+            return HelpdeskRequestErrors.NotFound;
+        }
+
+        var confirmationDays = (await settings.FindAsync(cancellationToken)).ConfirmationDays;
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var reply = found.Confirm(userId, @fixed, text, confirmationDays, nowUtc);
+        if (reply.IsFailure) return reply.Error;
+
+        replies.Add(reply.Value);
+        return new HelpdeskMessageResponse(
+            reply.Value.Id,
+            HelpdeskRequestCodes.Requester,
+            reply.Value.Text,
+            nowUtc,
+            HelpdeskRequestCodes.Of(reply.Value.State),
+            HelpdeskRequestCodes.ShownName(reply.Value.AuthorName),
+            IsMine: true,
+            HelpdeskRequestCodes.DetailKind(reply.Value.Kind));
+    }
+
     public async Task<Result<HelpdeskMessageResponse>> RecordJoinAsync(
         Guid requestId,
         Guid userId,
@@ -57,6 +94,7 @@ internal sealed class HelpdeskReplyRecorder(
         CancellationToken cancellationToken)
     {
         if (await requests.GetAsync(requestId, cancellationToken) is not { } found
+            || found.Origin == HelpdeskRequestOrigin.System
             || !await access.CanSeeAsync(userId, found, cancellationToken))
         {
             return HelpdeskRequestErrors.NotFound;

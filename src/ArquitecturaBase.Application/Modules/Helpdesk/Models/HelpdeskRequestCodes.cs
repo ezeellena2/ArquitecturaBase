@@ -17,11 +17,15 @@ public static class HelpdeskRequestCodes
     public const string Support = "support";
     public const string Requester = "requester";
     public const string MeToo = "meToo";
+    public const string Fixed = "fixed";
+    public const string StillHappening = "stillHappening";
+    public const string Recurred = "recurred";
     public const string ReplySending = "sending";
     public const string ReplySent = "sent";
     public const string ReplyFailed = "failed";
     public const string App = "app";
     public const string WhatsApp = "whatsapp";
+    public const string System = "system";
 
     /// <summary>El nombre de una persona como lo lleva el contrato: null, y no sale, si la cuenta no tiene nombre.</summary>
     public static string? ShownName(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
@@ -29,6 +33,9 @@ public static class HelpdeskRequestCodes
     public static string? DetailKind(HelpdeskReplyKind kind) => kind switch
     {
         HelpdeskReplyKind.MeToo => MeToo,
+        HelpdeskReplyKind.Fixed => Fixed,
+        HelpdeskReplyKind.StillHappening => StillHappening,
+        HelpdeskReplyKind.Recurred => Recurred,
         HelpdeskReplyKind.Reply => null,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown reply kind."),
     };
@@ -43,6 +50,7 @@ public static class HelpdeskRequestCodes
     public static string? DetailOrigin(HelpdeskRequestOrigin origin) => origin switch
     {
         HelpdeskRequestOrigin.WhatsApp => WhatsApp,
+        HelpdeskRequestOrigin.System => System,
         HelpdeskRequestOrigin.App => null,
         _ => throw new ArgumentOutOfRangeException(nameof(origin), origin, "Unknown request origin."),
     };
