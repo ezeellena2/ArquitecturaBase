@@ -46,7 +46,8 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
 4. Quitá lo que nombra al módulo fuera de sus carpetas:
    - el arnés de calificación: borrá `harnesses/assistant-qualification/fixtures/helpdesk-classification-cases.json`, sacá
      `"helpdesk-classification"` del `ValidateSet` de `run.ps1` y el set de la clasificación de Soporte de
-     `harnesses/assistant-qualification/README.md`. Si el set queda en `run.ps1`, el `--self-test` del arnés falla en
+     `harnesses/assistant-qualification/README.md`, y en `harnesses/assistant-qualification/AGENTS.md` lo que nombra a
+     `Modules/Helpdesk` y a `helpdesk-classification`. Si el set queda en `run.ps1`, el `--self-test` del arnés falla en
      `Channel_dictation_case_set_runs_only_the_dictated_cases`, que compara lo que ofrece con los sets que conoce;
    - en el `.editorconfig` de la raíz, la sección
      `[src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/HelpdeskInfrastructureRegistration.cs]`, que suprime `EXTEXP0001`;

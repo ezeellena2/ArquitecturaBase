@@ -5,7 +5,9 @@ Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev
 ([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
 prueba a mano del titular en dev. De la fase 3, «Video y borrar pedidos»
 ([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. De la fase 4, «Pedidos parecidos»
-([abajo](#pedidos-parecidos-fase-4)), programada en el back (AB-189) el 2026-12-04. Y de la fase 7, «Pedidos por
+([abajo](#pedidos-parecidos-fase-4)), programada en el back (AB-189) el 2026-12-04. De la fase 5, «Clasificación con
+IA» ([abajo](#la-clasificación-con-ia-fase-5)), programada en el back (AB-187) y en el front (AB-188) el 2026-12-05;
+faltan la prueba a mano del titular en dev y la calificación real del arnés. Y de la fase 7, «Pedidos por
 WhatsApp» ([abajo](#pedidos-por-whatsapp-fase-7)), programada en el back (AB-236) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
@@ -28,7 +30,9 @@ persona entra a «Soporte», y ella le responde desde ahí. Las decisiones está
   de HTTP, como el de ARCA. El motor de formularios no usa Soporte y no hay un módulo `Integrations`; desde la fase 7 el
   núcleo define el puerto neutral `ISupportRequestChannel` (con `UnavailableSupportRequestChannel` apagado) para que un
   canal consulte si una cuenta puede pedir ayuda y cree el pedido sin nombrar a Soporte, y el módulo aporta la capacidad
-  de propuesta `helpdesk.propose-request@1` por `IAssistantCapabilitySource`.
+  de propuesta `helpdesk.propose-request@1` por `IAssistantCapabilitySource`. Desde la fase 5 pide la clasificación del
+  ticket por el puerto neutral `IAssistantOperations` y aporta `helpdesk.classify@1`
+  ([abajo](#la-clasificación-con-ia-fase-5)): la IA tampoco lo nombra.
 
 ## Permisos
 
@@ -139,7 +143,9 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus capturas y su video ya llegaron, o «Enviando»
    (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta la espera. El worker
    (`HelpdeskDispatchBackgroundService`) despierta con el aviso o con su revisión periódica, cada 30 segundos (en el
-   código), que encuentra lo que el aviso no despertó (otro host, un reinicio). En cada vuelta intenta una vez cada pedido vencido, hasta que no quede uno nuevo, y
+   código), que encuentra lo que el aviso no despertó (otro host, un reinicio); mientras un pedido espera a la IA (fase 5),
+   la vuelta siguiente llega a los 3 segundos. En cada vuelta intenta una vez cada pedido vencido, hasta que no quede uno
+   nuevo (el que Jira rechazó por la clasificación, dos: el segundo, sin ella), y
    un pedido que falla no frena a los demás. Corta con el host y existe sólo con la conexión prendida.
 2. **La reserva, el efecto y la confirmación**, cada uno en un scope nuevo, como los workers de ARCA y Formularios. La
    reserva pone dueño y vencimiento en la fila; el HTTP corre sin transacción; la confirmación guarda el resultado sólo si
@@ -153,14 +159,18 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
    id del host, así el resultado tardío de una reserva anterior del mismo host no cuenta. Vence a los 30 minutos (desde
    la fase 3; antes 10), más que el peor caso del efecto con las capturas y la espera propia de 10 minutos del video. La clave del ticket se guarda en su propio límite apenas existe, aunque
    la reserva haya vencido, porque el ticket ya está; el resultado final (recibido, incierto o fallido) sólo con la
-   reserva propia. Con la conexión apagada no reserva nada.
+   reserva propia. Con la conexión apagada no reserva nada. Desde la fase 5, entre la reserva y el efecto corre la
+   clasificación con IA, en su propio scope ([abajo](#la-clasificación-con-ia-fase-5)): el pedido que todavía la espera no
+   llega al efecto, y la confirmación lo suelta sin contar un intento.
 3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
    `cliente-<nombre corto>` y `pedido-<id>` (el id del pedido). Arriba de la descripción va quién lo pidió (nombre y
-   correo), la pantalla, la versión y el último error. Su clave (`SOP-132`) y su número entero se guardan apenas existe.
+   correo), la pantalla, la versión, el último error y, desde la fase 5, la línea «Clasificación»; lo que eligió la IA
+   va en los campos «Componentes» y «Prioridad». Su clave (`SOP-132`) y su número entero se guardan apenas existe.
 4. **La respuesta perdida.** 408, 429, 5xx, timeout y las fallas de red dejan el alta incierta; el resto de los 4xx son
-   un rechazo, que es cierto: no hay ticket. Después de un alta incierta, el intento siguiente espera 1 minuto, porque la
-   búsqueda de Jira tarda en ver lo recién creado, y busca `labels = "pedido-<id>"` antes de crear otro. Si lo encuentra,
-   guarda su clave.
+   un rechazo, que es cierto: no hay ticket. Un 400 cuyos `errors` nombran sólo los campos de la clasificación que
+   llevaba es `ClassificationRejected` (fase 5): no cuenta un intento y el alta se repite enseguida sin ellos. Después
+   de un alta incierta, el intento siguiente espera 1 minuto, porque la búsqueda de Jira tarda en ver lo recién creado,
+   y busca `labels = "pedido-<id>"` antes de crear otro. Si lo encuentra, guarda su clave.
 5. **Las capturas y el video** suben después, como adjuntos del ticket: primero cada captura con un nombre estable que
    sale de su orden y su archivo (`captura-<orden desde 1>-<id del StoredFile>.png` o `.jpg`), y después el video
    (`video-<id del StoredFile>.mp4`, `.mov` o `.webm`), leídos con `IPrivateFileStore` sin cargarse enteros en memoria y
@@ -174,14 +184,20 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 
 Las llamadas a Jira son `POST /rest/api/3/issue`, `POST /rest/api/3/search/jql`,
 `GET /rest/api/3/issue/{key}?fields=attachment` y `POST /rest/api/3/issue/{key}/attachments`, con el correo y el token
-de la cuenta. El cliente (`IHelpdeskTicketClient`) espera 30 s por llamada, devuelve el resultado sin excepciones y no
-lleva el token en nada; una búsqueda rechazada cuenta como incierta, porque no asegura que no haya ticket.
+de la cuenta. Para las opciones de la clasificación (fase 5) lee `GET /rest/api/3/project/{key}` (el id del proyecto),
+`GET /rest/api/3/project/{key}/components` (sin los archivados, que Jira no acepta en un ticket nuevo) y
+`GET /rest/api/3/priority/search?projectId={id}`, por páginas hasta `isLast`, cada opción con su id, su nombre y su
+descripción (`ListClassificationOptionsAsync`: `Listed`, o `Unavailable` si una llamada falla o una opción viene sin id
+o sin nombre); el alta con lo elegido suma `fields.components` y `fields.priority`. El cliente (`IHelpdeskTicketClient`)
+espera 30 s por llamada, devuelve el resultado sin excepciones y no lleva el token en nada; una búsqueda rechazada cuenta
+como incierta, porque no asegura que no haya ticket. El cuerpo de un rechazo sólo lo lee el alta, para reconocer
+`ClassificationRejected`, y no sale del cliente.
 
 ### Los estados del envío
 
 | Estado | Valor | Cuándo |
 | --- | --- | --- |
-| «Enviando» | `sending` | Falta el ticket, alguna captura o el video, y van menos de 5 intentos fallidos |
+| «Enviando» | `sending` | Falta el ticket (también mientras espera a la IA, fase 5), alguna captura o el video, y van menos de 5 intentos fallidos |
 | «Recibido» | `received` | El ticket, sus capturas y su video están en Jira |
 | «No se pudo enviar» | `failed` | Falta algo después del 5.º intento fallido; se sigue intentando |
 
@@ -443,6 +459,103 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
   «Versión: ‹versión›», «Último error: ‹traceId›» cuando vino y «Marca: respuesta-‹id›», y debajo de la línea divisoria
   «A mí también me pasa.» seguido del texto si lo escribió. El token no aparece nunca.
 
+## La clasificación con IA (fase 5)
+
+Decidida el 2026-12-02 (JT50 a JT53 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-5-la-clasificación-con-ia)
+y SO50-A del diseño del front) y programada en el back con AB-187 y en el front con AB-188. Al enviar un pedido, la IA de
+la instalación elige el componente y la prioridad de su ticket entre los del proyecto de soporte, leyendo sus
+descripciones. El ticket la espera un minuto como mucho, y la persona no ve la clasificación.
+
+### Cuándo clasifica y entre qué opciones
+
+- **Antes del alta del ticket.** El worker clasifica un pedido sin ticket y sin clasificación decidida, de la app o de un
+  canal (`HelpdeskClassificationService`, entre la reserva y el efecto). Los pedidos guardados antes de la fase 5 se leen
+  «sin decidir» (la migración `AddHelpdeskRequestClassification` sólo suma columnas) y, si no tienen ticket, se clasifican
+  como uno nuevo. Con el ticket creado no se vuelve a clasificar; sumarse a un pedido (fase 4) tampoco clasifica, y un
+  reintento después de un alta incierta usa la clasificación guardada, que lleva el borrador.
+- **Sin la IA disponible** (`IAssistantOperations` no dice `available`: sin el módulo de IA, la versión apagada del
+  núcleo dice `notInstalled`), el ticket sale «sin IA» y no espera.
+- **Las opciones** se leen de Jira en ese momento, con la misma cuenta ([las llamadas](#el-envío-a-jira)): los
+  componentes de `SOP` sin los archivados y las prioridades de su esquema, con id, nombre y descripción. Nada se configura
+  en la app ni en el despliegue. Si no se pueden leer, el intento cuenta como fallido, como el alta, y espera su
+  reintento; sin componentes ni prioridades, el ticket sale «sin opciones».
+- **Se guardan con el pedido** (`RequestClassification`, en `jsonb`): hasta 50 de cada lista, con el nombre (hasta 255)
+  y la descripción (hasta 300) limpios de lo que Postgres no guarda y cortados. Contra ellas se valida lo que elige la IA.
+
+### El pedido a la IA
+
+- **Por el puerto neutral**, en el canal `helpdesk-classification` (`HelpdeskClassificationRequestPolicy`): quien pidió
+  es el Actor, sin Subject, en `es` (el idioma del encabezado del ticket), con sólo la capacidad `helpdesk.classify@1` y
+  la salida `assistant_proposal@1`. El pedido va como la conversación del canal (`ChannelConversationId`) y el contenido
+  vence al minuto. Todo sale de lo guardado al pedirla (el id de la operación, el instante y las opciones): repetirla, en
+  este host o en otro, arma el mismo pedido.
+- **El texto** es una instrucción fija y un JSON marcado como datos y no instrucciones: el tipo, el título, la
+  descripción y la pantalla (nombre y ruta; ninguna en un pedido de WhatsApp), y las opciones con id, nombre y
+  descripción. Nunca el nombre, el correo, la versión ni el último error.
+- **Su tope:** el motor acepta hasta 4000 caracteres de pregunta, el máximo que admite su configuración. Si el texto no
+  entra, se corta la descripción del pedido, sin partir un carácter; las opciones van enteras, porque la propuesta se
+  valida contra ellas. Si las opciones solas no entran, no se le pide nada a la IA y el ticket sale «la IA no pudo».
+- **La capacidad** `helpdesk.classify@1` (`HelpdeskClassificationAssistantCapabilitySource`) es una propuesta con
+  `helpdesk.request` en el Actor, sin Subject ni Inicio, con 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s, y sólo
+  vale en ese canal. Recibe el id del componente y el de la prioridad, cada uno o `null`, y el motivo (obligatorio,
+  recortado, hasta 200 caracteres y guardable); los valida contra las opciones guardadas, que lee con
+  `IHelpdeskClassificationReader`, su único puerto, y devuelve ids y nombres. Lo que no vale vuelve al modelo como
+  `rejected`, con sus rutas. Sólo lee: no escribe en Jira ni en la base.
+
+### La espera de un minuto
+
+1. **Pedirla.** Guarda la clasificación «pedida», con un id de operación nuevo y las opciones, y recién después la manda
+   con `SubmitAsync`, fuera de toda transacción. El motor reconoce un pedido repetido por su id: volver a mandarlo no
+   abre otra operación. Si el motor no la acepta (su cupo, un 409 o no disponible), el ticket sale «la IA no pudo».
+2. **Esperarla.** Mientras la operación está pendiente o en curso, el intento termina `Waiting` y la confirmación suelta
+   la reserva sin contar un intento (`AwaitClassification`): el worker sigue con los demás pedidos y la vuelve a mirar a
+   los 3 s (`ClassificationRecheckDelay`), con `GetAsync` y el contexto que guardó. Si el motor no la encuentra, la pide
+   otra vez con el mismo id.
+3. **El final.** Completa con una propuesta válida de `helpdesk.classify@1`: «clasificada» (`Classify` la vuelve a validar
+   contra las opciones guardadas). Fallida, vencida, cancelada, incierta, sin esa propuesta, con una inválida o con una
+   consulta que falla: «la IA no pudo». Pasado un minuto desde que se pidió, la cancela (`CancelAsync`) y el ticket sale
+   «no contestó a tiempo».
+
+El servicio no abre límites: cada guardado es uno de `HelpdeskClassificationSteps`, sólo con la reserva propia, así el
+resultado tardío de una reserva vencida no cambia lo que decidió otro host, y dos hosts sobre el mismo pedido piden una
+sola operación y dejan un solo ticket. No usa el aviso de cierre del motor (`IAssistantOperationCompletionSignal`). La
+espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviando» y el número llega a la lista después.
+
+### El ticket con su clasificación
+
+- **Clasificado:** el alta lleva lo elegido en `fields.components` y `fields.priority` (cada uno sólo si la IA eligió
+  uno), y el encabezado, «Clasificación: De la IA: ‹componente› · ‹prioridad›. ‹motivo›», con «sin componente» o «sin
+  prioridad» si no eligió uno y el motivo en una sola línea.
+- **Sin clasificar:** el ticket sale sin esos campos, con la prioridad por omisión de Jira, y la línea dice por qué, así
+  no se confunde con uno clasificado:
+
+| Motivo (`HelpdeskUnclassifiedReason`) | Cuándo | «Clasificación: Sin clasificar: …» |
+| --- | --- | --- |
+| `NoAssistant` | La IA de la instalación no está disponible | «la IA de la app no está disponible.» |
+| `NoOptions` | `SOP` no tiene componentes sin archivar ni prioridades | «el proyecto no tiene componentes ni prioridades.» |
+| `AssistantFailed` | El motor no aceptó el pedido, terminó sin una propuesta válida o las opciones solas no entran en el texto | «la IA no pudo clasificarlo.» |
+| `TimedOut` | Pasó el minuto desde que se pidió: la operación se cancela | «la IA no contestó en el minuto de espera.» |
+| `JiraRejected` | Jira rechazó el componente o la prioridad (cambió la pantalla de alta) | «Jira no aceptó el componente o la prioridad que eligió la IA.» |
+
+- **El rechazo de los campos:** un 400 cuyos `errors` nombran sólo los campos de la clasificación que llevaba el alta es
+  `ClassificationRejected`. Es cierto y no hay ticket: la confirmación guarda «Jira no aceptó» sin contar un intento
+  (`RecordClassificationRejected`) y el worker manda el pedido otra vez en la misma vuelta, ya sin ellos, así queda un
+  solo ticket. Un 400 que nombra otro campo es un rechazo común.
+
+### Los cupos y lo que ve la persona
+
+- **El costo y los cupos.** Cada clasificación es una interpretación del motor: cuenta en el consumo de IA de la
+  instalación (unos US$ 0,01 por pedido con el modelo de hoy) y en sus cupos, el de la persona en ese canal
+  (`ActorDailyQuota`, 10 por día por omisión) y los de la instalación. Pasados, el motor no la acepta y el ticket sale
+  «la IA no pudo».
+- **La persona** sólo ve «Lo ordena: La IA de la app» en «Lo que se envía» de «Nuevo pedido» (SO50-A), cuando
+  `GET api/helpdesk/limits` trae `classifies` ([los topes](#los-topes)). La clasificación no está en «Mis pedidos», en
+  «De todos» ni en el detalle: sólo en Jira.
+- **Los casos de ejemplo** ([ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md), punto 6) son el set
+  `helpdesk-classification` del [arnés de calificación](../../harnesses/assistant-qualification/README.md): diez pedidos
+  ficticios con sus opciones. La corrida contra el modelo real la decide el titular antes de habilitarla.
+
 ## Pedidos por WhatsApp (fase 7)
 
 Decidida el 2026-12-02 (JT70 a JT74 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
@@ -508,6 +621,8 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
 | Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
 | Pedidos parecidos y adhesión | Título de 3 a 120 caracteres; hasta 8 palabras de al menos 3 letras o dígitos ASCII como prefijos; hasta 3 pedidos abiertos devueltos; una adhesión por persona y pedido (sin tope horario), texto opcional hasta 4.000 caracteres |
+| Espera de la clasificación | 1 minuto desde que se pide, y después se cancela; la vuelve a mirar cada 3 s, sin contar un intento |
+| Pedido a la IA | Texto de hasta 4.000 caracteres, cortando la descripción; hasta 50 componentes y 50 prioridades guardados, con el nombre hasta 255 y la descripción hasta 300; motivo de hasta 200; la capacidad, 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s |
 | Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
 
 ## Pruebas
@@ -548,6 +663,18 @@ hosts a la vez dejando un solo comentario) y el documento ADF en `JiraHelpdeskTi
 HTTP exportados (`helpdesk-similar`, `helpdesk-join-accepted`, `helpdesk-request-detail-colleague` y
 `helpdesk-request-detail-followed` incluidos).
 
+La fase 5 suma `HelpdeskClassificationTests` en dominio (pedida, clasificada o sin clasificar, los topes de las
+opciones, la espera sin contar un intento y el rechazo de Jira); en Application, `HelpdeskClassificationAssistantCapabilitySourceTests`,
+`HelpdeskClassificationRequestPolicyTests` (canal, Actor, vencimiento, datos sin nombre ni correo y el corte de la
+descripción), `HelpdeskLimitsServiceTests` (`classifies`) y, con un motor en memoria, los casos de la clasificación en
+`HelpdeskDispatchServiceTests`; y en integración, `JiraHelpdeskTicketClientTests` (las opciones por páginas y sin
+archivados, el alta con componente y prioridad, `ClassificationRejected` sólo con un 400 que nombra esos campos y la
+línea «Clasificación»), la clasificación en `jsonb` y su lector en `HelpdeskRequestPersistenceTests`, `classifies` y su
+ejemplo `helpdesk-limits-classifies` en `HelpdeskRequestEndpointsTests` y `HelpdeskClassificationDispatchTests` sobre
+PostgreSQL, `SimulatedJira` y `SimulatedAssistant` (clasificado, sin IA, la IA que falla, el minuto vencido con la
+cancelación, el rechazo de los campos con un solo ticket y dos hosts con una operación y un ticket). Los diez casos del
+set `helpdesk-classification` se verifican sin proveedor en el `--self-test` del arnés.
+
 La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y
 `HelpdeskAssistantCapabilitySourceTests` (acceso prendido y apagado, copia verificada de capturas, idempotencia por
 `ProposalId`, tope horario compartido, espera de 5 s y validación de `helpdesk.propose-request@1`),
@@ -566,5 +693,6 @@ contra el modelo real la decide el titular antes de ofrecer la capacidad en prod
   WhatsApp. Para tenerlos haría falta algo que revise solo, una consulta periódica o un webhook.
 - **Las capturas o el video en la respuesta, las capturas al sumarse**, dejar de seguir un pedido, el audio o más de un video
   por pedido, el video de WhatsApp, los pedidos parecidos en el chat y borrar el ticket en Jira.
-- **La clasificación con IA** (fase 5).
+- **Ver la clasificación en la app** (ni la persona ni «De todos»), volver a clasificar un ticket que ya existe y
+  clasificar al sumarse a un pedido (fase 5).
 - **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).
