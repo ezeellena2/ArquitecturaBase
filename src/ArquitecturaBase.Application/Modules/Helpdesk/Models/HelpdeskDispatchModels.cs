@@ -42,7 +42,17 @@ public sealed record HelpdeskClassificationResponse(HelpdeskDispatchWorkResponse
 /// Lo que guardó un límite de la clasificación (fase 5): la clasificación del ticket, si quedó decidida, o la operación pedida,
 /// armada con lo guardado, para mandarla al motor después del límite.
 /// </summary>
-public sealed record HelpdeskClassificationStepResponse(HelpdeskTicketClassification? Classification, AssistantOperationRequest? Operation = null);
+public sealed record HelpdeskClassificationStepResponse(HelpdeskTicketClassification? Classification, AssistantOperationRequest? Operation = null)
+{
+    /// <summary>Cuánto ocupan las opciones guardadas cuando solas no entran en lo que lee la IA, para el log; nunca su contenido.</summary>
+    public HelpdeskClassificationOptionsSize? OversizedOptions { get; init; }
+}
+
+/// <summary>
+/// Cuánto ocupan las opciones guardadas en el pedido a la IA: cuántos componentes y prioridades, y el largo del texto más corto
+/// que arman, sin la descripción del pedido.
+/// </summary>
+public sealed record HelpdeskClassificationOptionsSize(int Components, int Priorities, int ShortestTextLength);
 
 /// <summary>Una captura para adjuntar: su nombre estable en Jira, la clave en el almacenamiento privado y su tipo.</summary>
 public sealed record HelpdeskDispatchCapture(string FileName, string StorageKey, string ContentType);

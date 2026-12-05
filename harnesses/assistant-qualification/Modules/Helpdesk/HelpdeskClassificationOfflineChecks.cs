@@ -60,9 +60,11 @@ internal static class HelpdeskClassificationOfflineChecks
         var (requester, request) = (Guid.NewGuid(), Guid.NewGuid());
         string[] personal = ["requester@example.invalid", "Persona Ficticia", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"];
         var now = new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
-        var operation = new AssistantOperationRequest(Guid.NewGuid(), HelpdeskClassificationCases.Context(requester, request), PolicyLikeText(testCase), now, now.AddMinutes(1));
+        var operation = new AssistantOperationRequest(Guid.NewGuid(), HelpdeskClassificationCases.Context(requester, request), PolicyLikeText(testCase), now,
+            now + HelpdeskClassificationCases.ContentLifetime);
         Require(Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation, requester, request, personal)));
-        // Another context, a cut description, the person's mail and a content that outlives the ticket's wait fail before the provider.
+        // Another context, a cut description, the person's mail and a content that dies with the ticket's wait or outlives its margin
+        // fail before the provider.
         Require(!Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation with { Context = operation.Context with { SubjectUserId = requester } },
             requester, request, personal)));
         Require(!Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation, requester, Guid.NewGuid(), personal)));
@@ -71,6 +73,8 @@ internal static class HelpdeskClassificationOfflineChecks
         Require(!Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation with { Text = operation.Text + " requester@example.invalid" },
             requester, request, personal)));
         Require(!Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation with { ContentExpiresAtUtc = now.AddMinutes(15) },
+            requester, request, personal)));
+        Require(!Passed(HelpdeskClassificationOracle.RequestChecks(testCase, operation with { ContentExpiresAtUtc = now.AddMinutes(1) },
             requester, request, personal)));
     }
 

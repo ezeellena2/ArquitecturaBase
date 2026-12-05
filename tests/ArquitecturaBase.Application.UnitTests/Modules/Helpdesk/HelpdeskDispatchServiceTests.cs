@@ -12,7 +12,9 @@ using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -322,8 +324,11 @@ public sealed class HelpdeskDispatchServiceTests
         Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.AssistantFailed), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
     }
 
-    [Fact]
-    public async Task Past_the_minute_the_operation_is_canceled_and_the_ticket_goes_out_unclassified()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Past_the_minute_an_operation_still_running_or_not_found_is_read_then_canceled_without_asking_again_and_the_ticket_goes_out_unclassified(
+        bool notFound)
     {
         var fixture = new Fixture(classifies: true);
         var request = await fixture.AddRequestAsync();
@@ -332,13 +337,82 @@ public sealed class HelpdeskDispatchServiceTests
 
         fixture.Time.Advance(HelpdeskClassificationRequestPolicy.Wait - HelpdeskRequest.ClassificationRecheckDelay);
         Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        if (notFound) fixture.Assistant.Lost.Add(operation.RequestId);
+        fixture.Events.Clear();
         fixture.Time.Advance(HelpdeskRequest.ClassificationRecheckDelay);
         Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
 
+        // It is read first: a proposal that came in time would classify it. Running or not found, it is canceled and not asked again.
+        Assert.Equal(["get", "cancel"], fixture.Events.Where(item => item is "get" or "cancel" or "submit"));
         Assert.Equal([operation.RequestId], fixture.Assistant.Canceled);
-        Assert.Single(fixture.Assistant.ReadContexts);
+        Assert.Single(fixture.Assistant.Submitted);
+        Assert.Equal(2, fixture.Assistant.ReadContexts.Count);
         AssertUnclassified(request, HelpdeskUnclassifiedReason.TimedOut);
         Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.TimedOut), Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Fact]
+    public async Task A_proposal_that_came_in_time_classifies_the_ticket_even_when_the_worker_looks_after_the_minute()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = await fixture.AddRequestAsync();
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+        var operation = Assert.Single(fixture.Assistant.Submitted);
+
+        // Done in five seconds, but another request uploads a long video, or the host restarts, and the worker looks minutes later.
+        fixture.Time.Advance(TimeSpan.FromSeconds(5));
+        fixture.Assistant.Complete(operation.RequestId, "completed", "10001", "3", "Falla al guardar un formulario.");
+        fixture.Time.Advance(HelpdeskClassificationRequestPolicy.Wait + TimeSpan.FromMinutes(3));
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal(
+            new HelpdeskTicketClassification.Classified(new("10001", "Formularios"), new("3", "Medium"), "Falla al guardar un formulario."),
+            Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        Assert.Equal((HelpdeskClassificationState.Classified, 0, 1), (request.ClassificationState, request.Attempts, fixture.Assistant.Submitted.Count));
+        Assert.Empty(fixture.Assistant.Canceled);
+    }
+
+    [Fact]
+    public async Task Options_jira_refuses_for_good_send_the_ticket_unclassified_at_once_without_counting_an_attempt()
+    {
+        var fixture = new Fixture(classifies: true);
+        fixture.Jira.Options = new HelpdeskClassificationOptionsResult.Refused(403);
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.OptionsUnavailable);
+        Assert.Equal((HelpdeskRequestState.Received, 0, 0), (request.State, request.Attempts, fixture.Assistant.Submitted.Count));
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.OptionsUnavailable),
+            Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+    }
+
+    [Fact]
+    public async Task Options_that_alone_do_not_fit_what_the_assistant_reads_send_the_ticket_unclassified_and_log_their_sizes_without_their_content()
+    {
+        var fixture = new Fixture(classifies: true);
+        var components = Enumerable.Range(1, 20).Select(index => new HelpdeskClassificationOption(
+            (10000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), $"Componente {index}", new string('d', 199) + ".")).ToArray();
+        fixture.Jira.Options = new HelpdeskClassificationOptionsResult.Listed(new(components, JiraOptions.Priorities));
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        AssertUnclassified(request, HelpdeskUnclassifiedReason.OptionsTooLong);
+        Assert.Equal((0, 0), (fixture.Assistant.Submitted.Count, request.Attempts));
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.OptionsTooLong),
+            Assert.Single(fixture.Jira.Tickets).Draft.Classification);
+        var warning = Assert.Single(fixture.ClassificationLog.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.Equal(("20", "2", "4000"), (warning.GetStructuredStateValue("Components"), warning.GetStructuredStateValue("Priorities"),
+            warning.GetStructuredStateValue("MaxCharacters")));
+        Assert.True(int.Parse(warning.GetStructuredStateValue("Characters")!, System.Globalization.CultureInfo.InvariantCulture)
+            > HelpdeskClassificationRequestPolicy.MaxTextLength);
+        Assert.All(warning.StructuredState!.Select(pair => pair.Value).Append(warning.Message), text =>
+        {
+            Assert.DoesNotContain("Componente", text ?? "", StringComparison.Ordinal);
+            Assert.DoesNotContain("ddd", text ?? "", StringComparison.Ordinal);
+            Assert.DoesNotContain("No guarda el formulario", text ?? "", StringComparison.Ordinal);
+        });
     }
 
     [Theory]
@@ -362,7 +436,7 @@ public sealed class HelpdeskDispatchServiceTests
     }
 
     [Fact]
-    public async Task Options_that_cannot_be_read_count_a_failed_attempt_and_without_any_the_ticket_goes_out_unclassified()
+    public async Task Options_unavailable_for_now_count_a_failed_attempt_and_without_any_the_ticket_goes_out_unclassified()
     {
         var fixture = new Fixture(classifies: true);
         fixture.Jira.Options = new HelpdeskClassificationOptionsResult.Unavailable();
@@ -455,7 +529,7 @@ public sealed class HelpdeskDispatchServiceTests
             UnitOfWork = new FakeUnitOfWork(Events);
             Jira = new FakeJira(Events);
             Requests = new FakeRequests();
-            Assistant = new FakeAssistant(Events) { Availability = classifies ? "available" : "notInstalled" };
+            Assistant = new FakeAssistant(Events, Time) { Availability = classifies ? "available" : "notInstalled" };
             if (classifies) Jira.Options = new HelpdeskClassificationOptionsResult.Listed(JiraOptions);
         }
 
@@ -467,6 +541,7 @@ public sealed class HelpdeskDispatchServiceTests
         public FakeJira Jira { get; }
         public FakeRequests Requests { get; }
         public FakeAssistant Assistant { get; }
+        public FakeLogger<HelpdeskClassificationService> ClassificationLog { get; } = new();
 
         public Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures) =>
             AddRequestWithVideoAsync(null, null, captures);
@@ -505,7 +580,7 @@ public sealed class HelpdeskDispatchServiceTests
             UnitOfWork, Time, NullLogger<HelpdeskDispatchService>.Instance);
 
         public HelpdeskClassificationService Classification() => new(new HelpdeskClassificationSteps(Requests, UnitOfWork, Time), Assistant, Jira,
-            Time, NullLogger<HelpdeskClassificationService>.Instance);
+            Time, ClassificationLog);
 
         // As the worker: a request whose classification Jira rejected is dispatched again at once, without it.
         public async Task<HelpdeskDispatchOutcome?> CycleAsync(Guid requestId)
@@ -714,8 +789,9 @@ public sealed class HelpdeskDispatchServiceTests
     /// <summary>
     /// El motor de IA en memoria: dice si está disponible, acepta el pedido o lo rechaza, lo deja en curso hasta que el test lo
     /// termina, puede no encontrarlo (hasta que se lo vuelve a pedir, como reconoce un pedido repetido) y anota lo que se cancela.
+    /// Como el motor, pasado el vencimiento del contenido ya no da lo que propuso.
     /// </summary>
-    private sealed class FakeAssistant(List<string> events) : IAssistantOperations
+    private sealed class FakeAssistant(List<string> events, TimeProvider time) : IAssistantOperations
     {
         private readonly Dictionary<Guid, AssistantOperationResponse> finished = [];
 
@@ -759,7 +835,9 @@ public sealed class HelpdeskDispatchServiceTests
                 return Task.FromResult(Result.Failure<AssistantOperationResponse>(Error.NotFound("Ai.Assistant.NotFound", "The assistant resource was not found.")));
             }
 
-            return Task.FromResult(Result.Success(finished.GetValueOrDefault(requestId) ?? new AssistantOperationResponse(requestId, "running", null, null, null)));
+            var operation = finished.GetValueOrDefault(requestId) ?? new AssistantOperationResponse(requestId, "running", null, null, null);
+            var expired = time.GetUtcNow().UtcDateTime >= Submitted.First(request => request.RequestId == requestId).ContentExpiresAtUtc;
+            return Task.FromResult(Result.Success(expired ? operation with { Proposal = null, Proposals = [] } : operation));
         }
 
         /// <summary>Termina la operación en <paramref name="state"/>; completa, con la propuesta de <c>helpdesk.classify@1</c>.</summary>

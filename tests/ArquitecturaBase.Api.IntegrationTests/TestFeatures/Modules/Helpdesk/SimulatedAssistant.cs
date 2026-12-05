@@ -10,10 +10,11 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 /// El motor de IA de la instalación sin modelo ni red, para la clasificación del envío (fase 5): dice si está disponible, acepta
 /// cada operación por su id (pedirla otra vez con el mismo id es la misma operación, como reconoce el motor un pedido repetido),
 /// la deja en curso hasta que el test la termina con una propuesta de <c>helpdesk.classify@1</c> (<see cref="Complete"/>) o
-/// fallida (<see cref="Fail"/>), no encuentra la que no se le pidió en ese canal y anota lo que se cancela. Varios hosts comparten
-/// la misma instancia.
+/// fallida (<see cref="Fail"/>), no encuentra la que no se le pidió en ese canal y anota lo que se cancela. Como el motor, pasado el
+/// vencimiento del contenido de una operación (en el reloj de la factory) ya no da lo que propuso. Puede caerse en el próximo pedido
+/// (<see cref="ThrowOnNextSubmit"/>). Varios hosts comparten la misma instancia.
 /// </summary>
-internal sealed class SimulatedAssistant : IAssistantOperations
+internal sealed class SimulatedAssistant(TimeProvider clock) : IAssistantOperations
 {
     private readonly Lock gate = new();
     private readonly List<AssistantOperationRequest> submissions = [];
@@ -22,6 +23,9 @@ internal sealed class SimulatedAssistant : IAssistantOperations
 
     /// <summary>Lo que dice la disponibilidad: <c>available</c>, o por ejemplo <c>notConfigured</c>.</summary>
     public string Availability { get; set; } = "available";
+
+    /// <summary>El próximo pedido lanza sin aceptarse, como un motor que se cae a mitad; los siguientes se aceptan.</summary>
+    public bool ThrowOnNextSubmit { get; set; }
 
     /// <summary>Las operaciones que se le pidieron por el pedido de soporte <paramref name="requestId"/>, en orden, repetidas incluidas.</summary>
     public IReadOnlyList<AssistantOperationRequest> SubmissionsFor(Guid requestId)
@@ -43,7 +47,17 @@ internal sealed class SimulatedAssistant : IAssistantOperations
     public Task<Result<AssistantOperationAcceptedResponse>> SubmitAsync(AssistantOperationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        lock (gate) submissions.Add(request);
+        lock (gate)
+        {
+            if (ThrowOnNextSubmit)
+            {
+                ThrowOnNextSubmit = false;
+                throw new InvalidOperationException("The simulated assistant fell before taking the operation.");
+            }
+
+            submissions.Add(request);
+        }
+
         return Task.FromResult(Result.Success(new AssistantOperationAcceptedResponse(request.RequestId, "pending")));
     }
 
@@ -58,12 +72,15 @@ internal sealed class SimulatedAssistant : IAssistantOperations
         ArgumentNullException.ThrowIfNull(context);
         lock (gate)
         {
-            if (submissions.All(submission => submission.RequestId != requestId || submission.Context.ChannelId != context.ChannelId))
+            if (submissions.Find(submission => submission.RequestId == requestId && submission.Context.ChannelId == context.ChannelId) is not { } submitted)
             {
                 return Task.FromResult(Result.Failure<AssistantOperationResponse>(Error.NotFound("Ai.Assistant.NotFound", "The assistant resource was not found.")));
             }
 
-            return Task.FromResult(Result.Success(finished.GetValueOrDefault(requestId) ?? new AssistantOperationResponse(requestId, "running", null, null, null)));
+            // As the engine: once its content expired, what it proposed is no longer given.
+            var operation = finished.GetValueOrDefault(requestId) ?? new AssistantOperationResponse(requestId, "running", null, null, null);
+            var expired = clock.GetUtcNow().UtcDateTime >= submitted.ContentExpiresAtUtc;
+            return Task.FromResult(Result.Success(expired ? operation with { Proposal = null, Proposals = [] } : operation));
         }
     }
 

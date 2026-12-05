@@ -14,7 +14,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// los pasos de <see cref="IHelpdeskDispatchService"/>, cada uno en un scope nuevo: la reserva, la clasificación con IA (fase 5,
 /// <see cref="IHelpdeskClassificationService"/>), el efecto y la confirmación. Un pedido que espera a la IA suelta la reserva y
 /// la vuelta sigue con los demás; mientras alguno espere, la próxima vuelta llega a los
-/// <see cref="HelpdeskRequest.ClassificationRecheckDelay"/> y no a los 30 s. Uno cuyo alta Jira rechazó por la clasificación se
+/// <see cref="HelpdeskRequest.ClassificationRecheckDelay"/> y no a los 30 s. Si la clasificación lanza, el intento se confirma
+/// fallido: todavía no hubo efecto, y la reserva no queda tomada hasta vencer. Uno cuyo alta Jira rechazó por la clasificación se
 /// envía otra vez enseguida, ya sin ella. Una vuelta sigue hasta que no quede trabajo vencido; un pedido que falla se registra y
 /// no frena a los demás. Se registra sólo con el módulo prendido y corta con el token del host.
 /// </summary>
@@ -122,10 +123,18 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
 
         // The classification goes before the ticket: it can end the attempt waiting for the assistant, or failed.
         HelpdeskClassificationResponse classified;
-        await using (var classification = scopes.CreateAsyncScope())
+        try
         {
+            await using var classification = scopes.CreateAsyncScope();
             classified = await classification.ServiceProvider.GetRequiredService<IHelpdeskClassificationService>()
                 .ClassifyAsync(work, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Nothing went to Jira yet: the attempt is confirmed failed, instead of holding the reservation until it expires and then
+            // counting as an uncertain creation that never happened.
+            LogClassificationFailed(logger, requestId, exception.GetType().Name);
+            classified = new HelpdeskClassificationResponse(work, HelpdeskDispatchOutcome.Failed);
         }
 
         HelpdeskSendResponse sent;
@@ -166,6 +175,9 @@ internal sealed partial class HelpdeskDispatchBackgroundService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Helpdesk request or reply {RequestId} failed with {ExceptionType}; its reservation expires and it is retried.")]
     private static partial void LogRequestFailed(ILogger logger, Guid requestId, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The classification of helpdesk request {RequestId} failed with {ExceptionType}; the attempt counts as failed.")]
+    private static partial void LogClassificationFailed(ILogger logger, Guid requestId, string exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A round of the helpdesk dispatch failed with {ExceptionType}; the next one tries again.")]
     private static partial void LogRoundFailed(ILogger logger, string exceptionType);

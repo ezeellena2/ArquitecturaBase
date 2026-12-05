@@ -228,7 +228,8 @@ public sealed class HelpdeskClassificationTests
     [Theory]
     [InlineData(HelpdeskUnclassifiedReason.NoAssistant)]
     [InlineData(HelpdeskUnclassifiedReason.NoOptions)]
-    public void Without_assistant_or_options_it_stays_unclassified_before_requesting(HelpdeskUnclassifiedReason reason)
+    [InlineData(HelpdeskUnclassifiedReason.OptionsUnavailable)]
+    public void Without_assistant_or_options_or_when_jira_refuses_them_it_stays_unclassified_before_requesting(HelpdeskUnclassifiedReason reason)
     {
         var request = NewRequest();
 
@@ -242,7 +243,8 @@ public sealed class HelpdeskClassificationTests
     [Theory]
     [InlineData(HelpdeskUnclassifiedReason.AssistantFailed)]
     [InlineData(HelpdeskUnclassifiedReason.TimedOut)]
-    public void When_the_assistant_fails_or_does_not_answer_in_time_a_requested_classification_ends_unclassified(HelpdeskUnclassifiedReason reason)
+    [InlineData(HelpdeskUnclassifiedReason.OptionsTooLong)]
+    public void When_the_assistant_fails_does_not_answer_in_time_or_the_options_do_not_fit_a_requested_classification_ends_unclassified(HelpdeskUnclassifiedReason reason)
     {
         var request = Requested();
 

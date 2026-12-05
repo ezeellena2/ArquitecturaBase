@@ -17,6 +17,8 @@ internal sealed record QualificationModuleSet(
 
 internal static partial class Program
 {
+    // The plug admits a single implementation: a partial method has one body, so only one module can bring its sets through it. A
+    // second module with a set of its own has to change this core first, for instance with a plug of its own.
     static partial void AddModuleSets(List<QualificationModuleSet> sets);
 
     internal static IReadOnlyList<QualificationModuleSet> ModuleSets()

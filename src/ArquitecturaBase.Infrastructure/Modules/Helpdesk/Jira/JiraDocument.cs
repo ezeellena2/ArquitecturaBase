@@ -56,6 +56,8 @@ internal static class JiraDocument
             HelpdeskUnclassifiedReason.AssistantFailed => "la IA no pudo clasificarlo.",
             HelpdeskUnclassifiedReason.TimedOut => "la IA no contestó en el minuto de espera.",
             HelpdeskUnclassifiedReason.JiraRejected => "Jira no aceptó el componente o la prioridad que eligió la IA.",
+            HelpdeskUnclassifiedReason.OptionsUnavailable => "no se pudieron leer los componentes y las prioridades de Jira.",
+            HelpdeskUnclassifiedReason.OptionsTooLong => "las opciones de Jira no entran en lo que lee la IA.",
             _ => throw new ArgumentOutOfRangeException(nameof(classification), reason, "Unknown unclassified reason."),
         },
         _ => throw new ArgumentOutOfRangeException(nameof(classification), classification, "Unknown classification."),

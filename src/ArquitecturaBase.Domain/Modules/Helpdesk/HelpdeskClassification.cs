@@ -30,6 +30,15 @@ public enum HelpdeskUnclassifiedReason
 
     /// <summary>Jira no aceptó el componente o la prioridad al crear el ticket.</summary>
     JiraRejected,
+
+    /// <summary>
+    /// Jira rechazó con certeza la lectura de los componentes y las prioridades (otro 4xx o una respuesta que no se lee): no se
+    /// pide, y el ticket no espera un reintento que daría lo mismo.
+    /// </summary>
+    OptionsUnavailable,
+
+    /// <summary>Las opciones de Jira solas no entran en el texto que lee la IA: se guardaron, pero no se le pide nada.</summary>
+    OptionsTooLong,
 }
 
 /// <summary>Un componente o una prioridad del proyecto de Jira, como lo lee la IA: su id, su nombre y su descripción.</summary>

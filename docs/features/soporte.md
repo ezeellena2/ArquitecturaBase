@@ -497,8 +497,10 @@ descripciones. El ticket la espera un minuto como mucho, y la persona no ve la c
   núcleo dice `notInstalled`), el ticket sale «sin IA» y no espera.
 - **Las opciones** se leen de Jira en ese momento, con la misma cuenta ([las llamadas](#el-envío-a-jira)): los
   componentes de `SOP` sin los archivados y las prioridades de su esquema, con id, nombre y descripción. Nada se configura
-  en la app ni en el despliegue. Si no se pueden leer, el intento cuenta como fallido, como el alta, y espera su
-  reintento; sin componentes ni prioridades, el ticket sale «sin opciones».
+  en la app ni en el despliegue. Si no se pueden leer por algo que puede pasar (408, 429, 5xx o sin respuesta), el intento
+  cuenta como fallido, como el alta, y espera su reintento; si Jira rechaza la lectura con certeza (otro 4xx o una
+  respuesta que no se lee), el ticket sale enseguida «no se pudieron leer», sin reintentos que darían lo mismo; sin
+  componentes ni prioridades, el ticket sale «sin opciones».
 - **Se guardan con el pedido** (`RequestClassification`, en `jsonb`): hasta 50 de cada lista, con el nombre (hasta 255)
   y la descripción (hasta 300) limpios de lo que Postgres no guarda y cortados. Contra ellas se valida lo que elige la IA.
 
@@ -507,14 +509,20 @@ descripciones. El ticket la espera un minuto como mucho, y la persona no ve la c
 - **Por el puerto neutral**, en el canal `helpdesk-classification` (`HelpdeskClassificationRequestPolicy`): quien pidió
   es el Actor, sin Subject, en `es` (el idioma del encabezado del ticket), con sólo la capacidad `helpdesk.classify@1` y
   la salida `assistant_proposal@1`. El pedido va como la conversación del canal (`ChannelConversationId`) y el contenido
-  vence al minuto. Todo sale de lo guardado al pedirla (el id de la operación, el instante y las opciones): repetirla, en
+  vence a los 6 minutos: el minuto que espera el ticket más 5 de margen técnico (`ReadMargin`), así una propuesta que
+  llegó a tiempo se lee aunque el worker la mire tarde. Todo sale de lo guardado al pedirla (el id de la operación, el
+  instante y las opciones): repetirla, en
   este host o en otro, arma el mismo pedido.
 - **El texto** es una instrucción fija y un JSON marcado como datos y no instrucciones: el tipo, el título, la
   descripción y la pantalla (nombre y ruta; ninguna en un pedido de WhatsApp), y las opciones con id, nombre y
   descripción. Nunca el nombre, el correo, la versión ni el último error.
 - **Su tope:** el motor acepta hasta 4000 caracteres de pregunta, el máximo que admite su configuración. Si el texto no
   entra, se corta la descripción del pedido, sin partir un carácter; las opciones van enteras, porque la propuesta se
-  valida contra ellas. Si las opciones solas no entran, no se le pide nada a la IA y el ticket sale «la IA no pudo».
+  valida contra ellas. Si las opciones solas no entran, no se le pide nada a la IA y el ticket sale «las opciones no
+  entran», con un log Warning que dice cuántos componentes y prioridades son y cuántos caracteres ocupan, sin su
+  contenido: con unos 16 componentes de 150 caracteres de descripción ya no entran, y se acortan en Jira. Si el
+  despliegue baja `ArtificialIntelligence:Assistant:Limits:QuestionCharacters` ([configurar la IA](../guides/configurar-ia.md)),
+  el motor no acepta un texto más largo que ese tope y el ticket sale «la IA no pudo».
 - **La capacidad** `helpdesk.classify@1` (`HelpdeskClassificationAssistantCapabilitySource`) es una propuesta con
   `helpdesk.request` en el Actor, sin Subject ni Inicio, con 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s, y sólo
   vale en ese canal. Recibe el id del componente y el de la prioridad, cada uno o `null`, y el motivo (obligatorio,
@@ -529,12 +537,18 @@ descripciones. El ticket la espera un minuto como mucho, y la persona no ve la c
    abre otra operación. Si el motor no la acepta (su cupo, un 409 o no disponible), el ticket sale «la IA no pudo».
 2. **Esperarla.** Mientras la operación está pendiente o en curso, el intento termina `Waiting` y la confirmación suelta
    la reserva sin contar un intento (`AwaitClassification`): el worker sigue con los demás pedidos y la vuelve a mirar a
-   los 3 s (`ClassificationRecheckDelay`), con `GetAsync` y el contexto que guardó. Si el motor no la encuentra, la pide
-   otra vez con el mismo id.
+   los 3 s (`ClassificationRecheckDelay`), con `GetAsync` y el contexto que guardó. Si el motor no la encuentra dentro del
+   minuto, la pide otra vez con el mismo id.
 3. **El final.** Completa con una propuesta válida de `helpdesk.classify@1`: «clasificada» (`Classify` la vuelve a validar
    contra las opciones guardadas). Fallida, vencida, cancelada, incierta, sin esa propuesta, con una inválida o con una
-   consulta que falla: «la IA no pudo». Pasado un minuto desde que se pidió, la cancela (`CancelAsync`) y el ticket sale
-   «no contestó a tiempo».
+   consulta que falla: «la IA no pudo». Siempre la lee primero: una propuesta que llegó a tiempo clasifica aunque el worker
+   la mire pasado el minuto (otro pedido subió un video largo, un reinicio o un despliegue), mientras dure su contenido.
+   Pasado un minuto desde que se pidió, la que sigue pendiente o en curso, o que el motor no encuentra, se cancela
+   (`CancelAsync`) sin volver a pedirla, y el ticket sale «no contestó a tiempo».
+
+Si la clasificación lanza (por ejemplo, la base o el motor se caen entre guardar «pedida» y la confirmación), el worker
+confirma el intento como fallido: todavía no hubo efecto, y la reserva no queda tomada 30 minutos para contarse después
+como un alta incierta.
 
 El servicio no abre límites: cada guardado es uno de `HelpdeskClassificationSteps`, sólo con la reserva propia, así el
 resultado tardío de una reserva vencida no cambia lo que decidió otro host, y dos hosts sobre el mismo pedido piden una
@@ -553,7 +567,9 @@ espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviand
 | --- | --- | --- |
 | `NoAssistant` | La IA de la instalación no está disponible | «la IA de la app no está disponible.» |
 | `NoOptions` | `SOP` no tiene componentes sin archivar ni prioridades | «el proyecto no tiene componentes ni prioridades.» |
-| `AssistantFailed` | El motor no aceptó el pedido, terminó sin una propuesta válida o las opciones solas no entran en el texto | «la IA no pudo clasificarlo.» |
+| `AssistantFailed` | El motor no aceptó el pedido o terminó sin una propuesta válida | «la IA no pudo clasificarlo.» |
+| `OptionsUnavailable` | Jira rechazó con certeza la lectura de los componentes y las prioridades (otro 4xx o una respuesta que no se lee) | «no se pudieron leer los componentes y las prioridades de Jira.» |
+| `OptionsTooLong` | Las opciones solas no entran en el texto que lee la IA | «las opciones de Jira no entran en lo que lee la IA.» |
 | `TimedOut` | Pasó el minuto desde que se pidió: la operación se cancela | «la IA no contestó en el minuto de espera.» |
 | `JiraRejected` | Jira rechazó el componente o la prioridad (cambió la pantalla de alta) | «Jira no aceptó el componente o la prioridad que eligió la IA.» |
 
@@ -641,8 +657,8 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
 | Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
 | Pedidos parecidos y adhesión | Título de 3 a 120 caracteres; hasta 8 palabras de al menos 3 letras o dígitos ASCII como prefijos; hasta 3 pedidos abiertos devueltos; una adhesión por persona y pedido (sin tope horario), texto opcional hasta 4.000 caracteres |
-| Espera de la clasificación | 1 minuto desde que se pide, y después se cancela; la vuelve a mirar cada 3 s, sin contar un intento |
-| Pedido a la IA | Texto de hasta 4.000 caracteres, cortando la descripción; hasta 50 componentes y 50 prioridades guardados, con el nombre hasta 255 y la descripción hasta 300; motivo de hasta 200; la capacidad, 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s |
+| Espera de la clasificación | 1 minuto desde que se pide, y después se cancela; la vuelve a mirar cada 3 s, sin contar un intento; su contenido dura 5 minutos más, para leer una propuesta que llegó a tiempo |
+| Pedido a la IA | Texto de hasta 4.000 caracteres (menos si el despliegue baja `QuestionCharacters`), cortando la descripción; hasta 50 componentes y 50 prioridades guardados, con el nombre hasta 255 y la descripción hasta 300; motivo de hasta 200; la capacidad, 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s |
 | Pasada diaria de cerrados | Cada 24 horas, lotes de 100, sin llamar a Jira; respeta los 7 días de confirmación de un problema resuelto |
 
 ## Pruebas
@@ -687,12 +703,14 @@ La fase 5 suma `HelpdeskClassificationTests` en dominio (pedida, clasificada o s
 opciones, la espera sin contar un intento y el rechazo de Jira); en Application, `HelpdeskClassificationAssistantCapabilitySourceTests`,
 `HelpdeskClassificationRequestPolicyTests` (canal, Actor, vencimiento, datos sin nombre ni correo y el corte de la
 descripción), `HelpdeskLimitsServiceTests` (`classifies`) y, con un motor en memoria, los casos de la clasificación en
-`HelpdeskDispatchServiceTests`; y en integración, `JiraHelpdeskTicketClientTests` (las opciones por páginas y sin
-archivados, el alta con componente y prioridad, `ClassificationRejected` sólo con un 400 que nombra esos campos y la
+`HelpdeskDispatchServiceTests` (también la propuesta que se mira tarde, las opciones rechazadas o que no entran y su log);
+y en integración, `JiraHelpdeskTicketClientTests` (las opciones por páginas y sin archivados, rechazadas con certeza o
+no disponibles, el alta con componente y prioridad, `ClassificationRejected` sólo con un 400 que nombra esos campos y la
 línea «Clasificación»), la clasificación en `jsonb` y su lector en `HelpdeskRequestPersistenceTests`, `classifies` y su
 ejemplo `helpdesk-limits-classifies` en `HelpdeskRequestEndpointsTests` y `HelpdeskClassificationDispatchTests` sobre
-PostgreSQL, `SimulatedJira` y `SimulatedAssistant` (clasificado, sin IA, la IA que falla, el minuto vencido con la
-cancelación, el rechazo de los campos con un solo ticket y dos hosts con una operación y un ticket). Los diez casos del
+PostgreSQL, `SimulatedJira` y `SimulatedAssistant`, que como el motor no da la propuesta vencida (clasificado, mirado
+tarde, sin IA, la IA que falla, el minuto vencido con la cancelación, la clasificación que lanza, el rechazo de los campos
+con un solo ticket y dos hosts con una operación y un ticket). Los diez casos del
 set `helpdesk-classification` se verifican sin proveedor en el `--self-test` del arnés.
 
 La fase 7 suma `HelpdeskChannelRequestDomainTests`, `HelpdeskSupportRequestChannelTests` y

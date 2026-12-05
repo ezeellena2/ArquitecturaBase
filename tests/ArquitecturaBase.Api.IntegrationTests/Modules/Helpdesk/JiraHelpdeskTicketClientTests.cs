@@ -605,8 +605,10 @@ public sealed class JiraHelpdeskTicketClientTests
             using var network = new FakeJira(_ => throw new HttpRequestException("Connection refused"));
             Assert.Equal("uncertain", ConversationKind(await operation(Create(network))));
 
+            // Options Jira answers but cannot be read are refused for good: asking again gives the same.
             using var unreadable = new FakeJira(_ => Json(HttpStatusCode.OK, "<html>not json</html>"));
-            Assert.Equal("uncertain", ConversationKind(await operation(Create(unreadable))));
+            var read = await operation(Create(unreadable));
+            Assert.Equal(read is HelpdeskClassificationOptionsResult ? "rejected" : "uncertain", ConversationKind(read));
 
             var time = new FakeTimeProvider();
             using var slow = new FakeJira(async (_, cancellationToken) =>
@@ -772,10 +774,16 @@ public sealed class JiraHelpdeskTicketClientTests
     }
 
     [Theory]
-    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.NotFound)]
-    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.Forbidden)]
-    [InlineData("/rest/api/3/priority/search", HttpStatusCode.ServiceUnavailable)]
-    public async Task Any_failing_call_leaves_the_options_unread(string failingPath, HttpStatusCode status)
+    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.NotFound, "refused")]
+    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.Forbidden, "refused")]
+    [InlineData("/rest/api/3/priority/search", HttpStatusCode.BadRequest, "refused")]
+    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.Unauthorized, "refused")]
+    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.TooManyRequests, "unavailable")]
+    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.RequestTimeout, "unavailable")]
+    [InlineData("/rest/api/3/priority/search", HttpStatusCode.ServiceUnavailable, "unavailable")]
+    [InlineData("/rest/api/3/priority/search", HttpStatusCode.InternalServerError, "unavailable")]
+    public async Task A_failing_call_leaves_the_options_unread_refused_for_good_by_another_4xx_or_unavailable_while_it_may_pass(
+        string failingPath, HttpStatusCode status, string expected)
     {
         using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath == failingPath
             ? Json(status, "{}")
@@ -786,13 +794,16 @@ public sealed class JiraHelpdeskTicketClientTests
                 _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
             });
 
-        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Create(handler).ListClassificationOptionsAsync(Ct));
+        var result = await Create(handler).ListClassificationOptionsAsync(Ct);
+
+        if (expected == "refused") Assert.Equal((int)status, Assert.IsType<HelpdeskClassificationOptionsResult.Refused>(result).StatusCode);
+        else Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(result);
     }
 
     [Theory]
     [InlineData("""[{"id":"10100","name":"  "}]""")]
     [InlineData("""[{"name":"Formularios"}]""")]
-    public async Task An_option_without_its_id_or_its_name_leaves_the_options_unread(string components)
+    public async Task An_option_without_its_id_or_its_name_refuses_the_options_for_good(string components)
     {
         using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath switch
         {
@@ -801,7 +812,7 @@ public sealed class JiraHelpdeskTicketClientTests
             _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
         });
 
-        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Create(handler).ListClassificationOptionsAsync(Ct));
+        Assert.Null(Assert.IsType<HelpdeskClassificationOptionsResult.Refused>(await Create(handler).ListClassificationOptionsAsync(Ct)).StatusCode);
     }
 
     [Fact]
@@ -902,6 +913,8 @@ public sealed class JiraHelpdeskTicketClientTests
     [InlineData(HelpdeskUnclassifiedReason.AssistantFailed, "la IA no pudo clasificarlo.")]
     [InlineData(HelpdeskUnclassifiedReason.TimedOut, "la IA no contestó en el minuto de espera.")]
     [InlineData(HelpdeskUnclassifiedReason.JiraRejected, "Jira no aceptó el componente o la prioridad que eligió la IA.")]
+    [InlineData(HelpdeskUnclassifiedReason.OptionsUnavailable, "no se pudieron leer los componentes y las prioridades de Jira.")]
+    [InlineData(HelpdeskUnclassifiedReason.OptionsTooLong, "las opciones de Jira no entran en lo que lee la IA.")]
     public void The_header_ends_with_why_the_ticket_goes_unclassified(HelpdeskUnclassifiedReason reason, string why)
     {
         var draft = Draft(HelpdeskRequestType.Problem) with { Classification = new HelpdeskTicketClassification.Unclassified(reason) };
@@ -944,7 +957,8 @@ public sealed class JiraHelpdeskTicketClientTests
         HelpdeskTicketChangesResult.Uncertain or HelpdeskCustomerCommentsResult.Uncertain or HelpdeskCommentFindResult.Uncertain
             or HelpdeskCommentCreateResult.Uncertain or HelpdeskTicketPresenceResult.Unavailable
             or HelpdeskClassificationOptionsResult.Unavailable => "uncertain",
-        HelpdeskTicketChangesResult.Rejected or HelpdeskCustomerCommentsResult.Rejected or HelpdeskCommentCreateResult.Rejected => "rejected",
+        HelpdeskTicketChangesResult.Rejected or HelpdeskCustomerCommentsResult.Rejected or HelpdeskCommentCreateResult.Rejected
+            or HelpdeskClassificationOptionsResult.Refused => "rejected",
         _ => "success",
     };
 

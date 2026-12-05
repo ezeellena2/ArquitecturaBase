@@ -14,13 +14,15 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// <summary>
 /// La clasificación con IA antes del alta (fase 5, JT50 a JT52), sin límite propio: corre en orden los de
 /// <see cref="IHelpdeskClassificationSteps"/> y llama a la IA y a Jira entre medio, fuera de toda transacción. Sin la IA
-/// disponible, o sin componentes ni prioridades en Jira, el ticket sale sin clasificar y sin esperar; si las opciones no se
-/// pueden leer, el intento cuenta como fallido, como el alta. Con ellas, guarda «pedida» y recién después pide la operación;
-/// mientras no termina, el intento termina esperando y el worker la vuelve a mirar cada
-/// <see cref="HelpdeskRequest.ClassificationRecheckDelay"/>, con el contexto con que se pidió. Una propuesta válida clasifica;
-/// cualquier otro final, o un motor que no la acepta, deja el ticket sin clasificar, y pasado el minuto
-/// (<see cref="HelpdeskClassificationRequestPolicy.Wait"/>) la cancela. No usa el aviso de cierre del motor. Los logs llevan el
-/// id del pedido y los códigos, nunca el texto ni lo que propuso la IA.
+/// disponible, sin componentes ni prioridades en Jira, con su lectura rechazada con certeza o con opciones que solas no entran en
+/// lo que lee la IA, el ticket sale sin clasificar y sin esperar; si no se pueden leer por algo que puede pasar, el intento cuenta
+/// como fallido, como el alta. Con ellas, guarda «pedida» y recién después pide la operación; mientras no termina, el intento
+/// termina esperando y el worker la vuelve a mirar cada <see cref="HelpdeskRequest.ClassificationRecheckDelay"/>, con el contexto
+/// con que se pidió. Siempre la lee primero: una propuesta válida clasifica aunque el worker la mire pasado el minuto, mientras
+/// dura su contenido (<see cref="HelpdeskClassificationRequestPolicy.ReadMargin"/>). Cualquier otro final, o un motor que no la
+/// acepta, deja el ticket sin clasificar, y pasado el minuto (<see cref="HelpdeskClassificationRequestPolicy.Wait"/>) la que sigue
+/// en curso o no está la cancela, sin volver a pedirla. No usa el aviso de cierre del motor. Los logs llevan el id del pedido, los
+/// códigos y los tamaños, nunca el texto, las opciones ni lo que propuso la IA.
 /// </summary>
 internal sealed partial class HelpdeskClassificationService(
     IHelpdeskClassificationSteps steps,
@@ -55,8 +57,17 @@ internal sealed partial class HelpdeskClassificationService(
         var availability = await assistant.GetAvailabilityAsync(cancellationToken);
         if (availability.State != Available) return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.NoAssistant, cancellationToken);
 
-        if (await tickets.ListClassificationOptionsAsync(cancellationToken) is not HelpdeskClassificationOptionsResult.Listed { Options: var options })
+        var listed = await tickets.ListClassificationOptionsAsync(cancellationToken);
+        if (listed is HelpdeskClassificationOptionsResult.Refused { StatusCode: var status })
         {
+            // Certain: reading them again gives the same, so the ticket does not wait for retries that cannot classify it (JT52).
+            OptionsRefused(logger, work.RequestId, status);
+            return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.OptionsUnavailable, cancellationToken);
+        }
+
+        if (listed is not HelpdeskClassificationOptionsResult.Listed { Options: var options })
+        {
+            // 408, 429, 5xx or no answer may pass: the attempt counts as failed, as the creation, and waits for its retry.
             OptionsNotListed(logger, work.RequestId);
             return new HelpdeskClassificationResponse(work, HelpdeskDispatchOutcome.Failed);
         }
@@ -70,8 +81,14 @@ internal sealed partial class HelpdeskClassificationService(
         if (requested.IsFailure) return NotSaved(work, requested.Error);
         if (requested.Value.Operation is { } operation) return await SubmitAsync(work, operation, cancellationToken);
 
-        // The request and the options do not fit in what the engine takes: it was saved unclassified in the same boundary.
-        Unclassified(logger, work.RequestId, HelpdeskUnclassifiedReason.AssistantFailed);
+        // The options alone do not fit what the assistant reads: it was saved unclassified in the same boundary, with their sizes.
+        if (requested.Value.OversizedOptions is { } size)
+        {
+            OptionsTooLong(logger, work.RequestId, size.Components, size.Priorities, size.ShortestTextLength,
+                HelpdeskClassificationRequestPolicy.MaxTextLength);
+        }
+
+        Unclassified(logger, work.RequestId, HelpdeskUnclassifiedReason.OptionsTooLong);
         return Ready(work, requested.Value);
     }
 
@@ -89,36 +106,46 @@ internal sealed partial class HelpdeskClassificationService(
 
     private async Task<HelpdeskClassificationResponse> AwaitAsync(HelpdeskDispatchWorkResponse work, CancellationToken cancellationToken)
     {
-        // Requesting it saved what the operation is built from; if that no longer fits the engine, the assistant cannot classify it.
+        // Requesting it saved what the operation is built from; if the options alone no longer fit what the assistant reads, it is not asked.
         if (work.ClassificationOperation is not { } operation)
         {
-            return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.AssistantFailed, cancellationToken);
+            return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.OptionsTooLong, cancellationToken);
         }
 
-        // The ticket waits a minute at most since it was asked (JT52): then the operation is canceled, whatever it was doing.
-        if (timeProvider.GetUtcNow().UtcDateTime >= operation.OccurredAtUtc + HelpdeskClassificationRequestPolicy.Wait)
-        {
-            var canceled = await assistant.CancelAsync(operation.Context, operation.RequestId, cancellationToken);
-            if (canceled.IsFailure) CancelFailed(logger, work.RequestId, canceled.Error.Code);
-            return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.TimedOut, cancellationToken);
-        }
-
+        // Read first: a proposal that came in time classifies the ticket even if the worker looks late, while its content lasts. The
+        // ticket waits a minute at most since it was asked (JT52).
+        var timedOut = timeProvider.GetUtcNow().UtcDateTime >= operation.OccurredAtUtc + HelpdeskClassificationRequestPolicy.Wait;
         var found = await assistant.GetAsync(operation.Context, operation.RequestId, cancellationToken);
         if (found.IsFailure)
         {
-            if (found.Error.Type == ErrorType.NotFound) return await SubmitAsync(work, operation, cancellationToken);
-            OperationNotRead(logger, work.RequestId, found.Error.Code);
-            return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.AssistantFailed, cancellationToken);
+            if (found.Error.Type != ErrorType.NotFound)
+            {
+                OperationNotRead(logger, work.RequestId, found.Error.Code);
+                return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.AssistantFailed, cancellationToken);
+            }
+
+            // The engine never took it (the host stopped before asking): within the minute it is asked again with the same id.
+            return timedOut ? await TimedOutAsync(work, operation, cancellationToken) : await SubmitAsync(work, operation, cancellationToken);
         }
 
         return found.Value.State switch
         {
+            "pending" or "running" when timedOut => await TimedOutAsync(work, operation, cancellationToken),
             "pending" or "running" => new HelpdeskClassificationResponse(work, HelpdeskDispatchOutcome.Waiting),
             "completed" => await ClassifiedAsync(work, ProposalOf(found.Value), cancellationToken),
 
             // Failed, expired, canceled or uncertain: the assistant could not classify it.
             _ => await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.AssistantFailed, cancellationToken),
         };
+    }
+
+    // Past the minute, still running or never taken: the operation is canceled, whatever it was doing, and not asked again.
+    private async Task<HelpdeskClassificationResponse> TimedOutAsync(HelpdeskDispatchWorkResponse work, AssistantOperationRequest operation,
+        CancellationToken cancellationToken)
+    {
+        var canceled = await assistant.CancelAsync(operation.Context, operation.RequestId, cancellationToken);
+        if (canceled.IsFailure) CancelFailed(logger, work.RequestId, canceled.Error.Code);
+        return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.TimedOut, cancellationToken);
     }
 
     private async Task<HelpdeskClassificationResponse> ClassifiedAsync(HelpdeskDispatchWorkResponse work,
@@ -174,6 +201,12 @@ internal sealed partial class HelpdeskClassificationService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Jira options to classify helpdesk request {RequestId} could not be read; the attempt counts as failed")]
     private static partial void OptionsNotListed(ILogger logger, Guid requestId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Jira refused the options to classify helpdesk request {RequestId} (status {StatusCode}, none if unreadable); it goes out unclassified")]
+    private static partial void OptionsRefused(ILogger logger, Guid requestId, int? statusCode);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Jira options to classify helpdesk request {RequestId} do not fit what the assistant reads: {Components} components and {Priorities} priorities need {Characters} characters without the description, over the {MaxCharacters} it reads; it goes out unclassified")]
+    private static partial void OptionsTooLong(ILogger logger, Guid requestId, int components, int priorities, int characters, int maxCharacters);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The assistant did not take the classification of helpdesk request {RequestId}: {ErrorCode}")]
     private static partial void SubmissionRefused(ILogger logger, Guid requestId, string errorCode);

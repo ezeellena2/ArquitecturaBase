@@ -17,8 +17,8 @@ public interface IHelpdeskClassificationSteps
 
     /// <summary>
     /// Guarda la clasificación «pedida», con un id de operación nuevo y las opciones de Jira, y devuelve la operación armada con lo
-    /// guardado, para pedirla después del límite. Si el pedido y las opciones no entran en el pedido al motor, lo guarda «sin
-    /// clasificar (la IA no pudo)» en el mismo límite y devuelve esa clasificación, sin operación.
+    /// guardado, para pedirla después del límite. Si las opciones solas no entran en el pedido al motor, lo guarda «sin
+    /// clasificar (las opciones no entran)» en el mismo límite y devuelve esa clasificación, sin operación y con cuánto ocupan.
     /// </summary>
     Task<Result<HelpdeskClassificationStepResponse>> RequestAsync(HelpdeskDispatchWorkResponse work, HelpdeskClassificationOptions options,
         CancellationToken cancellationToken);

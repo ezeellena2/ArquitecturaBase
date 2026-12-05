@@ -15,7 +15,7 @@ public sealed class HelpdeskClassificationRequestPolicyTests
         [new("2", "High", "No se puede trabajar."), new("3", "Medium", "Molesta, pero hay otra forma de hacerlo.")]);
 
     [Fact]
-    public void The_operation_goes_to_its_own_channel_as_the_requester_in_spanish_with_the_capability_and_the_proposal_terminal_for_one_minute()
+    public void The_operation_goes_to_its_own_channel_as_the_requester_in_spanish_with_the_capability_and_the_proposal_terminal_and_outlives_the_minute()
     {
         var operationId = Guid.CreateVersion7();
         var request = Requested(operationId, "Al elegir dos fechas queda cargando.");
@@ -24,7 +24,9 @@ public sealed class HelpdeskClassificationRequestPolicyTests
 
         Assert.NotNull(operation);
         Assert.Equal(operationId, operation.RequestId);
-        Assert.Equal((RequestedAtUtc, RequestedAtUtc.AddMinutes(1)), (operation.OccurredAtUtc, operation.ContentExpiresAtUtc));
+        // The ticket waits a minute; the content lasts five more, so a proposal that came in time is read even if the worker looks late.
+        Assert.Equal((TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)), (HelpdeskClassificationRequestPolicy.Wait, HelpdeskClassificationRequestPolicy.ReadMargin));
+        Assert.Equal((RequestedAtUtc, RequestedAtUtc.AddMinutes(6)), (operation.OccurredAtUtc, operation.ContentExpiresAtUtc));
         var context = operation.Context;
         Assert.Equal(("helpdesk-classification", request.RequesterUserId, (Guid?)null, "es", (Guid?)request.Id),
             (context.ChannelId, context.ActorUserId, context.SubjectUserId, context.Culture, context.ChannelConversationId));
@@ -85,6 +87,11 @@ public sealed class HelpdeskClassificationRequestPolicyTests
         var crowded = Requested(Guid.CreateVersion7(), "Detalle.", new HelpdeskClassificationOptions(many, many));
 
         Assert.Null(HelpdeskClassificationRequestPolicy.Request(crowded));
+        var size = HelpdeskClassificationRequestPolicy.SizeOf(crowded);
+        Assert.Equal((HelpdeskRequest.MaxClassificationOptions, HelpdeskRequest.MaxClassificationOptions), (size.Components, size.Priorities));
+        Assert.True(size.ShortestTextLength > HelpdeskClassificationRequestPolicy.MaxTextLength);
+        Assert.True(HelpdeskClassificationRequestPolicy.SizeOf(Requested(Guid.CreateVersion7(), "Detalle.")).ShortestTextLength
+            < HelpdeskClassificationRequestPolicy.MaxTextLength);
     }
 
     [Fact]

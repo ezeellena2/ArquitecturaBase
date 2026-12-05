@@ -89,19 +89,16 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         var project = $"rest/api/3/project/{Uri.EscapeDataString(jira.Options.ProjectKey ?? "")}";
 
         using var projectRequest = jira.Request(HttpMethod.Get, project, content: null);
-        if (await SendAsync(projectRequest, cancellationToken) is not Reply.Success { Body: var projectJson }
-            || Read(projectJson, root => root.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("The project has no id."))
-                is not { } projectId)
+        var projectReply = await SendAsync(projectRequest, cancellationToken);
+        if (ValueOf(projectReply, root => root.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("The project has no id."))
+            is not { } projectId)
         {
-            return new HelpdeskClassificationOptionsResult.Unavailable();
+            return OptionsFailure(projectReply);
         }
 
         using var componentsRequest = jira.Request(HttpMethod.Get, $"{project}/components", content: null);
-        if (await SendAsync(componentsRequest, cancellationToken) is not Reply.Success { Body: var componentsJson }
-            || Read(componentsJson, ComponentsOf) is not { } components)
-        {
-            return new HelpdeskClassificationOptionsResult.Unavailable();
-        }
+        var componentsReply = await SendAsync(componentsRequest, cancellationToken);
+        if (ValueOf(componentsReply, ComponentsOf) is not { } components) return OptionsFailure(componentsReply);
 
         var priorities = new List<HelpdeskClassificationOption>();
         while (true)
@@ -109,10 +106,8 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             var path = $"rest/api/3/priority/search?projectId={Uri.EscapeDataString(projectId)}"
                 + $"&startAt={priorities.Count.ToString(CultureInfo.InvariantCulture)}&maxResults={PageSize.ToString(CultureInfo.InvariantCulture)}";
             using var request = jira.Request(HttpMethod.Get, path, content: null);
-            if (await SendAsync(request, cancellationToken) is not Reply.Success { Body: var json } || Read(json, PrioritiesPage.Of) is not { } page)
-            {
-                return new HelpdeskClassificationOptionsResult.Unavailable();
-            }
+            var reply = await SendAsync(request, cancellationToken);
+            if (ValueOf(reply, PrioritiesPage.Of) is not { } page) return OptionsFailure(reply);
 
             priorities.AddRange(page.Priorities);
             if (page.IsLast || page.Priorities.Count == 0) break;
@@ -385,6 +380,19 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             return new Reply.Uncertain();
         }
     }
+
+    private static T? ValueOf<T>(Reply reply, Func<JsonElement, T> read)
+        where T : class =>
+        reply is Reply.Success { Body: var json } ? Read(json, read) : null;
+
+    // Why the options are not read: another 4xx, or a success that cannot be read, is certain and asking again gives the same; 408,
+    // 429, 5xx, a timeout or a network failure may pass.
+    private static HelpdeskClassificationOptionsResult OptionsFailure(Reply reply) => reply switch
+    {
+        Reply.Refused { StatusCode: var status } => new HelpdeskClassificationOptionsResult.Refused(status),
+        Reply.Success => new HelpdeskClassificationOptionsResult.Refused(null),
+        _ => new HelpdeskClassificationOptionsResult.Unavailable(),
+    };
 
     private static T? Read<T>(byte[] json, Func<JsonElement, T> read)
         where T : class

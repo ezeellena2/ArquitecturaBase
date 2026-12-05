@@ -23,7 +23,8 @@ internal static class HelpdeskClassificationOracle
             new("text-carries-the-whole-request", operation.Text.Length <= HelpdeskClassificationCases.MaxTextLength
                 && carried.All(value => operation.Text.Contains(HelpdeskClassificationCases.Escaped(value), StringComparison.Ordinal))),
             new("text-leaves-out-the-person", personal.All(value => !operation.Text.Contains(value, StringComparison.Ordinal))),
-            new("content-expires-with-the-ticket-wait", operation.ContentExpiresAtUtc == operation.OccurredAtUtc.AddMinutes(1)),
+            new("content-outlives-the-ticket-wait-by-its-margin",
+                operation.ContentExpiresAtUtc == operation.OccurredAtUtc + HelpdeskClassificationCases.ContentLifetime),
         ];
     }
 

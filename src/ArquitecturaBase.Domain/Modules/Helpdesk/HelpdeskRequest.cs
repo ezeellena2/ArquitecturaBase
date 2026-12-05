@@ -467,16 +467,19 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     }
 
     /// <summary>
-    /// El ticket sale sin clasificar, con su motivo, que dice en qué paso se cortó: sin IA o sin opciones, antes de pedirla;
-    /// la IA no pudo o no contestó a tiempo, con la clasificación pedida; Jira no aceptó los campos, con la clasificación
-    /// elegida, que se descarta. Conserva la operación y las opciones. Sin ticket, como las otras.
+    /// El ticket sale sin clasificar, con su motivo, que dice en qué paso se cortó: sin IA, sin opciones o con su lectura
+    /// rechazada, antes de pedirla; la IA no pudo, no contestó a tiempo o las opciones no entran en lo que lee, con la
+    /// clasificación pedida; Jira no aceptó los campos, con la clasificación elegida, que se descarta. Conserva la operación y
+    /// las opciones. Sin ticket, como las otras.
     /// </summary>
     public Result MarkUnclassified(HelpdeskUnclassifiedReason reason)
     {
         var expected = reason switch
         {
-            HelpdeskUnclassifiedReason.NoAssistant or HelpdeskUnclassifiedReason.NoOptions => HelpdeskClassificationState.Undecided,
-            HelpdeskUnclassifiedReason.AssistantFailed or HelpdeskUnclassifiedReason.TimedOut => HelpdeskClassificationState.Requested,
+            HelpdeskUnclassifiedReason.NoAssistant or HelpdeskUnclassifiedReason.NoOptions or HelpdeskUnclassifiedReason.OptionsUnavailable
+                => HelpdeskClassificationState.Undecided,
+            HelpdeskUnclassifiedReason.AssistantFailed or HelpdeskUnclassifiedReason.TimedOut or HelpdeskUnclassifiedReason.OptionsTooLong
+                => HelpdeskClassificationState.Requested,
             HelpdeskUnclassifiedReason.JiraRejected => HelpdeskClassificationState.Classified,
             _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown unclassified reason."),
         };

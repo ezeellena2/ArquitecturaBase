@@ -43,9 +43,11 @@ internal sealed class HelpdeskClassificationSteps(
 
             // Built from what is saved: asking again later, or from another host, gives the same request with the same id.
             if (HelpdeskClassificationRequestPolicy.Request(request) is { } operation) return new HelpdeskClassificationStepResponse(null, operation);
-            var unclassified = request.MarkUnclassified(HelpdeskUnclassifiedReason.AssistantFailed);
+
+            // The options alone do not fit what the assistant reads: nothing is asked, and their sizes go to the log, never their content.
+            var unclassified = request.MarkUnclassified(HelpdeskUnclassifiedReason.OptionsTooLong);
             if (unclassified.IsFailure) return unclassified.Error;
-            return ClassificationOf(request);
+            return ClassificationOf(request) with { OversizedOptions = HelpdeskClassificationRequestPolicy.SizeOf(request) };
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
 

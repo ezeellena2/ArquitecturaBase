@@ -25,7 +25,8 @@ public abstract record HelpdeskTicketCreateResult
 
 /// <summary>
 /// Las opciones de la clasificación (fase 5): los componentes del proyecto del soporte, sin los archivados, y las
-/// prioridades de su esquema, cada uno con su id, su nombre y su descripción; o no se pudieron leer.
+/// prioridades de su esquema, cada uno con su id, su nombre y su descripción. Si no se leen, <see cref="Unavailable"/> puede
+/// pasar (408, 429, 5xx, timeout o falla de red) y <see cref="Refused"/> es cierto: pedirlas otra vez daría lo mismo.
 /// </summary>
 public abstract record HelpdeskClassificationOptionsResult
 {
@@ -38,6 +39,9 @@ public abstract record HelpdeskClassificationOptionsResult
     }
 
     public sealed record Unavailable : HelpdeskClassificationOptionsResult;
+
+    /// <summary>Jira rechazó la lectura con otro 4xx (su código), o contestó algo que no se lee (sin código).</summary>
+    public sealed record Refused(int? StatusCode) : HelpdeskClassificationOptionsResult;
 }
 
 /// <summary>La búsqueda por etiqueta: la clave del ticket, ninguno o incierta.</summary>

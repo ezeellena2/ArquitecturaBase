@@ -270,7 +270,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     public async Task The_limits_answer_the_caps_of_the_dialog_and_the_version()
     {
         // The AI of the installation is not configured: the exported limits are the ones without `classifies`.
-        await using var host = WithFiles(new MemoryBrandFiles(), new SimulatedAssistant { Availability = "notConfigured" });
+        await using var host = WithFiles(new MemoryBrandFiles(), new SimulatedAssistant(factory.Clock) { Availability = "notConfigured" });
         using var person = await PersonAsync(host, [HelpdeskPermissions.Request]);
         using var withoutStorage = await PersonAsync(factory, [HelpdeskPermissions.Request]);
 
@@ -300,7 +300,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task The_limits_say_that_the_installation_classifies_the_requests_only_while_its_ai_is_available()
     {
-        var assistant = new SimulatedAssistant();
+        var assistant = new SimulatedAssistant(factory.Clock);
         await using var host = WithFiles(new MemoryBrandFiles(), assistant);
         using var person = await PersonAsync(host, [HelpdeskPermissions.Request]);
 

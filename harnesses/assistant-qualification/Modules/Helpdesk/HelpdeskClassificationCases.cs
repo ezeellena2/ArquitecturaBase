@@ -49,6 +49,10 @@ internal static partial class HelpdeskClassificationCases
     public const int MaxTextLength = 4000;
     private const int InstructionsAllowance = 400;
 
+    // How long the policy keeps the content: the minute the ticket waits plus its technical margin of five, so a proposal that came
+    // in time is read even if the worker looks late.
+    public static readonly TimeSpan ContentLifetime = TimeSpan.FromMinutes(6);
+
     // Two requesters of their own, the cases alternating between them: within the engine's daily quota per person, channel and kind
     // and the alta's hourly cap (Helpdesk:RequestsPerHour).
     public const string RequesterRoleName = "QualificationHelpdeskRequester";

@@ -12,8 +12,9 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// El pedido al motor que clasifica un pedido de soporte (fase 5, JT50 a JT52): una interpretación del canal
 /// <see cref="ChannelId"/>, con quien pidió como Actor y sin Subject, en el idioma del encabezado del ticket (<see cref="Culture"/>), que
 /// ofrece sólo <c>helpdesk.classify@1</c> y cierra con <c>assistant_proposal@1</c>. El pedido viaja como la conversación del canal
-/// (<see cref="AssistantChannelContext.ChannelConversationId"/>), así la capacidad valida contra sus opciones guardadas, y el contenido
-/// vence a <see cref="Wait"/> de pedirla, lo que el ticket espera. Todo sale de lo guardado al pedirla: repetirla arma el mismo pedido.
+/// (<see cref="AssistantChannelContext.ChannelConversationId"/>), así la capacidad valida contra sus opciones guardadas. El ticket la
+/// espera <see cref="Wait"/>, y el contenido vence <see cref="ReadMargin"/> después, así una propuesta que llegó a tiempo se lee aunque el
+/// worker la mire tarde. Todo sale de lo guardado al pedirla: repetirla arma el mismo pedido.
 /// </summary>
 internal static class HelpdeskClassificationRequestPolicy
 {
@@ -31,8 +32,14 @@ internal static class HelpdeskClassificationRequestPolicy
     /// </summary>
     public const int MaxTextLength = 4000;
 
-    /// <summary>Lo que el ticket espera a la IA (JT52); el contenido de la operación vence con la espera.</summary>
+    /// <summary>Lo que el ticket espera a la IA (JT52): pasado, si la propuesta no llegó, se cancela la operación.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// El margen técnico del contenido después de <see cref="Wait"/>: una propuesta que llegó a tiempo se lee aunque el worker la
+    /// mire tarde (otro pedido sube un video largo, un reinicio o un despliegue). No alarga la espera del ticket.
+    /// </summary>
+    public static readonly TimeSpan ReadMargin = TimeSpan.FromMinutes(5);
 
     private static readonly AssistantTerminalReference ProposalTerminal = new("assistant_proposal", 1);
 
@@ -52,17 +59,12 @@ internal static class HelpdeskClassificationRequestPolicy
     /// <summary>
     /// La operación que clasifica <paramref name="request"/>, con el id, el instante y las opciones que guardó al pedirla. El texto lleva el
     /// tipo, el título, la descripción y la pantalla del pedido y las opciones con id, nombre y descripción, como datos; nunca el nombre, el
-    /// correo, la versión ni el último error. Null si las opciones solas no entran en <see cref="MaxTextLength"/>. Lanza si el pedido no
-    /// pidió la clasificación: es un error del llamador.
+    /// correo, la versión ni el último error. Null si las opciones solas no entran en <see cref="MaxTextLength"/> (<see cref="SizeOf"/>
+    /// dice cuánto ocupan). Lanza si el pedido no pidió la clasificación: es un error del llamador.
     /// </summary>
     public static AssistantOperationRequest? Request(HelpdeskRequest request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request is not { ClassificationOperationId: { } operationId, ClassificationRequestedAtUtc: { } requestedAtUtc, ClassificationOptions: { } options })
-        {
-            throw new InvalidOperationException("The classification of the request was not requested.");
-        }
-
+        var (operationId, requestedAtUtc, options) = Requested(request);
         var text = Text(request, options, request.Description);
         if (text.Length > MaxTextLength)
         {
@@ -70,7 +72,27 @@ internal static class HelpdeskClassificationRequestPolicy
             text = Text(request, options, request.Description[..LongestFittingDescription(request, options)]);
         }
 
-        return new AssistantOperationRequest(operationId, Context(request.RequesterUserId, request.Id), text, requestedAtUtc, requestedAtUtc + Wait);
+        return new AssistantOperationRequest(operationId, Context(request.RequesterUserId, request.Id), text, requestedAtUtc,
+            requestedAtUtc + Wait + ReadMargin);
+    }
+
+    /// <summary>
+    /// Cuánto ocupan en el pedido a la IA las opciones que <paramref name="request"/> guardó al pedirla: cuántos componentes y
+    /// prioridades, y el largo del texto sin la descripción del pedido. Si pasa <see cref="MaxTextLength"/>, las opciones solas no
+    /// entran. Lanza si el pedido no pidió la clasificación.
+    /// </summary>
+    public static HelpdeskClassificationOptionsSize SizeOf(HelpdeskRequest request)
+    {
+        var (_, _, options) = Requested(request);
+        return new HelpdeskClassificationOptionsSize(options.Components.Count, options.Priorities.Count, Text(request, options, "").Length);
+    }
+
+    private static (Guid OperationId, DateTime RequestedAtUtc, HelpdeskClassificationOptions Options) Requested(HelpdeskRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request is { ClassificationOperationId: { } operationId, ClassificationRequestedAtUtc: { } requestedAtUtc, ClassificationOptions: { } options }
+            ? (operationId, requestedAtUtc, options)
+            : throw new InvalidOperationException("The classification of the request was not requested.");
     }
 
     // The longest start of the description that keeps the text within the limit, without splitting a surrogate pair: the escaped length
