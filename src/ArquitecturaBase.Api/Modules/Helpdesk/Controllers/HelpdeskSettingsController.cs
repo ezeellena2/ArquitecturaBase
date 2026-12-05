@@ -10,8 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 
 /// <summary>
-/// Configuración › Soporte (JT31, JT37, SO33): whoever manages settings reads and saves the module caps and retention with
-/// the revision read, answering 409 if another save came first.
+/// Configuración › Soporte (JT31, JT37, JT62, SO33 and SO63): whoever manages settings reads and saves the module caps, retention and
+/// confirmation window with the revision read, answering 409 if another save came first.
 /// </summary>
 [ApiController]
 [Route("api/helpdesk/settings")]
@@ -32,5 +32,5 @@ public sealed class HelpdeskSettingsController(IHelpdeskSettingsService service)
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update([FromBody] UpdateHelpdeskSettingsHttpRequest request, CancellationToken cancellationToken) =>
         (await service.UpdateAsync(new(request.ExpectedRevision, request.MaxVideoMiB, request.MaxRecordingMinutes,
-            request.ClosedRequestRetentionDays), cancellationToken)).ToActionResult(this);
+            request.ClosedRequestRetentionDays, request.ConfirmationDays), cancellationToken)).ToActionResult(this);
 }

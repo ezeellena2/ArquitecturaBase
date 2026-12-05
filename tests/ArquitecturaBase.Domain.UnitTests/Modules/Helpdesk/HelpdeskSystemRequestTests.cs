@@ -142,6 +142,8 @@ public sealed class HelpdeskSystemRequestTests
         request.SyncTicket(HelpdeskTicketStatus.Done, [], Now.AddHours(1), Now.AddHours(1));
 
         Assert.False(request.CanConfirm(Guid.CreateVersion7(), 7, Now.AddHours(2)));
+        Assert.False(request.IsAwaitingConfirmation(Now.AddHours(2), 7));
+        Assert.True(request.IsExpiredClosed(Now.AddDays(2), retentionDays: 1, confirmationDays: 7));
     }
 
     [Fact]

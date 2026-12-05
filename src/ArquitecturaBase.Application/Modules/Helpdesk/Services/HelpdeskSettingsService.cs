@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
-/// Configuración › Soporte (JT31, JT37, SO33): reads the settings (defaults at revision 0 until the first save) and saves them
+/// Configuración › Soporte (JT31, JT37, JT62, SO33 and SO63): reads the settings (defaults at revision 0 until the first save) and saves them
 /// under their lock with the revision read, answering 409 if another save came first (ADR 0018).
 /// </summary>
 internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IHelpdeskSettingsRepository repository, IUnitOfWork unitOfWork,
@@ -32,7 +32,7 @@ internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IH
                 var stored = await repository.GetAsync(ct);
                 var settings = stored ?? HelpdeskSettings.Create();
                 var updated = settings.Update(request.ExpectedRevision!.Value, request.MaxVideoMiB!.Value, request.MaxRecordingMinutes!.Value,
-                    request.ClosedRequestRetentionDays!.Value);
+                    request.ClosedRequestRetentionDays!.Value, request.ConfirmationDays!.Value);
                 if (updated.IsFailure) return Result.Failure<HelpdeskSettingsResponse>(updated.Error);
                 if (stored is null) repository.Add(settings);
                 return Result.Success(HelpdeskSettingsResponse.From(settings));

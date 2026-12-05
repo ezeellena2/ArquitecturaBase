@@ -23,8 +23,8 @@ public sealed class HelpdeskLimitsServiceTests
     public async Task The_limits_follow_the_entity_the_settings_the_private_storage_and_the_version()
     {
         var defaults = await LimitsAsync(new MemoryPrivateFileStore());
-        var configured = await LimitsAsync(new MemoryPrivateFileStore(), new HelpdeskSettingsResponse(40, 8, 120, 3));
-        var off = await LimitsAsync(new MemoryPrivateFileStore(available: false), new HelpdeskSettingsResponse(40, 8, 120, 3));
+        var configured = await LimitsAsync(new MemoryPrivateFileStore(), new HelpdeskSettingsResponse(40, 8, 120, 7, 3));
+        var off = await LimitsAsync(new MemoryPrivateFileStore(available: false), new HelpdeskSettingsResponse(40, 8, 120, 7, 3));
 
         Assert.Equal((5, 5L * 1024 * 1024, 100L * 1024 * 1024, 300, 120, 4000, "abc1234"),
             (defaults.MaxCaptures, defaults.MaxCaptureBytes, defaults.MaxVideoBytes, defaults.MaxRecordingSeconds,

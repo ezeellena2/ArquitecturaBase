@@ -9,7 +9,7 @@ using FluentValidation;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Validation;
 
 /// <summary>
-/// Configuración › Soporte (SO33): every number is required and within the entity's range, formatted in the request's language.
+/// Configuración › Soporte (SO33 and SO63): every number is required and within the entity's range, formatted in the request's language.
 /// </summary>
 internal sealed class UpdateHelpdeskSettingsRequestValidator : AbstractValidator<UpdateHelpdeskSettingsRequest>
 {
@@ -22,6 +22,7 @@ internal sealed class UpdateHelpdeskSettingsRequestValidator : AbstractValidator
         Range(request => request.MaxVideoMiB, HelpdeskSettings.MaxVideoMiBRange);
         Range(request => request.MaxRecordingMinutes, HelpdeskSettings.MaxRecordingMinutesRange);
         Range(request => request.ClosedRequestRetentionDays, HelpdeskSettings.ClosedRequestRetentionDaysRange);
+        Range(request => request.ConfirmationDays, HelpdeskSettings.ConfirmationDaysRange);
     }
 
     private void Range(Expression<Func<UpdateHelpdeskSettingsRequest, int?>> value, HelpdeskSettingRange range) =>

@@ -11,6 +11,6 @@ internal sealed class HelpdeskSettingsReader(ApplicationDbContext dbContext) : I
     public async Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) =>
         await dbContext.Set<HelpdeskSettings>().AsNoTracking().Where(settings => settings.Id == HelpdeskSettings.SingletonId)
             .Select(settings => new HelpdeskSettingsResponse(settings.MaxVideoMiB, settings.MaxRecordingMinutes,
-                settings.ClosedRequestRetentionDays, settings.Revision))
+                settings.ClosedRequestRetentionDays, settings.ConfirmationDays, settings.Revision))
             .SingleOrDefaultAsync(cancellationToken) ?? HelpdeskSettingsResponse.From(HelpdeskSettings.Create());
 }

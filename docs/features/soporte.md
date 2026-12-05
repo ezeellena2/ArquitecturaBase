@@ -228,7 +228,7 @@ existe sólo con la conexión prendida.
 | `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando» (fases 2 y 4) |
 | `POST api/helpdesk/requests/{id}/joins` | `helpdesk.request` | Sumarse a un pedido abierto («A mí también me pasa», fase 4): 202 con la adhesión «Enviando», 404 o 409 |
 | `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 con `Helpdesk.Request.NotClosed` |
-| `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3) |
+| `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3), y la espera de «¿Se arregló?» (fase 6) |
 
 El alta responde 202 con `ToAcceptedResult`, con el pedido en el cuerpo y sin `Location`: el ticket de Jira se crea
 después, en segundo plano, como el código de ingreso, la invitación o el robot de ARCA. No es 201 porque `ToCreatedResult`
@@ -391,6 +391,7 @@ y SO30-B, SO31-A y SO32 a SO35 del diseño del front) y programada en el back co
 | Tamaño máximo de un video (`maxVideoMiB`) | 100 MiB | 1 a 100 MiB |
 | Duración máxima de una grabación (`maxRecordingMinutes`) | 5 minutos | 1 a 10 minutos |
 | Borrar los pedidos cerrados después de (`closedRequestRetentionDays`) | 90 días | 1 a 3.650 días |
+| Esperar la confirmación de «¿Se arregló?» (`confirmationDays`, fase 6, SO63) | 7 días | 1 a 90 días |
 
 Antes del primer guardado responde los valores por omisión con `revision = 0`; guardar los mismos valores no escribe ni
 sube la revisión. Con el módulo apagado responde 404, como el resto de sus rutas.
@@ -420,8 +421,9 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
 - **La pasada diaria (`HelpdeskClosedRequestRetentionBackgroundService`):** corre cada 24 horas cuando la conexión está
   prendida (y `Helpdesk:Worker:ProcessInBackground` es verdadero), toma sin esperar el lock de sesión `helpdesk:retention`
   y borra en lotes de 100, sin llamar a Jira, los pedidos cerrados cuyo `ClosedAtUtc` venció según
-  `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema en «Listo» que todavía espera «¿Se arregló?»
-  (7 días desde `ClosedAtUtc`, JT62). Sus logs anotan sólo cantidades.
+  `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema de una persona en «Listo» que todavía espera
+  «¿Se arregló?» (JT62): sin `ConfirmedAtUtc` desde `ClosedAtUtc` y dentro de los días de `confirmationDays`. Otra respuesta
+  no contesta la pregunta, y un pedido «Sistema» nunca la espera. Sus logs anotan sólo cantidades.
 
 ## Pedidos parecidos (fase 4)
 

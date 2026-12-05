@@ -25,7 +25,7 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
         reopened.SyncTicket(HelpdeskTicketStatus.InProgress, [], now.AddDays(-10), now.AddDays(-10));
 
         var repository = new FakeRepository([expiredResolved, expiredDeleted, unexpired, reopened]);
-        var settings = new FakeSettings(new HelpdeskSettingsResponse(100, 5, 90, 1));
+        var settings = new FakeSettings(new HelpdeskSettingsResponse(100, 5, 90, 7, 1));
         var unitOfWork = new FakeUnitOfWork();
         var service = new HelpdeskClosedRequestRetentionService(repository, settings, unitOfWork, clock,
             NullLogger<HelpdeskClosedRequestRetentionService>.Instance);
@@ -47,10 +47,10 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
         var answeredProblem = Closed("SOP-11", HelpdeskRequestType.Problem, closedAt);
         var improvement = Closed("SOP-12", HelpdeskRequestType.Improvement, closedAt);
 
+        Assert.True(answeredProblem.Confirm(answeredProblem.RequesterUserId!.Value, true, null, 7, closedAt.AddHours(1)).IsSuccess);
         var repository = new FakeRepository([unansweredProblem, answeredProblem, improvement]);
-        repository.AnsweredAfterClosure.Add(answeredProblem.Id);
         // Retention = 3 days, confirmation window = 7 days.
-        var settings = new FakeSettings(new HelpdeskSettingsResponse(100, 5, 3, 1));
+        var settings = new FakeSettings(new HelpdeskSettingsResponse(100, 5, 3, 7, 1));
         var service = new HelpdeskClosedRequestRetentionService(repository, settings, new FakeUnitOfWork(), clock,
             NullLogger<HelpdeskClosedRequestRetentionService>.Instance);
 
@@ -60,6 +60,25 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
         Assert.Equal([unansweredProblem.Id], repository.Stored.Select(request => request.Id));
 
         clock.Advance(TimeSpan.FromDays(3));
+        Assert.True((await service.PurgeBatchAsync(Ct)).IsSuccess);
+        Assert.Empty(repository.Stored);
+    }
+
+    [Fact]
+    public async Task The_confirmation_window_comes_from_the_settings()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        var unansweredProblem = Closed("SOP-20", HelpdeskRequestType.Problem, clock.GetUtcNow().UtcDateTime);
+        var repository = new FakeRepository([unansweredProblem]);
+        // Retention = 3 days, confirmation window = 5 days.
+        var service = new HelpdeskClosedRequestRetentionService(repository, new FakeSettings(new HelpdeskSettingsResponse(100, 5, 3, 5, 1)),
+            new FakeUnitOfWork(), clock, NullLogger<HelpdeskClosedRequestRetentionService>.Instance);
+
+        clock.Advance(TimeSpan.FromDays(5).Subtract(TimeSpan.FromMinutes(1)));
+        Assert.True((await service.PurgeBatchAsync(Ct)).IsSuccess);
+        Assert.Equal([unansweredProblem.Id], repository.Stored.Select(request => request.Id));
+
+        clock.Advance(TimeSpan.FromMinutes(1));
         Assert.True((await service.PurgeBatchAsync(Ct)).IsSuccess);
         Assert.Empty(repository.Stored);
     }
@@ -93,7 +112,6 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
     {
         public List<HelpdeskRequest> Stored { get; } = stored;
         public List<Guid> Removed { get; } = [];
-        public HashSet<Guid> AnsweredAfterClosure { get; } = [];
 
         public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -105,10 +123,11 @@ public sealed class HelpdeskClosedRequestRetentionServiceTests
                 .Where(request => request.IsClosed
                     && request.ClosedAtUtc is { } closedAt
                     && closedAt <= retentionCutoffUtc
-                    && !(request.Type == HelpdeskRequestType.Problem
+                    && !(request.Origin != HelpdeskRequestOrigin.System
+                        && request.Type == HelpdeskRequestType.Problem
                         && request.TicketStatus == HelpdeskTicketStatus.Done
                         && closedAt > confirmationCutoffUtc
-                        && !AnsweredAfterClosure.Contains(request.Id)))
+                        && (request.ConfirmedAtUtc is null || request.ConfirmedAtUtc < closedAt)))
                 .OrderBy(request => request.ClosedAtUtc)
                 .Take(limit)]);
 

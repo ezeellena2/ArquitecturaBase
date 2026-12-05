@@ -175,17 +175,37 @@ public sealed class HelpdeskConversationTests
         var problem = Received("SOP-201");
         problem.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
 
-        // With 3-day retention and 7-day confirmation window, at day 4 an unanswered problem still awaits «¿Se arregló?».
-        Assert.True(problem.IsAwaitingConfirmation(Now.AddDays(4), confirmationDays: 7, answeredSinceClosure: false));
-        Assert.False(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
-        // Once answered since closure, or once the 7-day confirmation window passes, it is expired.
-        Assert.True(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: true));
-        Assert.True(problem.IsExpiredClosed(Now.AddDays(7), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
+        // With 3-day retention and a 7-day confirmation window, at day 4 an unanswered problem still awaits «¿Se arregló?».
+        Assert.True(problem.IsAwaitingConfirmation(Now.AddDays(4), confirmationDays: 7));
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7));
+        // The window comes from the settings: a shorter one, or the 7 days passing, expire it.
+        Assert.True(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 4));
+        Assert.True(problem.IsExpiredClosed(Now.AddDays(7), retentionDays: 3, confirmationDays: 7));
 
         // Before retentionDays, never expired; if reopened, never expired.
-        Assert.False(problem.IsExpiredClosed(Now.AddDays(2), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: true));
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(2), retentionDays: 3, confirmationDays: 1));
         problem.SyncTicket(HelpdeskTicketStatus.InProgress, [], Now.AddDays(8), Now.AddDays(8));
-        Assert.False(problem.IsExpiredClosed(Now.AddDays(100), retentionDays: 3, confirmationDays: 7, answeredSinceClosure: false));
+        Assert.False(problem.IsExpiredClosed(Now.AddDays(100), retentionDays: 3, confirmationDays: 7));
+    }
+
+    [Fact]
+    public void Only_the_answer_to_the_question_ends_the_wait_for_confirmation_not_another_reply()
+    {
+        var problem = Received("SOP-202");
+        problem.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
+        var requester = problem.RequesterUserId!.Value;
+        Assert.True(HelpdeskReply.Create(problem, requester, "Ana", "Gracias.", Now.AddHours(1)).IsSuccess);
+
+        Assert.True(problem.IsAwaitingConfirmation(Now.AddHours(2), confirmationDays: 7));
+        Assert.True(problem.Confirm(requester, true, null, 7, Now.AddHours(2)).IsSuccess);
+
+        Assert.False(problem.IsAwaitingConfirmation(Now.AddHours(3), confirmationDays: 7));
+        Assert.True(problem.IsExpiredClosed(Now.AddDays(4), retentionDays: 3, confirmationDays: 7));
+
+        // Resolved again after reopening, it waits again.
+        problem.MarkReopened();
+        problem.SyncTicket(HelpdeskTicketStatus.Done, [], Now.AddDays(1), Now.AddDays(1));
+        Assert.True(problem.IsAwaitingConfirmation(Now.AddDays(2), confirmationDays: 7));
     }
 
     private static HelpdeskSupportCommentContent Comment(string id, string text) => new(id, text, Now.AddMinutes(-5));

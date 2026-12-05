@@ -162,7 +162,7 @@ public sealed class HelpdeskRequestServiceTests
         Assert.Equal(["videoKey"], offError.Errors.Keys);
 
         // 2. Foreign key (belongs to another account).
-        var fixture = await Fixture.CreateAsync(settings: new HelpdeskSettingsResponse(1, 5, 90, 1));
+        var fixture = await Fixture.CreateAsync(settings: new HelpdeskSettingsResponse(1, 5, 90, 7, 1));
         var foreignKey = HelpdeskRequest.VideoKeyFor(Guid.CreateVersion7(), Guid.CreateVersion7());
         await using (var foreignStream = new MemoryStream(mp4))
             await fixture.Store.WriteOnceAsync(foreignKey, foreignStream, "application/octet-stream", Ct);

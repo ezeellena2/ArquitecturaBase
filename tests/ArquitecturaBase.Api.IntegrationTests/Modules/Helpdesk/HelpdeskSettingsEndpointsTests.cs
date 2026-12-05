@@ -66,28 +66,34 @@ public sealed class HelpdeskSettingsEndpointsTests(ApiFactory factory)
             using var initial = await admin.GetAsync(Route, Ct);
             await ResponseContractCapture.WriteAsync(initial, "helpdesk-settings", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
-            Assert.Equal((100, 5, 90, 0L), Read(await initial.ReadJsonAsync()));
+            Assert.Equal((100, 5, 90, 7, 0L), Read(await initial.ReadJsonAsync()));
 
-            using var saved = await admin.PutAsJsonAsync(Route, Body(0, maxVideoMiB: 50, maxRecordingMinutes: 3, closedRequestRetentionDays: 180), Ct);
+            using var saved = await admin.PutAsJsonAsync(Route, Body(0, maxVideoMiB: 50, maxRecordingMinutes: 3, closedRequestRetentionDays: 180, confirmationDays: 14), Ct);
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-            Assert.Equal((50, 3, 180, 1L), Read(await saved.ReadJsonAsync()));
+            Assert.Equal((50, 3, 180, 14, 1L), Read(await saved.ReadJsonAsync()));
 
             using var readBack = await admin.GetAsync(Route, Ct);
-            Assert.Equal((50, 3, 180, 1L), Read(await readBack.ReadJsonAsync()));
+            Assert.Equal((50, 3, 180, 14, 1L), Read(await readBack.ReadJsonAsync()));
 
             using var stale = await admin.PutAsJsonAsync(Route, Body(0, maxVideoMiB: 80), Ct);
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.Equal(HelpdeskSettingsErrors.RevisionConflict.Code, (await stale.ReadJsonAsync()).GetProperty("code").GetString());
 
-            using var outOfRange = await admin.PutAsJsonAsync(Route, Body(1, maxVideoMiB: 101, maxRecordingMinutes: 0, closedRequestRetentionDays: 3651), Ct);
+            using var outOfRange = await admin.PutAsJsonAsync(Route, Body(1, maxVideoMiB: 101, maxRecordingMinutes: 0, closedRequestRetentionDays: 3651, confirmationDays: 91), Ct);
             Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
             var errors = (await outOfRange.ReadJsonAsync()).GetProperty("errors");
             Assert.True(errors.TryGetProperty("maxVideoMiB", out _));
             Assert.True(errors.TryGetProperty("maxRecordingMinutes", out _));
             Assert.True(errors.TryGetProperty("closedRequestRetentionDays", out _));
+            Assert.True(errors.TryGetProperty("confirmationDays", out _));
+
+            using var withoutDays = await admin.PutAsJsonAsync(Route,
+                new { expectedRevision = 1, maxVideoMiB = 50, maxRecordingMinutes = 3, closedRequestRetentionDays = 180 }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, withoutDays.StatusCode);
+            Assert.True((await withoutDays.ReadJsonAsync()).GetProperty("errors").TryGetProperty("confirmationDays", out _));
 
             using var unknown = await admin.PutAsJsonAsync(Route,
-                new { expectedRevision = 1, maxVideoMiB = 50, maxRecordingMinutes = 3, closedRequestRetentionDays = 180, extra = 1 }, Ct);
+                new { expectedRevision = 1, maxVideoMiB = 50, maxRecordingMinutes = 3, closedRequestRetentionDays = 180, confirmationDays = 14, extra = 1 }, Ct);
             Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
         }
         finally
@@ -113,13 +119,15 @@ public sealed class HelpdeskSettingsEndpointsTests(ApiFactory factory)
     private static string? Schema(JsonElement response) =>
         response.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
 
-    private static object Body(long expectedRevision, int maxVideoMiB = 100, int maxRecordingMinutes = 5, int closedRequestRetentionDays = 90) =>
-        new { expectedRevision, maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays };
+    private static object Body(long expectedRevision, int maxVideoMiB = 100, int maxRecordingMinutes = 5, int closedRequestRetentionDays = 90,
+        int confirmationDays = 7) =>
+        new { expectedRevision, maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays, confirmationDays };
 
-    private static (int MaxVideoMiB, int MaxRecordingMinutes, int ClosedRequestRetentionDays, long Revision) Read(JsonElement json) =>
+    private static (int MaxVideoMiB, int MaxRecordingMinutes, int ClosedRequestRetentionDays, int ConfirmationDays, long Revision) Read(JsonElement json) =>
         (json.GetProperty("maxVideoMiB").GetInt32(),
             json.GetProperty("maxRecordingMinutes").GetInt32(),
             json.GetProperty("closedRequestRetentionDays").GetInt32(),
+            json.GetProperty("confirmationDays").GetInt32(),
             json.GetProperty("revision").GetInt64());
 
     private async Task<HttpClient> PersonAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions)

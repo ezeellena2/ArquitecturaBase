@@ -75,6 +75,8 @@ AddHelpdeskTicketCheckAndBackfillClosedAt suma `TicketCheckedAtUtc` (nullable) a
 
 AddHelpdeskSystemRequestsAndConfirmation (fase 6 de Soporte) vuelve nullable `RequesterUserId` de los pedidos y `AuthorUserId` de las respuestas (anotadas en `MigrationCoexistenceTests`) y suma `FailureFingerprint` (único filtrado), `FailureOccurrences` y `ConfirmedAtUtc`, sin reescribir filas. Su Down se niega con un pedido «Sistema» o una respuesta `Fixed`, `StillHappening` o `Recurred`. Lo prueba HelpdeskSystemRequestPersistenceTests.
 
+AddHelpdeskConfirmationDays suma `ConfirmationDays` a `HelpdeskSettings` con 7 por omisión en la base, para la fila guardada y la imagen anterior.
+
 ## Referencias
 
 - [Comandos y revisión obligatoria](../../../../docs/guides/migracion.md).

@@ -82,11 +82,11 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
                 && (request.TicketStatus == HelpdeskTicketStatus.Done || request.TicketStatus == HelpdeskTicketStatus.Deleted)
                 && request.ClosedAtUtc != null
                 && request.ClosedAtUtc <= retentionCutoffUtc
-                && !(request.Type == HelpdeskRequestType.Problem
+                && !(request.Origin != HelpdeskRequestOrigin.System
+                    && request.Type == HelpdeskRequestType.Problem
                     && request.TicketStatus == HelpdeskTicketStatus.Done
                     && request.ClosedAtUtc > confirmationCutoffUtc
-                    && !dbContext.Set<HelpdeskReply>().Any(reply =>
-                        reply.RequestId == request.Id && reply.CreatedAtUtc >= request.ClosedAtUtc)))
+                    && (request.ConfirmedAtUtc == null || request.ConfirmedAtUtc < request.ClosedAtUtc)))
             .OrderBy(request => request.ClosedAtUtc)
             .ThenBy(request => request.Id)
             .Take(limit)

@@ -51,7 +51,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
         await using var host = factory.WithWebHostBuilder(builder => builder
             .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
 
-        // Configure 3-day retention so we exercise both the 3-day retention cutoff and the 7-day confirmation window.
+        // Configure 3-day retention and a 5-day confirmation window, so we exercise both cutoffs from the settings.
         await factory.InTransactionAsync(async services =>
         {
             var repo = services.GetRequiredService<IHelpdeskSettingsRepository>();
@@ -62,7 +62,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
                 repo.Add(settings);
             }
 
-            Assert.True(settings.Update(settings.Revision, 100, 5, 3).IsSuccess);
+            Assert.True(settings.Update(settings.Revision, 100, 5, 3, 5).IsSuccess);
         });
 
         var baseTime = factory.Clock.GetUtcNow().UtcDateTime;
@@ -73,12 +73,14 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
         var expiredImprovement = await SeedAsync(HelpdeskRequestType.Improvement, HelpdeskTicketStatus.Done, closedAt);
         var awaitingConfirmation = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt);
         var answeredProblem = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt, addInitialReply: false);
+        var repliedProblem = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt, addInitialReply: false);
         var unexpired = await SeedAsync(HelpdeskRequestType.Improvement, HelpdeskTicketStatus.Done, closedAt.AddDays(2));
         var reopened = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt.AddDays(-20), reopen: true);
 
-        // Move clock past closedAt so the interceptor stamps answeredProblem's reply with CreatedAtUtc >= ClosedAtUtc.
+        // After closedAt, answeredProblem answers «¿Se arregló?» and repliedProblem only replies, which does not end the wait.
         factory.Clock.Advance(TimeSpan.FromHours(2));
-        await AddReplyAsync(answeredProblem.RequestId);
+        await ConfirmAsync(answeredProblem.RequestId);
+        await AddReplyAsync(repliedProblem.RequestId);
 
         // Advance 4 days from closedAt (already +1h past closedAt, so +3d23h = +4d from closedAt).
         factory.Clock.Advance(TimeSpan.FromDays(4));
@@ -99,20 +101,21 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
                 Assert.False(await db.Set<StoredFile>().AnyAsync(row => removed.FileIds.Contains(row.Id), Ct));
             }
 
-            foreach (var kept in new[] { awaitingConfirmation, unexpired, reopened })
+            foreach (var kept in new[] { awaitingConfirmation, repliedProblem, unexpired, reopened })
             {
                 Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == kept.RequestId, Ct));
                 Assert.Equal(2, await db.Set<StoredFile>().CountAsync(row => kept.FileIds.Contains(row.Id), Ct));
             }
         });
 
-        // Advance 3 more days: the 7-day confirmation window has now elapsed too; reopened still stays.
-        factory.Clock.Advance(TimeSpan.FromDays(3));
+        // Advance 1 more day: the 5-day confirmation window of the settings has now elapsed too; reopened still stays.
+        factory.Clock.Advance(TimeSpan.FromDays(1));
         await worker.RunAsync(Ct);
 
         await factory.ExecuteDbContextAsync(async db =>
         {
             Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == awaitingConfirmation.RequestId, Ct));
+            Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == repliedProblem.RequestId, Ct));
             Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == unexpired.RequestId, Ct));
             Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == reopened.RequestId, Ct));
         });
@@ -163,7 +166,14 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
     private Task AddReplyAsync(Guid requestId) => factory.InTransactionAsync(async services =>
     {
         var request = Assert.IsType<HelpdeskRequest>(await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
-        var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Se arregló", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Gracias", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
+    });
+
+    private Task ConfirmAsync(Guid requestId) => factory.InTransactionAsync(async services =>
+    {
+        var request = Assert.IsType<HelpdeskRequest>(await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
+        var reply = request.Confirm(request.RequesterUserId!.Value, true, null, 5, factory.Clock.GetUtcNow().UtcDateTime).Value;
         services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
     });
 

@@ -1,7 +1,6 @@
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
-using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +8,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
 /// Borra en lotes los pedidos cerrados cuyo <c>ClosedAtUtc</c> superó <c>ClosedRequestRetentionDays</c> (JT37), sin llamar a
-/// Jira y respetando los problemas resueltos que todavía esperan «¿Se arregló?» (JT62) y los reabiertos. Cada lote abre un
+/// Jira y respetando los problemas resueltos que todavía esperan «¿Se arregló?» (JT62, con los días de «Esperar la confirmación» y
+/// sin <c>ConfirmedAtUtc</c> desde la resolución) y los reabiertos. Cada lote abre un
 /// único límite bajo el lock <c>helpdesk:retention</c> sin esperar, así dos copias nunca corren a la vez; los logs llevan
 /// sólo cantidades.
 /// </summary>
@@ -37,7 +37,7 @@ internal sealed partial class HelpdeskClosedRequestRetentionService(
 
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
             var retentionCutoffUtc = nowUtc.AddDays(-currentSettings.ClosedRequestRetentionDays);
-            var confirmationCutoffUtc = nowUtc.AddDays(-HelpdeskSettings.DefaultConfirmationDays);
+            var confirmationCutoffUtc = nowUtc.AddDays(-currentSettings.ConfirmationDays);
 
             var expired = await repository.ListExpiredClosedAsync(retentionCutoffUtc, confirmationCutoffUtc, BatchSize, ct);
             if (expired.Count == 0) return Result.Success(false);

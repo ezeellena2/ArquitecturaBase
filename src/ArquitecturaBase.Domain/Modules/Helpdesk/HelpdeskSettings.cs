@@ -10,7 +10,8 @@ public readonly record struct HelpdeskSettingRange(int Minimum, int Maximum, int
 }
 
 /// <summary>
-/// Configuración › Soporte (JT31, JT37, SO33): the video caps and after how many days closed requests are removed from the app.
+/// Configuración › Soporte (JT31, JT37, JT62, SO33 and SO63): the video caps, after how many days closed requests are removed from
+/// the app and how long a resolved problem waits for «¿Se arregló?».
 /// One row, whose key is <see cref="SingletonId"/>: without it every value is its default and the revision is 0.
 /// </summary>
 public sealed class HelpdeskSettings : Entity, IAuditable
@@ -22,8 +23,8 @@ public sealed class HelpdeskSettings : Entity, IAuditable
     public static readonly HelpdeskSettingRange MaxRecordingMinutesRange = new(1, 10, 5);
     public static readonly HelpdeskSettingRange ClosedRequestRetentionDaysRange = new(1, 3650, 90);
 
-    /// <summary>Plazo por omisión de «¿Se arregló?» (JT62), contado desde <c>ClosedAtUtc</c>.</summary>
-    public const int DefaultConfirmationDays = 7;
+    /// <summary>«Esperar la confirmación» (JT62): the days a resolved problem asks «¿Se arregló?», counted from <c>ClosedAtUtc</c>.</summary>
+    public static readonly HelpdeskSettingRange ConfirmationDaysRange = new(1, 90, 7);
 
     private HelpdeskSettings()
         : base(SingletonId)
@@ -33,6 +34,7 @@ public sealed class HelpdeskSettings : Entity, IAuditable
     public int MaxVideoMiB { get; private set; } = MaxVideoMiBRange.Default;
     public int MaxRecordingMinutes { get; private set; } = MaxRecordingMinutesRange.Default;
     public int ClosedRequestRetentionDays { get; private set; } = ClosedRequestRetentionDaysRange.Default;
+    public int ConfirmationDays { get; private set; } = ConfirmationDaysRange.Default;
     public long Revision { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }
@@ -42,17 +44,19 @@ public sealed class HelpdeskSettings : Entity, IAuditable
 
     public static HelpdeskSettings Create() => new();
 
-    public Result Update(long expectedRevision, int maxVideoMiB, int maxRecordingMinutes, int closedRequestRetentionDays)
+    public Result Update(long expectedRevision, int maxVideoMiB, int maxRecordingMinutes, int closedRequestRetentionDays, int confirmationDays)
     {
         if (expectedRevision != Revision) return HelpdeskSettingsErrors.RevisionConflict;
         if (!MaxVideoMiBRange.Contains(maxVideoMiB)
             || !MaxRecordingMinutesRange.Contains(maxRecordingMinutes)
-            || !ClosedRequestRetentionDaysRange.Contains(closedRequestRetentionDays))
+            || !ClosedRequestRetentionDaysRange.Contains(closedRequestRetentionDays)
+            || !ConfirmationDaysRange.Contains(confirmationDays))
         {
             return HelpdeskSettingsErrors.Invalid;
         }
 
-        (MaxVideoMiB, MaxRecordingMinutes, ClosedRequestRetentionDays) = (maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays);
+        (MaxVideoMiB, MaxRecordingMinutes, ClosedRequestRetentionDays, ConfirmationDays) =
+            (maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays, confirmationDays);
         Revision = checked(Revision + 1);
         return Result.Success();
     }

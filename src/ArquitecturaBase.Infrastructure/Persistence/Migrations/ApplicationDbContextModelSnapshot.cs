@@ -4172,6 +4172,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<int>("ClosedRequestRetentionDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("ConfirmationDays")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

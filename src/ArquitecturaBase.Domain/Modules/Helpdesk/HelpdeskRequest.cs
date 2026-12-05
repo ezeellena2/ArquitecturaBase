@@ -756,37 +756,35 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         return IsClosed ? Result.Success() : HelpdeskRequestErrors.NotClosed;
     }
 
-    /// <summary>Si es un problema «Resuelto» que todavía espera «¿Se arregló?» (JT62): sin respuesta desde el cierre y dentro del plazo.</summary>
-    public bool IsAwaitingConfirmation(DateTime nowUtc, int confirmationDays, bool answeredSinceClosure) =>
-        Type == HelpdeskRequestType.Problem
-        && State == HelpdeskRequestState.Received
-        && TicketStatus == HelpdeskTicketStatus.Done
-        && !answeredSinceClosure
-        && ClosedAtUtc is { } closedAtUtc
-        && closedAtUtc.AddDays(confirmationDays) > nowUtc;
-
-    /// <summary>Si está cerrado, venció su plazo de retención (JT37) y no espera «¿Se arregló?» (JT62).</summary>
-    public bool IsExpiredClosed(DateTime nowUtc, int retentionDays, int confirmationDays, bool answeredSinceClosure) =>
-        IsClosed
-        && ClosedAtUtc is { } closedAtUtc
-        && closedAtUtc.AddDays(retentionDays) <= nowUtc
-        && !IsAwaitingConfirmation(nowUtc, confirmationDays, answeredSinceClosure);
-
     /// <summary>
-    /// Si a <paramref name="userId"/> se le pregunta «¿Se arregló?» (fase 6, JT62): un problema de una persona, que pidió ella (quien
-    /// lo sigue no confirma), «Resuelto» (recibido, con el ticket «Listo» y su resolución), sin una confirmación desde que se resolvió
-    /// y antes de que pasen <paramref name="confirmationDays"/> desde la resolución, el plazo de la configuración del módulo.
+    /// Si es un problema «Resuelto» de una persona que todavía espera «¿Se arregló?» (JT62): recibido, con el ticket «Listo» y su
+    /// resolución (<c>ClosedAtUtc</c>), sin una confirmación desde esa resolución y antes de que pasen <paramref name="confirmationDays"/>,
+    /// el plazo de la configuración del módulo. Otra respuesta no la contesta: sólo <see cref="Confirm"/>.
     /// </summary>
-    public bool CanConfirm(Guid userId, int confirmationDays, DateTime nowUtc) =>
+    public bool IsAwaitingConfirmation(DateTime nowUtc, int confirmationDays) =>
         Origin != HelpdeskRequestOrigin.System
         && Type == HelpdeskRequestType.Problem
-        && userId != Guid.Empty
-        && RequesterUserId == userId
         && State == HelpdeskRequestState.Received
         && TicketStatus == HelpdeskTicketStatus.Done
         && ClosedAtUtc is { } resolvedAtUtc
         && nowUtc < resolvedAtUtc.AddDays(confirmationDays)
         && (ConfirmedAtUtc is null || ConfirmedAtUtc < resolvedAtUtc);
+
+    /// <summary>Si está cerrado, venció su plazo de retención (JT37) y no espera «¿Se arregló?» (JT62).</summary>
+    public bool IsExpiredClosed(DateTime nowUtc, int retentionDays, int confirmationDays) =>
+        IsClosed
+        && ClosedAtUtc is { } closedAtUtc
+        && closedAtUtc.AddDays(retentionDays) <= nowUtc
+        && !IsAwaitingConfirmation(nowUtc, confirmationDays);
+
+    /// <summary>
+    /// Si a <paramref name="userId"/> se le pregunta «¿Se arregló?» (fase 6, JT62): sólo a quien pidió el problema (quien lo sigue no
+    /// confirma) mientras <see cref="IsAwaitingConfirmation"/>.
+    /// </summary>
+    public bool CanConfirm(Guid userId, int confirmationDays, DateTime nowUtc) =>
+        userId != Guid.Empty
+        && RequesterUserId == userId
+        && IsAwaitingConfirmation(nowUtc, confirmationDays);
 
     /// <summary>
     /// Contesta «¿Se arregló?»: con <paramref name="fixed"/>, «Se arregló.» (<see cref="HelpdeskReplyKind.Fixed"/>); si no, «Sigue
