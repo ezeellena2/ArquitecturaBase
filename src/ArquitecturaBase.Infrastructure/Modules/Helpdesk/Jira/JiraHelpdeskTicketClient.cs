@@ -15,7 +15,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 /// El cliente de la API REST v3 de Jira Cloud del soporte, con Basic (el correo y el token de la cuenta del soporte):
 /// <c>POST /rest/api/3/issue</c>, <c>POST /rest/api/3/search/jql</c>, <c>GET /rest/api/3/issue/{key}?fields=attachment</c>
 /// y <c>POST /rest/api/3/issue/{key}/attachments</c>; en la fase 2, la misma búsqueda por la etiqueta de la instalación y
-/// la fecha de cambio, y <c>GET</c> y <c>POST /rest/api/3/issue/{key}/comment</c>, por páginas de <see cref="PageSize"/>.
+/// la fecha de cambio, y <c>GET</c> y <c>POST /rest/api/3/issue/{key}/comment</c>, por páginas de <see cref="PageSize"/>;
+/// en la fase 5, <c>GET /rest/api/3/project/{key}</c>, <c>GET /rest/api/3/project/{key}/components</c> y
+/// <c>GET /rest/api/3/priority/search?projectId={id}</c>, para las opciones de la clasificación.
 /// Cada llamada va una vez y espera hasta <see cref="RequestTimeout"/>:
 /// su HttpClient no tiene loggers, resiliencia ni redirecciones, porque los reintentos son del worker del envío. 2xx es
 /// éxito; 408, 429, 5xx, timeout y fallas de red, incierto; el resto, rechazo. Ni los resultados ni las excepciones llevan
@@ -27,36 +29,96 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     /// <summary>Lo que espera cada llamada, incluida la subida de una captura de hasta 5 MiB.</summary>
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>Cuántos tickets o comentarios pide cada página.</summary>
+    /// <summary>Cuántos tickets, comentarios o prioridades pide cada página.</summary>
     internal const int PageSize = 100;
+
+    // The fields of the issue that carry the classification, as Jira names them in the errors of a refused creation.
+    private const string ComponentsField = "components";
+    private const string PriorityField = "priority";
 
     public async Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
         var jira = Connection();
-        var body = new JsonObject
+        var fields = new JsonObject
         {
-            ["fields"] = new JsonObject
+            ["project"] = new JsonObject { ["key"] = jira.Options.ProjectKey },
+            ["issuetype"] = new JsonObject
             {
-                ["project"] = new JsonObject { ["key"] = jira.Options.ProjectKey },
-                ["issuetype"] = new JsonObject
-                {
-                    ["id"] = draft.Type == HelpdeskRequestType.Improvement ? jira.Options.ImprovementIssueTypeId : jira.Options.ProblemIssueTypeId,
-                },
-                ["summary"] = draft.Title,
-                ["labels"] = new JsonArray([.. draft.Labels.Select(label => JsonValue.Create(label))]),
-                ["description"] = JiraDocument.Of(draft),
+                ["id"] = draft.Type == HelpdeskRequestType.Improvement ? jira.Options.ImprovementIssueTypeId : jira.Options.ProblemIssueTypeId,
             },
+            ["summary"] = draft.Title,
+            ["labels"] = new JsonArray([.. draft.Labels.Select(label => JsonValue.Create(label))]),
+            ["description"] = JiraDocument.Of(draft),
         };
 
-        using var request = jira.Request(HttpMethod.Post, "rest/api/3/issue", Json(body));
+        // What the assistant chose goes in the fields of the issue; the reason is in the header of the description.
+        var classificationFields = new List<string>(2);
+        if (draft.Classification is HelpdeskTicketClassification.Classified classified)
+        {
+            if (classified.Component is { } component)
+            {
+                fields[ComponentsField] = new JsonArray(new JsonObject { ["id"] = component.Id });
+                classificationFields.Add(ComponentsField);
+            }
+
+            if (classified.Priority is { } priority)
+            {
+                fields[PriorityField] = new JsonObject { ["id"] = priority.Id };
+                classificationFields.Add(PriorityField);
+            }
+        }
+
+        using var request = jira.Request(HttpMethod.Post, "rest/api/3/issue", Json(new JsonObject { ["fields"] = fields }));
         return await SendAsync(request, cancellationToken) switch
         {
             Reply.Success { Body: var json } when Read(json, root => root.GetProperty("key").GetString() ?? "") is { Length: > 0 } key =>
                 new HelpdeskTicketCreateResult.Created(key),
+            // The errors name only the fields of the classification it sent: the same issue without them can be created.
+            Reply.Refused { StatusCode: 400, Body: var refusal } when classificationFields.Count > 0
+                && Read(refusal, root => root.GetProperty("errors").EnumerateObject().Select(error => error.Name).ToArray()) is { Length: > 0 } named
+                && named.All(classificationFields.Contains) => new HelpdeskTicketCreateResult.ClassificationRejected(),
             Reply.Refused { StatusCode: var status } => new HelpdeskTicketCreateResult.Rejected(status),
             _ => new HelpdeskTicketCreateResult.Uncertain(),
         };
+    }
+
+    public async Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken)
+    {
+        var jira = Connection();
+        var project = $"rest/api/3/project/{Uri.EscapeDataString(jira.Options.ProjectKey ?? "")}";
+
+        using var projectRequest = jira.Request(HttpMethod.Get, project, content: null);
+        if (await SendAsync(projectRequest, cancellationToken) is not Reply.Success { Body: var projectJson }
+            || Read(projectJson, root => root.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("The project has no id."))
+                is not { } projectId)
+        {
+            return new HelpdeskClassificationOptionsResult.Unavailable();
+        }
+
+        using var componentsRequest = jira.Request(HttpMethod.Get, $"{project}/components", content: null);
+        if (await SendAsync(componentsRequest, cancellationToken) is not Reply.Success { Body: var componentsJson }
+            || Read(componentsJson, ComponentsOf) is not { } components)
+        {
+            return new HelpdeskClassificationOptionsResult.Unavailable();
+        }
+
+        var priorities = new List<HelpdeskClassificationOption>();
+        while (true)
+        {
+            var path = $"rest/api/3/priority/search?projectId={Uri.EscapeDataString(projectId)}"
+                + $"&startAt={priorities.Count.ToString(CultureInfo.InvariantCulture)}&maxResults={PageSize.ToString(CultureInfo.InvariantCulture)}";
+            using var request = jira.Request(HttpMethod.Get, path, content: null);
+            if (await SendAsync(request, cancellationToken) is not Reply.Success { Body: var json } || Read(json, PrioritiesPage.Of) is not { } page)
+            {
+                return new HelpdeskClassificationOptionsResult.Unavailable();
+            }
+
+            priorities.AddRange(page.Priorities);
+            if (page.IsLast || page.Priorities.Count == 0) break;
+        }
+
+        return new HelpdeskClassificationOptionsResult.Listed(new HelpdeskClassificationOptions(components, priorities));
     }
 
     public async Task<HelpdeskTicketFindResult> FindByLabelAsync(string label, CancellationToken cancellationToken)
@@ -309,7 +371,10 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
                 return new Reply.Success(await response.Content.ReadAsByteArrayAsync(linked.Token));
             }
 
-            return status is 408 or 429 or >= 500 ? new Reply.Uncertain() : new Reply.Refused(status);
+            // The body of a refusal stays here: only the creation reads its errors, and no result carries it.
+            return status is 408 or 429 or >= 500
+                ? new Reply.Uncertain()
+                : new Reply.Refused(status, await response.Content.ReadAsByteArrayAsync(linked.Token));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -389,11 +454,38 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         public override string ToString() => $"JiraComment {{ Id = {Id}, Text = [REDACTED] }}";
     }
 
+    // The components of the project but the archived ones, which Jira does not take in a new issue.
+    private static IReadOnlyList<HelpdeskClassificationOption> ComponentsOf(JsonElement root) =>
+    [
+        .. root.EnumerateArray()
+            .Where(component => !(component.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True))
+            .Select(OptionOf),
+    ];
+
+    // A component or a priority as the assistant reads it: its id, its name and its description, empty without one. Without
+    // an id or a name the answer cannot be read: the request would not take the option.
+    private static HelpdeskClassificationOption OptionOf(JsonElement element) => new(
+        RequiredText(element, "id"),
+        RequiredText(element, "name"),
+        element.TryGetProperty("description", out var description) && description.ValueKind == JsonValueKind.String ? description.GetString() ?? "" : "");
+
+    private static string RequiredText(JsonElement element, string property) =>
+        element.GetProperty(property).GetString() is { } value && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new JsonException($"An option has no {property}.");
+
+    private sealed record PrioritiesPage(IReadOnlyList<HelpdeskClassificationOption> Priorities, bool IsLast)
+    {
+        public static PrioritiesPage Of(JsonElement root) => new(
+            [.. root.GetProperty("values").EnumerateArray().Select(OptionOf)],
+            root.TryGetProperty("isLast", out var isLast) && isLast.ValueKind == JsonValueKind.True);
+    }
+
     private abstract record Reply
     {
         public sealed record Success(byte[] Body) : Reply;
 
-        public sealed record Refused(int StatusCode) : Reply;
+        public sealed record Refused(int StatusCode, byte[] Body) : Reply;
 
         public sealed record Uncertain : Reply;
     }

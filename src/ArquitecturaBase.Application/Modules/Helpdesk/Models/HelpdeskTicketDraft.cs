@@ -4,7 +4,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
 /// El ticket que se crea para un pedido: el tipo (en Jira, «Error» o «Tarea»), el título, el texto de la persona, las
-/// etiquetas (<c>cliente-&lt;nombre corto&gt;</c> y <c>pedido-&lt;id&gt;</c>) y el encabezado que va arriba del texto.
+/// etiquetas (<c>cliente-&lt;nombre corto&gt;</c> y <c>pedido-&lt;id&gt;</c>), el encabezado que va arriba del texto y, en la
+/// fase 5, la clasificación con IA (null mientras no se decidió: el ticket va sin ella).
 /// El <see cref="ToString"/> no muestra el texto, el nombre ni el correo.
 /// </summary>
 public sealed record HelpdeskTicketDraft(
@@ -12,7 +13,8 @@ public sealed record HelpdeskTicketDraft(
     string Title,
     string Description,
     IReadOnlyList<string> Labels,
-    HelpdeskTicketHeader Header)
+    HelpdeskTicketHeader Header,
+    HelpdeskTicketClassification? Classification = null)
 {
     /// <summary>La etiqueta que identifica el pedido en Jira: con ella, el envío busca el ticket antes de crear otro.</summary>
     public static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";
@@ -33,3 +35,28 @@ public sealed record HelpdeskTicketHeader(
     public override string ToString() =>
         $"HelpdeskTicketHeader {{ Requester = [REDACTED], Origin = {Origin}, ScreenPath = {ScreenPath}, AppVersion = {AppVersion}, LastTraceId = {LastTraceId} }}";
 }
+
+/// <summary>
+/// La clasificación con IA que lleva el ticket (fase 5): lo que eligió la IA o por qué sale sin clasificar. Lo elegido va en
+/// los campos «Componentes» y «Prioridad» del alta; una y otra, en la línea «Clasificación» del encabezado.
+/// </summary>
+public abstract record HelpdeskTicketClassification
+{
+    private HelpdeskTicketClassification() { }
+
+    /// <summary>
+    /// Lo que eligió la IA entre las opciones de Jira: el componente y la prioridad, cada uno o ninguno, y el motivo. El
+    /// <see cref="ToString"/> no muestra el motivo, que habla del pedido.
+    /// </summary>
+    public sealed record Classified(HelpdeskClassificationChoice? Component, HelpdeskClassificationChoice? Priority, string Reason)
+        : HelpdeskTicketClassification
+    {
+        public override string ToString() => $"Classified {{ Component = {Component?.Id}, Priority = {Priority?.Id}, Reason = [REDACTED] }}";
+    }
+
+    /// <summary>El ticket sale sin componente ni prioridad, por <paramref name="Reason"/>.</summary>
+    public sealed record Unclassified(HelpdeskUnclassifiedReason Reason) : HelpdeskTicketClassification;
+}
+
+/// <summary>Un componente o una prioridad que eligió la IA: el id va en el campo del alta y el nombre, en el encabezado.</summary>
+public sealed record HelpdeskClassificationChoice(string Id, string Name);

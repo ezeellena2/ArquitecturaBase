@@ -19,11 +19,22 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 /// crear y responder 500 (<see cref="LoseNextCreateResponse"/>), tardar en que la búsqueda vea un ticket
 /// (<see cref="SearchLag"/>, en el reloj de los tests), fallar siempre hasta que vuelve (<see cref="Down"/>), rechazar la
 /// próxima alta (<see cref="RejectNextCreate"/>) y fallar la próxima subida de una captura (<see cref="FailNextUploadOf"/>).
+/// Para la clasificación (fase 5), el proyecto tiene los componentes de <see cref="AddComponent"/> (también archivados) y su
+/// esquema las prioridades de <see cref="AddPriority"/>, que la búsqueda devuelve por páginas de hasta
+/// <see cref="PriorityPageLimit"/>; el alta guarda el componente y la prioridad que trae, y con
+/// <see cref="RejectClassificationFields"/> los rechaza, como cuando cambió la pantalla de alta.
 /// </summary>
 internal sealed partial class SimulatedJira(TimeProvider clock, string accountEmail, string apiToken) : HttpMessageHandler
 {
+    /// <summary>El id que el sitio simulado le da al proyecto del soporte, cualquiera sea su clave.</summary>
+    public const string ProjectId = "10000";
+
     private readonly Lock gate = new();
     private readonly List<SimulatedJiraIssue> issues = [];
+    private readonly List<(string Id, string Name, string Description, bool Archived)> projectComponents = [];
+    private readonly List<(string Id, string Name, string Description)> schemePriorities = [];
+    private int nextComponentId = 10100;
+    private int nextPriorityId = 1;
     private readonly string expectedAuthorization =
         "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{accountEmail}:{apiToken}"));
     private TaskCompletionSource? held;
@@ -48,6 +59,37 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
     /// <summary>Caído: cada llamada responde 503 sin hacer nada, hasta que vuelve.</summary>
     public bool Down { get; set; }
+
+    /// <summary>Cuántas prioridades devuelve como mucho cada página de la búsqueda, aunque se pidan más (50, como Jira).</summary>
+    public int PriorityPageLimit { get; set; } = 50;
+
+    /// <summary>
+    /// La pantalla de alta ya no tiene «Componentes» ni «Prioridad»: un alta que trae alguno responde 400 con un error por
+    /// cada uno y no crea nada, hasta que se apaga. El alta sin ellos sigue andando.
+    /// </summary>
+    public bool RejectClassificationFields { get; set; }
+
+    /// <summary>Suma un componente al proyecto, con su descripción (vacía es sin descripción) y archivado o no; devuelve su id.</summary>
+    public string AddComponent(string name, string description = "", bool archived = false)
+    {
+        lock (gate)
+        {
+            var id = (nextComponentId++).ToString(CultureInfo.InvariantCulture);
+            projectComponents.Add((id, name, description, archived));
+            return id;
+        }
+    }
+
+    /// <summary>Suma una prioridad al esquema del proyecto, con su descripción (vacía es sin descripción); devuelve su id.</summary>
+    public string AddPriority(string name, string description = "")
+    {
+        lock (gate)
+        {
+            var id = (nextPriorityId++).ToString(CultureInfo.InvariantCulture);
+            schemePriorities.Add((id, name, description));
+            return id;
+        }
+    }
 
     /// <summary>El Basic del soporte (el correo y el token en base64), para buscarlo donde no debe estar.</summary>
     public string BasicCredentials => expectedAuthorization["Basic ".Length..];
@@ -225,6 +267,12 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/issue") return await CreateAsync(request, cancellationToken);
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/search/jql") return await SearchAsync(request, cancellationToken);
+        if (request.Method == HttpMethod.Get && ProjectPath().Match(path) is { Success: true } project)
+        {
+            return project.Groups[2].Success ? ListComponents() : Json(HttpStatusCode.OK, new JsonObject { ["id"] = ProjectId, ["key"] = project.Groups[1].Value });
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/rest/api/3/priority/search") return SearchPriorities(request.RequestUri!.Query);
         if (CommentPath().Match(path) is { Success: true } commented)
         {
             if (request.Method == HttpMethod.Get) return ListComments(commented.Groups[1].Value, request.RequestUri!.Query);
@@ -245,6 +293,10 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     {
         Interlocked.Increment(ref creates);
         var fields = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["fields"]!;
+        string[] componentIds = fields["components"] is JsonArray components
+            ? [.. components.Select(component => component!["id"]!.GetValue<string>())]
+            : [];
+        var priorityId = fields["priority"]?["id"]?.GetValue<string>();
         SimulatedJiraIssue issue;
         lock (gate)
         {
@@ -258,13 +310,23 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
                 });
             }
 
+            if (RejectClassificationFields && (componentIds.Length > 0 || priorityId is not null))
+            {
+                var errors = new JsonObject();
+                if (componentIds.Length > 0) errors["components"] = "Field 'components' cannot be set. It is not on the appropriate screen, or unknown.";
+                if (priorityId is not null) errors["priority"] = "Field 'priority' cannot be set. It is not on the appropriate screen, or unknown.";
+                return Json(HttpStatusCode.BadRequest, new JsonObject { ["errorMessages"] = new JsonArray(), ["errors"] = errors });
+            }
+
             issue = new SimulatedJiraIssue(
                 fields["project"]!["key"]!.GetValue<string>() + "-" + (nextNumber++).ToString(CultureInfo.InvariantCulture),
                 fields["issuetype"]!["id"]!.GetValue<string>(),
                 fields["summary"]!.GetValue<string>(),
                 [.. fields["labels"]!.AsArray().Select(label => label!.GetValue<string>())],
                 TextOf(fields["description"]!),
-                clock.GetUtcNow());
+                clock.GetUtcNow(),
+                componentIds,
+                priorityId);
             issues.Add(issue);
         }
 
@@ -306,6 +368,46 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
             })]),
             ["isLast"] = true,
         });
+    }
+
+    // The components of the project, the archived ones too, as Jira returns them: the description only when there is one.
+    private HttpResponseMessage ListComponents()
+    {
+        lock (gate)
+        {
+            return Json(HttpStatusCode.OK, new JsonArray([.. projectComponents.Select(component =>
+            {
+                var node = new JsonObject { ["id"] = component.Id, ["name"] = component.Name, ["archived"] = component.Archived };
+                if (component.Description.Length > 0) node["description"] = component.Description;
+                return (JsonNode)node;
+            })]));
+        }
+    }
+
+    // A page of the priorities of the scheme, from startAt and up to the limit of the page. As Jira, an unknown project id
+    // filters nothing.
+    private HttpResponseMessage SearchPriorities(string query)
+    {
+        var parameters = HttpUtility.ParseQueryString(query);
+        var startAt = int.Parse(parameters["startAt"] ?? "0", CultureInfo.InvariantCulture);
+        var maxResults = Math.Min(int.Parse(parameters["maxResults"] ?? "50", CultureInfo.InvariantCulture), PriorityPageLimit);
+        lock (gate)
+        {
+            var page = schemePriorities.Skip(startAt).Take(maxResults).ToArray();
+            return Json(HttpStatusCode.OK, new JsonObject
+            {
+                ["startAt"] = startAt,
+                ["maxResults"] = maxResults,
+                ["total"] = schemePriorities.Count,
+                ["isLast"] = startAt + page.Length >= schemePriorities.Count,
+                ["values"] = new JsonArray([.. page.Select(priority =>
+                {
+                    var node = new JsonObject { ["id"] = priority.Id, ["name"] = priority.Name };
+                    if (priority.Description.Length > 0) node["description"] = priority.Description;
+                    return (JsonNode)node;
+                })]),
+            });
+        }
     }
 
     private HttpResponseMessage GetStatus(string key)
@@ -464,6 +566,9 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/comment$")]
     private static partial Regex CommentPath();
 
+    [GeneratedRegex("^/rest/api/3/project/([A-Z][A-Z0-9_]*)(/components)?$")]
+    private static partial Regex ProjectPath();
+
     [GeneratedRegex("labels = \"([^\"]+)\"")]
     private static partial Regex LabelClause();
 
@@ -472,12 +577,18 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 }
 
 /// <summary>
-/// Un ticket del Jira simulado: lo que llegó al crearlo, la categoría de su estado, cuándo cambió por última vez, sus
-/// comentarios y sus adjuntos, con su contenido.
+/// Un ticket del Jira simulado: lo que llegó al crearlo (también el componente y la prioridad), la categoría de su estado,
+/// cuándo cambió por última vez, sus comentarios y sus adjuntos, con su contenido.
 /// </summary>
 internal sealed class SimulatedJiraIssue(string key, string issueTypeId, string summary, IReadOnlyList<string> labels, string description,
-    DateTimeOffset createdAt)
+    DateTimeOffset createdAt, IReadOnlyList<string>? componentIds = null, string? priorityId = null)
 {
+    /// <summary>Los ids de los componentes con que se creó; vacío si llegó sin clasificar.</summary>
+    public IReadOnlyList<string> ComponentIds { get; } = componentIds ?? [];
+
+    /// <summary>El id de la prioridad con que se creó; null si llegó sin ella (Jira pone la del esquema por omisión).</summary>
+    public string? PriorityId { get; } = priorityId;
+
     private readonly List<(string Name, byte[] Content)> attachments = [];
     private readonly List<SimulatedJiraComment> comments = [];
     private string categoryKey = "new";

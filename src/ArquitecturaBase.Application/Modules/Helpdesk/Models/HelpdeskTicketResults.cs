@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 // Los resultados de IHelpdeskTicketClient. Incierto: 408, 429, 5xx, timeout o falla de red, y el efecto pudo hacerse.
 // Rechazado: el resto de las respuestas que no son 2xx, y el efecto no se hizo. Ninguno lleva el cuerpo de la respuesta.
 
-/// <summary>El alta del ticket: su clave (<c>SOP-132</c>), incierta o rechazada.</summary>
+/// <summary>El alta del ticket: su clave (<c>SOP-132</c>), incierta, rechazada o rechazada por la clasificación.</summary>
 public abstract record HelpdeskTicketCreateResult
 {
     private HelpdeskTicketCreateResult() { }
@@ -15,6 +15,29 @@ public abstract record HelpdeskTicketCreateResult
     public sealed record Uncertain : HelpdeskTicketCreateResult;
 
     public sealed record Rejected(int StatusCode) : HelpdeskTicketCreateResult;
+
+    /// <summary>
+    /// Jira no aceptó la clasificación (fase 5): un 400 cuyos errores nombran sólo el componente o la prioridad que llevaba el
+    /// alta. Es cierto, no hay ticket: el alta se puede repetir enseguida sin ellos.
+    /// </summary>
+    public sealed record ClassificationRejected : HelpdeskTicketCreateResult;
+}
+
+/// <summary>
+/// Las opciones de la clasificación (fase 5): los componentes del proyecto del soporte, sin los archivados, y las
+/// prioridades de su esquema, cada uno con su id, su nombre y su descripción; o no se pudieron leer.
+/// </summary>
+public abstract record HelpdeskClassificationOptionsResult
+{
+    private HelpdeskClassificationOptionsResult() { }
+
+    public sealed record Listed(HelpdeskClassificationOptions Options) : HelpdeskClassificationOptionsResult
+    {
+        public override string ToString() =>
+            $"Listed {{ Components = {Options.Components.Count}, Priorities = {Options.Priorities.Count} }}";
+    }
+
+    public sealed record Unavailable : HelpdeskClassificationOptionsResult;
 }
 
 /// <summary>La búsqueda por etiqueta: la clave del ticket, ninguno o incierta.</summary>

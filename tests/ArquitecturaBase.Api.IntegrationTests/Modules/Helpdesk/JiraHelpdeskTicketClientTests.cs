@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
@@ -18,7 +20,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 /// <summary>
 /// El cliente de Jira (REST v3) contra un HttpMessageHandler falso, sin Docker: cada llamada lleva su método, su ruta, el
 /// Basic con el correo y el token, y su cuerpo; 2xx es éxito, 408, 429, 5xx, timeout y fallas de red son inciertos, y el
-/// resto, rechazo. El token no aparece en ningún resultado ni excepción, y el cliente no tiene loggers ni reintentos.
+/// resto, rechazo. El token no aparece en ningún resultado ni excepción, y el cliente no tiene loggers ni reintentos. Las
+/// opciones de la clasificación y el alta con ellas (fase 5) van también contra el Jira simulado de los tests.
 /// </summary>
 public sealed class JiraHelpdeskTicketClientTests
 {
@@ -63,6 +66,9 @@ public sealed class JiraHelpdeskTicketClientTests
         Assert.Equal(issueTypeId, fields.GetProperty("issuetype").GetProperty("id").GetString());
         Assert.Equal("No anda el guardado", fields.GetProperty("summary").GetString());
         Assert.Equal(["cliente-pruebas", $"pedido-{RequestId:D}"], fields.GetProperty("labels").EnumerateArray().Select(x => x.GetString()));
+        // Without a classification, the ticket goes as before: no component, no priority and no «Clasificación» line.
+        Assert.False(fields.TryGetProperty("components", out _));
+        Assert.False(fields.TryGetProperty("priority", out _));
 
         var description = fields.GetProperty("description");
         Assert.Equal("doc", description.GetProperty("type").GetString());
@@ -74,6 +80,7 @@ public sealed class JiraHelpdeskTicketClientTests
             Assert.Contains(part, header, StringComparison.Ordinal);
         }
 
+        Assert.DoesNotContain("Clasificación", header, StringComparison.Ordinal);
         Assert.Equal("rule", blocks[1].GetProperty("type").GetString());
         var text = blocks[2].GetProperty("content").EnumerateArray().ToArray();
         Assert.Equal(["text", "hardBreak", "text"], text.Select(x => x.GetProperty("type").GetString()));
@@ -672,6 +679,7 @@ public sealed class JiraHelpdeskTicketClientTests
         }
 
         texts.Add(new HelpdeskCommentDraft("Ana Gómez", "secreto del texto", "respuesta-abc").ToString());
+        texts.Add((AssistantChoice("10100", "2") with { Reason = "secreto del motivo" }).ToString());
         Assert.All(texts, text =>
         {
             Assert.DoesNotContain(Token, text, StringComparison.Ordinal);
@@ -682,6 +690,245 @@ public sealed class JiraHelpdeskTicketClientTests
         });
     }
 
+    // Fase 5: the options of the classification and the ticket created with them, against the simulated Jira and the fake.
+
+    [Fact]
+    public async Task The_options_are_the_components_but_the_archived_ones_and_every_page_of_the_priorities_of_the_scheme()
+    {
+        using var jira = Simulated();
+        var forms = jira.AddComponent("Formularios", "Los formularios y sus respuestas.");
+        jira.AddComponent("Anterior", "Ya no se usa.", archived: true);
+        var access = jira.AddComponent("Ingreso");
+        var highest = jira.AddPriority("Altísima", "Nadie puede usar la app.");
+        var high = jira.AddPriority("Alta", "Una tarea principal no anda.");
+        var low = jira.AddPriority("Baja");
+        jira.PriorityPageLimit = 2;
+
+        var result = await Against(jira).ListClassificationOptionsAsync(Ct);
+
+        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
+        Assert.Equal(
+            [new HelpdeskClassificationOption(forms, "Formularios", "Los formularios y sus respuestas."), new HelpdeskClassificationOption(access, "Ingreso", "")],
+            options.Components);
+        Assert.Equal(
+            [
+                new HelpdeskClassificationOption(highest, "Altísima", "Nadie puede usar la app."),
+                new HelpdeskClassificationOption(high, "Alta", "Una tarea principal no anda."),
+                new HelpdeskClassificationOption(low, "Baja", ""),
+            ],
+            options.Priorities);
+    }
+
+    [Fact]
+    public async Task Without_components_the_options_are_only_the_priorities()
+    {
+        using var jira = Simulated();
+        var medium = jira.AddPriority("Media", "Molesta, pero se puede seguir.");
+
+        var result = await Against(jira).ListClassificationOptionsAsync(Ct);
+
+        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
+        Assert.Empty(options.Components);
+        Assert.Equal([new HelpdeskClassificationOption(medium, "Media", "Molesta, pero se puede seguir.")], options.Priorities);
+    }
+
+    [Fact]
+    public async Task With_jira_down_the_options_cannot_be_read()
+    {
+        using var jira = Simulated();
+        jira.AddComponent("Formularios");
+        jira.AddPriority("Alta");
+        jira.Down = true;
+
+        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Against(jira).ListClassificationOptionsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task The_options_read_the_project_id_its_components_and_the_priorities_of_that_project_until_the_last_page()
+    {
+        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP","name":"Soporte"}"""),
+            "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK,
+                """[{"id":"10100","name":"Formularios","description":"Los formularios.","archived":false},{"id":"10101","name":"Anterior","archived":true}]"""),
+            _ when request.RequestUri.Query.Contains("startAt=0", StringComparison.Ordinal) => Json(HttpStatusCode.OK,
+                """{"startAt":0,"maxResults":1,"total":2,"isLast":false,"values":[{"id":"2","name":"Alta","description":"Una tarea principal no anda."}]}"""),
+            _ => Json(HttpStatusCode.OK, """{"startAt":1,"maxResults":1,"total":2,"isLast":true,"values":[{"id":"4","name":"Baja"}]}"""),
+        });
+
+        var result = await Create(handler).ListClassificationOptionsAsync(Ct);
+
+        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
+        Assert.Equal([new HelpdeskClassificationOption("10100", "Formularios", "Los formularios.")], options.Components);
+        Assert.Equal(
+            [new HelpdeskClassificationOption("2", "Alta", "Una tarea principal no anda."), new HelpdeskClassificationOption("4", "Baja", "")],
+            options.Priorities);
+        Assert.Equal(4, handler.Requests.Count);
+        AssertCall(handler.Requests[0], HttpMethod.Get, "/rest/api/3/project/SOP");
+        AssertCall(handler.Requests[1], HttpMethod.Get, "/rest/api/3/project/SOP/components");
+        AssertCall(handler.Requests[2], HttpMethod.Get, "/rest/api/3/priority/search");
+        Assert.Equal("?projectId=10040&startAt=0&maxResults=100", handler.Requests[2].Uri.Query);
+        Assert.Equal("?projectId=10040&startAt=1&maxResults=100", handler.Requests[3].Uri.Query);
+    }
+
+    [Theory]
+    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.NotFound)]
+    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.Forbidden)]
+    [InlineData("/rest/api/3/priority/search", HttpStatusCode.ServiceUnavailable)]
+    public async Task Any_failing_call_leaves_the_options_unread(string failingPath, HttpStatusCode status)
+    {
+        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath == failingPath
+            ? Json(status, "{}")
+            : request.RequestUri.AbsolutePath switch
+            {
+                "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP"}"""),
+                "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK, """[{"id":"10100","name":"Formularios"}]"""),
+                _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
+            });
+
+        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Create(handler).ListClassificationOptionsAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("""[{"id":"10100","name":"  "}]""")]
+    [InlineData("""[{"name":"Formularios"}]""")]
+    public async Task An_option_without_its_id_or_its_name_leaves_the_options_unread(string components)
+    {
+        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP"}"""),
+            "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK, components),
+            _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
+        });
+
+        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Create(handler).ListClassificationOptionsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_classified_ticket_is_created_with_its_component_and_its_priority()
+    {
+        using var jira = Simulated();
+        var forms = jira.AddComponent("Formularios");
+        var high = jira.AddPriority("Alta");
+        var draft = Draft(HelpdeskRequestType.Problem) with { Classification = AssistantChoice(forms, high) };
+
+        var created = Assert.IsType<HelpdeskTicketCreateResult.Created>(await Against(jira).CreateAsync(draft, Ct));
+
+        var issue = Assert.Single(jira.Issues);
+        Assert.Equal(created.Key, issue.Key);
+        Assert.Equal([forms], issue.ComponentIds);
+        Assert.Equal(high, issue.PriorityId);
+        Assert.Contains("Clasificación: De la IA: Formularios · Alta. Falla al guardar un formulario.", issue.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task When_jira_refuses_the_classification_fields_nothing_is_created_and_the_ticket_goes_without_them()
+    {
+        using var jira = Simulated();
+        var draft = Draft(HelpdeskRequestType.Improvement) with { Classification = AssistantChoice(jira.AddComponent("Formularios"), jira.AddPriority("Alta")) };
+        jira.RejectClassificationFields = true;
+        var client = Against(jira);
+
+        Assert.IsType<HelpdeskTicketCreateResult.ClassificationRejected>(await client.CreateAsync(draft, Ct));
+        Assert.Empty(jira.Issues);
+
+        var retried = await client.CreateAsync(
+            draft with { Classification = new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.JiraRejected) }, Ct);
+
+        Assert.IsType<HelpdeskTicketCreateResult.Created>(retried);
+        var issue = Assert.Single(jira.Issues);
+        Assert.Empty(issue.ComponentIds);
+        Assert.Null(issue.PriorityId);
+        Assert.Contains("Clasificación: Sin clasificar: Jira no aceptó el componente o la prioridad que eligió la IA.", issue.Description,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(400, """{"components":"Component with id '10100' does not exist."}""", true, true, "classification")]
+    [InlineData(400, """{"priority":"The priority selected is invalid."}""", true, true, "classification")]
+    [InlineData(400, """{"components":"Field 'components' cannot be set.","priority":"Field 'priority' cannot be set."}""", true, true, "classification")]
+    [InlineData(400, """{"priority":"Field 'priority' cannot be set."}""", false, true, "classification")]
+    [InlineData(400, """{"priority":"Priority is required."}""", true, false, "rejected")]
+    [InlineData(400, """{"components":"Component is not valid.","summary":"Summary is required."}""", true, true, "rejected")]
+    [InlineData(400, """{}""", true, true, "rejected")]
+    [InlineData(400, """{"components":"Component is not valid."}""", false, false, "rejected")]
+    [InlineData(403, """{"components":"Component is not valid."}""", true, true, "rejected")]
+    public async Task Only_a_400_that_names_just_the_classification_fields_it_sent_rejects_the_classification(
+        int status, string errors, bool withComponent, bool withPriority, string expected)
+    {
+        using var handler = new FakeJira(_ => Json((HttpStatusCode)status, $$"""{"errorMessages":[],"errors":{{errors}}}"""));
+        var draft = Draft(HelpdeskRequestType.Problem) with
+        {
+            Classification = new HelpdeskTicketClassification.Classified(
+                withComponent ? new HelpdeskClassificationChoice("10100", "Formularios") : null,
+                withPriority ? new HelpdeskClassificationChoice("2", "Alta") : null,
+                "Falla al guardar un formulario."),
+        };
+
+        var result = await Create(handler).CreateAsync(draft, Ct);
+
+        HelpdeskTicketCreateResult wanted = expected == "classification"
+            ? new HelpdeskTicketCreateResult.ClassificationRejected()
+            : new HelpdeskTicketCreateResult.Rejected(status);
+        Assert.Equal(wanted, result);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        var fields = body.RootElement.GetProperty("fields");
+        Assert.Equal(withComponent, fields.TryGetProperty("components", out var components));
+        if (withComponent) Assert.Equal(["10100"], components.EnumerateArray().Select(component => component.GetProperty("id").GetString()));
+        Assert.Equal(withPriority, fields.TryGetProperty("priority", out var priority));
+        if (withPriority) Assert.Equal("2", priority.GetProperty("id").GetString());
+    }
+
+    [Theory]
+    [InlineData(true, true, "Falla al guardar un formulario.", "De la IA: Formularios · Alta. Falla al guardar un formulario.")]
+    [InlineData(false, true, "Ningún componente encaja.", "De la IA: sin componente · Alta. Ningún componente encaja.")]
+    [InlineData(true, false, "Falla al guardar\r\nun formulario.", "De la IA: Formularios · sin prioridad. Falla al guardar un formulario.")]
+    public void The_header_ends_with_what_the_assistant_chose_and_why_in_one_line(bool withComponent, bool withPriority, string reason, string line)
+    {
+        var draft = Draft(HelpdeskRequestType.Problem) with
+        {
+            Classification = new HelpdeskTicketClassification.Classified(
+                withComponent ? new HelpdeskClassificationChoice("10100", "Formularios") : null,
+                withPriority ? new HelpdeskClassificationChoice("2", "Alta") : null,
+                reason),
+        };
+
+        Assert.Equal(HeaderWith("Clasificación: " + line), TextOf(JiraDocument.Of(draft)));
+    }
+
+    [Theory]
+    [InlineData(HelpdeskUnclassifiedReason.NoAssistant, "la IA de la app no está disponible.")]
+    [InlineData(HelpdeskUnclassifiedReason.NoOptions, "el proyecto no tiene componentes ni prioridades.")]
+    [InlineData(HelpdeskUnclassifiedReason.AssistantFailed, "la IA no pudo clasificarlo.")]
+    [InlineData(HelpdeskUnclassifiedReason.TimedOut, "la IA no contestó en el minuto de espera.")]
+    [InlineData(HelpdeskUnclassifiedReason.JiraRejected, "Jira no aceptó el componente o la prioridad que eligió la IA.")]
+    public void The_header_ends_with_why_the_ticket_goes_unclassified(HelpdeskUnclassifiedReason reason, string why)
+    {
+        var draft = Draft(HelpdeskRequestType.Problem) with { Classification = new HelpdeskTicketClassification.Unclassified(reason) };
+
+        Assert.Equal(HeaderWith("Clasificación: Sin clasificar: " + why), TextOf(JiraDocument.Of(draft)));
+    }
+
+    private static string HeaderWith(string classificationLine) =>
+        "Pidió: Ana Gómez (ana@example.com)\nPantalla: Formularios (/forms/42)\nVersión: 1.4.0+abc123\nÚltimo error: 0af7651916cd43dd8448eb211c80319c\n"
+        + classificationLine + "\n\nAl guardar sale un error.\nPasa siempre.";
+
+    private static string TextOf(JsonObject document)
+    {
+        using var parsed = JsonDocument.Parse(document.ToJsonString());
+        return JiraDocument.TextOf(parsed.RootElement);
+    }
+
+    private static HelpdeskTicketClassification.Classified AssistantChoice(string componentId, string priorityId) => new(
+        new HelpdeskClassificationChoice(componentId, "Formularios"),
+        new HelpdeskClassificationChoice(priorityId, "Alta"),
+        "Falla al guardar un formulario.");
+
+    private static SimulatedJira Simulated() => new(TimeProvider.System, Email, Token);
+
+    private static JiraHelpdeskTicketClient Against(SimulatedJira jira) =>
+        new(new HttpClient(jira, disposeHandler: false), Microsoft.Extensions.Options.Options.Create(Options), TimeProvider.System);
+
     private static readonly Func<IHelpdeskTicketClient, Task<object>>[] ConversationOperations =
     [
         async client => await client.ListChangedAsync("cliente-pruebas", 5, Ct),
@@ -689,12 +936,14 @@ public sealed class JiraHelpdeskTicketClientTests
         async client => await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct),
         async client => await client.CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana", "Hola", "respuesta-abc"), Ct),
         async client => await client.CheckTicketAsync("SOP-7", Ct),
+        async client => await client.ListClassificationOptionsAsync(Ct),
     ];
 
     private static string ConversationKind(object result) => result switch
     {
         HelpdeskTicketChangesResult.Uncertain or HelpdeskCustomerCommentsResult.Uncertain or HelpdeskCommentFindResult.Uncertain
-            or HelpdeskCommentCreateResult.Uncertain or HelpdeskTicketPresenceResult.Unavailable => "uncertain",
+            or HelpdeskCommentCreateResult.Uncertain or HelpdeskTicketPresenceResult.Unavailable
+            or HelpdeskClassificationOptionsResult.Unavailable => "uncertain",
         HelpdeskTicketChangesResult.Rejected or HelpdeskCustomerCommentsResult.Rejected or HelpdeskCommentCreateResult.Rejected => "rejected",
         _ => "success",
     };

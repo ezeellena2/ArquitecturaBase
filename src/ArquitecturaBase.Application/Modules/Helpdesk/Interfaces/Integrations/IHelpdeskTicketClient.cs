@@ -10,8 +10,18 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 /// </summary>
 public interface IHelpdeskTicketClient
 {
-    /// <summary>Crea el ticket con el borrador.</summary>
+    /// <summary>
+    /// Crea el ticket con el borrador y, si la IA los eligió, con su componente y su prioridad. Si Jira rechaza sólo esos
+    /// campos, el resultado es <see cref="HelpdeskTicketCreateResult.ClassificationRejected"/>.
+    /// </summary>
     Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Las opciones de la clasificación con IA (fase 5): los componentes del proyecto del soporte, sin los archivados, y las
+    /// prioridades de su esquema, leídas por páginas, cada uno con su id, su nombre y su descripción. Si una llamada falla, no
+    /// se pudieron leer.
+    /// </summary>
+    Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Busca en el proyecto del soporte el ticket con la etiqueta (<c>pedido-&lt;id&gt;</c>). Sólo una búsqueda que Jira

@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 
 /// <summary>
 /// Los documentos de Jira en Atlassian Document Format. La descripción del ticket lleva arriba el encabezado (quién pidió,
-/// la pantalla o «Pidió por WhatsApp», la versión y el último error), una línea y después el texto de la persona; el comentario de una respuesta,
+/// la pantalla o «Pidió por WhatsApp», la versión, el último error y la clasificación con IA), una línea y después el texto de la persona; el comentario de una respuesta,
 /// quién respondió y su marca, una línea y el texto. Lo lee el soporte, en español. ADF no acepta nodos de texto vacíos:
 /// una línea en blanco queda como un salto. <see cref="TextOf"/> hace el camino inverso: el texto de un comentario.
 /// </summary>
@@ -31,8 +31,35 @@ internal static class JiraDocument
             lines.Add(("Último error", header.LastTraceId));
         }
 
+        if (draft.Classification is { } classification)
+        {
+            lines.Add(("Clasificación", ClassificationLine(classification)));
+        }
+
         return Document(Header(lines), Lines(draft.Description));
     }
+
+    /// <summary>
+    /// La línea «Clasificación» (fase 5): «De la IA: ‹componente› · ‹prioridad›. ‹motivo›», con «sin componente» o «sin
+    /// prioridad» si no eligió uno, o «Sin clasificar: ‹por qué›». Sin ella, un ticket sin clasificar tendría la prioridad por
+    /// omisión y no se distinguiría de uno clasificado. El motivo va en una sola línea, como el resto del encabezado.
+    /// </summary>
+    private static string ClassificationLine(HelpdeskTicketClassification classification) => classification switch
+    {
+        HelpdeskTicketClassification.Classified classified =>
+            $"De la IA: {classified.Component?.Name ?? "sin componente"} · {classified.Priority?.Name ?? "sin prioridad"}. "
+            + classified.Reason.Trim().ReplaceLineEndings(" "),
+        HelpdeskTicketClassification.Unclassified { Reason: var reason } => "Sin clasificar: " + reason switch
+        {
+            HelpdeskUnclassifiedReason.NoAssistant => "la IA de la app no está disponible.",
+            HelpdeskUnclassifiedReason.NoOptions => "el proyecto no tiene componentes ni prioridades.",
+            HelpdeskUnclassifiedReason.AssistantFailed => "la IA no pudo clasificarlo.",
+            HelpdeskUnclassifiedReason.TimedOut => "la IA no contestó en el minuto de espera.",
+            HelpdeskUnclassifiedReason.JiraRejected => "Jira no aceptó el componente o la prioridad que eligió la IA.",
+            _ => throw new ArgumentOutOfRangeException(nameof(classification), reason, "Unknown unclassified reason."),
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(classification), classification, "Unknown classification."),
+    };
 
     /// <summary>
     /// El comentario con la respuesta o la adhesión de una persona: en una respuesta común lleva quién respondió y la marca; en una
