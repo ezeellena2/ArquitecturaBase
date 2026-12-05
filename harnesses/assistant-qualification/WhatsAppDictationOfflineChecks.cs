@@ -231,11 +231,12 @@ internal static class WhatsAppDictationOfflineChecks
         var cases = Cases();
         Require(Dictated().Length == 2 && Program.SelectChannelCases("channel-dictation", cases).Select(testCase => testCase.Id).SequenceEqual(Dictated().Select(testCase => testCase.Id))
             && Program.SelectChannelCases("channel-authoring", cases).Length == cases.Length && Program.SelectChannelCases("ia-authoring", cases).Length == cases.Length);
-        // run.ps1 offers exactly the sets the harness knows.
+        // run.ps1 offers exactly the sets the harness knows, the ones its modules bring last: removing a module removes its set there too.
         var repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         var script = File.ReadAllText(Path.Combine(repository, "harnesses", "assistant-qualification", "run.ps1"));
         var offered = Regex.Matches(Regex.Match(script, @"\[ValidateSet\(([^)]*)\)\]").Groups[1].Value, "\"([a-z0-9-]+)\"").Select(match => match.Groups[1].Value);
-        Require(Program.CaseSets.Contains("channel-dictation", StringComparer.Ordinal) && offered.SequenceEqual(Program.CaseSets));
+        Require(Program.CaseSets.Contains("channel-dictation", StringComparer.Ordinal)
+            && offered.SequenceEqual([.. Program.CaseSets, .. Program.ModuleSets().Select(set => set.Name)]));
     }
 
     // The engine accepts ten operations a day per person, channel and kind (interpretation or audio): AiAssistantSubmissionPolicy with

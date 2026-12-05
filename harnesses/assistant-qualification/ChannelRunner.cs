@@ -93,6 +93,8 @@ internal static class QualificationChannelContexts
     public static AssistantChannelContext Resume(QualificationLedgerEntry entry)
     {
         if(entry.Culture is not ("es" or "en") || !Enum.IsDefined(entry.InteractionMode)) throw new InvalidOperationException("Invalid ledger culture.");
+        // A set an optional module brings resumes its own ledgers (QualificationModuleSets); null leaves any other to the core.
+        foreach(var set in Program.ModuleSets())if(set.Resume(entry) is {} moduleContext)return moduleContext;
         // forms-documents: the reviewer's interpretation, in the request's own conversation of the inbox channel.
         if(entry.OperationKind==QualificationFormsDocuments.Operation) return QualificationFormsDocuments.Resume(entry);
         if(entry.OperationKind is QualificationSupportRequests.Operation or QualificationSupportRequests.ReadingOperation)

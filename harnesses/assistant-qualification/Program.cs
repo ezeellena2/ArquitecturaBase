@@ -63,7 +63,9 @@ internal static partial class Program
             if(diagnose && (!args.Contains("--live",StringComparer.Ordinal) || args.Contains("--resume",StringComparer.Ordinal)))
                 throw new InvalidOperationException("Existing-fixture diagnostics require explicit live mode without resume.");
             var selected=Option(args,"--case-set") ?? "stage5-all";
-            if(!CaseSets.Contains(selected,StringComparer.Ordinal))
+            // A set an optional module brings (QualificationModuleSets): without its module in this build, its name is unknown.
+            var moduleSet=ModuleSets().SingleOrDefault(set=>set.Name==selected);
+            if(!CaseSets.Contains(selected,StringComparer.Ordinal) && moduleSet is null)
                 throw new InvalidOperationException("Unknown qualification case set.");
             // IA1-A/IA3-A authoring sets run on their own run and database: other quotas, seeded accounts and contracts.
             var homeAuthoring=selected is "home-authoring" or "ia-authoring";
@@ -99,6 +101,7 @@ internal static partial class Program
                 if(channelDocuments)foreach(var item in (await QualificationChannelDocuments.LoadVerifiedAsync(CancellationToken.None)).Cases)Console.WriteLine(item.Id);
                 if(formsDocuments)foreach(var item in (await QualificationFormsDocuments.LoadVerifiedAsync(CancellationToken.None)).Cases)Console.WriteLine(item.Id);
                 if(channelSupport)foreach(var item in await QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None))Console.WriteLine(item.Id);
+                if(moduleSet is not null)foreach(var id in await moduleSet.ListAsync(CancellationToken.None))Console.WriteLine(id);
                 Console.WriteLine("Prepared only. No connection or secret store was opened.");return 0;
             }
             // Nothing above this explicit gate reads environment, credentials, services or a database.
@@ -109,6 +112,7 @@ internal static partial class Program
             var channelDocumentSet=channelDocuments && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationChannelDocuments.LoadVerifiedAsync(CancellationToken.None):null;
             var formsDocumentSet=formsDocuments && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationFormsDocuments.LoadVerifiedAsync(CancellationToken.None):null;
             var supportSet=channelSupport && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None):null;
+            if(moduleSet is not null && !args.Contains("--resume",StringComparer.Ordinal))_=await moduleSet.ListAsync(CancellationToken.None);
             var settings=QualificationSettings.FromEnvironment(RequiredOption(args,"--run-id"),RequiredOption(args,"--repository"),RequiredOption(args,"--output"));
             using var timeout=new CancellationTokenSource(TimeSpan.FromHours(2));var ct=timeout.Token;
             if(diagnose)return await DiagnoseExistingFixtureAsync(settings,ct);
@@ -159,6 +163,7 @@ internal static partial class Program
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
                 if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
+                if(moduleSet is not null)if(!await moduleSet.RunAsync(host,settings,ct))return 1;
                 return 0; // Mechanical checks do not declare production qualification.
             }
             finally{await host.StopAsync(CancellationToken.None);}
