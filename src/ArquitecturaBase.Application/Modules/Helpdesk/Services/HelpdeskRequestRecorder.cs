@@ -30,7 +30,6 @@ internal sealed class HelpdeskRequestRecorder(
     IHelpdeskAppVersion appVersion,
     TimeProvider timeProvider)
 {
-    private const int VideoHeaderBytes = 16;
 
     public async Task<Result<PreparedHelpdeskRequest>> PrepareAsync(Guid userId, IReadOnlyList<byte[]> captures,
         string? videoKey, CancellationToken cancellationToken)
@@ -53,7 +52,7 @@ internal sealed class HelpdeskRequestRecorder(
 
             var currentSettings = await settings.FindAsync(cancellationToken);
             var maxVideoBytes = currentSettings.MaxVideoMiB * 1024L * 1024L;
-            var header = await files.ReadHeaderAsync(videoKey, VideoHeaderBytes, cancellationToken);
+            var header = await files.ReadHeaderAsync(videoKey, HelpdeskRequest.VideoHeaderBytes, cancellationToken);
             if (header is null) return FieldErrors.On(HelpdeskRequestErrors.VideoMissing, "videoKey");
             if (header.Size <= 0 || header.Size > maxVideoBytes) return FieldErrors.On(HelpdeskRequestErrors.VideoTooLarge, "videoKey");
             if (HelpdeskRequest.VideoContentTypeOf(header.Header) is not { } videoType)

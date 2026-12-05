@@ -77,6 +77,11 @@ internal sealed partial class HelpdeskSyncService(
             return Result.Success();
         }
 
+        // Once a minute per request at most (AB-257): opening it again inside the minute does not ask Jira.
+        var started = await steps.StartTicketCheckAsync(requestId, cancellationToken);
+        if (started.IsFailure) return Result.Failure(started.Error);
+        if (!started.Value) return Result.Success();
+
         return await tickets.CheckTicketAsync(ticketKey, cancellationToken) switch
         {
             HelpdeskTicketPresenceResult.Exists => Result.Success(),

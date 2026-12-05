@@ -519,7 +519,8 @@ public sealed class HelpdeskRequestTests
     [Theory]
     [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2' }, "video/mp4", "video.mp4")]
     [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x14, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'q', (byte)'t', (byte)' ', (byte)' ' }, "video/quicktime", "video.mov")]
-    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81 }, "video/webm", "video.webm")]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x20, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m' }, "video/mp4", "video.mp4")]
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0xF7, 0x81, 0x01, 0x42, 0xF2, 0x81, 0x04, 0x42, 0xF3, 0x81, 0x08, 0x42, 0x82, 0x84, (byte)'w', (byte)'e', (byte)'b', (byte)'m', 0x42, 0x87, 0x81, 0x04, 0x42, 0x85, 0x81, 0x02 }, "video/webm", "video.webm")]
     public void A_video_is_mp4_mov_or_webm_by_its_header_bytes(byte[] header, string expectedType, string expectedName)
     {
         var type = HelpdeskRequest.VideoContentTypeOf(header);
@@ -534,6 +535,11 @@ public sealed class HelpdeskRequestTests
     [InlineData(new byte[] { 0x1A, 0x45, 0xDF })]
     [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })]
     [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x08, (byte)'m', (byte)'o', (byte)'o', (byte)'v' })]
+    // A Matroska that is not WebM, a HEIC photo, an M4A audio and a WebM header cut before its DocType.
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0xA3, 0x42, 0x86, 0x81, 0x01, 0x42, 0xF7, 0x81, 0x01, 0x42, 0xF2, 0x81, 0x04, 0x42, 0xF3, 0x81, 0x08, 0x42, 0x82, 0x88, (byte)'m', (byte)'a', (byte)'t', (byte)'r', (byte)'o', (byte)'s', (byte)'k', (byte)'a', 0x42, 0x87, 0x81, 0x04, 0x42, 0x85, 0x81, 0x02 })]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c' })]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x20, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'M', (byte)'4', (byte)'A', (byte)' ' })]
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81 })]
     public void Non_video_headers_are_rejected(byte[] header)
     {
         Assert.Null(HelpdeskRequest.VideoContentTypeOf(header));

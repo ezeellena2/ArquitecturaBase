@@ -234,7 +234,7 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         Assert.Equal(
             request.FileIds.Select(id => (id, "image/png")),
             detail.GetProperty("captures").EnumerateArray().Select(capture => (capture.GetProperty("id").GetGuid(), capture.GetProperty("contentType").GetString()!)));
-        Assert.Equal(JsonValueKind.Null, detail.GetProperty("video").ValueKind);
+        Assert.False(detail.TryGetProperty("video", out _));
         Assert.True(detail.GetProperty("canReply").GetBoolean());
         var messages = detail.GetProperty("messages").EnumerateArray().ToArray();
         Assert.Equal(

@@ -184,6 +184,22 @@ public sealed class HelpdeskSyncServiceTests
         Assert.Equal(["SOP-2"], fixture.Jira.CheckedKeys);
     }
 
+    [Fact]
+    public async Task Opening_the_same_request_again_inside_a_minute_does_not_ask_jira_for_its_ticket_and_after_the_minute_asks_again()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddReceivedRequest("SOP-3");
+
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+        fixture.Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+        Assert.Equal(["SOP-3"], fixture.Jira.CheckedKeys);
+
+        fixture.Time.Advance(TimeSpan.FromSeconds(31));
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+        Assert.Equal(["SOP-3", "SOP-3"], fixture.Jira.CheckedKeys);
+    }
+
     private static HelpdeskSupportCommentContent Comment(string id, string text) =>
         new(id, text, new DateTime(2026, 12, 1, 11, 0, 0, DateTimeKind.Utc));
 

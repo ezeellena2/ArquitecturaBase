@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Results;
@@ -579,6 +580,21 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         MarkNews(nowUtc);
     }
 
+    /// <summary>Hasta un minuto después de la anterior, abrir el pedido no vuelve a preguntarle a Jira por su ticket (AB-257).</summary>
+    public static readonly TimeSpan TicketCheckInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>La última vez que se le preguntó a Jira por el ticket al abrir el pedido.</summary>
+    public DateTime? TicketCheckedAtUtc { get; private set; }
+
+    /// <summary>Toma la consulta puntual del ticket si pasó un minuto desde la anterior; si no, no cambia nada.</summary>
+    public bool StartTicketCheck(DateTime nowUtc)
+    {
+        if (TicketCheckedAtUtc is { } last && nowUtc < last + TicketCheckInterval) return false;
+
+        TicketCheckedAtUtc = nowUtc;
+        return true;
+    }
+
     /// <summary>Si está abierto en la instalación: recibido en Jira, con clave de ticket y sin estar resuelto ni eliminado.</summary>
     public bool IsOpen => IsOpenState(State, TicketKey, TicketStatus);
 
@@ -736,16 +752,63 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             && videoId != Guid.Empty;
     }
 
-    /// <summary>El tipo de un video por sus primeros bytes (MP4 o MOV con <c>ftyp</c> en el byte 4, o WebM EBML), o null.</summary>
+    /// <summary>Cuántos bytes del principio lee el alta: alcanzan para la caja <c>ftyp</c> y para la cabecera EBML con su DocType.</summary>
+    public const int VideoHeaderBytes = 64;
+
+    // Las marcas principales de ftyp que son video MP4 (ISO base, MP4, AVC, M4V, DASH y 3GPP). Un HEIC (heic, mif1…) o un M4A
+    // también empiezan con ftyp, y no son video.
+    private static readonly string[] Mp4Brands = ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "dash", "3gp4", "3gp5", "3gp6"];
+
+    /// <summary>
+    /// El tipo de un video por sus primeros bytes: MP4 o MOV por la marca principal de su caja <c>ftyp</c> (en el byte 8), o WebM por
+    /// el DocType de su cabecera EBML; null si no es ninguno.
+    /// </summary>
     public static string? VideoContentTypeOf(ReadOnlySpan<byte> header)
     {
-        if (header.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return "video/webm";
-        if (header.Length >= 12 && header.Slice(4, 4).SequenceEqual("ftyp"u8) && header.Slice(8, 4).SequenceEqual("qt  "u8))
+        if (header.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return IsWebm(header) ? "video/webm" : null;
+        if (header.Length < 12 || !header.Slice(4, 4).SequenceEqual("ftyp"u8)) return null;
+
+        var brand = Encoding.ASCII.GetString(header.Slice(8, 4));
+        return brand == "qt  " ? "video/quicktime" : Mp4Brands.Contains(brand, StringComparer.Ordinal) ? "video/mp4" : null;
+    }
+
+    // The EBML header: its size and, inside, the DocType element (0x4282), "webm" in a WebM and "matroska" in any other Matroska.
+    private static bool IsWebm(ReadOnlySpan<byte> header)
+    {
+        var position = 4;
+        if (!TryReadEbmlNumber(header, ref position, 8, keepMarker: false, out var size)) return false;
+
+        var end = (int)Math.Min(header.Length, position + size);
+        while (position < end)
         {
-            return "video/quicktime";
+            if (!TryReadEbmlNumber(header, ref position, 4, keepMarker: true, out var id)
+                || !TryReadEbmlNumber(header, ref position, 8, keepMarker: false, out var length)
+                || length > end - position)
+            {
+                return false;
+            }
+
+            if (id == 0x4282) return header.Slice(position, (int)length).SequenceEqual("webm"u8);
+            position += (int)length;
         }
 
-        return header.Length >= 8 && header.Slice(4, 4).SequenceEqual("ftyp"u8) ? "video/mp4" : null;
+        return false;
+    }
+
+    // An EBML variable-length number: its length is the leading zeros of the first byte plus one. An id keeps that marker bit; a size
+    // does not.
+    private static bool TryReadEbmlNumber(ReadOnlySpan<byte> data, ref int position, int maxLength, bool keepMarker, out long value)
+    {
+        value = 0;
+        if (position >= data.Length || data[position] == 0) return false;
+
+        var length = BitOperations.LeadingZeroCount((uint)data[position]) - 23;
+        if (length > maxLength || position + length > data.Length) return false;
+
+        value = keepMarker ? data[position] : data[position] & (0xFF >> length);
+        for (var index = 1; index < length; index++) value = (value << 8) | data[position + index];
+        position += length;
+        return true;
     }
 
     /// <summary>El nombre fijo del <c>StoredFile</c> de un video según su tipo.</summary>

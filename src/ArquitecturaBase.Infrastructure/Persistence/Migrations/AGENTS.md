@@ -71,6 +71,8 @@ AddHelpdeskChannelRequestOrigin suma `Origin` (`App` por defecto) y `ProposalId`
 
 AddWhatsAppAssistantSupportCase suma `SupportCaseActive` (`boolean`, `true` por defecto) a `WhatsAppAssistantAgents` sin reescribir filas; su `Down` bloquea la tabla y se niega antes del DDL si el caso quedó desactivado o si un caso propio usa `SupportRequest`. Lo prueba WhatsAppAssistantAgentMigrationTests.
 
+AddHelpdeskTicketCheckAndBackfillClosedAt suma `TicketCheckedAtUtc` (nullable) a `HelpdeskRequests`, la última consulta puntual del ticket al abrir un pedido (una por minuto), y le pone `ClosedAtUtc` a los pedidos cerrados antes de AddHelpdeskRequestClosureAndDeletedStatus con la mejor fecha que tienen (`ModifiedAtUtc`, o `CreatedAtUtc`), para que la pasada diaria también los borre. Su Down quita sólo la columna: la fecha rellenada vale igual en el esquema anterior. Lo prueba HelpdeskRequestPersistenceTests.
+
 ## Referencias
 
 - [Comandos y revisión obligatoria](../../../../docs/guides/migracion.md).

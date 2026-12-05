@@ -114,9 +114,10 @@ la descripción y las capturas son constantes de la entidad.
 
 - **`GET api/helpdesk/limits`** le da a «Nuevo pedido» lo que necesita antes de enviar: cuántas capturas y de qué tamaño
   (0 sin almacenamiento privado), los tipos admitidos, los largos del título y la descripción, la versión y, desde la
-  fase 3, los topes del video leídos de «Configuración › Soporte» (0 sin almacenamiento privado) y sus tipos
+  fase 3, los topes del video leídos de «Configuración › Soporte» y sus tipos
   (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength`, `version`,
-  `maxVideoBytes`, `maxRecordingSeconds` y `videoTypes`). Desde la fase 5 suma `classifies: true` cuando la instalación
+  `maxVideoBytes`, `maxRecordingSeconds` y `videoTypes`). Sin almacenamiento privado no hay video y esos tres campos no
+  salen, con el mismo criterio que `classifies`: lo nuevo va sólo cuando dice algo, y una pestaña anterior lo tolera. Desde la fase 5 suma `classifies: true` cuando la instalación
   clasifica los pedidos, es decir, cuando su IA está disponible (`IAssistantOperations`, leído en cada pedido); si no, el
   campo no va (JT53). Lo responde `HelpdeskLimitsService`, aparte del alta.
 - **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
@@ -319,7 +320,7 @@ cualquiera de los dos repos publica `main` en dev, y el front lee con una guarda
 `GET api/helpdesk/requests/{id}` (`HelpdeskRequestDetailResponse`): el id, la clave, el tipo, el título, la fecha de
 envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), los indicadores aditivos `isFollowing`,
 `canJoin` y `canReply` (omitidos cuando son falsos, fase 4), la descripción, las capturas (`captures`,
-con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }` o `null`, fase 3), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
+con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }`, fase 3, omitido en un pedido sin video), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
 (`messages`): los comentarios del soporte (`author` `support`) y los mensajes de la empresa (`author` `requester`, con
 `authorName`, `isMine` cuando es de quien abre, `kind: "meToo"` en las adhesiones y `state` `sending`, `sent` o `failed`),
 por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pedido-ajeno-seguir-y-lo-nuevo)): 404 con
@@ -355,18 +356,22 @@ y SO30-B, SO31-A y SO32 a SO35 del diseño del front) y programada en el back co
   en la cuenta de Storage y habilita CORS (`PUT`, `OPTIONS`) para el origen público; `SecurityHeadersExtensions` suma el
   origen del Storage a `connect-src` de la CSP cuando el almacenamiento está prendido. En el emulador local Azurite sobre
   `http://`, que rechaza `sp=c` en la subida por bloques, el adaptador emite `sp=cw` con `HttpsAndHttp`, habilita CORS en
-  el emulador y exige `If-None-Match: *` en `CommitBlockList` para impedir sobrescribir.
+  el emulador y exige `If-None-Match: *` en `CommitBlockList` para impedir sobrescribir. Esa es la diferencia con Azure: en
+  Azurite un `CommitBlockList` sin la condición sobrescribe (`sp=cw` lo permite), y en Azure lo rechaza el permiso `sp=c`
+  (`AzureBlobUploadGrantIntegrationTests` y `AzureBlobUploadGrantIssuerTests`).
 - **El alta con `videoKey`:** `POST api/helpdesk/requests` recibe `videoKey` opcional en el formulario. Valida su forma y
   que pertenezca a quien pide (`Helpdesk.Request.VideoKeyInvalid`), lee el tamaño y los primeros 64 bytes del objeto con
   `IPrivateFileStore.ReadHeaderAsync` sin bajarlo entero (400 `Helpdesk.Request.VideoMissing` si no está), controla el
-  tamaño contra el tope vigente de «Configuración › Soporte» (`Helpdesk.Request.VideoTooLarge`, o `VideoNotSupported` sin
-  almacenamiento) y detecta por los bytes MP4 (`ftyp`), MOV (`ftypqt  ` o átomos QuickTime) o WebM (`0x1A45DFA3` con DocType
-  `webm`; si no, `Helpdesk.Request.VideoUnsupportedType`). Confirma su `StoredFile` en el mismo límite que el pedido y lo
+  tamaño contra el tope vigente de «Configuración › Soporte» (`Helpdesk.Request.VideoTooLarge`, o
+  `Helpdesk.Request.VideoUnavailable` sin almacenamiento) y detecta por los bytes MP4 (la caja `ftyp` con una marca
+  principal de MP4: `isom`, `iso2` a `iso6`, `mp41`, `mp42`, `avc1`, `M4V `, `dash` o `3gp4` a `3gp6`), MOV (`ftyp` con
+  `qt  `) o WebM (la cabecera EBML `0x1A45DFA3` con DocType `webm`). Un Matroska que no es WebM, un HEIC, un M4A o
+  cualquier otra marca responden `Helpdesk.Request.VideoTypeInvalid`. Confirma su `StoredFile` en el mismo límite que el pedido y lo
   enlaza en `VideoFileId` (`DeleteBehavior.Restrict`). Lo que se subió y no llegó a un pedido lo borra la limpieza de
   archivos privados al día.
 - **En Jira y en el detalle:** el worker sube el video después de las capturas como `video-<id del StoredFile>.<mp4|mov|webm>`,
   pasando el stream del Storage a Jira sin cargarlo entero en memoria y con una espera de 10 minutos (cubierta por la
-  reserva de 30 minutos del pedido). `GET api/helpdesk/requests/{id}` suma `video` (`{ id, contentType }` o `null`), y
+  reserva de 30 minutos del pedido). `GET api/helpdesk/requests/{id}` suma `video` (`{ id, contentType }`, omitido si no hay), y
   `GET api/helpdesk/requests/{id}/captures/{fileId}` sirve también el video sobre un stream buscable con
   `enableRangeProcessing: true` (`206 Partial Content` y `Accept-Ranges: bytes`).
 
@@ -388,9 +393,14 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
 
 - **La fecha de cierre (`ClosedAtUtc`):** la consulta a Jira lee también `statuscategorychangedate` de cada ticket; cuando
   la categoría pasa a «Listo» guarda esa fecha en `ClosedAtUtc`, y si el ticket vuelve a «Por hacer» o «En curso» la limpia.
+  Los cerrados antes de la fase 3 quedaron sin fecha, y la consulta no vuelve a tocar un ticket que no cambia: la migración
+  `AddHelpdeskTicketCheckAndBackfillClosedAt` les pone la mejor que tienen, `ModifiedAtUtc` (el último cambio de la fila,
+  que no es anterior al cierre) o, sin él, `CreatedAtUtc`, así la pasada diaria también los borra.
 - **«Eliminado en Jira» (`deleted`):** `POST api/helpdesk/refresh` acepta `{ "requestId": "…" }` opcional. Si ese pedido
   tiene ticket y quien consulta puede verlo (propio o con `helpdesk.readall`), aunque la búsqueda general esté dentro del
-  minuto de espera, pregunta `GET /rest/api/3/issue/{key}?fields=status` fuera de transacción: un 404 (el ticket fue
+  minuto de espera, pregunta `GET /rest/api/3/issue/{key}?fields=status` fuera de transacción, una vez por minuto por pedido
+  como mucho (`StartTicketCheckAsync` anota `TicketCheckedAtUtc` con la fila tomada; otra apertura dentro del minuto no
+  llama a Jira): un 404 (el ticket fue
   eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), sin contar como falla;
   si existe, actualiza su categoría y su fecha de cierre; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
   cambiar lo guardado. Un `requestId` inexistente, sin ticket o ajeno sin `helpdesk.readall` se ignora sin llamar a Jira.

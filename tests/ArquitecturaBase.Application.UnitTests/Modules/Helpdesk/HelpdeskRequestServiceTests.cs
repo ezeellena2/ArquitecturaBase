@@ -208,7 +208,7 @@ public sealed class HelpdeskRequestServiceTests
     [Theory]
     [InlineData("video/mp4", "video.mp4", new byte[] { 0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m', 1, 2 })]
     [InlineData("video/quicktime", "video.mov", new byte[] { 0x00, 0x00, 0x00, 0x14, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'q', (byte)'t', (byte)' ', (byte)' ', 3, 4 })]
-    [InlineData("video/webm", "video.webm", new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 5, 6 })]
+    [InlineData("video/webm", "video.webm", new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0xF7, 0x81, 0x01, 0x42, 0xF2, 0x81, 0x04, 0x42, 0xF3, 0x81, 0x08, 0x42, 0x82, 0x84, (byte)'w', (byte)'e', (byte)'b', (byte)'m', 0x42, 0x87, 0x81, 0x04, 0x42, 0x85, 0x81, 0x02, 5, 6 })]
     public async Task A_valid_video_is_saved_as_a_stored_file_in_the_same_boundary_and_cannot_be_reused(
         string expectedContentType, string expectedName, byte[] videoBytes)
     {

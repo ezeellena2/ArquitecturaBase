@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 /// <summary>
 /// El detalle de un pedido: el estado que se ve (<see cref="HelpdeskRequestCodes.Shown"/>), quién pidió, si es de quien lo abre,
 /// si lo sigue, qué acciones ofrece (<c>canJoin</c>, <c>canReply</c>), la descripción, las capturas y la conversación en orden de
-/// fecha. <c>origin</c> va sólo en un pedido de WhatsApp, y los booleanos nuevos sólo cuando son verdaderos. El <see cref="ToString"/>
+/// fecha. <c>video</c> va sólo cuando hay, <c>origin</c> sólo en un pedido de WhatsApp, y los booleanos nuevos sólo cuando son verdaderos. El <see cref="ToString"/>
 /// no muestra el contenido.
 /// </summary>
 public sealed record HelpdeskRequestDetailResponse(
@@ -20,7 +20,7 @@ public sealed record HelpdeskRequestDetailResponse(
     string Description,
     IReadOnlyList<HelpdeskCaptureResponse> Captures,
     IReadOnlyList<HelpdeskMessageResponse> Messages,
-    HelpdeskCaptureResponse? Video = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HelpdeskCaptureResponse? Video = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsFollowing = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanJoin = false,

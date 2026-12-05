@@ -27,4 +27,7 @@ public interface IHelpdeskSyncSteps
 
     /// <summary>Marca el pedido como eliminado en Jira con la fecha de cierre de ese momento, dentro de su único límite.</summary>
     Task<Result> MarkDeletedAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>Toma la consulta puntual del ticket del pedido si pasó un minuto desde la anterior, dentro de su único límite.</summary>
+    Task<Result<bool>> StartTicketCheckAsync(Guid requestId, CancellationToken cancellationToken);
 }

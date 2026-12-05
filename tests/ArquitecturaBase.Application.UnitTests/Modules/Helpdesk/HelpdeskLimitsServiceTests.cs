@@ -33,7 +33,8 @@ public sealed class HelpdeskLimitsServiceTests
         Assert.Equal(["video/mp4", "video/quicktime", "video/webm"], defaults.VideoTypes);
 
         Assert.Equal((40L * 1024 * 1024, 480), (configured.MaxVideoBytes, configured.MaxRecordingSeconds));
-        Assert.Equal((0, 0L, 480), (off.MaxCaptures, off.MaxVideoBytes, off.MaxRecordingSeconds));
+        // Without private storage there is no video: its caps and types are not sent (AB-257), as classifies only when true.
+        Assert.Equal((0, 0L, 0, null), (off.MaxCaptures, off.MaxVideoBytes, off.MaxRecordingSeconds, off.VideoTypes));
     }
 
     [Theory]

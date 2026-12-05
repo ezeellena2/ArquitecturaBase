@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -460,6 +461,59 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
 
             await migrator.MigrateAsync(cancellationToken: Ct);
             Assert.False(dbContext.Database.HasPendingModelChanges());
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Requests_closed_before_the_closure_date_get_their_best_date_and_the_daily_pass_deletes_them()
+    {
+        const string closure = "20261203123233_AddHelpdeskRequestClosureAndDeletedStatus";
+        await using var database = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("helpdeskclosedbefore")));
+        await using var scope = database.Services.CreateAsyncScope();
+        await using var dbContext = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        var migrator = dbContext.GetService<IMigrator>();
+        var (closedBefore, open, closedWithDate) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var createdAt = new DateTime(2024, 11, 2, 15, 0, 0, DateTimeKind.Utc);
+        var lastChange = new DateTime(2025, 1, 10, 9, 30, 0, DateTimeKind.Utc);
+        var closedAt = new DateTime(2025, 1, 5, 8, 0, 0, DateTimeKind.Utc);
+
+        try
+        {
+            await migrator.MigrateAsync(closure, Ct);
+            foreach (var (id, status, closed) in new[] { (closedBefore, "Done", (DateTime?)null), (open, "InProgress", null), (closedWithDate, "Done", closedAt) })
+            {
+                var ticketKey = "SOP-" + id.ToString("N")[^8..];
+                await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO "HelpdeskRequests"
+                        ("Id", "Type", "Title", "Description", "RequesterUserId", "RequesterName", "RequesterEmail", "ScreenName", "ScreenPath",
+                         "AppVersion", "State", "TicketKey", "TicketStatus", "Attempts", "LastAttemptUncertain", "CreatedAtUtc", "ModifiedAtUtc",
+                         "ClosedAtUtc")
+                    VALUES
+                        ({id}, 'Improvement', 'Exportar a planilla', 'Quisiera bajar la lista.', {Guid.CreateVersion7()}, 'Ana Pruebas',
+                         'ana@example.com', 'Pedidos', '/orders', 'abc1234', 'Received', {ticketKey}, {status}, 0, FALSE, {createdAt},
+                         {lastChange}, {closed})
+                    """,
+                    Ct);
+            }
+
+            await migrator.MigrateAsync(cancellationToken: Ct);
+
+            var dates = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+                .ToDictionaryAsync(request => request.Id, request => request.ClosedAtUtc, Ct);
+            Assert.Equal(((DateTime?)lastChange, (DateTime?)null, (DateTime?)closedAt), (dates[closedBefore], dates[open], dates[closedWithDate]));
+
+            await using (var purge = database.Services.CreateAsyncScope())
+            {
+                Assert.True((await purge.ServiceProvider.GetRequiredService<IHelpdeskClosedRequestRetentionService>().PurgeBatchAsync(Ct)).IsSuccess);
+            }
+
+            Assert.Equal([open], await dbContext.Set<HelpdeskRequest>().AsNoTracking().Select(request => request.Id).ToListAsync(Ct));
         }
         finally
         {

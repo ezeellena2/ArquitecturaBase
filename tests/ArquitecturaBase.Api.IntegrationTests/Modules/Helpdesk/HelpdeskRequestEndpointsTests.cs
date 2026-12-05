@@ -291,9 +291,10 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         Assert.False(limits.TryGetProperty("classifies", out _));
 
         var offLimits = await withoutStorageResponse.ReadJsonAsync();
-        Assert.Equal((0, 0L, 300),
-            (offLimits.GetProperty("maxCaptures").GetInt32(), offLimits.GetProperty("maxVideoBytes").GetInt64(),
-                offLimits.GetProperty("maxRecordingSeconds").GetInt32()));
+        // Without private storage there is no video: its caps and types are not sent (AB-257), as classifies only when true.
+        Assert.Equal(0, offLimits.GetProperty("maxCaptures").GetInt32());
+        Assert.False(offLimits.TryGetProperty("maxVideoBytes", out _) || offLimits.TryGetProperty("maxRecordingSeconds", out _)
+            || offLimits.TryGetProperty("videoTypes", out _));
     }
 
     [Fact]

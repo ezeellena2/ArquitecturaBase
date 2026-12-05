@@ -85,6 +85,14 @@ internal sealed partial class HelpdeskSyncSteps(
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
 
+    public Task<Result<bool>> StartTicketCheckAsync(Guid requestId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await requests.LockAsync(requestId, ct);
+            var request = await requests.GetAsync(requestId, ct);
+            return Result.Success(request is not null && request.StartTicketCheck(timeProvider.GetUtcNow().UtcDateTime));
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]
     private static partial void OlderQueryDropped(ILogger logger);
 

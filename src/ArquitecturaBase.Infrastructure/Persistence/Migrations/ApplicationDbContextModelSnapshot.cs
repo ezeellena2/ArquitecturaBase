@@ -4039,6 +4039,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTime?>("TicketCheckedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("TicketKey")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");

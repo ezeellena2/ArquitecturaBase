@@ -113,6 +113,24 @@ public sealed class AzureBlobUploadGrantIntegrationTests
             Assert.Equal(expected, copy.ToArray());
         }
 
+        // Without the condition, Azurite overwrites: it refuses sp=c on block uploads, so its grant is sp=cw. In Azure the grant is sp=c
+        // (AzureBlobUploadGrantIssuerTests) and this same commit gets 403: there the permission forbids overwriting, here only the
+        // If-None-Match that the front sends.
+        Assert.Contains("sp=cw", secondGrant.Query, StringComparison.Ordinal);
+        await using (var unconditional = new MemoryStream([7, 7, 7]))
+        {
+            await overwriteBlob.StageBlockAsync(block2, unconditional, cancellationToken: Ct);
+            await overwriteBlob.CommitBlockListAsync([block2], cancellationToken: Ct);
+        }
+
+        await using (var overwritten = await store.OpenReadAsync(key, Ct))
+        {
+            Assert.NotNull(overwritten);
+            using var copy = new MemoryStream();
+            await overwritten.CopyToAsync(copy, Ct);
+            Assert.Equal([7, 7, 7], copy.ToArray());
+        }
+
         // Expired grant fails.
         var pastClock = new FakeTimeProvider(now.AddMinutes(-15));
         using var pastIssuer = new AzureBlobUploadGrantIssuer(options, pastClock);
