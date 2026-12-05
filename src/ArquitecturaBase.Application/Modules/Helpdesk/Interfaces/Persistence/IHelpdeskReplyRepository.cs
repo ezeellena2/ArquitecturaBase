@@ -14,4 +14,10 @@ public interface IHelpdeskReplyRepository
     /// transacción la tiene (no la espera). Exige la transacción.
     /// </summary>
     Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Si el pedido tiene una respuesta «Volvió a pasar» creada desde <paramref name="sinceUtc"/>, inclusive (con null, alguna): la falla
+    /// de un pedido «Sistema» resuelto ya lo está reabriendo (fase 6).
+    /// </summary>
+    Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken);
 }

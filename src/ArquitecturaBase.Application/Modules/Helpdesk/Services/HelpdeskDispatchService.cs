@@ -162,7 +162,7 @@ internal sealed partial class HelpdeskDispatchService(
         request.Title,
         request.Description,
         [options.Value.CustomerLabel ?? throw new InvalidOperationException("The validator requires the customer label with Helpdesk on."),
-            HelpdeskTicketDraft.RequestLabel(request.Id)],
+            HelpdeskTicketDraft.RequestLabel(request.Id), .. request.Origin == HelpdeskRequestOrigin.System ? [HelpdeskTicketDraft.SystemLabel] : (string[])[]],
         new HelpdeskTicketHeader(request.RequesterName, request.RequesterEmail, request.ScreenName, request.ScreenPath,
             request.AppVersion, request.LastTraceId, request.Origin),
         HelpdeskTicketClassification.Of(request));

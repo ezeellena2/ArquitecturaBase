@@ -307,6 +307,9 @@ public sealed class HelpdeskReplyServiceTests
 
         public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The creation does not dispatch.");
+
+        public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeRequests(List<HelpdeskRequest> requests) : IHelpdeskRequestRepository

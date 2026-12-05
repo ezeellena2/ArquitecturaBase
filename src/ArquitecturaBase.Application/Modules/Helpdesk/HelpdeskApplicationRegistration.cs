@@ -57,6 +57,7 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<IHelpdeskSettingsService, HelpdeskSettingsService>();
         services.TryAddScoped<IHelpdeskVideoUploadService, HelpdeskVideoUploadService>();
         services.TryAddScoped<IHelpdeskClosedRequestRetentionService, HelpdeskClosedRequestRetentionService>();
+        services.TryAddScoped<IHelpdeskSystemRequestService, HelpdeskSystemRequestService>();
         return services;
     }
 }

@@ -31,4 +31,8 @@ internal sealed class HelpdeskReplyRepository(ApplicationDbContext dbContext) : 
             .ToListAsync(cancellationToken);
         return locked.SingleOrDefault();
     }
+
+    public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+        dbContext.Set<HelpdeskReply>().AnyAsync(reply => reply.RequestId == requestId && reply.Kind == HelpdeskReplyKind.Recurred
+            && (sinceUtc == null || reply.CreatedAtUtc >= sinceUtc), cancellationToken);
 }

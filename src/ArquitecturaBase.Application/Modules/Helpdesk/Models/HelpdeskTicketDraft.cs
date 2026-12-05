@@ -19,6 +19,9 @@ public sealed record HelpdeskTicketDraft(
     /// <summary>La etiqueta que identifica el pedido en Jira: con ella, el envío busca el ticket antes de crear otro.</summary>
     public static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";
 
+    /// <summary>La etiqueta que suma el ticket de un pedido «Sistema» (fase 6) a las de siempre.</summary>
+    public const string SystemLabel = "origen-sistema";
+
     public override string ToString() => $"HelpdeskTicketDraft {{ Type = {Type}, Labels = [{string.Join(", ", Labels)}] }}";
 }
 

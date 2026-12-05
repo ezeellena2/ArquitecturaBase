@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Hosting;
 /// <summary>
 /// N10: el código que ve la persona (el traceId) lleva al error. Fuera de Development y Testing la consola escribe JSON
 /// con los scopes, entre ellos el traceId y la ruta que pone ASP.NET Core, y los logs de un pedido con sesión llevan el id
-/// de quien pide; nunca su correo ni su número.
+/// de quien pide; nunca su correo ni su número. El log del 500 suma la plantilla de la ruta como valor estructurado `Route`.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class ObservabilityTests(ApiFactory factory)
@@ -57,12 +57,17 @@ public sealed class ObservabilityTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.InternalServerError, withSession.StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, anonymous.StatusCode);
         var failures = api.Services.GetFakeLogCollector().GetSnapshot()
-            .Where(record => record.Level == LogLevel.Error && record.Message == UnhandledExceptionMessage)
+            .Where(record => record.Level == LogLevel.Error && record.Message.StartsWith(UnhandledExceptionMessage, StringComparison.Ordinal))
             .ToList();
         Assert.Equal(2, failures.Count);
         Assert.Equal([userId], UserIds(failures[0]));
         Assert.Empty(UserIds(failures[1]));
+        // The template of the route, never its values, as a structured value of the log itself (fase 6 of Soporte reads it).
+        Assert.All(failures, failure => Assert.Equal("test/boom", Route(failure)));
     }
+
+    private static string? Route(FakeLogRecord record) =>
+        record.StructuredState?.SingleOrDefault(pair => pair.Key == "Route").Value;
 
     private static List<object?> UserIds(FakeLogRecord record) =>
         [.. record.Scopes

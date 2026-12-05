@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
@@ -50,8 +51,8 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
             .UseSetting("Helpdesk:Jira:ApiToken", "")
             .UseSetting("Helpdesk:CustomerLabel", ""));
 
-        Assert.Equal((true, true, true), Dispatch(factory));
-        Assert.Equal((false, false, false), Dispatch(off));
+        Assert.Equal((true, true, true, true, true), Dispatch(factory));
+        Assert.Equal((false, false, false, false, false), Dispatch(off));
     }
 
     [Theory]
@@ -104,10 +105,13 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
         Assert.Contains(application.Controllers, controller => controller.ControllerType == typeof(Program).GetTypeInfo());
     }
 
-    // Whether the host runs the dispatch and retention workers and has the helpdesk readiness check.
-    private static (bool Worker, bool Retention, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
+    // Whether the host runs the dispatch, retention and failure workers, takes the failures from the logs (fase 6) and has the
+    // helpdesk readiness check.
+    private static (bool Worker, bool Retention, bool Failures, bool FailureLogs, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
         (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchBackgroundService>().Any(),
             api.Services.GetServices<IHostedService>().OfType<HelpdeskClosedRequestRetentionBackgroundService>().Any(),
+            api.Services.GetServices<IHostedService>().OfType<HelpdeskFailureBackgroundService>().Any(),
+            api.Services.GetServices<ILoggerProvider>().OfType<HelpdeskFailureLoggerProvider>().Any(),
             api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Any(check => check.Name == HelpdeskHealthCheck.Name));
 
     private static async Task<string?[]> InstalledFeaturesAsync(WebApplicationFactory<Program> api)

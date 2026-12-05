@@ -237,6 +237,9 @@ public sealed class HelpdeskJoinServiceTests
             Task.FromResult(Added.SingleOrDefault(reply => reply.Id == replyId));
         public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeRequests(List<HelpdeskRequest> requests) : IHelpdeskRequestRepository

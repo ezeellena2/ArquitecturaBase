@@ -364,6 +364,9 @@ public sealed class HelpdeskReplyDispatchServiceTests
 
         public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) => GetAsync(replyId, cancellationToken);
 
+        public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Guid>>([.. Saved
                 .Where(reply => reply.State != HelpdeskReplyState.Sent

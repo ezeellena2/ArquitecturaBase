@@ -35,10 +35,12 @@ internal sealed partial class GlobalExceptionHandler(
         }
         else
         {
-            // La excepción ya salió del scope del pedido: el log del 500 lleva quién pedía en uno propio (N10).
+            // La excepción ya salió del scope del pedido: el log del 500 lleva quién pedía en uno propio (N10). La ruta va en el log
+            // mismo (Route), como plantilla y nunca con sus valores: el manejo de errores ya sacó el endpoint del pedido.
+            var route = (httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint as RouteEndpoint)?.RoutePattern.RawText;
             using (UserLogScope.Begin(logger, httpContext))
             {
-                LogUnhandledException(logger, exception);
+                LogUnhandledException(logger, route, exception);
             }
 
             problem = ProblemDetailsMapper.Create(
@@ -55,6 +57,6 @@ internal sealed partial class GlobalExceptionHandler(
         });
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception while processing the request")]
-    private static partial void LogUnhandledException(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception while processing the request for route {Route}")]
+    private static partial void LogUnhandledException(ILogger logger, string? route, Exception exception);
 }

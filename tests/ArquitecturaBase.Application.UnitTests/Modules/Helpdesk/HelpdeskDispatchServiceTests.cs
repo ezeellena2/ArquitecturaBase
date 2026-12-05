@@ -63,6 +63,20 @@ public sealed class HelpdeskDispatchServiceTests
     }
 
     [Fact]
+    public async Task A_system_request_goes_without_the_assistant_and_its_ticket_also_carries_the_system_label()
+    {
+        var fixture = new Fixture(classifies: true);
+        var request = fixture.AddSystemRequest();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(request.Id));
+
+        var ticket = Assert.Single(fixture.Jira.Tickets);
+        Assert.Equal(["cliente-pruebas", $"pedido-{request.Id:D}", "origen-sistema"], ticket.Draft.Labels);
+        Assert.Equal(new HelpdeskTicketClassification.Unclassified(HelpdeskUnclassifiedReason.NoRequester), ticket.Draft.Classification);
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+    }
+
+    [Fact]
     public async Task The_reservation_saves_on_any_result_and_each_one_has_a_new_owner()
     {
         var fixture = new Fixture();
@@ -568,6 +582,15 @@ public sealed class HelpdeskDispatchServiceTests
                 Requests.Videos[request.Id] = new HelpdeskVideoFileRow(vId, videoKey, videoContentType);
             }
 
+            Requests.Saved.Add(request);
+            return request;
+        }
+
+        // A «Sistema» request (fase 6): without a person, already decided without classification.
+        public HelpdeskRequest AddSystemRequest()
+        {
+            var request = HelpdeskRequest.CreateSystem(new string('a', HelpdeskRequest.MaxFailureFingerprintLength), "api/forms/{id:guid}",
+                "System.InvalidOperationException", null, "abc1234", Time.GetUtcNow().UtcDateTime).Value;
             Requests.Saved.Add(request);
             return request;
         }

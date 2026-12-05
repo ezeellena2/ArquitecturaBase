@@ -6,7 +6,9 @@ using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Repositories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 
@@ -16,7 +18,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// siempre, aun con la conexión apagada: los pedidos guardados quedan en la base. El aviso al worker y la versión de la Api
 /// son únicos por proceso. El cliente de Jira se registra siempre y nadie lo llama con la conexión apagada. El worker del
 /// envío y el chequeo de <c>/health</c> existen sólo con la conexión prendida (<c>Helpdesk:Jira:BaseUrl</c>), como el
-/// webhook de WhatsApp.
+/// webhook de WhatsApp, y también los pedidos «Sistema» (fase 6): el proveedor de logs, su cola y su worker.
 /// </summary>
 public static class HelpdeskInfrastructureRegistration
 {
@@ -57,5 +59,11 @@ public static class HelpdeskInfrastructureRegistration
         services.AddSingleton<HelpdeskClosedRequestRetentionBackgroundService>();
         services.AddHostedService(provider => provider.GetRequiredService<HelpdeskClosedRequestRetentionBackgroundService>());
         services.AddHealthChecks().AddCheck<HelpdeskHealthCheck>(HelpdeskHealthCheck.Name, failureStatus: HealthStatus.Degraded);
+
+        // The failures the app logs (fase 6): the LoggerFactory takes every ILoggerProvider of the container.
+        services.TryAddSingleton<HelpdeskFailureQueue>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, HelpdeskFailureLoggerProvider>());
+        services.AddSingleton<HelpdeskFailureBackgroundService>();
+        services.AddHostedService(provider => provider.GetRequiredService<HelpdeskFailureBackgroundService>());
     }
 }

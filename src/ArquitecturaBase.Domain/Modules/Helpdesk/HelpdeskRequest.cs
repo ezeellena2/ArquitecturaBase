@@ -77,6 +77,12 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <summary>Hasta dónde se corta el lugar y el tipo de una falla en la descripción de un pedido «Sistema».</summary>
     public const int MaxFailureTextLength = 512;
 
+    /// <summary>
+    /// El tope técnico de pedidos «Sistema» nuevos por día UTC en cada instalación (JT64): una falla en cascada no llena el tablero, y lo
+    /// demás queda en los logs. Lo controla quien los crea, contando en la base los de ese día.
+    /// </summary>
+    public const int MaxNewSystemRequestsPerDay = 20;
+
     /// <summary>Los topes técnicos de la clasificación (fase 5): las opciones de cada lista que se guardan y sus largos.</summary>
     public const int MaxClassificationOptions = 50;
     public const int MaxClassificationOptionIdLength = 32;
