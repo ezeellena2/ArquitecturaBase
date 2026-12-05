@@ -1,6 +1,8 @@
+using System.Text.Json;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Configurations;
@@ -11,6 +13,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Configura
 /// </summary>
 internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<HelpdeskRequest>
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     public void Configure(EntityTypeBuilder<HelpdeskRequest> builder)
     {
         // El contexto no tiene un DbSet del módulo: la tabla fija su nombre.
@@ -30,6 +34,23 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.Property(request => request.AppVersion).HasMaxLength(HelpdeskRequest.MaxAppVersionLength);
         builder.Property(request => request.TicketKey).HasMaxLength(HelpdeskRequest.MaxTicketKeyLength);
         builder.Property(request => request.TicketStatus).HasConversion<string>().HasMaxLength(20);
+
+        // La clasificación con IA (fase 5): sin decidir en los pedidos de antes, y las opciones de Jira que se le dieron, en JSONB.
+        builder.Property(request => request.ClassificationState).HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(HelpdeskClassificationState.Undecided);
+        builder.Property(request => request.ClassificationOptions).HasColumnType("jsonb").HasConversion(
+            value => Serialize(value),
+            value => Deserialize(value),
+            new ValueComparer<HelpdeskClassificationOptions?>(
+                (left, right) => Serialize(left) == Serialize(right),
+                value => Serialize(value).GetHashCode(StringComparison.Ordinal),
+                value => Deserialize(Serialize(value))));
+        builder.Property(request => request.ClassificationComponentId).HasMaxLength(HelpdeskRequest.MaxClassificationOptionIdLength);
+        builder.Property(request => request.ClassificationComponentName).HasMaxLength(HelpdeskRequest.MaxClassificationOptionNameLength);
+        builder.Property(request => request.ClassificationPriorityId).HasMaxLength(HelpdeskRequest.MaxClassificationOptionIdLength);
+        builder.Property(request => request.ClassificationPriorityName).HasMaxLength(HelpdeskRequest.MaxClassificationOptionNameLength);
+        builder.Property(request => request.ClassificationReason).HasMaxLength(HelpdeskRequest.MaxClassificationReasonLength);
+        builder.Property(request => request.UnclassifiedReason).HasConversion<string>().HasMaxLength(20);
 
         builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
@@ -53,4 +74,9 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(request => request.Followers).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
+
+    private static string Serialize(HelpdeskClassificationOptions? options) => JsonSerializer.Serialize(options, JsonOptions);
+
+    private static HelpdeskClassificationOptions? Deserialize(string json) =>
+        JsonSerializer.Deserialize<HelpdeskClassificationOptions>(json, JsonOptions);
 }

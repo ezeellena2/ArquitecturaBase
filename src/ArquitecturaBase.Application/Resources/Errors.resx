@@ -695,6 +695,13 @@
   <data name="Helpdesk.Request.AlreadyJoined" xml:space="preserve"><value>Ya te sumaste a este pedido.</value></data>
   <data name="Helpdesk.Request.OriginInvalid" xml:space="preserve"><value>El origen del pedido no es válido.</value></data>
   <data name="Helpdesk.Request.ProposalInvalid" xml:space="preserve"><value>Falta la propuesta del pedido.</value></data>
+  <data name="Helpdesk.Request.ClassificationAlreadyRequested" xml:space="preserve"><value>La clasificación del pedido ya se pidió o ya se decidió.</value></data>
+  <data name="Helpdesk.Request.ClassificationNotRequested" xml:space="preserve"><value>El pedido no tiene una clasificación esperando a la IA.</value></data>
+  <data name="Helpdesk.Request.ClassificationNotChosen" xml:space="preserve"><value>El pedido no tiene una clasificación elegida por la IA.</value></data>
+  <data name="Helpdesk.Request.ClassificationAfterTicket" xml:space="preserve"><value>El pedido ya tiene ticket: su clasificación no cambia.</value></data>
+  <data name="Helpdesk.Request.ClassificationOptionsMissing" xml:space="preserve"><value>No hay componentes ni prioridades para clasificar el pedido.</value></data>
+  <data name="Helpdesk.Request.ClassificationOptionInvalid" xml:space="preserve"><value>El componente o la prioridad elegidos no están entre las opciones que se le dieron a la IA.</value></data>
+  <data name="Helpdesk.Request.ClassificationReasonInvalid" xml:space="preserve"><value>El motivo de la clasificación falta, pasa los 200 caracteres o tiene caracteres que no se pueden guardar.</value></data>
   <data name="Helpdesk.Reply.TextRequired" xml:space="preserve"><value>Escribí tu respuesta.</value></data>
   <data name="Helpdesk.Reply.TextTooLong" xml:space="preserve"><value>La respuesta puede tener hasta 4.000 caracteres.</value></data>
   <data name="Helpdesk.Reply.TextInvalid" xml:space="preserve"><value>La respuesta tiene caracteres que no se pueden guardar.</value></data>

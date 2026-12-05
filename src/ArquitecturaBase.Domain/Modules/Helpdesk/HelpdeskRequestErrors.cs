@@ -40,4 +40,11 @@ public static class HelpdeskRequestErrors
     public static readonly Error AlreadyJoined = Error.Conflict("Helpdesk.Request.AlreadyJoined", "The account already follows this request.");
     public static readonly Error OriginInvalid = Error.Validation("Helpdesk.Request.OriginInvalid", "The channel origin of the request is invalid.");
     public static readonly Error ProposalInvalid = Error.Validation("Helpdesk.Request.ProposalInvalid", "The proposal id of the channel request is required.");
+    public static readonly Error ClassificationAlreadyRequested = Error.Conflict("Helpdesk.Request.ClassificationAlreadyRequested", "The classification of the request was already requested or decided.");
+    public static readonly Error ClassificationNotRequested = Error.Conflict("Helpdesk.Request.ClassificationNotRequested", "The request has no classification waiting for the assistant.");
+    public static readonly Error ClassificationNotChosen = Error.Conflict("Helpdesk.Request.ClassificationNotChosen", "The request has no classification chosen by the assistant.");
+    public static readonly Error ClassificationAfterTicket = Error.Conflict("Helpdesk.Request.ClassificationAfterTicket", "The request already has a ticket: its classification cannot change.");
+    public static readonly Error ClassificationOptionsMissing = Error.Validation("Helpdesk.Request.ClassificationOptionsMissing", "There are no components or priorities to classify the request.");
+    public static readonly Error ClassificationOptionInvalid = Error.Validation("Helpdesk.Request.ClassificationOptionInvalid", "The chosen component or priority is not among the options given to the assistant.");
+    public static readonly Error ClassificationReasonInvalid = Error.Validation("Helpdesk.Request.ClassificationReasonInvalid", $"The classification reason is missing, exceeds {HelpdeskRequest.MaxClassificationReasonLength} characters or cannot be stored.");
 }

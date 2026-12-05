@@ -695,6 +695,13 @@
   <data name="Helpdesk.Request.AlreadyJoined" xml:space="preserve"><value>You already joined this request.</value></data>
   <data name="Helpdesk.Request.OriginInvalid" xml:space="preserve"><value>The request origin is invalid.</value></data>
   <data name="Helpdesk.Request.ProposalInvalid" xml:space="preserve"><value>The request proposal is missing.</value></data>
+  <data name="Helpdesk.Request.ClassificationAlreadyRequested" xml:space="preserve"><value>The classification of the request was already requested or decided.</value></data>
+  <data name="Helpdesk.Request.ClassificationNotRequested" xml:space="preserve"><value>The request has no classification waiting for the AI.</value></data>
+  <data name="Helpdesk.Request.ClassificationNotChosen" xml:space="preserve"><value>The request has no classification chosen by the AI.</value></data>
+  <data name="Helpdesk.Request.ClassificationAfterTicket" xml:space="preserve"><value>The request already has a ticket: its classification does not change.</value></data>
+  <data name="Helpdesk.Request.ClassificationOptionsMissing" xml:space="preserve"><value>There are no components or priorities to classify the request.</value></data>
+  <data name="Helpdesk.Request.ClassificationOptionInvalid" xml:space="preserve"><value>The chosen component or priority is not among the options given to the AI.</value></data>
+  <data name="Helpdesk.Request.ClassificationReasonInvalid" xml:space="preserve"><value>The classification reason is missing, exceeds 200 characters or has characters that cannot be stored.</value></data>
   <data name="Helpdesk.Reply.TextRequired" xml:space="preserve"><value>Write your reply.</value></data>
   <data name="Helpdesk.Reply.TextTooLong" xml:space="preserve"><value>The reply can have up to 4,000 characters.</value></data>
   <data name="Helpdesk.Reply.TextInvalid" xml:space="preserve"><value>The reply has characters that cannot be saved.</value></data>

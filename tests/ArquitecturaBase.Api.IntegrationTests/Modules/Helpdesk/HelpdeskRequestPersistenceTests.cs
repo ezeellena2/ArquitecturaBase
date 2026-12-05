@@ -86,6 +86,99 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_classification_is_saved_with_its_options_in_jsonb_and_the_dispatch_reads_it_back()
+    {
+        var request = NewRequest(Guid.CreateVersion7(), []);
+        var operation = Guid.CreateVersion7();
+        var requestedAt = new DateTime(2026, 12, 5, 13, 0, 0, DateTimeKind.Utc);
+        var options = new HelpdeskClassificationOptions(
+            [new("10001", "Formularios", "Cargar, \"guardar\" y publicar: ñandú y 🙂."), new("10002", "Usuarios", "")],
+            [new("3", "Medium", "Molesta, pero hay otra forma de hacerlo.")]);
+        try
+        {
+            Assert.True(request.RequestClassification(operation, options, requestedAt).IsSuccess);
+            await factory.InTransactionAsync(services =>
+            {
+                services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+                return Task.CompletedTask;
+            });
+
+            await factory.InTransactionAsync(async services =>
+            {
+                var requested = await services.GetRequiredService<IHelpdeskRequestRepository>().GetForDispatchAsync(request.Id, Ct);
+                Assert.NotNull(requested);
+                Assert.Equal(
+                    (HelpdeskClassificationState.Requested, (Guid?)operation, (DateTime?)requestedAt),
+                    (requested.ClassificationState, requested.ClassificationOperationId, requested.ClassificationRequestedAtUtc));
+                Assert.NotNull(requested.ClassificationOptions);
+                Assert.Equal(options.Components, requested.ClassificationOptions.Components);
+                Assert.Equal(options.Priorities, requested.ClassificationOptions.Priorities);
+                Assert.True(requested.Classify("10002", "3", "Es un problema de ingreso.").IsSuccess);
+            });
+
+            var classified = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(request.Id, Ct));
+            Assert.NotNull(classified);
+            Assert.Equal(
+                (HelpdeskClassificationState.Classified, "10002", "Usuarios", "3", "Medium", "Es un problema de ingreso."),
+                (classified.ClassificationState, classified.ClassificationComponentId, classified.ClassificationComponentName,
+                    classified.ClassificationPriorityId, classified.ClassificationPriorityName, classified.ClassificationReason));
+            Assert.Null(classified.UnclassifiedReason);
+
+            await factory.InTransactionAsync(async services =>
+            {
+                var rejected = await services.GetRequiredService<IHelpdeskRequestRepository>().GetForDispatchAsync(request.Id, Ct);
+                Assert.True(rejected!.MarkUnclassified(HelpdeskUnclassifiedReason.JiraRejected).IsSuccess);
+            });
+
+            var unclassified = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(request.Id, Ct));
+            Assert.NotNull(unclassified);
+            Assert.Equal(
+                (HelpdeskClassificationState.Unclassified, (HelpdeskUnclassifiedReason?)HelpdeskUnclassifiedReason.JiraRejected, (string?)null, (string?)null),
+                (unclassified.ClassificationState, unclassified.UnclassifiedReason, unclassified.ClassificationComponentId, unclassified.ClassificationReason));
+            Assert.Equal(operation, unclassified.ClassificationOperationId);
+            Assert.Equal(options.Components, unclassified.ClassificationOptions!.Components);
+        }
+        finally
+        {
+            await RemoveAsync(request.Id, []);
+        }
+    }
+
+    [Fact]
+    public async Task A_request_saved_without_the_classification_columns_by_the_previous_version_reads_as_undecided()
+    {
+        var requestId = Guid.CreateVersion7();
+        try
+        {
+            await factory.ExecuteScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO "HelpdeskRequests"
+                    ("Id", "Type", "Title", "Description", "RequesterUserId", "RequesterName", "RequesterEmail",
+                     "ScreenName", "ScreenPath", "AppVersion", "State", "Attempts", "LastAttemptUncertain", "CreatedAtUtc")
+                VALUES
+                    ({requestId}, 'Problem', 'No guarda', 'Al tocar Guardar falla.', {Guid.CreateVersion7()}, 'Ana Pruebas', 'ana@example.com',
+                     'Pedidos', '/orders', 'abc1234', 'Sending', 0, FALSE, {DateTime.UnixEpoch})
+                """,
+                Ct));
+
+            var saved = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
+
+            Assert.NotNull(saved);
+            Assert.Equal(HelpdeskClassificationState.Undecided, saved.ClassificationState);
+            Assert.Null(saved.ClassificationOperationId);
+            Assert.Null(saved.ClassificationOptions);
+            Assert.Null(saved.UnclassifiedReason);
+        }
+        finally
+        {
+            await RemoveAsync(requestId, []);
+        }
+    }
+
+    [Fact]
     public async Task A_query_keeps_the_ticket_status_the_news_and_the_support_comments_and_drops_the_ones_gone_from_jira()
     {
         var request = NewRequest(Guid.CreateVersion7(), []);

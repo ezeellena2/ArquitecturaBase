@@ -66,6 +66,13 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public const int MaxTicketKeyLength = 32;
     public const int FailedFromAttempt = 5;
 
+    /// <summary>Los topes técnicos de la clasificación (fase 5): las opciones de cada lista que se guardan y sus largos.</summary>
+    public const int MaxClassificationOptions = 50;
+    public const int MaxClassificationOptionIdLength = 32;
+    public const int MaxClassificationOptionNameLength = 255;
+    public const int MaxClassificationOptionDescriptionLength = 300;
+    public const int MaxClassificationReasonLength = 200;
+
     /// <summary>Lo que tarda la búsqueda de Jira en ver un ticket recién creado.</summary>
     public static readonly TimeSpan SearchDelay = TimeSpan.FromMinutes(1);
 
@@ -149,6 +156,26 @@ public sealed class HelpdeskRequest : Entity, IAuditable
 
     /// <summary>Quienes se sumaron al pedido con «A mí también me pasa» (fase 4).</summary>
     public IReadOnlyCollection<HelpdeskRequestFollower> Followers => followers;
+
+    /// <summary>En qué va la clasificación con IA (fase 5); sin decidir en los pedidos anteriores a ella.</summary>
+    public HelpdeskClassificationState ClassificationState { get; private set; }
+
+    /// <summary>La operación del motor de IA que clasifica el pedido y cuándo se pidió; nulas hasta pedirla.</summary>
+    public Guid? ClassificationOperationId { get; private set; }
+    public DateTime? ClassificationRequestedAtUtc { get; private set; }
+
+    /// <summary>Los componentes y las prioridades de Jira que se le dieron a la IA; nulas si no se pidió.</summary>
+    public HelpdeskClassificationOptions? ClassificationOptions { get; private set; }
+
+    /// <summary>Lo que eligió la IA: el componente y la prioridad, cada uno con su id y su nombre o vacío, y el motivo.</summary>
+    public string? ClassificationComponentId { get; private set; }
+    public string? ClassificationComponentName { get; private set; }
+    public string? ClassificationPriorityId { get; private set; }
+    public string? ClassificationPriorityName { get; private set; }
+    public string? ClassificationReason { get; private set; }
+
+    /// <summary>Por qué el ticket sale sin clasificar; nulo en los otros estados.</summary>
+    public HelpdeskUnclassifiedReason? UnclassifiedReason { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -372,6 +399,102 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         NextAttemptAtUtc = null;
         LastAttemptUncertain = false;
         ReleaseLease();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Pide la clasificación a la IA antes de crear el ticket (fase 5): guarda el id de la operación, cuándo se pidió y las
+    /// opciones que se le dan. Vienen de Jira: se guardan hasta <see cref="MaxClassificationOptions"/> de cada lista, con el
+    /// nombre y la descripción limpios y cortados a sus topes; una sin id o sin nombre, o con un id largo, es un bug y lanza.
+    /// No se pide dos veces, ni con el ticket ya creado, ni sin componentes ni prioridades.
+    /// </summary>
+    public Result RequestClassification(Guid operationId, HelpdeskClassificationOptions options, DateTime nowUtc)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(operationId, Guid.Empty);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (TicketKey is not null) return HelpdeskRequestErrors.ClassificationAfterTicket;
+        if (ClassificationState != HelpdeskClassificationState.Undecided) return HelpdeskRequestErrors.ClassificationAlreadyRequested;
+
+        var components = StorableOptions(options.Components);
+        var priorities = StorableOptions(options.Priorities);
+        if (components.Count == 0 && priorities.Count == 0) return HelpdeskRequestErrors.ClassificationOptionsMissing;
+
+        ClassificationState = HelpdeskClassificationState.Requested;
+        ClassificationOperationId = operationId;
+        ClassificationRequestedAtUtc = nowUtc;
+        ClassificationOptions = new HelpdeskClassificationOptions(components, priorities);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Guarda la propuesta de la IA: el componente y la prioridad, cada uno o ninguno, sólo entre las opciones guardadas y
+    /// con el nombre que tienen ahí, y el motivo, obligatorio y de hasta <see cref="MaxClassificationReasonLength"/>
+    /// caracteres. Sólo con la clasificación pedida y sin ticket; una propuesta inválida la deja esperando.
+    /// </summary>
+    public Result Classify(string? componentId, string? priorityId, string? reason)
+    {
+        if (TicketKey is not null) return HelpdeskRequestErrors.ClassificationAfterTicket;
+        if (ClassificationState != HelpdeskClassificationState.Requested || ClassificationOptions is not { } options)
+        {
+            return HelpdeskRequestErrors.ClassificationNotRequested;
+        }
+
+        var component = componentId is null ? null : OptionOf(options.Components, componentId);
+        var priority = priorityId is null ? null : OptionOf(options.Priorities, priorityId);
+        if ((componentId is not null && component is null) || (priorityId is not null && priority is null))
+        {
+            return HelpdeskRequestErrors.ClassificationOptionInvalid;
+        }
+
+        var trimmedReason = reason?.Trim() ?? "";
+        if (trimmedReason.Length is 0 or > MaxClassificationReasonLength || !StorableText.IsStorable(trimmedReason))
+        {
+            return HelpdeskRequestErrors.ClassificationReasonInvalid;
+        }
+
+        ClassificationState = HelpdeskClassificationState.Classified;
+        ClassificationComponentId = component?.Id;
+        ClassificationComponentName = component?.Name;
+        ClassificationPriorityId = priority?.Id;
+        ClassificationPriorityName = priority?.Name;
+        ClassificationReason = trimmedReason;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// El ticket sale sin clasificar, con su motivo, que dice en qué paso se cortó: sin IA o sin opciones, antes de pedirla;
+    /// la IA no pudo o no contestó a tiempo, con la clasificación pedida; Jira no aceptó los campos, con la clasificación
+    /// elegida, que se descarta. Conserva la operación y las opciones. Sin ticket, como las otras.
+    /// </summary>
+    public Result MarkUnclassified(HelpdeskUnclassifiedReason reason)
+    {
+        var expected = reason switch
+        {
+            HelpdeskUnclassifiedReason.NoAssistant or HelpdeskUnclassifiedReason.NoOptions => HelpdeskClassificationState.Undecided,
+            HelpdeskUnclassifiedReason.AssistantFailed or HelpdeskUnclassifiedReason.TimedOut => HelpdeskClassificationState.Requested,
+            HelpdeskUnclassifiedReason.JiraRejected => HelpdeskClassificationState.Classified,
+            _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown unclassified reason."),
+        };
+
+        if (TicketKey is not null) return HelpdeskRequestErrors.ClassificationAfterTicket;
+        if (ClassificationState != expected)
+        {
+            return expected switch
+            {
+                HelpdeskClassificationState.Undecided => HelpdeskRequestErrors.ClassificationAlreadyRequested,
+                HelpdeskClassificationState.Requested => HelpdeskRequestErrors.ClassificationNotRequested,
+                _ => HelpdeskRequestErrors.ClassificationNotChosen,
+            };
+        }
+
+        ClassificationState = HelpdeskClassificationState.Unclassified;
+        UnclassifiedReason = reason;
+        ClassificationComponentId = null;
+        ClassificationComponentName = null;
+        ClassificationPriorityId = null;
+        ClassificationPriorityName = null;
+        ClassificationReason = null;
         return Result.Success();
     }
 
@@ -649,6 +772,31 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public static bool IsTitleText(string title) => StorableText.IsStorable(title) && !title.Any(char.IsControl);
 
     private static bool Fits(string value, int maxLength) => value.Length <= maxLength && StorableText.IsStorable(value);
+
+    // Vienen de Jira: hasta el tope de cada lista, sin lo que Postgres no guarda y con el nombre y la descripción cortados.
+    private static List<HelpdeskClassificationOption> StorableOptions(IReadOnlyList<HelpdeskClassificationOption> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var stored = new List<HelpdeskClassificationOption>(Math.Min(options.Count, MaxClassificationOptions));
+        foreach (var option in options.Take(MaxClassificationOptions))
+        {
+            ArgumentNullException.ThrowIfNull(option, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(option.Id, nameof(options));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(option.Id.Length, MaxClassificationOptionIdLength, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(option.Name, nameof(options));
+            stored.Add(new HelpdeskClassificationOption(
+                option.Id,
+                StorableOptionText(option.Name, MaxClassificationOptionNameLength),
+                StorableOptionText(option.Description, MaxClassificationOptionDescriptionLength)));
+        }
+
+        return stored;
+    }
+
+    private static string StorableOptionText(string? text, int maxLength) => StorableText.Truncate(StorableText.Sanitize(text ?? ""), maxLength);
+
+    private static HelpdeskClassificationOption? OptionOf(IReadOnlyList<HelpdeskClassificationOption> options, string id) =>
+        options.FirstOrDefault(option => string.Equals(option.Id, id, StringComparison.Ordinal));
 
     private static string BuildSearchText(string title, string description) =>
         StorableText.Truncate(NormalizeSearchText($"{title} {description}"), MaxSearchTextLength);
