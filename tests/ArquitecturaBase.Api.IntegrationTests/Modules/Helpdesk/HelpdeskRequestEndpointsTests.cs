@@ -5,6 +5,7 @@ using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Files;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using Azure;
 using Azure.Storage.Blobs.Models;
@@ -26,7 +27,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 /// <summary>
 /// El alta de un pedido y los topes del diálogo por HTTP: permisos, apagado, validación, el tope por persona y un alta con
 /// dos capturas que responde 202 y guarda el pedido con sus archivos. Ningún test llama a Jira: sin worker, el alta espera
-/// sus 5 segundos en el reloj de los tests y responde «Enviando». Exportan los ejemplos del alta y de los topes.
+/// sus 5 segundos en el reloj de los tests y responde «Enviando». Exportan los ejemplos del alta y de los topes, con
+/// <c>classifies</c> (la IA disponible) y sin él.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
@@ -267,7 +269,8 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task The_limits_answer_the_caps_of_the_dialog_and_the_version()
     {
-        await using var host = WithFiles(new MemoryBrandFiles());
+        // The AI of the installation is not configured: the exported limits are the ones without `classifies`.
+        await using var host = WithFiles(new MemoryBrandFiles(), new SimulatedAssistant { Availability = "notConfigured" });
         using var person = await PersonAsync(host, [HelpdeskPermissions.Request]);
         using var withoutStorage = await PersonAsync(factory, [HelpdeskPermissions.Request]);
 
@@ -285,11 +288,35 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
                 limits.GetProperty("version").GetString()));
         Assert.Equal(["image/png", "image/jpeg"], limits.GetProperty("acceptedTypes").EnumerateArray().Select(type => type.GetString()));
         Assert.Equal(["video/mp4", "video/quicktime", "video/webm"], limits.GetProperty("videoTypes").EnumerateArray().Select(type => type.GetString()));
+        Assert.False(limits.TryGetProperty("classifies", out _));
 
         var offLimits = await withoutStorageResponse.ReadJsonAsync();
         Assert.Equal((0, 0L, 300),
             (offLimits.GetProperty("maxCaptures").GetInt32(), offLimits.GetProperty("maxVideoBytes").GetInt64(),
                 offLimits.GetProperty("maxRecordingSeconds").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_limits_say_that_the_installation_classifies_the_requests_only_while_its_ai_is_available()
+    {
+        var assistant = new SimulatedAssistant();
+        await using var host = WithFiles(new MemoryBrandFiles(), assistant);
+        using var person = await PersonAsync(host, [HelpdeskPermissions.Request]);
+
+        using var available = await person.GetAsync(Limits, Ct);
+        await ResponseContractCapture.WriteAsync(available, "helpdesk-limits-classifies", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+        assistant.Availability = "paused";
+        using var paused = await person.GetAsync(Limits, Ct);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (available.StatusCode, paused.StatusCode));
+        var classifying = await available.ReadJsonAsync();
+        var notClassifying = await paused.ReadJsonAsync();
+        Assert.True(classifying.GetProperty("classifies").GetBoolean());
+        Assert.False(notClassifying.TryGetProperty("classifies", out _));
+        // The field is the only difference: the other limits do not depend on the AI.
+        Assert.Equal(
+            notClassifying.EnumerateObject().Select(property => (property.Name, property.Value.GetRawText())),
+            classifying.EnumerateObject().Where(property => property.Name != "classifies").Select(property => (property.Name, property.Value.GetRawText())));
     }
 
     [Theory]
@@ -313,6 +340,11 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         Assert.True(created.TryGetProperty("429", out _));
         var limits = paths.GetProperty(Limits).GetProperty("get").GetProperty("responses");
         Assert.Equal("#/components/schemas/HelpdeskLimitsResponse", Schema(limits.GetProperty("200")));
+        // `classifies` goes only when the installation classifies (phase 5): a boolean that is not required.
+        var limitsSchema = document.GetProperty("components").GetProperty("schemas").GetProperty("HelpdeskLimitsResponse");
+        Assert.Equal("boolean", limitsSchema.GetProperty("properties").GetProperty("classifies").GetProperty("type").GetString());
+        string?[] required = limitsSchema.TryGetProperty("required", out var names) ? [.. names.EnumerateArray().Select(name => name.GetString())] : [];
+        Assert.DoesNotContain("classifies", required);
         var videos = paths.GetProperty(Videos).GetProperty("post").GetProperty("responses");
         Assert.Equal("#/components/schemas/HelpdeskVideoUploadGrantResponse", Schema(videos.GetProperty("200")));
         Assert.True(videos.TryGetProperty("409", out _));
@@ -387,11 +419,12 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         return (client, email, id);
     }
 
-    private WebApplicationFactory<Program> WithFiles(MemoryBrandFiles files) => factory.WithWebHostBuilder(builder =>
+    private WebApplicationFactory<Program> WithFiles(MemoryBrandFiles files, SimulatedAssistant? assistant = null) => factory.WithWebHostBuilder(builder =>
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IPrivateFileStore>();
             services.AddSingleton<IPrivateFileStore>(files);
+            if (assistant is not null) HelpdeskTestModule.UseAssistant(services, assistant);
         }));
 
     private WebApplicationFactory<Program> WithGrantIssuer() => factory.WithWebHostBuilder(builder =>

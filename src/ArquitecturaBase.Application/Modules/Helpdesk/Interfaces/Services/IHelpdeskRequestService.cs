@@ -11,7 +11,4 @@ public interface IHelpdeskRequestService
     /// «Enviando»: responde «Recibido» con la clave si Jira contestó a tiempo, o «Enviando».
     /// </summary>
     Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request, CancellationToken cancellationToken);
-
-    /// <summary>Los topes de «Nuevo pedido» y la versión.</summary>
-    Task<Result<HelpdeskLimitsResponse>> GetLimitsAsync(CancellationToken cancellationToken);
 }

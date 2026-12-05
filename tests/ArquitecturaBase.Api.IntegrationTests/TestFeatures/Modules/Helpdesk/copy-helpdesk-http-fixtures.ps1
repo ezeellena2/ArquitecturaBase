@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $backendRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../../../..")).Path
 $sourceRoot = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $targetRoot = [IO.Path]::GetFullPath((Join-Path $backendRoot "../ArquitecturaBaseFront/src/test/fixtures/helpdesk-http"))
-$names = @("helpdesk-request-accepted.json", "helpdesk-video-upload.json", "helpdesk-limits.json", "helpdesk-similar.json",
+$names = @("helpdesk-request-accepted.json", "helpdesk-video-upload.json", "helpdesk-limits.json", "helpdesk-limits-classifies.json", "helpdesk-similar.json",
     "helpdesk-requests-mine.json", "helpdesk-requests-all.json", "helpdesk-request-detail.json",
     "helpdesk-request-detail-colleague.json", "helpdesk-request-detail-followed.json", "helpdesk-request-detail-video.json",
     "helpdesk-request-detail-whatsapp.json", "helpdesk-reply-accepted.json", "helpdesk-join-accepted.json", "helpdesk-settings.json")
@@ -19,7 +19,7 @@ $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/H
 
 $produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
 if (@(Compare-Object -ReferenceObject $names -DifferenceObject $produced).Count -ne 0) {
-    throw "The Soporte examples in $sourceRoot are not exactly the fourteen expected ones."
+    throw "The Soporte examples in $sourceRoot are not exactly the fifteen expected ones."
 }
 foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot $name) -Raw | ConvertFrom-Json }
 

@@ -109,25 +109,8 @@ internal sealed class HelpdeskRequestRecorder(
         return created;
     }
 
-    /// <summary>Los topes del pedido: capturas y video dependen del almacenamiento privado; los topes del video, de Configuración.</summary>
-    public async Task<Result<HelpdeskLimitsResponse>> LimitsAsync(CancellationToken cancellationToken)
-    {
-        var current = await settings.FindAsync(cancellationToken);
-        var maxVideoBytes = files.IsAvailable ? current.MaxVideoMiB * 1024L * 1024L : 0L;
-        return new HelpdeskLimitsResponse(
-            MaxCaptures,
-            HelpdeskRequest.MaxAttachmentBytes,
-            HelpdeskRequest.AttachmentContentTypes,
-            maxVideoBytes,
-            current.MaxRecordingMinutes * 60,
-            HelpdeskRequest.VideoContentTypes,
-            HelpdeskRequest.MaxTitleLength,
-            HelpdeskRequest.MaxDescriptionLength,
-            appVersion.Version);
-    }
-
-    // The validator already capped the count at the entity's limit; without private storage, none.
-    private int MaxCaptures => files.IsAvailable ? HelpdeskRequest.MaxAttachments : 0;
+    // The validator already capped the count at the entity's limit; without private storage, none: what the limits announce.
+    private int MaxCaptures => HelpdeskLimitsService.MaxCapturesWith(files);
 }
 
 /// <summary>La cuenta de quien pide, las capturas ya subidas y el video verificado, sin confirmar todavía.</summary>

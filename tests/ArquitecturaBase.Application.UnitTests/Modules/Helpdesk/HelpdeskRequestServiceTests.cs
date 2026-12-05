@@ -149,23 +149,6 @@ public sealed class HelpdeskRequestServiceTests
     }
 
     [Fact]
-    public async Task The_limits_follow_the_entity_the_settings_the_private_storage_and_the_version()
-    {
-        var defaults = await Fixture.LimitsAsync(new MemoryPrivateFileStore());
-        var configured = await Fixture.LimitsAsync(new MemoryPrivateFileStore(), new HelpdeskSettingsResponse(40, 8, 120, 3));
-        var off = await Fixture.LimitsAsync(new MemoryPrivateFileStore(available: false), new HelpdeskSettingsResponse(40, 8, 120, 3));
-
-        Assert.Equal((5, 5L * 1024 * 1024, 100L * 1024 * 1024, 300, 120, 4000, "abc1234"),
-            (defaults.MaxCaptures, defaults.MaxCaptureBytes, defaults.MaxVideoBytes, defaults.MaxRecordingSeconds,
-                defaults.MaxTitleLength, defaults.MaxDescriptionLength, defaults.Version));
-        Assert.Equal(["image/png", "image/jpeg"], defaults.AcceptedTypes);
-        Assert.Equal(["video/mp4", "video/quicktime", "video/webm"], defaults.VideoTypes);
-
-        Assert.Equal((40L * 1024 * 1024, 480), (configured.MaxVideoBytes, configured.MaxRecordingSeconds));
-        Assert.Equal((0, 0L, 480), (off.MaxCaptures, off.MaxVideoBytes, off.MaxRecordingSeconds));
-    }
-
-    [Fact]
     public async Task Foreign_missing_oversized_non_video_or_unavailable_video_keys_are_rejected_on_video_key_without_uploading_or_saving()
     {
         byte[] mp4 = [0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 1, 2, 3, 4];
@@ -279,9 +262,6 @@ public sealed class HelpdeskRequestServiceTests
             fixture.UserId = user.Id;
             return fixture;
         }
-
-        public static async Task<HelpdeskLimitsResponse> LimitsAsync(MemoryPrivateFileStore store, HelpdeskSettingsResponse? settings = null) =>
-            (await new Fixture().Service(store, settings).GetLimitsAsync(Ct)).Value;
 
         // The wait reads the row on the fake clock: the test moves it until the answer arrives.
         public async Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request)

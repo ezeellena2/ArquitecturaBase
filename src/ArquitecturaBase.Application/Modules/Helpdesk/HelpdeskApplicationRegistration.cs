@@ -35,6 +35,7 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<HelpdeskChannelRequestRecorder>();
         services.TryAddScoped<HelpdeskReplyRecorder>();
         services.TryAddScoped<IHelpdeskRequestService, HelpdeskRequestService>();
+        services.TryAddScoped<IHelpdeskLimitsService, HelpdeskLimitsService>();
         services.TryAddScoped<IHelpdeskChannelRequestService, HelpdeskChannelRequestService>();
         services.Replace(ServiceDescriptor.Scoped<ISupportRequestChannel, HelpdeskSupportRequestChannel>());
         services.TryAddScoped<IHelpdeskRequestQueryService, HelpdeskRequestQueryService>();

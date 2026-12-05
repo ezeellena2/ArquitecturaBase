@@ -112,7 +112,9 @@ la descripción y las capturas son constantes de la entidad.
   (0 sin almacenamiento privado), los tipos admitidos, los largos del título y la descripción, la versión y, desde la
   fase 3, los topes del video leídos de «Configuración › Soporte» (0 sin almacenamiento privado) y sus tipos
   (`maxCaptures`, `maxCaptureBytes`, `acceptedTypes`, `maxTitleLength`, `maxDescriptionLength`, `version`,
-  `maxVideoBytes`, `maxRecordingSeconds` y `videoTypes`).
+  `maxVideoBytes`, `maxRecordingSeconds` y `videoTypes`). Desde la fase 5 suma `classifies: true` cuando la instalación
+  clasifica los pedidos, es decir, cuando su IA está disponible (`IAssistantOperations`, leído en cada pedido); si no, el
+  campo no va (JT53). Lo responde `HelpdeskLimitsService`, aparte del alta.
 - **El validador del alta** (`CreateHelpdeskRequestRequestValidator`) revisa antes de subir nada lo obligatorio y los
   largos, que el título, la descripción y la pantalla no traigan caracteres que Postgres no guarda (`StorableText`), que
   el título no traiga caracteres de control (un salto de línea, una tabulación), que la pantalla sea una ruta de la app (empieza con una sola `/`, sin `?`, `#`, espacios ni caracteres de control), que el último
@@ -202,7 +204,7 @@ existe sólo con la conexión prendida.
 | `GET api/helpdesk/requests/similar` | `helpdesk.request` | Hasta 3 pedidos abiertos parecidos al título que se va escribiendo (fase 4) |
 | `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
 | `POST api/helpdesk/videos` | `helpdesk.request` | Permiso SAS de una hora para subir el video directo al Storage (fase 3): 200, 409 sin Storage o 429 |
-| `GET api/helpdesk/limits` | `helpdesk.request` | Los topes de capturas y video y la versión para «Nuevo pedido» |
+| `GET api/helpdesk/limits` | `helpdesk.request` | Los topes de capturas y video, la versión y, con la IA disponible, `classifies` para «Nuevo pedido» (fase 5) |
 | `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional en la fase 3): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
 | `GET api/helpdesk/requests/{id}` | `helpdesk.request` (propio, seguido o abierto; `helpdesk.readall` para el resto de los ajenos) | El pedido con su conversación y su video (fases 2, 3 y 4) |
 | `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura o el video del pedido, con lectura por rangos (206) |

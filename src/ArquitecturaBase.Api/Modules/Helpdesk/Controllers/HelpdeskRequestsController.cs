@@ -26,7 +26,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
     IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync,
-    IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos) : ControllerBase
+    IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos, IHelpdeskLimitsService limits) : ControllerBase
 {
     // The five screenshots of 5 MiB plus the text and the multipart envelope.
     private const long MaximumRequestBytes = HelpdeskRequest.MaxAttachments * (long)HelpdeskRequest.MaxAttachmentBytes + 1024 * 1024;
@@ -110,7 +110,7 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [HttpGet("limits")]
     [ProducesResponseType<HelpdeskLimitsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetLimits(CancellationToken cancellationToken) =>
-        (await service.GetLimitsAsync(cancellationToken)).ToActionResult(this);
+        (await limits.GetAsync(cancellationToken)).ToActionResult(this);
 
     private static ListHelpdeskRequestsRequest Map(HelpdeskRequestsQuery query) => new()
     {
