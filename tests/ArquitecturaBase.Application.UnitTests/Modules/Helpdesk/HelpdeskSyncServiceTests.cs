@@ -331,6 +331,7 @@ public sealed class HelpdeskSyncServiceTests
 
         public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockSystemFailureAsync(string fingerprint, DateTime dayUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -385,7 +386,7 @@ public sealed class HelpdeskSyncServiceTests
             events.Add("check:" + key);
             return Task.FromResult<HelpdeskTicketPresenceResult>(DeletedKeys.Contains(key)
                 ? new HelpdeskTicketPresenceResult.NotFound()
-                : new HelpdeskTicketPresenceResult.Exists());
+                : new HelpdeskTicketPresenceResult.Exists(HelpdeskTicketStatus.InProgress));
         }
 
         public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken) =>

@@ -145,6 +145,20 @@ public sealed class HelpdeskReplyServiceTests
     }
 
     [Fact]
+    public async Task A_confirmation_takes_the_request_before_reading_it_so_a_second_one_at_the_same_time_sees_the_first_and_gets_409()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddResolvedRequest(fixture.UserId);
+
+        Assert.True((await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(true, null), Ct)).IsSuccess);
+        var second = await fixture.Service().ConfirmAsync(request.Id, new ConfirmHelpdeskRequestRequest(false, "Sigue"), Ct);
+
+        Assert.Equal(["lock", "get", "lock", "get"], fixture.RequestCalls);
+        Assert.Equal(HelpdeskRequestErrors.ConfirmationNotDue, second.Error);
+        Assert.Single(fixture.Replies.Added);
+    }
+
+    [Fact]
     public async Task Still_happening_carries_what_still_happens_and_reopens_the_ticket()
     {
         var fixture = new Fixture();
@@ -252,6 +266,7 @@ public sealed class HelpdeskReplyServiceTests
         public RecordingSignal Signal { get; }
         public FakeReplies Replies { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
+        public List<string> RequestCalls { get; } = [];
         public HelpdeskSettingsResponse Settings { get; set; } = new(100, 5, 90, 7, 1);
 
         public HelpdeskRequest AddResolvedRequest(Guid requester)
@@ -274,7 +289,7 @@ public sealed class HelpdeskReplyServiceTests
         public HelpdeskReplyService Service() => new(
             RequestValidators.For(new ReplyToHelpdeskRequestRequestValidator(), new ConfirmHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(new FakePermissionService()),
+            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests, RequestCalls), Replies, Time, new HelpdeskAccessPolicy(new FakePermissionService()),
                 new FixedVersion(), new FakeSettings(() => Settings)),
             Signal,
             UnitOfWork,
@@ -312,12 +327,15 @@ public sealed class HelpdeskReplyServiceTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakeRequests(List<HelpdeskRequest> requests) : IHelpdeskRequestRepository
+    private sealed class FakeRequests(List<HelpdeskRequest> requests, List<string> calls) : IHelpdeskRequestRepository
     {
         public void Add(HelpdeskRequest request) => throw new NotSupportedException("A reply does not add requests.");
 
-        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
-            Task.FromResult(requests.SingleOrDefault(request => request.Id == requestId));
+        public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken)
+        {
+            calls.Add("get");
+            return Task.FromResult(requests.SingleOrDefault(request => request.Id == requestId));
+        }
 
         public Task<HelpdeskRequest?> GetForDispatchAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("A reply does not dispatch requests.");
@@ -325,8 +343,11 @@ public sealed class HelpdeskReplyServiceTests
         public Task<IReadOnlyList<HelpdeskRequest>> ListForSyncAsync(IReadOnlyCollection<string> ticketKeys, CancellationToken cancellationToken) =>
             throw new NotSupportedException("A reply does not apply queries.");
 
-        public Task LockAsync(Guid requestId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("A reply does not delete requests.");
+        public Task LockAsync(Guid requestId, CancellationToken cancellationToken)
+        {
+            calls.Add("lock");
+            return Task.CompletedTask;
+        }
 
         public Task LockRequesterAsync(Guid requesterUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -335,6 +356,7 @@ public sealed class HelpdeskReplyServiceTests
 
         public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockSystemFailureAsync(string fingerprint, DateTime dayUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();

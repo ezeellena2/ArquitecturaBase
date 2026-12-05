@@ -104,12 +104,15 @@ public abstract record HelpdeskTicketReopenResult
     public sealed record Uncertain : HelpdeskTicketReopenResult;
 }
 
-/// <summary>Si un ticket existe en Jira al abrir su pedido (<c>GET /rest/api/3/issue/{key}?fields=status</c>).</summary>
+/// <summary>
+/// Si un ticket existe en Jira al abrir su pedido o cuando vuelve la falla de un pedido «Sistema»
+/// (<c>GET /rest/api/3/issue/{key}?fields=status,statuscategorychangedate</c>): si existe, con la categoría de su estado y cuándo cambió.
+/// </summary>
 public abstract record HelpdeskTicketPresenceResult
 {
     private HelpdeskTicketPresenceResult() { }
 
-    public sealed record Exists : HelpdeskTicketPresenceResult;
+    public sealed record Exists(HelpdeskTicketStatus Status, DateTime? StatusCategoryChangedAtUtc = null) : HelpdeskTicketPresenceResult;
 
     public sealed record NotFound : HelpdeskTicketPresenceResult;
 

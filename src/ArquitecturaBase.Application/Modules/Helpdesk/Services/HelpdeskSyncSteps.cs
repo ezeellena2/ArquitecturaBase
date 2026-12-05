@@ -93,6 +93,41 @@ internal sealed partial class HelpdeskSyncSteps(
             return Result.Success(request is not null && request.StartTicketCheck(timeProvider.GetUtcNow().UtcDateTime));
         }, CommitPolicy.OnSuccess, cancellationToken);
 
+    public Task<Result<HelpdeskSystemTicketCheckResponse?>> StartSystemTicketCheckAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+        return unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            // Only a ticket that support may have resolved while nobody opened Soporte: a done or deleted one is already known.
+            if (await requests.GetSystemByFingerprintAsync(fingerprint, ct) is not { TicketKey: { } ticketKey } request
+                || request.TicketStatus is HelpdeskTicketStatus.Done or HelpdeskTicketStatus.Deleted
+                || !request.StartTicketCheck(timeProvider.GetUtcNow().UtcDateTime))
+            {
+                return Result.Success<HelpdeskSystemTicketCheckResponse?>(null);
+            }
+
+            return Result.Success<HelpdeskSystemTicketCheckResponse?>(new HelpdeskSystemTicketCheckResponse(request.Id, ticketKey));
+        }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
+    public Task<Result> ApplyTicketAsync(Guid requestId, HelpdeskSyncedTicketResponse ticket, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+        return unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await requests.LockAsync(requestId, ct);
+            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            var affected = await requests.ListForSyncAsync([ticket.Key], ct);
+            foreach (var request in affected)
+            {
+                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
+            }
+
+            Applied(logger, 1, affected.Count);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]
     private static partial void OlderQueryDropped(ILogger logger);
 

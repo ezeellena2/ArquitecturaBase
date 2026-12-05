@@ -30,4 +30,13 @@ public interface IHelpdeskSyncSteps
 
     /// <summary>Toma la consulta puntual del ticket del pedido si pasó un minuto desde la anterior, dentro de su único límite.</summary>
     Task<Result<bool>> StartTicketCheckAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// La consulta puntual del ticket del pedido «Sistema» de esa falla (fase 6), dentro de su único límite: sólo con ticket, sin
+    /// «Listo» ni eliminado guardado y si pasó un minuto desde la anterior, que anota; si no, null.
+    /// </summary>
+    Task<Result<HelpdeskSystemTicketCheckResponse?>> StartSystemTicketCheckAsync(string fingerprint, CancellationToken cancellationToken);
+
+    /// <summary>Guarda en el pedido el estado y los comentarios que trajo la consulta puntual de su ticket, dentro de su único límite.</summary>
+    Task<Result> ApplyTicketAsync(Guid requestId, HelpdeskSyncedTicketResponse ticket, CancellationToken cancellationToken);
 }

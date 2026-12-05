@@ -372,13 +372,18 @@ public sealed class JiraHelpdeskTicketClientTests
     }
 
     [Fact]
-    public async Task Checking_a_ticket_asks_fields_status_and_distinguishes_existing_404_and_unavailable()
+    public async Task Checking_a_ticket_asks_its_status_and_when_it_changed_and_distinguishes_existing_404_and_unavailable()
     {
-        using var ok = new FakeJira(_ => Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""));
-        Assert.IsType<HelpdeskTicketPresenceResult.Exists>(await Create(ok).CheckTicketAsync("SOP-7", Ct));
+        using var ok = new FakeJira(_ => Json(HttpStatusCode.OK,
+            """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}},"statuscategorychangedate":"2026-12-02T10:12:33.123-0300"}}"""));
+        Assert.Equal(new HelpdeskTicketPresenceResult.Exists(HelpdeskTicketStatus.Done, new DateTime(2026, 12, 2, 13, 12, 33, 123, DateTimeKind.Utc)),
+            await Create(ok).CheckTicketAsync("SOP-7", Ct));
         var call = Assert.Single(ok.Requests);
         AssertCall(call, HttpMethod.Get, "/rest/api/3/issue/SOP-7");
-        Assert.Equal("?fields=status", call.Uri.Query);
+        Assert.Equal("?fields=status,statuscategorychangedate", call.Uri.Query);
+
+        using var open = new FakeJira(_ => Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"indeterminate"}}}}"""));
+        Assert.Equal(new HelpdeskTicketPresenceResult.Exists(HelpdeskTicketStatus.InProgress), await Create(open).CheckTicketAsync("SOP-7", Ct));
 
         using var missing = new FakeJira(_ => Json(HttpStatusCode.NotFound, "{}"));
         Assert.IsType<HelpdeskTicketPresenceResult.NotFound>(await Create(missing).CheckTicketAsync("SOP-7", Ct));
@@ -426,11 +431,14 @@ public sealed class JiraHelpdeskTicketClientTests
         AssertCall(Assert.Single(handler.Requests), HttpMethod.Get, "/rest/api/3/issue/SOP-7");
     }
 
-    [Fact]
-    public async Task Without_a_transition_to_a_to_do_status_the_reopening_is_rejected_without_moving_anything()
+    // Without «Transicionar incidencias» Jira does not answer 403: it lists no transitions.
+    [Theory]
+    [InlineData("""[{"id":"31","to":{"statusCategory":{"key":"indeterminate"}}}]""")]
+    [InlineData("[]")]
+    public async Task Without_a_transition_to_a_to_do_status_the_reopening_is_rejected_without_moving_anything(string transitions)
     {
         using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath.EndsWith("/transitions", StringComparison.Ordinal)
-            ? Json(HttpStatusCode.OK, """{"transitions":[{"id":"31","to":{"statusCategory":{"key":"indeterminate"}}}]}""")
+            ? Json(HttpStatusCode.OK, "{\"transitions\":" + transitions + "}")
             : Json(HttpStatusCode.OK, """{"key":"SOP-7","fields":{"status":{"statusCategory":{"key":"done"}}}}"""));
 
         Assert.Equal(new HelpdeskTicketReopenResult.Rejected(null), await Create(handler).ReopenAsync("SOP-7", Ct));
@@ -444,7 +452,7 @@ public sealed class JiraHelpdeskTicketClientTests
     [InlineData("POST", HttpStatusCode.ServiceUnavailable, "uncertain")]
     [InlineData("GET-transitions", HttpStatusCode.TooManyRequests, "uncertain")]
     [InlineData("GET-status", HttpStatusCode.InternalServerError, "uncertain")]
-    public async Task A_failing_call_of_the_reopening_is_rejected_by_a_4xx_like_the_403_without_permission_or_uncertain(string failing,
+    public async Task A_failing_call_of_the_reopening_is_rejected_by_a_4xx_or_uncertain(string failing,
         HttpStatusCode status, string expected)
     {
         using var handler = new FakeJira(request =>
@@ -489,7 +497,7 @@ public sealed class JiraHelpdeskTicketClientTests
     }
 
     [Fact]
-    public async Task The_simulated_jira_reopens_a_done_ticket_once_and_can_refuse_or_lose_the_move()
+    public async Task The_simulated_jira_reopens_a_done_ticket_once_and_can_list_no_transitions_or_lose_the_move()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
         using var jira = new SimulatedJira(clock, Email, Token);
@@ -503,11 +511,11 @@ public sealed class JiraHelpdeskTicketClientTests
         Assert.Equal(1, jira.TransitionCalls);
 
         jira.SetStatus("SOP-7", "done");
-        jira.ForbidTransitions = true;
-        Assert.Equal(new HelpdeskTicketReopenResult.Rejected(403), await client.ReopenAsync("SOP-7", Ct));
-        Assert.Equal("done", jira.Issues.Single().CategoryKey);
+        jira.WithoutTransitionPermission = true;
+        Assert.Equal(new HelpdeskTicketReopenResult.Rejected(null), await client.ReopenAsync("SOP-7", Ct));
+        Assert.Equal(("done", 1), (jira.Issues.Single().CategoryKey, jira.TransitionCalls));
 
-        jira.ForbidTransitions = false;
+        jira.WithoutTransitionPermission = false;
         jira.LoseNextTransitionResponse();
         Assert.IsType<HelpdeskTicketReopenResult.Uncertain>(await client.ReopenAsync("SOP-7", Ct));
         Assert.Equal("new", jira.Issues.Single().CategoryKey);
@@ -1046,6 +1054,18 @@ public sealed class JiraHelpdeskTicketClientTests
         var draft = Draft(HelpdeskRequestType.Problem) with { Classification = new HelpdeskTicketClassification.Unclassified(reason) };
 
         Assert.Equal(HeaderWith("Clasificación: Sin clasificar: " + why), TextOf(JiraDocument.Of(draft)));
+    }
+
+    [Fact]
+    public void A_system_request_says_the_system_asked_and_carries_no_screen_like_one_from_whatsapp()
+    {
+        var draft = Draft(HelpdeskRequestType.Problem) with
+        {
+            Header = new HelpdeskTicketHeader("", "", "", "", "1.4.0+abc123", "0af7651916cd43dd8448eb211c80319c", HelpdeskRequestOrigin.System),
+        };
+
+        Assert.Equal("Pidió: Sistema\nVersión: 1.4.0+abc123\nÚltimo error: 0af7651916cd43dd8448eb211c80319c\n\nAl guardar sale un error.\nPasa siempre.",
+            TextOf(JiraDocument.Of(draft)));
     }
 
     private static string HeaderWith(string classificationLine) =>

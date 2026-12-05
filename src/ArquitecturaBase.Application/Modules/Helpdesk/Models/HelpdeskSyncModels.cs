@@ -19,6 +19,11 @@ public sealed record HelpdeskSyncedTicketResponse(string Key, HelpdeskTicketStat
 }
 
 /// <summary>
+/// El pedido «Sistema» cuyo ticket la consulta puntual pregunta a Jira cuando vuelve su falla (fase 6): su id y la clave del ticket.
+/// </summary>
+public sealed record HelpdeskSystemTicketCheckResponse(Guid RequestId, string TicketKey);
+
+/// <summary>
 /// Lo mínimo de un pedido para decidir si la consulta puntual pregunta por su ticket en Jira: de quién es, su estado y si quien
 /// consulta lo sigue, para la regla de <c>HelpdeskAccessPolicy</c>.
 /// </summary>

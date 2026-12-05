@@ -80,17 +80,37 @@ public sealed class HelpdeskFailureLoggerProviderTests
         Assert.Equal(taken, queue.TryRead(out _));
     }
 
+    [Theory]
+    [InlineData("Microsoft.EntityFrameworkCore.Update", false)]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Command", false)]
+    [InlineData("Microsoft.EntityFrameworkCore.Query", false)]
+    [InlineData("Microsoft.EntityFrameworkCore", false)]
+    [InlineData("Npgsql.Command", false)]
+    [InlineData("Npgsql", false)]
+    [InlineData("Microsoft.EntityFrameworkCoreExtensions.Worker", true)]
+    [InlineData("Microsoft.AspNetCore.Server.Kestrel", true)]
+    public void EF_Core_and_Npgsql_are_ignored_because_whoever_handles_a_database_failure_logs_it_with_its_place(string category, bool taken)
+    {
+        var (queue, provider) = Provider();
+        var logger = provider.CreateLogger(category);
+
+        logger.Log(LogLevel.Error, new EventId(10000, "SaveChangesFailed"), "state", new InvalidOperationException(), (state, _) => state);
+
+        Assert.Equal(taken, logger.IsEnabled(LogLevel.Error));
+        Assert.Equal(taken, queue.TryRead(out _));
+    }
+
     [Fact]
     public async Task What_is_logged_while_a_failure_is_recorded_is_ignored_only_in_that_flow()
     {
         var (queue, provider) = Provider();
-        var logger = provider.CreateLogger("Microsoft.EntityFrameworkCore.Database.Connection");
+        var logger = provider.CreateLogger("ArquitecturaBase.Infrastructure.Emails.EmailBackgroundService");
         var exception = new TimeoutException();
 
-        await RecordingAsync(queue, () => logger.Log(LogLevel.Error, new EventId(20004, "ConnectionError"), "state", exception, (state, _) => state));
+        await RecordingAsync(queue, () => logger.Log(LogLevel.Error, new EventId(3, "SendFailed"), "state", exception, (state, _) => state));
         Assert.False(queue.TryRead(out _));
 
-        logger.Log(LogLevel.Error, new EventId(20004, "ConnectionError"), "state", exception, (state, _) => state);
+        logger.Log(LogLevel.Error, new EventId(3, "SendFailed"), "state", exception, (state, _) => state);
         Assert.True(queue.TryRead(out _));
     }
 

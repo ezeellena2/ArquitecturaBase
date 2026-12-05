@@ -171,8 +171,10 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
     public void DeleteComment(string key, string id) => Required(key).DeleteComment(id, clock.GetUtcNow());
 
-    /// <summary>Sin «Transicionar incidencias» (fase 6): mover un ticket responde 403 y no lo mueve.</summary>
-    public bool ForbidTransitions { get; set; }
+    /// <summary>
+    /// Sin «Transicionar incidencias» (fase 6): como Jira, no responde 403, sino la lista de transiciones vacía, y no hay con qué moverlo.
+    /// </summary>
+    public bool WithoutTransitionPermission { get; set; }
 
     /// <summary>Cuántas veces la API movió un ticket (<c>POST .../transitions</c> aceptado), acumulado.</summary>
     public int TransitionCalls => Volatile.Read(ref transitions);
@@ -301,7 +303,11 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (IssuePath().Match(path) is { Success: true } issue)
         {
-            if (request.Method == HttpMethod.Get && request.RequestUri?.Query == "?fields=status") return GetStatus(issue.Groups[1].Value);
+            if (request.Method == HttpMethod.Get && request.RequestUri?.Query is "?fields=status" or "?fields=status,statuscategorychangedate")
+            {
+                return GetStatus(issue.Groups[1].Value);
+            }
+
             if (request.Method == HttpMethod.Get && request.RequestUri?.Query == "?fields=attachment") return ListAttachments(issue.Groups[1].Value);
             if (request.Method == HttpMethod.Post && issue.Groups[2].Success) return await AttachAsync(issue.Groups[1].Value, request, cancellationToken);
         }
@@ -439,6 +445,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
             ["fields"] = new JsonObject
             {
                 ["status"] = new JsonObject { ["statusCategory"] = new JsonObject { ["key"] = issue.CategoryKey } },
+                ["statuscategorychangedate"] = issue.CategoryChangedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+0000'", CultureInfo.InvariantCulture),
             },
         });
     }
@@ -447,6 +454,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private HttpResponseMessage ListTransitions(string key)
     {
         if (Find(key) is null) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (WithoutTransitionPermission) return Json(HttpStatusCode.OK, new JsonObject { ["transitions"] = new JsonArray() });
         return Json(HttpStatusCode.OK, new JsonObject
         {
             ["transitions"] = new JsonArray(
@@ -466,7 +474,6 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     private async Task<HttpResponseMessage> TransitionAsync(string key, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (Find(key) is not { } issue) return new HttpResponseMessage(HttpStatusCode.NotFound);
-        if (ForbidTransitions) return new HttpResponseMessage(HttpStatusCode.Forbidden);
         var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
         var category = body?["transition"]?["id"]?.GetValue<string>() switch
         {

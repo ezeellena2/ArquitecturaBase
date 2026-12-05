@@ -1,6 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 
@@ -13,6 +16,15 @@ public sealed class TestController : ControllerBase
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "MVC actions must be instance methods.")]
     public IActionResult Boom() =>
         throw new InvalidOperationException("Sensitive detail that must never reach the client.");
+
+    // A failure of the database that nobody handles (PostgreSQL divides by zero): EF Core logs it and the 500 logs it with its route.
+    [HttpGet("db-boom")]
+    public async Task<IActionResult> DatabaseBoom(CancellationToken cancellationToken)
+    {
+        var db = HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+        await db.Database.SqlQueryRaw<int>("SELECT 1/0 AS \"Value\"").ToListAsync(cancellationToken);
+        return NoContent();
+    }
 
     [HttpPost("dates")]
     public IActionResult EchoDate([FromBody] DateEchoRequest request) => Ok(request);

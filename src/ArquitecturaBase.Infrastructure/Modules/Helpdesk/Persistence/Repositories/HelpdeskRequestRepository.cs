@@ -86,18 +86,36 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
                     && request.Type == HelpdeskRequestType.Problem
                     && request.TicketStatus == HelpdeskTicketStatus.Done
                     && request.ClosedAtUtc > confirmationCutoffUtc
-                    && (request.ConfirmedAtUtc == null || request.ConfirmedAtUtc < request.ClosedAtUtc)))
+                    && (request.ConfirmedAtUtc == null || request.ConfirmedAtUtc < request.ClosedAtUtc))
+                // A reply that has not reached Jira yet (sending or «No se pudo enviar», which keeps retrying) would be lost.
+                && !dbContext.Set<HelpdeskReply>().Any(reply => reply.RequestId == request.Id && reply.State != HelpdeskReplyState.Sent))
             .OrderBy(request => request.ClosedAtUtc)
             .ThenBy(request => request.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken)
+    public Task LockSystemFailureAsync(string fingerprint, DateTime dayUtc, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
-        return dbContext.Set<HelpdeskRequest>()
-            .SingleOrDefaultAsync(request => request.FailureFingerprint == fingerprint, cancellationToken);
+        return dbContext.AcquireAdvisoryLocksAsync(
+            [HelpdeskAdvisoryLockKeys.SystemFailure(fingerprint), HelpdeskAdvisoryLockKeys.SystemRequestsOfDay(dayUtc)], cancellationToken);
+    }
+
+    /// <summary>
+    /// <c>FOR UPDATE</c> en la misma lectura: quien cuenta o reabre lee el estado del ticket que dejó la última consulta o el último
+    /// envío, no uno anterior. Dura lo que la transacción de quien llama; sin ella, lanza.
+    /// </summary>
+    public async Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+        dbContext.RequireTransaction();
+
+        // Sin componer la consulta: el lock tiene que ir en la consulta que se manda tal cual.
+        var locked = await dbContext.Set<HelpdeskRequest>()
+            .FromSql($"""SELECT * FROM "HelpdeskRequests" WHERE "FailureFingerprint" = {fingerprint} FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+        return locked.SingleOrDefault();
     }
 
     public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>

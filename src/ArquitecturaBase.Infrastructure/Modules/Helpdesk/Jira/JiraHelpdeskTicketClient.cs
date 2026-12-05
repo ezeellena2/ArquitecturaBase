@@ -232,12 +232,12 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var jira = Connection();
 
-        using var request = jira.Request(HttpMethod.Get, $"rest/api/3/issue/{Uri.EscapeDataString(key)}?fields=status", content: null);
+        using var request = jira.Request(HttpMethod.Get,
+            $"rest/api/3/issue/{Uri.EscapeDataString(key)}?fields=status,statuscategorychangedate", content: null);
         return await SendAsync(request, cancellationToken) switch
         {
-            Reply.Success { Body: var json } when Read(json, root =>
-                root.GetProperty("fields").GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString() ?? "")
-                is { Length: > 0 } => new HelpdeskTicketPresenceResult.Exists(),
+            Reply.Success { Body: var json } when Read(json, root => StatusFields.Of(root.GetProperty("fields"))) is { } fields =>
+                new HelpdeskTicketPresenceResult.Exists(fields.Status, fields.ChangedAtUtc),
             Reply.Refused { StatusCode: 404 } => new HelpdeskTicketPresenceResult.NotFound(),
             _ => new HelpdeskTicketPresenceResult.Unavailable(),
         };
@@ -420,7 +420,8 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         }
     }
 
-    // A refusal (another 4xx, like the 403 without «Transicionar incidencias») is certain; the rest may have moved the ticket.
+    // A refusal (another 4xx) is certain; the rest may have moved the ticket. Without «Transicionar incidencias» Jira does not answer
+    // 403: it lists no transitions, which is a refusal without a status (Rejected(null)), like a workflow with no way back to to do.
     private static HelpdeskTicketReopenResult ReopenFailure(Reply reply) => reply is Reply.Refused { StatusCode: var status }
         ? new HelpdeskTicketReopenResult.Rejected(status)
         : new HelpdeskTicketReopenResult.Uncertain();
@@ -468,22 +469,31 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         public override string ToString() => $"JiraConnection {{ Site = {Site} }}";
     }
 
+    // The category of the status of an issue and when it changed, as the search and the check of one ticket ask for them.
+    private sealed record StatusFields(HelpdeskTicketStatus Status, DateTime? ChangedAtUtc)
+    {
+        public static StatusFields Of(JsonElement fields)
+        {
+            var changedAt = fields.TryGetProperty("statuscategorychangedate", out var rawChanged)
+                && rawChanged.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(rawChanged.GetString())
+                    ? JiraTime(rawChanged.GetString())
+                    : (DateTime?)null;
+            return new StatusFields(StatusOf(fields.GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString()), changedAt);
+        }
+    }
+
     private sealed record ChangesPage(IReadOnlyList<HelpdeskTicketChange> Tickets, string? NextPageToken)
     {
         public static ChangesPage Of(JsonElement root)
         {
             var tickets = root.GetProperty("issues").EnumerateArray().Select(issue =>
             {
-                var fields = issue.GetProperty("fields");
-                var changedAt = fields.TryGetProperty("statuscategorychangedate", out var rawChanged)
-                    && rawChanged.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrWhiteSpace(rawChanged.GetString())
-                        ? JiraTime(rawChanged.GetString())
-                        : (DateTime?)null;
+                var status = StatusFields.Of(issue.GetProperty("fields"));
                 return new HelpdeskTicketChange(
                     issue.GetProperty("key").GetString() is { Length: > 0 } key ? key : throw new JsonException("An issue has no key."),
-                    StatusOf(fields.GetProperty("status").GetProperty("statusCategory").GetProperty("key").GetString()),
-                    changedAt);
+                    status.Status,
+                    status.ChangedAtUtc);
             }).ToArray();
             var last = root.TryGetProperty("isLast", out var isLast) && isLast.ValueKind == JsonValueKind.True;
             var token = root.TryGetProperty("nextPageToken", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;

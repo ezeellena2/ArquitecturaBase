@@ -18,9 +18,10 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// (si el intento anterior quedó incierto busca primero el comentario por su marca) y la confirmación. El id de un comentario
 /// entregado se guarda aunque la reserva ya no sea propia, porque el comentario existe; un fallo o un incierto sólo cuentan con
 /// la reserva propia. Una respuesta que reabre el ticket («Sigue pasando» o «Volvió a pasar», fase 6) lo vuelve a «Por hacer»
-/// antes de comentar: el cliente mira el estado antes de moverlo, así un reintento no lo reabre dos veces, y si lo movió la
-/// confirmación lo anota en el pedido (<c>MarkReopened</c>) aunque el comentario no haya llegado. Los logs llevan el id de la
-/// respuesta, el ticket y los códigos, nunca el texto ni el nombre.
+/// antes de comentar: el cliente mira el estado antes de moverlo, así un reintento no lo reabre dos veces, y si lo movió o lo encontró
+/// ya abierto (también después de un movimiento incierto) la confirmación lo anota en el pedido (<c>MarkReopened</c>) aunque el
+/// comentario no haya llegado. Sin una transición a «Por hacer» (la cuenta sin «Transicionar incidencias» recibe la lista vacía, no un
+/// 403) lo dice su log. Los logs llevan el id de la respuesta, el ticket y los códigos, nunca el texto ni el nombre.
 /// </summary>
 internal sealed partial class HelpdeskReplyDispatchService(
     IHelpdeskReplyRepository replies,
@@ -68,7 +69,7 @@ internal sealed partial class HelpdeskReplyDispatchService(
             if (await replies.GetAsync(work.ReplyId, ct) is not { } reply) return HelpdeskReplyErrors.Reserved;
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-            // The ticket is back in «Por hacer» whoever holds the reservation now, even if the comment did not arrive: a fact too.
+            // The ticket is not done any more whoever holds the reservation now, even if the comment did not arrive: a fact too.
             if (sent.Reopened && await requests.GetAsync(reply.RequestId, ct) is { } request) request.MarkReopened();
 
             // The comment exists in Jira whoever holds the reservation now: its id is a fact.
@@ -140,6 +141,13 @@ internal sealed partial class HelpdeskReplyDispatchService(
                     TicketReopened(logger, work.ReplyId, work.TicketKey);
                     reopened = true;
                     break;
+                case HelpdeskTicketReopenResult.AlreadyOpen:
+                    // The client has just read that it is not done: moved by an uncertain attempt, or by support.
+                    reopened = true;
+                    break;
+                case HelpdeskTicketReopenResult.Rejected { StatusCode: null }:
+                    NoTransitionToToDo(logger, work.ReplyId, work.TicketKey);
+                    return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null);
                 case HelpdeskTicketReopenResult.Rejected rejected:
                     ReopenRejected(logger, work.ReplyId, work.TicketKey, rejected.StatusCode);
                     return new HelpdeskReplySendResponse(HelpdeskDispatchOutcome.Failed, null);
@@ -171,6 +179,10 @@ internal sealed partial class HelpdeskReplyDispatchService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Jira did not move ticket {TicketKey} of helpdesk reply {ReplyId} back to to do, with status {StatusCode}")]
     private static partial void ReopenRejected(ILogger logger, Guid replyId, string ticketKey, int? statusCode);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Jira offered no transition back to to do for ticket {TicketKey} of helpdesk reply {ReplyId}: check the permission to transition issues of the support account or the workflow")]
+    private static partial void NoTransitionToToDo(ILogger logger, Guid replyId, string ticketKey);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk reply {ReplyId} created its comment on ticket {TicketKey}")]
     private static partial void CommentCreated(ILogger logger, Guid replyId, string ticketKey);

@@ -3,9 +3,12 @@ using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
+using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -21,8 +24,10 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 /// Los pedidos «Sistema» (fase 6, JT64) de punta a punta, sobre PostgreSQL y un <see cref="SimulatedJira"/>: un 500 de la Api deja su
 /// falla, con la ruta, en la cola del proveedor de logs, y el worker crea un pedido «Sistema» que el envío manda con
 /// <c>origen-sistema</c> (se exporta su fila en «De todos»); la misma falla otra vez sólo se cuenta; resuelto en Jira, vuelve a pasar y
-/// lo reabre con un solo «Volvió a pasar», aunque pase dos veces antes del envío; 21 fallas distintas en un día crean 20 pedidos, y una
-/// falla del propio módulo no crea nada. Nunca viaja el texto de la excepción.
+/// lo reabre con un solo «Volvió a pasar», aunque pase dos veces antes del envío, y también si nadie abrió Soporte (la falla pregunta
+/// por el ticket); 21 fallas distintas en un día crean 20 pedidos, y una falla del propio módulo, de EF Core o de Npgsql no crea nada
+/// (un 500 por la base crea uno solo). Dos hosts se turnan por la huella y por los nuevos del día, y el choque de la huella única termina
+/// en un pedido con las dos ocurrencias. Nunca viaja el texto de la excepción.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class HelpdeskSystemRequestTests(ApiFactory factory)
@@ -163,6 +168,198 @@ public sealed class HelpdeskSystemRequestTests(ApiFactory factory)
 
         Assert.Empty(await SystemRequestsAtAsync(nameof(HelpdeskDispatchBackgroundService)));
     }
+
+    [Fact]
+    public async Task Resolved_in_jira_while_nobody_opens_soporte_the_failure_that_comes_back_asks_jira_and_reopens_it()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        using var client = host.CreateClient();
+        Guid? created = null;
+        try
+        {
+            await FailAsync(client);
+            await Failures(host).ProcessPendingAsync(Ct);
+            var request = await SystemRequestAtAsync(BoomRoute);
+            created = request.Id;
+            await Dispatch(host).ProcessDueAsync(Ct);
+            var ticket = Assert.Single(jira.Issues);
+
+            // Support resolves it in Jira and nobody opens Soporte: what the app has is still open.
+            jira.SetStatus(ticket.Key, "done");
+            await FailAsync(client);
+            await Failures(host).ProcessPendingAsync(Ct);
+
+            var recurred = Assert.Single(await RepliesOfAsync(request.Id));
+            Assert.Equal(HelpdeskReplyKind.Recurred, recurred.Kind);
+            var resolved = await StoredAsync(request.Id);
+            Assert.Equal((HelpdeskTicketStatus.Done, true), (resolved.TicketStatus, resolved.ClosedAtUtc is not null));
+
+            await Dispatch(host).ProcessDueAsync(Ct);
+            Assert.Equal("new", ticket.CategoryKey);
+
+            // Inside the minute, the failure that comes back again does not ask Jira again.
+            var calls = jira.CallsReceived;
+            await FailAsync(client);
+            await Failures(host).ProcessPendingAsync(Ct);
+            Assert.Equal(calls, jira.CallsReceived);
+            Assert.Equal(2, (await StoredAsync(request.Id)).FailureOccurrences);
+        }
+        finally
+        {
+            if (created is { } id) await RemoveAsync(id);
+        }
+    }
+
+    [Fact]
+    public async Task A_unique_collision_that_the_app_handles_creates_nothing()
+    {
+        await using var host = Host(NewJira());
+        var place = "Handled" + Guid.NewGuid().ToString("N");
+        var fingerprint = new HelpdeskFailure("ArquitecturaBase.Tests." + place, 1, "Handled", null, null, null,
+            factory.Clock.GetUtcNow().UtcDateTime).Fingerprint;
+        try
+        {
+            await AddSystemAsync(host, fingerprint, place);
+
+            // The index refuses the same fingerprint again, and whoever saves takes it as an answer (like AlreadyJoined).
+            await Assert.ThrowsAsync<UniqueConstraintViolationException>(() => AddSystemAsync(host, fingerprint, place));
+            await Failures(host).ProcessPendingAsync(Ct);
+
+            Assert.Empty(await DatabaseRequestsAsync());
+        }
+        finally
+        {
+            await RemoveAsync([.. (await SystemRequestsAtAsync(place)).Concat(await DatabaseRequestsAsync()).Select(request => request.Id)]);
+        }
+    }
+
+    [Fact]
+    public async Task A_500_from_the_database_creates_a_single_request()
+    {
+        await using var host = Host(NewJira());
+        using var client = host.CreateClient();
+        try
+        {
+            using var response = await client.GetAsync("/test/db-boom", Ct);
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            await Failures(host).ProcessPendingAsync(Ct);
+
+            Assert.Single(await SystemRequestsAtAsync("test/db-boom"));
+            Assert.Empty(await DatabaseRequestsAsync());
+        }
+        finally
+        {
+            await RemoveAsync([.. (await SystemRequestsAtAsync("test/db-boom")).Concat(await DatabaseRequestsAsync()).Select(request => request.Id)]);
+        }
+    }
+
+    [Theory]
+    [InlineData("failure")]
+    [InlineData("day")]
+    public async Task Recording_a_new_failure_waits_for_whoever_holds_its_fingerprint_or_the_new_ones_of_the_day(string held)
+    {
+        await using var host = Host(NewJira());
+        var place = "Locked" + Guid.NewGuid().ToString("N");
+        var category = "ArquitecturaBase.Tests." + place;
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var key = held == "failure"
+            ? "helpdesk:failure:" + new HelpdeskFailure(category, 5, "Locked", null, null, null, now).Fingerprint
+            : "helpdesk:system-day:" + now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = factory.InTransactionAsync(async services =>
+        {
+            await services.GetRequiredService<ApplicationDbContext>().Database
+                .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", Ct);
+            holding.SetResult();
+            await release.Task;
+        });
+        try
+        {
+            await holding.Task;
+            Log(host, category, new EventId(5, "Locked"));
+            var recording = Failures(host).ProcessPendingAsync(Ct);
+
+            // Another host is creating that failure or a new one of the day: this one counts and creates after it.
+            Assert.NotSame(recording, await Task.WhenAny(recording, Task.Delay(TimeSpan.FromSeconds(1), Ct)));
+            release.SetResult();
+            await holder;
+            await recording;
+
+            Assert.Single(await SystemRequestsAtAsync(place));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await holder;
+            await RemoveAsync([.. (await SystemRequestsAtAsync(place)).Select(request => request.Id)]);
+        }
+    }
+
+    [Fact]
+    public async Task A_request_of_the_same_failure_inserted_at_the_same_time_collides_and_ends_in_one_request_with_both_occurrences()
+    {
+        await using var host = Host(NewJira());
+        var place = "Collided" + Guid.NewGuid().ToString("N");
+        var category = "ArquitecturaBase.Tests." + place;
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var failure = new HelpdeskFailure(category, 9, "Collided", null, null, null, now);
+        var inserted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The request of that failure, inserted elsewhere and not committed yet (as without the locks): the insert of the worker waits
+        // for it on the unique index and collides when it commits.
+        var other = factory.InTransactionAsync(async services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(
+                HelpdeskRequest.CreateSystem(failure.Fingerprint, failure.Place, failure.FailureType, null, "abc1234", now).Value);
+            await services.GetRequiredService<ApplicationDbContext>().SaveChangesAsync(Ct);
+            inserted.SetResult();
+            await release.Task;
+        });
+        try
+        {
+            await inserted.Task;
+            Log(host, category, new EventId(9, "Collided"));
+            var recording = Failures(host).ProcessPendingAsync(Ct);
+            await Task.WhenAny(recording, Task.Delay(TimeSpan.FromSeconds(1), Ct));
+            release.SetResult();
+            await other;
+            await recording;
+
+            var request = Assert.Single(await SystemRequestsAtAsync(place));
+            Assert.Equal(2, request.FailureOccurrences);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await other;
+            await RemoveAsync([.. (await SystemRequestsAtAsync(place)).Select(request => request.Id)]);
+        }
+    }
+
+    private static void Log(WebApplicationFactory<Program> host, string category, EventId eventId) =>
+        host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(category).Log(LogLevel.Error, eventId, "state", null, (state, _) => state);
+
+    // As whoever saves a request with its own transaction, from the scope of the host.
+    private async Task AddSystemAsync(WebApplicationFactory<Program> host, string fingerprint, string place)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var request = HelpdeskRequest.CreateSystem(fingerprint, place, "System.InvalidOperationException", null, "abc1234",
+            factory.Clock.GetUtcNow().UtcDateTime).Value;
+        await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        {
+            scope.ServiceProvider.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.FromResult(Result.Success());
+        }, CommitPolicy.OnSuccess, Ct);
+    }
+
+    // The generic ones that EF Core's own logs would create: «Falla en Update», «Falla en Command» or «Falla en Query».
+    private Task<List<HelpdeskRequest>> DatabaseRequestsAsync() => factory.ExecuteDbContextAsync(db =>
+        db.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.Origin == HelpdeskRequestOrigin.System && (request.Title.StartsWith("Falla en Update:")
+                || request.Title.StartsWith("Falla en Command:") || request.Title.StartsWith("Falla en Query:")))
+            .ToListAsync(Ct));
 
     private static async Task FailAsync(HttpClient client)
     {

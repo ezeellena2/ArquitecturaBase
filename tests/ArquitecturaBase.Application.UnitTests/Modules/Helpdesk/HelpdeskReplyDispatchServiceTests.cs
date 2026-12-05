@@ -7,7 +7,8 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Modules.Helpdesk.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -203,7 +204,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
     }
 
     [Fact]
-    public async Task Fixed_only_comments_and_a_ticket_already_open_is_only_commented()
+    public async Task Fixed_only_comments_and_a_ticket_already_open_is_only_commented_and_no_longer_resolved()
     {
         var fixture = new Fixture();
         var (fixedRequest, fixedReply) = fixture.AddConfirmation(@fixed: true);
@@ -215,11 +216,13 @@ public sealed class HelpdeskReplyDispatchServiceTests
         Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(stillReply.Id));
 
         Assert.Equal((1, 2), (fixture.Jira.ReopenCalls, fixture.Jira.Comments.Count));
-        Assert.Equal((HelpdeskTicketStatus.Done, HelpdeskTicketStatus.Done), (fixedRequest.TicketStatus, openRequest.TicketStatus));
+        // The client has just read that the ticket is not done: the request is no longer resolved either.
+        Assert.Equal((HelpdeskTicketStatus.Done, HelpdeskTicketStatus.ToDo, (DateTime?)null),
+            (fixedRequest.TicketStatus, openRequest.TicketStatus, openRequest.ClosedAtUtc));
     }
 
     [Fact]
-    public async Task An_uncertain_move_comments_nothing_and_the_retry_moves_and_comments_once()
+    public async Task An_uncertain_move_comments_nothing_and_the_retry_that_finds_it_open_comments_once_and_marks_it_reopened()
     {
         var fixture = new Fixture();
         var (request, reply) = fixture.AddConfirmation(@fixed: false);
@@ -234,7 +237,24 @@ public sealed class HelpdeskReplyDispatchServiceTests
         Assert.Equal(HelpdeskDispatchOutcome.Delivered, await fixture.CycleAsync(reply.Id));
 
         Assert.Single(fixture.Jira.Comments);
-        Assert.Equal(HelpdeskReplyState.Sent, reply.State);
+        Assert.Equal((HelpdeskReplyState.Sent, HelpdeskTicketStatus.ToDo, (DateTime?)null), (reply.State, request.TicketStatus, request.ClosedAtUtc));
+    }
+
+    [Fact]
+    public async Task Without_a_transition_back_to_to_do_the_refusal_says_to_check_the_permission_or_the_workflow()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+        fixture.Jira.ReopenScript.Enqueue(new HelpdeskTicketReopenResult.Rejected(null));
+
+        Assert.Equal(HelpdeskDispatchOutcome.Failed, await fixture.CycleAsync(reply.Id));
+
+        // Without «Transicionar incidencias» Jira does not answer 403: it lists no transitions.
+        var warning = Assert.Single(fixture.Log.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.Equal("NoTransitionToToDo", warning.Id.Name);
+        Assert.Contains("permission", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("workflow", warning.Message, StringComparison.Ordinal);
+        Assert.Equal((1, HelpdeskTicketStatus.Done), (reply.Attempts, request.TicketStatus));
     }
 
     [Fact]
@@ -284,6 +304,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public Task RemoveAsync(HelpdeskRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockSystemFailureAsync(string fingerprint, DateTime dayUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -306,6 +327,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public FakeUnitOfWork UnitOfWork { get; }
         public FakeJira Jira { get; }
         public FakeReplies Replies { get; }
+        public FakeLogger<HelpdeskReplyDispatchService> Log { get; } = new();
 
         public HelpdeskReply AddReply()
         {
@@ -339,7 +361,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
             Options.Create(enabled
                 ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
                 : new HelpdeskOptions()),
-            UnitOfWork, Time, NullLogger<HelpdeskReplyDispatchService>.Instance);
+            UnitOfWork, Time, Log);
 
         public async Task<HelpdeskDispatchOutcome?> CycleAsync(Guid replyId)
         {

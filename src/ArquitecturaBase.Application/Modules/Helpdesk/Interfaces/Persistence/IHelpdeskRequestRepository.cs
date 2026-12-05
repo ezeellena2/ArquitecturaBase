@@ -30,14 +30,26 @@ public interface IHelpdeskRequestRepository
     /// <summary>Toma sin esperar el lock de la retención de pedidos cerrados; devuelve <c>true</c> si otra copia ya lo tiene.</summary>
     Task<bool> ExistsOtherRetentionRunAsync(CancellationToken cancellationToken);
 
-    /// <summary>Hasta <paramref name="limit"/> pedidos cerrados vencidos que no esperan «¿Se arregló?», el más viejo primero.</summary>
+    /// <summary>
+    /// Hasta <paramref name="limit"/> pedidos cerrados vencidos que no esperan «¿Se arregló?» ni tienen una respuesta sin enviar, el más
+    /// viejo primero.
+    /// </summary>
     Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit,
         CancellationToken cancellationToken);
 
     /// <summary>Borra en la transacción varios pedidos (con sus hijos) y todas sus filas <c>StoredFile</c>.</summary>
     Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken);
 
-    /// <summary>El pedido «Sistema» de esa falla, seguido, para contarla o reabrirlo (fase 6); null si todavía no hay uno.</summary>
+    /// <summary>
+    /// Toma, antes de leer, el lock de la falla (su huella) y el de los pedidos «Sistema» nuevos de ese día UTC (fase 6), hasta el fin de
+    /// la transacción: los hosts con la misma falla se turnan, y el tope del día se cuenta y se cumple de a uno. Exige la transacción.
+    /// </summary>
+    Task LockSystemFailureAsync(string fingerprint, DateTime dayUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// El pedido «Sistema» de esa falla, seguido y con la fila tomada hasta el fin de la transacción, para contarla o reabrirlo (fase 6);
+    /// null si todavía no hay uno. Exige la transacción.
+    /// </summary>
     Task<HelpdeskRequest?> GetSystemByFingerprintAsync(string fingerprint, CancellationToken cancellationToken);
 
     /// <summary>Cuántos pedidos «Sistema» se crearon desde <paramref name="sinceUtc"/>, inclusive: el tope de nuevos por día (fase 6).</summary>

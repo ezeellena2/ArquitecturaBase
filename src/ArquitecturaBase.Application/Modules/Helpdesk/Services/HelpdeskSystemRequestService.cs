@@ -11,13 +11,15 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
-/// Los pedidos «Sistema» (fase 6, JT64), uno por falla distinta (su huella), en un solo límite por falla. La primera vez crea el
-/// «Problema» sin persona, si el día UTC de la falla no llegó al tope (<see cref="HelpdeskRequest.MaxNewSystemRequestsPerDay"/>): lo
-/// que no entra se descarta y queda en los logs. Si ya existe, toma su fila (dos hosts con la misma falla se turnan) y llama a
-/// <see cref="HelpdeskRequest.Recur"/>: con el ticket «Listo» deja la respuesta «Volvió a pasar», que reabre el ticket en el envío; si
-/// no, sólo la cuenta. El pedido no ve sus respuestas, así que la falla que vuelve otra vez antes de que el envío lo reabra (o después
-/// de que lo encontró ya abierto, hasta que una consulta traiga el estado nuevo) sólo se cuenta: un «Volvió a pasar» por resolución.
-/// Después del commit despierta al envío si hay algo para mandar. Sus logs llevan el id del pedido y la huella, nunca un dato de la falla.
+/// Los pedidos «Sistema» (fase 6, JT64), uno por falla distinta (su huella), en un solo límite por falla. Antes de leer toma los locks
+/// de la huella y de los nuevos del día: dos hosts con la misma falla se turnan, y el tope del día UTC de la falla
+/// (<see cref="HelpdeskRequest.MaxNewSystemRequestsPerDay"/>) se cuenta y se cumple de a uno aunque haya varios. La primera vez crea el
+/// «Problema» sin persona, si el día no llegó al tope: lo que no entra se descarta y queda en los logs. Si ya existe, lo lee con su fila
+/// tomada y llama a <see cref="HelpdeskRequest.Recur"/>: con el ticket «Listo» deja la respuesta «Volvió a pasar», que reabre el ticket
+/// en el envío; si no, sólo la cuenta. El estado del ticket es el guardado: el worker lo pregunta antes a Jira, una vez por minuto como
+/// mucho, con la consulta puntual (<c>IHelpdeskSyncService.RefreshSystemTicketAsync</c>). El pedido no ve sus respuestas, así que la
+/// falla que vuelve otra vez antes de que el envío lo reabra sólo se cuenta: un «Volvió a pasar» por resolución. Después del commit
+/// despierta al envío si hay algo para mandar. Sus logs llevan el id del pedido y la huella, nunca un dato de la falla.
 /// </summary>
 internal sealed partial class HelpdeskSystemRequestService(
     IHelpdeskRequestRepository requests,
@@ -44,9 +46,11 @@ internal sealed partial class HelpdeskSystemRequestService(
     private async Task<Result<bool>> RecordCoreAsync(HelpdeskFailure failure, CancellationToken ct)
     {
         var fingerprint = failure.Fingerprint;
+        var day = failure.OccurredAtUtc.Date;
+        await requests.LockSystemFailureAsync(fingerprint, day, ct);
         if (await requests.GetSystemByFingerprintAsync(fingerprint, ct) is not { } request)
         {
-            if (await requests.CountSystemCreatedSinceAsync(failure.OccurredAtUtc.Date, ct) >= HelpdeskRequest.MaxNewSystemRequestsPerDay)
+            if (await requests.CountSystemCreatedSinceAsync(day, ct) >= HelpdeskRequest.MaxNewSystemRequestsPerDay)
             {
                 Discarded(logger, fingerprint);
                 return false;
@@ -60,10 +64,6 @@ internal sealed partial class HelpdeskSystemRequestService(
             Created(logger, created.Value.Id, fingerprint);
             return true;
         }
-
-        // The second host with the same failure waits here and then reads the reply the first one left. Its copy of the request may
-        // be older: at worst it counts one occurrence less, which stays in the app.
-        await requests.LockAsync(request.Id, ct);
 
         if (request.TicketStatus == HelpdeskTicketStatus.Done && await replies.ExistsRecurredSinceAsync(request.Id, request.ClosedAtUtc, ct))
         {

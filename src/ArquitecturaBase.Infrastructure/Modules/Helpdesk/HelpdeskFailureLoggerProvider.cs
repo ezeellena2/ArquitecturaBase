@@ -10,14 +10,18 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// de la excepción, la plantilla de la ruta que el log trae como valor estructurado <c>Route</c> (la suma el log del 500), el código de
 /// <see cref="Activity.Current"/> con la forma W3C y la hora, y lo deja en <see cref="HelpdeskFailureQueue"/>. Nunca el mensaje ni la
 /// excepción, que pueden traer datos de personas. Nunca espera ni lanza. Ignora las categorías del módulo (sus espacios de nombres
-/// <c>Modules.Helpdesk</c>), así una falla al guardar un pedido no se realimenta. Lo registra el módulo, sólo prendido.
+/// <c>Modules.Helpdesk</c>), así una falla al guardar un pedido no se realimenta, y las de EF Core (<c>Microsoft.EntityFrameworkCore.*</c>)
+/// y Npgsql (<c>Npgsql*</c>): anotan como Error un choque único que la app maneja como respuesta normal y, en una falla de la base sin
+/// manejar, lo mismo que anota quien la recibe (el 500, con su ruta), sin decir dónde pasó. Lo registra el módulo, sólo prendido.
 /// </summary>
 internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, TimeProvider timeProvider) : ILoggerProvider
 {
     private const string ModuleNamespace = ".Modules.Helpdesk";
+    private const string EntityFrameworkCore = "Microsoft.EntityFrameworkCore";
+    private const string Npgsql = "Npgsql";
 
     public ILogger CreateLogger(string categoryName) =>
-        IsModuleCategory(categoryName) ? NullLogger.Instance : new FailureLogger(categoryName, queue, timeProvider);
+        IsModuleCategory(categoryName) || IsDatabaseCategory(categoryName) ? NullLogger.Instance : new FailureLogger(categoryName, queue, timeProvider);
 
     public void Dispose()
     {
@@ -25,6 +29,12 @@ internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, 
 
     private static bool IsModuleCategory(string category) =>
         category.EndsWith(ModuleNamespace, StringComparison.Ordinal) || category.Contains(ModuleNamespace + ".", StringComparison.Ordinal);
+
+    // Whoever gets the failure of the database logs it with its place: the Api with the route of the 500, a worker with its own event.
+    private static bool IsDatabaseCategory(string category) =>
+        category == EntityFrameworkCore
+        || category.StartsWith(EntityFrameworkCore + ".", StringComparison.Ordinal)
+        || category.StartsWith(Npgsql, StringComparison.Ordinal);
 
     private sealed class FailureLogger(string category, HelpdeskFailureQueue queue, TimeProvider timeProvider) : ILogger
     {

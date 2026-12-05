@@ -14,4 +14,12 @@ public interface IHelpdeskSyncService
     /// <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó: lo guardado no cambia.
     /// </summary>
     Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null);
+
+    /// <summary>
+    /// La consulta puntual del ticket de un pedido «Sistema» cuando su falla vuelve (fase 6): si el pedido tiene ticket y lo guardado
+    /// no está «Listo» ni eliminado, pregunta a Jira, una vez por minuto como mucho, y guarda su estado y sus comentarios si ya está
+    /// «Listo» (o lo marca eliminado con 404), así la falla que vuelve lo reabre aunque nadie haya abierto Soporte. Éxito también
+    /// cuando no toca o con el módulo apagado; <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó: lo guardado no cambia.
+    /// </summary>
+    Task<Result> RefreshSystemTicketAsync(string fingerprint, CancellationToken cancellationToken);
 }

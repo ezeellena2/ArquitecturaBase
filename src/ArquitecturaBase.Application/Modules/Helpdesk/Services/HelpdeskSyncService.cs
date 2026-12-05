@@ -18,8 +18,9 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// alguno, anota el fallo y no se toca ningún pedido. Dentro del minuto la reserva repite el resultado de la anterior sin
 /// llamar a la búsqueda global. Cuando llega <c>requestId</c> (al abrir un pedido) y quien consulta puede abrirlo
 /// (<see cref="HelpdeskAccessPolicy"/>: quien pidió, quien sigue, <c>helpdesk.readall</c> o, abierto, <c>helpdesk.request</c>),
-/// comprueba también si su ticket sigue en Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>) y, si Jira responde 404,
-/// lo marca como eliminado en Jira.
+/// comprueba también si su ticket sigue en Jira (<c>GET /rest/api/3/issue/{key}?fields=status,statuscategorychangedate</c>) y, si
+/// Jira responde 404, lo marca como eliminado en Jira. La misma consulta puntual corre cuando vuelve la falla de un pedido «Sistema»
+/// (fase 6), sin persona: si su ticket ya está «Listo» en Jira, guarda su estado y sus comentarios antes de contarla.
 /// </summary>
 internal sealed partial class HelpdeskSyncService(
     IHelpdeskSyncSteps steps,
@@ -55,6 +56,40 @@ internal sealed partial class HelpdeskSyncService(
 
             if (requestId is not { } id) return Result.Success();
             return await CheckOpenedTicketAsync(id, fetched, cancellationToken);
+        });
+    }
+
+    public async Task<Result> RefreshSystemTicketAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+        if (!options.Value.IsEnabled) return Result.Success();
+
+        return await OperationLog.RunAsync(logger, "RefreshHelpdeskSystemTicket", async () =>
+        {
+            // Once a minute per request at most, as when a person opens it: the failure that comes back is what asks.
+            var started = await steps.StartSystemTicketCheckAsync(fingerprint, cancellationToken);
+            if (started.IsFailure) return Result.Failure(started.Error);
+            if (started.Value is not { } check) return Result.Success();
+
+            switch (await tickets.CheckTicketAsync(check.TicketKey, cancellationToken))
+            {
+                case HelpdeskTicketPresenceResult.Exists { Status: HelpdeskTicketStatus.Done } done:
+                    if (await tickets.ListCustomerCommentsAsync(check.TicketKey, cancellationToken) is not HelpdeskCustomerCommentsResult.Listed comments)
+                    {
+                        CommentsNotListed(logger, check.TicketKey);
+                        return Result.Failure(HelpdeskSyncErrors.JiraUnavailable);
+                    }
+
+                    return await steps.ApplyTicketAsync(check.RequestId,
+                        new HelpdeskSyncedTicketResponse(check.TicketKey, done.Status, comments.Comments, done.StatusCategoryChangedAtUtc),
+                        cancellationToken);
+                case HelpdeskTicketPresenceResult.Exists:
+                    return Result.Success();
+                case HelpdeskTicketPresenceResult.NotFound:
+                    return await steps.MarkDeletedAsync(check.RequestId, cancellationToken);
+                default:
+                    return FailCheck(check.TicketKey);
+            }
         });
     }
 

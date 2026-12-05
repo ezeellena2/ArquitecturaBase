@@ -16,8 +16,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 /// <summary>
 /// La pasada diaria de retención (<see cref="HelpdeskClosedRequestRetentionBackgroundService"/>) sobre PostgreSQL: borra los
 /// pedidos cerrados cuyo <c>ClosedAtUtc</c> venció según <c>ClosedRequestRetentionDays</c>, junto con sus hijos y filas
-/// <c>StoredFile</c>, sin llamar a Jira, y deja intactos los cerrados sin vencer, los reabiertos y los problemas resueltos que
-/// todavía esperan «¿Se arregló?».
+/// <c>StoredFile</c>, sin llamar a Jira, y deja intactos los cerrados sin vencer, los reabiertos, los problemas resueltos que
+/// todavía esperan «¿Se arregló?» y los que tienen una respuesta que todavía no llegó a Jira.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IAsyncLifetime
@@ -45,7 +45,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
     }
 
     [Fact]
-    public async Task A_daily_sweep_deletes_expired_closed_requests_and_their_files_without_calling_jira_skipping_unexpired_reopened_and_awaiting_confirmation()
+    public async Task A_daily_sweep_deletes_expired_closed_requests_and_their_files_without_calling_jira_skipping_unexpired_reopened_awaiting_confirmation_and_unsent()
     {
         var jira = new SimulatedJira(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
         await using var host = factory.WithWebHostBuilder(builder => builder
@@ -76,6 +76,8 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
         var repliedProblem = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt, addInitialReply: false);
         var unexpired = await SeedAsync(HelpdeskRequestType.Improvement, HelpdeskTicketStatus.Done, closedAt.AddDays(2));
         var reopened = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt.AddDays(-20), reopen: true);
+        // Its reply has not reached Jira yet (sending or «No se pudo enviar»): deleting it would lose it.
+        var unsent = await SeedAsync(HelpdeskRequestType.Improvement, HelpdeskTicketStatus.Done, closedAt.AddDays(-20), sentInitialReply: false);
 
         // After closedAt, answeredProblem answers «¿Se arregló?» and repliedProblem only replies, which does not end the wait.
         factory.Clock.Advance(TimeSpan.FromHours(2));
@@ -101,7 +103,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
                 Assert.False(await db.Set<StoredFile>().AnyAsync(row => removed.FileIds.Contains(row.Id), Ct));
             }
 
-            foreach (var kept in new[] { awaitingConfirmation, repliedProblem, unexpired, reopened })
+            foreach (var kept in new[] { awaitingConfirmation, repliedProblem, unexpired, reopened, unsent })
             {
                 Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == kept.RequestId, Ct));
                 Assert.Equal(2, await db.Set<StoredFile>().CountAsync(row => kept.FileIds.Contains(row.Id), Ct));
@@ -118,11 +120,12 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
             Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == repliedProblem.RequestId, Ct));
             Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == unexpired.RequestId, Ct));
             Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == reopened.RequestId, Ct));
+            Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == unsent.RequestId, Ct));
         });
     }
 
     private async Task<(Guid RequestId, Guid[] FileIds)> SeedAsync(HelpdeskRequestType type, HelpdeskTicketStatus status,
-        DateTime closedAtUtc, bool addInitialReply = true, bool reopen = false)
+        DateTime closedAtUtc, bool addInitialReply = true, bool reopen = false, bool sentInitialReply = true)
     {
         var requesterId = Guid.CreateVersion7();
         var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
@@ -152,6 +155,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
             if (addInitialReply)
             {
                 var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Comentario previo", factory.Clock.GetUtcNow().UtcDateTime).Value;
+                if (sentInitialReply) Assert.True(reply.MarkSent(CommentId()).IsSuccess);
                 services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
             }
 
@@ -167,6 +171,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
     {
         var request = Assert.IsType<HelpdeskRequest>(await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
         var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Gracias", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        Assert.True(reply.MarkSent(CommentId()).IsSuccess);
         services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
     });
 
@@ -174,8 +179,12 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
     {
         var request = Assert.IsType<HelpdeskRequest>(await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(requestId, Ct));
         var reply = request.Confirm(request.RequesterUserId!.Value, true, null, 5, factory.Clock.GetUtcNow().UtcDateTime).Value;
+        Assert.True(reply.MarkSent(CommentId()).IsSuccess);
         services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
     });
+
+    // The id of the comment of a reply that reached Jira.
+    private static string CommentId() => Random.Shared.Next(10_000, 99_999).ToString(CultureInfo.InvariantCulture);
 
     private async Task ResetSettingsAsync() => await factory.ExecuteDbContextAsync(db =>
         db.Database.ExecuteSqlRawAsync($"DELETE FROM \"HelpdeskSettings\" WHERE \"Id\" = '{HelpdeskSettings.SingletonIdValue}'", Ct));

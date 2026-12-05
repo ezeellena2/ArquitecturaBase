@@ -147,7 +147,7 @@ public sealed class HelpdeskConfirmationTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_lost_answer_of_jira_when_moving_or_commenting_is_not_repeated_and_an_open_ticket_is_only_commented()
+    public async Task A_lost_answer_of_jira_when_moving_or_commenting_is_not_repeated_an_open_ticket_is_only_commented_and_none_stays_resolved()
     {
         var jira = NewJira();
         await using var host = Host(jira);
@@ -181,6 +181,13 @@ public sealed class HelpdeskConfirmationTests(ApiFactory factory)
 
             Assert.Equal(("new", "new", "indeterminate"),
                 (Ticket(jira, lostMove.Key).CategoryKey, Ticket(jira, lostComment.Key).CategoryKey, Ticket(jira, alreadyOpen.Key).CategoryKey));
+
+            // The retry of the lost move finds it open, like the ticket that was already open: none stays «Resuelto» in the app.
+            foreach (var request in new[] { lostMove, lostComment, alreadyOpen })
+            {
+                var stored = await StoredAsync(request.Id);
+                Assert.Equal((HelpdeskTicketStatus.ToDo, (DateTime?)null), (stored.TicketStatus, stored.ClosedAtUtc));
+            }
         }
         finally
         {
@@ -192,7 +199,7 @@ public sealed class HelpdeskConfirmationTests(ApiFactory factory)
     public async Task Without_the_permission_to_move_tickets_still_happening_counts_failed_attempts_until_it_cannot_be_sent()
     {
         var jira = NewJira();
-        jira.ForbidTransitions = true;
+        jira.WithoutTransitionPermission = true;
         await using var host = Host(jira);
         var (person, personId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
         var request = await SeedResolvedAsync(jira, personId);

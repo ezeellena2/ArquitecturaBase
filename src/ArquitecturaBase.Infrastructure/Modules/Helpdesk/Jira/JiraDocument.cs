@@ -8,7 +8,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 
 /// <summary>
 /// Los documentos de Jira en Atlassian Document Format. La descripción del ticket lleva arriba el encabezado (quién pidió,
-/// la pantalla o «Pidió por WhatsApp», la versión, el último error y la clasificación con IA), una línea y después el texto de la persona; el comentario de una respuesta,
+/// la pantalla o «Pidió por WhatsApp», la versión, el último error y la clasificación con IA; en un pedido «Sistema», «Pidió: Sistema» y
+/// sin pantalla), una línea y después el texto de la persona; el comentario de una respuesta,
 /// quién respondió y su marca, una línea y el texto. Lo lee el soporte, en español. ADF no acepta nodos de texto vacíos:
 /// una línea en blanco queda como un salto. <see cref="TextOf"/> hace el camino inverso: el texto de un comentario.
 /// </summary>
@@ -17,15 +18,14 @@ internal static class JiraDocument
     public static JsonObject Of(HelpdeskTicketDraft draft)
     {
         var header = draft.Header;
-        var originLine = header.Origin == HelpdeskRequestOrigin.WhatsApp
-            ? ("Pidió por WhatsApp", "")
-            : ("Pantalla", $"{header.ScreenName} ({header.ScreenPath})");
-        var lines = new List<(string Label, string Value)>
+        // A «Sistema» request has nobody who asked and no screen: the place of the failure is in its description.
+        List<(string Label, string Value)> lines = header.Origin switch
         {
-            ("Pidió", $"{header.RequesterName} ({header.RequesterEmail})"),
-            originLine,
-            ("Versión", header.AppVersion),
+            HelpdeskRequestOrigin.System => [("Pidió", "Sistema")],
+            HelpdeskRequestOrigin.WhatsApp => [("Pidió", $"{header.RequesterName} ({header.RequesterEmail})"), ("Pidió por WhatsApp", "")],
+            _ => [("Pidió", $"{header.RequesterName} ({header.RequesterEmail})"), ("Pantalla", $"{header.ScreenName} ({header.ScreenPath})")],
         };
+        lines.Add(("Versión", header.AppVersion));
         if (!string.IsNullOrWhiteSpace(header.LastTraceId))
         {
             lines.Add(("Último error", header.LastTraceId));

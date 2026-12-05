@@ -427,7 +427,9 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   y borra en lotes de 100, sin llamar a Jira, los pedidos cerrados cuyo `ClosedAtUtc` venció según
   `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema de una persona en «Listo» que todavía espera
   «¿Se arregló?» (JT62): sin `ConfirmedAtUtc` desde `ClosedAtUtc` y dentro de los días de `confirmationDays`. Otra respuesta
-  no contesta la pregunta, y un pedido «Sistema» nunca la espera. Sus logs anotan sólo cantidades.
+  no contesta la pregunta, y un pedido «Sistema» nunca la espera. Tampoco borra uno con alguna respuesta que todavía no llegó a
+  Jira (cualquiera que no esté enviada, también «No se pudo enviar», que sigue reintentando): se perdería (AB-261). Sus logs
+  anotan sólo cantidades.
 
 ## Pedidos parecidos (fase 4)
 
@@ -616,7 +618,9 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
   `ClosedAtUtc`), no desde la consulta que lo vio. El detalle la ofrece con `canConfirm`.
 - **Vencido el plazo,** la pregunta se va y se toma como arreglado, sin mandar nada a Jira: lo que siga pasando entra como
   un pedido nuevo. Si el soporte lo vuelve a resolver después de reabrirlo, la pregunta vuelve. La pasada diaria no borra
-  un problema que todavía la espera ([abajo](#eliminado-en-jira-y-el-borrado)).
+  un problema que todavía la espera ni uno con una respuesta sin enviar ([abajo](#eliminado-en-jira-y-el-borrado)).
+- **Dos confirmaciones a la vez** (dos pestañas, un doble clic): la segunda toma la fila después de la primera, lee su
+  `ConfirmedAtUtc` y responde 409, así a Jira va una sola respuesta (AB-261).
 - **`POST api/helpdesk/requests/{id}/confirmation`** con `{ "fixed": true }` («Se arregló») o
   `{ "fixed": false, "text": "…" }` («Sigue pasando»), con `helpdesk.request`. Un pedido que quien llama no puede ver es
   404; si no le corresponde la pregunta, 409 `Helpdesk.Request.ConfirmationNotDue`. Guarda la respuesta `fixed`
@@ -631,17 +635,19 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
 
 - **La cuenta del soporte** suma el permiso «Transicionar incidencias» en el esquema «Soporte (SOP)» (JT61), a ver, crear,
   comentar y adjuntar. Sólo lo usa para volver a «Por hacer» un ticket «Listo». Lo da el titular antes de probar en dev:
-  sin él, Jira responde 403 al moverlo.
+  sin él, Jira no responde 403, sino la lista de transiciones vacía (AB-261).
 - **`IHelpdeskTicketClient.ReopenAsync`** lee la categoría del estado con `GET /rest/api/3/issue/{key}?fields=status` y,
   sólo si es «Listo» (`done`), pide `GET .../transitions` y hace `POST` con la primera transición que lleva a la categoría
-  «Por hacer» (`new`). Si no estaba «Listo», responde «ya abierto» sin mover nada. Un 4xx (el 403 sin el permiso) o la falta
-  de esa transición es un rechazo; 408, 429, 5xx o el vencimiento de los 30 s, incierto.
+  «Por hacer» (`new`). Si no estaba «Listo», responde «ya abierto» sin mover nada. Un 4xx o la falta de esa transición (la
+  lista vacía sin el permiso, o un flujo sin vuelta a «Por hacer») es un rechazo; 408, 429, 5xx o el vencimiento de los 30 s,
+  incierto. La falta de transición tiene su propio log en el envío: «sin transiciones: revisar el permiso o el flujo».
 - **El envío que reabre** (`HelpdeskReplyDispatchService`): una respuesta `stillHappening` o `recurred` viaja por la cola de
   la respuesta de la fase 2, con su marca `respuesta-<id>`. Si el intento anterior quedó incierto busca la marca y, si no la
   encuentra, reabre el ticket antes de comentar: reabierto o ya abierto, sigue; incierto, reintenta; rechazado, cuenta un
   intento fallido y desde el 5.º queda «No se pudo enviar», sin dejar de reintentar. Así un reintento nunca lo reabre dos
-  veces ni comenta dos veces. Si lo movió, la confirmación deja el pedido «Por hacer» sin `ClosedAtUtc`, aunque el
-  comentario no haya llegado. «Se arregló» sólo comenta.
+  veces ni comenta dos veces. Si lo movió o lo encontró ya abierto (el cliente acaba de leer que no está «Listo»: lo movió un
+  intento incierto o el soporte), la confirmación deja el pedido «Por hacer» sin `ClosedAtUtc`, aunque el comentario no haya
+  llegado (AB-261). «Se arregló» sólo comenta.
 
 ### Los pedidos «Sistema»
 
@@ -654,28 +660,37 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
 - **Lo que nunca viaja:** el mensaje del log, el texto de la excepción y su pila, que pueden traer datos de personas. Con el
   código se la busca en los logs de la instalación.
 - **Lo que no mira:** las categorías del propio módulo (sus espacios de nombres `Modules.Helpdesk`) y lo que se anota
-  mientras su worker guarda una falla (la base caída, EF Core): una falla al guardar no se realimenta.
+  mientras su worker guarda una falla (la base caída): una falla al guardar no se realimenta. Tampoco las de EF Core
+  (`Microsoft.EntityFrameworkCore.*`) ni las de Npgsql (`Npgsql*`), que anotan como Error, sin ruta, un choque único que la app
+  maneja como respuesta normal (el webhook de WhatsApp, los `*Linker` que vinculan contactos, la idempotencia por `ProposalId`, `AlreadyJoined`) y, en una
+  falla de la base sin manejar, lo mismo que anota quien la recibe: un 500 por la base crea un solo pedido, el de su ruta
+  (AB-261).
 - **La huella:** el SHA-256 en hexadecimal de `categoría|EventId|tipo|ruta` (64 caracteres), sin el código ni la hora. El
   tipo es el de la excepción o, sin ella, el nombre del EventId («Evento ‹número›» si no tiene); dónde, la ruta o, sin ella,
   el último segmento de la categoría. Hay un pedido por huella, con un índice único filtrado.
 - **El worker** (`HelpdeskFailureBackgroundService`) vacía la cola de a una falla, cada una en un scope nuevo y un solo
-  límite (`HelpdeskSystemRequestService`):
+  límite (`HelpdeskSystemRequestService`). Antes de leer el pedido toma los locks `helpdesk:failure:<huella>` y
+  `helpdesk:system-day:<día UTC>`: los hosts con la misma falla se turnan y el tope del día se cuenta y se cumple de a uno,
+  aunque haya varios (AB-261).
+  - **antes de contarla,** si el pedido tiene ticket y lo guardado no está «Listo» ni eliminado, le pregunta a Jira por el
+    ticket con la consulta puntual de la fase 3 (`RefreshSystemTicketAsync`), una vez por minuto como mucho por pedido
+    (`TicketCheckedAtUtc`): si ya está «Listo», guarda su estado, su resolución y sus comentarios. Así «Volvió a pasar» no depende
+    de que alguien haya abierto Soporte, y sigue siendo a pedido, porque la dispara la falla (AB-261);
   - **la primera vez** crea un «Problema» sin persona ni pantalla, con origen «Sistema» y sin clasificar (la IA clasifica en
     nombre de quien pidió), titulado «Falla en ‹dónde›: ‹nombre corto del tipo›» y con «Dónde», «Falla», «Código» y
     «Versión» como descripción, si en ese día UTC se crearon menos de 20 (`MaxNewSystemRequestsPerDay`, en el código porque
     es técnico); si no, la descarta y queda en los logs;
-  - **si ya existe,** toma su fila y la cuenta (`FailureOccurrences`) mientras está abierto o todavía sin ticket. Si volvió
+  - **si ya existe,** lo lee con su fila tomada y la cuenta (`FailureOccurrences`) mientras está abierto o todavía sin ticket. Si volvió
     con el ticket «Resuelto», deja la respuesta «Volvió a pasar. Código: …», sin autor, que el envío manda como «Sigue
     pasando»: lo reabre y comenta «Reabrió: Sistema»;
   - **un solo «Volvió a pasar» por resolución:** el pedido no ve sus respuestas, así que, si la falla vuelve otra vez antes
-    de que el envío lo reabra (o después de encontrarlo ya abierto, hasta que una consulta traiga el estado nuevo), sólo se
-    cuenta, y no se suma otro comentario a Jira;
-  - **si otro host creó a la vez el pedido de la misma falla,** choca el índice único y la guarda otra vez en otro scope: ya
-    existe, y se cuenta. Dos hosts que cuentan la misma falla en el mismo instante pueden perder una ocurrencia, que es sólo
-    un número de la app ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md));
+    de que el envío lo reabra, sólo se cuenta, y no se suma otro comentario a Jira;
+  - **si igual choca el índice único de la huella** (un pedido de la misma falla que se guardó sin esos locks), la guarda otra
+    vez en otro scope: ya existe, y se cuenta;
   - despierta al envío, y sus logs llevan sólo la huella y el id del pedido.
 - **El ticket** es el de cualquier pedido ([el envío](#el-envío-a-jira)), con la etiqueta `origen-sistema` además de
-  `cliente-<nombre corto>` y `pedido-<id>`.
+  `cliente-<nombre corto>` y `pedido-<id>`. Su encabezado dice «Pidió: Sistema» y no lleva «Pantalla», como uno de WhatsApp
+  (AB-261).
 - **En la app** se ve sólo con `helpdesk.readall`: en «De todos», con `origin: "system"` y sin `requesterName` (la pantalla
   pone «Sistema» en «Pidió»), nunca en «Míos» ni en los parecidos. Su detalle no trae `canJoin`, `canReply` ni `canConfirm`,
   y responder o sumarse da 404 aunque la API lo pida.
@@ -698,14 +713,20 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
 
 Según la [convivencia de versiones](../guides/migracion.md#convivencia-de-versiones), en dos despliegues:
 
-1. **Primero, uno que sólo lee:** el back hasta AB-214 (`AddHelpdeskSystemRequestsAndConfirmation`). Suma las columnas,
-   tolera los nulos de `RequesterUserId` y `AuthorUserId` y lee los valores nuevos de `Origin` (`System`) y `Kind`
-   (`Fixed`, `StillHappening` y `Recurred`) sin escribirlos.
-2. **Después, el back desde AB-215 y el front de la fase 6 (AB-212), juntos:** escriben esos valores y `confirmationDays`, y
-   cambian el contrato (`canConfirm`, `origin: "system"`, los `kind` nuevos), que un front anterior con guarda estricta
-   rechaza. Una pestaña abierta con el front anterior falla hasta que se recarga.
+1. **Primero, uno que sólo lee:** `da4501ab`, el back hasta AB-214 (`AddHelpdeskSystemRequestsAndConfirmation`). Suma las
+   columnas y tolera los nulos de `RequesterUserId` y `AuthorUserId`. Que «lee los valores nuevos» de `Origin` (`System`) y
+   `Kind` (`Fixed`, `StillHappening` y `Recurred`) sin escribirlos es cierto sólo en EF: en esa revisión `DetailKind` y
+   `DetailOrigin` lanzan con ellos, el worker de respuestas no conoce `ReopensTicket` y el de pedidos no pone `origen-sistema`.
+2. **Después, el back desde AB-215 (con los arreglos de AB-261) y el front de la fase 6 (AB-212), juntos:** escriben esos
+   valores y `confirmationDays`, y cambian el contrato (`canConfirm`, `origin: "system"`, los `kind` nuevos), que un front
+   anterior con guarda estricta rechaza. Una pestaña abierta con el front anterior falla hasta que se recarga. Mientras
+   conviven las dos revisiones de este despliegue, lo que atiende la de `da4501ab` puede fallar: el detalle de un pedido nuevo
+   («Sistema» o con una respuesta nueva) puede dar 500, y un «Sigue pasando» o un «Volvió a pasar» que envía su worker puede
+   salir como un comentario común, sin reabrir el ticket (y un «Sistema», sin `origen-sistema`).
 
-Como un push a `main` publica en dev, el titular sube primero el back hasta AB-214 y el resto con el front.
+Como un push a `main` publica en dev, el titular sube primero `da4501ab` solo y el resto con el front. Cada instalación de un
+cliente pasa por una imagen con `da4501ab` antes de una posterior y, después del segundo despliegue, nunca vuelve a una
+anterior: una anterior a `da4501ab` no tiene las columnas, y la de `da4501ab` no lee bien lo que escribe la nueva.
 
 ### Lo que no entra en la fase 6
 

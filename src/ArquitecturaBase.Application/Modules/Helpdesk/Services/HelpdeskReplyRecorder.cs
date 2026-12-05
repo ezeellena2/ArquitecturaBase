@@ -55,7 +55,8 @@ internal sealed class HelpdeskReplyRecorder(
 
     /// <summary>
     /// «Se arregló» o «Sigue pasando» (fase 6): el pedido que <paramref name="userId"/> puede ver, con la regla de
-    /// <c>CanConfirm</c> y los días de Configuración › Soporte; la respuesta lleva el nombre de quien pidió.
+    /// <c>CanConfirm</c> y los días de Configuración › Soporte; la respuesta lleva el nombre de quien pidió. Toma la fila antes de
+    /// leerla: de dos confirmaciones a la vez, la segunda lee el <c>ConfirmedAtUtc</c> de la primera y responde 409, y a Jira va una.
     /// </summary>
     public async Task<Result<HelpdeskMessageResponse>> RecordConfirmationAsync(
         Guid requestId,
@@ -64,6 +65,7 @@ internal sealed class HelpdeskReplyRecorder(
         string? text,
         CancellationToken cancellationToken)
     {
+        await requests.LockAsync(requestId, cancellationToken);
         if (await requests.GetAsync(requestId, cancellationToken) is not { } found
             || !await access.CanSeeAsync(userId, found, cancellationToken))
         {

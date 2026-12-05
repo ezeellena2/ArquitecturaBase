@@ -53,10 +53,11 @@ public sealed class HelpdeskSystemRequestPersistenceTests(ApiFactory factory) : 
             saved.RecordOccurrence();
         });
 
-        var again = await factory.ExecuteScopeAsync(services =>
+        // It takes the row, so it reads inside a transaction.
+        var again = await factory.InTransactionAsync(services =>
             services.GetRequiredService<IHelpdeskRequestRepository>().GetSystemByFingerprintAsync(fingerprint, Ct));
         Assert.Equal(2, again?.FailureOccurrences);
-        Assert.Null(await factory.ExecuteScopeAsync(services =>
+        Assert.Null(await factory.InTransactionAsync(services =>
             services.GetRequiredService<IHelpdeskRequestRepository>().GetSystemByFingerprintAsync(Fingerprint(), Ct)));
     }
 
