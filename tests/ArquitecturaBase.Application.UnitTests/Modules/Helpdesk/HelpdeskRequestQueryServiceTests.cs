@@ -408,6 +408,46 @@ public sealed class HelpdeskRequestQueryServiceTests
     }
 
     [Fact]
+    public async Task A_request_of_an_account_without_a_name_comes_in_the_list_without_requester_name()
+    {
+        reader.Rows =
+        [
+            new(Guid.CreateVersion7(), "SOP-98", HelpdeskRequestType.Problem, "Sin nombre", CreatedAt, HelpdeskRequestState.Received,
+                null, "", UserId, false),
+            new(Guid.CreateVersion7(), "SOP-97", HelpdeskRequestType.Problem, "En blanco", CreatedAt, HelpdeskRequestState.Received,
+                null, "  ", UserId, false),
+        ];
+
+        var result = await ListAsync(new ListHelpdeskRequestsRequest());
+
+        Assert.All(result.Value.Items, item => Assert.Null(item.RequesterName));
+        var json = System.Text.Json.JsonSerializer.Serialize(result.Value.Items[0], System.Text.Json.JsonSerializerOptions.Web);
+        Assert.DoesNotContain("requesterName", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_request_and_messages_of_accounts_without_a_name_come_in_the_detail_without_requester_name_or_author_name()
+    {
+        reader.Detail = Detail(UserId, news: null) with
+        {
+            RequesterName = "",
+            Replies =
+            [
+                new(Guid.CreateVersion7(), "Gracias", CreatedAt.AddMinutes(1), HelpdeskReplyState.Sending, HelpdeskReplyKind.Reply, UserId, ""),
+                new(Guid.CreateVersion7(), "", CreatedAt.AddMinutes(2), HelpdeskReplyState.Sent, HelpdeskReplyKind.MeToo, Guid.CreateVersion7(), ""),
+            ],
+        };
+
+        var detail = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+
+        Assert.Null(detail.RequesterName);
+        Assert.Equal([(null, true), (null, false)], detail.Messages.Select(message => (message.AuthorName, message.IsMine)));
+        var json = System.Text.Json.JsonSerializer.Serialize(detail, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.DoesNotContain("requesterName", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("authorName", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Shown_state_maps_deleted_in_jira_to_deleted()
     {
         Assert.Equal("deleted", HelpdeskRequestCodes.Shown(HelpdeskRequestState.Received, HelpdeskTicketStatus.Deleted));
@@ -481,7 +521,7 @@ public sealed class HelpdeskRequestQueryServiceTests
         public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(Capture);
 
-        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The list does not apply queries.");
 
         public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) => throw new NotSupportedException();

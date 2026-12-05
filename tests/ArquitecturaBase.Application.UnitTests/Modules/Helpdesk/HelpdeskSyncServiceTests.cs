@@ -200,6 +200,39 @@ public sealed class HelpdeskSyncServiceTests
         Assert.Equal(["SOP-3", "SOP-3"], fixture.Jira.CheckedKeys);
     }
 
+    [Fact]
+    public async Task A_follower_opening_a_request_whose_ticket_returns_404_marks_it_deleted()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddReceivedRequest("SOP-4", requester: Guid.CreateVersion7());
+        Assert.True(request.Join(fixture.UserId, "Bruno", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null,
+            fixture.Time.GetUtcNow().UtcDateTime).IsSuccess);
+        fixture.Jira.DeletedKeys.Add("SOP-4");
+
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+
+        Assert.Equal(HelpdeskTicketStatus.Deleted, request.TicketStatus);
+        Assert.Equal(["SOP-4"], fixture.Jira.CheckedKeys);
+    }
+
+    [Fact]
+    public async Task An_open_request_of_a_colleague_is_checked_with_helpdesk_request_and_not_without_it()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddReceivedRequest("SOP-5", requester: Guid.CreateVersion7());
+        fixture.Jira.DeletedKeys.Add("SOP-5");
+
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+        Assert.Empty(fixture.Jira.CheckedKeys);
+        Assert.Null(request.TicketStatus);
+
+        fixture.Permissions.Permissions[fixture.UserId] = [HelpdeskPermissions.Request];
+        Assert.True((await fixture.Service().RefreshAsync(Ct, request.Id)).IsSuccess);
+
+        Assert.Equal(HelpdeskTicketStatus.Deleted, request.TicketStatus);
+        Assert.Equal(["SOP-5"], fixture.Jira.CheckedKeys);
+    }
+
     private static HelpdeskSupportCommentContent Comment(string id, string text) =>
         new(id, text, new DateTime(2026, 12, 1, 11, 0, 0, DateTimeKind.Utc));
 
@@ -223,18 +256,18 @@ public sealed class HelpdeskSyncServiceTests
         public FakePermissionService Permissions { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
 
-        public HelpdeskRequest AddRequest(string ticketKey)
+        public HelpdeskRequest AddRequest(string ticketKey, Guid? requester = null)
         {
-            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", UserId, "Ana", "ana@example.com",
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda", "No pasa nada.", requester ?? UserId, "Ana", "ana@example.com",
                 "Formularios", "/forms/1", null, "abc1234", [], Time.GetUtcNow().UtcDateTime).Value;
             Assert.True(request.RecordTicket(ticketKey).IsSuccess);
             Requests.Add(request);
             return request;
         }
 
-        public HelpdeskRequest AddReceivedRequest(string ticketKey)
+        public HelpdeskRequest AddReceivedRequest(string ticketKey, Guid? requester = null)
         {
-            var request = AddRequest(ticketKey);
+            var request = AddRequest(ticketKey, requester);
             Assert.True(request.MarkReceived().IsSuccess);
             return request;
         }
@@ -244,7 +277,7 @@ public sealed class HelpdeskSyncServiceTests
             new HelpdeskSyncSteps(new FakeSyncs(Sync), new FakeRequests(Requests), UnitOfWork, Time, NullLogger<HelpdeskSyncSteps>.Instance),
             new FakeReader(Requests),
             new FakeCurrentUser { UserId = UserId },
-            Permissions,
+            new HelpdeskAccessPolicy(Permissions),
             Jira,
             Options.Create(enabled
                 ? new HelpdeskOptions { Jira = new HelpdeskJiraOptions { BaseUrl = "https://soporte.example.atlassian.net" }, CustomerLabel = "cliente-pruebas" }
@@ -254,9 +287,10 @@ public sealed class HelpdeskSyncServiceTests
 
     private sealed class FakeReader(List<HelpdeskRequest> saved) : IHelpdeskRequestReader
     {
-        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(saved.SingleOrDefault(request => request.Id == requestId) is { } request
-                ? new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus)
+                ? new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus,
+                    request.IsFollowedBy(viewerUserId))
                 : null);
 
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();

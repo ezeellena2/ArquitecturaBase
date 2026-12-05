@@ -18,5 +18,13 @@ public sealed record HelpdeskSyncedTicketResponse(string Key, HelpdeskTicketStat
     public override string ToString() => $"HelpdeskSyncedTicketResponse {{ Key = {Key}, Status = {Status}, Comments = {Comments.Count} }}";
 }
 
-/// <summary>Lo mínimo de un pedido para decidir si la consulta puntual pregunta por su ticket en Jira.</summary>
-public sealed record HelpdeskRequestSyncTargetRow(Guid RequesterUserId, string? TicketKey, HelpdeskRequestState State, HelpdeskTicketStatus? TicketStatus);
+/// <summary>
+/// Lo mínimo de un pedido para decidir si la consulta puntual pregunta por su ticket en Jira: de quién es, su estado y si quien
+/// consulta lo sigue, para la regla de <c>HelpdeskAccessPolicy</c>.
+/// </summary>
+public sealed record HelpdeskRequestSyncTargetRow(
+    Guid RequesterUserId,
+    string? TicketKey,
+    HelpdeskRequestState State,
+    HelpdeskTicketStatus? TicketStatus,
+    bool IsFollowing);

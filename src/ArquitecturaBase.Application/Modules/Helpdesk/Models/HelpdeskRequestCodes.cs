@@ -23,6 +23,9 @@ public static class HelpdeskRequestCodes
     public const string App = "app";
     public const string WhatsApp = "whatsapp";
 
+    /// <summary>El nombre de una persona como lo lleva el contrato: null, y no sale, si la cuenta no tiene nombre.</summary>
+    public static string? ShownName(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
+
     public static string? DetailKind(HelpdeskReplyKind kind) => kind switch
     {
         HelpdeskReplyKind.MeToo => MeToo,

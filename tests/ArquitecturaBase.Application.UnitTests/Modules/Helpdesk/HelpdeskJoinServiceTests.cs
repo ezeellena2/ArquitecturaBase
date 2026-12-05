@@ -78,6 +78,29 @@ public sealed class HelpdeskJoinServiceTests
     }
 
     [Fact]
+    public async Task An_account_without_a_name_joins_and_the_adhesion_comes_without_author_name()
+    {
+        var fixture = new Fixture(displayName: null, "sin-nombre@example.com");
+        var open = fixture.AddOpenRequest(Guid.CreateVersion7());
+
+        var result = await fixture.Service().JoinAsync(open.Id, ValidInput(), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("", Assert.Single(fixture.Replies.Added).AuthorName);
+        Assert.Null(result.Value.AuthorName);
+        Assert.DoesNotContain("authorName", System.Text.Json.JsonSerializer.Serialize(result.Value, System.Text.Json.JsonSerializerOptions.Web),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_join_request_hides_the_text_the_screen_and_the_trace_id_when_logged()
+    {
+        var logged = new JoinHelpdeskRequestRequest("Me pasa al filtrar", "Respuestas", "/forms/respuestas", ValidTraceId).ToString();
+
+        Assert.Equal("JoinHelpdeskRequestRequest { HasText = True, Content = [REDACTED] }", logged);
+    }
+
+    [Fact]
     public async Task Missing_or_unseeable_requests_return_not_found_and_own_closed_or_already_joined_requests_return_conflict()
     {
         var fixture = new Fixture("Bruno Pruebas", "bruno@example.com");
@@ -133,7 +156,7 @@ public sealed class HelpdeskJoinServiceTests
 
     private sealed class Fixture
     {
-        public Fixture(string displayName, string email)
+        public Fixture(string? displayName, string email)
         {
             UnitOfWork = new FakeUnitOfWork(Events);
             Signal = new RecordingSignal(Events);

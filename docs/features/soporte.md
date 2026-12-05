@@ -245,8 +245,9 @@ La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` 
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.
 
 Cada fila (`HelpdeskRequestListItemResponse`) trae el id, la clave del ticket (o nada mientras no existe), el tipo, el
-título, la fecha de envío (`createdAtUtc`), el estado que se ve, quién lo pidió (`requesterName`, siempre presente,
-también con `scope=mine`) y si tiene algo nuevo para quien lista (`hasNews`: en el propio, lo del pedido; en el que sigue,
+título, la fecha de envío (`createdAtUtc`), el estado que se ve, quién lo pidió (`requesterName`,
+también con `scope=mine`, y omitido si la cuenta no tiene nombre, que es opcional en la plantilla) y si tiene algo nuevo
+para quien lista (`hasNews`: en el propio, lo del pedido; en el que sigue,
 lo suyo, y sólo en el JSON cuando es verdadero).
 Un filtro o un orden desconocido, o una página fuera de rango, responden 400 con el campo; `scope=all` sin
 `helpdesk.readall` (o lo que lo incluye), 403 con `Helpdesk.Request.ReadAllForbidden`. Los órdenes son los del diseño:
@@ -310,19 +311,24 @@ la lista marca `hasNews` para quien lista (en los propios y en los que sigue), y
 persona**, salvo que haya llegado otra novedad mientras se abría. Quien abre un pedido ajeno que no sigue (porque está
 abierto o con `helpdesk.readall`) no le borra lo nuevo ni lo responde. El alta (202) sigue con los estados del envío.
 
-**Compatible con el front anterior** ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md)): un push de
-cualquiera de los dos repos publica `main` en dev, y el front lee con una guarda estricta. Por eso `hasNews`,
-`isFollowing`, `canJoin`, `canReply` e `isMine` en los mensajes sólo van en el JSON cuando son verdaderos, y `origin` y
-`kind` sólo cuando aplican.
+**No es compatible con el front anterior** ([ADR 0005](../decisions/0005-sin-versionado-de-api-por-ahora.md)): un push de
+cualquiera de los dos repos publica `main` en dev, y el front lee con una guarda estricta (`z.strictObject`). `hasNews`,
+`isFollowing`, `canJoin`, `canReply` e `isMine` en los mensajes sólo van en el JSON cuando son verdaderos, `origin` y
+`kind` sólo cuando aplican, y `requesterName` y `authorName` sólo cuando la cuenta tiene nombre; aun así, `canReply` en un
+pedido propio o seguido y `authorName` en los mensajes de la empresa llegan a un front anterior que no los conoce y los
+rechaza. Por eso la fase 4 sube con el back y el front juntos, y una pestaña abierta con el front anterior falla hasta que
+se recarga: lo ordena el plan de subida de Soporte.
 
 ### El detalle
 
 `GET api/helpdesk/requests/{id}` (`HelpdeskRequestDetailResponse`): el id, la clave, el tipo, el título, la fecha de
-envío, el estado que se ve, quién pidió, si es de quien lo abre (`isMine`), los indicadores aditivos `isFollowing`,
+envío, el estado que se ve, quién pidió (`requesterName`, omitido si la cuenta no tiene nombre), si es de quien lo abre
+(`isMine`), los indicadores aditivos `isFollowing`,
 `canJoin` y `canReply` (omitidos cuando son falsos, fase 4), la descripción, las capturas (`captures`,
 con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }`, fase 3, omitido en un pedido sin video), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
 (`messages`): los comentarios del soporte (`author` `support`) y los mensajes de la empresa (`author` `requester`, con
-`authorName`, `isMine` cuando es de quien abre, `kind: "meToo"` en las adhesiones y `state` `sending`, `sent` o `failed`),
+`authorName` si la cuenta tiene nombre, `isMine` cuando es de quien abre, `kind: "meToo"` en las adhesiones y `state`
+`sending`, `sent` o `failed`),
 por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pedido-ajeno-seguir-y-lo-nuevo)): 404 con
 `Helpdesk.Request.NotFound`.
 
@@ -331,7 +337,7 @@ por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pe
 - **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: quien pidió o quien sigue el pedido (si no, 404) y
   con el ticket ya creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y
   guardable (400 en `text`). Lee el nombre actual de la cuenta que responde, guarda en `HelpdeskReplies`, despierta al
-  worker y responde 202 con la respuesta «Enviando» (`authorName` e `isMine: true`). Sin capturas.
+  worker y responde 202 con la respuesta «Enviando» (`authorName`, si la cuenta tiene nombre, e `isMine: true`). Sin capturas.
 - **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
   la reserva con dueño y vencimiento (10 minutos), el comentario sin transacción y la confirmación. El comentario lleva
   arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
@@ -397,13 +403,15 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   `AddHelpdeskTicketCheckAndBackfillClosedAt` les pone la mejor que tienen, `ModifiedAtUtc` (el último cambio de la fila,
   que no es anterior al cierre) o, sin él, `CreatedAtUtc`, así la pasada diaria también los borra.
 - **«Eliminado en Jira» (`deleted`):** `POST api/helpdesk/refresh` acepta `{ "requestId": "…" }` opcional. Si ese pedido
-  tiene ticket y quien consulta puede verlo (propio o con `helpdesk.readall`), aunque la búsqueda general esté dentro del
+  tiene ticket y quien consulta puede abrirlo (la regla de `HelpdeskAccessPolicy`: quien pidió, quien sigue,
+  `helpdesk.readall` o, si está abierto, cualquiera con `helpdesk.request`), aunque la búsqueda general esté dentro del
   minuto de espera, pregunta `GET /rest/api/3/issue/{key}?fields=status` fuera de transacción, una vez por minuto por pedido
   como mucho (`StartTicketCheckAsync` anota `TicketCheckedAtUtc` con la fila tomada; otra apertura dentro del minuto no
   llama a Jira): un 404 (el ticket fue
   eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), sin contar como falla;
   si existe, actualiza su categoría y su fecha de cierre; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
-  cambiar lo guardado. Un `requestId` inexistente, sin ticket o ajeno sin `helpdesk.readall` se ignora sin llamar a Jira.
+  cambiar lo guardado. Un `requestId` inexistente, sin ticket o que quien consulta no puede abrir se ignora sin llamar a
+  Jira.
 - **Borrar a mano (`DELETE api/helpdesk/requests/{id}`):** responde 204. Autoriza primero pertenencia o `helpdesk.delete`
   (si no, 404 `Helpdesk.Request.NotFound`, sin revelar si está abierto o cerrado) y exige que esté cerrado (`Done` o
   `Deleted`; si está abierto o «No se pudo enviar», 409 `Helpdesk.Request.NotClosed`). Toma la fila con `FOR UPDATE` y en
@@ -443,7 +451,8 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
   cualquier otro caso responde 404 con `Helpdesk.Request.NotFound`.
 - **Seguidores (`HelpdeskRequestFollowers`):** una fila por `(RequestId, UserId)` único, en cascada con el pedido y con su
   propio `NewsAtUtc`. `SyncTicket` y `MarkDeletedInJira` marcan `NewsAtUtc` en el pedido y en todos sus seguidores.
-- **«Mis pedidos» y el detalle:** `scope=mine` lista los pedidos propios y los seguidos, siempre con `requesterName`, y
+- **«Mis pedidos» y el detalle:** `scope=mine` lista los pedidos propios y los seguidos, con `requesterName` (salvo una
+  cuenta sin nombre), y
   calcula `hasNews` para quien lista (el del pedido si es propio; el de su fila de seguidor si lo sigue). Abrir el detalle
   borra en su único límite lo nuevo de quien pidió (`MarkSeen`) o de ese seguidor (`MarkSeenBy`) sólo si coincide con lo
   leído. El detalle suma `isFollowing`, `canJoin` (abierto, no propio y sin seguir) y `canReply` (propio o seguido, con
@@ -461,8 +470,8 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
   abierto o no tiene ticket, 409 `Helpdesk.Request.JoinNotOpen`; y si ya lo sigue (o choca en carrera contra el índice único
   de `HelpdeskRequestFollowers`), 409 `Helpdesk.Request.AlreadyJoined`. Agrega el seguidor y la respuesta `Kind = MeToo` con
   el nombre y el correo de la cuenta y la versión de `IHelpdeskAppVersion`, despierta al worker después del commit y responde
-  202 (`ToAcceptedResult`) con la adhesión «Enviando» (`HelpdeskMessageResponse` con `kind: "meToo"`, `authorName` e
-  `isMine: true`).
+  202 (`ToAcceptedResult`) con la adhesión «Enviando» (`HelpdeskMessageResponse` con `kind: "meToo"`, `authorName` si la
+  cuenta tiene nombre, e `isMine: true`).
 - **El comentario en Jira:** viaja por `HelpdeskReplyDispatchService` con la misma reserva de 10 minutos, la marca
   `respuesta-<id>`, la búsqueda antes de reintentar un alta incierta y los reintentos. Para `Kind = MeToo`,
   `JiraDocument.OfComment` escribe arriba en español «Se sumó: ‹nombre› (‹correo›)», «Pantalla: ‹nombre› (‹ruta›)»,

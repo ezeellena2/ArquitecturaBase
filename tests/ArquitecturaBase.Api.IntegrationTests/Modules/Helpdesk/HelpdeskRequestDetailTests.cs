@@ -398,6 +398,48 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         Assert.Equal(capture.Id, Assert.Single(detail.GetProperty("captures").EnumerateArray()).GetProperty("id").GetGuid());
     }
 
+    [Fact]
+    public async Task A_request_and_a_reply_of_an_account_without_a_name_come_without_requester_name_or_author_name()
+    {
+        var (requester, requesterId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No carga la lista de pedidos",
+            "Entro a Pedidos y la lista queda en blanco.", requesterId, "", "persona@example.com", "Pedidos", "/orders", null, "abc1234", [],
+            now).Value;
+        Assert.True(request.RecordTicket("SOP-" + Random.Shared.Next(10_000_000, 99_999_999)).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        request.SyncTicket(HelpdeskTicketStatus.InProgress,
+            [new HelpdeskSupportCommentContent("10001", "Ya lo estamos viendo.", now.AddMinutes(1))], now.AddMinutes(1));
+        request.MarkSeen();
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        // The dates are the ones the interceptor puts: the reply goes after the comment of the support.
+        factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        var reply = HelpdeskReply.Create(request, requesterId, "", "Gracias, quedo atento.", factory.Clock.GetUtcNow().UtcDateTime).Value;
+        reply.MarkSent("20001");
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
+            return Task.CompletedTask;
+        });
+
+        using var response = await requester.GetAsync($"{Requests}/{request.Id}", Ct);
+        await ResponseContractCapture.WriteAsync(response, "helpdesk-request-detail-unnamed", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = await response.ReadJsonAsync();
+        Assert.True(detail.GetProperty("isMine").GetBoolean());
+        Assert.False(detail.TryGetProperty("requesterName", out _));
+        Assert.Equal(
+            [("support", false, false), ("requester", false, true)],
+            detail.GetProperty("messages").EnumerateArray().Select(message => (message.GetProperty("author").GetString(),
+                message.TryGetProperty("authorName", out _), message.TryGetProperty("isMine", out _))));
+    }
+
     private sealed record Seeded(Guid Id, string TicketKey, Guid[] FileIds);
 
     // A received request of the person with two screenshots; with news, one that moved to «En curso»; with a conversation, also a

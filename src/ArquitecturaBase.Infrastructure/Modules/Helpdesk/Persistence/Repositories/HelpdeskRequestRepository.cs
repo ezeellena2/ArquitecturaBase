@@ -19,6 +19,7 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
         dbContext.Set<HelpdeskRequest>()
             .Include(request => request.Attachments)
             .Include(request => request.Followers)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(request => request.Id == requestId, cancellationToken);
 
     /// <summary>
@@ -46,6 +47,7 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
         return await dbContext.Set<HelpdeskRequest>()
             .Include(request => request.SupportComments)
             .Include(request => request.Followers)
+            .AsSplitQuery()
             .Where(request => request.TicketKey != null && keys.Contains(request.TicketKey))
             .ToListAsync(cancellationToken);
     }

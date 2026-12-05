@@ -103,6 +103,19 @@ public sealed class HelpdeskReplyServiceTests
     }
 
     [Fact]
+    public async Task An_account_without_a_name_replies_and_the_reply_comes_without_author_name()
+    {
+        var fixture = new Fixture(displayName: null);
+        var request = fixture.AddRequest(fixture.UserId, "SOP-9");
+
+        var result = await fixture.Service().CreateAsync(request.Id, new ReplyToHelpdeskRequestRequest("Gracias"), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("", Assert.Single(fixture.Replies.Added).AuthorName);
+        Assert.Null(result.Value.AuthorName);
+    }
+
+    [Fact]
     public async Task A_request_without_its_ticket_yet_answers_conflict_and_saves_nothing()
     {
         var fixture = new Fixture();
@@ -117,7 +130,7 @@ public sealed class HelpdeskReplyServiceTests
 
     private sealed class Fixture
     {
-        public Fixture(string displayName = "Ana Pruebas")
+        public Fixture(string? displayName = "Ana Pruebas")
         {
             UnitOfWork = new FakeUnitOfWork(Events);
             Signal = new RecordingSignal(Events);
@@ -147,7 +160,8 @@ public sealed class HelpdeskReplyServiceTests
         public HelpdeskReplyService Service() => new(
             RequestValidators.For(new ReplyToHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
-            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time),
+            new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(new FakePermissionService()),
+                new FixedVersion()),
             Signal,
             UnitOfWork,
             NullLogger<HelpdeskReplyService>.Instance);
@@ -156,6 +170,11 @@ public sealed class HelpdeskReplyServiceTests
     private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
     {
         public void Notify() => events.Add("notify");
+    }
+
+    private sealed class FixedVersion : IHelpdeskAppVersion
+    {
+        public string Version => "abc1234";
     }
 
     private sealed class FakeReplies : IHelpdeskReplyRepository

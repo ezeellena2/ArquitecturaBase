@@ -231,10 +231,15 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken) =>
+    public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
         dbContext.Set<HelpdeskRequest>().AsNoTracking()
             .Where(request => request.Id == requestId)
-            .Select(request => new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus))
+            .Select(request => new HelpdeskRequestSyncTargetRow(
+                request.RequesterUserId,
+                request.TicketKey,
+                request.State,
+                request.TicketStatus,
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId)))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) =>

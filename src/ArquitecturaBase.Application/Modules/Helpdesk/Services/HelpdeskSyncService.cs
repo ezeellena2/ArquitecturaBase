@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Common.Logging;
-using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
@@ -17,14 +16,16 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// La consulta a pedido a Jira (ADR 0018): reserva con <see cref="IHelpdeskSyncSteps"/>, llama a Jira sin transacción (los
 /// tickets que cambiaron y los comentarios <c>#cliente</c> de cada uno) y guarda en otro límite; si Jira no contesta para
 /// alguno, anota el fallo y no se toca ningún pedido. Dentro del minuto la reserva repite el resultado de la anterior sin
-/// llamar a la búsqueda global. Cuando llega <c>requestId</c> (al abrir un pedido), comprueba también si su ticket sigue en
-/// Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>) y, si Jira responde 404, lo marca como eliminado en Jira.
+/// llamar a la búsqueda global. Cuando llega <c>requestId</c> (al abrir un pedido) y quien consulta puede abrirlo
+/// (<see cref="HelpdeskAccessPolicy"/>: quien pidió, quien sigue, <c>helpdesk.readall</c> o, abierto, <c>helpdesk.request</c>),
+/// comprueba también si su ticket sigue en Jira (<c>GET /rest/api/3/issue/{key}?fields=status</c>) y, si Jira responde 404,
+/// lo marca como eliminado en Jira.
 /// </summary>
 internal sealed partial class HelpdeskSyncService(
     IHelpdeskSyncSteps steps,
     IHelpdeskRequestReader reader,
     ICurrentUser currentUser,
-    IPermissionService permissions,
+    HelpdeskAccessPolicy access,
     IHelpdeskTicketClient tickets,
     IOptions<HelpdeskOptions> options,
     ILogger<HelpdeskSyncService> logger) : IHelpdeskSyncService
@@ -60,14 +61,17 @@ internal sealed partial class HelpdeskSyncService(
     private async Task<Result> CheckOpenedTicketAsync(Guid requestId, IReadOnlyList<HelpdeskSyncedTicketResponse>? fetched,
         CancellationToken cancellationToken)
     {
-        var target = await reader.FindSyncTargetAsync(requestId, cancellationToken);
+        if (currentUser.UserId is not { } userId) return Result.Success();
+
+        var target = await reader.FindSyncTargetAsync(requestId, userId, cancellationToken);
         if (target?.TicketKey is not { } ticketKey || target.TicketStatus == HelpdeskTicketStatus.Deleted)
         {
             return Result.Success();
         }
 
-        if (currentUser.UserId is not { } userId
-            || (target.RequesterUserId != userId && !await permissions.HasPermissionAsync(userId, HelpdeskPermissions.ReadAll, cancellationToken)))
+        // The same rule that opens the request: who asked, who follows, helpdesk.readall or, while open, helpdesk.request.
+        var isOpen = HelpdeskRequest.IsOpenState(target.State, ticketKey, target.TicketStatus);
+        if (!await access.CanSeeAsync(userId, target.RequesterUserId, target.IsFollowing, isOpen, cancellationToken))
         {
             return Result.Success();
         }

@@ -10,15 +10,16 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
 /// Registra una respuesta o una adhesión dentro del límite abierto por <see cref="HelpdeskReplyService"/> o
-/// <see cref="HelpdeskJoinService"/>, leyendo la cuenta actual y la versión del host. No guarda por su cuenta.
+/// <see cref="HelpdeskJoinService"/>, leyendo la cuenta actual y la versión del host. No guarda por su cuenta. La respuesta
+/// lleva el nombre de la cuenta sólo si lo tiene.
 /// </summary>
 internal sealed class HelpdeskReplyRecorder(
     IUserReader users,
     IHelpdeskRequestRepository requests,
     IHelpdeskReplyRepository replies,
     TimeProvider timeProvider,
-    HelpdeskAccessPolicy? access = null,
-    IHelpdeskAppVersion? appVersion = null)
+    HelpdeskAccessPolicy access,
+    IHelpdeskAppVersion appVersion)
 {
     public async Task<Result<HelpdeskMessageResponse>> RecordAsync(
         Guid requestId,
@@ -45,7 +46,7 @@ internal sealed class HelpdeskReplyRecorder(
             reply.Value.Text,
             nowUtc,
             HelpdeskRequestCodes.Of(reply.Value.State),
-            reply.Value.AuthorName,
+            HelpdeskRequestCodes.ShownName(reply.Value.AuthorName),
             IsMine: true);
     }
 
@@ -55,11 +56,8 @@ internal sealed class HelpdeskReplyRecorder(
         JoinHelpdeskRequestRequest request,
         CancellationToken cancellationToken)
     {
-        var policy = access ?? throw new InvalidOperationException("Joining a support request requires HelpdeskAccessPolicy.");
-        var version = appVersion ?? throw new InvalidOperationException("Joining a support request requires IHelpdeskAppVersion.");
-
         if (await requests.GetAsync(requestId, cancellationToken) is not { } found
-            || !await policy.CanSeeAsync(userId, found, cancellationToken))
+            || !await access.CanSeeAsync(userId, found, cancellationToken))
         {
             return HelpdeskRequestErrors.NotFound;
         }
@@ -74,7 +72,7 @@ internal sealed class HelpdeskReplyRecorder(
             request.ScreenName!,
             request.ScreenPath!,
             request.LastTraceId,
-            version.Version,
+            appVersion.Version,
             request.Text,
             nowUtc);
         if (joined.IsFailure) return joined.Error;
@@ -86,7 +84,7 @@ internal sealed class HelpdeskReplyRecorder(
             joined.Value.Text,
             nowUtc,
             HelpdeskRequestCodes.Of(joined.Value.State),
-            joined.Value.AuthorName,
+            HelpdeskRequestCodes.ShownName(joined.Value.AuthorName),
             IsMine: true,
             HelpdeskRequestCodes.MeToo);
     }

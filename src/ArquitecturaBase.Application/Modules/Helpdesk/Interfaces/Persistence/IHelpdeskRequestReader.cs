@@ -39,8 +39,11 @@ public interface IHelpdeskRequestReader
     /// <summary>La captura o video de ese pedido con su archivo y el contexto de visibilidad para <paramref name="viewerUserId"/>; null si no existe.</summary>
     Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken);
 
-    /// <summary>Lo necesario para consultar en Jira si el ticket de un pedido sigue existiendo.</summary>
-    Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Lo necesario para consultar en Jira si el ticket de un pedido sigue existiendo y si <paramref name="viewerUserId"/>
+    /// puede abrirlo: de quién es, si lo sigue y su estado.
+    /// </summary>
+    Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken);
 
     /// <summary>El pedido que ya creó la propuesta <paramref name="proposalId"/>, o null si todavía no existe.</summary>
     Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken);

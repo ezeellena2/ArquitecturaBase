@@ -9,5 +9,5 @@ public sealed record JoinHelpdeskRequestHttpRequest
     public string? LastTraceId { get; init; }
 
     public override string ToString() =>
-        $"JoinHelpdeskRequestHttpRequest {{ ScreenPath = {ScreenPath}, LastTraceId = {LastTraceId}, Content = [REDACTED] }}";
+        $"JoinHelpdeskRequestHttpRequest {{ HasText = {Text is not null}, Content = [REDACTED] }}";
 }

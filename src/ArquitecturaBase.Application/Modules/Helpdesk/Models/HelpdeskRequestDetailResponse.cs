@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 
 /// <summary>
-/// El detalle de un pedido: el estado que se ve (<see cref="HelpdeskRequestCodes.Shown"/>), quién pidió, si es de quien lo abre,
+/// El detalle de un pedido: el estado que se ve (<see cref="HelpdeskRequestCodes.Shown"/>), quién pidió (no sale si la cuenta no
+/// tiene nombre, como <c>authorName</c> en un mensaje), si es de quien lo abre,
 /// si lo sigue, qué acciones ofrece (<c>canJoin</c>, <c>canReply</c>), la descripción, las capturas y la conversación en orden de
 /// fecha. <c>video</c> va sólo cuando hay, <c>origin</c> sólo en un pedido de WhatsApp, y los booleanos nuevos sólo cuando son verdaderos. El <see cref="ToString"/>
 /// no muestra el contenido.
@@ -15,7 +16,7 @@ public sealed record HelpdeskRequestDetailResponse(
     string Title,
     DateTime CreatedAtUtc,
     string State,
-    string RequesterName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequesterName,
     bool IsMine,
     string Description,
     IReadOnlyList<HelpdeskCaptureResponse> Captures,

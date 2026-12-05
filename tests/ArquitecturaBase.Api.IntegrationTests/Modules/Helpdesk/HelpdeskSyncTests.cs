@@ -204,9 +204,10 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var jira = NewJira();
         await using var host = Host(jira);
         var (owner, ownerId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
-        var (outsider, _) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+        var (colleague, _) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
 
         var doneKey = await SeedForUserAsync(jira, ownerId);
+        var doneRequest = await StoredAsync(doneKey);
         var deletedKey = await SeedForUserAsync(jira, ownerId);
         var deletedRequest = await StoredAsync(deletedKey);
 
@@ -219,16 +220,18 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, firstRefresh.StatusCode);
         Assert.Equal(closedInJira, (await StoredAsync(doneKey)).ClosedAtUtc);
 
-        // Delete SOP in Jira, then within the same minute check first as outsider (ignored) and then as owner (marked deleted).
+        // Delete SOP in Jira, then within the same minute: the colleague cannot open the closed request of the owner, so asking for
+        // it does not reach Jira; the open one they can open (HelpdeskAccessPolicy), so asking for it marks it deleted (AB-258).
         jira.DeleteIssue(deletedKey);
         factory.Clock.Advance(TimeSpan.FromSeconds(5));
-        using var byOutsider = await outsider.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, byOutsider.StatusCode);
-        Assert.Equal(HelpdeskTicketStatus.ToDo, (await StoredAsync(deletedKey)).TicketStatus);
+        var callsBefore = jira.CallsReceived;
+        using var closedByColleague = await colleague.PostAsJsonAsync(Refresh, new { requestId = doneRequest.Id }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, closedByColleague.StatusCode);
+        Assert.Equal(callsBefore, jira.CallsReceived);
 
         var deletedMoment = factory.Clock.GetUtcNow().UtcDateTime;
-        using var byOwner = await owner.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, byOwner.StatusCode);
+        using var byColleague = await colleague.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, byColleague.StatusCode);
         var afterDelete = await StoredAsync(deletedKey);
         Assert.Equal(HelpdeskTicketStatus.Deleted, afterDelete.TicketStatus);
         Assert.Equal(deletedMoment, afterDelete.ClosedAtUtc);
@@ -241,6 +244,35 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var reopened = await StoredAsync(doneKey);
         Assert.Equal(HelpdeskTicketStatus.InProgress, reopened.TicketStatus);
         Assert.Null(reopened.ClosedAtUtc);
+    }
+
+    [Fact]
+    public async Task A_follower_opening_a_resolved_request_whose_ticket_was_deleted_in_jira_marks_it_deleted()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        var (follower, followerId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+        var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda " + key, "Lo que pasó.", Guid.CreateVersion7(), "Ana Pruebas",
+            "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], now).Value;
+        Assert.True(request.RecordTicket(key).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        Assert.True(request.Join(followerId, "Bruno Pruebas", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null, now).IsSuccess);
+        request.SyncTicket(HelpdeskTicketStatus.Done, [], now, now);
+        await factory.InTransactionAsync(services =>
+        {
+            services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.CompletedTask;
+        });
+        seeded.Add(request.Id);
+        jira.AddIssue(key, Label);
+        jira.DeleteIssue(key);
+
+        using var opened = await follower.PostAsJsonAsync(Refresh, new { requestId = request.Id }, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, opened.StatusCode);
+        Assert.Equal(HelpdeskTicketStatus.Deleted, (await StoredAsync(key)).TicketStatus);
     }
 
     private static DateTime TruncateToMilliseconds(DateTime utc) =>

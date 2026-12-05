@@ -167,6 +167,20 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_request_of_an_account_without_a_name_comes_without_requester_name()
+    {
+        var (person, personId) = await AccountAsync(factory, [HelpdeskPermissions.Request]);
+        var marker = Marker();
+        await SeedAsync(personId, $"Sin nombre {marker}", requesterName: "");
+
+        using var response = await person.GetAsync($"{Requests}?search={marker}", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = Assert.Single((await response.ReadJsonAsync()).GetProperty("items").EnumerateArray());
+        Assert.False(item.TryGetProperty("requesterName", out _));
+    }
+
+    [Fact]
     public async Task Everyone_with_readall_brings_the_requests_of_every_person_with_who_asked()
     {
         var (reader, readerId) = await AccountAsync(factory, [HelpdeskPermissions.ReadAll]);

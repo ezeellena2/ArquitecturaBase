@@ -14,7 +14,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
 /// «Mis pedidos»: valida la consulta, lee los pedidos propios y los que sigue quien pide o, con <c>scope=all</c> y
-/// <c>helpdesk.readall</c>, los de todos. <c>requesterName</c> va siempre, y <c>hasNews</c> es de quien lista. El detalle y las
+/// <c>helpdesk.readall</c>, los de todos. <c>requesterName</c> y <c>authorName</c> van siempre que la cuenta tenga nombre, y
+/// <c>hasNews</c> es de quien lista. El detalle y las
 /// capturas los ve quien pidió, quien sigue, quien tiene <c>helpdesk.readall</c> o, si el pedido está abierto, cualquiera con
 /// <c>helpdesk.request</c>; abrir un pedido propio o seguido borra lo nuevo de esa persona en su único límite.
 /// </summary>
@@ -49,7 +50,7 @@ internal sealed partial class HelpdeskRequestQueryService(
                 row.Title,
                 row.CreatedAtUtc,
                 HelpdeskRequestCodes.Shown(row.State, row.TicketStatus),
-                row.RequesterName,
+                HelpdeskRequestCodes.ShownName(row.RequesterName),
                 row.RequesterUserId == userId ? row.HasNews : row.FollowerHasNews))],
             page.Page, page.PageSize, page.TotalCount);
     }
@@ -84,7 +85,7 @@ internal sealed partial class HelpdeskRequestQueryService(
                 reply.Text,
                 reply.CreatedAtUtc,
                 HelpdeskRequestCodes.Of(reply.State),
-                reply.AuthorName,
+                HelpdeskRequestCodes.ShownName(reply.AuthorName),
                 reply.AuthorUserId == userId,
                 HelpdeskRequestCodes.DetailKind(reply.Kind))))
             .OrderBy(message => message.CreatedAtUtc).ThenBy(message => message.Id)
@@ -99,7 +100,7 @@ internal sealed partial class HelpdeskRequestQueryService(
             row.Title,
             row.CreatedAtUtc,
             HelpdeskRequestCodes.Shown(row.State, row.TicketStatus),
-            row.RequesterName,
+            HelpdeskRequestCodes.ShownName(row.RequesterName),
             isMine,
             row.Description,
             [.. row.Captures.Select(capture => new HelpdeskCaptureResponse(capture.FileId, capture.ContentType))],
