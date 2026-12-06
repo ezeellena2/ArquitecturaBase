@@ -124,6 +124,17 @@ internal static partial class QualificationHost
         return builder.Build();
     }
 
+    // H16: the app encrypts the WhatsApp chat content with a protector it fixes when the host starts, in the StartingAsync of
+    // `WhatsAppChatContentStartup` (internal to Infrastructure). The harness writes and reads its fixture before host.StartAsync, so it
+    // runs that same step of the host's own service first; the start later finds the protector fixed. A renamed service stops here.
+    internal static async Task FixChatContentProtectorAsync(IHost host, CancellationToken ct)
+    {
+        var startup = host.Services.GetServices<IHostedService>().OfType<IHostedLifecycleService>()
+            .SingleOrDefault(service => service.GetType().Name == "WhatsAppChatContentStartup")
+            ?? throw new InvalidOperationException("Qualification host has no chat content startup.");
+        await startup.StartingAsync(ct);
+    }
+
     internal static ConfigurationBuilder PublicConfiguration(string repositoryRoot)
     {
         var configuration = new ConfigurationBuilder();

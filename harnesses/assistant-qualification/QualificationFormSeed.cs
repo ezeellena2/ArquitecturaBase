@@ -176,6 +176,9 @@ internal sealed class QualificationFormSeed(ApplicationDbContext db,IUnitOfWork 
             var hash = Hash(schema);
             var version = BusinessFormVersion.Create(definition.Id,1,hash); version.SealSchema(schema);
             version.SealPresentation(JsonSerializer.Serialize(form.Definition.Name,Json),JsonSerializer.Serialize(form.Definition.Draft.SubmitLabel,Json),"es",questions.Length);
+            // F27: the version seals the languages its channel profile published, as FormPublicationAcceptanceService does; the readers
+            // take them from there and never open the manifest.
+            version.SealPublishedCultures(check.Cultures.Select(culture => culture.Culture).Distinct(StringComparer.Ordinal).ToArray());
             // A form with document reading (channel-documents) seals the reading its draft keeps, as FormPublicationAcceptanceService does.
             if (definition.DocumentReadingJson is { } reading) version.SealDocumentReading(reading);
             var now = Now();

@@ -14,8 +14,10 @@ Se probaron en dev contra el Jira real (`SOP`): las dos primeras el 2026-12-01 y
 - la clasificación lee las opciones de la pantalla de alta, porque el token no puede buscar prioridades (AB-263);
 - «Reportar el problema» cierra el diálogo del menú en el que pasó el error (AB-264).
 
-Lo que quedó sin ver en dev («A mí también me pasa», un pedido «Sistema» y «Grabar la pantalla» a mano) y la
-calificación real del arnés de las fases 5 y 7, que decide el titular, están en
+La calificación real del arnés se corrió el 2026-12-06. La clasificación (fase 5) pasó los 10 casos. WhatsApp (fase 7)
+pasó 13 de 14: ante un pedido mixto (un formulario y un pedido al soporte), el modelo propone sólo el formulario y el
+pedido al soporte se pierde (AB-268, a decidir). Eso, y lo que quedó sin ver en dev («A mí también me pasa», un pedido
+«Sistema» y «Grabar la pantalla» a mano), está en
 [verificación y producción](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06).
 
 Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien

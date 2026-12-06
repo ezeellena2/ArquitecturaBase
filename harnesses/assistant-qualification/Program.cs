@@ -119,6 +119,8 @@ internal static partial class Program
             Directory.CreateDirectory(settings.OutputDirectory);
             await SafeRunLedger.BindAsync(settings,continuing || args.Contains("--resume",StringComparer.Ordinal),ct);
             using var host=QualificationHost.Build(settings,agentSet);
+            // The fixture is written and read before host.StartAsync, and the WhatsApp chat content it holds is encrypted (H16).
+            await QualificationHost.FixChatContentProtectorAsync(host,ct);
             if(args.Contains("--resume",StringComparer.Ordinal))return await ResumeAsync(host,settings,ct);
             if(continuing)
             {
@@ -255,6 +257,14 @@ internal static partial class Program
                 var file=Path.GetFileName(frame.GetFileName());
                 if(file is not null && DiagnosticSourceFiles.Contains(file,StringComparer.Ordinal) && frame.GetFileLineNumber()>0)
                     Console.Error.WriteLine(prefix+"-location: "+file+":"+frame.GetFileLineNumber().ToString(CultureInfo.InvariantCulture));
+            }
+            // A save that fails says why only inside: the inner types (never their messages), and for the database the SQLSTATE and
+            // the constraint, which are schema names, never values.
+            for(var inner=failure.InnerException;inner is not null;inner=inner.InnerException)
+            {
+                Console.Error.WriteLine(prefix+"-inner-exception-type: "+inner.GetType().Name);
+                if(inner is Npgsql.PostgresException database)
+                    Console.Error.WriteLine(prefix+"-database-state: "+database.SqlState+" "+(database.ConstraintName ?? "-"));
             }
         }
     }

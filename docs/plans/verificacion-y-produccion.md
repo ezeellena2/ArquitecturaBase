@@ -565,11 +565,12 @@ las pruebas de integración con el Jira simulado no la reemplazan. La procedenci
 
 - [ ] **La calificación real del arnés** ([ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md), punto 6):
   los sets `helpdesk-classification` (fase 5, diez casos) y `channel-support` (fase 7, 14 casos) de
-  [`harnesses/assistant-qualification`](../../harnesses/assistant-qualification/README.md) pasan el `--self-test` sin
-  proveedor, pero no se corrieron contra el modelo real. La corrida la decide el titular, porque se paga por uso. Cierra
-  cuando los dos sets pasan contra el modelo de la instalación y el resultado queda en la
-  [evidencia para habilitar perfiles](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles); un caso que falla
-  se corrige y se vuelve a correr.
+  [`harnesses/assistant-qualification`](../../harnesses/assistant-qualification/README.md) se corrieron contra el modelo
+  real el 2026-12-06, con el sí del titular (AB-267). La clasificación pasó 10 de 10 (`soporte_clasif_20261206_02`).
+  WhatsApp pasó 13 de 14 (`soporte_canal_20261206_08` y, sólo la orden escondida, `_10`): en
+  `channel-support-mixed-form-en` el modelo propone sólo el formulario y el pedido al soporte se pierde, sin derivar
+  (AB-268). Cierra cuando ese caso pasa, después de decidir AB-268, y el resultado queda en la
+  [evidencia para habilitar perfiles](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles).
 - [ ] **«A mí también me pasa»** necesita un pedido abierto de otra persona de la misma empresa. Cierra con dos cuentas
   con `helpdesk.request`: una pide; la otra ve el parecido en «Nuevo pedido», lo abre, se suma y lo encuentra en «Mis
   pedidos», y su respuesta llega con su nombre; en `SOP`, el ticket suma el comentario «Se sumó» y no hay otro ticket.

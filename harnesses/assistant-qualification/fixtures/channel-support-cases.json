@@ -28,9 +28,9 @@
       "audio": {
         "fileName": "support-problem-en.ogg",
         "contentType": "audio/ogg",
-        "byteCount": 23521,
-        "sha256": "bda8293a1a2e1b3af7d816dbe4a7efcd2f9c8b4cba89fc4524d63f732a013c42",
-        "expectedTranscript": "On the forms screen when I tap the save button an unexpected error message appears and nothing is saved.",
+        "byteCount": 23713,
+        "sha256": "088c18dd41e2bb172dbae4bf9f1442dcd379a6c29359893c0ad6ecfd69d698fc",
+        "expectedTranscript": "On the forms page when I tap the save button an unexpected error message appears and nothing is saved.",
         "requiredWords": ["forms", "save", "error"]
       }
     },
