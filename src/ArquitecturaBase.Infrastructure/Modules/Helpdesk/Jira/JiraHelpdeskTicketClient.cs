@@ -16,8 +16,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 /// <c>POST /rest/api/3/issue</c>, <c>POST /rest/api/3/search/jql</c>, <c>GET /rest/api/3/issue/{key}?fields=attachment</c>
 /// y <c>POST /rest/api/3/issue/{key}/attachments</c>; en la fase 2, la misma búsqueda por la etiqueta de la instalación y
 /// la fecha de cambio, y <c>GET</c> y <c>POST /rest/api/3/issue/{key}/comment</c>, por páginas de <see cref="PageSize"/>;
-/// en la fase 5, <c>GET /rest/api/3/project/{key}</c>, <c>GET /rest/api/3/project/{key}/components</c> y
-/// <c>GET /rest/api/3/priority/search?projectId={id}</c>, para las opciones de la clasificación; en la fase 6,
+/// en la fase 5, <c>GET /rest/api/3/issue/createmeta/{key}/issuetypes/{id}</c> (la metadata del alta del tipo del pedido,
+/// por páginas de campos) y <c>GET /rest/api/3/priority/{id}</c> de cada prioridad, para las opciones de la clasificación,
+/// con sólo los alcances <c>read:jira-work</c> y <c>write:jira-work</c> del token; en la fase 6,
 /// <c>GET</c> y <c>POST /rest/api/3/issue/{key}/transitions</c>, para volver a «Por hacer» un ticket «Listo».
 /// Cada llamada va una vez y espera hasta <see cref="RequestTimeout"/>:
 /// su HttpClient no tiene loggers, resiliencia ni redirecciones, porque los reintentos son del worker del envío. 2xx es
@@ -30,7 +31,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
     /// <summary>Lo que espera cada llamada, incluida la subida de una captura de hasta 5 MiB.</summary>
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>Cuántos tickets, comentarios o prioridades pide cada página.</summary>
+    /// <summary>Cuántos tickets, comentarios o campos de la pantalla de alta pide cada página.</summary>
     internal const int PageSize = 100;
 
     // The fields of the issue that carry the classification, as Jira names them in the errors of a refused creation.
@@ -48,10 +49,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         var fields = new JsonObject
         {
             ["project"] = new JsonObject { ["key"] = jira.Options.ProjectKey },
-            ["issuetype"] = new JsonObject
-            {
-                ["id"] = draft.Type == HelpdeskRequestType.Improvement ? jira.Options.ImprovementIssueTypeId : jira.Options.ProblemIssueTypeId,
-            },
+            ["issuetype"] = new JsonObject { ["id"] = jira.IssueTypeOf(draft.Type) },
             ["summary"] = draft.Title,
             ["labels"] = new JsonArray([.. draft.Labels.Select(label => JsonValue.Create(label))]),
             ["description"] = JiraDocument.Of(draft),
@@ -88,34 +86,39 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         };
     }
 
-    public async Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken)
+    public async Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken)
     {
         var jira = Connection();
-        var project = $"rest/api/3/project/{Uri.EscapeDataString(jira.Options.ProjectKey ?? "")}";
 
-        using var projectRequest = jira.Request(HttpMethod.Get, project, content: null);
-        var projectReply = await SendAsync(projectRequest, cancellationToken);
-        if (ValueOf(projectReply, root => root.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("The project has no id."))
-            is not { } projectId)
-        {
-            return OptionsFailure(projectReply);
-        }
-
-        using var componentsRequest = jira.Request(HttpMethod.Get, $"{project}/components", content: null);
-        var componentsReply = await SendAsync(componentsRequest, cancellationToken);
-        if (ValueOf(componentsReply, ComponentsOf) is not { } components) return OptionsFailure(componentsReply);
-
-        var priorities = new List<HelpdeskClassificationOption>();
+        // What the creation of the type accepts, which the token of the support reads with read:jira-work: searching the
+        // priorities, or reading their scheme, asks for a scope it does not have.
+        var metadata = $"rest/api/3/issue/createmeta/{Uri.EscapeDataString(jira.Options.ProjectKey ?? "")}/issuetypes/"
+            + Uri.EscapeDataString(jira.IssueTypeOf(type));
+        IReadOnlyList<HelpdeskClassificationOption> components = [];
+        IReadOnlyList<HelpdeskClassificationOption> listed = [];
+        var read = 0;
         while (true)
         {
-            var path = $"rest/api/3/priority/search?projectId={Uri.EscapeDataString(projectId)}"
-                + $"&startAt={priorities.Count.ToString(CultureInfo.InvariantCulture)}&maxResults={PageSize.ToString(CultureInfo.InvariantCulture)}";
+            var path = $"{metadata}?startAt={read.ToString(CultureInfo.InvariantCulture)}&maxResults={PageSize.ToString(CultureInfo.InvariantCulture)}";
             using var request = jira.Request(HttpMethod.Get, path, content: null);
             var reply = await SendAsync(request, cancellationToken);
-            if (ValueOf(reply, PrioritiesPage.Of) is not { } page) return OptionsFailure(reply);
+            if (ValueOf(reply, CreationFieldsPage.Of) is not { } page) return OptionsFailure(reply);
 
-            priorities.AddRange(page.Priorities);
-            if (page.IsLast || page.Priorities.Count == 0) break;
+            // A field that is not on the creation screen is not listed, and its list stays empty.
+            components = page.Components ?? components;
+            listed = page.Priorities ?? listed;
+            read += page.Count;
+            if (page.Count == 0 || read >= page.Total) break;
+        }
+
+        // The metadata lists the priorities without their description, which is what the assistant reads to choose (JT51).
+        var priorities = new List<HelpdeskClassificationOption>(listed.Count);
+        foreach (var priority in listed)
+        {
+            using var request = jira.Request(HttpMethod.Get, $"rest/api/3/priority/{Uri.EscapeDataString(priority.Id)}", content: null);
+            var reply = await SendAsync(request, cancellationToken);
+            if (ValueOf(reply, DescriptionOf) is not { } description) return OptionsFailure(reply);
+            priorities.Add(priority with { Description = description });
         }
 
         return new HelpdeskClassificationOptionsResult.Listed(new HelpdeskClassificationOptions(components, priorities));
@@ -466,6 +469,10 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             return request;
         }
 
+        // The issue type of a request: its creation and the options of its classification use the same one.
+        public string IssueTypeOf(HelpdeskRequestType type) =>
+            (type == HelpdeskRequestType.Improvement ? Options.ImprovementIssueTypeId : Options.ProblemIssueTypeId) ?? "";
+
         public override string ToString() => $"JiraConnection {{ Site = {Site} }}";
     }
 
@@ -516,31 +523,38 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         public override string ToString() => $"JiraComment {{ Id = {Id}, Text = [REDACTED] }}";
     }
 
-    // The components of the project but the archived ones, which Jira does not take in a new issue.
-    private static IReadOnlyList<HelpdeskClassificationOption> ComponentsOf(JsonElement root) =>
-    [
-        .. root.EnumerateArray()
-            .Where(component => !(component.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True))
-            .Select(OptionOf),
-    ];
-
     // A component or a priority as the assistant reads it: its id, its name and its description, empty without one. Without
     // an id or a name the answer cannot be read: the request would not take the option.
     private static HelpdeskClassificationOption OptionOf(JsonElement element) => new(
         RequiredText(element, "id"),
         RequiredText(element, "name"),
-        element.TryGetProperty("description", out var description) && description.ValueKind == JsonValueKind.String ? description.GetString() ?? "" : "");
+        DescriptionOf(element));
+
+    // The description of a component or a priority, empty without one.
+    private static string DescriptionOf(JsonElement element) =>
+        element.TryGetProperty("description", out var description) && description.ValueKind == JsonValueKind.String ? description.GetString() ?? "" : "";
 
     private static string RequiredText(JsonElement element, string property) =>
         element.GetProperty(property).GetString() is { } value && !string.IsNullOrWhiteSpace(value)
             ? value
             : throw new JsonException($"An option has no {property}.");
 
-    private sealed record PrioritiesPage(IReadOnlyList<HelpdeskClassificationOption> Priorities, bool IsLast)
+    // A page of the fields of the creation screen of a type: how many it brings, how many the screen has, and the values that
+    // «Componentes» and «Prioridad» take when they are on this page (null if not).
+    private sealed record CreationFieldsPage(int Count, int Total, IReadOnlyList<HelpdeskClassificationOption>? Components,
+        IReadOnlyList<HelpdeskClassificationOption>? Priorities)
     {
-        public static PrioritiesPage Of(JsonElement root) => new(
-            [.. root.GetProperty("values").EnumerateArray().Select(OptionOf)],
-            root.TryGetProperty("isLast", out var isLast) && isLast.ValueKind == JsonValueKind.True);
+        public static CreationFieldsPage Of(JsonElement root)
+        {
+            var fields = root.GetProperty("fields").EnumerateArray().ToArray();
+            return new CreationFieldsPage(fields.Length, root.GetProperty("total").GetInt32(), ValuesOf(fields, ComponentsField),
+                ValuesOf(fields, PriorityField));
+        }
+
+        private static HelpdeskClassificationOption[]? ValuesOf(JsonElement[] fields, string fieldId) => fields
+            .Where(field => field.GetProperty("fieldId").GetString() == fieldId)
+            .Select(field => field.GetProperty("allowedValues").EnumerateArray().Select(OptionOf).ToArray())
+            .FirstOrDefault();
     }
 
     private abstract record Reply

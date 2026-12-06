@@ -188,11 +188,13 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 
 Las llamadas a Jira son `POST /rest/api/3/issue`, `POST /rest/api/3/search/jql`,
 `GET /rest/api/3/issue/{key}?fields=attachment` y `POST /rest/api/3/issue/{key}/attachments`, con el correo y el token
-de la cuenta. Para las opciones de la clasificación (fase 5) lee `GET /rest/api/3/project/{key}` (el id del proyecto),
-`GET /rest/api/3/project/{key}/components` (sin los archivados, que Jira no acepta en un ticket nuevo) y
-`GET /rest/api/3/priority/search?projectId={id}`, por páginas hasta `isLast`, cada opción con su id, su nombre y su
-descripción (`ListClassificationOptionsAsync`: `Listed`, o `Unavailable` si una llamada falla o una opción viene sin id
-o sin nombre); el alta con lo elegido suma `fields.components` y `fields.priority`. El cliente (`IHelpdeskTicketClient`)
+de la cuenta. Para las opciones de la clasificación (fase 5) lee la metadata del alta del tipo de incidencia del pedido,
+`GET /rest/api/3/issue/createmeta/{key}/issuetypes/{id}` (el mismo id que usa el alta), por páginas de campos con
+`startAt` hasta `total`: los `allowedValues` de `components` (con su descripción) y de `priority` (sin ella), y después
+`GET /rest/api/3/priority/{id}` de cada prioridad, por su descripción. Cada opción lleva su id, su nombre y su descripción
+(`ListClassificationOptionsAsync`: `Listed`, `Unavailable` si una llamada puede pasar o `Refused` si Jira la rechaza con
+certeza, responde algo que no se lee o da una opción sin id o sin nombre); el alta con lo elegido suma
+`fields.components` y `fields.priority`. El cliente (`IHelpdeskTicketClient`)
 espera 30 s por llamada, devuelve el resultado sin excepciones y no lleva el token en nada; una búsqueda rechazada cuenta
 como incierta, porque no asegura que no haya ticket. El cuerpo de un rechazo sólo lo lee el alta, para reconocer
 `ClassificationRejected`, y no sale del cliente.
@@ -504,8 +506,12 @@ descripciones. El ticket la espera un minuto como mucho, y la persona no ve la c
 - **Sin la IA disponible** (`IAssistantOperations` no dice `available`: sin el módulo de IA, la versión apagada del
   núcleo dice `notInstalled`), el ticket sale «sin IA» y no espera.
 - **Las opciones** se leen de Jira en ese momento, con la misma cuenta ([las llamadas](#el-envío-a-jira)): los
-  componentes de `SOP` sin los archivados y las prioridades de su esquema, con id, nombre y descripción. Nada se configura
-  en la app ni en el despliegue. Si no se pueden leer por algo que puede pasar (408, 429, 5xx o sin respuesta), el intento
+  componentes y las prioridades que acepta el alta del tipo del pedido (problema o mejora), con id, nombre y descripción.
+  Salen de la metadata del alta, que ya deja afuera lo que el alta no toma, como los componentes archivados, y la
+  descripción de cada prioridad, de su propia lectura; un campo que no está en la pantalla de alta deja su lista vacía.
+  El token sigue con sólo `read:jira-work` y `write:jira-work`: buscar prioridades (`priority/search`) pide otro alcance
+  y Jira lo rechaza con 401 (AB-263). Nada se configura en la app ni en el despliegue. Si no se pueden leer por algo que
+  puede pasar (408, 429, 5xx o sin respuesta), el intento
   cuenta como fallido, como el alta, y espera su reintento; si Jira rechaza la lectura con certeza (otro 4xx o una
   respuesta que no se lee), el ticket sale enseguida «no se pudieron leer», sin reintentos que darían lo mismo; sin
   componentes ni prioridades, el ticket sale «sin opciones».
@@ -848,10 +854,11 @@ La fase 5 suma `HelpdeskClassificationTests` en dominio (pedida, clasificada o s
 opciones, la espera sin contar un intento y el rechazo de Jira); en Application, `HelpdeskClassificationAssistantCapabilitySourceTests`,
 `HelpdeskClassificationRequestPolicyTests` (canal, Actor, vencimiento, datos sin nombre ni correo y el corte de la
 descripción), `HelpdeskLimitsServiceTests` (`classifies`) y, con un motor en memoria, los casos de la clasificación en
-`HelpdeskDispatchServiceTests` (también la propuesta que se mira tarde, las opciones rechazadas o que no entran y su log);
-y en integración, `JiraHelpdeskTicketClientTests` (las opciones por páginas y sin archivados, rechazadas con certeza o
-no disponibles, el alta con componente y prioridad, `ClassificationRejected` sólo con un 400 que nombra esos campos y la
-línea «Clasificación»), la clasificación en `jsonb` y su lector en `HelpdeskRequestPersistenceTests`, `classifies` y su
+`HelpdeskDispatchServiceTests` (también la propuesta que se mira tarde, las opciones del tipo del pedido, las rechazadas o
+que no entran y su log); y en integración, `JiraHelpdeskTicketClientTests` (las opciones de la metadata del alta del
+tipo, por páginas y con la descripción de cada prioridad, sin las llamadas que el alcance del token no permite, un campo
+fuera de la pantalla con su lista vacía, rechazadas con certeza o no disponibles, el alta con componente y prioridad,
+`ClassificationRejected` sólo con un 400 que nombra esos campos y la línea «Clasificación»), la clasificación en `jsonb` y su lector en `HelpdeskRequestPersistenceTests`, `classifies` y su
 ejemplo `helpdesk-limits-classifies` en `HelpdeskRequestEndpointsTests` y `HelpdeskClassificationDispatchTests` sobre
 PostgreSQL, `SimulatedJira` y `SimulatedAssistant`, que como el motor no da la propuesta vencida (clasificado, mirado
 tarde, sin IA, la IA que falla, el minuto vencido con la cancelación, la clasificación que lanza, el rechazo de los campos

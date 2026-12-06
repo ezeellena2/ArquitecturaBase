@@ -324,6 +324,19 @@ public sealed class HelpdeskDispatchServiceTests
         Assert.Empty(fixture.Assistant.Canceled);
     }
 
+    [Theory]
+    [InlineData(HelpdeskRequestType.Problem)]
+    [InlineData(HelpdeskRequestType.Improvement)]
+    public async Task The_options_are_those_of_the_type_of_the_request_whose_ticket_they_go_in(HelpdeskRequestType type)
+    {
+        var fixture = new Fixture(classifies: true) { RequestType = type };
+        var request = await fixture.AddRequestAsync();
+
+        Assert.Equal(HelpdeskDispatchOutcome.Waiting, await fixture.CycleAsync(request.Id));
+
+        Assert.Equal([type], fixture.Jira.OptionsTypes);
+    }
+
     [Fact]
     public async Task A_submission_the_engine_refuses_for_its_quota_sends_the_ticket_unclassified_at_once()
     {
@@ -557,6 +570,9 @@ public sealed class HelpdeskDispatchServiceTests
         public FakeAssistant Assistant { get; }
         public FakeLogger<HelpdeskClassificationService> ClassificationLog { get; } = new();
 
+        /// <summary>El tipo de los pedidos que suma (un problema, si no se dice).</summary>
+        public HelpdeskRequestType RequestType { get; init; } = HelpdeskRequestType.Problem;
+
         public Task<HelpdeskRequest> AddRequestAsync(params byte[][] captures) =>
             AddRequestWithVideoAsync(null, null, captures);
 
@@ -564,7 +580,7 @@ public sealed class HelpdeskDispatchServiceTests
         {
             var fileIds = captures.Select(_ => Guid.CreateVersion7()).ToArray();
             var videoId = video is null ? (Guid?)null : Guid.CreateVersion7();
-            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda el formulario", "Al apretar Guardar no pasa nada.",
+            var request = HelpdeskRequest.Create(RequestType, "No guarda el formulario", "Al apretar Guardar no pasa nada.",
                 Guid.CreateVersion7(), "Ana Pruebas", "ana@example.com", "Formularios", "/forms/123", null, "abc1234", fileIds,
                 Time.GetUtcNow().UtcDateTime, videoId).Value;
             for (var position = 0; position < captures.Length; position++)
@@ -723,7 +739,10 @@ public sealed class HelpdeskDispatchServiceTests
 
         /// <summary>La pantalla de alta no tiene los campos: un alta con la clasificación de la IA se rechaza sin crear nada.</summary>
         public bool RejectClassification { get; set; }
-        public int OptionsCalls { get; private set; }
+        public int OptionsCalls => OptionsTypes.Count;
+
+        /// <summary>El tipo del pedido de cada lectura de las opciones, en orden.</summary>
+        public List<HelpdeskRequestType> OptionsTypes { get; } = [];
 
         public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken)
         {
@@ -786,9 +805,9 @@ public sealed class HelpdeskDispatchServiceTests
         public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The dispatch of requests does not query the changes.");
 
-        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken)
+        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken)
         {
-            OptionsCalls++;
+            OptionsTypes.Add(type);
             events.Add("options");
             return Task.FromResult(Options);
         }

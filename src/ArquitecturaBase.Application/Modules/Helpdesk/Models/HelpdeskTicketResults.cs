@@ -24,8 +24,8 @@ public abstract record HelpdeskTicketCreateResult
 }
 
 /// <summary>
-/// Las opciones de la clasificación (fase 5): los componentes del proyecto del soporte, sin los archivados, y las
-/// prioridades de su esquema, cada uno con su id, su nombre y su descripción. Si no se leen, <see cref="Unavailable"/> puede
+/// Las opciones de la clasificación (fase 5): los componentes y las prioridades que acepta el alta del tipo del pedido, cada
+/// uno con su id, su nombre y su descripción. Si no se leen, <see cref="Unavailable"/> puede
 /// pasar (408, 429, 5xx, timeout o falla de red) y <see cref="Refused"/> es cierto: pedirlas otra vez daría lo mismo.
 /// </summary>
 public abstract record HelpdeskClassificationOptionsResult

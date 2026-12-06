@@ -19,19 +19,17 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 /// crear y responder 500 (<see cref="LoseNextCreateResponse"/>), tardar en que la búsqueda vea un ticket
 /// (<see cref="SearchLag"/>, en el reloj de los tests), fallar siempre hasta que vuelve (<see cref="Down"/>), rechazar la
 /// próxima alta (<see cref="RejectNextCreate"/>) y fallar la próxima subida de una captura (<see cref="FailNextUploadOf"/>).
-/// Para la clasificación (fase 5), el proyecto tiene los componentes de <see cref="AddComponent"/> (también archivados) y su
-/// esquema las prioridades de <see cref="AddPriority"/>, que la búsqueda devuelve por páginas de hasta
-/// <see cref="PriorityPageLimit"/>; el alta guarda el componente y la prioridad que trae, y con
-/// <see cref="RejectClassificationFields"/> los rechaza, como cuando cambió la pantalla de alta.
+/// Para la clasificación (fase 5), la pantalla de alta de cualquier tipo tiene «Componentes», con los de
+/// <see cref="AddComponent"/>, y «Prioridad», con las de <see cref="AddPriority"/>: la metadata del alta los da por páginas de
+/// hasta <see cref="FieldPageLimit"/> campos, con las prioridades sin descripción, que da <c>GET /rest/api/3/priority/{id}</c>;
+/// el alta guarda el componente y la prioridad que trae, y con <see cref="RejectClassificationFields"/> los rechaza, como
+/// cuando cambió la pantalla de alta.
 /// </summary>
 internal sealed partial class SimulatedJira(TimeProvider clock, string accountEmail, string apiToken) : HttpMessageHandler
 {
-    /// <summary>El id que el sitio simulado le da al proyecto del soporte, cualquiera sea su clave.</summary>
-    public const string ProjectId = "10000";
-
     private readonly Lock gate = new();
     private readonly List<SimulatedJiraIssue> issues = [];
-    private readonly List<(string Id, string Name, string Description, bool Archived)> projectComponents = [];
+    private readonly List<(string Id, string Name, string Description)> projectComponents = [];
     private readonly List<(string Id, string Name, string Description)> schemePriorities = [];
     private int nextComponentId = 10100;
     private int nextPriorityId = 1;
@@ -62,22 +60,22 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     /// <summary>Caído: cada llamada responde 503 sin hacer nada, hasta que vuelve.</summary>
     public bool Down { get; set; }
 
-    /// <summary>Cuántas prioridades devuelve como mucho cada página de la búsqueda, aunque se pidan más (50, como Jira).</summary>
-    public int PriorityPageLimit { get; set; } = 50;
+    /// <summary>Cuántos campos devuelve como mucho cada página de la metadata del alta, aunque se pidan más (50, como Jira).</summary>
+    public int FieldPageLimit { get; set; } = 50;
 
     /// <summary>
-    /// La pantalla de alta ya no tiene «Componentes» ni «Prioridad»: un alta que trae alguno responde 400 con un error por
-    /// cada uno y no crea nada, hasta que se apaga. El alta sin ellos sigue andando.
+    /// La pantalla de alta perdió «Componentes» y «Prioridad» después de leer las opciones: un alta que trae alguno responde
+    /// 400 con un error por cada uno y no crea nada, hasta que se apaga. El alta sin ellos sigue andando.
     /// </summary>
     public bool RejectClassificationFields { get; set; }
 
-    /// <summary>Suma un componente al proyecto, con su descripción (vacía es sin descripción) y archivado o no; devuelve su id.</summary>
-    public string AddComponent(string name, string description = "", bool archived = false)
+    /// <summary>Suma un componente al proyecto, con su descripción (vacía es sin descripción); devuelve su id.</summary>
+    public string AddComponent(string name, string description = "")
     {
         lock (gate)
         {
             var id = (nextComponentId++).ToString(CultureInfo.InvariantCulture);
-            projectComponents.Add((id, name, description, archived));
+            projectComponents.Add((id, name, description));
             return id;
         }
     }
@@ -283,12 +281,8 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
 
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/issue") return await CreateAsync(request, cancellationToken);
         if (request.Method == HttpMethod.Post && path == "/rest/api/3/search/jql") return await SearchAsync(request, cancellationToken);
-        if (request.Method == HttpMethod.Get && ProjectPath().Match(path) is { Success: true } project)
-        {
-            return project.Groups[2].Success ? ListComponents() : Json(HttpStatusCode.OK, new JsonObject { ["id"] = ProjectId, ["key"] = project.Groups[1].Value });
-        }
-
-        if (request.Method == HttpMethod.Get && path == "/rest/api/3/priority/search") return SearchPriorities(request.RequestUri!.Query);
+        if (request.Method == HttpMethod.Get && CreationMetadataPath().IsMatch(path)) return ListCreationFields(request.RequestUri!.Query);
+        if (request.Method == HttpMethod.Get && PriorityPath().Match(path) is { Success: true } priority) return GetPriority(priority.Groups[1].Value);
         if (CommentPath().Match(path) is { Success: true } commented)
         {
             if (request.Method == HttpMethod.Get) return ListComments(commented.Groups[1].Value, request.RequestUri!.Query);
@@ -396,44 +390,64 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         });
     }
 
-    // The components of the project, the archived ones too, as Jira returns them: the description only when there is one.
-    private HttpResponseMessage ListComponents()
-    {
-        lock (gate)
-        {
-            return Json(HttpStatusCode.OK, new JsonArray([.. projectComponents.Select(component =>
-            {
-                var node = new JsonObject { ["id"] = component.Id, ["name"] = component.Name, ["archived"] = component.Archived };
-                if (component.Description.Length > 0) node["description"] = component.Description;
-                return (JsonNode)node;
-            })]));
-        }
-    }
-
-    // A page of the priorities of the scheme, from startAt and up to the limit of the page. As Jira, an unknown project id
-    // filters nothing.
-    private HttpResponseMessage SearchPriorities(string query)
+    // A page of the fields of the creation screen of any type, from startAt and up to the limit of the page, as the creation
+    // metadata gives them: the components with their description, only when there is one, and the priorities without it.
+    private HttpResponseMessage ListCreationFields(string query)
     {
         var parameters = HttpUtility.ParseQueryString(query);
         var startAt = int.Parse(parameters["startAt"] ?? "0", CultureInfo.InvariantCulture);
-        var maxResults = Math.Min(int.Parse(parameters["maxResults"] ?? "50", CultureInfo.InvariantCulture), PriorityPageLimit);
+        var maxResults = Math.Min(int.Parse(parameters["maxResults"] ?? "50", CultureInfo.InvariantCulture), FieldPageLimit);
         lock (gate)
         {
-            var page = schemePriorities.Skip(startAt).Take(maxResults).ToArray();
+            JsonObject[] fields =
+            [
+                CreationField("issuetype", "Tipo de incidencia", required: true),
+                CreationField("summary", "Resumen", required: true),
+                CreationField("components", "Componentes", values: [.. projectComponents.Select(component =>
+                {
+                    var node = new JsonObject { ["id"] = component.Id, ["name"] = component.Name };
+                    if (component.Description.Length > 0) node["description"] = component.Description;
+                    return node;
+                })]),
+                CreationField("description", "Descripción"),
+                CreationField("priority", "Prioridad", values: [.. schemePriorities.Select(priority => new JsonObject
+                {
+                    ["id"] = priority.Id,
+                    ["name"] = priority.Name,
+                    ["iconUrl"] = $"https://simulated.atlassian.net/images/icons/priorities/{priority.Id}.svg",
+                })]),
+                CreationField("labels", "Etiquetas"),
+            ];
+            var page = fields.Skip(startAt).Take(maxResults).ToArray();
             return Json(HttpStatusCode.OK, new JsonObject
             {
                 ["startAt"] = startAt,
                 ["maxResults"] = maxResults,
-                ["total"] = schemePriorities.Count,
-                ["isLast"] = startAt + page.Length >= schemePriorities.Count,
-                ["values"] = new JsonArray([.. page.Select(priority =>
-                {
-                    var node = new JsonObject { ["id"] = priority.Id, ["name"] = priority.Name };
-                    if (priority.Description.Length > 0) node["description"] = priority.Description;
-                    return (JsonNode)node;
-                })]),
+                ["total"] = fields.Length,
+                ["fields"] = new JsonArray([.. page]),
             });
         }
+    }
+
+    // One priority of the scheme with its description, only when there is one; 404 if there is no such priority.
+    private HttpResponseMessage GetPriority(string id)
+    {
+        lock (gate)
+        {
+            var index = schemePriorities.FindIndex(priority => priority.Id == id);
+            if (index < 0) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            var (_, name, description) = schemePriorities[index];
+            var node = new JsonObject { ["id"] = id, ["name"] = name, ["statusColor"] = "#ffd351" };
+            if (description.Length > 0) node["description"] = description;
+            return Json(HttpStatusCode.OK, node);
+        }
+    }
+
+    private static JsonObject CreationField(string id, string name, bool required = false, JsonObject[]? values = null)
+    {
+        var field = new JsonObject { ["required"] = required, ["name"] = name, ["fieldId"] = id, ["key"] = id, ["operations"] = new JsonArray("set") };
+        if (values is not null) field["allowedValues"] = new JsonArray([.. values]);
+        return field;
     }
 
     private HttpResponseMessage GetStatus(string key)
@@ -643,8 +657,11 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     [GeneratedRegex("^/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/transitions$")]
     private static partial Regex TransitionPath();
 
-    [GeneratedRegex("^/rest/api/3/project/([A-Z][A-Z0-9_]*)(/components)?$")]
-    private static partial Regex ProjectPath();
+    [GeneratedRegex("^/rest/api/3/issue/createmeta/[A-Z][A-Z0-9_]*/issuetypes/[0-9]+$")]
+    private static partial Regex CreationMetadataPath();
+
+    [GeneratedRegex("^/rest/api/3/priority/([0-9]+)$")]
+    private static partial Regex PriorityPath();
 
     [GeneratedRegex("labels = \"([^\"]+)\"")]
     private static partial Regex LabelClause();

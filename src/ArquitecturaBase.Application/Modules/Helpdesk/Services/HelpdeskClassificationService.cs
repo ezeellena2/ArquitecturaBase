@@ -57,7 +57,8 @@ internal sealed partial class HelpdeskClassificationService(
         var availability = await assistant.GetAvailabilityAsync(cancellationToken);
         if (availability.State != Available) return await UnclassifiedAsync(work, HelpdeskUnclassifiedReason.NoAssistant, cancellationToken);
 
-        var listed = await tickets.ListClassificationOptionsAsync(cancellationToken);
+        // The options its creation accepts: those of the issue type of the request.
+        var listed = await tickets.ListClassificationOptionsAsync(work.Draft.Type, cancellationToken);
         if (listed is HelpdeskClassificationOptionsResult.Refused { StatusCode: var status })
         {
             // Certain: reading them again gives the same, so the ticket does not wait for retries that cannot classify it (JT52).

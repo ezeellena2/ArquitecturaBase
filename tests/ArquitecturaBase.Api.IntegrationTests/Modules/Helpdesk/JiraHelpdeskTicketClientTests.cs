@@ -828,18 +828,17 @@ public sealed class JiraHelpdeskTicketClientTests
     // Fase 5: the options of the classification and the ticket created with them, against the simulated Jira and the fake.
 
     [Fact]
-    public async Task The_options_are_the_components_but_the_archived_ones_and_every_page_of_the_priorities_of_the_scheme()
+    public async Task The_options_are_the_components_and_the_priorities_of_every_page_of_the_creation_screen_with_their_descriptions()
     {
         using var jira = Simulated();
         var forms = jira.AddComponent("Formularios", "Los formularios y sus respuestas.");
-        jira.AddComponent("Anterior", "Ya no se usa.", archived: true);
         var access = jira.AddComponent("Ingreso");
         var highest = jira.AddPriority("Altísima", "Nadie puede usar la app.");
         var high = jira.AddPriority("Alta", "Una tarea principal no anda.");
         var low = jira.AddPriority("Baja");
-        jira.PriorityPageLimit = 2;
+        jira.FieldPageLimit = 2;
 
-        var result = await Against(jira).ListClassificationOptionsAsync(Ct);
+        var result = await Against(jira).ListClassificationOptionsAsync(HelpdeskRequestType.Improvement, Ct);
 
         var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
         Assert.Equal(
@@ -860,7 +859,7 @@ public sealed class JiraHelpdeskTicketClientTests
         using var jira = Simulated();
         var medium = jira.AddPriority("Media", "Molesta, pero se puede seguir.");
 
-        var result = await Against(jira).ListClassificationOptionsAsync(Ct);
+        var result = await Against(jira).ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct);
 
         var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
         Assert.Empty(options.Components);
@@ -875,77 +874,101 @@ public sealed class JiraHelpdeskTicketClientTests
         jira.AddPriority("Alta");
         jira.Down = true;
 
-        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Against(jira).ListClassificationOptionsAsync(Ct));
-    }
-
-    [Fact]
-    public async Task The_options_read_the_project_id_its_components_and_the_priorities_of_that_project_until_the_last_page()
-    {
-        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath switch
-        {
-            "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP","name":"Soporte"}"""),
-            "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK,
-                """[{"id":"10100","name":"Formularios","description":"Los formularios.","archived":false},{"id":"10101","name":"Anterior","archived":true}]"""),
-            _ when request.RequestUri.Query.Contains("startAt=0", StringComparison.Ordinal) => Json(HttpStatusCode.OK,
-                """{"startAt":0,"maxResults":1,"total":2,"isLast":false,"values":[{"id":"2","name":"Alta","description":"Una tarea principal no anda."}]}"""),
-            _ => Json(HttpStatusCode.OK, """{"startAt":1,"maxResults":1,"total":2,"isLast":true,"values":[{"id":"4","name":"Baja"}]}"""),
-        });
-
-        var result = await Create(handler).ListClassificationOptionsAsync(Ct);
-
-        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
-        Assert.Equal([new HelpdeskClassificationOption("10100", "Formularios", "Los formularios.")], options.Components);
-        Assert.Equal(
-            [new HelpdeskClassificationOption("2", "Alta", "Una tarea principal no anda."), new HelpdeskClassificationOption("4", "Baja", "")],
-            options.Priorities);
-        Assert.Equal(4, handler.Requests.Count);
-        AssertCall(handler.Requests[0], HttpMethod.Get, "/rest/api/3/project/SOP");
-        AssertCall(handler.Requests[1], HttpMethod.Get, "/rest/api/3/project/SOP/components");
-        AssertCall(handler.Requests[2], HttpMethod.Get, "/rest/api/3/priority/search");
-        Assert.Equal("?projectId=10040&startAt=0&maxResults=100", handler.Requests[2].Uri.Query);
-        Assert.Equal("?projectId=10040&startAt=1&maxResults=100", handler.Requests[3].Uri.Query);
+        Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(await Against(jira).ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct));
     }
 
     [Theory]
-    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.NotFound, "refused")]
-    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.Forbidden, "refused")]
-    [InlineData("/rest/api/3/priority/search", HttpStatusCode.BadRequest, "refused")]
-    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.Unauthorized, "refused")]
-    [InlineData("/rest/api/3/project/SOP", HttpStatusCode.TooManyRequests, "unavailable")]
-    [InlineData("/rest/api/3/project/SOP/components", HttpStatusCode.RequestTimeout, "unavailable")]
-    [InlineData("/rest/api/3/priority/search", HttpStatusCode.ServiceUnavailable, "unavailable")]
-    [InlineData("/rest/api/3/priority/search", HttpStatusCode.InternalServerError, "unavailable")]
+    [InlineData(HelpdeskRequestType.Problem, "10001")]
+    [InlineData(HelpdeskRequestType.Improvement, "10002")]
+    public async Task The_options_come_by_pages_from_the_creation_metadata_of_the_type_and_each_priority_by_its_id_within_the_scopes_of_the_token(
+        HelpdeskRequestType type, string issueTypeId)
+    {
+        var metadata = $"/rest/api/3/issue/createmeta/SOP/issuetypes/{issueTypeId}";
+        using var handler = new FakeJira(request => request.RequestUri!.PathAndQuery switch
+        {
+            var path when path == metadata + "?startAt=0&maxResults=100" => Json(HttpStatusCode.OK, FieldsPage(0, 5,
+                FieldJson("issuetype", """[{"id":"10001","name":"Error","description":"Algo no anda."}]"""),
+                FieldJson("summary"),
+                FieldJson("components",
+                    """[{"self":"https://x","id":"10100","name":"Formularios","description":"Los formularios."},{"self":"https://x","id":"10101","name":"Ingreso"}]"""))),
+            var path when path == metadata + "?startAt=3&maxResults=100" => Json(HttpStatusCode.OK, FieldsPage(3, 5,
+                FieldJson("priority", """[{"self":"https://x","iconUrl":"https://x","name":"Alta","id":"2"},{"self":"https://x","iconUrl":"https://x","name":"Baja","id":"4"}]"""),
+                FieldJson("labels"))),
+            "/rest/api/3/priority/2" => Json(HttpStatusCode.OK,
+                """{"self":"https://x","statusColor":"#f15C75","description":"Una tarea principal no anda.","iconUrl":"https://x","name":"Alta","id":"2"}"""),
+            "/rest/api/3/priority/4" => Json(HttpStatusCode.OK, """{"self":"https://x","statusColor":"#707070","iconUrl":"https://x","name":"Baja","id":"4"}"""),
+            // The token of the support has only read:jira-work and write:jira-work: searching the priorities, or reading their
+            // scheme, is refused for its scope (AB-263).
+            _ => Json(HttpStatusCode.Unauthorized, """{"code":401,"message":"Unauthorized; scope does not match"}"""),
+        });
+
+        var result = await Create(handler).ListClassificationOptionsAsync(type, Ct);
+
+        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
+        Assert.Equal(
+            [new HelpdeskClassificationOption("10100", "Formularios", "Los formularios."), new HelpdeskClassificationOption("10101", "Ingreso", "")],
+            options.Components);
+        Assert.Equal(
+            [new HelpdeskClassificationOption("2", "Alta", "Una tarea principal no anda."), new HelpdeskClassificationOption("4", "Baja", "")],
+            options.Priorities);
+        Assert.Equal(
+            [metadata + "?startAt=0&maxResults=100", metadata + "?startAt=3&maxResults=100", "/rest/api/3/priority/2", "/rest/api/3/priority/4"],
+            handler.Requests.Select(request => request.Uri.PathAndQuery));
+        Assert.All(handler.Requests, request => AssertCall(request, HttpMethod.Get, request.Uri.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task A_field_that_is_not_on_the_creation_screen_leaves_its_list_empty()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK,
+            FieldsPage(0, 2, FieldJson("summary"), FieldJson("components", """[{"id":"10100","name":"Formularios","description":"Los formularios."}]"""))));
+
+        var result = await Create(handler).ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct);
+
+        var options = Assert.IsType<HelpdeskClassificationOptionsResult.Listed>(result).Options;
+        Assert.Equal([new HelpdeskClassificationOption("10100", "Formularios", "Los formularios.")], options.Components);
+        Assert.Empty(options.Priorities);
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("/rest/api/3/issue/createmeta/SOP/issuetypes/10001", HttpStatusCode.NotFound, "refused")]
+    [InlineData("/rest/api/3/issue/createmeta/SOP/issuetypes/10001", HttpStatusCode.Unauthorized, "refused")]
+    [InlineData("/rest/api/3/issue/createmeta/SOP/issuetypes/10001", HttpStatusCode.TooManyRequests, "unavailable")]
+    [InlineData("/rest/api/3/issue/createmeta/SOP/issuetypes/10001", HttpStatusCode.ServiceUnavailable, "unavailable")]
+    [InlineData("/rest/api/3/priority/2", HttpStatusCode.Forbidden, "refused")]
+    [InlineData("/rest/api/3/priority/2", HttpStatusCode.NotFound, "refused")]
+    [InlineData("/rest/api/3/priority/2", HttpStatusCode.RequestTimeout, "unavailable")]
+    [InlineData("/rest/api/3/priority/2", HttpStatusCode.InternalServerError, "unavailable")]
     public async Task A_failing_call_leaves_the_options_unread_refused_for_good_by_another_4xx_or_unavailable_while_it_may_pass(
         string failingPath, HttpStatusCode status, string expected)
     {
         using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath == failingPath
             ? Json(status, "{}")
-            : request.RequestUri.AbsolutePath switch
-            {
-                "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP"}"""),
-                "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK, """[{"id":"10100","name":"Formularios"}]"""),
-                _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
-            });
+            : request.RequestUri.AbsolutePath == "/rest/api/3/priority/2"
+                ? Json(HttpStatusCode.OK, """{"id":"2","name":"Alta","description":"Una tarea principal no anda."}""")
+                : Json(HttpStatusCode.OK, FieldsPage(0, 2,
+                    FieldJson("components", """[{"id":"10100","name":"Formularios"}]"""), FieldJson("priority", """[{"id":"2","name":"Alta"}]"""))));
 
-        var result = await Create(handler).ListClassificationOptionsAsync(Ct);
+        var result = await Create(handler).ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct);
 
         if (expected == "refused") Assert.Equal((int)status, Assert.IsType<HelpdeskClassificationOptionsResult.Refused>(result).StatusCode);
         else Assert.IsType<HelpdeskClassificationOptionsResult.Unavailable>(result);
     }
 
     [Theory]
-    [InlineData("""[{"id":"10100","name":"  "}]""")]
-    [InlineData("""[{"name":"Formularios"}]""")]
-    public async Task An_option_without_its_id_or_its_name_refuses_the_options_for_good(string components)
+    [InlineData("components", """[{"id":"10100","name":"  "}]""")]
+    [InlineData("components", """[{"name":"Formularios"}]""")]
+    [InlineData("priority", """[{"id":"2"}]""")]
+    public async Task An_option_without_its_id_or_its_name_refuses_the_options_for_good(string field, string allowedValues)
     {
-        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath switch
-        {
-            "/rest/api/3/project/SOP" => Json(HttpStatusCode.OK, """{"id":"10040","key":"SOP"}"""),
-            "/rest/api/3/project/SOP/components" => Json(HttpStatusCode.OK, components),
-            _ => Json(HttpStatusCode.OK, """{"startAt":0,"maxResults":100,"total":1,"isLast":true,"values":[{"id":"2","name":"Alta"}]}"""),
-        });
+        using var handler = new FakeJira(request => request.RequestUri!.AbsolutePath == "/rest/api/3/priority/2"
+            ? Json(HttpStatusCode.OK, """{"id":"2","name":"Alta"}""")
+            : Json(HttpStatusCode.OK, FieldsPage(0, 1, FieldJson(field, allowedValues))));
 
-        Assert.Null(Assert.IsType<HelpdeskClassificationOptionsResult.Refused>(await Create(handler).ListClassificationOptionsAsync(Ct)).StatusCode);
+        var result = await Create(handler).ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct);
+
+        Assert.Null(Assert.IsType<HelpdeskClassificationOptionsResult.Refused>(result).StatusCode);
     }
 
     [Fact]
@@ -1083,6 +1106,15 @@ public sealed class JiraHelpdeskTicketClientTests
         new HelpdeskClassificationChoice(priorityId, "Alta"),
         "Falla al guardar un formulario.");
 
+    // A page of the creation metadata of an issue type, as Jira gives it: the fields of the screen from startAt, of total.
+    private static string FieldsPage(int startAt, int total, params string[] fields) =>
+        $$"""{"startAt":{{startAt.ToString(CultureInfo.InvariantCulture)}},"maxResults":{{fields.Length.ToString(CultureInfo.InvariantCulture)}},"total":{{total.ToString(CultureInfo.InvariantCulture)}},"fields":[{{string.Join(',', fields)}}]}""";
+
+    // A field of the creation screen, with the values it takes (a JSON array) when it has a list of them.
+    private static string FieldJson(string fieldId, string? allowedValues = null) =>
+        $$"""{"required":false,"name":"{{fieldId}}","fieldId":"{{fieldId}}","key":"{{fieldId}}","hasDefaultValue":false,"operations":["set"]"""
+        + (allowedValues is null ? "}" : $$""","allowedValues":{{allowedValues}}}""");
+
     private static SimulatedJira Simulated() => new(TimeProvider.System, Email, Token);
 
     private static JiraHelpdeskTicketClient Against(SimulatedJira jira) =>
@@ -1095,7 +1127,7 @@ public sealed class JiraHelpdeskTicketClientTests
         async client => await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct),
         async client => await client.CommentAsync("SOP-7", new HelpdeskCommentDraft("Ana", "Hola", "respuesta-abc"), Ct),
         async client => await client.CheckTicketAsync("SOP-7", Ct),
-        async client => await client.ListClassificationOptionsAsync(Ct),
+        async client => await client.ListClassificationOptionsAsync(HelpdeskRequestType.Problem, Ct),
     ];
 
     private static string ConversationKind(object result) => result switch

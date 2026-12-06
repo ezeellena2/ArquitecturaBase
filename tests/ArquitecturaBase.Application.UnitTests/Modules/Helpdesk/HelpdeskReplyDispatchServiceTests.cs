@@ -481,7 +481,7 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public Task<HelpdeskTicketChangesResult> ListChangedAsync(string label, int? changedWithinMinutes, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not query the changes.");
 
-        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken) =>
+        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The reply dispatch does not classify.");
 
         public Task<HelpdeskCustomerCommentsResult> ListCustomerCommentsAsync(string key, CancellationToken cancellationToken) =>

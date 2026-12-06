@@ -394,7 +394,7 @@ public sealed class HelpdeskSyncServiceTests
 
         public Task<HelpdeskTicketFindResult> FindByLabelAsync(string label, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<HelpdeskTicketAttachmentsResult> ListAttachmentNamesAsync(string key, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
