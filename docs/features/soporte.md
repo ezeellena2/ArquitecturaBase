@@ -1,16 +1,24 @@
 # Soporte: los pedidos al soporte de la app
 
-Regla de la fase 1, «El pedido», programada en el back (AB-124, probado en dev el 2026-12-01) y en el front (AB-125,
-2026-12-02); falta sólo la prueba a mano del titular en dev. De la fase 2, «Ver la respuesta»
-([abajo](#ver-la-respuesta-fase-2)), programada en el back (AB-173) y en el front (AB-174) el 2026-12-02; falta sólo la
-prueba a mano del titular en dev. De la fase 3, «Video y borrar pedidos»
-([abajo](#video-y-borrar-pedidos-fase-3)), programada en el back (AB-226) el 2026-12-03. De la fase 4, «Pedidos parecidos»
-([abajo](#pedidos-parecidos-fase-4)), programada en el back (AB-189) el 2026-12-04. De la fase 5, «Clasificación con
-IA» ([abajo](#la-clasificación-con-ia-fase-5)), programada en el back (AB-187) y en el front (AB-188) el 2026-12-05;
-faltan la prueba a mano del titular en dev y la calificación real del arnés. De la fase 6, «Reportar el problema» y el
-cierre ([abajo](#reportar-el-problema-y-el-cierre-fase-6)), programada en el back (AB-211) el 2026-12-05; falta el front
-(AB-212). Y de la fase 7, «Pedidos por
-WhatsApp» ([abajo](#pedidos-por-whatsapp-fase-7)), programada en el back (AB-236) el 2026-12-03. Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
+Regla de las siete fases, programadas en el back y en el front:
+- «El pedido» (AB-124 y AB-125);
+- [«Ver la respuesta»](#ver-la-respuesta-fase-2) (AB-173 y AB-174);
+- [«Video y borrar pedidos»](#video-y-borrar-pedidos-fase-3) (AB-226 y AB-227);
+- [«Pedidos parecidos»](#pedidos-parecidos-fase-4) (AB-189 y AB-205);
+- [«Clasificación con IA»](#la-clasificación-con-ia-fase-5) (AB-187 y AB-188);
+- [«Reportar el problema» y el cierre](#reportar-el-problema-y-el-cierre-fase-6) (AB-211 y AB-212);
+- [«Pedidos por WhatsApp»](#pedidos-por-whatsapp-fase-7) (AB-236 y AB-238).
+
+Se probaron en dev contra el Jira real (`SOP`): las dos primeras el 2026-12-01 y el 2026-12-02, y las demás el
+2026-12-06, en el Chrome del titular y con su WhatsApp. Esa prueba trajo dos arreglos:
+- la clasificación lee las opciones de la pantalla de alta, porque el token no puede buscar prioridades (AB-263);
+- «Reportar el problema» cierra el diálogo del menú en el que pasó el error (AB-264).
+
+Quedan sin ver en dev «A mí también me pasa», que necesita un pedido de otra persona, y un pedido «Sistema», porque dev
+no tuvo fallas; los dos los cubren las pruebas de integración. La calificación real del arnés de la fase 5 la decide el
+titular.
+
+Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
 persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el

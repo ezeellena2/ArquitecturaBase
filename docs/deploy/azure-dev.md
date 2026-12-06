@@ -259,7 +259,8 @@ sesión y un reinicio.
 - **WhatsApp prendido en Azure**, con el número, el token, el App Secret y la palabra de verificación de los user-secrets
   (variables `WHATSAPP_*` del script). El webhook de la app de Meta pasó del túnel de la PC a
   `https://<origen>/webhooks/whatsapp`, con los mismos campos. El 2026-11-27 el número de prueba recibió un webhook propio
-  hacia el túnel de la PC, para depurar en local: mientras Azure dev use ese mismo número, no recibe mensajes. Azure pasa a
+  hacia el túnel de la PC, para depurar en local, y el 2026-12-06 se le sacó para probar Soporte por WhatsApp: los
+  mensajes van otra vez a Azure dev. Mientras el número tenga su webhook propio, Azure dev no los recibe. Azure pasa a
   un número propio (un chip) cambiando `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` y `WHATSAPP_DISPLAY_PHONE_NUMBER`
   ([en local](../guides/whatsapp-en-local.md#el-túnel-para-recibir-los-webhooks)).
 - **IA.** Los perfiles calificados (`ArtificialIntelligence:Assistant:*`: texto, documentos y audio) y la clave de Google
