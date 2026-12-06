@@ -102,7 +102,9 @@ Azure, falta:
    ([despliegue](../guides/despliegue.md#soporte-las-variables-de-jira)). Soporte llega apagado hasta que el script
    reciba las variables `HELPDESK_JIRA_*`.
 2. **El cliente siguiente**, con la [receta](../deploy/produccion-por-cliente.md#alta-de-un-cliente), cuando el titular
-   tenga [sus datos](#lo-que-hace-el-titular-por-cada-cliente).
+   tenga [sus datos](#lo-que-hace-el-titular-por-cada-cliente). La segunda instalación de producción se creó y publicó
+   el 2026-12-06 ([AB-273](https://ezequielellena0003.atlassian.net/browse/AB-273)). Le faltan su clave de IA, la
+   información del negocio y, cuando el cliente lo tenga, su número de WhatsApp.
 3. **El dominio propio** (PR6), cuando el titular compre el dominio; hasta entonces cada instalación usa el nombre de
    Azure.
 4. **De la marca**, el logo en el PDF de una respuesta
