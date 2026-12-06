@@ -13,11 +13,12 @@ internal static partial class QualificationHost
 
     static partial void AddSupportOverrides(Dictionary<string, string?> overrides)
     {
+        // The keys of `HelpdeskOptions`, which the app validates at start: all of them fictitious, so no real Jira is reached.
         overrides["Helpdesk:Jira:BaseUrl"] = "https://qualification-jira.example.invalid";
-        overrides["Helpdesk:Jira:Email"] = "qualification@example.invalid";
+        overrides["Helpdesk:Jira:AccountEmail"] = "qualification@example.invalid";
         overrides["Helpdesk:Jira:ApiToken"] = "qualification-fictitious-token";
         overrides["Helpdesk:Jira:ProjectKey"] = "SOP";
-        overrides["Helpdesk:Jira:InstallationLabel"] = "inst-qualification";
+        overrides["Helpdesk:CustomerLabel"] = "cliente-calificacion";
         overrides["Helpdesk:Jira:ProblemIssueTypeId"] = "10001";
         overrides["Helpdesk:Jira:ImprovementIssueTypeId"] = "10002";
         overrides["Helpdesk:Worker:ProcessInBackground"] = "false";

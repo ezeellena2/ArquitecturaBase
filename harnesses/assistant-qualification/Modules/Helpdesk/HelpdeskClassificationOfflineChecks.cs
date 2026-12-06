@@ -1,7 +1,13 @@
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
+using ArquitecturaBase.Application.Modules.Helpdesk;
+using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AssistantQualification;
 
@@ -9,12 +15,42 @@ internal static class HelpdeskClassificationOfflineChecks
 {
     public static readonly Action[] All =
     [
+        Helpdesk_qualification_turns_the_module_on_with_options_the_app_accepts,
         Helpdesk_classification_cases_cover_phase_five_and_fit_the_engine_text,
         Helpdesk_classification_cases_stay_within_the_daily_quota_and_the_hourly_cap,
         Helpdesk_classification_request_carries_the_whole_request_without_the_person,
         Helpdesk_classification_oracle_accepts_what_fits_and_rejects_drift_or_injection,
         Helpdesk_classification_ledgers_resume_only_their_exact_context,
     ];
+
+    // The isolated host turns Soporte on with fictitious values over the public configuration of the Api. They have to pass the
+    // app's own validation at start: on 2026-12-06 the first real run stopped there because two keys had old names.
+    public static void Helpdesk_qualification_turns_the_module_on_with_options_the_app_accepts()
+    {
+        var repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        var settings = new QualificationSettings("fictitious_run", repository, Path.GetTempPath(),
+            "Host=localhost;Database=appdb;Username=fictitious",
+            "Host=localhost;Database=assistant_qualification_fictitious_run;Username=fictitious", "localhost:6379");
+        var configuration = QualificationHost.PublicConfiguration(repository)
+            .AddInMemoryCollection(QualificationHost.RuntimeOverrides(settings)).Build();
+        using var provider = new ServiceCollection().AddLogging().AddHelpdeskApplication().AddHelpdeskInfrastructure(configuration)
+            .BuildServiceProvider();
+        HelpdeskOptions options;
+        try
+        {
+            options = provider.GetRequiredService<IOptions<HelpdeskOptions>>().Value;
+        }
+        catch (OptionsValidationException)
+        {
+            throw new InvalidOperationException("Offline helpdesk classification check failed.");
+        }
+
+        // On, and never toward a real Jira, whatever the local user-secrets hold.
+        Require(options.IsEnabled
+            && Uri.TryCreate(options.Jira.BaseUrl, UriKind.Absolute, out var jira) && jira.Host.EndsWith(".invalid", StringComparison.Ordinal)
+            && options.Jira.AccountEmail is { } email && email.EndsWith("@example.invalid", StringComparison.Ordinal)
+            && options.Jira.ApiToken == "qualification-fictitious-token");
+    }
 
     public static void Helpdesk_classification_cases_cover_phase_five_and_fit_the_engine_text()
     {
