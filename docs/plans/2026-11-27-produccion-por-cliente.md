@@ -111,6 +111,11 @@ Azure, falta:
 5. **Las pruebas a mano del despliegue:** que dos instalaciones no comparten nada
    ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)) y restaurar a un momento dado
    ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)).
+6. **El log del sondeo vacío** ([AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271)). Los sondeos de
+   WhatsApp y Formularios escriben dos líneas en cada vuelta aunque no tengan trabajo, y suman unos 340 MB de log por día
+   en cada instalación. Pasados los 5 GB gratis del mes de la cuenta, Log Analytics cobra por eso unos USD 28 por mes por
+   instalación, y el costo queda por encima del de la [receta](../deploy/produccion-por-cliente.md). La regla que lo
+   evita ya está en [backend.md](../architecture/backend.md#validación-guardado-y-errores).
 
 ## Fuera de este plan
 
