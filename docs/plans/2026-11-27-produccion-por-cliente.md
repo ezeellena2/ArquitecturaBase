@@ -1,6 +1,6 @@
 # Producción por cliente: una instalación por empresa
 
-Estado: **T1 a T5 hechas el 2026-11-27: la primera instalación de producción quedó publicada. T6 y T7 (el consumo en el backend) programadas el mismo día; T8, la pantalla, en curso.** La receta para usarlo está en [producción por cliente](../deploy/produccion-por-cliente.md). El titular ya tiene clientes y decidió que, mientras el multitenant
+Estado: **T1 a T8 hechas.** T1 a T5 el 2026-11-27, con la primera instalación de producción publicada; T6 y T7 (el consumo en el backend) el mismo día, y T8, la pantalla, el 2026-12-02 ([AB-19](https://ezequielellena0003.atlassian.net/browse/AB-19)), con los precios del modelo cargados y el cambio de mes mirado en dev y en producción. Lo que falta está en [lo que sigue](#lo-que-sigue-2026-12-06). La receta para usarlo está en [producción por cliente](../deploy/produccion-por-cliente.md). El titular ya tiene clientes y decidió que, mientras el multitenant
 no esté terminado, cada empresa que lo contrata tenga su propia instalación en Azure. Cuando el multitenant esté listo, los
 clientes pasan a él con un plan aparte. [Azure dev](../deploy/azure-dev.md) sigue siendo el ambiente para probar y romper,
 con el número de prueba de WhatsApp.
@@ -90,6 +90,28 @@ tenga los datos del primero. T6 a T8 van en paralelo, con los contratos fijados 
    aprobadas y el medio de pago (según PR10).
 4. Aprobar el gasto (unos USD 35 a 60 por mes por cliente, más los mensajes de WhatsApp) y cada promoción en GitHub.
 
+## Lo que sigue (2026-12-06)
+
+El circuito anduvo de punta a punta con la primera instalación de producción: el alta con el script, las promociones con
+aprobación, el número de WhatsApp con su webhook propio (PR10), la marca y el consumo. Revisado ese día contra GitHub y
+Azure, falta:
+
+1. **Poner al día cada cliente** con «Publicar en un cliente», cuando el titular lo decida: dev cambia con cada push y un
+   cliente queda en su última promoción. Antes de llevarle la fase 3 de Soporte a una instalación que ya existía, se
+   vuelve a correr el script en ella, que le da el rol y el CORS de los videos
+   ([despliegue](../guides/despliegue.md#soporte-las-variables-de-jira)). Soporte llega apagado hasta que el script
+   reciba las variables `HELPDESK_JIRA_*`.
+2. **El cliente siguiente**, con la [receta](../deploy/produccion-por-cliente.md#alta-de-un-cliente), cuando el titular
+   tenga [sus datos](#lo-que-hace-el-titular-por-cada-cliente).
+3. **El dominio propio** (PR6), cuando el titular compre el dominio; hasta entonces cada instalación usa el nombre de
+   Azure.
+4. **De la marca**, el logo en el PDF de una respuesta
+   ([AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269)) y borrar `EmailLogoUrl`
+   ([AB-270](https://ezequielellena0003.atlassian.net/browse/AB-270)).
+5. **Las pruebas a mano del despliegue:** que dos instalaciones no comparten nada
+   ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)) y restaurar a un momento dado
+   ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)).
+
 ## Fuera de este plan
 
 - Pasar los clientes al multitenant, con sus datos: plan aparte cuando el multitenant esté listo.
@@ -98,13 +120,13 @@ tenga los datos del primero. T6 a T8 van en paralelo, con los contratos fijados 
 
 ## Marca por empresa (ME)
 
-Estado: **el titular eligió ME1-A y ME3-B el 2026-11-27. T9 a T12 están en `main` (back y front) con sus tests en verde,
-y la documentación de T13 también.** Faltan:
-- el logo en el encabezado del PDF de una respuesta (módulo de Formularios);
-- borrar la columna `EmailLogoUrl` en el despliegue siguiente, con una migración escrita a mano (la de T9 la dejó porque la
-  imagen anterior la lee mientras corre el bundle);
-- publicar en dev y en producción (push y «Publicar en un cliente», con el visto bueno del titular), cargar ahí su marca
-  y probarla a mano.
+Estado: **el titular eligió ME1-A y ME3-B el 2026-11-27. T9 a T15 están en `main` (back y front) con sus tests en verde,
+publicadas en dev y en producción, con la marca cargada a mano en producción el 2026-11-28.** Faltan:
+- el logo en el encabezado del PDF de una respuesta (módulo de Formularios,
+  [AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269));
+- borrar la columna `EmailLogoUrl` con una migración escrita a mano
+  ([AB-270](https://ezequielellena0003.atlassian.net/browse/AB-270)). La de T9 la dejó porque la imagen anterior la leía
+  mientras corría el bundle; hoy ninguna instalación corre una imagen que la lea.
 
 Las escenas visuales de siempre no traen marca (la banda queda vacía, como antes) para no rehacer las ~500 capturas; las
 escenas `brand-…` muestran un logo, un acento y una letra genéricos.
@@ -230,4 +252,4 @@ de configuración y OpenAPI, los tests de `src/shared`, `src/layouts`, `src/feat
 escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo día (corrida 46172429980, back
 `37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests) y probado a mano ahí:
 piezas propias del panel, el bloqueo por contraste, ↺, «Todos en automático» y las flechas con y sin panel; dev quedó sin
-piezas propias (AB-118, cerrado). Sigue publicarlo en producción cuando el titular lo pida.
+piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con piezas propias de la marca cargadas a mano.
