@@ -238,3 +238,23 @@ que los tiene, por ejemplo `git show 022f3686:docs/plans/2026-11-18-traspaso-mul
 | 18 (`2026-11-23-traspaso-multitenant/`) | Decisiones 270 a 279, en sus cinco tandas |
 
 Siguen abiertos el 19 y el 20, que nombran a estos como lectura previa: sus enlaces apuntan a esta entrada.
+
+## Soporte, 2026-12-06
+
+Con las siete fases de Soporte programadas en el back y en el front y probadas en dev contra el Jira real (AB-124 a
+AB-264), se retiró su plan: la sección G.0 del estudio de integraciones, con las decisiones JT8 a JT74, lo decidido en el
+diseño de cada fase, los tableros elegidos y el estado de las fases. Las demás secciones del estudio siguen. Se recupera
+desde `4c70754f6d1c9e6c34b48d17e6ed85ee6b6c0b39`, el commit anterior a su retiro:
+`git show 4c70754f:docs/plans/integraciones/estudio-2026-10-22.md`. El commit del front de ese momento es
+`aa66fb26810874222ccfd0f408319788ff2aeedc`. Git conserva el relato de cada fase, sus tickets y sus commits.
+
+| Grupo de decisiones | Fuente vigente | Sus pendientes |
+| --- | --- | --- |
+| JT8 a JT74, con lo que reemplaza cada una y lo averiguado para elegir | [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#las-decisiones-del-titular) y sus enmiendas, y para WhatsApp la [enmienda del ADR 0034](../decisions/0034-acciones-del-asistente.md#enmienda-2026-12-02-el-pedido-al-soporte-por-whatsapp) | — |
+| Lo decidido en el diseño de cada fase: el pedido y su envío, la consulta a pedido, el video y el borrado, los parecidos, la clasificación, «¿Se arregló?», los pedidos «Sistema» y los pedidos por WhatsApp | [Soporte](../features/soporte.md) y, para el chat, [WhatsApp](../features/whatsapp.md#casos-del-asistente--2026-11-11) | Lo que quedó sin ver en dev, la calificación del arnés, la subida de la fase 7 a un cliente y el desvío de `*Service` + `*Steps` que encontró esta auditoría, en [verificación y producción](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06) |
+| Los tableros elegidos, SO1 a SO72-A, con lo descartado y sus lienzos | El [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md) | — |
+| La cuenta del soporte, sus permisos en `SOP` y las variables de cada instalación | [La conexión, por despliegue](../features/soporte.md#la-conexión-por-despliegue), [despliegue](../guides/despliegue.md#soporte-las-variables-de-jira) y [producción por cliente](../deploy/produccion-por-cliente.md) | Renovar el token antes del 2027-12-01, en [Azure dev](../deploy/azure-dev.md) |
+| El pedido desde el asistente de Inicio (SO4) | El punto 7 del ADR 0036 y [lo que no entra](../features/soporte.md#lo-que-no-entra) en Soporte | Espera la etapa 1 del motor del [ADR 0034](../decisions/0034-acciones-del-asistente.md) |
+
+Los enlaces a G.0 pasaron al ADR 0036, a Soporte y al diseño del front. En el traspaso 20 al multitenant, que es una foto
+de un momento, apuntan a esta entrada.

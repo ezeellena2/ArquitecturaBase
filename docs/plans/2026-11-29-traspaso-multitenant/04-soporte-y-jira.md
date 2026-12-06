@@ -4,9 +4,9 @@ Es un diseño del 29/11, **sin programar**. Una persona de cualquier empresa le 
 la app, desde una sección «Soporte» o desde el asistente. Cada pedido es un ticket en el Jira de quien provee la app, con
 la etiqueta de su empresa.
 
-**La fuente** es la sección [G.0 del estudio de integraciones](../integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
-que manda sobre G.1 a G.6. Los tableros están en el lienzo «Soporte», que es privado y puede cambiar fuera de Git: lo que
-vale es lo que registra G.0. **Commits:** `8cfb6bbb`, `00ecb7a5`, `8d6991f3` y `7ae573aa`.
+**La fuente** es la sección G.0 del estudio de integraciones, que manda sobre G.1 a G.6 y se retiró el 2026-12-06
+([procedencia](../../history/README.md#soporte-2026-12-06)). Los tableros están en el lienzo «Soporte», que es privado y
+puede cambiar fuera de Git: lo que vale es lo que registra G.0. **Commits:** `8cfb6bbb`, `00ecb7a5`, `8d6991f3` y `7ae573aa`.
 
 ## 1. Qué cambió: un solo Jira, el del proveedor
 

@@ -115,8 +115,7 @@ npm run test:visual
 En el backend:
 
 - Borrá `docs/features/soporte.md`. El [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md) queda como decisión
-  registrada, y [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), si sigue en
-  `docs/plans`, anota que el módulo se quitó.
+  registrada, y su fila del [índice de ADR](../decisions/README.md) anota que el módulo se quitó.
 - Buscá lo que enlaza a lo borrado y arreglalo:
 
   ```bash

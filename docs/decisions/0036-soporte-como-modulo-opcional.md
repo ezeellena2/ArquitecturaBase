@@ -2,9 +2,9 @@
 
 ## Estado
 
-**Aceptada**, 2026-11-29, por el titular. Recoge lo que decidió en
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) (JT8 a JT15) y en el diseño de
-la fase 1 (los tableros SO1 a SO3 y SO5, [registrados en el front](../../../ArquitecturaBaseFront/docs/design/soporte.md)),
+**Aceptada**, 2026-11-29, por el titular. Recoge lo que decidió ese día ([JT8 a JT15](#las-decisiones-del-titular)) y
+en el diseño de la fase 1 (los tableros SO1 a SO3 y SO5,
+[registrados en el front](../../../ArquitecturaBaseFront/docs/design/soporte.md)),
 y rige desde esa fase. Sigue el modelo de módulos de los ADR [0007](0007-whatsapp-como-modulo-opcional.md),
 [0010](0010-catalogo-de-permisos-extensible.md) y [0013](0013-composicion-de-modulos-en-tests.md), y el
 [0018](0018-robustez-proporcional-al-efecto.md) para el efecto en Jira.
@@ -111,8 +111,8 @@ derivado puede no tener un soporte en Jira.
 
 ## Enmienda (2026-12-02): la fase 2, ver la respuesta
 
-Decidida por el titular al diseñar la fase 2 con sus tableros: JT16 y JT17 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO6-A, SO7-A y SO8 en el
+Decidida por el titular al diseñar la fase 2 con sus tableros: [JT16 y JT17](#las-decisiones-del-titular), y SO6-A, SO7-A
+y SO8 en el
 [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 6 y la consecuencia de la
 fase 2.
 
@@ -156,10 +156,9 @@ fase 2.
 
 ## Enmienda (2026-12-02): la fase 3, video y borrar pedidos
 
-Decidida por el titular al diseñar la fase 3 con sus tableros: JT30 a JT38 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO30-B, SO31-A y SO32 a SO35
-en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 4 con el video y le
-suma al módulo el borrado de pedidos.
+Decidida por el titular al diseñar la fase 3 con sus tableros: [JT30 a JT38](#las-decisiones-del-titular), y SO30-B,
+SO31-A y SO32 a SO35 en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 4
+con el video y le suma al módulo el borrado de pedidos.
 
 1. **El video sube directo al Storage de la instalación, no por la Api** (JT34). Es la excepción a la regla de
    `Infrastructure/Files`, que no le da al navegador permisos del Storage:
@@ -203,10 +202,9 @@ suma al módulo el borrado de pedidos.
 
 ## Enmienda (2026-12-02): la fase 4, pedidos parecidos
 
-Decidida por el titular al diseñar la fase 4 con sus tableros: JT40 a JT42 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO40-A, SO41, SO42 y SO43 en
-el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia quién abre un pedido ajeno y quién
-lo responde, del punto 6 y de la enmienda de la fase 2.
+Decidida por el titular al diseñar la fase 4 con sus tableros: [JT40 a JT42](#las-decisiones-del-titular), y SO40-A,
+SO41, SO42 y SO43 en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia quién abre un pedido
+ajeno y quién lo responde, del punto 6 y de la enmienda de la fase 2.
 
 1. **Los parecidos salen de la base de la instalación, nunca de Jira.** Son los pedidos abiertos (con ticket y sin
    resolver) de la empresa, buscados con la búsqueda de texto de Postgres sobre un texto normalizado del pedido, sin
@@ -240,8 +238,7 @@ lo responde, del punto 6 y de la enmienda de la fase 2.
 
 ## Enmienda (2026-12-02): la fase 5, la clasificación con IA
 
-Decidida por el titular al diseñar la fase 5 con su tablero: JT50 a JT53 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO50-A en el
+Decidida por el titular al diseñar la fase 5 con su tablero: [JT50 a JT53](#las-decisiones-del-titular), y SO50-A en el
 [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Suma una dependencia de Soporte con el motor
 de IA del [ADR 0020](0020-motor-unico-de-ia-con-capacidades.md), siempre por los puertos neutrales del núcleo.
 
@@ -288,10 +285,9 @@ de IA del [ADR 0020](0020-motor-unico-de-ia-con-capacidades.md), siempre por los
 
 ## Enmienda (2026-12-02): la fase 6, reportar el problema y el cierre
 
-Decidida por el titular al diseñar la fase 6 con sus tableros: JT60 a JT65 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO60-A, SO61-A, SO62-A, SO63
-y SO64 en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia lo que puede la cuenta
-del punto 3 y le suma al módulo una entrada: las fallas que la app anota.
+Decidida por el titular al diseñar la fase 6 con sus tableros: [JT60 a JT65](#las-decisiones-del-titular), y SO60-A,
+SO61-A, SO62-A, SO63 y SO64 en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Cambia lo que
+puede la cuenta del punto 3 y le suma al módulo una entrada: las fallas que la app anota.
 
 1. **La cuenta del soporte puede mover tickets en `SOP`** (JT61): suma «Transicionar incidencias» a ver, crear, comentar
    y adjuntar. Sólo lo usa para volver a «Por hacer» un ticket «Listo»: el cliente de Jira pide las transiciones del
@@ -342,9 +338,8 @@ del punto 3 y le suma al módulo una entrada: las fallas que la app anota.
 
 ## Enmienda (2026-12-02): la fase 7, pedidos por WhatsApp
 
-Decidida por el titular al diseñar la fase 7 con sus tableros: JT70 a JT74 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29), y SO70, SO71-A y SO72-A en el
-[diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 7.
+Decidida por el titular al diseñar la fase 7 con sus tableros: [JT70 a JT74](#las-decisiones-del-titular), y SO70,
+SO71-A y SO72-A en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 7.
 
 1. **Un pedido también nace en el chat de WhatsApp.** El asistente automático lo propone con lo que la persona contó en
    un texto, un audio o una foto, y «Crear pedido» lo crea en el mismo chat (JT70). No espera el motor del
@@ -371,3 +366,67 @@ Decidida por el titular al diseñar la fase 7 con sus tableros: JT70 a JT74 de
   pedía su publicación en Meta, su sesión y su recepción.
 - **Esperar el motor del ADR 0034:** su etapa 1 no está programada, y su regla 6 pide lugar para dos herramientas que el
   asistente automático no tiene.
+
+## Las decisiones del titular
+
+Las tomó al diseñar cada fase con sus tableros: JT8 a JT15 el 2026-11-29 y las demás el 2026-12-02. Estaban en la
+sección G.0 del estudio de integraciones, que se retiró el 2026-12-06 ([procedencia](../history/README.md#soporte-2026-12-06)).
+JT1 a JT7 son del plan de tickets desde formularios ([G.2](../plans/integraciones/estudio-2026-10-22.md#g2-decisiones)).
+
+| Id | Decisión del titular | Reemplaza |
+| --- | --- | --- |
+| JT8 | Un solo Jira, el de quien provee la app, para todas las empresas: cada instalación crea ahí sus tickets. Con el multitenant rige igual, por organización | — |
+| JT9 | La conexión la fija el despliegue: el sitio, el proyecto, los tipos y la credencial son secretos de la instalación. El cliente no la ve ni la cambia: no hay «Configuración → Jira» | JT4 |
+| JT10 | Cada ticket lleva la etiqueta `cliente-<nombre corto>`, que pone la instalación. Las épicas las asigna el soporte al ordenar el tablero: no hay una por empresa | — |
+| JT11 | Lo que se pide no lo arma el cliente desde la biblioteca: viene en la instalación, atado al proyecto de soporte. Un problema va como «Error» y una mejora como «Tarea» | JT5 |
+| JT12 | La persona se lo puede contar al asistente: el asistente prepara el pedido, la persona lo revisa y lo envía, y recibe el número del ticket | Suma un disparador a JT1. Por WhatsApp lo reemplazó JT70 |
+| JT13 | Los pedidos caen en `SOP`, un proyecto de Jira Software gestionado por la empresa, creado el 2026-11-29; AB queda para el desarrollo y el bot. A la persona le llega lo que JT3 dice de Software: el comentario que empieza con `#cliente` | Elige entre las dos de JT3 |
+| JT14 | Una sola cuenta de Jira para todas las instalaciones, y cada una filtra lo suyo por su etiqueta. Se acepta que una instalación comprometida pueda leer los pedidos de las otras | La cuenta por instalación que proponía el diseño |
+| JT15 | Los tipos se llaman «Problema» y «Mejora», porque «Pedido» se confundía con la sección | El nombre de JT11 |
+| JT16 | La ida y vuelta es a pedido: la app consulta Jira al entrar a «Soporte» o a un pedido, y con «Actualizar». Sin webhook ni consulta periódica: un webhook sería uno por instalación, y consultar cada minuto es tráfico de más para los pocos pedidos que hay | La vía de la ida y vuelta, que quedaba para la fase 2 |
+| JT17 | Sin avisos que lleguen solos, por ahora: ni el número en el menú, ni el aviso con la app abierta, ni WhatsApp. Lo nuevo se marca en la lista hasta que quien pidió abre el pedido | Los avisos de la fase 2 y lo que JT2 dice de WhatsApp |
+| JT30 | El video llega a Jira como adjunto, como las capturas, de hasta 100 MB | El enlace al video, que pediría un usuario del soporte en cada instalación o un enlace firmado que vence a los 7 días |
+| JT31 | Los topes del video van en «Configuración › Soporte»: el tamaño (100 MB por omisión, no más) y la duración de una grabación (5 minutos por omisión, de 1 a 10). La grabación se corta en lo primero que llegue; un video adjuntado se controla sólo por el tamaño | — |
+| JT32 | El video se guarda con el pedido, como las capturas | — |
+| JT33 | «Grabar la pantalla» aparece sólo donde el navegador puede grabar: se pregunta por la capacidad, no por el equipo. «Adjuntar video» aparece siempre que haya video, y en el celular abre la galería o la cámara | — |
+| JT34 | El envío va en tres pasos: el navegador sube el video al Storage con un permiso que sólo crea esa clave y vence en una hora; el alta controla que esté, que sea de quien pide, el tope y que sea un video por sus bytes; el worker lo sube a Jira como un adjunto más, sin duplicar | — |
+| JT35 | Se puede borrar de la app un pedido con el ticket en cualquier estado de la categoría «Listo» de Jira, o eliminado en Jira; los abiertos y los «No se pudo enviar», no. El ticket sigue en Jira | — |
+| JT36 | Quien pidió borra los suyos; los ajenos, quien tenga el permiso «Borrar pedidos de la empresa» | — |
+| JT37 | Los pedidos cerrados se borran solos después del plazo de «Configuración › Soporte» (90 días por omisión, de 1 a 3.650), contados desde que el ticket se cerró en Jira | — |
+| JT38 | «Nuevo pedido» es una pantalla propia, con zonas (SO30-B). «Reportar el problema» lleva a ella con «Problema», la pantalla y el código, y al cancelar o enviar vuelve a la pantalla de antes | El diálogo de SO2, y lo que JT60 decía de abrirlo encima de la misma pantalla |
+| JT40 | Un pedido parecido se ve con su encabezado y un enlace que lo abre entero, si es de la misma empresa: cualquiera que pueda pedir ayuda abre el pedido abierto de un compañero | Lo de la fase 2 sobre un pedido ajeno (sólo con `helpdesk.readall`), para los abiertos |
+| JT41 | Quien toca «A mí también me pasa» sigue el pedido como si fuera suyo: lo ve en «Mis pedidos» con lo nuevo, lo abre entero y responde con su nombre | Lo de la fase 2 sobre la respuesta, que escribía sólo quien pidió |
+| JT42 | El comentario que llega a Jira lleva quién se suma (nombre y correo), la pantalla, la versión, el último error y lo que escriba, sin capturas | — |
+| JT50 | Clasifica la IA de la instalación, no una regla automática de Jira | Clasificar con la automatización de Jira |
+| JT51 | Las áreas son los componentes de `SOP` y las gravedades, sus prioridades, cada una con la descripción que lee la IA: una sola lista para todas las empresas, que el soporte cambia en Jira sin desplegar. Lo elegido va en «Componentes» y «Prioridad» | Las etiquetas `area-…` y `gravedad-…` |
+| JT52 | El ticket espera a la IA un minuto como mucho: sin IA prendida no espera, y si la IA no contesta, sale sin clasificar. La cuenta del soporte no cambia | — |
+| JT53 | «Nuevo pedido» dice «Lo ordena: La IA de la app» en «Lo que se envía» cuando la instalación clasifica (SO50-A) | — |
+| JT60 | «Reportar el problema» va sólo en el aviso de abajo que trae código (una lectura con 5xx o un guardado incierto), como un botón del aviso, con «Problema», esa pantalla y ese código. No va sin código, en el error de una regla, junto a «Reintentar» ni en la página «No se pudo cargar» | — |
+| JT61 | «Sigue pasando» mueve el ticket a «Por hacer» y le suma el comentario de la persona: la cuenta del soporte suma «Transicionar incidencias» en `SOP` | Lo que la cuenta podía en `SOP`: ver, crear, comentar y adjuntar |
+| JT62 | «¿Se arregló?» se le pregunta en el pedido a quien lo pidió, sólo en un problema, mientras esté «Resuelto» y no haya contestado. Si no contesta en los días que fija Configuración, se toma como arreglado | — |
+| JT63 | Todo va dentro de la app: ni una extensión del navegador ni skills de Claude, que son para el proveedor y no para las personas de cada empresa | — |
+| JT64 | Toda falla que la app anota como error, de la Api o de un proceso que corre solo, crea un pedido «Sistema»: uno por falla distinta, que se reabre si vuelve después de resuelta, con un tope de pedidos nuevos por día. La alerta de 5xx de Azure sigue, porque cubre la app caída | Las fallas sin nadie mirando, que quedaban para después |
+| JT65 | Para aprender a usar Soporte no hay nada aparte: el botón del aviso, el vacío de «Mis pedidos» con «Nuevo pedido» y el asistente. Ni un recorrido guiado ni una guía | — |
+| JT70 | Por WhatsApp el pedido se confirma en el chat: el asistente lo propone con «Crear pedido» y «Cambiar algo», como cuando arma un formulario (IA3-A), y «Crear pedido» lo crea | Lo que JT12 dice de WhatsApp («Revisar en la app»); decide, sólo para estos pedidos, la excepción que dejaba la regla 6 del ADR 0034 |
+| JT71 | Con Soporte instalado, el agente del asistente trae el caso «Un problema o una mejora de la app» → «Pedir al soporte», que se apaga y no se quita, y «Pedir al soporte» es una acción más de «Qué hacer». Sin agente guardado, el asistente lo hace igual | — |
+| JT72 | Como el alta de un ABM: si la IA entiende todos los datos (el tipo, el título y qué pasó o qué necesita), propone el pedido; si le falta uno, pregunta sólo ese | — |
+| JT73 | La IA mira la foto y la adjunta como captura. Una foto sola también alcanza | — |
+| JT74 | Al crearlo, el asistente contesta con el número del ticket si llega en la espera, como el alta de la app, o sin él. Después no manda nada más (JT17) | — |
+
+### Lo averiguado al decidir
+
+- **Los webhooks de Jira Cloud.** Un sitio admite 100 de administración activos
+  ([contado por un ingeniero de Atlassian](https://community.developer.atlassian.com/t/what-happens-if-i-already-have-more-than-100-webhooks/69115)).
+  Los registra sólo quien tiene «Administrar Jira» o, por la API, una app OAuth 2.0 o Connect (5 por app y usuario, que
+  vencen a los 30 días), no un token como el de la cuenta del soporte. Corren sin un usuario, así que mandan también las
+  notas internas, y reintentan cinco veces sin asegurar la entrega
+  ([webhooks de Jira Cloud](https://developer.atlassian.com/cloud/jira/platform/webhooks/)). El tráfico con token quedó
+  fuera de los límites por puntos de marzo de 2026 ([límites](https://developer.atlassian.com/cloud/jira/platform/rate-limiting)).
+- **Los adjuntos.** El sitio acepta 1 GiB por archivo (`uploadLimit` de `GET /rest/api/3/attachment/meta`, leído el
+  2026-12-02), pero por la API, arriba de unos 120 MB, el alta de un adjunto puede responder 413 aunque el archivo quedó,
+  o 504 ([JRACLOUD-67715](https://jira.atlassian.com/browse/JRACLOUD-67715),
+  [JRACLOUD-68099](https://jira.atlassian.com/browse/JRACLOUD-68099)).
+- **El Storage de las instalaciones** no acepta claves compartidas (`--allow-shared-key-access false` en
+  `provision-azure.sh`): el permiso del video es un SAS de delegación de usuario, que firma la identidad de la Api.
+- **El celular** no graba la pantalla desde el navegador: `getDisplayMedia` no existe en Chrome de Android ni en Safari
+  del iPhone. El teléfono sí, con su propio grabador.

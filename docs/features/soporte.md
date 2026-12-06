@@ -14,16 +14,16 @@ Se probaron en dev contra el Jira real (`SOP`): las dos primeras el 2026-12-01 y
 - la clasificación lee las opciones de la pantalla de alta, porque el token no puede buscar prioridades (AB-263);
 - «Reportar el problema» cierra el diálogo del menú en el que pasó el error (AB-264).
 
-Quedan sin ver en dev «A mí también me pasa», que necesita un pedido de otra persona, y un pedido «Sistema», porque dev
-no tuvo fallas; los dos los cubren las pruebas de integración. La calificación real del arnés de la fase 5 la decide el
-titular.
+Lo que quedó sin ver en dev («A mí también me pasa», un pedido «Sistema» y «Grabar la pantalla» a mano) y la
+calificación real del arnés de las fases 5 y 7, que decide el titular, están en
+[verificación y producción](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06).
 
 Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
 provee la app, desde la sección «Soporte» o por el WhatsApp de la empresa. Cada pedido se guarda en la base de la instalación y termina siendo un ticket
 en el Jira del proveedor, con la etiqueta de la instalación; lo que el soporte le contesta vuelve a la app cuando la
 persona entra a «Soporte», y ella le responde desde ahí. Las decisiones están en el
-[ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md); el alcance y las fases, en
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29); las pantallas, en el
+[ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md), con las del titular, JT8 a JT74
+([tabla](../decisions/0036-soporte-como-modulo-opcional.md#las-decisiones-del-titular)); las pantallas, en el
 [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md), y la retirada, en
 [quitar Soporte](../guides/quitar-soporte.md).
 
@@ -43,6 +43,12 @@ persona entra a «Soporte», y ella le responde desde ahí. Las decisiones está
   de propuesta `helpdesk.propose-request@1` por `IAssistantCapabilitySource`. Desde la fase 5 pide la clasificación del
   ticket por el puerto neutral `IAssistantOperations` y aporta `helpdesk.classify@1`
   ([abajo](#la-clasificación-con-ia-fase-5)): la IA tampoco lo nombra.
+- **La consulta a Jira y la clasificación** corren desde un servicio sin límite propio (`HelpdeskSyncService` y
+  `HelpdeskClassificationService`) que llama en orden a los límites de su `*Steps` (`HelpdeskSyncSteps` y
+  `HelpdeskClassificationSteps`, uno por método), con Jira o la IA entre medio. Es un desvío de
+  [una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar), anotado para que lo decida el
+  titular ([pendiente](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06)): no se
+  copia a otra área.
 
 ## Permisos
 
@@ -97,7 +103,7 @@ la descripción y las capturas son constantes de la entidad.
 
 | Dato | De dónde sale | Regla |
 | --- | --- | --- |
-| Tipo | La persona | «Problema» (`problem`) o «Mejora» (`improvement`). En Jira, un problema va como «Error» y una mejora como «Tarea» |
+| Tipo | La persona | «Problema» (`problem`) o «Mejora» (`improvement`); no «Pedido», que se confundía con la sección (JT15). En Jira, un problema va como «Error» y una mejora como «Tarea» |
 | Título | La persona | Obligatorio, hasta 120 caracteres, en una sola línea y sin caracteres que Postgres no guarda (el nulo, medio emoji). Es el resumen del ticket, y Jira no acepta saltos de línea ahí |
 | Descripción | La persona | Obligatoria, hasta 4.000 caracteres, sin caracteres que Postgres no guarda. Puede tener varias líneas |
 | Capturas | La persona | Hasta 5 de 5 MiB cada una, PNG o JPG detectados por los bytes, no por el nombre ni el tipo declarado. La misma no va dos veces |
@@ -177,7 +183,8 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 3. **El ticket** lleva, en el proyecto y el tipo de la configuración, el título como resumen y las etiquetas
    `cliente-<nombre corto>` y `pedido-<id>` (el id del pedido). Arriba de la descripción va quién lo pidió (nombre y
    correo), la pantalla, la versión, el último error y, desde la fase 5, la línea «Clasificación»; lo que eligió la IA
-   va en los campos «Componentes» y «Prioridad». Su clave (`SOP-132`) y su número entero se guardan apenas existe.
+   va en los campos «Componentes» y «Prioridad». Su clave (`SOP-132`) y su número entero se guardan apenas existe. No
+   lleva épica: las asigna el soporte al ordenar el tablero, y no hay una por empresa (JT10).
 4. **La respuesta perdida.** 408, 429, 5xx, timeout y las fallas de red dejan el alta incierta; el resto de los 4xx son
    un rechazo, que es cierto: no hay ticket. Un 400 cuyos `errors` nombran sólo los campos de la clasificación que
    llevaba es `ClassificationRejected` (fase 5): no cuenta un intento y el alta se repite enseguida sin ellos. Después
@@ -277,7 +284,7 @@ Un filtro o un orden desconocido, o una página fuera de rango, responden 400 co
 
 ## Ver la respuesta (fase 2)
 
-Decidida el 2026-12-02 (JT16 y JT17 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT16 y JT17,
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-2-ver-la-respuesta)
 y SO6-A, SO7-A y SO8 del diseño del front) y programada en el back con AB-173. No hay webhook, consulta periódica ni avisos
 que lleguen solos: la app consulta a Jira cuando alguien entra a «Soporte», abre un pedido o toca «Actualizar».
@@ -361,7 +368,7 @@ por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pe
 
 ## Video y borrar pedidos (fase 3)
 
-Decidida el 2026-12-02 (JT30 a JT38 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT30 a JT38,
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-3-video-y-borrar-pedidos)
 y SO30-B, SO31-A y SO32 a SO35 del diseño del front) y programada en el back con AB-226.
 
@@ -443,7 +450,7 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
 
 ## Pedidos parecidos (fase 4)
 
-Decidida el 2026-12-02 (JT40 a JT42 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT40 a JT42,
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-4-pedidos-parecidos)
 y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con AB-189.
 
@@ -498,7 +505,7 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
 
 ## La clasificación con IA (fase 5)
 
-Decidida el 2026-12-02 (JT50 a JT53 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT50 a JT53,
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-5-la-clasificación-con-ia)
 y SO50-A del diseño del front) y programada en el back con AB-187 y en el front con AB-188. Al enviar un pedido, la IA de
 la instalación elige el componente y la prioridad de su ticket entre los del proyecto de soporte, leyendo sus
@@ -615,7 +622,7 @@ espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviand
 
 ## Reportar el problema y el cierre (fase 6)
 
-Decidida el 2026-12-02 (JT60 a JT65 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT60 a JT65,
 la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-6-reportar-el-problema-y-el-cierre)
 y SO60-A a SO64 del diseño del front) y programada en el back con AB-211 (subtareas AB-213 a AB-219) el 2026-12-05.
 «Reportar el problema» (JT60) es sólo del front: el alta no cambia, porque ya lleva la pantalla y el último error
@@ -750,7 +757,7 @@ avisos que lleguen solos (JT17), una extensión del navegador o skills de Claude
 
 ## Pedidos por WhatsApp (fase 7)
 
-Decidida el 2026-12-02 (JT70 a JT74 de [G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29),
+Decidida el 2026-12-02 (JT70 a JT74,
 las enmiendas de los ADR [0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-7-pedidos-por-whatsapp)
 y [0034](../decisions/0034-acciones-del-asistente.md#enmienda-2026-12-02-el-pedido-al-soporte-por-whatsapp), y SO70, SO71-A y
 SO72-A del diseño del front) y programada en el back con AB-236. Cómo conversa el asistente en WhatsApp está en
@@ -828,8 +835,7 @@ reintento sube sólo la que faltaba), el rechazo (cuenta un intento y el siguien
 fuera de la espera del alta (con la clave guardada y las capturas subiendo, el alta sigue esperando) y la caída con su vuelta, con `/health` y el token fuera de los logs y de las respuestas,
 incluidas la del alta y una de error. En los tests el worker no corre solo (`Helpdesk:Worker:ProcessInBackground`, que
 sólo existe para ellos, como en ARCA): lo corre cada test que lo prueba. Contra el Jira real se probó en dev el
-2026-12-01: un pedido de cada tipo llegó a `SOP` con sus etiquetas y sus capturas
-([G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29)).
+2026-12-01: un pedido de cada tipo llegó a `SOP` con sus etiquetas y sus capturas.
 
 La fase 2 suma al Jira simulado los estados, los comentarios (los del soporte, con o sin `#cliente`, editados o
 borrados, y los de la app), la búsqueda por fecha de cambio y la respuesta perdida al comentar. Prueba que dos consultas
@@ -901,6 +907,7 @@ contra el modelo real la decide el titular antes de ofrecer la capacidad en prod
   WhatsApp. Para tenerlos haría falta algo que revise solo, una consulta periódica o un webhook.
 - **Las capturas o el video en la respuesta, las capturas al sumarse**, dejar de seguir un pedido, el audio o más de un video
   por pedido, el video de WhatsApp, los pedidos parecidos en el chat y borrar el ticket en Jira.
+- **«Descartado» en lugar de «Resuelto»:** pediría leer el nombre del estado o la resolución, y la app lee sólo la
+  categoría del estado.
 - **Ver la clasificación en la app** (ni la persona ni «De todos»), volver a clasificar un ticket que ya existe y
   clasificar al sumarse a un pedido (fase 5).
-- **«Reportar el problema»** desde un error en pantalla y el cierre con la confirmación de la persona (fase 6).

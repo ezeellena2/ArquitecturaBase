@@ -3,6 +3,7 @@
 Estado: **abierto**. Reconciliado el 2026-10-02 con el código, la documentación y las revisiones locales; lo del núcleo y lo
 que quedó fuera de los arreglos de Formularios, otra vez el 2026-11-18. El 2026-11-26, al cerrar el proyecto sin los pasos a
 mano, sumó lo que les quedaba a los planes retirados: ARCA real, las pruebas a mano de Formularios, del front y de IA.
+El 2026-12-06, al retirar el plan de Soporte, sumó lo que le quedó sin ver en dev.
 Conserva información pendiente de los planes retirados; no autoriza un despliegue ni nuevas
 funciones. Las pruebas automáticas y capturas con datos simulados no cierran los recorridos
 manuales con proveedores reales. La [procedencia](../history/README.md) permite consultar los originales.
@@ -554,3 +555,48 @@ La prueba integral del 2026-11-09 aprobó con el usuario los ocho puntos de reng
   actualizan con la próxima exportación conjunta.
 - [ ] Opcional: sumar el bloque a las escenas visuales `responses` (vista rápida), `chatForms` y `formPdf`. Hoy lo cubren
   sus tests de componente.
+
+## Soporte: lo que quedó sin ver en dev — 2026-12-06
+
+Las siete fases de [Soporte](../features/soporte.md) se probaron en dev contra el Jira real (`SOP`) y con el WhatsApp
+del titular: las dos primeras el 2026-12-01 y el 2026-12-02, y las demás el 2026-12-06. Esto quedó afuera de esa prueba;
+las pruebas de integración con el Jira simulado no la reemplazan. La procedencia está en
+[history](../history/README.md#soporte-2026-12-06).
+
+- [ ] **La calificación real del arnés** ([ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md), punto 6):
+  los sets `helpdesk-classification` (fase 5, diez casos) y `channel-support` (fase 7, 14 casos) de
+  [`harnesses/assistant-qualification`](../../harnesses/assistant-qualification/README.md) pasan el `--self-test` sin
+  proveedor, pero no se corrieron contra el modelo real. La corrida la decide el titular, porque se paga por uso. Cierra
+  cuando los dos sets pasan contra el modelo de la instalación y el resultado queda en la
+  [evidencia para habilitar perfiles](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles); un caso que falla
+  se corrige y se vuelve a correr.
+- [ ] **«A mí también me pasa»** necesita un pedido abierto de otra persona de la misma empresa. Cierra con dos cuentas
+  con `helpdesk.request`: una pide; la otra ve el parecido en «Nuevo pedido», lo abre, se suma y lo encuentra en «Mis
+  pedidos», y su respuesta llega con su nombre; en `SOP`, el ticket suma el comentario «Se sumó» y no hay otro ticket.
+  Hoy lo cubren `HelpdeskJoinTests` y las escenas del front.
+- [ ] **Un pedido «Sistema»:** dev no tuvo fallas. Cierra con la primera falla que dev anote como Error: un pedido
+  «Sistema» con `origen-sistema` en `SOP`, que se ve sólo en «De todos», y, si la falla vuelve después de «Resuelto», un
+  solo «Volvió a pasar» que reabre el ticket. Hoy lo cubre `HelpdeskSystemRequestTests`, con una ruta de prueba que dev
+  no tiene.
+- [ ] **«Grabar la pantalla», a mano:** quedó sin probar. Cierra cuando, en la compu, la barra «Grabando» corta la
+  grabación en el tope de «Configuración › Soporte», el video llega al pedido y a `SOP` como adjunto, y en el celular la
+  opción no aparece y «Adjuntar video» abre la galería o la cámara. Hoy lo cubren los tests y las escenas del front, sin
+  un navegador que grabe de verdad.
+- [ ] **La subida de la fase 7 a un cliente, heredada por confirmar.** El diseño pedía que el valor nuevo de las
+  acciones de un caso (`SupportRequest`), el caso activo del agente y la capacidad se leyeran un despliegue antes de
+  escribirse y ofrecerse
+  ([I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5)), y la regla de Soporte no
+  dice cómo se subió. Cierra al confirmarlo contra el código o con un plan de subida, como el de la
+  [fase 6](../features/soporte.md#la-subida), antes de llevar la fase 7 a la instalación de un cliente.
+- [ ] **El patrón `*Service` + `*Steps`, un desvío de la regla de guardado.** `HelpdeskSyncService` (la consulta a Jira
+  de `POST api/helpdesk/refresh`) y `HelpdeskClassificationService` (la clasificación, dentro del envío) no abren
+  límites: llaman en orden a los de `HelpdeskSyncSteps` y `HelpdeskClassificationSteps`, uno por método, con Jira o la
+  IA entre medio y sin transacción. Cada paso respeta un límite por método público, y `TransactionBoundaryTests` lo
+  acepta porque los `*Steps` tienen su contrato en `Interfaces/Services`; separar la reserva, el efecto y la
+  confirmación es lo que pide el [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md) para lo que sale del
+  sistema. Pero [una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar) dice que un servicio
+  no llama al método de escritura de otro y que la única excepción, que no se copia, es el webhook de WhatsApp: en el
+  resto de la app, quien corre la reserva, el efecto y la confirmación en límites separados es un host en segundo
+  plano, como los workers de ARCA, de Formularios y del envío de Soporte. Cierra cuando el titular decide entre una
+  enmienda del [ADR 0001](../decisions/0001-transaccion-explicita-por-caso-de-uso.md) que nombre el patrón en
+  backend.md y en `TransactionBoundaryTests`, o pasar esas corridas a un host. Hasta entonces no se copia.

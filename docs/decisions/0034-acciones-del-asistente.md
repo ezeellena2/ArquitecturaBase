@@ -101,8 +101,8 @@ pantallas, y la confirma la pantalla de siempre, que guarda como siempre: la IA 
 
 ## Enmienda (2026-12-02): el pedido al soporte por WhatsApp
 
-Decidida por el titular al diseñar la fase 7 de Soporte (JT70 de
-[G.0](../plans/integraciones/estudio-2026-10-22.md#g0-el-soporte-de-la-app-2026-11-29) y la
+Decidida por el titular al diseñar la fase 7 de Soporte
+([JT70](0036-soporte-como-modulo-opcional.md#las-decisiones-del-titular) y la
 [enmienda del ADR 0036](0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-7-pedidos-por-whatsapp)).
 Decide, sólo para el pedido al soporte de la app, la excepción que la regla 6 dejaba para decidir aparte:
 
