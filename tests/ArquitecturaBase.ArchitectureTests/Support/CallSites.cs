@@ -38,6 +38,12 @@ internal static class CallSites
     /// <summary>Cuántas llamadas hay en el recorrido de <paramref name="Method"/>, un método público de <paramref name="Owner"/>.</summary>
     public sealed record PathCalls(string Owner, string Method, int Count);
 
+    /// <summary>
+    /// Cuántas veces llama a <paramref name="Called"/> de <paramref name="DeclaringType"/> el recorrido de <paramref name="Method"/>, un
+    /// método público de <paramref name="Owner"/>; <paramref name="Signature"/> separa sus sobrecargas.
+    /// </summary>
+    public sealed record PathCall(string Owner, string Method, string Signature, string DeclaringType, string Called, int Count);
+
     public static IReadOnlyList<Call> Calls(Assembly assembly) =>
         Read<Call>(assembly, (owner, instruction) => instruction.Operand is MethodReference called
             ? [new Call(owner, called.DeclaringType.FullName, called.Name)]
@@ -132,6 +138,28 @@ internal static class CallSites
         ]);
     }
 
+    /// <summary>
+    /// Las llamadas a métodos de tipos del proyecto (los que empiezan con <c>ArquitecturaBase.</c>) en el recorrido de cada método
+    /// público, contadas como en <see cref="CallsOnPublicPaths"/> y con una sola lectura del ensamblado: quien las usa elige cuáles
+    /// cuentan, y puede volver a elegir sin leerlo otra vez.
+    /// </summary>
+    public static IReadOnlyList<PathCall> ProjectCallsOnPublicPaths(Assembly assembly) =>
+        Open<PathCall>(assembly, module =>
+        [
+            .. module.Types
+                .Where(type => !IsEmittedByGenerator(type))
+                .SelectMany(type => type.Methods
+                    .Where(candidate => candidate.IsPublic && candidate.HasBody)
+                    .SelectMany(candidate =>
+                    {
+                        Dictionary<(string DeclaringType, string Called), int> counts = [];
+                        CollectOnPath(candidate, type, counts, []);
+
+                        return counts.Select(pair => new PathCall(
+                            type.FullName, candidate.Name, candidate.FullName, pair.Key.DeclaringType, pair.Key.Called, pair.Value));
+                    })),
+        ]);
+
     private static List<T> Read<T>(Assembly assembly, Func<string, Instruction, IEnumerable<T>> select) =>
         Open<T>(assembly, module =>
         [
@@ -185,6 +213,40 @@ internal static class CallSites
         path.Remove(method);
 
         return count;
+    }
+
+    // Como CountOnPath, pero junta cada llamada a un tipo del proyecto en lugar de contar sólo las buscadas: un método de owner se
+    // sigue (y no cuenta) y uno que ya está en el camino no suma nada.
+    private static void CollectOnPath(
+        MethodDefinition method,
+        TypeDefinition owner,
+        Dictionary<(string DeclaringType, string Called), int> counts,
+        HashSet<MethodDefinition> path)
+    {
+        if (!path.Add(method))
+        {
+            return;
+        }
+
+        foreach (var called in method.Body.Instructions.Select(instruction => instruction.Operand).OfType<MethodReference>())
+        {
+            if (OwnMethod(called, owner) is { HasBody: true } own)
+            {
+                CollectOnPath(own, owner, counts, path);
+            }
+            else if (called.DeclaringType.FullName.StartsWith("ArquitecturaBase.", StringComparison.Ordinal))
+            {
+                var key = (called.DeclaringType.FullName, called.Name);
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        if (StateMachine(method) is { } moveNext)
+        {
+            CollectOnPath(moveNext, owner, counts, path);
+        }
+
+        path.Remove(method);
     }
 
     // Un método de owner o de uno de sus tipos anidados, que es donde el compilador deja las lambdas, las funciones locales

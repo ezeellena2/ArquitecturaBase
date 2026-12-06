@@ -39,3 +39,52 @@ El diseño concreto (la firma con `CommitPolicy`, por qué una transacción ajen
 ## Enmiendas
 
 **Enmienda (2026-09-28, decisión P3 = B del usuario en la Etapa 7):** el seed de arranque también guarda en un límite, y es la única excepción con nombre a "solo un punto de entrada de un caso de uso abre el límite". `DatabaseSeeder` (`Infrastructure/Persistence/Seed`) recibe `IUnitOfWork` y corre `ExecuteInTransactionAsync` con `OnSuccess`: adentro toma el advisory lock `seed:database` y siembra los roles, los ajustes y OpenIddict. El motivo: el seed corre al arrancar en cada réplica (ADR 0006), así que tiene que ser atómico (un fallo no deja roles sin el cliente `web` ni una fila de ajustes suelta) y ponerse en fila entre réplicas, y eso es justo lo que da el límite. No es un caso de uso: no tiene contrato en `Interfaces/Services` ni un `Result` de negocio, sus errores son excepciones y el trabajo devuelve `Result.Success()` solo porque el límite pide un `Result`. Darle un contrato en Application para que entrara en la regla general habría inventado un caso de uso que ningún controller llama. `TransactionBoundaryTests` lo permite por nombre en `Only_use_case_entry_points_receive_the_unit_of_work` y `Only_use_case_entry_points_run_a_unit_of_work`, y afirma que lo ve, así la excepción no queda vieja; el seed ya no tiene excepción en `Only_the_unit_of_work_saves_the_context`, porque ningún seeder guarda por su cuenta.
+
+**Enmienda (2026-12-06, decisión del titular en AB-266): el coordinador de pasos.** Es un tipo de Application que no abre
+un límite propio y corre en orden los de otro punto de entrada (sus pasos), con lo de afuera entre uno y otro: reservar,
+llamar a Jira, a la IA, a Meta o a ARCA, y guardar lo que volvió. Así se reserva, se hace el efecto y se confirma, como
+pide el [ADR 0018](0018-robustez-proporcional-al-efecto.md), cuando quien lo corre no es un host en segundo plano.
+«Actualizar» de Soporte necesita la respuesta en el mismo pedido, y la clasificación y el robot de ARCA tienen su lógica en
+Application. Condiciones:
+
+1. **El que ordena no guarda:** no recibe `IUnitOfWork` ni corre `ExecuteInTransactionAsync`. Así lo que llama entre un paso
+   y otro nunca queda dentro de una transacción, y un paso nunca se anida en otro.
+2. **Cada paso abre un solo límite:** es el método público de un punto de entrada, o un contrato que lo corre, como el
+   reintento del webhook de WhatsApp en otro scope.
+3. **Cada paso deja un estado del que se puede seguir:** el siguiente vuelve a tomar la fila y comprueba que la reserva siga
+   siendo suya, y lo incierto se consulta antes de repetir (ADR 0018).
+4. **Se declara:** su módulo lo suma, con el motivo, a `StepCoordinators` de su aporte de arquitectura
+   (`IModuleArchitectureContribution`).
+
+`TransactionBoundaryTests` sigue los contratos: un límite ajeno es el método de un contrato cuya implementación abre uno en
+su recorrido, propio o, a su vez, ajeno. La regla falla en tres casos:
+
+- un tipo de Application sin límite propio corre más de uno en un método público y no está declarado;
+- un tipo declarado ya no existe;
+- un tipo declarado recibe o corre la unidad de trabajo.
+
+Cuenta lugares de llamada, no ejecuciones, así que también se declara, con su motivo, quien reintenta la misma unidad (sólo
+guarda un intento) y quien elige una por rama.
+
+Un declarado puede no aparecer, porque sus pasos pueden ser de un módulo que no está instalado (la emisión sin ARCA), así que
+de él se exige sólo que exista. La condición 3 queda para la revisión.
+
+El test tampoco mira:
+
+- lo que se llama desde otro tipo;
+- los contratos genéricos y las implementaciones explícitas o anidadas, de las que hoy no hay ninguna;
+- un tipo que abre su propio límite y además corre uno ajeno, antes o después del suyo. Anidarlo lanza al ejecutarse, y lo
+  demás queda para la revisión. Hoy son ocho, casi todos escrituras en otro dueño por un puerto neutral (una captura, una
+  propuesta, el motor de IA), que siguen la regla de su módulo.
+
+Al escribir el test aparecieron trece, y la regla escrita decía que el webhook era la única excepción, sin un test que la
+verificara:
+
+- los dos de Soporte que lo hicieron visible;
+- el webhook de WhatsApp;
+- diez que ya estaban en ARCA, Formularios y WhatsApp: el robot y la constancia; la emisión, el efecto de las acciones de
+  una regla, la biblioteca y la autoría; las respuestas de Flow, el documento, la planilla y la preparación de un documento
+  recibido.
+
+Se descartó pasar «Actualizar» y la clasificación a un host de Infrastructure, como los demás envíos: suma piezas y le suma
+espera a «Actualizar», sin ganar nada para quien lo usa.

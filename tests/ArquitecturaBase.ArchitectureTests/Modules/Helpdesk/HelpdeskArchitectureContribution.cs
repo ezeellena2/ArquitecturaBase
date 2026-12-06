@@ -10,4 +10,12 @@ internal sealed class HelpdeskArchitectureContribution : IModuleArchitectureCont
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.HelpdeskAdvisoryLockKeys"];
     public IReadOnlyCollection<string> LockPrefixes => ["helpdesk:"];
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
+
+    // Coordinadores de pasos (ADR 0001, enmienda del 2026-12-06), sin límite propio: «Actualizar» reserva la consulta, pregunta a Jira y
+    // guarda o anota la falla con HelpdeskSyncSteps; la clasificación guarda con HelpdeskClassificationSteps antes y después de la IA.
+    public IReadOnlyCollection<string> StepCoordinators =>
+    [
+        "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskSyncService",
+        "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskClassificationService",
+    ];
 }

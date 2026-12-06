@@ -14,4 +14,17 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
     // FormRecordReadBatch es un lote de filas (FormRecordStoredRow y FormResponseVersionRow), no una fila.
     // StructuredFormVersionReference es el modelo neutral del puerto de retiro, que el lector devuelve tal cual.
     public IReadOnlyCollection<Type> ReaderOutputExceptions => [typeof(FormRecordReadBatch), typeof(StructuredFormVersionReference)];
+
+    // Sin límite propio, corren más de un límite ajeno (ADR 0001, enmienda del 2026-12-06):
+    // - Coordinadores de pasos, que el worker de las acciones corre entre la reserva y la confirmación: la emisión encola el comprobante
+    //   en el emisor y después le pasa la revisión, o anula y encola la reversión; el aviso corre el envío de cada destinatario en su canal.
+    // - La biblioteca reintenta la misma alta cuando otra copia creó el catálogo (F21): sólo guarda un intento.
+    // - El canal de autoría corre una de dos altas según la propuesta: el IL cuenta las dos ramas.
+    public IReadOnlyCollection<string> StepCoordinators =>
+    [
+        "ArquitecturaBase.Application.Modules.BusinessForms.Services.FormIssueActionService",
+        "ArquitecturaBase.Application.Modules.BusinessForms.Services.FormActionEffectService",
+        "ArquitecturaBase.Application.Modules.BusinessForms.Services.FormLibraryService",
+        "ArquitecturaBase.Application.Modules.BusinessForms.Channels.BusinessFormAuthoringProposalChannel",
+    ];
 }

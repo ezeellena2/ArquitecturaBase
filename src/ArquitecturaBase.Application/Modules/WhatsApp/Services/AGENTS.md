@@ -6,7 +6,7 @@ Casos de uso del módulo (`*Service`, detrás de `Interfaces/Services`), sus hel
 
 - Esta guía es el índice: antes de tocar un tema, leé su sección en el [detalle de los servicios](../../../../../docs/features/whatsapp-servicios.md) y, si cambia una regla, actualizala ahí en el mismo cambio.
 - Reservar, marcar el inicio del efecto y completar son UoW separadas, con lease, fence o reserva propia. Lo incierto se consulta antes de repetir; nunca se reenvía a ciegas.
-- `WhatsAppWebhookPersistence` y `WhatsAppFlowReplyStateService` son unidades que otro servicio invoca a propósito: no copies ese patrón.
+- `WhatsAppWebhookPersistence` y `WhatsAppFlowReplyStateService` son pasos de coordinadores (ADR 0001): uno nuevo se declara con su motivo en `WhatsAppTransactionContribution`.
 
 ## Temas
 

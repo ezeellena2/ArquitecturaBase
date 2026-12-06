@@ -47,10 +47,9 @@ persona entra a «Soporte», y ella le responde desde ahí. Las decisiones está
   ([abajo](#la-clasificación-con-ia-fase-5)): la IA tampoco lo nombra.
 - **La consulta a Jira y la clasificación** corren desde un servicio sin límite propio (`HelpdeskSyncService` y
   `HelpdeskClassificationService`) que llama en orden a los límites de su `*Steps` (`HelpdeskSyncSteps` y
-  `HelpdeskClassificationSteps`, uno por método), con Jira o la IA entre medio. Es un desvío de
-  [una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar), anotado para que lo decida el
-  titular ([pendiente](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06)): no se
-  copia a otra área.
+  `HelpdeskClassificationSteps`, uno por método), con Jira o la IA entre medio. Son coordinadores de pasos
+  ([una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar), ADR 0001, enmienda del 2026-12-06,
+  AB-266), declarados en `HelpdeskArchitectureContribution`.
 
 ## Permisos
 

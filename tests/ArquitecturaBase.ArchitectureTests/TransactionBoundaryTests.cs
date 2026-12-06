@@ -36,9 +36,11 @@ public sealed partial class TransactionBoundaryTests
 
     private static readonly Assembly Infrastructure = Assembly.Load("ArquitecturaBase.Infrastructure");
 
+    private static readonly Assembly Application = Assembly.Load("ArquitecturaBase.Application");
+
     private static readonly Assembly[] Scanned =
     [
-        Assembly.Load("ArquitecturaBase.Application"),
+        Application,
         Infrastructure,
         Assembly.Load("ArquitecturaBase.Api"),
     ];
@@ -146,6 +148,53 @@ public sealed partial class TransactionBoundaryTests
         var violations = paths.Where(path => path.Count > 1).Select(path => $"{path.Owner}.{path.Method}: {path.Count}").ToArray();
 
         Assert.True(violations.Length == 0, "Run a single unit of work per public method: " + string.Join(", ", violations));
+    }
+
+    [Fact]
+    public void Only_declared_step_coordinators_run_several_units_of_work_without_a_boundary_of_their_own()
+    {
+        // ADR 0001, enmienda del 2026-12-06 (AB-266). La regla anterior cuenta los límites propios, no los ajenos: un tipo de
+        // Application sin límite que corre en orden los de otro (sus pasos), con Jira, la IA o Meta entre uno y otro, pasaba sin
+        // que nadie lo viera. Es un coordinador de pasos, y sólo pueden serlo los que declara su módulo. Un límite ajeno es el
+        // método de un contrato cuya implementación abre uno en su recorrido, propio o, a su vez, ajeno: el reintento del webhook,
+        // que corre el guardado en otro scope, también cuenta.
+        List<string> declared = [];
+        AddModuleStepCoordinators(declared);
+
+        var coordinators = StepCoordinators(Scanned, Application);
+
+        // Caso de control, al pie de este archivo: Coordinator corre los dos pasos de ControlSteps y OneStep, uno solo. Si el
+        // detector no siguiera los contratos de los pasos, no vería a Coordinator y la regla pasaría en silencio; si contara un paso
+        // solo, OneStep (que delega como un controller) aparecería.
+        var tests = typeof(TransactionBoundaryTests).Assembly;
+        Assert.Equal([typeof(Coordinator).FullName!], StepCoordinators([tests], tests));
+
+        // Cada declarado tiene que existir: un nombre viejo falla. Puede no aparecer, porque sus pasos pueden ser de un módulo que no
+        // está (la emisión sin ARCA, el documento sin Formularios), y la regla tiene que pasar con y sin módulos.
+        Assert.All(declared, coordinator => Assert.NotNull(Application.GetType(coordinator)));
+
+        var violations = coordinators.Except(declared, StringComparer.Ordinal).ToArray();
+
+        Assert.True(violations.Length == 0,
+            "Run a single unit of work, or declare the step coordinator in its module (ADR 0001): " + string.Join(", ", violations));
+    }
+
+    [Fact]
+    public void A_step_coordinator_neither_receives_nor_runs_a_unit_of_work()
+    {
+        // El que ordena no guarda (ADR 0001, enmienda del 2026-12-06): sin límite propio, lo que llama entre un paso y otro (Jira, la
+        // IA, Meta) nunca queda dentro de una transacción, y un paso nunca se anida en otro.
+        List<string> declared = [];
+        AddModuleStepCoordinators(declared);
+
+        // Caso de control, al pie de este archivo: ControlSteps recibe y corre la unidad de trabajo, y Coordinator, no. Si el detector
+        // no viera a quien guarda, la regla pasaría en silencio, también sin módulos que declaren coordinadores.
+        var tests = typeof(TransactionBoundaryTests).Assembly;
+        var controlSavers = Savers([tests]);
+        Assert.Contains(typeof(ControlSteps).FullName!, controlSavers);
+        Assert.DoesNotContain(typeof(Coordinator).FullName!, controlSavers);
+
+        Assert.Empty(declared.Intersect(Savers(Scanned), StringComparer.Ordinal));
     }
 
     [Fact]
@@ -320,6 +369,84 @@ public sealed partial class TransactionBoundaryTests
     /// <summary>Los tipos de un módulo que pueden llamar a ExecuteUpdate o ExecuteDelete, cada uno con su motivo.</summary>
     private static void AddModuleBulkUpdateOwners(List<string> owners) => owners.AddRange(Support.ModuleTestContributions.All.SelectMany(x => x.BulkUpdateOwners));
 
+    /// <summary>Los coordinadores de pasos que declara un módulo (ADR 0001, enmienda del 2026-12-06), cada uno con su motivo.</summary>
+    private static void AddModuleStepCoordinators(List<string> coordinators) =>
+        coordinators.AddRange(Support.ModuleTestContributions.All.SelectMany(x => x.StepCoordinators));
+
+    /// <summary>Quienes guardan en <paramref name="assemblies"/>: los que reciben la unidad de trabajo y los que corren su límite.</summary>
+    private static string[] Savers(IReadOnlyCollection<Assembly> assemblies) =>
+    [
+        .. Receivers(assemblies.SelectMany(assembly => assembly.GetTypes()))
+            .Select(type => type.FullName!)
+            .Concat(assemblies
+                .SelectMany(assembly => CallSites.Calls(assembly))
+                .Where(call => call.DeclaringType == UnitOfWorkContract && call.Method == nameof(IUnitOfWork.ExecuteInTransactionAsync))
+                .Select(call => call.Owner))
+            .Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Los tipos de <paramref name="owners"/> que no reciben la unidad de trabajo y tienen un método público cuyo recorrido corre
+    /// más de un límite ajeno (<see cref="UnitsOfWork"/>), buscados en <paramref name="assemblies"/>.
+    /// </summary>
+    private static string[] StepCoordinators(IReadOnlyCollection<Assembly> assemblies, Assembly owners)
+    {
+        var savers = Receivers(owners.GetTypes()).Select(type => type.FullName!).ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. UnitsOfWork(assemblies).Paths
+                .Where(path => path.Count > 1 && owners.GetType(path.Owner) is not null && !savers.Contains(path.Owner))
+                .Select(path => path.Owner)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>
+    /// Los límites ajenos: los métodos de un contrato cuya implementación, en <paramref name="assemblies"/>, corre en su recorrido
+    /// un ExecuteInTransactionAsync o, por otro contrato, uno de estos. Se buscan hasta que no aparece ninguno nuevo, y vuelven con
+    /// los recorridos de la última vuelta, que cuentan los dos. Cada ensamblado se lee una vez. No sigue contratos genéricos ni
+    /// implementaciones explícitas o anidadas, que no están en los recorridos públicos de un tipo de nivel superior: hoy no hay.
+    /// </summary>
+    private static (HashSet<(string Contract, string Method)> Units, CallSites.PathCalls[] Paths) UnitsOfWork(IReadOnlyCollection<Assembly> assemblies)
+    {
+        HashSet<(string Contract, string Method)> units = [];
+        var calls = assemblies.SelectMany(CallSites.ProjectCallsOnPublicPaths).ToArray();
+        var implementations = assemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type is { IsClass: true, IsAbstract: false, IsGenericTypeDefinition: false, FullName: not null })
+            .SelectMany(type => type.GetInterfaces()
+                .Where(contract => contract is { IsGenericType: false, FullName: not null })
+                .Select(contract => type.GetInterfaceMap(contract))
+                // Por el tipo que declara el método: una implementación heredada de una clase base está en el recorrido de la base.
+                .SelectMany(map => map.InterfaceMethods.Zip(map.TargetMethods, (contract, target) =>
+                    (Implementation: target.DeclaringType!.FullName!, target.Name, Unit: (map.InterfaceType.FullName!, contract.Name)))))
+            .ToArray();
+
+        while (true)
+        {
+            var paths = calls
+                .Where(call => call.DeclaringType == UnitOfWorkContract && call.Called == nameof(IUnitOfWork.ExecuteInTransactionAsync)
+                    || units.Contains((call.DeclaringType, call.Called)))
+                .GroupBy(call => (call.Owner, call.Method, call.Signature))
+                .Select(group => new CallSites.PathCalls(group.Key.Owner, group.Key.Method, group.Sum(call => call.Count)))
+                .ToArray();
+            var running = paths.Select(path => (path.Owner, path.Method)).ToHashSet();
+            var found = implementations
+                .Where(implementation => running.Contains((implementation.Implementation, implementation.Name)))
+                .Select(implementation => implementation.Unit)
+                .ToHashSet();
+
+            if (found.IsSubsetOf(units))
+            {
+                return (units, paths);
+            }
+
+            units.UnionWith(found);
+        }
+    }
+
     /// <summary>
     /// Los literales con un prefijo de lock que no están en su dueño: los del núcleo (<see cref="LockKeyPrefixes"/>) van
     /// solo en AdvisoryLockKeys, y los de un módulo, solo en el tipo que guarda las claves del módulo.
@@ -479,4 +606,40 @@ file sealed class Boundaries(IUnitOfWork unitOfWork)
     private static Task<Result> SaveCoreAsync(CancellationToken cancellationToken) => Task.FromResult(Result.Success());
 
     private static Task<Result> Logged(Func<Task<Result>> work) => work();
+}
+
+/// <summary>Los pasos de un coordinador de control: cada método abre su único límite, como los <c>*Steps</c> de Soporte.</summary>
+file interface IControlSteps
+{
+    Task<Result> ReserveAsync(CancellationToken cancellationToken);
+
+    Task<Result> CompleteAsync(CancellationToken cancellationToken);
+}
+
+file sealed class ControlSteps(IUnitOfWork unitOfWork) : IControlSteps
+{
+    public Task<Result> ReserveAsync(CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(SaveCoreAsync, CommitPolicy.OnSuccess, cancellationToken);
+
+    public Task<Result> CompleteAsync(CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(SaveCoreAsync, CommitPolicy.OnSuccess, cancellationToken);
+
+    private static Task<Result> SaveCoreAsync(CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+}
+
+/// <summary>Corre en orden los dos pasos sin límite propio, con lo de afuera entre uno y otro: un coordinador de pasos.</summary>
+file sealed class Coordinator(IControlSteps steps)
+{
+    public async Task<Result> RunAsync(CancellationToken cancellationToken)
+    {
+        var reserved = await steps.ReserveAsync(cancellationToken);
+
+        return reserved.IsFailure ? reserved : await steps.CompleteAsync(cancellationToken);
+    }
+}
+
+/// <summary>Corre un solo paso: delega, como un controller, y no es un coordinador.</summary>
+file sealed class OneStep(IControlSteps steps)
+{
+    public Task<Result> RunAsync(CancellationToken cancellationToken) => steps.ReserveAsync(cancellationToken);
 }

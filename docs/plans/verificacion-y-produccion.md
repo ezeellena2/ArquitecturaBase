@@ -586,15 +586,8 @@ las pruebas de integración con el Jira simulado no la reemplazan. La procedenci
   ([I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5)), y la regla de Soporte no
   dice cómo se subió. Cierra al confirmarlo contra el código o con un plan de subida, como el de la
   [fase 6](../features/soporte.md#la-subida), antes de llevar la fase 7 a la instalación de un cliente.
-- [ ] **El patrón `*Service` + `*Steps`, un desvío de la regla de guardado.** `HelpdeskSyncService` (la consulta a Jira
-  de `POST api/helpdesk/refresh`) y `HelpdeskClassificationService` (la clasificación, dentro del envío) no abren
-  límites: llaman en orden a los de `HelpdeskSyncSteps` y `HelpdeskClassificationSteps`, uno por método, con Jira o la
-  IA entre medio y sin transacción. Cada paso respeta un límite por método público, y `TransactionBoundaryTests` lo
-  acepta porque los `*Steps` tienen su contrato en `Interfaces/Services`; separar la reserva, el efecto y la
-  confirmación es lo que pide el [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md) para lo que sale del
-  sistema. Pero [una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar) dice que un servicio
-  no llama al método de escritura de otro y que la única excepción, que no se copia, es el webhook de WhatsApp: en el
-  resto de la app, quien corre la reserva, el efecto y la confirmación en límites separados es un host en segundo
-  plano, como los workers de ARCA, de Formularios y del envío de Soporte. Cierra cuando el titular decide entre una
-  enmienda del [ADR 0001](../decisions/0001-transaccion-explicita-por-caso-de-uso.md) que nombre el patrón en
-  backend.md y en `TransactionBoundaryTests`, o pasar esas corridas a un host. Hasta entonces no se copia.
+- [x] **El patrón `*Service` + `*Steps`** (AB-266), decidido el 2026-12-06. La enmienda del
+  [ADR 0001](../decisions/0001-transaccion-explicita-por-caso-de-uso.md#enmiendas) lo llama coordinador de pasos y le pone
+  condiciones. `TransactionBoundaryTests` exige declarar a todo tipo de Application sin límite propio que corre más de uno
+  ajeno, y que el declarado no reciba ni corra la unidad de trabajo. Al escribirlo aparecieron trece, diez de ellos ya en
+  ARCA, Formularios y WhatsApp. Cada módulo los declara con su motivo.

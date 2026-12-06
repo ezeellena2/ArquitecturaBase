@@ -28,4 +28,18 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
     // Los dos son modelos neutrales de puertos (las ofertas de formularios del asistente y el origen de una respuesta):
     // el lector los devuelve tal cual al adaptador del canal.
     public IReadOnlyCollection<Type> ReaderOutputExceptions => [typeof(StructuredFormOfferReference), typeof(StructuredRecordOrigin)];
+
+    // Sin límite propio, corren más de un límite ajeno (ADR 0001, enmienda del 2026-12-06):
+    // - El webhook guarda el lote y, ante un 23505, lo reintenta una vez en otro scope (WhatsAppWebhookRetry).
+    // - Las respuestas de Flow marcan su estado (WhatsAppFlowReplyStateService) antes y después de bajar los archivos y de la captura.
+    // - El documento y la planilla del asistente se registran en la bandeja de Formularios y después se eligen o se preparan para cargar.
+    // - La preparación de un documento recibido registra el rechazo en una sola rama de varias: el IL las cuenta todas.
+    public IReadOnlyCollection<string> StepCoordinators =>
+    [
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppWebhookService",
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppFlowReplyService",
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppAssistantDocumentPolicy",
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppAssistantSpreadsheetPolicy",
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppReceivedDocumentPreparationPolicy",
+    ];
 }
