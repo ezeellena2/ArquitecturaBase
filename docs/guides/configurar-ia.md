@@ -548,6 +548,23 @@ Los intentos anteriores no cuentan, y cada uno dejó un arreglo:
 - `channel-documents`: el `_01` se cortó al sembrar, antes del proveedor, porque el compilador real rechazaba los formularios que leen documentos (`84f2d5d8`). El `_02` dio un falso fallo del oráculo: comparaba el contexto enviado con el sellado, pero el motor sella sólo lo que admiten el archivo y los permisos (`6a8fecbd`; `80ae4bac` arregló además la compilación del arnés). En el `_03`, con un comprobante neutro mandado solo y en inglés, el modelo eligió un formulario donde correspondía una duda; la descripción de `propose-entry@1` ahora nombra el dato que falta, si el negocio pagó o cobró (`fac348ab`).
 - `forms-documents`: el `_01` cortó con `LimitExceeded`, porque cuatro pasos no alcanzaban para leer catálogos, formularios y estándares, proponer y cerrar (`0a70cdbb`, cinco pasos). En el `_02` y el `_03`, en inglés, una muestra salió reescrita, y el pedido pasó a pedirlas tal como las escribe el primer documento, sin traducir y nunca una instrucción (`fac348ab`; el check `samples-copy-no-instruction`, `63d3e847`). En el `_04` otra muestra salió traducida, y desde `e0b2978b` el servidor descarta una muestra que la lectura no escribe: no la rechaza, porque el pedido ya usa los cinco pasos de proveedor y un rechazo lo dejaba sin propuesta.
 
+El `2026-12-06` se calificó [Soporte](../features/soporte.md) con la misma conexión guardada, `gpt-6.1-sol` y
+`capabilities-v1@1`, cada corrida con su base vacía (AB-267 y AB-268):
+
+| Corrida | Resultado |
+| --- | --- |
+| `soporte_clasif_20261206_02` (`helpdesk-classification`) | 10/10 casos de la clasificación con `helpdesk.classify@1` (fase 5). |
+| `soporte_canal_20261206_11` (`channel-support`, perfil `@1`) | 14/14 casos, 3/3 dictados y 4/4 lecturas de fotos; 218/218 checks. |
+| `agente_20261206_01` (`channel-agent`, perfil `@2`) | 32/32 casos; 452/452 checks, como el 2026-11-12. |
+
+- **El pedido mixto:** el `channel-support` anterior (`soporte_canal_20261206_08`) cortó en
+  `channel-support-mixed-form-en`. La lectura del agente decía que un formulario o un pedido al soporte iban siempre solos, y
+  el modelo mandaba el formulario y perdía el pedido. Con la descripción nueva de `whatsapp.agent@1` y de
+  `helpdesk.propose-request@1` (nunca dejarlo afuera: una acción por cada cosa, y el canal deriva), el caso pasó.
+- **El agente, otra vez:** como ese texto lo leen todos los turnos con agente, se repitió `channel-agent` entero.
+- **Uso de las dos corridas del canal:** sumaron 38 y 86 pasos de proveedor, 114.590 y 408.261 tokens de entrada y 2.065 y 4.869
+  de salida. La mediana por caso fue de 6,15 s y 8,14 s, y el máximo, de 10,18 s y 14,18 s.
+
 El alcance sigue siendo `fixture-facts-checked-in-memory; style/free-text-not-exhaustively-assessed`.
 
 Para otra calificación, ejecutá el [arnés](../../harnesses/assistant-qualification/README.md)

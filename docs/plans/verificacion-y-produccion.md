@@ -563,13 +563,10 @@ del titular: las dos primeras el 2026-12-01 y el 2026-12-02, y las demás el 202
 las pruebas de integración con el Jira simulado no la reemplazan. La procedencia está en
 [history](../history/README.md#soporte-2026-12-06).
 
-- [ ] **La calificación real del arnés** ([ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md), punto 6):
-  los sets `helpdesk-classification` (fase 5, diez casos) y `channel-support` (fase 7, 14 casos) de
-  [`harnesses/assistant-qualification`](../../harnesses/assistant-qualification/README.md) se corrieron contra el modelo
-  real el 2026-12-06, con el sí del titular (AB-267). La clasificación pasó 10 de 10 (`soporte_clasif_20261206_02`).
-  WhatsApp pasó 13 de 14 (`soporte_canal_20261206_08` y, sólo la orden escondida, `_10`): en
-  `channel-support-mixed-form-en` el modelo propone sólo el formulario y el pedido al soporte se pierde, sin derivar
-  (AB-268). Cierra cuando ese caso pasa, después de decidir AB-268, y el resultado queda en la
+- [x] **La calificación real del arnés** ([ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md), punto 6),
+  el 2026-12-06, con el sí del titular (AB-267). La clasificación pasó 10 de 10 (`soporte_clasif_20261206_02`). En
+  WhatsApp, `channel-support-mixed-form-en` perdía el pedido al soporte (AB-268). Con la descripción nueva del agente,
+  `soporte_canal_20261206_11` pasó 14 de 14, y `agente_20261206_01` repitió `channel-agent` con 32 de 32. Está en la
   [evidencia para habilitar perfiles](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles).
 - [ ] **«A mí también me pasa»** necesita un pedido abierto de otra persona de la misma empresa. Cierra con dos cuentas
   con `helpdesk.request`: una pide; la otra ve el parecido en «Nuevo pedido», lo abre, se suma y lo encuentra en «Mis

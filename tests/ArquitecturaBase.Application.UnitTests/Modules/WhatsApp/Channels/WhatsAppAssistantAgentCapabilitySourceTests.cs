@@ -66,6 +66,19 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
     }
 
+    [Fact]
+    public void The_agent_never_tells_the_model_to_drop_a_support_request_asked_together_with_something_else()
+    {
+        // AB-268: «a form or a support request always goes alone» made the model send the form of a message that also reported an app
+        // bug, and the request was lost. The reply only carries the request alone (ADR 0034), so the model proposes an action for each
+        // thing and the server hands the conversation to a person.
+        var agent = Assert.Single(new Host().Source.Definitions, definition => definition.Id == WhatsAppAssistantAgentCapabilitySource.AgentId);
+
+        Assert.DoesNotContain("or a support request which always goes alone", agent.Description, StringComparison.Ordinal);
+        Assert.Contains("never leave it out", agent.Description, StringComparison.Ordinal);
+        Assert.Contains("hands the conversation to a person", agent.Description, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("handoff", "unknown", true)]
     [InlineData("handoff", "blockedTopic", true)]

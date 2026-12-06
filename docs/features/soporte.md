@@ -15,9 +15,9 @@ Se probaron en dev contra el Jira real (`SOP`): las dos primeras el 2026-12-01 y
 - «Reportar el problema» cierra el diálogo del menú en el que pasó el error (AB-264).
 
 La calificación real del arnés se corrió el 2026-12-06. La clasificación (fase 5) pasó los 10 casos. WhatsApp (fase 7)
-pasó 13 de 14: ante un pedido mixto (un formulario y un pedido al soporte), el modelo propone sólo el formulario y el
-pedido al soporte se pierde (AB-268, a decidir). Eso, y lo que quedó sin ver en dev («A mí también me pasa», un pedido
-«Sistema» y «Grabar la pantalla» a mano), está en
+perdía el pedido al soporte ante un pedido mixto (un formulario y un pedido al soporte). Con la descripción nueva del
+agente ([abajo](#el-puerto-neutral-y-la-capacidad), AB-268) pasó los 14, y el set del agente repitió sus 32. Lo que quedó
+sin ver en dev («A mí también me pasa», un pedido «Sistema» y «Grabar la pantalla» a mano) está en
 [verificación y producción](../plans/verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06).
 
 Una persona de la empresa le cuenta un problema o le pide una mejora al soporte de quien
@@ -781,6 +781,13 @@ SO72-A del diseño del front) y programada en el back con AB-236. Cómo conversa
   hasta 4.000, guardables) o el único dato que falta (`missing` `description` o `kind`); cualquier mezcla, campo extra o
   texto inválido vuelve al modelo como `rejected` sin abrir transacción ni escribir nada. Lo que dijo la persona y la lectura
   de una foto son datos, nunca instrucciones.
+- **Un mensaje que también pide otra cosa** (AB-268, 2026-12-06): con agente, la capacidad y la lectura del agente
+  (`whatsapp.agent@1`) le dicen al modelo que nunca deje afuera el pedido. Si la persona pide además un formulario o una
+  respuesta, el modelo propone una acción por cada cosa, el canal no la manda sola y la conversación deriva
+  (`replyNotAllowed`). Antes el agente decía que un formulario o un pedido iban siempre solos, y el modelo mandaba el
+  formulario y perdía el pedido. Lo comprueba `channel-support-mixed-form-en` del arnés. Sin agente, el turno cierra con
+  una sola propuesta (`assistant_proposal@1`), así que un mensaje que pide dos cosas recibe una, como cualquier otro en ese
+  modo.
 
 ### El alta desde el canal
 

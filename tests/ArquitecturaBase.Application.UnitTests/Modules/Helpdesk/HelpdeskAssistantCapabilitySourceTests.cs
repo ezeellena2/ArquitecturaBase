@@ -40,6 +40,17 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
     }
 
     [Fact]
+    public void The_proposal_tells_the_model_never_to_drop_a_request_asked_together_with_something_else()
+    {
+        // AB-268: with a form and an app bug in the same message the model sent the form and the request was lost. The channel only
+        // sends the request alone, so the model proposes it next to the rest and the channel hands the conversation to a person.
+        var definition = Assert.Single(new HelpdeskAssistantCapabilitySource(new InMemoryUserAccounts(), new FakePermissions()).Definitions);
+
+        Assert.Contains("Never leave out a request the person asked for", definition.Description, StringComparison.Ordinal);
+        Assert.Contains("hands the conversation to a person", definition.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Valid_complete_proposal_and_missing_datum_proposals_succeed_and_round_trip_through_parse_output()
     {
         var fixture = await Fixture.CreateAsync();
