@@ -143,17 +143,19 @@ public sealed class InitialAdminSignInTests(ApiFactory factory)
 
         public static async Task<NewInstallation> StartAsync(ApiFactory factory, string adminEmail)
         {
+            // Igual que el arnés: el esquema sale del modelo de TestDbContext antes de arrancar el host, y después los mismos
+            // datos base.
+            var connectionString = factory.NewDatabaseConnectionString("install");
+            await ApiFactory.CreateSchemaAsync(connectionString, Ct);
+
             // ApiFactory fija Registration:Mode = Open y WithWebHostBuilder lo hereda. Como en SystemSettingsSeedTests,
             // la clave queda sin valor: una fuente posterior la tapa y el binder la saltea.
             var installation = new NewInstallation(factory.WithWebHostBuilder(builder => builder
-                .UseSetting(
-                    $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("install"))
+                .UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", connectionString)
                 .UseSetting("Seed:AdminEmail", adminEmail)
                 .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
                     new Dictionary<string, string?> { ["Registration:Mode"] = "InviteOnly" }))));
 
-            // Igual que el arnés: el esquema sale del modelo de TestDbContext, y después los mismos datos base.
-            await installation.ExecuteDbContextAsync(db => db.Database.EnsureCreatedAsync(Ct));
             await installation.Api.Services.SeedDatabaseAsync(Ct);
 
             return installation;

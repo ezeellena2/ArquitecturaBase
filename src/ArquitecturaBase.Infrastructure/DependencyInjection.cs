@@ -7,6 +7,7 @@ using ArquitecturaBase.Infrastructure.Files;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Identity;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
+using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Phones;
 using ArquitecturaBase.Infrastructure.Security;
@@ -36,6 +37,7 @@ public static class DependencyInjection
 
         // La base: contexto, interceptores, health check, unidad de trabajo, repositorios, lectores y seeders.
         services.AddPersistence(configuration);
+        services.AddMessaging(configuration);
         services.AddCaching(configuration, environment);
 
         services.AddScoped<IOpenIddictTokenRevoker, OpenIddictTokenRevoker>();

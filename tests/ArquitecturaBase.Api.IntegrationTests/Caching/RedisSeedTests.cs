@@ -14,14 +14,17 @@ public sealed class RedisSeedTests(ApiFactory factory)
     public async Task Seed_invalidates_a_preexisting_default_cached_before_the_row_was_created()
     {
         var ct = TestContext.Current.CancellationToken;
+        var connectionString = factory.NewDatabaseConnectionString("cache_seed");
+
+        // Antes de arrancar el host, que con Wolverine crea sus tablas (ApiFactory.CreateSchemaAsync).
+        await ApiFactory.CreateSchemaAsync(connectionString, ct);
         await using var api = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("ConnectionStrings:appdb", factory.NewDatabaseConnectionString("cache_seed"))
+            .UseSetting("ConnectionStrings:appdb", connectionString)
             .UseSetting("Registration:Mode", "Open"));
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         try
         {
-            await db.Database.EnsureCreatedAsync(ct);
             var reader = scope.ServiceProvider.GetRequiredService<ISystemSettingsReader>();
             Assert.Equal(RegistrationMode.InviteOnly, await reader.FindRegistrationModeAsync(ct));
 

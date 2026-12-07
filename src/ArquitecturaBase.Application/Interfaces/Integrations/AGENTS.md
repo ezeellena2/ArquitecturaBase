@@ -1,6 +1,6 @@
 # Puertos de proveedores técnicos
 
-Agrupa contratos de Identity, seguridad, correo, petición, teléfonos y descarte de caché. Sus implementaciones viven en Api o Infrastructure según la responsabilidad.
+Agrupa contratos de Identity, seguridad, correo, petición, teléfonos, descarte de caché y mensajería (el outbox de la unidad de trabajo, ADR 0039). Sus implementaciones viven en Api o Infrastructure según la responsabilidad.
 
 ## Al modificar
 

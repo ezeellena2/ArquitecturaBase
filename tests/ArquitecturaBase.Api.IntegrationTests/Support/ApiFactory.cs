@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -25,6 +26,7 @@ using OpenIddict.Validation.AspNetCore;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
+using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Support;
 
@@ -97,11 +99,25 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
 
-        // Sin migraciones en los tests: el esquema sale del modelo de TestDbContext.
-        await ExecuteDbContextAsync(dbContext => dbContext.Database.EnsureCreatedAsync());
+        await CreateSchemaAsync(ConnectionString, CancellationToken.None);
 
         // Los mismos datos base que en desarrollo: roles, permisos y el cliente "web".
         await Services.SeedDatabaseAsync();
+    }
+
+    /// <summary>
+    /// Crea la base y el esquema del modelo de TestDbContext, sin migraciones, antes de arrancar un host sobre ella: Wolverine
+    /// crea sus tablas al arrancar, y EnsureCreated, al ver tablas, ya no crearía las nuestras (ADR 0039). Las opciones son las
+    /// de producción que cambian el esquema: Npgsql y OpenIddict.
+    /// </summary>
+    public static async Task CreateSchemaAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(connectionString);
+        options.UseOpenIddict<Guid>();
+
+        await using var schema = new TestDbContext(options.Options);
+        await schema.Database.EnsureCreatedAsync(cancellationToken);
     }
 
     public override async ValueTask DisposeAsync()
@@ -266,6 +282,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
 
         builder.ConfigureTestServices(services =>
         {
+            // Primero de todos: la base tiene que existir cuando arranca Wolverine (ADR 0039).
+            services.Insert(0, ServiceDescriptor.Singleton<IHostedService, DatabaseBeforeWolverine>());
+
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
 
@@ -291,6 +310,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
 
             services.AddApplicationValidatorsFromAssembly(typeof(ApiFactory).Assembly);
             services.AddScoped<IWidgetTestService, WidgetTestService>();
+            services.AddSingleton<TestFeatures.Messaging.WidgetTouchedProbe>();
+            services.ConfigureWolverine(wolverine =>
+                wolverine.Discovery.IncludeType<TestFeatures.Messaging.WidgetTouchedHandler>());
             services.AddControllers().ConfigureApplicationPartManager(parts =>
                 parts.ApplicationParts.Add(new TestControllerApplicationPart()));
 

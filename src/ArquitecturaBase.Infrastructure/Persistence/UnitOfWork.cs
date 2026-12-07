@@ -1,6 +1,7 @@
 using System.Data.Common;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +16,7 @@ namespace ArquitecturaBase.Infrastructure.Persistence;
 /// vez se activa EnableRetryOnFailure, BeginTransactionAsync lanza, y no hay que "arreglarlo" envolviendo el trabajo en
 /// la estrategia.
 /// </summary>
-internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, ILogger<UnitOfWork> logger) : IUnitOfWork
+internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, MessageOutbox outbox, ILogger<UnitOfWork> logger) : IUnitOfWork
 {
     private IDbContextTransaction? _transaction;
 
@@ -44,10 +45,11 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, ILogger
         // que ver lo que el otro acaba de confirmar (ConcurrencyStamp): por eso no se sube el aislamiento.
         var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         _transaction = transaction;
+        TResult result;
 
         try
         {
-            var result = await work(cancellationToken);
+            result = await work(cancellationToken);
 
             if (!policy.Commits(result))
             {
@@ -57,8 +59,10 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, ILogger
 
             // Lo que Identity no guardó por su cuenta (códigos, enlaces, auditorías, contactos, mensajes) se guarda acá.
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            // ADR 0039: lo publicado se guarda en esta misma transacción, después del último guardado.
+            await outbox.SaveAsync(transaction.GetDbTransaction());
             await transaction.CommitAsync(cancellationToken);
-            return result;
         }
         catch (Exception exception)
         {
@@ -78,6 +82,10 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, ILogger
             _transaction = null;
             await transaction.DisposeAsync();
         }
+
+        // ADR 0039: fuera del try, con el caso de uso ya confirmado: liberar lo publicado no lo deshace ni lo vuelve un error.
+        await outbox.ReleaseAsync();
+        return result;
     }
 
     private async Task RollbackAsync(IDbContextTransaction transaction)
@@ -98,6 +106,9 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, ILogger
             // Lo que está seguido ya no coincide con la base, tampoco lo que Identity marcó como guardado. Así ningún
             // guardado posterior del mismo scope lo revive en autocommit.
             dbContext.ChangeTracker.Clear();
+
+            // ADR 0039: lo que se publicó en esta transacción no sale.
+            outbox.Discard();
         }
     }
 

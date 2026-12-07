@@ -100,3 +100,7 @@ dotnet_diagnostic.CA5351.severity = none
 [tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/BusinessForms/FormHostilePdfFixture.cs]
 # CA5351: el fixture cifra con MD5 y RC4 porque así lo define el manejador estándar de seguridad de PDF; es un archivo de prueba.
 dotnet_diagnostic.CA5351.severity = none
+
+[tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/WolverineAwareDatabaseCreator.cs]
+# EF1001: hereda el creador de Npgsql (API interna) para que EnsureCreated de los tests no cuente las tablas que Wolverine crea al arrancar (ADR 0039); es un archivo de prueba.
+dotnet_diagnostic.EF1001.severity = none

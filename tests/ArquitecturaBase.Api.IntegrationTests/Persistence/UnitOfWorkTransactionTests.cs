@@ -10,6 +10,7 @@ using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -472,7 +473,7 @@ public sealed class UnitOfWorkTransactionTests(ApiFactory factory)
             .Options;
         await using var db = new TestDbContext(options);
         var logger = new FakeLogger<UnitOfWork>();
-        var unitOfWork = new UnitOfWork(db, logger);
+        var unitOfWork = new UnitOfWork(db, scope.ServiceProvider.GetRequiredService<MessageOutbox>(), logger);
 
         // El interceptor lanza antes de que salga el COMMIT: la transacción sigue viva y el rollback de la unidad de
         // trabajo la deshace sin problemas, así que no hay nada que avisar. El COMMIT que rechaza el servidor, que sí
@@ -500,7 +501,7 @@ public sealed class UnitOfWorkTransactionTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var logger = new FakeLogger<UnitOfWork>();
-        var unitOfWork = new UnitOfWork(db, logger);
+        var unitOfWork = new UnitOfWork(db, scope.ServiceProvider.GetRequiredService<MessageOutbox>(), logger);
 
         // Postgres revisa la FK diferida en el COMMIT, lo rechaza y termina la transacción: el rollback de la unidad de
         // trabajo encuentra la NpgsqlTransaction ya completada y lanza. Tiene que salir el error del commit, no el del

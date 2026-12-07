@@ -1,0 +1,52 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
+using ArquitecturaBase.Infrastructure.Persistence;
+using JasperFx.CodeGeneration;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Wolverine;
+using Wolverine.Postgresql;
+
+namespace ArquitecturaBase.Infrastructure.Messaging;
+
+/// <summary>
+/// Wolverine para lo que se prende solo (ADR 0039): modo Solo, porque cada instalación tiene una réplica; colas locales
+/// durables, que procesan en el acto después del commit; y la revisión de lo programado y de lo que quedó a medias cada
+/// 30 s. Sin descubrimiento por convención: cada handler se suma con <c>ConfigureWolverine</c> desde el registro de su área.
+/// </summary>
+internal static class MessagingRegistration
+{
+    internal const string Schema = "wolverine";
+
+    public static IServiceCollection AddMessaging(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = PersistenceRegistration.GetConnectionString(configuration);
+
+        services.AddWolverine(options =>
+        {
+            options.Durability.Mode = DurabilityMode.Solo;
+            options.Durability.ScheduledJobPollingTime = TimeSpan.FromSeconds(30);
+
+            // Viene prendido y consulta la base para contar mensajes: sin eso, en reposo sólo queda la revisión de 30 s.
+            options.Durability.DurabilityMetricsEnabled = false;
+
+            // La cola de errores guarda el texto de la excepción en claro: no queda para siempre (el plazo de Wolverine).
+            options.Durability.DeadLetterQueueExpirationEnabled = true;
+
+            options.PersistMessagesWithPostgresql(connectionString, Schema);
+            options.Policies.UseDurableLocalQueues();
+            options.Policies.MessageExecutionLogLevel(LogLevel.None);
+            options.Policies.MessageSuccessLogLevel(LogLevel.None);
+            options.Discovery.DisableConventionalDiscovery();
+
+            // En memoria al arrancar: Auto escribe el código generado en la carpeta de la Api, y Static lo pide en el
+            // repositorio, donde nombraría a todos los módulos (ADR 0039, enmienda del 2026-12-07).
+            options.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+        });
+
+        // Una sola instancia por scope: la publica el caso de uso y la guarda, libera o descarta la unidad de trabajo.
+        services.AddScoped<MessageOutbox>();
+        services.AddScoped<IMessageOutbox>(serviceProvider => serviceProvider.GetRequiredService<MessageOutbox>());
+        return services;
+    }
+}
