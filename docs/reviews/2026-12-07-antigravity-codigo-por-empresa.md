@@ -1,7 +1,8 @@
 # Código propio por empresa, fuera de la base: relevamiento y opciones (AB-283 / AB-290)
 
 **Fecha:** 2026-12-07  
-**Estado:** Pendiente de revisión contra el código y elección del titular en CE1–CE9 (subtarea 1 de 2; sin cambios en `src/`, `tests/` ni el front).  
+**Estado:** verificado por Claude contra el código y elegido por el titular el 2026-12-07 ([sección 5](#5-verificación-de-claude-y-lo-que-eligió-el-titular-2026-12-07)). En CE1 el titular eligió una opción que el documento no traía: una sola app con una carpeta por empresa, cuyo código vive en un repositorio privado y que se prende sólo en su instalación. Sigue AB-291.
+
 **Commits leídos:**
 - `ArquitecturaBase`: `f376f630`
 - `ArquitecturaBaseFront`: `4c096445`
@@ -109,6 +110,15 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 
 ### CE1 · La forma general
 
+**Elegida por el titular el 2026-12-07: ninguna de las tres, una cuarta.** «No podemos tener dentro de nuestro codigo solo
+carpetas con desarrollos especificos para cada cliente y que por cada cliente se muestren o no esos desarrollos? entonces el
+despliegue sigue siendo siempre el mismo pero solo se muestra el codigo al cliente q corresponde. sino seguis agregando
+cosas y costos al desarrollo.» Como los repositorios de la base son públicos, eligió además dónde vive ese código: en un
+repositorio privado suyo. Al publicar, un pipeline privado suma esas carpetas a la base y arma una sola app para todas las
+instalaciones, y cada una prende sólo la suya. Conserva PR3 y no suma costo en Azure; cambia lo del 27/11 en una cosa: lo de
+una empresa ya no va en un repositorio que usa la API de su instalación, sino en una carpeta suya que se arma con la base.
+Lo que falta resolver está en la [sección 5](#lo-que-ab-291-tiene-que-resolver).
+
 #### Opción 1 (Recomendada): Servicio satélite por empresa en su repositorio privado (*Federated Satellite Service*), que usa el OIDC y la API de su instalación
 
 - **Cómo funciona:** `ArquitecturaBase` y `ArquitecturaBaseFront` siguen teniendo un solo código y publican en todas las instalaciones **exactamente la imagen y el `efbundle` de `dev`** (conserva **PR3** y lo decidido el **27/11**). El repositorio privado de la empresa contiene su propio backend (.NET 10, con las mismas cuatro capas, `Result`, `ExecuteInTransactionAsync` y `ArchitectureTests`) y su propio frontend (React + Vite con el paquete `@arquitecturabase/ui`), desplegados en una segunda Container App (`ca-ext-<cliente>`) dentro del mismo entorno `cae-arquitecturabase-<cliente>` y usando una segunda base (`extdb`) en el **mismo servidor PostgreSQL B1ms** de la instalación.
@@ -145,6 +155,9 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 
 ### CE2 · Cómo usa la base
 
+**Resuelta por lo elegido en CE1 (2026-12-07):** el código de una empresa es un módulo más, con las mismas capas, puertos y
+piezas que los módulos opcionales, y se compila con la base. No consume la API de la base ni paquetes NuGet o npm.
+
 #### Opción 1 (Recomendada): API + contratos exportados (OpenAPI y cohortes HTTP) en el back, más paquete npm privado `@arquitecturabase/ui` (y paquete opcional `ArquitecturaBase.Primitives`)
 
 - **Patrón:** *Contract-First API Consumer + Shared Design System Package*.
@@ -174,6 +187,10 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 ---
 
 ### CE3 · El back (datos, migraciones, ingreso, permisos y configuración)
+
+**Resuelta por lo elegido en CE1 (2026-12-07):** sus tablas van en la base de su instalación, con migraciones propias que
+no tocan la cadena ni el snapshot públicos. El ingreso es el de la app. Sus permisos entran con un `IPermissionCatalogSource`
+del módulo y aparecen en Roles, y el módulo se prende por la configuración de la instalación.
 
 #### Opción 1 (Recomendada): Base `extdb` propia en el mismo PostgreSQL B1ms con su `ExtDbContext` y `efbundle-ext`; ingreso por introspección OIDC (`/connect/introspect`), permisos por fuente configurable (`Extensions:Permissions`) y configuración aislada
 
@@ -207,6 +224,10 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 
 ### CE4 · El front (rutas, menú, textos y piezas de `shared/ui`)
 
+**Elegida por el titular el 2026-12-07:** «lo mismo q antes». Las pantallas de una empresa van dentro de la misma app, en
+su carpeta de `src/features`, con las piezas de `shared/ui`. Se muestran sólo en la instalación que prende el módulo, como
+hoy el menú de Soporte con `installedFeatures`.
+
 #### Opción 1 (Recomendada): SPA propio de la empresa con `@arquitecturabase/ui`, marca viva de la instalación, SSO silencioso OIDC y menú integrado por configuración (*Same-Design Federated SPA*)
 
 - **Cómo funciona:**
@@ -238,6 +259,10 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 ---
 
 ### CE5 · Publicar (workflows y script de provisión)
+
+**Resuelta por lo elegido en CE1 (2026-12-07):** el pipeline público sigue probando la base. Un pipeline privado le suma las
+carpetas de las empresas, corre sus tests y arma la única app, que va a dev. Cada cliente recibe ese mismo paquete con la
+aprobación del titular (PR3). El script no crea recursos nuevos.
 
 #### Opción 1 (Recomendada): Conservar intacta la promoción de la base y sumar un bloque opcional en `provision-azure.sh` más un pipeline propio por repositorio privado de empresa
 
@@ -271,6 +296,9 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 
 ### CE6 · El trabajo en la PC con Aspire
 
+**Resuelta por lo elegido en CE1 (2026-12-07):** en la PC, el repositorio privado se clona al lado de la base. La solución,
+el AppHost y el front de la base suman las carpetas de las empresas cuando están, y compilan igual sin ellas.
+
 #### Opción 1 (Recomendada): `AppHost` propio en el repositorio privado de la empresa que levanta la base y el satélite juntos, dejando `ArquitecturaBase.AppHost` sin tocar
 
 - **Cómo funciona:**
@@ -297,6 +325,9 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 
 ### CE7 · Cómo llegan las mejoras de la base a cada empresa
 
+**Resuelta por lo elegido en CE1 (2026-12-07):** cada mejora de la base entra en la próxima app armada, que es la misma para
+todas. Antes de dev, el pipeline privado corre los tests de las empresas contra esa base.
+
 #### Opción 1 (Recomendada): Promoción directa del servidor base + contrato HTTP/OIDC estable con cohorte exportada + actualización controlada de `@arquitecturabase/ui`
 
 - **Cómo funciona:**
@@ -319,6 +350,10 @@ Contrastado contra lo implementado hoy en `ArquitecturaBase` y la hoja de ruta g
 ---
 
 ### CE8 · El criterio: qué va a la base genérica y qué va al código de una empresa
+
+**Elegida por el titular el 2026-12-07:** «A la base». Las preguntas 1 y 2 de la opción 1 quedan como están. La 3 sigue lo
+del 27/11: si algo puede ser genérico y configurable, va a la base aunque lo pida una sola empresa. No se adopta la regla
+del segundo cliente.
 
 #### Opción 1 (Recomendada): Árbol de tres preguntas alineado al ADR 0033 (concepto configurable vs. regla/esquema idiosincrático, con regla del segundo consumidor para lo dudoso)
 
@@ -347,6 +382,9 @@ Al relevar cualquier pedido nuevo o pantalla a migrar de un cliente, se pasa por
 ---
 
 ### CE9 · Qué pasa al migrar al multitenant (`ArquitecturaBaseMutitenant`)
+
+**Postergada por el titular el 2026-12-07:** «olvidate de la parte multitenant, dsps vere eso». Se decide con el plan de
+pase al multitenant.
 
 #### Opción 1 (Recomendada): El satélite de cada empresa sigue corriendo aislado y pasa a autenticarse y autorizarse contra su organización en el multitenant (*Tenant-Bound Satellite*)
 
@@ -398,3 +436,168 @@ Cada afirmación sobre el estado actual y sobre la viabilidad de las opciones re
 1. **Facturación efectiva de la tarifa quieta en Azure Container Apps tras el ADR 0038 (`AB-288`):** `AV1–AV6` está en programación; no tenemos acceso a Azure desde este entorno para medir si el probe `Readiness` actual (`periodSeconds: 10` contra `/health`, `provision-azure.sh:245`) permite que una Container App con `minReplicas: 1` entre efectivamente en tarifa quieta o si para un satélite conviene `minReplicas: 0` por defecto (o `Readiness` liviano sin golpear bases cada 10 s).
 2. **Latencia y topología de red de salida desde la red local de la primera empresa:** no se verificó desde este entorno si el servidor local donde corre su ERP tiene salida HTTPS directa irrestricta para un conector saliente hacia Azure o restricciones de proxy corporativo.
 3. **Rule-based routing (`httpRouteConfigs`) en la suscripción y región `centralus` de Azure Container Apps:** no se ejecutó `az` contra Azure para comprobar disponibilidad/limitaciones de ruteo por path a nivel de entorno de Container Apps (no bloquea la opción recomendada de CE4, que usa subdominio/FQDN directo de `ca-ext-<cliente>`).
+
+---
+
+## 5. Verificación de Claude y lo que eligió el titular (2026-12-07)
+
+Claude contrastó el documento contra `ArquitecturaBase` en `c3a71c87`, `ArquitecturaBaseFront` en `4c096445` y
+`ArquitecturaBaseMutitenant` en `b2334284`. Entre `f376f630`, el que leyó Antigravity, y `c3a71c87` entraron el ADR 0039 y el
+primer corte de avisos: no mueven las rutas citadas, pero sí lo que el documento dice de los trabajos en segundo plano (fila
+B13). De 50 afirmaciones de hecho, 41 están bien y 9 están mal, incompletas o desactualizadas; además, el costo de CE1-1
+estaba subestimado.
+
+### Lo que eligió el titular
+
+- **CE1:** una opción que el documento no traía: una sola app con una carpeta por empresa, que cada instalación prende o no.
+  El código de cada empresa vive en un repositorio privado suyo y un pipeline privado lo suma a la base al armar la app.
+- **CE4:** las pantallas de una empresa, dentro de la misma app.
+- **CE8:** a la base, como el 27/11, sin la regla del segundo cliente.
+- **CE9:** postergada hasta el plan de pase al multitenant.
+- **CE2, CE3, CE5, CE6 y CE7** salen de CE1; cada una tiene su renglón arriba.
+
+### Lo que AB-291 tiene que resolver
+
+Lo elegido todavía no tiene su mecanismo. El ADR y el plan de AB-291 lo fijan con lo más simple que cumpla las reglas de la
+base:
+
+1. **El repositorio privado:** uno del titular, con una carpeta por empresa y la misma estructura que un módulo opcional (sus
+   capas, su `src/features/<m>` y sus tests). Nada de una empresa en la carpeta de otra. Si conviene un repositorio por
+   empresa, lo dice el ADR.
+2. **El armado, sólo en privado:** un workflow del repositorio privado toma la base en el commit de una corrida verde de
+   `deploy.yml`, le suma las carpetas, compila, corre los tests de las empresas y arma la imagen y el bundle. En un
+   repositorio público los logs y los artefactos los ve cualquiera (el `azure-dev-package` se puede bajar), así que ahí no
+   entra nada privado, y el repositorio público no guarda un token hacia el privado.
+3. **PR3 sigue:** dev recibe la app armada y cada cliente recibe ese mismo paquete con la aprobación del titular. El plan
+   decide quién publica en dev (hoy, el job `deploy` de `deploy.yml`) y cómo sigue `deploy-production.yml`.
+4. **Un punto de composición que no nombra empresas:** `Program.cs`, `routes.tsx` y `navigation.ts` no pueden nombrar a una
+   empresa. La base trae un punto vacío que el armado completa, sin reflexión ni descubrimiento por convención, y
+   `ModuleBoundaryTests` y `featureDependencies.test.ts` lo aceptan como lugar de composición.
+5. **Se prende por instalación:** con una clave de configuración que define el módulo y carga el script con
+   `EXTRA_SETTINGS_FILE`, que ya existe. Apagado, sus rutas responden 404 y su menú no aparece, como Soporte con
+   `installedFeatures`.
+6. **Migraciones propias:** la cadena y el snapshot públicos no pueden nombrar entidades privadas. Cada empresa tiene su
+   `DbContext`, su esquema y su historial de migraciones en la base de su instalación, y su bundle corre después del de la
+   base. El plan decide cómo entra en `IUnitOfWork` y si el bundle de una empresa corre sólo donde está prendida.
+7. **Textos, errores y permisos:** el `Errors.resx` central es público, así que los textos de una empresa van en sus `.resx`
+   y `ErrorCodeTests` y `ResourceParityTests` los leen igual. Los permisos, con un `IPermissionCatalogSource` del módulo
+   (ADR 0010): aparecen en Roles y el seed se los da a Admin.
+8. **Tests:** los de una empresa viven en el repositorio privado, en `Modules/<M>` y `TestFeatures/Modules/<M>`, y corren en
+   el armado. El CI público y el bot corren sin ellos.
+9. **En la PC:** el repositorio privado se clona al lado de la base. La solución, el AppHost y el front suman sus carpetas
+   cuando están y compilan igual sin ellas, y ningún archivo de una empresa puede terminar en un commit del repositorio
+   público.
+10. **Trabajos en segundo plano:** si una empresa los necesita, usa Wolverine y Hangfire como la base (ADR 0039).
+11. **Costo:** USD 0 en Azure. El armado privado usa minutos de GitHub Actions privados; la cuenta gratis trae 2.000 por mes.
+12. **Las reglas que cambian:** la línea de producto genérico del `AGENTS.md` raíz, el punto 4 de «Antes de programar», su
+    fila en las premisas y lo del 27/11 en el plan de producción por cliente. La base sigue sin nombrar empresas, y lo
+    exclusivo de una empresa va en su carpeta privada, que se arma con la base y se prende sólo en su instalación.
+
+### Back
+
+| # | Afirmación | Veredicto | Evidencia |
+| --- | --- | --- | --- |
+| B1 | Bloque de módulos en `Program.cs:43-71` y `AddApplication()` sin `Application.Modules.*` | Confirmada | `Program.cs:43-71`; `DependencyInjection.cs:126-128` |
+| B2 | `ModuleBoundaryTests` lee el fuente, exige registro por capa y prohíbe `DbSet` de módulos | Confirmada | `ModuleBoundaryTests.cs:39-53, 125-132, 141-159` |
+| B3 | `ConditionalHelpdeskRouteConvention` en `Api/Modules/Helpdesk/` | Confirmada | Está en la subcarpeta `Routing/` |
+| B4 | Un `ApplicationDbContext`, `ApplyConfigurationsFromAssembly`, migraciones en una cadena y `RemoveHelpdesk` al quitar | Confirmada | `ApplicationDbContext.cs:17, 42`; `quitar-soporte.md:67-72` |
+| B5 | Los textos de errores de un módulo viven en el `Errors.resx` central | Confirmada | `ErrorCodeTests.cs:60, 92` |
+| B6 | Catálogo compuesto con `IPermissionCatalogSource` y `TryAddEnumerable`; `RoleSeeder` en `DatabaseSeeder.cs:47` | Confirmada | Cinco fuentes de módulos; `DatabaseSeeder.cs:47` |
+| B7 | `RoleService.AreaOf` corta en el primer punto y `PermissionCatalog.PrefixOf` en el último | Confirmada | `RoleService.cs:83, 266`; `PermissionCatalog.cs:67-70, 86, 118-119` |
+| B8 | Arnés de tests: `ModuleApplicationRegistration`, `IModuleArchitectureContribution` e `IApiTestModule` | Confirmada | `IApiTestModule` está en `Support/ApiTestModules.cs` |
+| B9 | `/connect/introspect` registrado, access token cifrado y revocación en el momento | Confirmada | `OpenIddictRegistration.cs:38, 75-83, 100-103`; no hay `DisableAccessTokenEncryption` |
+| B10 | Con eso un servicio aparte valida por introspección | Incompleta | OpenIddict sólo contesta la introspección a un cliente que sea audiencia o presentador del token (`ValidateAuthorizedParty`), y hoy el token sólo nombra el recurso de la Api. La base no tiene CORS (ni `AddCors` ni `UseCors` en `src`): un SPA en otro origen no puede canjear el código en `/connect/token` ni leer `/api/me` desde el navegador |
+| B11 | `GET /api/me` y `GET /api/settings/presentation` existen | Confirmada | `/api/me` devuelve `Permissions` (`CurrentUserResponse.cs:26`); `presentation` es anónimo (`SettingsController.cs:31-32`) |
+| B12 | Kestrel acepta cuerpos de hasta 1 MiB; `UseSpaFallback` y `BackendPrefixes` | Confirmada | `backend.md:76, 224-228` |
+| B13 | Los trabajos en segundo plano siguen el ADR 0038, sin sondeos | Desactualizada | El ADR 0039 (7/12) lo reemplazó: lo que se prende solo va con Wolverine y lo que va por reloj, con Hangfire |
+| B14 | ADR 0033:72 y el plan de procesos (`:133`, `:135`) | Confirmada | Citas textuales |
+| B15 | AppHost: PostgreSQL en 5433 con volumen persistente, Redis 8.6, Azurite y Vite en 5173 | Confirmada | `AppHost.cs:9-14, 27, 37-41` |
+| B16 | La introspección conserva el cierre de sesión instantáneo | Sólo dentro de una aplicación | Al cerrar sesión, la base revoca la autorización de quien cierra y su cookie (`ConnectController.cs:89-98`); los tokens de otra aplicación siguen valiendo. Revocar todo lo de una persona (`SignInService.cs:63-64`) es para bloquear o borrar una cuenta |
+
+### Front
+
+| # | Afirmación | Veredicto | Evidencia |
+| --- | --- | --- | --- |
+| F1 | Cada módulo en `src/features/<módulo>/`; `featureDependencies.test.ts` prueba por AST que una feature no importe otra | Confirmada | `featureDependencies.test.ts:16-50` |
+| F2 | `routes.tsx` con rutas `lazy()`, `ProtectedRoute` y los shells | Confirmada | `routes.tsx:37-207`; `HelpdeskProblemReporter` va al lado de `AppLayout`, no lo envuelve |
+| F3 | `navigation.ts` declara a mano el menú con `permission` y `feature` | Confirmada | `navigation.ts:17, 89, 131`; la comparación con `installedFeatures` está en `Sidebar.tsx:580` |
+| F4 | Textos por namespace cargados con `import()` y `parity.test.ts` | Confirmada | `shared/i18n/index.ts:47`; `parity.test.ts:36-42` |
+| F5 | `permissionPicker.ts` agrupa por área y `areaHelp` exige la descripción | Equivocada en parte | Los grupos llegan armados de `GET /api/permissions`; `areaHelp` sólo arma el texto. `PermissionRequirement` sí es `string \| readonly string[]` (`usePermissions.ts:3`) |
+| F6 | `oxlint` con reglas de diseño visual | Equivocada en parte | `.oxlintrc.json` tiene dos reglas de React; las de diseño son tests de Vitest (`designRules.ts`) que corre `npm run lint` |
+| F7 | `ScreenRecordingBar` y «Reportar el problema» hacia `/soporte/nuevo` | Confirmada, con detalles corridos | La barra está en `layouts/components/`; la pantalla recibe `screen` y `lastTraceId` |
+| F8 | Piezas de `shared/ui`, formateadores, `appearanceVariables`, `httpClient` y tokens «Campo» | Confirmada | `shared/ui/*`, `shared/lib/*`, `shared/api/httpClient.ts`, `index.css:38`; `AppLayout` está en `layouts/` |
+| F9 | Cohortes HTTP exportadas por el back en `src/test/fixtures/*-http` | Confirmada | `helpdesk-http/provenance.json` y `src/test/AGENTS.md:10` |
+| F10 | Marca con 60 colores (ME10) | Confirmada | `appearance.ts:51-75`, `appearanceRoles.ts:4-14` |
+| F11 | El front podría publicar `@arquitecturabase/ui` | Todavía no | `package.json` es `private`, sin `exports` ni compilación de librería |
+| F12 | Un SPA en otro subdominio recupera la sesión de la instalación en silencio | No con el front de hoy | El front supone un solo origen para SPA, Api y OIDC: `authConfig.ts:3`, `accessRequests.ts:12-13`, `fetch` relativo (`httpClient.ts:74`) y recuperación por iframe con la cookie del mismo origen (`SessionRecovery.tsx:9-10`) |
+
+### Despliegue
+
+Los cuatro archivos no cambiaron entre `f376f630` y `c3a71c87`.
+
+| # | Afirmación | Veredicto | Evidencia |
+| --- | --- | --- | --- |
+| D1 | Grupo, entorno, Log Analytics, Redis interno de 0,25 vCPU y 0,5 GiB | Confirmada | `provision-azure.sh:81, 94, 96, 159, 191-217`; que el entorno sea Consumption no lo fija el script |
+| D2 | Api de 0,5 vCPU y 1 GiB, una réplica, probes `/alive` y `/health` | Confirmada | `:241, 243-248`: inicio y vida contra `/alive` (10 y 30 s), lista contra `/health` cada 10 s |
+| D3 | Storage privado sin claves compartidas, `files-content` y SAS de delegación | Confirmada | `:283, 291, 297` |
+| D4 | PostgreSQL 18 B1ms con `appdb` y `Maximum Pool Size=15` sobre unas 50 conexiones | Confirmada, líneas corridas | `:319-326`; la base se crea en `:346-348` |
+| D5 | Tres PFX, anillos de IA y ARCA, credencial federada y `prod-<cliente>` con aprobación | Confirmada, líneas corridas | PFX `:363-379`, anillos `:380-384`, credencial `:484-488`, environment `:512-519` |
+| D6 | Un registry Basic compartido en el grupo de dev | Confirmada | `:82, 146, 257-259` |
+| D7 | `EXTRA_SETTINGS_FILE` y `CUSTOM_DOMAIN` | Confirmada: ya existen | `:442-447` y `:261-278`; todo entra con un solo `--set-env-vars` sobre la Api (`:476`) |
+| D8 | 4 shards de Playwright, 6 de Vitest y 3 de .NET: 13 máquinas, unos 25 a 30 minutos | Confirmada; la duración es una estimación | `deploy.yml:46-157`; «20 a 30 minutos» en `docs/deploy/README.md:76`, sin mediciones |
+| D9 | El job `build` arma la imagen, el bundle y el paquete de 30 días, y llama a `publish-azure.yml` | Confirmada con una corrección | `deploy.yml:240-317`; a `publish-azure.yml` lo llama el job `deploy` (`:338-351`), sólo en `main` y sin ticket |
+| D10 | Ningún job publica paquetes hoy | Confirmada | Ningún job tiene `packages: write` |
+| D11 | `deploy-production.yml` valida destino, origen `main` y artefacto vigente | Confirmada | `deploy-production.yml:43-57` |
+| D12 | `publish-azure.yml`: firewall temporal, bundle antes de la revisión, `Healthy`, comprobaciones y webhook | Confirmada | `publish-azure.yml:107-277`; actualiza sólo `--image` y el sufijo (`:188-191`) |
+| D13 | `.github/workflows/AGENTS.md` evita expresamente las credenciales cruzadas entre repositorios | Equivocada | `AGENTS.md:15` habla de cachés y de que las pruebas sólo tienen un `GITHUB_TOKEN` de lectura; no dice nada de otros repositorios |
+| D14 | Una instalación cuesta unos USD 35 a 60 por mes | Confirmada | `produccion-por-cliente.md:13`; presupuesto de 70 (`provision-azure.sh:100`) |
+
+### Multitenant
+
+| # | Afirmación | Veredicto | Evidencia |
+| --- | --- | --- | --- |
+| M1 | Un despliegue compartido con dos o más réplicas y un solo SPA para todos los subdominios | Confirmada como diseño | `architecture/backend.md:221`, `architecture/multitenancy.md:89`; todavía no está desplegado (la Etapa 10 está pendiente y su P1 fija una réplica mínima) |
+| M2 | Una base con esquemas `platform`, `identity`, `tenant`, `public_site` y `engagement`, filtros y RLS forzado con `mt_app` | Confirmada | `RlsSql.cs:16`, `RuntimeRoleValidator.cs:38-40`; el RLS cubre `tenant`, `public_site` y `engagement` |
+| M3 | Módulos en `Modules/<M>` con `IPersistenceModelContributor` | Confirmada | `rules/modulos.md:3, 14`; `IPersistenceModelContributor.cs:6` |
+| M4 | `[FeatureGate]` con `platform.TenantFeatures` (`Plan`, `Manual`, `Trial`) antes de los permisos y 404 apagado | Confirmada; `modulos.md` tiene las líneas corridas | `rules/modulos-habilitados.md:10-28`; `Program.cs:89-90` |
+| M5 | Permisos de organización estáticos y unión cerrada `OrganizationPermission` en el front | Confirmada | `Permissions.cs:67-97`, validados en `Role.cs:120`; `accesos-y-permisos.md:22`; no hay un catálogo ampliable |
+| M6 | OpenIddict sin `introspect` ni `client_credentials` | Equivocada en `introspect` | El código registra `/connect/introspect` (`OpenIddictRegistration.cs:57`), aunque ningún cliente puede usarlo; lo de `client_credentials` es cierto y `backend.md:174-175` está desactualizado |
+| M7 | Claims `access` (`business`, `consumer`, `platform`) y `tenant_id` | Confirmada | `TenantClaimTypes.cs:6-7`; `OpenIdPrincipalFactory.cs:112-135` |
+| M8 | El multitenant no tiene hoy nada para código de una empresa | Confirmada | Sin extensiones ni menú dinámico; el menú del front es estático (`moduleComposition.ts:5-6`) |
+
+### El sistema actual de la primera empresa (sección 2)
+
+Contrastado contra el sistema actual, sin copiar nada de él:
+
+- **Confirmado:**
+  - back en .NET 10 y front en React;
+  - unas dos decenas de pantallas en varias secciones del menú, unas cincuenta tablas propias y unos veinte permisos, uno
+    por pantalla;
+  - el ERP se lee con SQL de sólo lectura;
+  - planillas de una carpeta compartida, con un chequeo de salud que se degrada sin tumbar la app;
+  - espejos del ERP con su estado;
+  - un enlace público con token, vencimiento y límite por IP;
+  - exportaciones `.xlsx` de varias hojas.
+- **Equivocado o de más:**
+  - los espejos no guardan la duración de la sincronización;
+  - no hay trabajos programados: todo corre a pedido, al leer o con un botón;
+  - el PDF se arma en el navegador;
+  - las importaciones leen una sola hoja;
+  - los permisos no declaran inclusiones: salen de políticas que aceptan varios roles.
+- **Queda para el plan de la empresa:** cómo llega la app, en Azure, al ERP y a las planillas de la red de la empresa. Hoy
+  el sistema corre adentro de esa red.
+
+### El servicio aparte (CE1-1, no elegido)
+
+Queda registrado por si hace falta algún día, por ejemplo en el multitenant:
+
+- **Costo:** el documento decía USD 0 a 4 por mes. Con los precios de la factura del 6/12 (vCPU activa USD 0,000024 por
+  segundo, quieta 0,000003, y memoria 0,000003 por GiB y segundo), una réplica de 0,25 vCPU y 0,5 GiB siempre prendida cuesta
+  USD 5,83 por mes si Azure la cobra quieta y USD 19,44 si la cobra activa todo el día; con 0,5 vCPU y 1 GiB, de USD 11,66 a
+  38,88. Si se apaga sola, no corren sus trabajos por reloj. La misma cuenta da los USD 31 por mes de vCPU activa de la Api
+  de hoy y los USD 27 de diferencia contra la tarifa quieta que se midieron el 6/12.
+- **Ingreso:** como estaba propuesto no anda (filas B10, B16 y F12). Lo correcto sería que su servidor ingrese como cliente
+  confidencial de la instalación (*Backend for Frontend*) y pida los permisos a `GET /api/me`, sin abrir CORS ni la
+  introspección.
+- **Multitenant:** tendría que sumar un cliente confidencial atado a una organización, un catálogo de permisos ampliable por
+  organización (hoy `Role.cs:120` rechaza lo que no esté en `Permissions.All`) y el menú por `/api/me`.
