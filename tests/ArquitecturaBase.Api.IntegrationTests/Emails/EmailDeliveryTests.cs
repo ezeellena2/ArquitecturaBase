@@ -173,7 +173,7 @@ public sealed class EmailDeliveryTests
 
     // What the server answers to MAIL FROM. A 530 asks for the credentials again: nothing went out, and it is retried as a 535
     // is. A 5xx to the sender, as Gmail's 550 5.4.5 once the daily quota is spent, refuses every email alike: it is not retried,
-    // and the worker tells the health check (EmailBackgroundServiceTests).
+    // and the processor tells the health check (EmailDeliveryProcessorTests).
     [Theory]
     [InlineData("530 5.7.0 Authentication Required", EmailSendOutcome.AuthenticationFailed, null, true)]
     [InlineData("550 5.4.5 Daily user sending limit exceeded", EmailSendOutcome.SenderRejected, 550, false)]

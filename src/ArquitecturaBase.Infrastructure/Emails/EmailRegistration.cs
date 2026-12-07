@@ -1,16 +1,23 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
-using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
-using ArquitecturaBase.Infrastructure.Delivery;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
+using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
+using ArquitecturaBase.Infrastructure.Delivery;
+using ArquitecturaBase.Infrastructure.Emails.Messaging;
+using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Emails;
 
 internal static class EmailRegistration
 {
+    internal const string DeliveryQueue = "email-delivery";
+
     /// <summary>Sin un valor: dice qué clave falta, para qué sirve y cuál es la de desarrollo.</summary>
     public const string MissingPublicOriginMessage =
         "Missing Authentication:Issuer, the public origin of the web app (https://localhost:5173/ in development): "
@@ -23,8 +30,12 @@ internal static class EmailRegistration
         + "Development and Testing, because elsewhere nobody would receive them. Set Email:Delivery to Smtp and the "
         + "Email:Smtp keys.";
 
-    public static IServiceCollection AddEmails(this IServiceCollection services, IHostEnvironment environment)
+    public static IServiceCollection AddEmails(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
+        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
 
         services.AddOptions<EmailOptions>()
@@ -59,10 +70,16 @@ internal static class EmailRegistration
         services.AddSingleton<IEmailQuotaWarnings, EmailQuotaWarnings>();
 
         services.AddScoped<DurableMessageStore>();
-        services.AddScoped<EmailQueue>(provider => new EmailQueue(provider.GetRequiredService<IOptions<EmailOptions>>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<EmailQueue>>(), provider.GetRequiredService<DurableMessageStore>()));
+        services.AddScoped<EmailQueue>(provider => new EmailQueue(
+            provider.GetRequiredService<IOptions<EmailOptions>>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<EmailQueue>>(),
+            provider.GetRequiredService<DurableMessageStore>(),
+            provider.GetRequiredService<IMessageOutbox>()));
         services.AddScoped<IEmailQueue>(serviceProvider => serviceProvider.GetRequiredService<EmailQueue>());
-        services.AddSingleton<IMessageSource<EmailMessage>, EmailMessageSource>();
-        services.AddHostedService<EmailBackgroundService>();
+        services.AddSingleton<IDurableDeliverySource<EmailMessage>, EmailMessageSource>();
+        services.AddSingleton<EmailDeliveryProcessor>();
+        services.AddSingleton<IEmailDeliveryProcessor>(provider => provider.GetRequiredService<EmailDeliveryProcessor>());
+        AddDeliveryQueue(services, configuration);
 
         // N5: readiness y no liveness (sin el tag "live"), en Degraded: un reinicio no arregla una contraseña revocada, y la
         // copia sigue en el tráfico mientras los correos esperan en la cola. Y en qué terminó cada intento, para los tableros.
@@ -79,5 +96,22 @@ internal static class EmailRegistration
                 : ActivatorUtilities.CreateInstance<PickupDirectoryEmailSender>(serviceProvider));
 
         return services;
+    }
+
+    private static void AddDeliveryQueue(IServiceCollection services, IConfiguration configuration)
+    {
+        if (!configuration.GetSection(EmailOptions.SectionName).GetValue(nameof(EmailOptions.ProcessInBackground), true))
+        {
+            return;
+        }
+
+        services.AddHostedService<EmailDeliveryStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<EmailDeliveryPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IEmailDeliveryRoundService>();
+            wolverine.LocalQueue(DeliveryQueue).Sequential();
+            wolverine.PublishMessage<EmailDeliveryPending>().ToLocalQueue(DeliveryQueue);
+        });
     }
 }

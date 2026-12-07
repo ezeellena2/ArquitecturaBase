@@ -10,7 +10,8 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Infrastructure.Emails;
 
 /// <summary>
-/// Manda los correos de la cola de a uno, un intento por reserva (N5 y N8):
+/// Manda el próximo correo listo cuando llega su aviso de Wolverine (ADR 0039, MW3), un intento por reserva (N5 y N8), en lugar del
+/// worker que preguntaba a la base cada 0,5 s:
 /// <list type="bullet">
 /// <item>lo que el servidor no tomó por algo que puede pasar (la conexión, las credenciales o un 4xx, también después del
 /// cuerpo) vuelve a la cola con una espera que se duplica en cada intento, de <c>Email:RetryDelaySeconds</c> a
@@ -18,21 +19,21 @@ namespace ArquitecturaBase.Infrastructure.Emails;
 /// la fila queda reservada y no se anota nada;</item>
 /// <item>lo que el servidor rechaza para siempre (un 5xx) no se reintenta, y una invitación queda fallida;</item>
 /// <item>lo que se cortó mientras salía el cuerpo pudo haber llegado: no se repite, y una invitación queda sin confirmar;</item>
-/// <item>el envío no usa el token del apagado salvo antes del cuerpo: si la Api se apaga antes, el correo vuelve a la cola
-/// para otra copia (<see cref="IMessageSource{T}.GiveBackCurrent"/>); desde ahí termina con el plazo propio del remitente,
-/// menor que el apagado del host.</item>
+/// <item>el envío no usa el token del apagado salvo antes del cuerpo: si la Api se apaga antes, el correo vuelve a pendiente para el
+/// próximo arranque y devuelve <c>false</c>; desde el cuerpo termina con el plazo propio del remitente.</item>
 /// </list>
 /// Las credenciales rechazadas, el remitente rechazado y las fallas seguidas van a <see cref="EmailHealth"/>, y cada resultado a
 /// <see cref="EmailMetrics"/>. Los logs llevan el id del correo y el código SMTP, nunca el destinatario ni el contenido.
 /// </summary>
-internal sealed partial class EmailBackgroundService(
-    IMessageSource<EmailMessage> queue,
+internal sealed partial class EmailDeliveryProcessor(
+    IDurableDeliverySource<EmailMessage> source,
     IServiceScopeFactory scopeFactory,
     IOptions<EmailOptions> options,
+    IHostApplicationLifetime lifetime,
     EmailHealth health,
     EmailMetrics metrics,
-    ILogger<EmailBackgroundService> logger)
-    : BackgroundService
+    ILogger<EmailDeliveryProcessor> logger)
+    : IEmailDeliveryProcessor
 {
     /// <summary>
     /// N5: la espera más larga entre dos intentos de un mismo correo. El correo de un código vence en la cola cuando se puede
@@ -48,27 +49,42 @@ internal sealed partial class EmailBackgroundService(
     /// </summary>
     internal static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(10);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public async Task<bool> RunNextAsync(CancellationToken cancellationToken)
     {
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping);
+        if (stopping.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        ClaimedDelivery<EmailMessage>? claimed;
         try
         {
-            await foreach (var message in queue.ReadAllAsync(stoppingToken))
-            {
-                if (await SendAsync(message, stoppingToken)) continue;
-
-                // N8: la Api se apagó antes de que saliera el cuerpo: vuelve a la cola para otra copia y no se toma nada nuevo.
-                queue.GiveBackCurrent();
-                break;
-            }
+            claimed = await source.ClaimNextAsync(stopping.Token);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
-            // Se apagó mientras la cola esperaba o reservaba: no tenía ningún correo en la mano, y el worker termina limpio.
+            return false;
         }
+
+        if (claimed is null)
+        {
+            return !stopping.IsCancellationRequested;
+        }
+
+        if (await SendAsync(claimed.Id, claimed.Message, stopping.Token))
+        {
+            return true;
+        }
+
+        // N8: la Api se apagó antes de que saliera el cuerpo: vuelve a pendiente para el próximo arranque y no se toma nada nuevo.
+        using var releaseTimeout = new CancellationTokenSource(SettleTimeout);
+        await source.ReleaseAsync(claimed.Id, releaseTimeout.Token);
+        return false;
     }
 
-    /// <summary>Si el correo quedó resuelto (salió, vuelve a esperar, no salió o no se sabe); false si se devuelve a la cola.</summary>
-    private async Task<bool> SendAsync(EmailMessage message, CancellationToken stoppingToken)
+    /// <summary>Si el correo quedó resuelto (salió, vuelve a esperar, no salió o no se sabe); false si se devuelve a pendiente.</summary>
+    private async Task<bool> SendAsync(Guid deliveryId, EmailMessage message, CancellationToken stoppingToken)
     {
         EmailSendResult result;
 
@@ -91,7 +107,7 @@ internal sealed partial class EmailBackgroundService(
             // puede armar. No se reintenta y la cola sigue.
             LogUnexpectedFailure(logger, message.Id, exception);
             metrics.Record(EmailMetrics.Rejected);
-            await SettleAsync(message, (service, token) => service.RecordUnsentAsync(message, token));
+            await SettleAsync(deliveryId, message, (service, token) => service.RecordUnsentAsync(message, token));
 
             return true;
         }
@@ -102,7 +118,7 @@ internal sealed partial class EmailBackgroundService(
                 health.ReportSent();
                 LogSent(logger, message.Id);
                 metrics.Record(EmailMetrics.Sent);
-                await SettleAsync(message, (service, token) => service.RecordSentAsync(message, result.MessageId!, token));
+                await SettleAsync(deliveryId, message, (service, token) => service.RecordSentAsync(message, result.MessageId!, token));
                 return true;
 
             case EmailSendOutcome.Stopped:
@@ -114,7 +130,7 @@ internal sealed partial class EmailBackgroundService(
                 // N8: el servidor pudo haberlo recibido: no se reintenta (llegaría dos veces) ni se informa como no enviado.
                 LogUncertain(logger, message.Id);
                 metrics.Record(EmailMetrics.Uncertain);
-                await SettleAsync(message, (service, token) => service.RecordUncertainAsync(message, token));
+                await SettleAsync(deliveryId, message, (service, token) => service.RecordUncertainAsync(message, token));
                 return true;
         }
 
@@ -125,14 +141,15 @@ internal sealed partial class EmailBackgroundService(
             if (result.Outcome == EmailSendOutcome.SenderRejected) health.ReportFailure(result.Outcome);
             LogRejected(logger, message.Id, result.StatusCode);
             metrics.Record(EmailMetrics.Rejected);
-            await SettleAsync(message, (service, token) => service.RecordUnsentAsync(message, token));
+            await SettleAsync(deliveryId, message, (service, token) => service.RecordUnsentAsync(message, token));
             return true;
         }
 
         // N5: el servidor no lo tomó por algo que puede pasar: vuelve a la cola con una espera más larga, hasta que vence.
         health.ReportFailure(result.Outcome);
         using var settle = new CancellationTokenSource(SettleTimeout);
-        switch (await queue.RetryCurrentLaterAsync(TimeSpan.FromSeconds(options.Value.RetryDelaySeconds), LongestRetryWait, settle.Token))
+        switch (await source.RetryLaterAsync(
+            deliveryId, TimeSpan.FromSeconds(options.Value.RetryDelaySeconds), LongestRetryWait, settle.Token))
         {
             case DeliveryRetry.Waits:
                 LogRetry(logger, message.Id, result.Outcome, result.StatusCode);
@@ -153,22 +170,13 @@ internal sealed partial class EmailBackgroundService(
         }
     }
 
-    /// <summary>
-    /// N8: anota lo que pasó con el correo y completa su fila con un solo token acotado, independiente del apagado, así el
-    /// envío más largo y todo esto caben en el apagado del host.
-    /// </summary>
-    private async Task SettleAsync(EmailMessage message, Func<IEmailDeliveryService, CancellationToken, Task> record)
+    private async Task SettleAsync(Guid deliveryId, EmailMessage message, Func<IEmailDeliveryService, CancellationToken, Task> record)
     {
         using var settle = new CancellationTokenSource(SettleTimeout);
         await RecordAsync(message, record, settle.Token);
-        await queue.CompleteCurrentAsync(settle.Token);
+        await source.CompleteAsync(deliveryId, settle.Token);
     }
 
-    /// <summary>
-    /// Anota en su propio scope lo que pasó con el correo; hoy sólo cambia algo para una invitación. Con el token acotado de
-    /// quien llama, también mientras la Api se apaga. Si falla, se registra y la cola sigue: el correo no se vuelve a mandar, y
-    /// lo único que se pierde es el estado que ve el administrador.
-    /// </summary>
     private async Task RecordAsync(
         EmailMessage message, Func<IEmailDeliveryService, CancellationToken, Task> record, CancellationToken cancellationToken)
     {

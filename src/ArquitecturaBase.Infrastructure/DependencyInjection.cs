@@ -63,7 +63,7 @@ public static class DependencyInjection
         // El issuer de OpenIddict, para las direcciones que se arman sin un pedido del navegador (el botón de las invitaciones).
         services.AddSingleton<IPublicOrigin, PublicOrigin>();
 
-        services.AddEmails(environment);
+        services.AddEmails(configuration, environment);
         services.AddFileStorage();
 
         return services;

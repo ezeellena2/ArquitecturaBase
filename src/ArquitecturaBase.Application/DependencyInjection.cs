@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<PermissionDelegationGuard>();
         services.AddScoped<ProfileEmailLinker>();
         services.AddScoped<IDeliveryQueueService, DeliveryQueueService>();
+        services.AddScoped<IEmailDeliveryRoundService, EmailDeliveryRoundService>();
         services.AddScoped<IIdentityRetentionService, IdentityRetentionService>();
         services.AddScoped<IEmailDeliveryService, EmailDeliveryService>();
         services.AddScoped<DestinationCodeIssuer>();

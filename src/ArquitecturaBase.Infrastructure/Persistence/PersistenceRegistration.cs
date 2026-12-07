@@ -73,6 +73,7 @@ internal static class PersistenceRegistration
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<DataProtectionKeySeeder>();
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
+        services.AddScoped<IDeliveryReader, DeliveryReader>();
 
         return services;
     }

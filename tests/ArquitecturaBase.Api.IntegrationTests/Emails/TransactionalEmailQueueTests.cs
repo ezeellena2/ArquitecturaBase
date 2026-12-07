@@ -139,12 +139,9 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
             return Task.FromResult(Result.Success());
         }, CommitPolicy.OnSuccess, ct));
         factory.Clock.Advance(TimeSpan.FromSeconds(2));
-        for (var attempt = 0; attempt < 30; attempt++)
-        {
-            if (!await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct))) return;
-            await Task.Delay(50, ct);
-        }
-        Assert.Fail("Expired delivery content remained after the shared consumer's cleanup interval.");
+        await ClaimAsync("other-channel-" + Guid.NewGuid().ToString("N"));
+
+        Assert.False(await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct)));
     }
 
     [Fact]
@@ -173,23 +170,18 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
             return Task.FromResult(Result.Success());
         }, CommitPolicy.OnSuccess, ct));
         var source = new TextSource(channel, factory.Services);
-        await using (var reader = source.ReadAllAsync(ct).GetAsyncEnumerator(ct))
-        {
-            Assert.True(await reader.MoveNextAsync());
-            Assert.Equal("private-code-123456", reader.Current);
-            source.GiveBackCurrent();
-        }
+        var first = await source.ClaimNextAsync(ct);
+        Assert.NotNull(first);
+        Assert.Equal("private-code-123456", first!.Message);
+        await source.ReleaseAsync(first.Id, ct);
 
         var claimed = await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IDeliveryQueueService>().ClaimNextAsync(channel, Types, ct));
         Assert.NotNull(claimed.Value);
         await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IDeliveryQueueService>().ReleaseAsync(claimed.Value!.Id, ct));
-        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        await using (var reader = source.ReadAllAsync(stopping.Token).GetAsyncEnumerator(stopping.Token))
-        {
-            Assert.True(await reader.MoveNextAsync());
-            await stopping.CancelAsync();
-            Assert.False(await reader.MoveNextAsync());
-        }
+
+        var second = await source.ClaimNextAsync(ct);
+        Assert.NotNull(second);
+        await source.CompleteAsync(second!.Id, ct);
         Assert.False(await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct)));
     }
 
@@ -202,11 +194,9 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
         var ct = TestContext.Current.CancellationToken;
         await EnqueueAsync(channel, null);
         var source = new TextSource(channel, factory.Services);
-        await using (var reader = source.ReadAllAsync(ct).GetAsyncEnumerator(ct))
-        {
-            Assert.True(await reader.MoveNextAsync());
-            Assert.Equal(DeliveryRetry.Waits, await source.RetryCurrentLaterAsync(TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(15), ct));
-        }
+        var claimed = await source.ClaimNextAsync(ct);
+        Assert.NotNull(claimed);
+        Assert.Equal(DeliveryRetry.Waits, await source.RetryLaterAsync(claimed!.Id, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(15), ct));
 
         var waiting = await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().SingleAsync(delivery => delivery.Channel == channel, ct));
         Assert.Equal(((DateTime?)null, 0), (waiting.ClaimedAtUtc, waiting.ReadFailures));
@@ -227,11 +217,9 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
         var ct = TestContext.Current.CancellationToken;
         await EnqueueAsync(channel, null);
         var source = new TextSource(channel, factory.Services);
-        await using (var reader = source.ReadAllAsync(ct).GetAsyncEnumerator(ct))
-        {
-            Assert.True(await reader.MoveNextAsync());
-            Assert.Equal(DeliveryRetry.NotReturned, await source.RetryCurrentLaterAsync(TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(15), new CancellationToken(canceled: true)));
-        }
+        var first = await source.ClaimNextAsync(ct);
+        Assert.NotNull(first);
+        Assert.Equal(DeliveryRetry.NotReturned, await source.RetryLaterAsync(first!.Id, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(15), new CancellationToken(canceled: true)));
 
         var claimed = await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().SingleAsync(delivery => delivery.Channel == channel, ct));
         Assert.NotNull(claimed.ClaimedAtUtc);
@@ -264,7 +252,9 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
         {
             var queue = new ArquitecturaBase.Infrastructure.Emails.EmailQueue(
                 Microsoft.Extensions.Options.Options.Create(new ArquitecturaBase.Infrastructure.Emails.EmailOptions { QueueCapacity = 1 }),
-                logger, provider.GetRequiredService<DurableMessageStore>());
+                logger,
+                provider.GetRequiredService<DurableMessageStore>(),
+                provider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Integrations.Messaging.IMessageOutbox>());
             queue.TryEnqueue(new EmailMessage("ana@example.test", "654321 es tu código", "<p>654321</p>", "654321"));
             Assert.False(queue.TryEnqueue(second));
             return Task.FromResult(Result.Failure(UserErrors.NotFound));

@@ -39,12 +39,49 @@ public sealed class QueuedDeliveryTests
         var delivery = QueuedDelivery.Create("whatsapp-access", "message", "encrypted", Now, Now.AddMinutes(5));
         Assert.Throws<InvalidOperationException>(delivery.Release);
         delivery.Claim(Now);
+        Assert.True(delivery.RetryAfter(Now, TimeSpan.FromSeconds(6)));
+        delivery.Claim(Now.AddSeconds(6));
 
         delivery.Release();
 
-        Assert.Null(delivery.ClaimedAtUtc);
-        delivery.Claim(Now.AddSeconds(1));
-        Assert.Equal(Now.AddSeconds(1), delivery.ClaimedAtUtc);
+        Assert.Equal(((DateTime?)null, (DateTime?)null, 0), (delivery.ClaimedAtUtc, delivery.AvailableAtUtc, delivery.SendFailures));
+        delivery.Claim(Now.AddSeconds(7));
+        Assert.Equal(Now.AddSeconds(7), delivery.ClaimedAtUtc);
+    }
+
+    // MW3: a channel with a fixed retry wait (WhatsApp access) counts each transient send failure and rejects a retry that would
+    // fall at or after its expiry; waiting for a local turn (Defer) does not spend an attempt.
+    [Fact]
+    public void A_fixed_retry_counts_send_failures_until_expiry_while_deferring_spends_no_attempt()
+    {
+        var delivery = QueuedDelivery.Create("whatsapp-access", "code", "encrypted", Now, Now.AddSeconds(15));
+        Assert.Throws<InvalidOperationException>(() => delivery.RetryAfter(Now, TimeSpan.FromSeconds(6)));
+        Assert.Throws<InvalidOperationException>(() => delivery.Defer(Now, TimeSpan.FromSeconds(6)));
+
+        delivery.Claim(Now);
+        Assert.True(delivery.Defer(Now, TimeSpan.FromSeconds(6)));
+        Assert.Equal(((DateTime?)null, (DateTime?)Now.AddSeconds(6), 0, 0),
+            (delivery.ClaimedAtUtc, delivery.AvailableAtUtc, delivery.SendFailures, delivery.ReadFailures));
+
+        delivery.Claim(Now.AddSeconds(6));
+        Assert.True(delivery.RetryAfter(Now.AddSeconds(6), TimeSpan.FromSeconds(6)));
+        Assert.Equal(((DateTime?)null, (DateTime?)Now.AddSeconds(12), 1, 0),
+            (delivery.ClaimedAtUtc, delivery.AvailableAtUtc, delivery.SendFailures, delivery.ReadFailures));
+
+        // At +12s, another 6s retry (+18s) would fall after ExpiresAtUtc (+15s): it stays claimed so the caller drops it as expired.
+        delivery.Claim(Now.AddSeconds(12));
+        Assert.False(delivery.RetryAfter(Now.AddSeconds(12), TimeSpan.FromSeconds(6)));
+        Assert.Equal(((DateTime?)Now.AddSeconds(12), 1), (delivery.ClaimedAtUtc, delivery.SendFailures));
+    }
+
+    [Fact]
+    public void A_deferred_delivery_that_would_wake_at_or_after_its_expiry_is_not_deferred()
+    {
+        var delivery = QueuedDelivery.Create("whatsapp-access", "code", "encrypted", Now, Now.AddSeconds(10));
+        delivery.Claim(Now.AddSeconds(4));
+
+        Assert.False(delivery.Defer(Now.AddSeconds(4), TimeSpan.FromSeconds(6)));
+        Assert.Equal(Now.AddSeconds(4), delivery.ClaimedAtUtc);
     }
 
     // N5 and N8: a send that failed before the body goes back to pending; its wait doubles with each attempt (it is as long as the

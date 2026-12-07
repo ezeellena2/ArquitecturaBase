@@ -22,7 +22,7 @@ internal sealed class DeliveryQueueService(IDeliveryRepository deliveries, IUnit
             if (next is null) return Result.Success<DeliveryMessageResponse?>(null);
             next.Claim(nowUtc);
             return Result.Success<DeliveryMessageResponse?>(new DeliveryMessageResponse(next.Id, next.MessageType, next.ProtectedPayload)
-                { ExpiresAtUtc = next.ExpiresAtUtc });
+                { ExpiresAtUtc = next.ExpiresAtUtc, SendFailures = next.SendFailures });
         }, CommitPolicy.OnSuccess, cancellationToken);
 
     public Task<Result> ReleaseAsync(Guid id, CancellationToken cancellationToken) =>
@@ -39,6 +39,26 @@ internal sealed class DeliveryQueueService(IDeliveryRepository deliveries, IUnit
             var delivery = await deliveries.GetAsync(id, ct);
             if (delivery?.ClaimedAtUtc is null) return Result.Success(false);
             if (delivery.RetryLater(timeProvider.GetUtcNow().UtcDateTime, firstWait, longestWait)) return Result.Success(true);
+            deliveries.Remove(delivery);
+            return Result.Success(false);
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
+    public Task<Result<bool>> RetryAfterAsync(Guid id, TimeSpan wait, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var delivery = await deliveries.GetAsync(id, ct);
+            if (delivery?.ClaimedAtUtc is null) return Result.Success(false);
+            if (delivery.RetryAfter(timeProvider.GetUtcNow().UtcDateTime, wait)) return Result.Success(true);
+            deliveries.Remove(delivery);
+            return Result.Success(false);
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
+    public Task<Result<bool>> DeferAsync(Guid id, TimeSpan wait, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var delivery = await deliveries.GetAsync(id, ct);
+            if (delivery?.ClaimedAtUtc is null) return Result.Success(false);
+            if (delivery.Defer(timeProvider.GetUtcNow().UtcDateTime, wait)) return Result.Success(true);
             deliveries.Remove(delivery);
             return Result.Success(false);
         }, CommitPolicy.OnSuccess, cancellationToken);

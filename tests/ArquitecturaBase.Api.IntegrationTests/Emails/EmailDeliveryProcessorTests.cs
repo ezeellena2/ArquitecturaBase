@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
-using System.Runtime.CompilerServices;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
@@ -9,18 +8,18 @@ using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Emails;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 
 /// <summary>
-/// N5 and N8: the email worker sends one attempt per claim and settles each email by what the sender says: what failed before the
-/// body goes back to the queue to wait, until it expires; what the server refused or may have received is not sent again; what
-/// the shutdown cut before the body goes back to the queue. The durable queue under it is in TransactionalEmailQueueTests and
-/// EmailQueueShutdownTests.
+/// N5, N8 y MW3: el procesador de correo manda un intento por reserva cuando lo invoca una vuelta de Wolverine y liquida cada correo
+/// según lo que responde el remitente: lo que falló por algo transitorio vuelve a la cola con espera, hasta que vence; lo que el
+/// servidor rechazó o pudo haber recibido no se reenvía; lo que el apagado cortó antes del cuerpo vuelve a pendiente.
 /// </summary>
-public sealed class EmailBackgroundServiceTests
+public sealed class EmailDeliveryProcessorTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -32,13 +31,18 @@ public sealed class EmailBackgroundServiceTests
         var sender = new ScriptedSender(message => message.To == down.To
             ? EmailSendResult.Failed(EmailSendOutcome.ConnectionFailed)
             : Sent(message));
-        var logger = new FakeLogger<EmailBackgroundService>();
+        var logger = new FakeLogger<EmailDeliveryProcessor>();
         using var outcomes = new OutcomeListener();
-
-        await RunAsync(source, sender, async () => await WaitUntilAsync(() => source.Events.Count == 2), logger: logger, outcomes: outcomes);
+        using var lifetime = new ControllableLifetime();
+        var processor = Processor(source, sender, new RecordingDeliveryService(), lifetime, out var provider, logger, outcomes);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["retry:down@example.com", "completed:ana@example.com"], source.Events);
-        Assert.Equal([(TimeSpan.FromSeconds(2), EmailBackgroundService.LongestRetryWait)], source.Waits);
+        Assert.Equal([(TimeSpan.FromSeconds(2), EmailDeliveryProcessor.LongestRetryWait)], source.Waits);
         Assert.Equal(1, sender.AttemptsFor(down.To));
         Assert.Equal(["retry", "sent"], outcomes.Outcomes);
         var retry = Assert.Single(logger.Collector.GetSnapshot(), record => record.Message.Contains("retried", StringComparison.Ordinal));
@@ -53,9 +57,18 @@ public sealed class EmailBackgroundServiceTests
         var source = new ListSource(invitation) { Retry = DeliveryRetry.Expired };
         var deliveries = new RecordingDeliveryService();
         using var outcomes = new OutcomeListener();
-
-        await RunAsync(source, new ScriptedSender(_ => EmailSendResult.Failed(EmailSendOutcome.TemporarilyRejected, 421)),
-            async () => await WaitUntilAsync(() => deliveries.Records.Count == 1), deliveries, outcomes: outcomes);
+        using var lifetime = new ControllableLifetime();
+        var processor = Processor(
+            source,
+            new ScriptedSender(_ => EmailSendResult.Failed(EmailSendOutcome.TemporarilyRejected, 421)),
+            deliveries,
+            lifetime,
+            out var provider,
+            outcomes: outcomes);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["retry:laura@example.com"], source.Events);
         Assert.Equal(["unsent:" + invitation.Invitation!.InvitationId], deliveries.Records);
@@ -70,13 +83,18 @@ public sealed class EmailBackgroundServiceTests
         var invitation = Message("laura@example.com") with { Invitation = new EmailInvitationReference(Guid.CreateVersion7(), Guid.CreateVersion7()) };
         var source = new ListSource(invitation, Message("ana@example.com")) { Retry = DeliveryRetry.NotReturned };
         var deliveries = new RecordingDeliveryService();
-        var logger = new FakeLogger<EmailBackgroundService>();
+        var logger = new FakeLogger<EmailDeliveryProcessor>();
         using var outcomes = new OutcomeListener();
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(message => message.To == invitation.To
             ? EmailSendResult.Failed(EmailSendOutcome.ConnectionFailed)
             : Sent(message));
-
-        await RunAsync(source, sender, async () => await WaitUntilAsync(() => source.Events.Count == 2), deliveries, logger, outcomes);
+        var processor = Processor(source, sender, deliveries, lifetime, out var provider, logger, outcomes);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["retry:laura@example.com", "completed:ana@example.com"], source.Events);
         Assert.Empty(deliveries.Records);
@@ -95,9 +113,15 @@ public sealed class EmailBackgroundServiceTests
         var deliveries = new RecordingDeliveryService();
         var health = new EmailHealth();
         using var outcomes = new OutcomeListener();
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(_ => EmailSendResult.Failed(EmailSendOutcome.SenderRejected, 550));
-
-        await RunAsync(source, sender, async () => await WaitUntilAsync(() => source.Events.Count == 3), deliveries, outcomes: outcomes, health: health);
+        var processor = Processor(source, sender, deliveries, lifetime, out var provider, outcomes: outcomes, health: health);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+            Assert.True(await processor.RunNextAsync(Ct));
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["completed:laura@example.com", "completed:ana@example.com", "completed:eva@example.com"], source.Events);
         Assert.Equal(["unsent:" + invitation.Invitation!.InvitationId], deliveries.Records);
@@ -111,9 +135,13 @@ public sealed class EmailBackgroundServiceTests
         var invitation = Message("nadie@example.com") with { Invitation = new EmailInvitationReference(Guid.CreateVersion7(), Guid.CreateVersion7()) };
         var source = new ListSource(invitation);
         var deliveries = new RecordingDeliveryService();
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(_ => EmailSendResult.Failed(EmailSendOutcome.Rejected, 550));
-
-        await RunAsync(source, sender, async () => await WaitUntilAsync(() => deliveries.Records.Count == 1), deliveries);
+        var processor = Processor(source, sender, deliveries, lifetime, out var provider);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["completed:nadie@example.com"], source.Events);
         Assert.Equal(["unsent:" + invitation.Invitation!.InvitationId], deliveries.Records);
@@ -126,9 +154,13 @@ public sealed class EmailBackgroundServiceTests
         var invitation = Message("laura@example.com") with { Invitation = new EmailInvitationReference(Guid.CreateVersion7(), Guid.CreateVersion7()) };
         var source = new ListSource(invitation);
         var deliveries = new RecordingDeliveryService();
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(_ => EmailSendResult.Failed(EmailSendOutcome.Uncertain));
-
-        await RunAsync(source, sender, async () => await WaitUntilAsync(() => deliveries.Records.Count == 1), deliveries);
+        var processor = Processor(source, sender, deliveries, lifetime, out var provider);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["completed:laura@example.com"], source.Events);
         Assert.Equal(["uncertain:" + invitation.Invitation!.InvitationId], deliveries.Records);
@@ -141,27 +173,40 @@ public sealed class EmailBackgroundServiceTests
         var invitation = Message("laura@example.com") with { Invitation = new EmailInvitationReference(Guid.CreateVersion7(), Guid.CreateVersion7()) };
         var source = new ListSource(invitation);
         var deliveries = new RecordingDeliveryService();
-
-        await RunAsync(source, new ScriptedSender(Sent), async () => await WaitUntilAsync(() => deliveries.Records.Count == 1), deliveries);
+        using var lifetime = new ControllableLifetime();
+        var processor = Processor(source, new ScriptedSender(Sent), deliveries, lifetime, out var provider);
+        await using (provider)
+        {
+            Assert.True(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal([$"sent:{invitation.Invitation!.InvitationId}:<{invitation.Id:N}@example.test>"], deliveries.Records);
         Assert.Equal(["completed:laura@example.com"], source.Events);
     }
 
-    // N8: the shutdown cuts the send only before the body: the email goes back to the queue and nothing new is taken.
+    // N8: the shutdown cuts the send only before the body: the email goes back to the queue and returns false so no new round starts.
     [Fact]
     public async Task When_the_host_stops_before_the_body_the_email_goes_back_to_the_queue()
     {
         var source = new ListSource(Message("laura@example.com"), Message("ana@example.com"));
         var connecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(async (_, stopping) =>
         {
             connecting.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, stopping).ContinueWith(_ => { }, TaskScheduler.Default);
             return EmailSendResult.Failed(EmailSendOutcome.Stopped);
         });
+        var processor = Processor(source, sender, new RecordingDeliveryService(), lifetime, out var provider);
+        await using (provider)
+        {
+            var round = processor.RunNextAsync(Ct);
+            await connecting.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            lifetime.StopApplication();
 
-        await RunAsync(source, sender, async () => await connecting.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+            Assert.False(await round);
+            Assert.False(await processor.RunNextAsync(Ct));
+        }
 
         Assert.Equal(["returned:laura@example.com"], source.Events);
         Assert.Equal(0, sender.AttemptsFor("ana@example.com"));
@@ -174,23 +219,23 @@ public sealed class EmailBackgroundServiceTests
         var source = new ListSource(Message("laura@example.com"));
         var sending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var lifetime = new ControllableLifetime();
         var sender = new ScriptedSender(async (message, _) =>
         {
             sending.TrySetResult();
             await accepted.Task;
             return Sent(message);
         });
-        var service = Worker(source, sender, new RecordingDeliveryService(), out var provider);
+        var processor = Processor(source, sender, new RecordingDeliveryService(), lifetime, out var provider);
         await using (provider)
         {
-            await service.StartAsync(Ct);
+            var round = processor.RunNextAsync(Ct);
             await sending.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
-            var stopping = service.StopAsync(Ct);
-            Assert.False(stopping.IsCompleted);
+            lifetime.StopApplication();
+            Assert.False(round.IsCompleted);
             accepted.SetResult();
-            await stopping;
-            service.Dispose();
+            Assert.True(await round);
         }
 
         Assert.Equal(["completed:laura@example.com"], source.Events);
@@ -221,30 +266,15 @@ public sealed class EmailBackgroundServiceTests
         Assert.Equal(HealthStatus.Healthy, await StatusAsync());
     }
 
-    private static async Task RunAsync(
-        ListSource source, ScriptedSender sender, Func<Task> act, RecordingDeliveryService? deliveries = null,
-        FakeLogger<EmailBackgroundService>? logger = null, OutcomeListener? outcomes = null, EmailHealth? health = null)
-    {
-        using var ownOutcomes = outcomes is null ? new OutcomeListener() : null;
-        var service = Worker(source, sender, deliveries ?? new RecordingDeliveryService(), out var provider, logger, outcomes ?? ownOutcomes, health);
-        await using (provider)
-        {
-            await service.StartAsync(Ct);
-            try
-            {
-                await act();
-            }
-            finally
-            {
-                await service.StopAsync(Ct);
-                service.Dispose();
-            }
-        }
-    }
-
-    private static EmailBackgroundService Worker(
-        ListSource source, ScriptedSender sender, RecordingDeliveryService deliveries, out ServiceProvider provider,
-        FakeLogger<EmailBackgroundService>? logger = null, OutcomeListener? outcomes = null, EmailHealth? health = null)
+    private static EmailDeliveryProcessor Processor(
+        ListSource source,
+        ScriptedSender sender,
+        RecordingDeliveryService deliveries,
+        IHostApplicationLifetime lifetime,
+        out ServiceProvider provider,
+        FakeLogger<EmailDeliveryProcessor>? logger = null,
+        OutcomeListener? outcomes = null,
+        EmailHealth? health = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IEmailSender>(sender);
@@ -252,35 +282,25 @@ public sealed class EmailBackgroundServiceTests
         services.AddMetrics();
         provider = services.BuildServiceProvider();
 
-        return new EmailBackgroundService(
+        return new EmailDeliveryProcessor(
             source,
             provider.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new EmailOptions { RetryDelaySeconds = 2 }),
+            lifetime,
             health ?? new EmailHealth(),
             outcomes?.Metrics ?? new EmailMetrics(provider.GetRequiredService<IMeterFactory>()),
-            logger ?? new FakeLogger<EmailBackgroundService>());
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
-
-        while (!condition())
-        {
-            await Task.Delay(20, timeout.Token);
-        }
+            logger ?? new FakeLogger<EmailDeliveryProcessor>());
     }
 
     private static EmailMessage Message(string to) => new(to, "Asunto", "<p>Hola</p>", "Hola");
 
     private static EmailSendResult Sent(EmailMessage message) => EmailSendResult.Sent($"<{message.Id:N}@example.test>");
 
-    /// <summary>A queue that hands out its emails once and writes down how the worker settled each one.</summary>
-    private sealed class ListSource(params EmailMessage[] messages) : IMessageSource<EmailMessage>
+    private sealed class ListSource(params EmailMessage[] messages) : IDurableDeliverySource<EmailMessage>
     {
-        private bool _givenBack;
-        private bool _settled;
+        private readonly ConcurrentQueue<(Guid Id, EmailMessage Message)> _queue =
+            new(messages.Select(message => (Guid.CreateVersion7(), message)));
+        private readonly ConcurrentDictionary<Guid, EmailMessage> _claimed = new();
 
         public ConcurrentQueue<string> Events { get; } = new();
 
@@ -288,48 +308,66 @@ public sealed class EmailBackgroundServiceTests
 
         public DeliveryRetry Retry { get; init; } = DeliveryRetry.Waits;
 
-        private EmailMessage? Current { get; set; }
-
-        public async IAsyncEnumerable<EmailMessage> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        public Task<ClaimedDelivery<EmailMessage>?> ClaimNextAsync(CancellationToken cancellationToken)
         {
-            foreach (var message in messages)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_queue.TryDequeue(out var next))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                (Current, _givenBack, _settled) = (message, false, false);
-                var finished = false;
-                try
-                {
-                    yield return message;
-                    finished = true;
-                }
-                finally
-                {
-                    if (_givenBack) Events.Enqueue("returned:" + message.To);
-                }
-                if (_givenBack) yield break;
-                if (finished && !_settled) Events.Enqueue("completed:" + message.To);
+                return Task.FromResult<ClaimedDelivery<EmailMessage>?>(null);
             }
 
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            _claimed[next.Id] = next.Message;
+            return Task.FromResult<ClaimedDelivery<EmailMessage>?>(new ClaimedDelivery<EmailMessage>(next.Id, next.Message, 0));
         }
 
-        public void GiveBackCurrent() => _givenBack = true;
-
-        public Task<DeliveryRetry> RetryCurrentLaterAsync(TimeSpan firstWait, TimeSpan longestWait, CancellationToken cancellationToken)
+        public Task CompleteAsync(Guid id, CancellationToken cancellationToken)
         {
-            _settled = true;
-            Waits.Enqueue((firstWait, longestWait));
-            Events.Enqueue("retry:" + Current!.To);
+            if (_claimed.TryRemove(id, out var message))
+            {
+                Events.Enqueue("completed:" + message.To);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task ReleaseAsync(Guid id, CancellationToken cancellationToken)
+        {
+            if (_claimed.TryRemove(id, out var message))
+            {
+                Events.Enqueue("returned:" + message.To);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<DeliveryRetry> RetryLaterAsync(Guid id, TimeSpan firstWait, TimeSpan longestWait, CancellationToken cancellationToken)
+        {
+            if (_claimed.TryRemove(id, out var message))
+            {
+                Waits.Enqueue((firstWait, longestWait));
+                Events.Enqueue("retry:" + message.To);
+            }
+
             return Task.FromResult(Retry);
         }
 
-        public Task CompleteCurrentAsync(CancellationToken cancellationToken)
-        {
-            if (_settled) return Task.CompletedTask;
-            _settled = true;
-            Events.Enqueue("completed:" + Current!.To);
-            return Task.CompletedTask;
-        }
+        public Task<DeliveryRetry> RetryAfterAsync(Guid id, TimeSpan wait, CancellationToken cancellationToken) =>
+            Task.FromResult(Retry);
+
+        public Task<DeliveryRetry> DeferAsync(Guid id, TimeSpan wait, CancellationToken cancellationToken) =>
+            Task.FromResult(Retry);
+    }
+
+    private sealed class ControllableLifetime : IHostApplicationLifetime, IDisposable
+    {
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => _stopping.Token;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication() => _stopping.Cancel();
+        public void Dispose() => _stopping.Dispose();
     }
 
     private sealed class ScriptedSender(Func<EmailMessage, CancellationToken, Task<EmailSendResult>> respond) : IEmailSender
@@ -369,10 +407,6 @@ public sealed class EmailBackgroundServiceTests
         }
     }
 
-    /// <summary>
-    /// The outcomes one worker counted (<see cref="EmailMetrics"/>), in order: only those of the meter its own factory created, so
-    /// the workers of other tests running at the same time do not get in.
-    /// </summary>
     private sealed class OutcomeListener : IDisposable
     {
         private readonly MeterListener _listener = new();

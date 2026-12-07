@@ -1,27 +1,34 @@
 using System.Threading.Channels;
 using System.Text.Json;
-using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
+using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
+using ArquitecturaBase.Infrastructure.Delivery;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Emails;
 
 /// <summary>
-/// Productive instances enlist encrypted email content in the caller transaction. The two-argument
-/// constructor keeps a bounded memory channel only for isolated transport tests.
+/// Productive instances enlist encrypted email content and publish <see cref="EmailDeliveryPending"/> in the caller transaction
+/// (ADR 0015, ADR 0039). The two-argument constructor keeps a bounded memory channel only for isolated capacity tests.
 /// </summary>
-internal sealed partial class EmailQueue : IEmailQueue, IMessageSource<EmailMessage>
+internal sealed partial class EmailQueue : IEmailQueue
 {
     private readonly Channel<EmailMessage> _channel;
     private readonly ILogger<EmailQueue> _logger;
     private readonly int _capacity;
     private readonly DurableMessageStore? _store;
+    private readonly IMessageOutbox? _outbox;
 
-    public EmailQueue(IOptions<EmailOptions> options, ILogger<EmailQueue> logger, DurableMessageStore store) : this(options, logger)
+    public EmailQueue(IOptions<EmailOptions> options, ILogger<EmailQueue> logger, DurableMessageStore store, IMessageOutbox outbox)
+        : this(options, logger)
     {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(outbox);
         _store = store;
+        _outbox = outbox;
     }
 
     public EmailQueue(IOptions<EmailOptions> options, ILogger<EmailQueue> logger)
@@ -40,9 +47,21 @@ internal sealed partial class EmailQueue : IEmailQueue, IMessageSource<EmailMess
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (_store is null ? _channel.Writer.TryWrite(message)
-            : _store.TryEnqueue("email", _capacity, nameof(EmailMessage), JsonSerializer.Serialize(message), message.ExpiresAtUtc))
+        if (_store is null)
         {
+            if (_channel.Writer.TryWrite(message))
+            {
+                return true;
+            }
+        }
+        else if (_store.TryEnqueue(
+            IEmailDeliveryRoundService.Channel,
+            _capacity,
+            nameof(EmailMessage),
+            JsonSerializer.Serialize(message),
+            message.ExpiresAtUtc))
+        {
+            _outbox!.Publish(new EmailDeliveryPending());
             return true;
         }
 

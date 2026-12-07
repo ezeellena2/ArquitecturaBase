@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Infrastructure.Emails;
+using ArquitecturaBase.Infrastructure.Emails.Messaging;
 using ArquitecturaBase.Infrastructure.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,6 +62,26 @@ public sealed class EmailRegistrationTests
         provider.GetRequiredService<IStartupValidator>().Validate();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Background_processing_can_be_turned_off_in_configuration(bool processInBackground)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Email:ProcessInBackground"] = processInBackground ? "true" : "false",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddEmails(configuration, new TestHostEnvironment());
+
+        Assert.Equal(
+            processInBackground,
+            services.Any(descriptor => descriptor.ImplementationType == typeof(EmailDeliveryStartup)));
+    }
+
     private static ServiceProvider BuildProvider(string environment, string? issuer, string delivery = "Smtp")
     {
         var configuration = new ConfigurationBuilder()
@@ -80,7 +101,7 @@ public sealed class EmailRegistrationTests
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
         services.AddSingleton<IPublicOrigin, PublicOrigin>();
-        services.AddEmails(new TestHostEnvironment { EnvironmentName = environment });
+        services.AddEmails(configuration, new TestHostEnvironment { EnvironmentName = environment });
 
         return services.BuildServiceProvider();
     }

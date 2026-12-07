@@ -211,6 +211,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReadFailures")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SendFailures")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAtUtc");

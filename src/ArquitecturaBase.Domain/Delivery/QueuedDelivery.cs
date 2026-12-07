@@ -26,6 +26,9 @@ public sealed class QueuedDelivery : Entity
     /// <summary>N27 and H25: how many times a copy could not read it.</summary>
     public int ReadFailures { get; private set; }
 
+    /// <summary>MW3: how many send attempts failed transiently before the provider accepted or rejected it for good.</summary>
+    public int SendFailures { get; private set; }
+
     public static QueuedDelivery Create(string channel, string messageType, string protectedPayload, DateTime nowUtc, DateTime expiresAtUtc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
@@ -55,6 +58,47 @@ public sealed class QueuedDelivery : Entity
     {
         if (ClaimedAtUtc is null) throw new InvalidOperationException("Only a claimed delivery can be given back.");
         ClaimedAtUtc = null;
+        AvailableAtUtc = null;
+        SendFailures = 0;
+    }
+
+    /// <summary>
+    /// H3 and MW3: the turn to write to the recipient could not be taken before invoking the provider (Redis unavailable, or a dead
+    /// copy's lease). It goes back to pending until <paramref name="wait"/> passes without spending a send attempt, unless the next
+    /// check would come at or after its expiry, in which case it stays claimed so the caller drops it as expired.
+    /// </summary>
+    public bool Defer(DateTime nowUtc, TimeSpan wait)
+    {
+        if (ClaimedAtUtc is null) throw new InvalidOperationException("Only a claimed delivery can be deferred.");
+        if (nowUtc.Kind != DateTimeKind.Utc || wait < TimeSpan.Zero)
+        {
+            throw new ArgumentException("A deferral requires a UTC time and a non-negative wait.");
+        }
+        var availableAtUtc = nowUtc + wait;
+        if (nowUtc >= ExpiresAtUtc || availableAtUtc >= ExpiresAtUtc) return false;
+        ClaimedAtUtc = null;
+        AvailableAtUtc = availableAtUtc;
+        return true;
+    }
+
+    /// <summary>
+    /// MW3: a channel with a fixed retry wait and a cap of attempts (WhatsApp access) puts the delivery back to pending until
+    /// <paramref name="wait"/> passes and counts the failed send attempt. False, and it stays claimed, if the next attempt would
+    /// come at or after its expiry: it expired without going out, and the caller completes it.
+    /// </summary>
+    public bool RetryAfter(DateTime nowUtc, TimeSpan wait)
+    {
+        if (ClaimedAtUtc is null) throw new InvalidOperationException("Only a claimed delivery can be retried later.");
+        if (nowUtc.Kind != DateTimeKind.Utc || wait < TimeSpan.Zero)
+        {
+            throw new ArgumentException("A retry requires a UTC time and a non-negative wait.");
+        }
+        var availableAtUtc = nowUtc + wait;
+        if (availableAtUtc >= ExpiresAtUtc) return false;
+        ClaimedAtUtc = null;
+        AvailableAtUtc = availableAtUtc;
+        SendFailures++;
+        return true;
     }
 
     /// <summary>

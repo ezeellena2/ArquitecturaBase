@@ -21,7 +21,7 @@ internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options, ISystemSett
 {
     /// <summary>
     /// N8: el plazo de todo el envío, desde que empieza a conectar. Con lo que el worker tarda en anotarlo y completarlo
-    /// (<see cref="EmailBackgroundService.SettleTimeout"/>), cabe con margen en los 25 s que el host da para apagarse
+    /// (<see cref="EmailDeliveryProcessor.SettleTimeout"/>), cabe con margen en los 25 s que el host da para apagarse
     /// (<c>HostOptions.ShutdownTimeout</c> en Program.cs, que frena los workers a la vez): un correo cuyo cuerpo empezó a salir
     /// termina antes de que el host corte. Es también el de cada operación de MailKit, que por defecto espera 2 minutos: el
     /// worker manda de a uno, y un servidor callado frenaría la cola.
