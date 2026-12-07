@@ -3,20 +3,15 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
-/// <summary>Independent coalescing notices for inbound processing and Flow capture; each worker still polls durable state.</summary>
-internal sealed class WhatsAppInboundSignal : IWhatsAppInboundSignal, IWhatsAppFlowReplySignal
+/// <summary>A coalescing notice for inbound processing; the worker still polls durable state. Flow replies go by Wolverine (ADR 0039).</summary>
+internal sealed class WhatsAppInboundSignal : IWhatsAppInboundSignal
 {
     private readonly Channel<bool> _inbound = CreateNotice();
-    private readonly Channel<bool> _flowReplies = CreateNotice();
 
     public void Notify() => _inbound.Writer.TryWrite(true);
-    void IWhatsAppFlowReplySignal.Notify() => _flowReplies.Writer.TryWrite(true);
 
     public Task WaitAsync(TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         WaitAsync(_inbound.Reader, timeout, timeProvider, cancellationToken);
-
-    public Task WaitForFlowReplyAsync(TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken) =>
-        WaitAsync(_flowReplies.Reader, timeout, timeProvider, cancellationToken);
 
     private static Channel<bool> CreateNotice() => Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });

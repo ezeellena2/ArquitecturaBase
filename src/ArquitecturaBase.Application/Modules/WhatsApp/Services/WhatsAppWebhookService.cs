@@ -12,7 +12,6 @@ internal sealed partial class WhatsAppWebhookService(
     IWhatsAppWebhookPersistence persistence,
     IWhatsAppWebhookRetry retry,
     IWhatsAppInboundSignal inboundSignal,
-    IWhatsAppFlowReplySignal flowReplySignal,
     ILogger<WhatsAppWebhookService> logger) : IWhatsAppWebhookService
 {
     public bool IsValidVerifyToken(string? token) => validator.IsValidVerifyToken(token);
@@ -41,12 +40,11 @@ internal sealed partial class WhatsAppWebhookService(
             await retry.RetryAsync(batch, cancellationToken);
         }
 
-        // Only signal after the transaction commits. The worker also polls pending messages.
+        // Only signal after the transaction commits. The worker also polls pending messages. Flow replies wake their handler
+        // from the unit of work that saves them (ADR 0039).
         if (batch.Messages.Count > 0)
         {
             inboundSignal.Notify();
-            if (batch.Messages.Any(message => message.Kind == Domain.Modules.WhatsApp.WhatsAppMessageKind.FlowReply))
-                flowReplySignal.Notify();
         }
 
         OperationLog.Handled(logger, ReceiveOperation);

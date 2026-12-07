@@ -2,6 +2,8 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -10,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
@@ -108,7 +111,6 @@ public static class WhatsAppInfrastructureRegistration
         services.AddSingleton<IWhatsAppWebhookRetry, WhatsAppWebhookRetry>();
         services.AddSingleton<WhatsAppInboundSignal>();
         services.AddSingleton<IWhatsAppInboundSignal>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundSignal>());
-        services.AddSingleton<IWhatsAppFlowReplySignal>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundSignal>());
 
         services.AddHttpClient<IWhatsAppMediaClient, WhatsAppMediaClient>("WhatsAppMedia", client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
@@ -180,7 +182,7 @@ public static class WhatsAppInfrastructureRegistration
             .RemoveAllLoggers()
             .RemoveAllResilienceHandlers();
 
-        AddWebhook(services, webhookEnabled);
+        AddWebhook(services, section, webhookEnabled);
 
         return services;
     }
@@ -206,7 +208,7 @@ public static class WhatsAppInfrastructureRegistration
     /// sin ninguno de los dos es lo esperado hasta que se configura el túnel, así que no es un error. Con el webhook
     /// llegan los mensajes, y con ellos el procesador que los contesta. Sus adaptadores se registran siempre (arriba).
     /// </summary>
-    private static void AddWebhook(IServiceCollection services, bool webhookEnabled)
+    private static void AddWebhook(IServiceCollection services, IConfigurationSection section, bool webhookEnabled)
     {
         if (!webhookEnabled)
         {
@@ -223,6 +225,18 @@ public static class WhatsAppInfrastructureRegistration
         // Uno solo, con su propio tipo: los tests lo llaman con ProcessPendingAsync y el host lo corre en segundo plano.
         services.AddSingleton<WhatsAppInboundProcessor>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundProcessor>());
-        services.AddHostedService<WhatsAppFlowReplyBackgroundService>();
+
+        // ADR 0039: las respuestas de Flow se procesan cuando llega su aviso, que el webhook guarda con ellas. Con los Flows
+        // apagados en segundo plano (los tests, que avanzan a mano) no hay handler y el aviso no va a ninguna cola.
+        if (section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true))
+        {
+            services.ConfigureWolverine(wolverine =>
+            {
+                wolverine.Discovery.IncludeType<WhatsAppFlowRepliesPendingHandler>();
+
+                // La implementación es interna: el código de Wolverine la pide al scope del mensaje en lugar de armarla.
+                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowReplyService>();
+            });
+        }
     }
 }

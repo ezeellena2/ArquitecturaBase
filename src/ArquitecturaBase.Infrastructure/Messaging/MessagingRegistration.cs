@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Wolverine;
+using Wolverine.ErrorHandling;
 using Wolverine.Postgresql;
 
 namespace ArquitecturaBase.Infrastructure.Messaging;
@@ -32,6 +33,13 @@ internal static class MessagingRegistration
 
             // La cola de errores guarda el texto de la excepción en claro: no queda para siempre (el plazo de Wolverine).
             options.Durability.DeadLetterQueueExpirationEnabled = true;
+
+            // ADR 0039, punto 5: un reintento corto en memoria, después programados, y agotados, la cola de errores. Lo esperable
+            // (lo incierto, la vigencia, lo que espera otra versión) lo resuelve el servicio sin lanzar: esto es lo imprevisto.
+            options.OnAnyException()
+                .RetryWithCooldown(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1))
+                .Then.ScheduleRetry(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30))
+                .Then.MoveToErrorQueue();
 
             options.PersistMessagesWithPostgresql(connectionString, Schema);
             options.Policies.UseDurableLocalQueues();

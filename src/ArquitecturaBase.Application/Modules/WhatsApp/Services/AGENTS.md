@@ -36,6 +36,6 @@ Casos de uso del módulo (`*Service`, detrás de `Interfaces/Services`), sus hel
 
 ## Despertar los workers
 
-Los avisos son locales, sin contenido y posteriores al commit: el webhook despierta entrada y, sólo con `nfm_reply`, captura; una captura Completed despierta entrada para evaluar qué sugerir después. Los resultados terminales de IA y audio llegan al canal mediante el puerto neutral de Application. El estado durable y el polling siguen siendo la recuperación.
+Los avisos son locales, sin contenido y posteriores al commit: el webhook despierta entrada, y una captura Completed también, para evaluar qué sugerir después. Una `nfm_reply`, en cambio, publica en su UoW el mensaje de Wolverine que la procesa (ADR 0039). Los resultados terminales de IA y audio llegan al canal mediante el puerto neutral de Application. El estado durable y el polling siguen siendo la recuperación.
 
 La reserva de salida informa progreso sólo al confirmar Pending→Sending o Pending→Failed, o al dejar para otra copia una salida de un tipo que no conoce (H25). Una reserva con progreso y sin operación representa un rechazo o una espera persistidos, no un envío. No cambiar por esto reservas, leases, fences ni el coordinador de despacho.

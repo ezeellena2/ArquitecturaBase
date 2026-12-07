@@ -12,13 +12,14 @@ public sealed class WhatsAppWebhookSignalTests
     private static readonly DateTime Now = new(2026, 10, 21, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task A_flow_reply_wakes_both_workers_only_after_commit()
+    public async Task A_flow_reply_wakes_the_inbound_worker_only_after_commit()
     {
         var fixture = new WhatsAppWebhookSignalFixture { Batch = Batch(WhatsAppMessageKind.FlowReply) };
 
         Assert.True(await fixture.ReceiveAsync(Ct));
 
-        Assert.Equal(["commit", "inbound", "flow"], fixture.Events);
+        // ADR 0039: el aviso de las respuestas de Flow ya no sale de acá; lo publica el guardado, en su unidad de trabajo.
+        Assert.Equal(["commit", "inbound"], fixture.Events);
         Assert.Equal(1, fixture.SuccessfulCommits);
         Assert.Equal(CommitPolicy.OnSuccess, fixture.UnitOfWork.LastPolicy);
         Assert.Equal(0, fixture.RetryCalls);
@@ -37,14 +38,14 @@ public sealed class WhatsAppWebhookSignalTests
     }
 
     [Fact]
-    public async Task A_flow_reply_retried_after_a_unique_conflict_wakes_workers_after_the_fresh_commit()
+    public async Task A_flow_reply_retried_after_a_unique_conflict_wakes_the_inbound_worker_after_the_fresh_commit()
     {
         var fixture = new WhatsAppWebhookSignalFixture { Batch = Batch(WhatsAppMessageKind.FlowReply) };
         fixture.UnitOfWork.CommitFailure = new UniqueConstraintViolationException();
 
         Assert.True(await fixture.ReceiveAsync(Ct));
 
-        Assert.Equal(["commit", "inbound", "flow"], fixture.Events);
+        Assert.Equal(["commit", "inbound"], fixture.Events);
         Assert.Equal(1, fixture.UnitOfWork.Rollbacks);
         Assert.Equal(1, fixture.RetryCalls);
         Assert.Equal(1, fixture.RetryUnitOfWork.Transactions);

@@ -6,7 +6,7 @@
 
 - Se publica sólo dentro de `IUnitOfWork.ExecuteInTransactionAsync`; fuera es un error. Con `OnAnyResult`, lo publicado sale aunque el resultado sea un fallo.
 - No usar `IDbContextOutbox`, `AutoApplyTransactions`, `[Transactional]` ni `SaveChangesAndFlushMessagesAsync`: confirman por su cuenta o liberan una sola vez por scope (`MessagingBoundaryTests`).
-- Un mensaje lleva sólo ids, enums o números. Un handler es un adaptador: una clase pública por mensaje que inyecta una interfaz de servicio y hace una sola llamada. Se suma con `ConfigureWolverine` e `IncludeType` desde el registro de su área.
+- Un mensaje lleva sólo ids, enums o números. Un handler es un adaptador: una clase pública por mensaje que inyecta una interfaz de servicio y hace una sola llamada. Se suma con `ConfigureWolverine` e `IncludeType` desde el registro de su área, con `AlwaysUseServiceLocationFor` para su interfaz: la implementación es interna y Wolverine 6 no resuelve servicios del scope sin ese permiso.
 - La entrega es al menos una vez, y al arrancar, Solo retoma todo lo guardado: el servicio tolera repetirse con la reserva de su fila. Lo incierto termina bien en el handler y queda en nuestra fila; ninguna excepción de terceros sale con su texto.
 - El código se genera en memoria (`TypeLoadMode.Dynamic`): `Auto` lo escribe en la carpeta de la Api y `Static` lo pide en el repositorio.
 - Wolverine crea su esquema al arrancar, fuera de las migraciones. En los tests, el esquema de EF se crea antes de arrancar el host (`ApiFactory.CreateSchemaAsync`).

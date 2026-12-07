@@ -47,6 +47,10 @@ public sealed partial class ApiFactory
         // saben qué respondió a qué. WhatsAppBotTests prende el ciclo en segundo plano para probarlo.
         builder.UseSetting("WhatsApp:ProcessInboundInBackground", "false");
         builder.UseSetting("WhatsApp:ProcessOutgoingInBackground", "false");
+
+        // Las respuestas de Flow tampoco (ADR 0039): sin esto, su handler de Wolverine se registra y las procesa solo.
+        // WhatsAppFlowRepliesPendingTests lo prende para probarlo.
+        builder.UseSetting("WhatsApp:ProcessFlowsInBackground", "false");
         builder.UseSetting("RateLimiting:WhatsAppChatReadPermitLimit", "100000");
         builder.UseSetting("RateLimiting:WhatsAppChatWritePermitLimit", "100000");
 

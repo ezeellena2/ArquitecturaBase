@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -32,6 +33,7 @@ internal sealed partial class WhatsAppWebhookPersistence(
     IWhatsAppFlowReplyProtector flowReplies,
     IUnitOfWork unitOfWork,
     WhatsAppFlowLostReplyPolicy lostReplies,
+    IMessageOutbox outbox,
     ILogger<WhatsAppWebhookPersistence> logger)
     : IWhatsAppWebhookPersistence
 {
@@ -69,6 +71,13 @@ internal sealed partial class WhatsAppWebhookPersistence(
         await messages.LockAsync(Distinct(batch.Statuses.Select(status => status.WaMessageId)), cancellationToken);
 
         var (saved, repeated) = await SaveInboundAsync(batch.Messages, cancellationToken);
+
+        // ADR 0039: el aviso que despierta a quien procesa las respuestas de Flow se guarda con ellas. Un reintento de Meta
+        // también avisa: la vuelta procesa todas las pendientes y, si no queda nada, no hace nada.
+        if (batch.Messages.Any(message => message.Kind == WhatsAppMessageKind.FlowReply))
+        {
+            outbox.Publish(new WhatsAppFlowRepliesPending());
+        }
         var (applied, ignored, newlyLost) = await ApplyStatusesAsync(batch.Statuses, cancellationToken);
         if (newlyLost.Count > 0)
         {

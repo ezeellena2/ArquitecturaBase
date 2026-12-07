@@ -22,16 +22,14 @@ internal sealed class WhatsAppWebhookSignalFixture : IWhatsAppSignatureValidator
     public int RetryCalls { get; private set; }
     public int SuccessfulCommits { get; private set; }
     public IWhatsAppInboundSignal InboundSignal { get; }
-    public IWhatsAppFlowReplySignal FlowReplySignal { get; }
 
     public WhatsAppWebhookSignalFixture()
     {
         InboundSignal = new InboundNotice(this);
-        FlowReplySignal = new FlowReplyNotice(this);
     }
 
     public Task<bool> ReceiveAsync(CancellationToken cancellationToken) =>
-        new WhatsAppWebhookService(this, this, this, this, InboundSignal, FlowReplySignal,
+        new WhatsAppWebhookService(this, this, this, this, InboundSignal,
             NullLogger<WhatsAppWebhookService>.Instance).ReceiveAsync("{}"u8.ToArray(), "test-signature", cancellationToken);
 
     public bool IsValidVerifyToken(string? verifyToken) => false;
@@ -76,10 +74,5 @@ internal sealed class WhatsAppWebhookSignalFixture : IWhatsAppSignatureValidator
     private sealed class InboundNotice(WhatsAppWebhookSignalFixture owner) : IWhatsAppInboundSignal
     {
         public void Notify() => owner.Notify("inbound");
-    }
-
-    private sealed class FlowReplyNotice(WhatsAppWebhookSignalFixture owner) : IWhatsAppFlowReplySignal
-    {
-        public void Notify() => owner.Notify("flow");
     }
 }

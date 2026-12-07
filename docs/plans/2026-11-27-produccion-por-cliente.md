@@ -349,6 +349,11 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    Hangfire pasa a MW6, con su primer job y el panel (enmienda del ADR 0039).
 2. **MW2, la respuesta de WhatsApp** ([AB-295](https://ezequielellena0003.atlassian.net/browse/AB-295)): la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
    de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
+
+   - **MW2a, las respuestas de Flows, hecho el 2026-12-07.** El guardado del webhook publica el aviso en su unidad de
+     trabajo, y `WhatsAppFlowRepliesPendingHandler` corre el servicio, que dice si hace falta otra vuelta: enseguida si el
+     lote vino lleno, a los 30 s si una quedó pendiente después de fallar. Se borraron el worker y su señal. Siguen la
+     entrada, los carriles y el cierre de turnos de la IA, y la salida.
 3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
 4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.

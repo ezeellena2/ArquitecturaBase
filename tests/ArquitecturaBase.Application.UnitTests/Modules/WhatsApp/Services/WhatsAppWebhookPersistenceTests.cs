@@ -21,9 +21,11 @@ public sealed class WhatsAppWebhookPersistenceTests
     private readonly InMemoryWhatsAppContactRepository _contacts;
     private readonly InMemoryWhatsAppMessageRepository _messages;
     private readonly TestFlowReplyProtector _flowReplies = new();
+    private readonly FakeMessageOutbox _outbox;
 
     public WhatsAppWebhookPersistenceTests()
     {
+        _outbox = new FakeMessageOutbox(_unitOfWork);
         _locks.InTransaction = () => _unitOfWork.InTransaction;
         _contacts = new InMemoryWhatsAppContactRepository(_locks);
         _messages = new InMemoryWhatsAppMessageRepository(_locks);
@@ -129,6 +131,25 @@ public sealed class WhatsAppWebhookPersistenceTests
         Assert.Equal("wamid.flow", _flowReplies.LastMessageId);
         Assert.Equal(message.ContactId, _flowReplies.LastContactId);
         Assert.Equal(System.Text.Encoding.UTF8.GetBytes(responseJson), message.ProtectedFlowResponse);
+    }
+
+    // ADR 0039: el aviso que despierta a quien procesa las respuestas se guarda con ellas, en la misma unidad de trabajo.
+    [Fact]
+    public async Task A_batch_with_a_flow_reply_publishes_its_notice_in_the_same_unit_of_work()
+    {
+        await HandleAsync(Batch(new WhatsAppWebhookMessage("wamid.flow-notice", From(WaId, Bsuid, "Ana"),
+            WhatsAppMessageKind.FlowReply, null, null, Now, "{\"flow_token\":\"token\"}")));
+
+        Assert.IsType<WhatsAppFlowRepliesPending>(Assert.Single(_outbox.Published));
+        Assert.Equal(1, _unitOfWork.Transactions);
+    }
+
+    [Fact]
+    public async Task A_batch_without_flow_replies_publishes_nothing()
+    {
+        await HandleAsync(Batch(Text("wamid.text-notice", From(WaId, Bsuid, "Ana"), "hola", Now)));
+
+        Assert.Empty(_outbox.Published);
     }
 
     [Theory]
@@ -374,7 +395,7 @@ public sealed class WhatsAppWebhookPersistenceTests
     private Task HandleAsync(WhatsAppWebhookBatch batch) =>
         new WhatsAppWebhookPersistence(_contacts, _messages, _flowReplies, _unitOfWork,
                 new WhatsAppFlowLostReplyPolicy(_contacts, null!, null!, null!, TimeProvider.System, NullLogger<WhatsAppFlowLostReplyPolicy>.Instance),
-                NullLogger<WhatsAppWebhookPersistence>.Instance)
+                _outbox, NullLogger<WhatsAppWebhookPersistence>.Instance)
             .PersistAsync(batch, Ct);
 
     private WhatsAppMessage Outbound(string waMessageId)
