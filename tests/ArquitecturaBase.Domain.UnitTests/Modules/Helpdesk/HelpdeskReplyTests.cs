@@ -48,6 +48,16 @@ public sealed class HelpdeskReplyTests
             HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Hola", Now).Error.Code);
     }
 
+    [Fact]
+    public void A_reply_to_a_request_deleted_in_jira_is_rejected()
+    {
+        var deleted = HelpdeskConversationTests.Received();
+        deleted.MarkDeletedInJira(Now);
+
+        Assert.Equal(HelpdeskReplyErrors.TicketDeleted,
+            HelpdeskReply.Create(deleted, deleted.RequesterUserId!.Value, deleted.RequesterName, "Hola", Now).Error);
+    }
+
     [Theory]
     [InlineData("", "Helpdesk.Reply.TextRequired")]
     [InlineData("   ", "Helpdesk.Reply.TextRequired")]

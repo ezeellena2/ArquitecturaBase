@@ -101,6 +101,7 @@ public sealed class HelpdeskReply : Entity, IAuditable
         ArgumentNullException.ThrowIfNull(authorName);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(authorName.Length, HelpdeskRequest.MaxRequesterNameLength, nameof(authorName));
         if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
+        if (request.TicketStatus == HelpdeskTicketStatus.Deleted) return HelpdeskReplyErrors.TicketDeleted;
 
         var trimmed = text?.Trim() ?? "";
         if (trimmed.Length == 0) return HelpdeskReplyErrors.TextRequired;
@@ -134,6 +135,7 @@ public sealed class HelpdeskReply : Entity, IAuditable
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
+        if (request.TicketStatus == HelpdeskTicketStatus.Deleted) return HelpdeskReplyErrors.TicketDeleted;
 
         var trimmed = text?.Trim() ?? "";
         if (trimmed.Length > MaxTextLength) return HelpdeskReplyErrors.TextTooLong;
@@ -171,6 +173,7 @@ public sealed class HelpdeskReply : Entity, IAuditable
         ArgumentOutOfRangeException.ThrowIfEqual(authorUserId, Guid.Empty);
         ArgumentNullException.ThrowIfNull(authorName);
         if (request.TicketKey is null) return HelpdeskReplyErrors.TicketMissing;
+        if (request.TicketStatus == HelpdeskTicketStatus.Deleted) return HelpdeskReplyErrors.TicketDeleted;
 
         var message = FixedText;
         if (!@fixed)

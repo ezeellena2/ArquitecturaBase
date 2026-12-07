@@ -246,9 +246,9 @@ existe sólo con la conexión prendida.
 | `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional en la fase 3): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
 | `GET api/helpdesk/requests/{id}` | `helpdesk.request` (propio, seguido o abierto; `helpdesk.readall` para el resto de los ajenos) | El pedido con su conversación y su video (fases 2, 3 y 4) |
 | `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura o el video del pedido, con lectura por rangos (206) |
-| `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando» (fases 2 y 4) |
+| `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando», o 409 si falta el ticket o fue eliminado en Jira (fases 2 y 4) |
 | `POST api/helpdesk/requests/{id}/joins` | `helpdesk.request` | Sumarse a un pedido abierto («A mí también me pasa», fase 4): 202 con la adhesión «Enviando», 404 o 409 |
-| `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 con `Helpdesk.Request.NotClosed` |
+| `DELETE api/helpdesk/requests/{id}` | `helpdesk.request` (propio) o `helpdesk.delete` (ajeno) | Borra un pedido cerrado (fase 3): 204, 404 o 409 (`Helpdesk.Request.NotClosed` o `Helpdesk.Request.ReplyPending`) |
 | `POST api/helpdesk/requests/{id}/confirmation` | `helpdesk.request` | «¿Se arregló?»: «Se arregló» o «Sigue pasando», 202 con la respuesta (fase 6) |
 | `GET` y `PUT api/helpdesk/settings` | `settings.manage` | Configuración › Soporte: topes de video y plazo de borrado, con revisión y 409 (fase 3), y la espera de «¿Se arregló?» (fase 6) |
 
@@ -356,16 +356,18 @@ por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pe
 
 ### La respuesta
 
-- **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: quien pidió o quien sigue el pedido (si no, 404) y
-  con el ticket ya creado (si no, 409 con `Helpdesk.Reply.TicketMissing`); el texto, obligatorio, hasta 4.000 caracteres y
-  guardable (400 en `text`). Lee el nombre actual de la cuenta que responde, guarda en `HelpdeskReplies`, despierta al
-  worker y responde 202 con la respuesta «Enviando» (`authorName`, si la cuenta tiene nombre, e `isMine: true`). Sin capturas.
+- **`POST api/helpdesk/requests/{id}/replies`** con `{ "text": "…" }`: quien pidió o quien sigue el pedido (si no, 404),
+  con el ticket ya creado (si no, 409 con `Helpdesk.Reply.TicketMissing`) y sin estar «Eliminado en Jira» (si lo está, 409
+  con `Helpdesk.Reply.TicketDeleted`, y el detalle omite `canReply`); el texto, obligatorio, hasta 4.000 caracteres y
+  guardable (400 en `text`). Toma la fila del pedido antes de leerla, lee el nombre actual de la cuenta que responde, guarda
+  en `HelpdeskReplies`, despierta al worker y responde 202 con la respuesta «Enviando» (`authorName`, si la cuenta tiene
+  nombre, e `isMine: true`). Sin capturas.
 - **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
   la reserva con dueño y vencimiento (10 minutos), el comentario sin transacción y la confirmación. El comentario lleva
   arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
   del ticket y la busca antes de comentar otra vez. El id del comentario se guarda aunque la reserva haya vencido, porque
   el comentario existe. Lo que falla espera como el pedido y desde el 5.º intento se ve «No se pudo enviar», sin dejar de
-  reintentar; `/health` queda en Degraded también con una respuesta así.
+  reintentar mientras el ticket no esté «Eliminado en Jira»; `/health` queda en Degraded también con una respuesta así.
 
 ## Video y borrar pedidos (fase 3)
 
@@ -431,13 +433,17 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   minuto de espera, pregunta `GET /rest/api/3/issue/{key}?fields=status` fuera de transacción, una vez por minuto por pedido
   como mucho (`StartTicketCheckAsync` anota `TicketCheckedAtUtc` con la fila tomada; otra apertura dentro del minuto no
   llama a Jira): un 404 (el ticket fue
-  eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), sin contar como falla;
+  eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), cierra el envío del pedido
+  (`State = Received`, sin próxima vuelta ni reserva) y deja de reintentar sus respuestas pendientes y de contarlas en
+  `/health`, sin contar como falla;
   si existe y cambió su estado, actualiza su categoría, su fecha de cierre y sus comentarios `#cliente`; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
   cambiar lo guardado. Un `requestId` inexistente, sin ticket o que quien consulta no puede abrir se ignora sin llamar a
   Jira.
 - **Borrar a mano (`DELETE api/helpdesk/requests/{id}`):** responde 204. Autoriza primero pertenencia o `helpdesk.delete`
-  (si no, 404 `Helpdesk.Request.NotFound`, sin revelar si está abierto o cerrado) y exige que esté cerrado (`Done` o
-  `Deleted`; si está abierto o «No se pudo enviar», 409 `Helpdesk.Request.NotClosed`). Toma la fila con `FOR UPDATE` y en
+  (si no, 404 `Helpdesk.Request.NotFound`, sin revelar si está abierto o cerrado), exige que esté cerrado (`Done` o
+  `Deleted`; si está abierto o «No se pudo enviar», 409 `Helpdesk.Request.NotClosed`) y, en un pedido «Resuelto», que no
+  queden respuestas sin llegar a Jira (si hay alguna «Enviando» o «No se pudo enviar», 409 `Helpdesk.Request.ReplyPending`;
+  en uno «Eliminado en Jira» sí deja borrarlo). Toma la fila con `FOR UPDATE` y en
   un único límite borra el pedido (con cascada sobre capturas, comentarios y respuestas) y sus `StoredFile` de capturas y
   video. El ticket sigue en Jira y los objetos del Storage los retira la limpieza de archivos privados.
 - **La pasada diaria (`HelpdeskClosedRequestRetentionBackgroundService`):** corre cada 24 horas cuando la conexión está
@@ -445,8 +451,9 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   y borra en lotes de 100, sin llamar a Jira, los pedidos cerrados cuyo `ClosedAtUtc` venció según
   `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema de una persona en «Listo» que todavía espera
   «¿Se arregló?» (JT62): sin `ConfirmedAtUtc` desde `ClosedAtUtc` y dentro de los días de `confirmationDays`. Otra respuesta
-  no contesta la pregunta, y un pedido «Sistema» nunca la espera. Tampoco borra uno con alguna respuesta que todavía no llegó a
-  Jira (cualquiera que no esté enviada, también «No se pudo enviar», que sigue reintentando): se perdería (AB-261). Sus logs
+  no contesta la pregunta, y un pedido «Sistema» nunca la espera. Tampoco borra un pedido «Resuelto» con alguna respuesta que
+  todavía no llegó a Jira (cualquiera que no esté enviada, también «No se pudo enviar», que sigue reintentando): se perdería
+  (AB-261); en cambio, uno «Eliminado en Jira» sí se purga al vencer su plazo aunque tenga respuestas sin enviar. Sus logs
   anotan sólo cantidades.
 
 ## Pedidos parecidos (fase 4)

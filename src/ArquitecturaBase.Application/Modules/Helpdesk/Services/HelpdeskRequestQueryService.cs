@@ -16,7 +16,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// <c>hasNews</c> es de quien lista. El detalle y las
 /// capturas los ve quien pidió, quien sigue, quien tiene <c>helpdesk.readall</c> o, si el pedido está abierto, cualquiera con
 /// <c>helpdesk.request</c>; abrir un pedido propio o seguido borra lo nuevo de esa persona en su único límite. Un pedido
-/// «Sistema» no se suma ni se responde, y <c>canConfirm</c> es <c>CanConfirm</c> con los días de Configuración › Soporte.
+/// «Sistema» no se suma ni se responde; uno «Eliminado en Jira» tampoco se responde, y <c>canConfirm</c> es <c>CanConfirm</c> con
+/// los días de Configuración › Soporte.
 /// </summary>
 internal sealed class HelpdeskRequestQueryService(
     IRequestValidator validator,
@@ -94,7 +95,7 @@ internal sealed class HelpdeskRequestQueryService(
         // Nobody asked for a «Sistema» request: nobody joins it, answers it or is asked «¿Se arregló?».
         var isSystem = row.Origin == HelpdeskRequestOrigin.System;
         var canJoin = isOpen && !isMine && !row.IsFollowing && !isSystem;
-        var canReply = (isMine || row.IsFollowing) && row.TicketKey is not null && !isSystem;
+        var canReply = (isMine || row.IsFollowing) && row.TicketKey is not null && row.TicketStatus != HelpdeskTicketStatus.Deleted && !isSystem;
         var canConfirm = isMine && await IsAwaitingConfirmationAsync(row, cancellationToken);
         return new HelpdeskRequestDetailResponse(
             row.Id,

@@ -36,6 +36,7 @@ public sealed class HelpdeskReplyServiceTests
             (result.Value.Id, result.Value.Author, result.Value.Text, result.Value.CreatedAtUtc, result.Value.State));
         Assert.Equal((request.Id, "SOP-9", "Ana Pruebas", HelpdeskReplyState.Sending), (saved.RequestId, saved.TicketKey, saved.AuthorName, saved.State));
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
+        Assert.Equal(["lock", "get"], fixture.RequestCalls);
         Assert.Equal(["commit", "notify"], fixture.Events);
     }
 
@@ -124,6 +125,21 @@ public sealed class HelpdeskReplyServiceTests
         var result = await fixture.Service().CreateAsync(request.Id, new ReplyToHelpdeskRequestRequest("Hola"), Ct);
 
         Assert.Equal(HelpdeskReplyErrors.TicketMissing, result.Error);
+        Assert.Empty(fixture.Replies.Added);
+        Assert.Empty(fixture.Events);
+    }
+
+    [Fact]
+    public async Task A_request_deleted_in_jira_answers_conflict_and_saves_nothing()
+    {
+        var fixture = new Fixture();
+        var request = fixture.AddRequest(fixture.UserId, "SOP-11");
+        Assert.True(request.MarkReceived().IsSuccess);
+        request.MarkDeletedInJira(fixture.Time.GetUtcNow().UtcDateTime);
+
+        var result = await fixture.Service().CreateAsync(request.Id, new ReplyToHelpdeskRequestRequest("Hola"), Ct);
+
+        Assert.Equal(HelpdeskReplyErrors.TicketDeleted, result.Error);
         Assert.Empty(fixture.Replies.Added);
         Assert.Empty(fixture.Events);
     }
@@ -324,6 +340,9 @@ public sealed class HelpdeskReplyServiceTests
             throw new NotSupportedException("The creation does not dispatch.");
 
         public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ExistsUnsentAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 

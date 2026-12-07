@@ -69,7 +69,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
         // Replies created now are before T0 = baseTime + 1h, except answeredProblem whose reply is saved after T0.
         var closedAt = baseTime.AddHours(1);
         var expiredProblem = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt.AddDays(-6));
-        var expiredDeleted = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Deleted, closedAt);
+        var expiredDeleted = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Deleted, closedAt, sentInitialReply: false);
         var expiredImprovement = await SeedAsync(HelpdeskRequestType.Improvement, HelpdeskTicketStatus.Done, closedAt);
         var awaitingConfirmation = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt);
         var answeredProblem = await SeedAsync(HelpdeskRequestType.Problem, HelpdeskTicketStatus.Done, closedAt, addInitialReply: false);
@@ -135,6 +135,13 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
             "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [capture.Id], closedAtUtc.AddHours(-3), video.Id).Value;
         Assert.True(request.RecordTicket(key).IsSuccess);
         Assert.True(request.MarkReceived().IsSuccess);
+        HelpdeskReply? reply = null;
+        if (addInitialReply)
+        {
+            reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Comentario previo", factory.Clock.GetUtcNow().UtcDateTime).Value;
+            if (sentInitialReply) Assert.True(reply.MarkSent(CommentId()).IsSuccess);
+        }
+
         if (status == HelpdeskTicketStatus.Deleted)
         {
             request.SyncTicket(HelpdeskTicketStatus.InProgress, [new HelpdeskSupportCommentContent("10001", "Lo vimos.", closedAtUtc.AddHours(-1))], closedAtUtc.AddHours(-1));
@@ -152,12 +159,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
             files.Add(capture);
             files.Add(video);
             services.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
-            if (addInitialReply)
-            {
-                var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Comentario previo", factory.Clock.GetUtcNow().UtcDateTime).Value;
-                if (sentInitialReply) Assert.True(reply.MarkSent(CommentId()).IsSuccess);
-                services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
-            }
+            if (reply is not null) services.GetRequiredService<IHelpdeskReplyRepository>().Add(reply);
 
             return Task.CompletedTask;
         });

@@ -65,6 +65,17 @@ public sealed class HelpdeskReplyDispatchServiceTests
     }
 
     [Fact]
+    public async Task A_reply_whose_request_was_marked_deleted_in_jira_is_not_reserved()
+    {
+        var fixture = new Fixture();
+        var (request, reply) = fixture.AddConfirmation(@fixed: false);
+        request.MarkDeletedInJira(fixture.Time.GetUtcNow().UtcDateTime.AddMinutes(1));
+
+        Assert.Null(await fixture.Service().ReserveAsync(reply.Id, Ct));
+        Assert.Equal(0, fixture.Jira.CommentCalls);
+    }
+
+    [Fact]
     public async Task A_lost_response_is_searched_by_its_marker_after_the_wait_and_never_commented_twice()
     {
         var fixture = new Fixture();
@@ -387,6 +398,9 @@ public sealed class HelpdeskReplyDispatchServiceTests
         public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) => GetAsync(replyId, cancellationToken);
 
         public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ExistsUnsentAsync(Guid requestId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>

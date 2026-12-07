@@ -667,10 +667,14 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public void MarkDeletedInJira(DateTime nowUtc)
     {
         if (TicketKey is null) throw new InvalidOperationException("A request without a ticket cannot be marked deleted in Jira.");
-        if (TicketStatus == HelpdeskTicketStatus.Deleted) return;
+        if (TicketStatus == HelpdeskTicketStatus.Deleted && State == HelpdeskRequestState.Received) return;
 
+        State = HelpdeskRequestState.Received;
         TicketStatus = HelpdeskTicketStatus.Deleted;
         ClosedAtUtc ??= nowUtc;
+        NextAttemptAtUtc = null;
+        LastAttemptUncertain = false;
+        ReleaseLease();
         MarkNews(nowUtc);
     }
 
@@ -755,11 +759,13 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         State == HelpdeskRequestState.Received && TicketStatus is HelpdeskTicketStatus.Done or HelpdeskTicketStatus.Deleted;
 
     /// <summary>Si <paramref name="userId"/> puede borrar el pedido: primero quién (dueño o <c>helpdesk.delete</c>, si no 404) y después si está cerrado (si no, 409).</summary>
-    public Result EnsureCanDelete(Guid userId, bool canDeleteCompanyRequests)
+    public Result EnsureCanDelete(Guid userId, bool canDeleteCompanyRequests, bool hasUnsentReplies = false)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(userId, Guid.Empty);
         if (userId != RequesterUserId && !canDeleteCompanyRequests) return HelpdeskRequestErrors.NotFound;
-        return IsClosed ? Result.Success() : HelpdeskRequestErrors.NotClosed;
+        if (!IsClosed) return HelpdeskRequestErrors.NotClosed;
+        if (TicketStatus != HelpdeskTicketStatus.Deleted && hasUnsentReplies) return HelpdeskRequestErrors.ReplyPending;
+        return Result.Success();
     }
 
     /// <summary>

@@ -13,11 +13,13 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// <summary>
 /// Borra un pedido cerrado de la app (ADR 0036, fase 3): quien lo pidió borra los suyos y quien tiene <c>helpdesk.delete</c>
 /// los de cualquiera; para otra persona, o si no existe, responde 404 como el detalle. En un solo límite bloquea la fila,
-/// comprueba que el ticket esté cerrado («Resuelto» o «Eliminado en Jira»; si no, 409) y borra el pedido con sus respuestas,
-/// comentarios, adjuntos y filas <c>StoredFile</c>; los objetos del Storage los purga la limpieza de archivos privados.
+/// comprueba que el ticket esté cerrado («Resuelto» sin respuestas pendientes o «Eliminado en Jira»; si no, 409) y borra el pedido
+/// con sus respuestas, comentarios, adjuntos y filas <c>StoredFile</c>; los objetos del Storage los purga la limpieza de archivos
+/// privados.
 /// </summary>
 internal sealed partial class HelpdeskRequestDeleteService(
     IHelpdeskRequestRepository repository,
+    IHelpdeskReplyRepository replies,
     ICurrentUser currentUser,
     IPermissionService permissions,
     IUnitOfWork unitOfWork,
@@ -35,7 +37,9 @@ internal sealed partial class HelpdeskRequestDeleteService(
                 var request = await repository.GetAsync(requestId, ct);
                 if (request is null) return HelpdeskRequestErrors.NotFound;
 
-                var allowed = request.EnsureCanDelete(userId, canDeleteAll);
+                var hasUnsentReplies = request.TicketStatus != HelpdeskTicketStatus.Deleted
+                    && await replies.ExistsUnsentAsync(requestId, ct);
+                var allowed = request.EnsureCanDelete(userId, canDeleteAll, hasUnsentReplies);
                 if (allowed.IsFailure) return allowed;
 
                 await repository.RemoveAsync(request, ct);

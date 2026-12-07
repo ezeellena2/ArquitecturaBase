@@ -373,6 +373,13 @@ public sealed class HelpdeskRequestQueryServiceTests
 
         reader.Detail = Detail(UserId, news: null) with
         {
+            TicketStatus = HelpdeskTicketStatus.Deleted,
+        };
+        var deletedInJira = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
+        Assert.False(deletedInJira.CanReply);
+
+        reader.Detail = Detail(UserId, news: null) with
+        {
             SupportComments = [new(Guid.CreateVersion7(), "Del soporte", CreatedAt)],
             Replies =
             [

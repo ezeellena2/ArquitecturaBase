@@ -87,7 +87,9 @@ internal sealed partial class HelpdeskReplyDispatchService(
 
     private async Task<Result<HelpdeskReplyWorkResponse?>> ReserveCoreAsync(Guid replyId, CancellationToken ct)
     {
-        if (await replies.GetForDispatchAsync(replyId, ct) is not { } reply || reply.State == HelpdeskReplyState.Sent)
+        if (await replies.GetForDispatchAsync(replyId, ct) is not { } reply
+            || reply.State == HelpdeskReplyState.Sent
+            || await requests.GetAsync(reply.RequestId, ct) is { TicketStatus: HelpdeskTicketStatus.Deleted })
         {
             return Result.Success<HelpdeskReplyWorkResponse?>(null);
         }

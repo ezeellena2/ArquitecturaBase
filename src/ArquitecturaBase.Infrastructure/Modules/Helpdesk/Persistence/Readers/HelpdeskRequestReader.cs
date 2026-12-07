@@ -106,17 +106,26 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
-        await dbContext.Set<HelpdeskReply>().AsNoTracking()
-            .Where(reply => reply.State != HelpdeskReplyState.Sent
-                && (reply.LeaseOwner == null ? reply.NextAttemptAtUtc <= nowUtc : reply.LeaseExpiresAtUtc <= nowUtc))
-            .OrderBy(reply => reply.NextAttemptAtUtc).ThenBy(reply => reply.Id)
-            .Select(reply => reply.Id)
+        await (from reply in dbContext.Set<HelpdeskReply>().AsNoTracking()
+            join request in dbContext.Set<HelpdeskRequest>() on reply.RequestId equals request.Id
+            where reply.State != HelpdeskReplyState.Sent
+                && (request.TicketStatus == null || request.TicketStatus != HelpdeskTicketStatus.Deleted)
+                && (reply.LeaseOwner == null ? reply.NextAttemptAtUtc <= nowUtc : reply.LeaseExpiresAtUtc <= nowUtc)
+            orderby reply.NextAttemptAtUtc, reply.Id
+            select reply.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
     public async Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
-        await dbContext.Set<HelpdeskRequest>().AsNoTracking().AnyAsync(request => request.State == HelpdeskRequestState.Failed, cancellationToken)
-        || await dbContext.Set<HelpdeskReply>().AsNoTracking().AnyAsync(reply => reply.State == HelpdeskReplyState.Failed, cancellationToken);
+        await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .AnyAsync(request => request.State == HelpdeskRequestState.Failed
+                && (request.TicketStatus == null || request.TicketStatus != HelpdeskTicketStatus.Deleted), cancellationToken)
+        || await (from reply in dbContext.Set<HelpdeskReply>().AsNoTracking()
+            join request in dbContext.Set<HelpdeskRequest>() on reply.RequestId equals request.Id
+            where reply.State == HelpdeskReplyState.Failed
+                && (request.TicketStatus == null || request.TicketStatus != HelpdeskTicketStatus.Deleted)
+            select reply.Id)
+            .AnyAsync(cancellationToken);
 
     public async Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
         await dbContext.Set<HelpdeskRequestAttachment>().AsNoTracking()

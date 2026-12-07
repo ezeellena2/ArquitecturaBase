@@ -21,7 +21,8 @@ public sealed class HelpdeskRequestDeleteServiceTests
         var events = new List<string>();
         var unitOfWork = new FakeUnitOfWork(events);
         var repository = new FakeRepository([request], events);
-        var service = new HelpdeskRequestDeleteService(repository, new FakeCurrentUser { UserId = userId },
+        var replies = new FakeReplies();
+        var service = new HelpdeskRequestDeleteService(repository, replies, new FakeCurrentUser { UserId = userId },
             new FakePermissionService(), unitOfWork, NullLogger<HelpdeskRequestDeleteService>.Instance);
 
         var result = await service.DeleteAsync(request.Id, Ct);
@@ -42,6 +43,7 @@ public sealed class HelpdeskRequestDeleteServiceTests
         var closed = Closed(ownerId);
         var events = new List<string>();
         var repository = new FakeRepository([open, closed], events);
+        var replies = new FakeReplies();
         var permissions = new FakePermissionService();
         permissions.Permissions[adminId] = [HelpdeskPermissions.Delete];
 
@@ -59,7 +61,34 @@ public sealed class HelpdeskRequestDeleteServiceTests
         Assert.Equal([closed.Id], repository.Removed);
 
         HelpdeskRequestDeleteService CreateService(Guid actorId) => new(
-            repository, new FakeCurrentUser { UserId = actorId }, permissions, new FakeUnitOfWork(events),
+            repository, replies, new FakeCurrentUser { UserId = actorId }, permissions, new FakeUnitOfWork(events),
+            NullLogger<HelpdeskRequestDeleteService>.Instance);
+    }
+
+    [Fact]
+    public async Task A_resolved_request_with_an_unsent_reply_conflicts_while_a_deleted_in_jira_one_is_removed()
+    {
+        var ownerId = Guid.CreateVersion7();
+        var outsiderId = Guid.CreateVersion7();
+        var resolved = Closed(ownerId);
+        var deleted = Open(ownerId);
+        deleted.MarkDeletedInJira(CreatedAt.AddHours(2));
+        var events = new List<string>();
+        var repository = new FakeRepository([resolved, deleted], events);
+        var replies = new FakeReplies { UnsentRequestIds = { resolved.Id, deleted.Id } };
+        var permissions = new FakePermissionService();
+
+        var outsiderAttempt = await CreateService(outsiderId).DeleteAsync(resolved.Id, Ct);
+        var resolvedAttempt = await CreateService(ownerId).DeleteAsync(resolved.Id, Ct);
+        var deletedAttempt = await CreateService(ownerId).DeleteAsync(deleted.Id, Ct);
+
+        Assert.Equal(HelpdeskRequestErrors.NotFound, outsiderAttempt.Error);
+        Assert.Equal(HelpdeskRequestErrors.ReplyPending, resolvedAttempt.Error);
+        Assert.True(deletedAttempt.IsSuccess);
+        Assert.Equal([deleted.Id], repository.Removed);
+
+        HelpdeskRequestDeleteService CreateService(Guid actorId) => new(
+            repository, replies, new FakeCurrentUser { UserId = actorId }, permissions, new FakeUnitOfWork(events),
             NullLogger<HelpdeskRequestDeleteService>.Instance);
     }
 
@@ -116,5 +145,16 @@ public sealed class HelpdeskRequestDeleteServiceTests
         public Task<int> CountSystemCreatedSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeReplies : IHelpdeskReplyRepository
+    {
+        public HashSet<Guid> UnsentRequestIds { get; } = [];
+
+        public void Add(HelpdeskReply reply) => throw new NotSupportedException();
+        public Task<HelpdeskReply?> GetAsync(Guid replyId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<HelpdeskReply?> GetForDispatchAsync(Guid replyId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsUnsentAsync(Guid requestId, CancellationToken cancellationToken) => Task.FromResult(UnsentRequestIds.Contains(requestId));
     }
 }

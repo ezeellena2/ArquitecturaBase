@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -111,6 +112,80 @@ public sealed class HelpdeskRequestDeleteTests(ApiFactory factory) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Unsent_reply_blocks_deleting_resolved_while_deleted_in_jira_refuses_new_replies_stops_degrading_health_and_deletes()
+    {
+        var jira = new SimulatedJira(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
+        var (owner, ownerId) = await AccountAsync(host, [HelpdeskPermissions.Request]);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+
+        var resolvedPending = await SeedAsync(ownerId, HelpdeskTicketStatus.Done, jira, sentReply: false);
+        var doomed = await SeedAsync(ownerId, HelpdeskTicketStatus.InProgress, jira, sentReply: false);
+
+        using var blockedDelete = await owner.DeleteAsync($"{Requests}/{resolvedPending.RequestId}", Ct);
+        Assert.Equal(HttpStatusCode.Conflict, blockedDelete.StatusCode);
+        Assert.Equal("Helpdesk.Request.ReplyPending", (await blockedDelete.ReadJsonAsync()).GetProperty("code").GetString());
+
+        Guid doomedReplyId = Guid.Empty;
+        await factory.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var request = await db.Set<HelpdeskRequest>().SingleAsync(row => row.Id == doomed.RequestId, Ct);
+            var reply = await db.Set<HelpdeskReply>().SingleAsync(row => row.RequestId == doomed.RequestId, Ct);
+            doomedReplyId = reply.Id;
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                request.RecordFailure(now);
+                reply.RecordFailure(now);
+            }
+        });
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            var reader = services.GetRequiredService<IHelpdeskRequestReader>();
+            Assert.True(await reader.ExistsFailedAsync(Ct));
+            Assert.Contains(doomed.RequestId, await reader.ListDueIdsAsync(now.AddHours(2), 50, Ct));
+            Assert.Contains(doomedReplyId, await reader.ListDueReplyIdsAsync(now.AddHours(2), 50, Ct));
+        });
+
+        await factory.InTransactionAsync(async services =>
+        {
+            var request = await services.GetRequiredService<IHelpdeskRequestRepository>().GetAsync(doomed.RequestId, Ct);
+            Assert.NotNull(request);
+            request.MarkDeletedInJira(now.AddMinutes(10));
+        });
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            var reader = services.GetRequiredService<IHelpdeskRequestReader>();
+            Assert.False(await reader.ExistsFailedAsync(Ct));
+            Assert.DoesNotContain(doomed.RequestId, await reader.ListDueIdsAsync(now.AddHours(2), 50, Ct));
+            Assert.DoesNotContain(doomedReplyId, await reader.ListDueReplyIdsAsync(now.AddHours(2), 50, Ct));
+        });
+
+        using var detailResponse = await owner.GetAsync($"{Requests}/{doomed.RequestId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        var detail = await detailResponse.ReadJsonAsync();
+        Assert.Equal("deleted", detail.GetProperty("state").GetString());
+        Assert.False(detail.TryGetProperty("canReply", out _));
+
+        using var replyResponse = await owner.PostAsJsonAsync($"{Requests}/{doomed.RequestId}/replies", new { text = "Seguimiento" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, replyResponse.StatusCode);
+        Assert.Equal("Helpdesk.Reply.TicketDeleted", (await replyResponse.ReadJsonAsync()).GetProperty("code").GetString());
+
+        using var deletedResponse = await owner.DeleteAsync($"{Requests}/{doomed.RequestId}", Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deletedResponse.StatusCode);
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            Assert.True(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == resolvedPending.RequestId, Ct));
+            Assert.True(await db.Set<HelpdeskReply>().AnyAsync(row => row.RequestId == resolvedPending.RequestId, Ct));
+            Assert.False(await db.Set<HelpdeskRequest>().AnyAsync(row => row.Id == doomed.RequestId, Ct));
+            Assert.False(await db.Set<HelpdeskReply>().AnyAsync(row => row.RequestId == doomed.RequestId, Ct));
+            Assert.False(await db.Set<StoredFile>().AnyAsync(row => doomed.FileIds.Contains(row.Id), Ct));
+        });
+    }
+
+    [Fact]
     public async Task The_openapi_document_declares_delete_with_204_404_and_409()
     {
         var document = await OpenApiTests.ReadDocumentAsync(factory);
@@ -121,7 +196,8 @@ public sealed class HelpdeskRequestDeleteTests(ApiFactory factory) : IAsyncLifet
         Assert.True(responses.TryGetProperty("409", out _));
     }
 
-    private async Task<(Guid RequestId, string TicketKey, Guid[] FileIds)> SeedAsync(Guid requesterId, HelpdeskTicketStatus status, SimulatedJira? jira = null)
+    private async Task<(Guid RequestId, string TicketKey, Guid[] FileIds)> SeedAsync(Guid requesterId, HelpdeskTicketStatus status,
+        SimulatedJira? jira = null, bool sentReply = true)
     {
         var now = factory.Clock.GetUtcNow().UtcDateTime;
         var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
@@ -133,6 +209,8 @@ public sealed class HelpdeskRequestDeleteTests(ApiFactory factory) : IAsyncLifet
             "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [capture.Id], now, video.Id).Value;
         Assert.True(request.RecordTicket(key).IsSuccess);
         Assert.True(request.MarkReceived().IsSuccess);
+        var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Gracias", now.AddMinutes(1)).Value;
+        if (sentReply) Assert.True(reply.MarkSent("20001").IsSuccess);
         if (status == HelpdeskTicketStatus.Deleted)
         {
             request.SyncTicket(HelpdeskTicketStatus.InProgress, [new HelpdeskSupportCommentContent("10001", "Lo vimos.", now)], now);
@@ -142,8 +220,6 @@ public sealed class HelpdeskRequestDeleteTests(ApiFactory factory) : IAsyncLifet
         {
             request.SyncTicket(status, [new HelpdeskSupportCommentContent("10001", "Lo vimos.", now)], now, now);
         }
-
-        var reply = HelpdeskReply.Create(request, request.RequesterUserId!.Value, request.RequesterName, "Gracias", now.AddMinutes(1)).Value;
 
         await factory.InTransactionAsync(services =>
         {

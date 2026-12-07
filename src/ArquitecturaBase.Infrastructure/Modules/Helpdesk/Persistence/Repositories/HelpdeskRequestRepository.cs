@@ -87,8 +87,9 @@ internal sealed class HelpdeskRequestRepository(ApplicationDbContext dbContext) 
                     && request.TicketStatus == HelpdeskTicketStatus.Done
                     && request.ClosedAtUtc > confirmationCutoffUtc
                     && (request.ConfirmedAtUtc == null || request.ConfirmedAtUtc < request.ClosedAtUtc))
-                // A reply that has not reached Jira yet (sending or «No se pudo enviar», which keeps retrying) would be lost.
-                && !dbContext.Set<HelpdeskReply>().Any(reply => reply.RequestId == request.Id && reply.State != HelpdeskReplyState.Sent))
+                // On a resolved ticket, a reply that has not reached Jira yet keeps retrying and would be lost; on one deleted in Jira it never will.
+                && (request.TicketStatus == HelpdeskTicketStatus.Deleted
+                    || !dbContext.Set<HelpdeskReply>().Any(reply => reply.RequestId == request.Id && reply.State != HelpdeskReplyState.Sent)))
             .OrderBy(request => request.ClosedAtUtc)
             .ThenBy(request => request.Id)
             .Take(limit)

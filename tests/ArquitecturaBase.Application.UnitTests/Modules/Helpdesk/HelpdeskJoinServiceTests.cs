@@ -240,6 +240,9 @@ public sealed class HelpdeskJoinServiceTests
 
         public Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<bool> ExistsUnsentAsync(Guid requestId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeRequests(List<HelpdeskRequest> requests) : IHelpdeskRequestRepository

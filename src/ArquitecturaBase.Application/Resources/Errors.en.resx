@@ -690,6 +690,7 @@
   <data name="Helpdesk.Request.ReadAllForbidden" xml:space="preserve"><value>You are not allowed to see the requests of everyone.</value></data>
   <data name="Helpdesk.Request.NotFound" xml:space="preserve"><value>We could not find the request.</value></data>
   <data name="Helpdesk.Request.NotClosed" xml:space="preserve"><value>You can delete the request once it is closed in Jira.</value></data>
+  <data name="Helpdesk.Request.ReplyPending" xml:space="preserve"><value>This request has a reply that has not reached support yet.</value></data>
   <data name="Helpdesk.Request.JoinOwn" xml:space="preserve"><value>This is your own request.</value></data>
   <data name="Helpdesk.Request.JoinNotOpen" xml:space="preserve"><value>This request is no longer open.</value></data>
   <data name="Helpdesk.Request.AlreadyJoined" xml:space="preserve"><value>You already joined this request.</value></data>
@@ -707,6 +708,7 @@
   <data name="Helpdesk.Reply.TextTooLong" xml:space="preserve"><value>The reply can have up to 4,000 characters.</value></data>
   <data name="Helpdesk.Reply.TextInvalid" xml:space="preserve"><value>The reply has characters that cannot be saved.</value></data>
   <data name="Helpdesk.Reply.TicketMissing" xml:space="preserve"><value>You can reply once the request reaches support.</value></data>
+  <data name="Helpdesk.Reply.TicketDeleted" xml:space="preserve"><value>The ticket for this request is no longer in Jira.</value></data>
   <data name="Helpdesk.Reply.Reserved" xml:space="preserve"><value>Another server is sending this reply.</value></data>
   <data name="Helpdesk.Reply.NotDue" xml:space="preserve"><value>This reply has no delivery due now.</value></data>
   <data name="Helpdesk.Reply.CommentIdInvalid" xml:space="preserve"><value>Jira did not return a valid comment number.</value></data>

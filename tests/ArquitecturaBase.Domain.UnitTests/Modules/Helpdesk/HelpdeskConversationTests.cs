@@ -160,13 +160,43 @@ public sealed class HelpdeskConversationTests
         Assert.Equal(HelpdeskRequestErrors.NotClosed, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).Error);
 
         open.SyncTicket(HelpdeskTicketStatus.Done, [], Now, Now);
-        Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false).Error);
+        Assert.Equal(HelpdeskRequestErrors.NotFound, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: false, hasUnsentReplies: true).Error);
+        Assert.Equal(HelpdeskRequestErrors.ReplyPending, open.EnsureCanDelete(open.RequesterUserId!.Value, canDeleteCompanyRequests: false, hasUnsentReplies: true).Error);
+        Assert.Equal(HelpdeskRequestErrors.ReplyPending, open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true, hasUnsentReplies: true).Error);
         Assert.True(open.EnsureCanDelete(open.RequesterUserId!.Value, canDeleteCompanyRequests: false).IsSuccess);
         Assert.True(open.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true).IsSuccess);
 
         var deleted = Received("SOP-133");
         deleted.MarkDeletedInJira(Now);
-        Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId!.Value, canDeleteCompanyRequests: false).IsSuccess);
+        Assert.True(deleted.EnsureCanDelete(deleted.RequesterUserId!.Value, canDeleteCompanyRequests: false, hasUnsentReplies: true).IsSuccess);
+        Assert.True(deleted.EnsureCanDelete(otherUser, canDeleteCompanyRequests: true, hasUnsentReplies: true).IsSuccess);
+    }
+
+    [Fact]
+    public void Marking_a_request_with_pending_attachments_deleted_in_jira_closes_its_delivery_and_releases_its_lease()
+    {
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No sube video", "Detalle.", Guid.CreateVersion7(),
+            "Ana", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], Now).Value;
+        Assert.True(request.RecordTicket("SOP-55").IsSuccess);
+        var attemptAt = Now;
+        for (var i = 0; i < HelpdeskRequest.FailedFromAttempt; i++)
+        {
+            request.RecordFailure(attemptAt);
+            attemptAt = request.NextAttemptAtUtc!.Value;
+        }
+
+        Assert.Equal(HelpdeskRequestState.Failed, request.State);
+        Assert.True(request.Reserve(Guid.CreateVersion7(), attemptAt.AddMinutes(30), attemptAt).IsSuccess);
+
+        var deletedAt = attemptAt.AddMinutes(1);
+        request.MarkDeletedInJira(deletedAt);
+
+        Assert.Equal(HelpdeskRequestState.Received, request.State);
+        Assert.Equal(HelpdeskTicketStatus.Deleted, request.TicketStatus);
+        Assert.Equal(deletedAt, request.ClosedAtUtc);
+        Assert.Null(request.NextAttemptAtUtc);
+        Assert.Null(request.LeaseOwner);
+        Assert.True(request.IsClosed);
     }
 
     [Fact]

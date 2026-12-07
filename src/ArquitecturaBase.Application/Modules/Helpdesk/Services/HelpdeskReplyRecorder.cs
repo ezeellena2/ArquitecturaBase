@@ -28,6 +28,8 @@ internal sealed class HelpdeskReplyRecorder(
         string? text,
         CancellationToken cancellationToken)
     {
+        await requests.LockAsync(requestId, cancellationToken);
+
         // Nobody answers a «Sistema» request: nobody asked for it.
         if (await requests.GetAsync(requestId, cancellationToken) is not { } found
             || found.Origin == HelpdeskRequestOrigin.System

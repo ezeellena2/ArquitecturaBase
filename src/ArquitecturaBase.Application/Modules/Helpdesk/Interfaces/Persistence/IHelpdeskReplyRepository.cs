@@ -20,4 +20,7 @@ public interface IHelpdeskReplyRepository
     /// de un pedido «Sistema» resuelto ya lo está reabriendo (fase 6).
     /// </summary>
     Task<bool> ExistsRecurredSinceAsync(Guid requestId, DateTime? sinceUtc, CancellationToken cancellationToken);
+
+    /// <summary>Si el pedido tiene alguna respuesta que todavía no llegó a Jira (<c>Sending</c> o <c>Failed</c>).</summary>
+    Task<bool> ExistsUnsentAsync(Guid requestId, CancellationToken cancellationToken);
 }
