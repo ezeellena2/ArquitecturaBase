@@ -4,6 +4,7 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -61,7 +62,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(api.Services.GetRequiredService<IWhatsAppAvailability>().IsEnabled);
-        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundProcessor);
+        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundStartup);
         Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppSenderBackgroundService);
         Assert.Equal(HealthStatus.Healthy, health.Entries[WhatsAppHealthCheck.Name].Status);
         Assert.Equal("disabled", health.Entries[WhatsAppHealthCheck.Name].Description);
@@ -128,7 +129,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
         Assert.True(availability.IsEnabled);
         Assert.False(availability.IsWebhookEnabled);
-        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundProcessor);
+        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundStartup);
         Assert.Contains(api.Services.GetServices<IHostedService>(), service => service is WhatsAppSenderBackgroundService);
 
         var notice = Assert.Single(notices);
@@ -185,7 +186,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         using var response = await client.GetAsync("/health", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundProcessor);
+        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundStartup);
     }
 
     [Theory]
@@ -198,7 +199,6 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
     // intento. Con el valor por defecto, 6, arrancan todos los tests.
     [InlineData("WhatsApp:RetryDelaySeconds", "0")]
     [InlineData("WhatsApp:RetryDelaySeconds", "5")]
-    [InlineData("WhatsApp:InboundPollSeconds", "0")]
     public void WhatsApp_registration_rejects_invalid_settings_at_startup_validation(string key, string value)
     {
         var configuration = new ConfigurationBuilder()

@@ -1,41 +1,37 @@
 using System.Diagnostics;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
 /// <summary>
-/// Procesa los mensajes que guardó el webhook (sección 7 del spec del ingreso con WhatsApp). Se despierta con el aviso
-/// del webhook (<see cref="WhatsAppInboundSignal"/>) y además revisa la tabla cada <c>WhatsApp:InboundPollSeconds</c>,
-/// así nada se pierde si la app se reinicia o si el mensaje lo recibió otra instancia. Cada contacto corre como un
-/// servicio de Application, en su propia transacción: como máximo una orientación pública entre sus acciones pendientes, que
-/// quedan procesados en la misma transacción. Sirve con varias instancias: el lock de cada contacto no espera, así que
-/// dos instancias nunca contestan al mismo contacto a la vez. Un error con un contacto se registra y no frena a los
-/// demás ni al host; sus mensajes siguen pendientes para la próxima vuelta.
+/// Corre los pasos de la entrada de un contacto (sección 7 del spec del ingreso con WhatsApp). Lo llama la vuelta del contacto
+/// (<c>WhatsAppInboundRoundService</c>), que corre el handler de su aviso de Wolverine (ADR 0039) y decide cuándo vuelve. Cada paso
+/// corre como un servicio de Application, en su propio scope y su propia transacción: como máximo una orientación pública entre sus
+/// acciones pendientes, que quedan procesados en la misma transacción. El lock del contacto no espera: si otro lo tiene, no corre
+/// nada. Un error en un paso se registra y no frena a los demás; lo que quedó pendiente se mira de nuevo más tarde.
 /// </summary>
 internal sealed partial class WhatsAppInboundProcessor(
-    WhatsAppInboundSignal signal,
     IServiceScopeFactory scopeFactory,
-    IOptions<WhatsAppOptions> options,
     TimeProvider timeProvider,
     ILogger<WhatsAppInboundProcessor> logger)
-    : BackgroundService
+    : IWhatsAppInboundProcessor
 {
     /// <summary>Cuántos contactos pide por consulta: después de una caída puede haber muchos esperando.</summary>
-    private const int BatchSize = 50;
+    internal const int BatchSize = 50;
 
     /// <summary>
-    /// Una vuelta: contesta a todos los contactos con mensajes pendientes, del que espera hace más al que espera hace
-    /// menos. Cada contacto se intenta una sola vez por vuelta: uno que falla, o que tiene otra instancia, queda para la
-    /// siguiente. La usan el ciclo en segundo plano y los tests de integración, que la llaman cuando quieren.
+    /// Una vuelta de todos los contactos con algo pendiente, del que espera hace más al que espera hace menos, cada uno una sola
+    /// vez: uno que falla, o que tiene otro, queda para la siguiente. La usan los tests de integración, que avanzan la entrada a
+    /// mano con el handler apagado.
     /// </summary>
     public async Task ProcessPendingAsync(CancellationToken cancellationToken = default)
     {
@@ -48,7 +44,7 @@ internal sealed partial class WhatsAppInboundProcessor(
             foreach (var contactId in contactIds)
             {
                 attempted.Add(contactId);
-                await ProcessContactAsync(contactId, cancellationToken);
+                await RunContactAsync(contactId, cancellationToken);
             }
 
             if (contactIds.Count < BatchSize)
@@ -58,54 +54,8 @@ internal sealed partial class WhatsAppInboundProcessor(
         }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var settings = options.Value;
-
-        // Apagado, los mensajes esperan a que alguien llame a ProcessPendingAsync: así los usan los tests.
-        if (!settings.ProcessInboundInBackground)
-        {
-            return;
-        }
-
-        var interval = TimeSpan.FromSeconds(settings.InboundPollSeconds);
-        var pendingInterval = TimeSpan.FromSeconds(Math.Min(settings.InboundPollSeconds, 2));
-
-        // La primera vuelta es al arrancar: contesta lo que quedó pendiente de antes de un reinicio.
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            var wait = interval;
-            try
-            {
-                await ProcessPendingAsync(stoppingToken);
-                if (await ExistsPendingAsync(stoppingToken)) wait = pendingInterval;
-            }
-            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
-            {
-                // Por ejemplo, la base no respondió. Un error que saliera de acá apagaría el host entero: se registra y
-                // la próxima vuelta lo intenta de nuevo.
-                LogRoundFailed(logger, exception);
-            }
-
-            await signal.WaitAsync(wait, timeProvider, stoppingToken);
-        }
-    }
-
-    private async Task<bool> ExistsPendingAsync(CancellationToken cancellationToken)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        return await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantReader>()
-            .ExistsPendingAsync(nowUtc, cancellationToken)
-            || await scope.ServiceProvider.GetRequiredService<IWhatsAppAudioReader>()
-                .ExistsPendingAsync(nowUtc, cancellationToken)
-            || await scope.ServiceProvider.GetRequiredService<IWhatsAppSpreadsheetReader>()
-                .ExistsPendingAsync(nowUtc, cancellationToken)
-            || await scope.ServiceProvider.GetRequiredService<IWhatsAppReceivedDocumentReader>()
-                .ExistsPendingAsync(nowUtc, cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<Guid>> ListPendingContactsAsync(
+    /// <summary>Los contactos con algo pendiente ahora, de a <see cref="BatchSize"/>, sin los ya vistos: también al arrancar (ADR 0039).</summary>
+    internal async Task<IReadOnlyList<Guid>> ListPendingContactsAsync(
         IReadOnlyCollection<Guid> attempted,
         CancellationToken cancellationToken)
     {
@@ -129,12 +79,11 @@ internal sealed partial class WhatsAppInboundProcessor(
     }
 
     /// <summary>
-    /// Un scope por contacto: su propio contexto y su propia conexión. IWhatsAppInboundService abre ahí su límite
+    /// Un scope por paso: su propio contexto y su propia conexión. IWhatsAppInboundService abre ahí su límite
     /// (ExecuteInTransactionAsync) y, si algo falla, lo deshace y suelta los locks antes de que este catch registre el
-    /// error. Así un contacto con un problema no deja a medio guardar nada de otro, y sus mensajes quedan pendientes para
-    /// la vuelta siguiente.
+    /// error. Así un paso con un problema no deja a medio guardar nada de otro, y lo pendiente queda para la vuelta siguiente.
     /// </summary>
-    private async Task ProcessContactAsync(Guid contactId, CancellationToken cancellationToken)
+    public async Task<WhatsAppInboundRoundOutcome> RunContactAsync(Guid contactId, CancellationToken cancellationToken)
     {
         // H19: the round continues the trace of the last message of the chat.
         using var activity = WhatsAppTelemetry.StartInbound(await FindTraceAsync(contactId, cancellationToken));
@@ -144,10 +93,10 @@ internal sealed partial class WhatsAppInboundProcessor(
             {
                 var service = scope.ServiceProvider.GetRequiredService<IWhatsAppInboundService>();
                 var processed = await service.ProcessContactAsync(contactId, cancellationToken);
-                if (processed.IsFailure || !processed.Value) return;
+                if (processed.IsFailure || !processed.Value) return WhatsAppInboundRoundOutcome.Skipped;
             }
-            await ProcessActionRepliesAsync(contactId, cancellationToken);
-            await ProcessFlowLocationsAsync(contactId, cancellationToken);
+            var replied = await ProcessActionRepliesAsync(contactId, cancellationToken);
+            var located = await ProcessFlowLocationsAsync(contactId, cancellationToken);
             await ProcessAuthoringTapAsync(contactId, cancellationToken);
             await ProcessDocumentTapAsync(contactId, cancellationToken);
             await ProcessSupportTapAsync(contactId, cancellationToken);
@@ -162,11 +111,13 @@ internal sealed partial class WhatsAppInboundProcessor(
             var completedAudio = await ProcessAudioAsync(contactId, cancellationToken);
             if (work is null && completedAudio) work = await PrepareAssistantAsync(contactId, cancellationToken);
             if (work is not null) await ProcessAssistantAsync(contactId, work, cancellationToken);
+            return replied && located ? WhatsAppInboundRoundOutcome.Done : WhatsAppInboundRoundOutcome.Failed;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             activity?.SetStatus(ActivityStatusCode.Error);
             LogContactFailed(logger, contactId, exception);
+            return WhatsAppInboundRoundOutcome.Failed;
         }
     }
 
@@ -189,7 +140,7 @@ internal sealed partial class WhatsAppInboundProcessor(
     // next round without holding back the rest of the contact's pipeline.
     // H21: each tap in its own scope, so its answer is queued as soon as its owners return. One that fails stops the round there and
     // the next round goes on from it: of two taps on the same notice the first decides, also when its owner failed for a moment.
-    private async Task ProcessActionRepliesAsync(Guid contactId, CancellationToken cancellationToken)
+    private async Task<bool> ProcessActionRepliesAsync(Guid contactId, CancellationToken cancellationToken)
     {
         IReadOnlyList<Guid> taps;
         try
@@ -200,7 +151,7 @@ internal sealed partial class WhatsAppInboundProcessor(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogActionRepliesFailed(logger, contactId, exception);
-            return;
+            return false;
         }
 
         foreach (var tap in taps)
@@ -213,23 +164,27 @@ internal sealed partial class WhatsAppInboundProcessor(
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 LogActionRepliesFailed(logger, contactId, exception);
-                return;
+                return false;
             }
         }
+
+        return true;
     }
 
     // W1-A: a location, or a tap on «Seguir sin ubicación», resolves the send that waits for it and lets its Flow go out. Its own
     // failure is logged and retried in the next round, which finds the answer still unresolved.
-    private async Task ProcessFlowLocationsAsync(Guid contactId, CancellationToken cancellationToken)
+    private async Task<bool> ProcessFlowLocationsAsync(Guid contactId, CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<IWhatsAppFlowLocationService>().ProcessAsync(contactId, cancellationToken);
+            return true;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogFlowLocationsFailed(logger, contactId, exception);
+            return false;
         }
     }
 
@@ -383,9 +338,4 @@ internal sealed partial class WhatsAppInboundProcessor(
         Level = LogLevel.Error,
         Message = "The WhatsApp inbound processor could not resolve the locations of the contact {ContactId}; they are retried in the next round")]
     private static partial void LogFlowLocationsFailed(ILogger logger, Guid contactId, Exception exception);
-
-    [LoggerMessage(
-        Level = LogLevel.Error,
-        Message = "A round of the WhatsApp inbound processor failed; the pending messages are retried in the next round")]
-    private static partial void LogRoundFailed(ILogger logger, Exception exception);
 }

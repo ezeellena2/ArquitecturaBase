@@ -29,7 +29,8 @@ internal sealed class WhatsAppAssistantSuggestionFixture
     public Conversations Conversation {get;}
     public FakeUnitOfWork UnitOfWork {get;}
     public Operations Assistant {get;}
-    public Signal Wake {get;}
+    /// <summary>ADR 0039: the notice that wakes the inbound round of the chat, published in the unit of work that accepts.</summary>
+    public FakeMessageOutbox Outbox {get;}
     public WhatsAppAssistantService Service {get;}
     public Guid SourceId {get;}=Guid.NewGuid();
     public RequestWhatsAppAssistantSuggestionRequest Request {get;}
@@ -45,9 +46,9 @@ internal sealed class WhatsAppAssistantSuggestionFixture
                 Reader.Outgoing=new(outgoing.Id,outgoing.RequestId,outgoing.OperatorUserId,outgoing.Body,outgoing.RequestedAtUtc,outgoing.State,outgoing.WaMessageId,
                     outgoing.Kind,new(session.DefinitionId,session.VersionId,session.VersionNumber,session.NameJson,session.Culture),outgoing.Origin) { Assistant=WhatsAppAssistantPresentationPolicy.Row(session),QuickRepliesJson=outgoing.QuickRepliesJson };
         }};
-        Assistant=new(UnitOfWork); Wake=new(UnitOfWork);
+        Assistant=new(UnitOfWork); Outbox=new(UnitOfWork);
         Presentation=new(Protector,Reader,Records,Context.Permissions,Context.Clock,Forms);
-        Service=new(Context.Policy,new(Reader,Assistant,Forms,Context.Clock,Presentation),Requests,Conversation,UnitOfWork,Wake,WhatsAppAssistantAcceptanceFixture.Create(this),NullLogger<WhatsAppAssistantService>.Instance);
+        Service=new(Context.Policy,new(Reader,Assistant,Forms,Context.Clock,Presentation),Requests,Conversation,UnitOfWork,Outbox,WhatsAppAssistantAcceptanceFixture.Create(this),NullLogger<WhatsAppAssistantService>.Instance);
         Request=new(Context.Contact.Id,Guid.NewGuid(),SourceId,Context.Contact.ModeRevision);
     }
     public static async Task<WhatsAppAssistantSuggestionFixture> ReadyAsync(string recipientCulture = "es")
@@ -114,11 +115,6 @@ internal sealed class WhatsAppAssistantSuggestionFixture
         { Assert.False(transaction.InTransaction); Canceled.Add((context, requestId)); return Task.FromResult(Result.Success()); }
         public Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context,Guid id,CancellationToken ct)
         { Assert.False(transaction.InTransaction);Gets++;return Task.FromResult(Outcome); }
-    }
-    public sealed class Signal(FakeUnitOfWork transaction) : IWhatsAppInboundSignal
-    {
-        public int Notifications {get;private set;}
-        public void Notify(){Assert.False(transaction.InTransaction);Notifications++;}
     }
     public sealed class Conversations(WhatsAppContact contact) : IWhatsAppConversationRepository
     {

@@ -9,7 +9,7 @@ public sealed class AiAssistantDocumentCompletionSignalTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task A_reading_wakes_its_owner_after_the_protected_result_is_committed()
+    public async Task A_reading_wakes_its_owner_in_the_unit_of_work_that_commits_the_protected_result()
     {
         var fixture = new AssistantDocumentExecutionFixture();
         Assert.True((await fixture.Dispatch.BeginProviderStepAsync(fixture.Claim, Ct)).Value);
@@ -18,8 +18,8 @@ public sealed class AiAssistantDocumentCompletionSignalTests
             { DocumentReading = AssistantDocumentExecutionFixture.Reading() };
         fixture.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(fixture.Inner.Work.InTransaction);
-            Assert.Equal(2, fixture.Inner.Work.Commits);
+            Assert.True(fixture.Inner.Work.InTransaction);
+            Assert.Equal(1, fixture.Inner.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Completed, fixture.Turn.State);
             Assert.NotNull(fixture.Turn.ProtectedAnswer);
         };
@@ -30,16 +30,17 @@ public sealed class AiAssistantDocumentCompletionSignalTests
     }
 
     [Fact]
-    public async Task A_reading_is_not_announced_when_its_commit_fails()
+    public async Task A_reading_is_announced_in_the_unit_of_work_its_failed_commit_takes_back()
     {
         var fixture = new AssistantDocumentExecutionFixture();
         Assert.True((await fixture.Dispatch.BeginProviderStepAsync(fixture.Claim, Ct)).Value);
         var completion = new AiAssistantAdvanceResponse(await fixture.ContextAsync(Ct), null, [], null)
             { DocumentReading = AssistantDocumentExecutionFixture.Reading() };
         fixture.Inner.Work.CommitFailure = new IOException("Fictitious reading commit failure.");
+        fixture.CompletionSignal.BeforeNotify = () => Assert.True(fixture.Inner.Work.InTransaction);
 
         await Assert.ThrowsAsync<IOException>(() => fixture.Dispatch.CompleteAsync(fixture.Claim, completion, Ct));
 
-        Assert.Empty(fixture.CompletionSignal.Channels);
+        Assert.Single(fixture.CompletionSignal.Channels);
     }
 }

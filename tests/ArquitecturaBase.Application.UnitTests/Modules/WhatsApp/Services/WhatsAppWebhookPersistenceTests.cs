@@ -140,16 +140,45 @@ public sealed class WhatsAppWebhookPersistenceTests
         await HandleAsync(Batch(new WhatsAppWebhookMessage("wamid.flow-notice", From(WaId, Bsuid, "Ana"),
             WhatsAppMessageKind.FlowReply, null, null, Now, "{\"flow_token\":\"token\"}")));
 
-        Assert.IsType<WhatsAppFlowRepliesPending>(Assert.Single(_outbox.Published));
+        Assert.Single(_outbox.Published.OfType<WhatsAppFlowRepliesPending>());
         Assert.Equal(1, _unitOfWork.Transactions);
     }
 
     [Fact]
-    public async Task A_batch_without_flow_replies_publishes_nothing()
+    public async Task A_batch_without_flow_replies_publishes_no_flow_notice()
     {
         await HandleAsync(Batch(Text("wamid.text-notice", From(WaId, Bsuid, "Ana"), "hola", Now)));
 
-        Assert.Empty(_outbox.Published);
+        Assert.Empty(_outbox.Published.OfType<WhatsAppFlowRepliesPending>());
+    }
+
+    // ADR 0039 (MW2b): el aviso que despierta la entrada de cada contacto se guarda con sus mensajes, en la misma unidad de
+    // trabajo: uno por contacto, aunque traiga varios mensajes.
+    [Fact]
+    public async Task Saved_messages_publish_one_inbound_notice_per_contact_in_the_same_unit_of_work()
+    {
+        await HandleAsync(Batch(
+            Text("wamid.ana-1", From(WaId, Bsuid, "Ana"), "hola", Now),
+            Text("wamid.ana-2", From(WaId, Bsuid, "Ana"), "¿estás?", Now.AddSeconds(1)),
+            Text("wamid.luis", From("5493415550000", "AR.2203064253330143", "Luis"), "buenas", Now)));
+
+        Assert.Equal(
+            _contacts.Added.Select(contact => contact.Id).Order(),
+            _outbox.Published.OfType<WhatsAppInboundPending>().Select(notice => notice.ContactId).Order());
+        Assert.Equal(1, _unitOfWork.Transactions);
+    }
+
+    // Un reintento de Meta de un mensaje ya guardado no avisa otra vez: el aviso se guardó con el mensaje y Wolverine lo retoma.
+    [Fact]
+    public async Task A_repeated_message_publishes_no_inbound_notice()
+    {
+        var contact = WhatsAppContact.Create(WaId, Bsuid, "Ana", Now);
+        _contacts.Contacts.Add(contact);
+        _messages.Messages.Add(WhatsAppMessage.Inbound(contact.Id, "wamid.once", WhatsAppMessageKind.Text, "hola", null, Now));
+
+        await HandleAsync(Batch(Text("wamid.once", From(WaId, Bsuid, "Ana"), "hola", Now)));
+
+        Assert.Empty(_outbox.Published.OfType<WhatsAppInboundPending>());
     }
 
     [Theory]

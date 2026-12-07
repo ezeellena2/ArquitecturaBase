@@ -20,9 +20,6 @@ internal sealed class WhatsAppAudioReader(ApplicationDbContext db,IWhatsAppSetti
             ContextJson=message.AudioContextJson,CapturedLinkRevision=message.AudioLinkRevision,ContentExpiresAtUtc=message.AudioContentExpiresAtUtc,
         };
     private IQueryable<WhatsAppAudioSourceRow> Pending(DateTime nowUtc,int days)=>PendingRows(Audio().Where(RetryDueAt(nowUtc)),nowUtc,days);
-    // H11: one waiting for its next attempt counts only once it is near, so a day of retries does not keep the processor in quick rounds.
-    public async Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>
-        await PendingRows(Audio().Where(RetryDueAt(nowUtc+WhatsAppAcquisitionRetry.ImminentAttempt)),nowUtc,await RetentionDaysAsync(ct)).AnyAsync(ct);
     private IQueryable<WhatsAppAudioSourceRow> PendingRows(IQueryable<WhatsAppMessage> audio,DateTime nowUtc,int days)
     {
         var cutoff=nowUtc.AddDays(-days);
@@ -32,6 +29,19 @@ internal sealed class WhatsAppAudioReader(ApplicationDbContext db,IWhatsAppSetti
     internal static Expression<Func<WhatsAppMessage,bool>> RetryDueAt(DateTime nowUtc)=>message=>
         message.AudioFirstFailureAtUtc==null || message.AudioFirstFailureAtUtc.Value.AddSeconds(
             message.AudioFailureCount<=1?30:message.AudioFailureCount==2?90:message.AudioFailureCount==3?210:message.AudioFailureCount==4?450:message.AudioFailureCount==5?930:message.AudioFailureCount==6?1890:message.AudioFailureCount==7?3810:3810+(message.AudioFailureCount-7)*3600)<=nowUtc;
+    // ADR 0039: the download of an audio of the contact that waits for its attempt, with the predicate of PendingRows; one in Transcribing
+    // waits for the close of its normalization, which wakes the contact.
+    public async Task<DateTime?> FindNextAttemptAtAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)
+    {
+        var cutoff=nowUtc.AddDays(-await RetentionDaysAsync(ct));
+        var waiting=await (from message in Audio()
+            join contact in db.Set<WhatsAppContact>().AsNoTracking() on message.ContactId equals contact.Id
+            where message.ContactId==contactId && message.AudioState==WhatsAppAudioState.Pending && message.OccurredAtUtc>cutoff
+                && (message.AudioContentExpiresAtUtc==null || message.AudioContentExpiresAtUtc>nowUtc)
+                && (message.AudioStorageKey==null || message.AudioRequestId!=null || contact.Mode==WhatsAppConversationMode.Assistant && contact.UserId!=null)
+            select new{message.AudioFirstFailureAtUtc,message.AudioFailureCount}).ToListAsync(ct);
+        return waiting.Count==0?null:waiting.Min(row=>WhatsAppAcquisitionRetry.NextAttemptAtUtc(row.AudioFirstFailureAtUtc,row.AudioFailureCount,nowUtc));
+    }
     public async Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
         await Pending(nowUtc,await RetentionDaysAsync(ct)).Where(row=>!excluded.Contains(row.ContactId)).Select(row=>row.ContactId).Distinct().OrderBy(id=>id).Take(limit).ToListAsync(ct);
     public async Task<WhatsAppAudioSourceRow?> FindPendingAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)=>await Pending(nowUtc,await RetentionDaysAsync(ct)).Where(row=>row.ContactId==contactId)

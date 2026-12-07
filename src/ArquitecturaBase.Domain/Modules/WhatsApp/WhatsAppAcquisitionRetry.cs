@@ -19,10 +19,27 @@ public static class WhatsAppAcquisitionRetry
     /// <summary>How long a file that keeps failing holds back what it pairs with: the window it had before it retried for a day.</summary>
     public static readonly TimeSpan HoldFor = TimeSpan.FromMinutes(15);
 
-    /// <summary>An attempt due this soon keeps the processor in its quick rounds; a later one waits for its usual round.</summary>
-    public static readonly TimeSpan ImminentAttempt = TimeSpan.FromSeconds(30);
-
     public static int Count(int failures) => Math.Min(failures + 1, MaxCountedFailures);
+
+    /// <summary>
+    /// ADR 0039 (MW2b): when a file that failed is tried again, so the inbound round of its contact comes back then: 30, 90, 210,
+    /// 450, 930, 1890 and 3810 seconds after the first failure and an hour more for each one past the seventh, the scale the readers
+    /// ask in SQL (<c>RetryDueAt</c>). One that never failed is due now.
+    /// </summary>
+    public static DateTime NextAttemptAtUtc(DateTime? firstFailureAtUtc, int failureCount, DateTime nowUtc) =>
+        firstFailureAtUtc is { } first ? first.AddSeconds(RetryDelaySeconds(failureCount)) : nowUtc;
+
+    private static int RetryDelaySeconds(int failureCount) => failureCount switch
+    {
+        <= 1 => 30,
+        2 => 90,
+        3 => 210,
+        4 => 450,
+        5 => 930,
+        6 => 1890,
+        7 => 3810,
+        _ => 3810 + (failureCount - 7) * 3600,
+    };
 
     public static bool GivesUp(int failures, DateTime firstFailureAtUtc, DateTime nowUtc) =>
         failures >= MinimumFailures && nowUtc - firstFailureAtUtc >= GiveUpAfter;

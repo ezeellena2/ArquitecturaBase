@@ -7,6 +7,23 @@ public sealed class WhatsAppAcquisitionRetryTests
 {
     private static readonly DateTime First = new(2026, 11, 13, 12, 0, 0, DateTimeKind.Utc);
 
+    // ADR 0039 (MW2b): the inbound round says when a file that failed is tried again, with the scale the readers ask in SQL.
+    [Theory]
+    [InlineData(1, 30)]
+    [InlineData(2, 90)]
+    [InlineData(3, 210)]
+    [InlineData(4, 450)]
+    [InlineData(5, 930)]
+    [InlineData(6, 1890)]
+    [InlineData(7, 3810)]
+    [InlineData(8, 7410)]
+    public void The_next_attempt_follows_the_scale_of_the_readers(int failures, int seconds) =>
+        Assert.Equal(First.AddSeconds(seconds), WhatsAppAcquisitionRetry.NextAttemptAtUtc(First, failures, First.AddDays(1)));
+
+    [Fact]
+    public void A_file_that_never_failed_is_due_now() =>
+        Assert.Equal(First, WhatsAppAcquisitionRetry.NextAttemptAtUtc(null, 0, First));
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(5, 6)]

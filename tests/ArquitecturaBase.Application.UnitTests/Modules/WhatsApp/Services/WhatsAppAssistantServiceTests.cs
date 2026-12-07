@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
@@ -7,14 +8,14 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed class WhatsAppAssistantServiceTests
 {
     [Fact]
-    public async Task Manual_request_saves_a_single_reference_and_wakes_only_after_commit_without_executing_the_model()
+    public async Task Manual_request_saves_a_single_reference_with_the_notice_that_wakes_the_chat_without_executing_the_model()
     {
         var host=new WhatsAppAssistantSuggestionFixture();
         var result=await host.Service.RequestAsync(host.Request,TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess); Assert.Equal(WhatsAppAssistantRequestState.Pending,result.Value.State);
         var saved=Assert.Single(host.Requests.Rows); Assert.Equal(host.Context.Operator.Id,saved.ActorUserId); Assert.Equal(host.Context.Subject.Id,saved.SubjectUserId);
         Assert.DoesNotContain("Fictitious visit",saved.ContextJson,StringComparison.Ordinal);
-        Assert.Equal(1,host.UnitOfWork.Transactions);Assert.Equal(1,host.UnitOfWork.Commits); Assert.Equal(1,host.Wake.Notifications); Assert.Equal(0,host.Assistant.Submits);
+        Assert.Equal(1,host.UnitOfWork.Transactions);Assert.Equal(1,host.UnitOfWork.Commits); Assert.Equal(new WhatsAppInboundPending(host.Context.Contact.Id),Assert.Single(host.Outbox.Published)); Assert.Equal(0,host.Assistant.Submits);
     }
     [Fact]
     public async Task Remount_or_a_second_operator_reuses_the_same_source_reference_without_another_model_request()

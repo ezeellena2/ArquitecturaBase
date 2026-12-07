@@ -72,7 +72,13 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public Task<bool> ExistsAttachmentAnswerAsync(Guid contactId,Guid attachmentMessageId,CancellationToken ct,Guid? continuing=null) =>
         Task.FromResult(AttachmentAnswers.Any(answer => answer.AttachmentMessageId == attachmentMessageId && (continuing is null || answer.Continuing == continuing)));
     public Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
-    public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
+    // ADR 0039: the contact of an engine operation, by its request, and which requests were looked up.
+    public Dictionary<Guid,Guid?> OperationContacts {get;}=[];
+    public List<Guid> OperationLookups {get;}=[];
+    public Task<Guid?> FindOperationContactAsync(Guid requestId,CancellationToken ct)
+    {OperationLookups.Add(requestId);return Task.FromResult(OperationContacts.TryGetValue(requestId,out var contact)?contact:null);}
+    public DateTime? WaitingSource {get;set;}
+    public Task<DateTime?> FindWaitingSourceAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(WaitingSource);
     public Task<int> CountOffersAsync(Guid contactId,DateTime fromUtc,DateTime toUtc,CancellationToken ct,Guid? excludingRequestId=null) {LastCount=(fromUtc,toUtc,excludingRequestId);return Task.FromResult(excludingRequestId.HasValue && ExcludedOfferCount is {} excluded?excluded:OfferCount);}
     public Task<bool> ExistsUnresolvedOfferAsync(Guid contactId,Guid excludingRequestId,CancellationToken ct)=>Task.FromResult(HasUnresolvedOffer);
     public Task<bool> ExistsDeclinedAsync(Guid contactId,Guid definitionId,CancellationToken ct) => Task.FromResult(Declined || DeclinedDefinitions.Contains(definitionId));

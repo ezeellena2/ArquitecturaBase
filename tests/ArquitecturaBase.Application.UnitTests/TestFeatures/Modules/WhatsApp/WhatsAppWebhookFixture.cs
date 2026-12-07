@@ -9,7 +9,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
-internal sealed class WhatsAppWebhookSignalFixture : IWhatsAppSignatureValidator, IWhatsAppWebhookReader,
+/// <summary>
+/// El webhook con dos unidades de trabajo ficticias, la del guardado y la del reintento, que anota el commit sólo después del await.
+/// Lo que despierta a quien procesa lo guardado va en esas unidades (ADR 0039): lo prueban los tests del guardado.
+/// </summary>
+internal sealed class WhatsAppWebhookFixture : IWhatsAppSignatureValidator, IWhatsAppWebhookReader,
     IWhatsAppWebhookPersistence, IWhatsAppWebhookRetry
 {
     public WhatsAppWebhookBatch Batch { get; set; } = WhatsAppWebhookBatch.Empty;
@@ -21,15 +25,9 @@ internal sealed class WhatsAppWebhookSignalFixture : IWhatsAppSignatureValidator
     public int PersistCalls { get; private set; }
     public int RetryCalls { get; private set; }
     public int SuccessfulCommits { get; private set; }
-    public IWhatsAppInboundSignal InboundSignal { get; }
-
-    public WhatsAppWebhookSignalFixture()
-    {
-        InboundSignal = new InboundNotice(this);
-    }
 
     public Task<bool> ReceiveAsync(CancellationToken cancellationToken) =>
-        new WhatsAppWebhookService(this, this, this, this, InboundSignal,
+        new WhatsAppWebhookService(this, this, this, this,
             NullLogger<WhatsAppWebhookService>.Instance).ReceiveAsync("{}"u8.ToArray(), "test-signature", cancellationToken);
 
     public bool IsValidVerifyToken(string? verifyToken) => false;
@@ -61,18 +59,5 @@ internal sealed class WhatsAppWebhookSignalFixture : IWhatsAppSignatureValidator
             CommitPolicy.OnSuccess, cancellationToken);
         SuccessfulCommits++;
         Events.Add("commit");
-    }
-
-    private void Notify(string signal)
-    {
-        Assert.False(UnitOfWork.InTransaction);
-        Assert.False(RetryUnitOfWork.InTransaction);
-        Assert.True(SuccessfulCommits > 0, "A webhook signal must follow a completed commit.");
-        Events.Add(signal);
-    }
-
-    private sealed class InboundNotice(WhatsAppWebhookSignalFixture owner) : IWhatsAppInboundSignal
-    {
-        public void Notify() => owner.Notify("inbound");
     }
 }

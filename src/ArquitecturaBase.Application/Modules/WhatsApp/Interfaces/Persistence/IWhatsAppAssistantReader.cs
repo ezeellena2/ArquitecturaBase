@@ -61,7 +61,18 @@ public interface IWhatsAppAssistantReader
     Task<bool> ExistsAttachmentAnswerAsync(Guid contactId, Guid attachmentMessageId, CancellationToken ct, Guid? continuing = null) => Task.FromResult(false);
     Task<WhatsAppAssistantSourceRow?> FindLatestSourceAsync(Guid contactId, CancellationToken ct);
     Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, DateTime nowUtc, CancellationToken ct);
-    Task<bool> ExistsPendingAsync(DateTime nowUtc, CancellationToken ct);
+
+    /// <summary>
+    /// ADR 0039: the contact of an engine operation of the channel, by its request: an interpretation's reference, an audio's
+    /// normalization or a document's reading. Null if none is of this channel.
+    /// </summary>
+    Task<Guid?> FindOperationContactAsync(Guid requestId, CancellationToken ct);
+
+    /// <summary>
+    /// ADR 0039: when the latest source of the contact arrived, if it still waits for its turn (a burst of the agent, or a text whose
+    /// spreadsheet is still downloading), with the predicate of the scan; null if none waits. Only observes: it reserves nothing.
+    /// </summary>
+    Task<DateTime?> FindWaitingSourceAsync(Guid contactId, CancellationToken ct);
     Task<int> CountOffersAsync(Guid contactId, DateTime fromUtc, DateTime toUtc, CancellationToken ct, Guid? excludingRequestId = null);
     Task<bool> ExistsCurrentContextAsync(WhatsAppAssistantReferenceRow reference, DateTime nowUtc, CancellationToken ct);
 

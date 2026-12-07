@@ -62,10 +62,10 @@ public sealed class WhatsAppAudioPostgresDispatchTests(ApiFactory factory)
         Assert.Equal(WhatsAppAudioState.Completed,stored.AudioState);Assert.Equal("Visité el taller Sur.",stored.Body);Assert.Equal(work.RequestId,stored.AudioRequestId);
         Assert.Null(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,now,Ct)));
     }
-    // H11: an audio that waits long for its next attempt does not keep the processor in its quick rounds for the day it retries: it
-    // counts once that attempt is due within the next half minute.
+    // H11 and ADR 0039: an audio that waits long for its next attempt brings its contact back only then (930 s after the first of five
+    // failures), with the scale the scan uses to take it.
     [Fact]
-    public async Task Audio_waiting_long_for_its_next_attempt_does_not_keep_the_processor_polling()
+    public async Task Audio_waiting_long_for_its_next_attempt_brings_its_contact_back_only_then()
     {
         await using var host=await WhatsAppAssistantScenario.CreateAsync(factory,Ct);
         var person=await host.ContactAsync(Ct);
@@ -79,12 +79,12 @@ public sealed class WhatsAppAudioPostgresDispatchTests(ApiFactory factory)
             return Task.FromResult(message.Id);
         },Ct);
 
-        Assert.False(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().ExistsPendingAsync(now,Ct)));
-        host.Clock.Advance(TimeSpan.FromSeconds(900));
-        Assert.True(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().ExistsPendingAsync(host.Clock.GetUtcNow().UtcDateTime,Ct)));
+        Assert.Equal(now.AddSeconds(930),await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindNextAttemptAtAsync(person.ContactId,now,Ct)));
+        Assert.Null(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,now.AddSeconds(929),Ct)));
+        Assert.NotNull(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,now.AddSeconds(930),Ct)));
     }
     [Fact]
-    public async Task Live_audio_keeps_polling_during_retry_backoff_without_becoming_dispatchable_early()
+    public async Task Live_audio_comes_back_at_its_retry_without_becoming_dispatchable_early()
     {
         await using var host=await WhatsAppAssistantScenario.CreateAsync(factory,Ct);
         var person=await host.ContactAsync(Ct);
@@ -98,11 +98,10 @@ public sealed class WhatsAppAudioPostgresDispatchTests(ApiFactory factory)
             return Task.FromResult(message.Id);
         },Ct);
 
-        Assert.True(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().ExistsPendingAsync(now,Ct)));
+        Assert.Equal(now.AddSeconds(30),await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindNextAttemptAtAsync(person.ContactId,now,Ct)));
         Assert.Null(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,now,Ct)));
         host.Clock.Advance(TimeSpan.FromSeconds(29));
         var beforeDue=host.Clock.GetUtcNow().UtcDateTime;
-        Assert.True(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().ExistsPendingAsync(beforeDue,Ct)));
         Assert.Null(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,beforeDue,Ct)));
         host.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.NotNull(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindPendingAsync(person.ContactId,host.Clock.GetUtcNow().UtcDateTime,Ct)));
@@ -113,5 +112,5 @@ public sealed class WhatsAppAudioPostgresDispatchTests(ApiFactory factory)
             message.SetAudioState(WhatsAppAudioState.Unavailable,"Files.Unavailable");
             return true;
         },Ct);
-        Assert.False(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().ExistsPendingAsync(host.Clock.GetUtcNow().UtcDateTime,Ct)));
+        Assert.Null(await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAudioReader>().FindNextAttemptAtAsync(person.ContactId,host.Clock.GetUtcNow().UtcDateTime,Ct)));
     }}

@@ -24,7 +24,7 @@ ChannelQuota verifica Inicio y canales separados, interpretación/audio independ
 
 Dispatch.Release (I12): la vuelta a pendiente sin aviso (true), el cierre con paso que avisa (false) y otro fence.
 
-Dispatch y AudioCompletionSignal comprueban el aviso neutral con ChannelId ficticio opaco después del commit, incluidos cierres terminales por guards. Un rollback o Result fallido no avisa; un cierre conocido puede reiterar el aviso coalescente y los turnos activos conservan la recuperación periódica.
+Dispatch, AudioCompletionSignal y DocumentCompletionSignal comprueban el aviso neutral con ChannelId, pedido y conversación ficticios dentro de la UoW del cierre (ADR 0039), incluidos cierres terminales por guards: un commit fallido se lo lleva con el cierre y un Result fallido no avisa; un cierre conocido puede reiterar el aviso.
 
 ConversationReservation comprueba Manual con dos ámbitos del mismo actor, con/sin Subject, exclusión del mismo ámbito, Get/Cancel sellados, replay antes de cuota y cuota compartida entre ámbitos. El fallback null conserva la reserva previa; NormalizeAudio mantiene sus controles existentes.
 

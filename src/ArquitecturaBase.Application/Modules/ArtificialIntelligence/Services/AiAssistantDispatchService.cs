@@ -20,7 +20,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
     public async Task<Result<AiAssistantClaimResponse?>> ClaimAsync(CancellationToken cancellationToken)
     {
         AiAssistantTurn? terminalTurn = null;
-        var outcome = await unitOfWork.ExecuteInTransactionAsync<Result<AiAssistantClaimResponse?>>(async ct =>
+        var outcome = await ExecuteClosingAsync<Result<AiAssistantClaimResponse?>>(async ct =>
         {
             await dispatchGuard.LockInstallationAsync(ct);
             // I4: what this version does not understand stays pending for the version that does, and the next one is taken: the pending ones
@@ -46,8 +46,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
             }
             return Result.Success<AiAssistantClaimResponse?>(new(turn.Id, turn.OwnerUserId, turn.ConversationId, turn.RequestId,
                 turn.Fence, turn.AttemptId!.Value, turn.DeadlineAtUtc!.Value, turn.Culture) { TraceParent = turn.TraceParent });
-        }, CommitPolicy.OnSuccess, cancellationToken);
-        if (outcome.IsSuccess) NotifyTerminal(terminalTurn);
+        }, () => terminalTurn, cancellationToken);
         return outcome;
     }
 
@@ -55,7 +54,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
         OperationLog.RunAsync<Result<bool>>(logger, "BeginProviderStepAsync", async () =>
         {
             AiAssistantTurn? terminalTurn = null;
-            var outcome = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var outcome = await ExecuteClosingAsync(async ct =>
             {
                 await dispatchGuard.LockAsync(claim, ct);
                 var turn = await repository.GetTurnAsync(claim.TurnId, ct);
@@ -77,8 +76,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
                 }
                 await dispatchGuard.ReserveSourcesAsync(turn, ct);
                 return Result.Success(true);
-            }, CommitPolicy.OnSuccess, cancellationToken);
-            if (outcome.IsSuccess) NotifyTerminal(terminalTurn);
+            }, () => terminalTurn, cancellationToken);
             return outcome;
         });
 
@@ -86,7 +84,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
         OperationLog.RunAsync<Result>(logger, "RecordProgressAsync", async () =>
         {
             AiAssistantTurn? terminalTurn = null;
-            var outcome = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var outcome = await ExecuteClosingAsync(async ct =>
             {
                 await dispatchGuard.LockAsync(claim, ct);
                 var turn = await repository.GetTurnAsync(claim.TurnId, ct);
@@ -102,8 +100,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
                 if (access is not null) return turn.Fail(claim.Fence, access.Code, false, now);
                 return turn.RecordProgress(claim.Fence, now, "composing", progress.Context.ToolCalls - turn.ToolCalls,
                     progress.Context.ToolBytes - turn.ToolBytes, null, null);
-            }, CommitPolicy.OnSuccess, cancellationToken);
-            if (outcome.IsSuccess) NotifyTerminal(terminalTurn);
+            }, () => terminalTurn, cancellationToken);
             return outcome;
         });
 
@@ -111,7 +108,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
         OperationLog.RunAsync<Result>(logger, "CompleteAsync", async () =>
         {
             AiAssistantTurn? terminalTurn = null;
-            var outcome = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var outcome = await ExecuteClosingAsync(async ct =>
             {
                 await dispatchGuard.LockAsync(claim, ct);
                 var turn = await repository.GetTurnAsync(claim.TurnId, ct);
@@ -179,8 +176,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
                     conversation!.Touch(now);
                 }
                 return result;
-            }, CommitPolicy.OnSuccess, cancellationToken);
-            if (outcome.IsSuccess) NotifyTerminal(terminalTurn);
+            }, () => terminalTurn, cancellationToken);
             return outcome;
         });
 
@@ -188,7 +184,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
         OperationLog.RunAsync<Result>(logger, "FailAsync", async () =>
         {
             AiAssistantTurn? terminalTurn = null;
-            var outcome = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var outcome = await ExecuteClosingAsync(async ct =>
             {
                 await dispatchGuard.LockAsync(claim, ct);
                 var turn = await repository.GetTurnAsync(claim.TurnId, ct);
@@ -197,8 +193,7 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
                 if (turn.State is not (AiAssistantTurnState.Pending or AiAssistantTurnState.Running)) return Result.Success();
                 turn.RecordUsage(usage?.InputTokens, usage?.OutputTokens, usage?.AudioSeconds);
                 return turn.Fail(claim.Fence, failureCode, uncertain, timeProvider.GetUtcNow().UtcDateTime);
-            }, CommitPolicy.OnSuccess, cancellationToken);
-            if (outcome.IsSuccess) NotifyTerminal(terminalTurn);
+            }, () => terminalTurn, cancellationToken);
             return outcome;
         });
 
@@ -208,24 +203,30 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
         OperationLog.RunAsync<Result<bool>>(logger, "ReleaseAsync", async () =>
         {
             AiAssistantTurn? terminalTurn = null;
-            var outcome = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var outcome = await ExecuteClosingAsync(async ct =>
             {
                 await dispatchGuard.LockAsync(claim, ct);
                 var turn = await repository.GetTurnAsync(claim.TurnId, ct);
                 terminalTurn = turn;
                 if (turn is null) return Result.Failure(AiAssistantErrors.FenceRejected);
                 return turn.Release(claim.Fence, timeProvider.GetUtcNow().UtcDateTime);
-            }, CommitPolicy.OnSuccess, cancellationToken);
+            }, () => terminalTurn, cancellationToken);
             if (outcome.IsFailure) return outcome.Error;
-            NotifyTerminal(terminalTurn);
             return terminalTurn!.State == AiAssistantTurnState.Pending;
         });
 
-    private void NotifyTerminal(AiAssistantTurn? turn)
-    {
-        if (turn is { State: AiAssistantTurnState.Completed or AiAssistantTurnState.Failed or AiAssistantTurnState.Uncertain
-            or AiAssistantTurnState.Canceled or AiAssistantTurnState.Expired }) completionSignal.Notify(turn.ChannelId);
-    }
+    // ADR 0039: the owner of the channel hears of a terminal close in the same unit of work, through the outbox, so its notice leaves
+    // with the commit; a failed Result does not commit and a rollback discards it. Reiterating a known close only repeats the notice.
+    private Task<TResult> ExecuteClosingAsync<TResult>(Func<CancellationToken, Task<TResult>> work, Func<AiAssistantTurn?> touched,
+        CancellationToken cancellationToken) where TResult : Result =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var result = await work(ct);
+            if (result.IsSuccess && touched() is { State: AiAssistantTurnState.Completed or AiAssistantTurnState.Failed
+                or AiAssistantTurnState.Uncertain or AiAssistantTurnState.Canceled or AiAssistantTurnState.Expired } turn)
+                await completionSignal.NotifyAsync(turn.ChannelId, turn.RequestId, turn.ChannelConversationId, ct);
+            return result;
+        }, CommitPolicy.OnSuccess, cancellationToken);
 
     private async Task<bool> RecordToolsAsync(AiAssistantTurn turn, AiAssistantAdvanceResponse progress, CancellationToken ct)
     {

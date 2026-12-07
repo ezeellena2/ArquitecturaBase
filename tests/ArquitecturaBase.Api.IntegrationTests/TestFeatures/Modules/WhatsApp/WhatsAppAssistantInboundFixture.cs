@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
@@ -10,7 +9,6 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
@@ -21,16 +19,13 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     public List<string> Events {get;}=[];
     public List<Guid> Scopes {get;}=[];
     public bool HasWork {get;set;}=true;
-    public bool HasPendingAssistant {get;set;}
-    public bool HasPendingAudio {get;set;}
     public DateTime? AudioRetryDueAtUtc {get;set;}
     private int _rounds;
     public int Rounds=>Volatile.Read(ref _rounds);
-    private readonly PollingTimeProvider _clock;
+    private readonly FakeTimeProvider _clock;
     public FakeTimeProvider Clock=>_clock;
-    public WhatsAppInboundSignal Signal {get;}=new();
-    public Task<TimeSpan> WaitForPollAsync(CancellationToken ct)=>
-        _clock.NextPollAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10),ct);
+    /// <summary>A step of the round that throws, as the database failing for a moment.</summary>
+    public bool FailPrepare {get;set;}
     public bool ContactTaken {get;set;}
     public bool ReuseExistingOperation {get;set;}
     public bool RecoverOnly {get;set;}
@@ -38,13 +33,9 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     public bool HasAudioWork {get;set;}
     /// <summary>A received spreadsheet waits to be downloaded: its contact is pending and its step records "spreadsheet".</summary>
     public bool HasSpreadsheetWork {get;set;}
-    /// <summary>A spreadsheet waits for its next download attempt: the processor polls as soon as for a pending reference.</summary>
-    public bool HasPendingSpreadsheet {get;set;}
     public bool AudioOnlyContact {get;set;}
     /// <summary>Task 8 of the documents: a received document waits; its contact is pending and its step records "document-prepare".</summary>
     public bool HasDocumentWork {get;set;}
-    /// <summary>A document waits for its next attempt or its reading: the processor polls as soon as for a pending reference.</summary>
-    public bool HasPendingDocument {get;set;}
     /// <summary>Whether the document's step returns its reading (a PDF or a photo that is used) or keeps it without one.</summary>
     public bool DocumentReads {get;set;}=true;
     /// <summary>What the engine already has for the document's reading; null until it is submitted.</summary>
@@ -65,10 +56,10 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     public WhatsAppAssistantWorkResponse Work {get;}
     private readonly ServiceProvider _provider;
     public WhatsAppInboundProcessor Processor {get;}
-    public WhatsAppAssistantInboundFixture(bool processInBackground=false,int inboundPollSeconds=30)
+    public WhatsAppAssistantInboundFixture()
     {
         var now=new DateTime(2026,10,17,12,0,0,DateTimeKind.Utc);
-        _clock=new(now);
+        _clock=new(new DateTimeOffset(now));
         var context=new AssistantChannelContext("whatsapp-manual",Guid.NewGuid(),Guid.NewGuid(),"es","America/Argentina/Buenos_Aires",new([],[]),[],[new("assistant_proposal",1)]) { InteractionMode = AssistantInteractionMode.Manual };
         Work=new(Guid.NewGuid(),new(Guid.NewGuid(),context,"Fictitious visit",now,now.AddDays(90)));
         Work=Work with {Operation=Work.Operation! with {RequestId=Work.RequestId}};
@@ -100,27 +91,9 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddSingleton<IWhatsAppFlowSessionReader>(new Locations())
             .AddScoped<IWhatsAppFlowLocationService>(_=>new Locations());
         _provider=services.BuildServiceProvider();
-        Processor=new(Signal,_provider.GetRequiredService<IServiceScopeFactory>(),Options.Create(new WhatsAppOptions{
-            ProcessInboundInBackground=processInBackground,InboundPollSeconds=inboundPollSeconds}),
-            _clock,NullLogger<WhatsAppInboundProcessor>.Instance);
+        Processor=new(_provider.GetRequiredService<IServiceScopeFactory>(),_clock,NullLogger<WhatsAppInboundProcessor>.Instance);
     }
-    public async ValueTask DisposeAsync()
-    {
-        await Processor.StopAsync(CancellationToken.None);
-        Processor.Dispose();
-        await _provider.DisposeAsync();
-    }
-    private sealed class PollingTimeProvider(DateTime nowUtc):FakeTimeProvider(new DateTimeOffset(nowUtc))
-    {
-        private readonly Channel<TimeSpan> _waits=Channel.CreateUnbounded<TimeSpan>();
-        public ValueTask<TimeSpan> NextPollAsync(CancellationToken ct)=>_waits.Reader.ReadAsync(ct);
-        public override ITimer CreateTimer(TimerCallback callback,object? state,TimeSpan dueTime,TimeSpan period)
-        {
-            var timer=base.CreateTimer(callback,state,dueTime,period);
-            _waits.Writer.TryWrite(dueTime);
-            return timer;
-        }
-    }
+    public ValueTask DisposeAsync()=>_provider.DisposeAsync();
     private sealed class ScopeIdentity {public Guid Id {get;}=Guid.NewGuid();}
     private sealed class Inbound(WhatsAppAssistantInboundFixture host,Guid scope) : IWhatsAppInboundService
     {
@@ -169,13 +142,12 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     private sealed class Dispatch(WhatsAppAssistantInboundFixture host,Guid scope) : IWhatsAppAssistantDispatchService
     {
         public Task<Result<WhatsAppAssistantWorkResponse?>> PrepareAsync(Guid id,CancellationToken ct)
-        {host.Events.Add("prepare");host.Scopes.Add(scope);return Task.FromResult(Result.Success<WhatsAppAssistantWorkResponse?>(host.HasWork?host.Work with {Operation=host.ConfiguredWork?null:host.Work.Operation,RecoverOnly=host.RecoverOnly,ShouldSubmit=!host.ConfiguredWork&&!host.ReuseExistingOperation}:null));}
+        {if(host.FailPrepare)throw new InvalidOperationException("Fictitious database failure.");host.Events.Add("prepare");host.Scopes.Add(scope);return Task.FromResult(Result.Success<WhatsAppAssistantWorkResponse?>(host.HasWork?host.Work with {Operation=host.ConfiguredWork?null:host.Work.Operation,RecoverOnly=host.RecoverOnly,ShouldSubmit=!host.ConfiguredWork&&!host.ReuseExistingOperation}:null));}
         public Task<Result> CompleteConfiguredAsync(Guid contactId,Guid requestId,CancellationToken ct)
         {Assert.Equal(host.ContactId,contactId);Assert.Equal(host.Work.RequestId,requestId);host.Events.Add("configured-complete");host.Scopes.Add(scope);return Task.FromResult(Result.Success());}
         public Task<Result> CompleteAsync(Guid id,Guid requestId,Result<AssistantOperationResponse> outcome,CancellationToken ct)
         {
             Assert.Equal(host.Work.RequestId,requestId);host.Events.Add("complete");host.Scopes.Add(scope);host.Completed=outcome;
-            if(outcome.IsSuccess && outcome.Value.State=="completed")host.HasPendingAssistant=false;
             return Task.FromResult(Result.Success());
         }
     }
@@ -233,7 +205,8 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             Interlocked.Increment(ref host._rounds);
             return Task.FromResult<IReadOnlyList<Guid>>(excluded.Contains(host.ContactId) || host.AudioOnlyContact?[]:[host.ContactId]);
         }
-        public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>Task.FromResult(host.HasPendingAssistant);
+        public Task<Guid?> FindOperationContactAsync(Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<DateTime?> FindWaitingSourceAsync(Guid contactId,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAssistantReferenceRow?> FindByOutgoingAsync(Guid id,CancellationToken ct)=>throw new NotSupportedException();
         public Task<bool> ExistsCurrentLinkAsync(WhatsAppAssistantReferenceRow reference,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAssistantSuggestionPointerResponse?> FindCurrentAsync(Guid id,CancellationToken ct)=>throw new NotSupportedException();
@@ -273,7 +246,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
             Task.FromResult<IReadOnlyList<Guid>>(host.HasAudioWork && !excluded.Contains(host.ContactId)
                 && (host.AudioRetryDueAtUtc is null || host.AudioRetryDueAtUtc<=nowUtc)?[host.ContactId]:[]);
-        public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>Task.FromResult(host.HasPendingAudio);
+        public Task<DateTime?> FindNextAttemptAtAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAudioSourceRow?> FindPendingAsync(Guid id,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAudioSourceRow?> FindAsync(Guid id,Guid message,CancellationToken ct)=>throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListReferencedKeysAsync(IReadOnlyList<string> keys,DateTime cutoffUtc,CancellationToken ct)=>throw new NotSupportedException();
@@ -282,7 +255,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     {
         public Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
             Task.FromResult<IReadOnlyList<Guid>>(host.HasSpreadsheetWork && !excluded.Contains(host.ContactId)?[host.ContactId]:[]);
-        public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>Task.FromResult(host.HasPendingSpreadsheet);
+        public Task<DateTime?> FindNextAttemptAtAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppSpreadsheetSourceRow?> FindPendingAsync(Guid id,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppSpreadsheetSourceRow?> FindAsync(Guid id,Guid message,CancellationToken ct)=>throw new NotSupportedException();
         public Task<IReadOnlyList<Guid>> ListRetainedMessageIdsAsync(IReadOnlyCollection<Guid> ids,DateTime cutoffUtc,CancellationToken ct)=>throw new NotSupportedException();
@@ -299,7 +272,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     {
         public Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
             Task.FromResult<IReadOnlyList<Guid>>(host.HasDocumentWork && !excluded.Contains(host.ContactId)?[host.ContactId]:[]);
-        public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>Task.FromResult(host.HasPendingDocument);
+        public Task<DateTime?> FindNextAttemptAtAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppReceivedDocumentSourceRow?> FindPendingAsync(Guid id,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppReceivedDocumentSourceRow?> FindAsync(Guid id,Guid message,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppReceivedDocumentSourceRow?> FindByRequestAsync(Guid id,Guid request,CancellationToken ct)=>throw new NotSupportedException();

@@ -1,4 +1,4 @@
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -9,7 +9,7 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppFlowReplyStateService(IWhatsAppMessageRepository messages,
-    IWhatsAppFlowSessionRepository sessions, IUnitOfWork unitOfWork, TimeProvider timeProvider, IWhatsAppInboundSignal inboundSignal,
+    IWhatsAppFlowSessionRepository sessions, IUnitOfWork unitOfWork, TimeProvider timeProvider, IMessageOutbox outbox,
     WhatsAppFlowRejectionPolicy rejections) : IWhatsAppFlowReplyStateService
 {
     public Task<Result> MarkDownloadingAsync(string waMessageId, Guid sessionId, int fileCount, CancellationToken cancellationToken) =>
@@ -63,10 +63,13 @@ internal sealed class WhatsAppFlowReplyStateService(IWhatsAppMessageRepository m
                     await rejections.QueueAsync(message, session, rejection, ct);
             }
             message?.MarkProcessed(timeProvider.GetUtcNow().UtcDateTime);
+
+            // ADR 0039: a completed capture wakes the inbound round of its chat, which evaluates what to suggest next; the notice is
+            // saved with the capture.
+            if (message?.ContactId is { } contactId && state == WhatsAppFlowCaptureState.Completed && recordId.HasValue)
+                outbox.Publish(new WhatsAppInboundPending(contactId));
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
-        if (result.IsSuccess && state == WhatsAppFlowCaptureState.Completed && recordId.HasValue)
-            inboundSignal.Notify();
         return result;
     }
 }

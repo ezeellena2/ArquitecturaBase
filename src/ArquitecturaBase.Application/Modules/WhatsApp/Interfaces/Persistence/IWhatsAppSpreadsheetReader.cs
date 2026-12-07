@@ -7,8 +7,11 @@ public interface IWhatsAppSpreadsheetReader
 {
     Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, DateTime nowUtc, CancellationToken ct);
 
-    /// <summary>Whether a spreadsheet still waits to be downloaded, also while it waits for its next attempt: the processor polls sooner.</summary>
-    Task<bool> ExistsPendingAsync(DateTime nowUtc, CancellationToken ct);
+    /// <summary>
+    /// ADR 0039: when the inbound round of the contact has to come back for a download that waits for its next attempt (now, if one is
+    /// due already); null if none waits for one. Within its message's retention.
+    /// </summary>
+    Task<DateTime?> FindNextAttemptAtAsync(Guid contactId, DateTime nowUtc, CancellationToken ct);
     Task<WhatsAppSpreadsheetSourceRow?> FindPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken ct);
     Task<WhatsAppSpreadsheetSourceRow?> FindAsync(Guid contactId, Guid messageId, CancellationToken ct);
 

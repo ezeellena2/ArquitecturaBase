@@ -352,8 +352,18 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
 
    - **MW2a, las respuestas de Flows, hecho el 2026-12-07.** El guardado del webhook publica el aviso en su unidad de
      trabajo, y `WhatsAppFlowRepliesPendingHandler` corre el servicio, que dice si hace falta otra vuelta: enseguida si el
-     lote vino lleno, a los 30 s si una quedó pendiente después de fallar. Se borraron el worker y su señal. Siguen la
-     entrada, los carriles y el cierre de turnos de la IA, y la salida.
+     lote vino lleno, a los 30 s si una quedó pendiente después de fallar. Se borraron el worker y su señal.
+   - **MW2b, la entrada, hecho el 2026-12-07.** `WhatsAppInboundPending(ContactId)` va en 64 colas secuenciales por
+     contacto. Lo publican en su unidad de trabajo el guardado del webhook, el cierre de una operación de la IA (el puerto
+     neutral pasa a la UoW del cierre y el canal encuentra el contacto por el pedido), aceptar una sugerencia, pedir una
+     transcripción y una captura Completed. `WhatsAppInboundRoundService` corre los pasos (`IWhatsAppInboundProcessor`, en
+     Infrastructure) y dice cuándo vuelve: la ráfaga, el contacto tomado o un intento cercano esperan en memoria; un
+     reintento de descarga vuelve a su hora, programado; un paso que falló, a los 30 s; lo que espera a la IA, con su
+     cierre. Al arrancar, un barrido avisa a lo pendiente. Se borraron la señal, el sondeo y `InboundPollSeconds`.
+     - Queda para MW2c que la conciliación de turnos vencidos avise al canal.
+     - Un chat que pasa a Asistente no avisa: su último mensaje se mira en la próxima vuelta del contacto
+       (`WhatsAppChatModeService` ya tiene 8 dependencias).
+   - Siguen los carriles y el cierre de turnos de la IA, y la salida.
 3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
 4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.

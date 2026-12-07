@@ -519,11 +519,11 @@ public sealed partial class WhatsAppFlowReplyServiceTests
             var sessionRepository = new FakeSessionRepository(Session);
             Sink = new FakeSink();
             Clock = new FakeTimeProvider(Now);
-            Signal = new(UnitOfWork);
+            Outbox = new(UnitOfWork);
             Contact = _context.Contact;
             Contact.RecordInbound(Contact.WaId, Contact.UserIdentifier, Contact.ProfileName, WhatsAppAssistantContextFixture.Now.UtcDateTime);
             Rejections = new(new WhatsAppAssistantSuggestionFixture.Conversations(Contact));
-            var stateService = new WhatsAppFlowReplyStateService(Messages, sessionRepository, UnitOfWork, Clock, Signal,
+            var stateService = new WhatsAppFlowReplyStateService(Messages, sessionRepository, UnitOfWork, Clock, Outbox,
                 new WhatsAppFlowRejectionPolicy(Requests, Rejections.Conversations, Rejections.Sessions, new WhatsAppFlowSessionIssuer(Rejections.Protector, Clock),
                     WhatsAppAssistantDispatchFixture.CreateGuard(_context), FakeWhatsAppSettings.With(messageRetentionDays: 30), Clock));
             Media = new FakeWhatsAppMediaClient();
@@ -551,7 +551,8 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         public RejectionDoubles Rejections { get; }
         public WhatsAppContact Contact { get; }
         public WhatsAppAssistantSuggestionFixture.Repository Requests { get; } = new();
-        public WhatsAppAssistantSuggestionFixture.Signal Signal { get; }
+        /// <summary>ADR 0039: the notice that wakes the inbound round of the chat after a completed capture.</summary>
+        public FakeMessageOutbox Outbox { get; }
         public Guid OptionId { get; } = Guid.NewGuid();
         public IReadOnlyList<WhatsAppFlowProjectionField> Mapping { get; }
         public WhatsAppFlowProjection Projection { get; }

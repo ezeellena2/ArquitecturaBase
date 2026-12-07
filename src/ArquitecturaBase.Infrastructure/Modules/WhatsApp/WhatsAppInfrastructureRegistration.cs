@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
@@ -30,6 +31,13 @@ public static class WhatsAppInfrastructureRegistration
     public const string HttpClientName = "WhatsAppCloud";
     public const string FlowHttpClientName = "WhatsAppFlows";
     public const string UsageHttpClientName = "WhatsAppUsage";
+
+    /// <summary>
+    /// ADR 0039 (H7): cada contacto cae siempre en la misma de estas colas secuenciales, así sus avisos van de a uno y en orden; con
+    /// 64, lo que un contacto espera en memoria frena a pocos otros.
+    /// </summary>
+    internal const int ContactPartitions = 64;
+    internal const string InboundQueue = "whatsapp-inbound";
 
     /// <summary>Sin un valor: dice qué clave falta, para qué sirve y cuál es la de desarrollo.</summary>
     public const string MissingPublicOriginMessage =
@@ -109,8 +117,11 @@ public static class WhatsAppInfrastructureRegistration
         services.AddSingleton<IWhatsAppSignatureValidator, WhatsAppSignatureValidator>();
         services.AddSingleton<IWhatsAppWebhookReader, WhatsAppWebhookReader>();
         services.AddSingleton<IWhatsAppWebhookRetry, WhatsAppWebhookRetry>();
-        services.AddSingleton<WhatsAppInboundSignal>();
-        services.AddSingleton<IWhatsAppInboundSignal>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundSignal>());
+
+        // Uno solo, con su propio tipo: los tests lo llaman con ProcessPendingAsync, y la vuelta de cada contacto, con sus pasos
+        // (ADR 0039). Se registra siempre: sin webhook no lo llama nadie.
+        services.AddSingleton<WhatsAppInboundProcessor>();
+        services.AddSingleton<IWhatsAppInboundProcessor>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundProcessor>());
 
         services.AddHttpClient<IWhatsAppMediaClient, WhatsAppMediaClient>("WhatsAppMedia", client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
@@ -222,9 +233,23 @@ public static class WhatsAppInfrastructureRegistration
         services.AddOptions<WhatsAppOptions>()
             .Validate<IPublicOrigin>((_, publicOrigin) => publicOrigin.Value is not null, MissingPublicOriginMessage);
 
-        // Uno solo, con su propio tipo: los tests lo llaman con ProcessPendingAsync y el host lo corre en segundo plano.
-        services.AddSingleton<WhatsAppInboundProcessor>();
-        services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundProcessor>());
+        // ADR 0039: la entrada de un contacto corre cuando llega su aviso, en la partición del contacto, de a uno. Con la entrada
+        // apagada en segundo plano (los tests, que avanzan a mano) no hay handler ni particiones, y el aviso no va a ninguna cola.
+        if (section.GetValue(nameof(WhatsAppOptions.ProcessInboundInBackground), true))
+        {
+            services.AddHostedService<WhatsAppInboundStartup>();
+            services.ConfigureWolverine(wolverine =>
+            {
+                wolverine.Discovery.IncludeType<WhatsAppInboundPendingHandler>();
+                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppInboundRoundService>();
+                wolverine.MessagePartitioning.PublishToPartitionedLocalMessaging(InboundQueue, ContactPartitions, topology =>
+                {
+                    topology.Message<WhatsAppInboundPending>();
+                    topology.GroupBy<WhatsAppInboundPending>(message => message.ContactId.ToString("N"));
+                    topology.ConfigureQueues(queue => queue.UseDurableInbox().Sequential());
+                });
+            });
+        }
 
         // ADR 0039: las respuestas de Flow se procesan cuando llega su aviso, que el webhook guarda con ellas. Con los Flows
         // apagados en segundo plano (los tests, que avanzan a mano) no hay handler y el aviso no va a ninguna cola.

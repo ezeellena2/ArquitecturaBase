@@ -32,7 +32,8 @@ public static class WhatsAppApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, WhatsAppClientCapabilitySource>());
         services.AddScoped<IWhatsAppSettingsService, WhatsAppSettingsService>();
         services.AddScoped<IWhatsAppUsageService, WhatsAppUsageService>();
-        services.Replace(ServiceDescriptor.Singleton<IAssistantOperationCompletionSignal, WhatsAppAssistantOperationCompletionSignal>());
+        // Con scope: lee el contacto de la operación y publica con el outbox de la unidad de trabajo del cierre (ADR 0039).
+        services.Replace(ServiceDescriptor.Scoped<IAssistantOperationCompletionSignal, WhatsAppAssistantOperationCompletionSignal>());
 
         // Compilación local de formularios; disponible sin transporte, sin efectos externos ni aceptación durable.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredFormChannel, WhatsAppStructuredFormChannel>());
@@ -100,6 +101,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppWebhookPersistence, WhatsAppWebhookPersistence>();
         services.AddScoped<IWhatsAppWebhookService, WhatsAppWebhookService>();
         services.AddScoped<IWhatsAppInboundService, WhatsAppInboundService>();
+        // ADR 0039: la vuelta de cada contacto, que corre el handler de su aviso; sus pasos los corre Infrastructure.
+        services.AddScoped<IWhatsAppInboundRoundService, WhatsAppInboundRoundService>();
         services.AddScoped<WhatsAppAudioAccessPolicy>();
         services.AddScoped<WhatsAppAudioStoragePolicy>();
         services.AddScoped<WhatsAppAudioPreparationPolicy>();

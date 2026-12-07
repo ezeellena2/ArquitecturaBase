@@ -10,8 +10,11 @@ public interface IWhatsAppReceivedDocumentReader
 {
     Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, DateTime nowUtc, CancellationToken ct);
 
-    /// <summary>Whether a document still waits, also while it waits for its next attempt: the processor polls sooner.</summary>
-    Task<bool> ExistsPendingAsync(DateTime nowUtc, CancellationToken ct);
+    /// <summary>
+    /// ADR 0039: when the inbound round of the contact has to come back for a download that waits for its next attempt (now, if one is
+    /// due already); null if none waits for one. One that waits for its request comes back once its time passed, unless a text followed it; a reading in course does not count: its close wakes the contact.
+    /// </summary>
+    Task<DateTime?> FindNextAttemptAtAsync(Guid contactId, DateTime nowUtc, CancellationToken ct);
 
     /// <summary>The contact's oldest document that waits and is due: pending to be downloaded, or being read.</summary>
     Task<WhatsAppReceivedDocumentSourceRow?> FindPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken ct);

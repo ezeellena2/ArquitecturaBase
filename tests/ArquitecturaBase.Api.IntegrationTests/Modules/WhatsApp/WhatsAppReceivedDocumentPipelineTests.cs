@@ -42,21 +42,6 @@ public sealed class WhatsAppReceivedDocumentPipelineTests
         Assert.Null(host.DocumentCompleted);
     }
 
-    // A document that waits to be downloaded or read makes the processor poll every two seconds, as a pending spreadsheet does.
-    [Fact]
-    public async Task A_document_that_waits_is_polled_every_two_seconds()
-    {
-        await using var host = new WhatsAppAssistantInboundFixture(processInBackground: true) { HasWork = false, AudioOnlyContact = true, HasPendingDocument = true };
-        var ct = TestContext.Current.CancellationToken;
-        await host.Processor.StartAsync(ct);
-        Assert.Equal(TimeSpan.FromSeconds(2), await host.WaitForPollAsync(ct));
-
-        host.Clock.Advance(TimeSpan.FromSeconds(2));
-
-        Assert.Equal(TimeSpan.FromSeconds(2), await host.WaitForPollAsync(ct));
-        Assert.Equal(2, host.Rounds);
-    }
-
     [Fact]
     public async Task A_contact_taken_by_another_instance_leaves_its_document_for_the_next_round()
     {

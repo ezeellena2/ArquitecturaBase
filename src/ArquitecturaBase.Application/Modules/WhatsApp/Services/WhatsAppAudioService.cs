@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -11,7 +11,7 @@ using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAudioService(WhatsAppAudioAccessPolicy access,IWhatsAppAudioReader reader,IWhatsAppAudioRepository messages,
-    IWhatsAppConversationRepository conversations,IUnitOfWork unitOfWork,WhatsAppAudioPresentationPolicy presentation,IWhatsAppInboundSignal signal,
+    IWhatsAppConversationRepository conversations,IUnitOfWork unitOfWork,WhatsAppAudioPresentationPolicy presentation,IMessageOutbox outbox,
     ILogger<WhatsAppAudioService> logger):IWhatsAppAudioService
 {
     public Task<Result<WhatsAppAudioResponse>> RequestAsync(Guid contactId,Guid messageId,CancellationToken ct)=>
@@ -39,9 +39,11 @@ internal sealed class WhatsAppAudioService(WhatsAppAudioAccessPolicy access,IWha
             if(context.IsFailure)return Result.Failure<WhatsAppAudioResponse>(context.Error);
             var accepted=message.RequestAudioNormalization(actor.Value,JsonSerializer.Serialize(context.Value,JsonSerializerOptions.Web),contact.LinkRevision,
                 audio.ExpiresAtUtc(source),presentation.NowUtc);
-            return accepted.IsFailure?Result.Failure<WhatsAppAudioResponse>(accepted.Error):Result.Success(audio.View(source));
+            if(accepted.IsFailure)return Result.Failure<WhatsAppAudioResponse>(accepted.Error);
+            // ADR 0039: the inbound round of this chat runs the normalization; its notice is saved with the request.
+            outbox.Publish(new WhatsAppInboundPending(contact.Id));
+            return Result.Success(audio.View(source));
         },CommitPolicy.OnSuccess,ct);
-        if(result.IsSuccess)signal.Notify();
         return result;
     }
 }

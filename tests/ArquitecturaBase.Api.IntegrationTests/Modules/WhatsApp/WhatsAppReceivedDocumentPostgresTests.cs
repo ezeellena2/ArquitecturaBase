@@ -184,7 +184,9 @@ public sealed class WhatsAppReceivedDocumentPostgresTests(ApiFactory factory)
         var waiting = await MessageAsync(host, waMessageId);
         Assert.Equal((WhatsAppDocumentState.Pending, (DateTime?)waiting.OccurredAtUtc.AddMinutes(10)), (waiting.DocumentState, waiting.DocumentRequestAwaitedUntilUtc));
         Assert.False(await PendingAsync(host, person.ContactId, host.Clock.GetUtcNow().UtcDateTime));
-        Assert.False(await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppReceivedDocumentReader>().ExistsPendingAsync(host.Clock.GetUtcNow().UtcDateTime, Ct)));
+        // ADR 0039: the contact comes back when the wait for its request ends.
+        Assert.Equal(waiting.DocumentRequestAwaitedUntilUtc, await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppReceivedDocumentReader>()
+            .FindNextAttemptAtAsync(person.ContactId, host.Clock.GetUtcNow().UtcDateTime, Ct)));
 
         host.Clock.Advance(TimeSpan.FromMinutes(10));
         await ProcessAsync(host);
@@ -346,7 +348,8 @@ public sealed class WhatsAppReceivedDocumentPostgresTests(ApiFactory factory)
 
         Assert.False(await PendingAsync(host, person.ContactId, now));
         Assert.True(await PendingAsync(host, person.ContactId, now.AddSeconds(30)));
-        Assert.True(await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppReceivedDocumentReader>().ExistsPendingAsync(now, Ct)));
+        // ADR 0039: the contact comes back at the next attempt, with the scale the scan uses to take it.
+        Assert.Equal(now.AddSeconds(30), await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppReceivedDocumentReader>().FindNextAttemptAtAsync(person.ContactId, now, Ct)));
 
         await host.InTransactionAsync(async services =>
         {

@@ -70,6 +70,13 @@ public static class WhatsAppAssistantAgentLimits
 
     public const int Buttons = 3;
     public const int ButtonTitleLength = 20;
+
+    /// <summary>
+    /// Ráfagas: how long the person has to stay quiet before the turn, and the most a burst waits since its first message. The
+    /// inbound round of the chat looks again while a source can still be waiting for its burst (ADR 0039).
+    /// </summary>
+    public static readonly TimeSpan BurstQuiet = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan BurstLimit = TimeSpan.FromSeconds(15);
     public const int HandoffReasonLength = WhatsAppContact.MaxHandoffReasonLength;
     public const int BlockedTopics = 20;
     public const int BlockedTopicLength = 80;

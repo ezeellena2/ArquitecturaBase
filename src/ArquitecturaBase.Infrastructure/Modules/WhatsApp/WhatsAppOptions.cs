@@ -71,17 +71,9 @@ internal sealed class WhatsAppOptions
     public int QueueCapacity { get; init; } = 100;
 
     /// <summary>
-    /// Cada cuánto revisa el procesador los mensajes entrantes pendientes, además de despertarse con cada webhook
-    /// (sección 7 del spec). La revisión es lo que encuentra lo que quedó pendiente de antes de un reinicio, o lo que
-    /// recibió otra instancia.
-    /// </summary>
-    [Range(1, 3600, ErrorMessage = "WhatsApp:InboundPollSeconds must be between {1} and {2}.")]
-    public int InboundPollSeconds { get; init; } = 30;
-
-    /// <summary>
-    /// Si el procesador de los mensajes entrantes corre solo, en segundo plano. Apagado, los mensajes esperan a que
-    /// alguien llame a <c>WhatsAppInboundProcessor.ProcessPendingAsync</c>: lo apagan los tests de integración, que lo
-    /// llaman cuando quieren y así saben qué respondió el procesador de entrantes a qué.
+    /// Si la entrada de cada contacto corre sola, cuando llega su aviso de Wolverine (ADR 0039). Apagado no hay handler ni
+    /// particiones, y lo guardado espera a que alguien llame a <c>WhatsAppInboundProcessor.ProcessPendingAsync</c>: lo apagan
+    /// los tests de integración, que lo llaman cuando quieren y así saben qué respondió la entrada a qué.
     /// </summary>
     public bool ProcessInboundInBackground { get; init; } = true;
     public bool ProcessFlowsInBackground { get; set; } = true;

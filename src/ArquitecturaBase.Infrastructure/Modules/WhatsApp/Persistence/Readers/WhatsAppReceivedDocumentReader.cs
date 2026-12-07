@@ -86,11 +86,26 @@ internal sealed class WhatsAppReceivedDocumentReader(ApplicationDbContext db, IW
         await Due(nowUtc, await RetentionDaysAsync(ct)).Select(message => message.ContactId!.Value).Where(id => !excluded.Contains(id))
             .Distinct().OrderBy(id => id).Take(limit).ToListAsync(ct);
 
-    // Only for the processor's wait, as a spreadsheet's: one waiting for its next attempt counts once it is near (H11); one that waits
-    // for its request does not, since nothing hurries it (the next message wakes the processor anyway).
-    public async Task<bool> ExistsPendingAsync(DateTime nowUtc, CancellationToken ct) => await Waiting(nowUtc, await RetentionDaysAsync(ct)).Where(message => message.DocumentState == WhatsAppDocumentState.Reading
-        || message.DocumentRequestAwaitedUntilUtc == null || message.DocumentRequestAwaitedUntilUtc <= nowUtc)
-        .Where(RetryDueAt(nowUtc + WhatsAppAcquisitionRetry.ImminentAttempt)).AnyAsync(ct);
+    // ADR 0039: the download of a document of the contact that waits for its attempt or for its request (until its time passed, unless a
+    // text followed it, as Due says); one being read waits for the close of its reading, which wakes the contact.
+    public async Task<DateTime?> FindNextAttemptAtAsync(Guid contactId, DateTime nowUtc, CancellationToken ct)
+    {
+        var waiting = await Waiting(nowUtc, await RetentionDaysAsync(ct))
+            .Where(message => message.ContactId == contactId && message.DocumentState == WhatsAppDocumentState.Pending)
+            .Select(message => new
+            {
+                message.DocumentFirstFailureAtUtc, message.DocumentFailureCount, message.DocumentRequestAwaitedUntilUtc,
+                FollowedByText = db.Set<WhatsAppMessage>().Any(next => next.ContactId == message.ContactId && next.Direction == WhatsAppMessageDirection.Inbound
+                    && next.InboundSequence > message.InboundSequence && (next.Kind == WhatsAppMessageKind.Text
+                        || next.Kind == WhatsAppMessageKind.Audio && next.AudioState == WhatsAppAudioState.Completed)),
+            })
+            .ToListAsync(ct);
+        return waiting.Count == 0 ? null : waiting.Min(row =>
+        {
+            var attempt = WhatsAppAcquisitionRetry.NextAttemptAtUtc(row.DocumentFirstFailureAtUtc, row.DocumentFailureCount, nowUtc);
+            return row.DocumentRequestAwaitedUntilUtc is { } awaited && !row.FollowedByText && awaited > attempt ? awaited : attempt;
+        });
+    }
 
     public async Task<WhatsAppReceivedDocumentSourceRow?> FindPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken ct) =>
         await Project(Due(nowUtc, await RetentionDaysAsync(ct)).Where(message => message.ContactId == contactId))

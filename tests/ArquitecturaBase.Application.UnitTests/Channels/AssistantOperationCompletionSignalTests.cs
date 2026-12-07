@@ -10,11 +10,11 @@ public sealed class AssistantOperationCompletionSignalTests
     [InlineData("home")]
     [InlineData("fixture-channel")]
     [InlineData("")]
-    public void Core_without_an_optional_channel_keeps_completion_notifications_inert(string channelId)
+    public async Task Core_without_an_optional_channel_keeps_completion_notifications_inert(string channelId)
     {
-        using var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
+        await using var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
         var signal = provider.GetRequiredService<IAssistantOperationCompletionSignal>();
         Assert.IsType<DisabledAssistantOperationCompletionSignal>(signal);
-        signal.Notify(channelId);
+        Assert.True(signal.NotifyAsync(channelId, Guid.NewGuid(), null, TestContext.Current.CancellationToken).IsCompletedSuccessfully);
     }
 }

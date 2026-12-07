@@ -484,9 +484,26 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     }
     public async Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
         await PendingContactRows(excluded,limit,nowUtc,await RetentionDaysAsync(ct)).ToListAsync(ct);
-    // A source still waiting for its turn (a burst of the agent) also counts, so the processor looks again soon.
-    public async Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>
-        await PendingReferences(nowUtc).AnyAsync(ct) || await PendingContactRows([],1,nowUtc,await RetentionDaysAsync(ct)).AnyAsync(ct);
+    // ADR 0039: the contact of an engine operation of the channel: a reference by its request, or the normalization of an audio or the
+    // reading of a document by theirs (each one a unique filtered index).
+    public async Task<Guid?> FindOperationContactAsync(Guid requestId,CancellationToken ct)=>
+        await References().Where(row=>row.RequestId==requestId).Select(row=>(Guid?)row.ContactId).FirstOrDefaultAsync(ct)
+        ?? await db.Set<WhatsAppMessage>().AsNoTracking().Where(message=>message.AudioRequestId==requestId || message.DocumentRequestId==requestId)
+            .Select(message=>message.ContactId).FirstOrDefaultAsync(ct);
+    // ADR 0039: the latest source of an Assistant chat that waits for its turn, as the scan finds it (PendingContactRows): unprocessed and
+    // without its automatic reference. Taps and captures are answered in the round that finds them, so they do not count here.
+    public async Task<DateTime?> FindWaitingSourceAsync(Guid contactId,CancellationToken ct)
+    {
+        var days=await RetentionDaysAsync(ct);
+        var latest=ConversationInbound().Where(message=>message.ContactId==contactId)
+            .OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id);
+        return await (from contact in db.Set<WhatsAppContact>().AsNoTracking()
+            from source in Sources(days)
+            where contact.Id==contactId && contact.Mode==WhatsAppConversationMode.Assistant && source.ContactId==contactId
+                && source.Id==latest.FirstOrDefault() && source.Kind!=WhatsAppMessageKind.FlowReply && source.AssistantProcessedAtUtc==null
+                && !References().Any(row=>row.ContactId==contactId && row.SourceMessageId==source.Id && row.Kind==WhatsAppAssistantRequestKind.Automatic)
+            select (DateTime?)source.OccurredAtUtc).FirstOrDefaultAsync(ct);
+    }
     private IQueryable<WhatsAppAssistantRequest> PendingReferences(DateTime nowUtc)=>
         References().Where(row=>row.State==WhatsAppAssistantRequestState.Pending && row.ContentExpiresAtUtc>nowUtc);
     private IQueryable<Guid> PendingContactRows(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,int days)

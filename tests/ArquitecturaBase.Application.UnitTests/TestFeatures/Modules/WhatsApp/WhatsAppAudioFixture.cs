@@ -15,7 +15,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
-internal sealed class WhatsAppAudioFixture : IWhatsAppFormRecipientReader, IWhatsAppAudioReader, IWhatsAppAudioRepository, IWhatsAppMediaClient, IWhatsAppInboundSignal
+internal sealed class WhatsAppAudioFixture : IWhatsAppFormRecipientReader, IWhatsAppAudioReader, IWhatsAppAudioRepository, IWhatsAppMediaClient
 {
     public static readonly DateTime Now = new(2026,10,17,12,0,0,DateTimeKind.Utc);
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(Now));
@@ -29,8 +29,9 @@ internal sealed class WhatsAppAudioFixture : IWhatsAppFormRecipientReader, IWhat
     public WhatsAppAudioDispatchService Dispatch { get; }
     public WhatsAppAudioService Service { get; }
     public WhatsAppAudioContentService Content { get; }
-    public int Signals { get; private set; }
-    public void Notify()=>Signals++;
+    /// <summary>ADR 0039: the notices that wake the inbound round of the chat, published in the unit of work of the request.</summary>
+    public FakeMessageOutbox Outbox { get; }
+    public int Signals => Outbox.Published.OfType<WhatsAppInboundPending>().Count(notice => notice.ContactId == Contact.Id);
     public WhatsAppAudioPresentationPolicy Presentation { get; }
 
     /// <summary>What the audios show with the retention of the settings (90 days, as before RC3-A) and the fixture's clock.</summary>
@@ -58,7 +59,8 @@ internal sealed class WhatsAppAudioFixture : IWhatsAppFormRecipientReader, IWhat
         Access=new(Users,Permissions,Current,this,Settings);
         Presentation=new(new FakeWhatsAppSettings(),Clock);
         Preparation=new(this,new WhatsAppAudioStoragePolicy(Files));
-        Service=new(Access,this,this,new Conversations(this),UnitOfWork,Presentation,this,Microsoft.Extensions.Logging.Abstractions.NullLogger<WhatsAppAudioService>.Instance);
+        Outbox=new(UnitOfWork);
+        Service=new(Access,this,this,new Conversations(this),UnitOfWork,Presentation,Outbox,Microsoft.Extensions.Logging.Abstractions.NullLogger<WhatsAppAudioService>.Instance);
         Content=new(Access,this,new WhatsAppAudioStoragePolicy(Files),Presentation,Microsoft.Extensions.Logging.Abstractions.NullLogger<WhatsAppAudioContentService>.Instance);
         Dispatch=new(this,this,new Conversations(this),Preparation,Access,UnitOfWork,Presentation,Microsoft.Extensions.Logging.Abstractions.NullLogger<WhatsAppAudioDispatchService>.Instance);
     }
@@ -88,7 +90,7 @@ internal sealed class WhatsAppAudioFixture : IWhatsAppFormRecipientReader, IWhat
     public Task<WhatsAppAudioSourceRow?> FindPendingAsync(Guid id,DateTime now,CancellationToken ct)=>Task.FromResult<WhatsAppAudioSourceRow?>(id==Contact.Id && Message.AudioState is WhatsAppAudioState.Pending or WhatsAppAudioState.Transcribing?Row():null);
     public Task<WhatsAppAudioSourceRow?> FindAsync(Guid id,Guid messageId,CancellationToken ct)=>Task.FromResult<WhatsAppAudioSourceRow?>(id==Contact.Id && messageId==Message.Id?Row():null);
     public Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime now,CancellationToken ct)=>throw new NotSupportedException();
-    public Task<bool> ExistsPendingAsync(DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
+    public Task<DateTime?> FindNextAttemptAtAsync(Guid contactId,DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
     public Task<IReadOnlyList<string>> ListReferencedKeysAsync(IReadOnlyList<string> keys,DateTime cutoff,CancellationToken ct)=>throw new NotSupportedException();
     public Task<WhatsAppMessage?> GetForUpdateAsync(Guid contactId,Guid messageId,CancellationToken ct)
     { Assert.True(UnitOfWork.InTransaction);Locks.Add("message");return Task.FromResult<WhatsAppMessage?>(contactId==Contact.Id && messageId==Message.Id?Message:null); }

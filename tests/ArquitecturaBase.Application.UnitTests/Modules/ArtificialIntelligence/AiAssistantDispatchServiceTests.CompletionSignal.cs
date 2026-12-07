@@ -15,25 +15,27 @@ public sealed partial class AiAssistantDispatchServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Completing_a_proposal_notifies_its_opaque_channel_only_after_commit(bool automatic)
+    public async Task Completing_a_proposal_notifies_its_opaque_channel_in_the_unit_of_work_that_closes_it(bool automatic)
     {
         var host = new NeutralHost(automatic);
         var completion = await PrepareProposalAsync(host);
         Assert.Empty(host.CompletionSignal.Channels);
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
-            Assert.Equal(3, host.Work.Commits);
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(2, host.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Completed, host.Store.Turn.State);
             Assert.NotNull(host.Store.Turn.ProtectedAnswer);
         };
         Assert.True((await host.Service.CompleteAsync(host.Claim, completion, Ct)).IsSuccess);
+        Assert.Equal(3, host.Work.Commits);
         Assert.Equal(host.Store.Turn.ChannelId, Assert.Single(host.CompletionSignal.Channels));
+        Assert.Equal((host.Store.Turn.RequestId, host.Store.Turn.ChannelConversationId), Assert.Single(host.CompletionSignal.Operations));
         Assert.Equal(host.Profile.ChannelContext.ChannelId, host.Store.Turn.ChannelId);
     }
 
     [Fact]
-    public async Task A_text_answer_uses_the_same_postcommit_notification_without_interpreting_the_channel()
+    public async Task A_text_answer_uses_the_same_notification_in_its_unit_of_work_without_interpreting_the_channel()
     {
         var host = new NeutralHost(false, answerTerminal: true);
         Assert.True((await host.Service.BeginProviderStepAsync(host.Claim, Ct)).Value);
@@ -42,8 +44,8 @@ public sealed partial class AiAssistantDispatchServiceTests
         Assert.True(advanced.IsSuccess);
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
-            Assert.Equal(2, host.Work.Commits);
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(1, host.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Completed, host.Store.Turn.State);
         };
         Assert.True((await host.Service.CompleteAsync(host.Claim, advanced.Value, Ct)).IsSuccess);
@@ -53,13 +55,13 @@ public sealed partial class AiAssistantDispatchServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_failed_or_uncertain_provider_result_wakes_the_consumer_after_the_terminal_commit(bool uncertain)
+    public async Task A_failed_or_uncertain_provider_result_wakes_the_consumer_in_the_terminal_unit_of_work(bool uncertain)
     {
         var host = new NeutralHost(false);
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
-            Assert.Equal(1, host.Work.Commits);
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(0, host.Work.Commits);
             Assert.Equal(uncertain ? AiAssistantTurnState.Uncertain : AiAssistantTurnState.Failed, host.Store.Turn.State);
         };
         Assert.True((await host.Service.FailAsync(host.Claim, "Fixture.ProviderFailed", uncertain, Ct)).IsSuccess);
@@ -74,7 +76,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         host.Permissions.Permissions[host.ActorId] = [];
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
+            Assert.True(host.Work.InTransaction);
             Assert.Equal(AiAssistantTurnState.Failed, host.Store.Turn.State);
             Assert.Null(host.Store.Turn.ProtectedAnswer);
         };
@@ -85,16 +87,19 @@ public sealed partial class AiAssistantDispatchServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_failed_commit_never_emits_a_completion_notification(bool failing)
+    public async Task A_failed_commit_takes_back_the_notification_published_in_its_unit_of_work(bool failing)
     {
+        // ADR 0039: the notice goes with the outbox of the close, so the rollback of a failed commit discards it.
         var host = new NeutralHost(false);
         var completion = failing ? null : await PrepareProposalAsync(host);
+        var rolledBack = host.Work.Rollbacks;
         host.Work.CommitFailure = new IOException("Fictitious commit failure.");
+        host.CompletionSignal.BeforeNotify = () => Assert.True(host.Work.InTransaction);
         await Assert.ThrowsAsync<IOException>(() => failing
             ? host.Service.FailAsync(host.Claim, "Fixture.ProviderFailed", false, Ct)
             : host.Service.CompleteAsync(host.Claim, completion!, Ct));
-        Assert.Equal(1, host.Work.Rollbacks);
-        Assert.Empty(host.CompletionSignal.Channels);
+        Assert.Equal(rolledBack + 1, host.Work.Rollbacks);
+        Assert.Single(host.CompletionSignal.Channels);
     }
 
     [Theory]
@@ -114,7 +119,7 @@ public sealed partial class AiAssistantDispatchServiceTests
     }
 
     [Fact]
-    public async Task Claim_that_closes_a_pending_operation_after_access_revocation_notifies_after_commit()
+    public async Task Claim_that_closes_a_pending_operation_after_access_revocation_notifies_in_its_unit_of_work()
     {
         var fixture = new AssistantOperationsFixture();
         Assert.True((await fixture.Service.SubmitAsync(fixture.Request(), Ct)).IsSuccess);
@@ -129,8 +134,8 @@ public sealed partial class AiAssistantDispatchServiceTests
             NullLogger<AiAssistantDispatchService>.Instance, signal);
         signal.BeforeNotify = () =>
         {
-            Assert.False(fixture.Work.InTransaction);
-            Assert.Equal(2, fixture.Work.Commits);
+            Assert.True(fixture.Work.InTransaction);
+            Assert.Equal(1, fixture.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Failed, Assert.Single(fixture.Store.Turns).State);
         };
         var result = await dispatch.ClaimAsync(Ct);
@@ -140,14 +145,14 @@ public sealed partial class AiAssistantDispatchServiceTests
     }
 
     [Fact]
-    public async Task Beginning_a_step_that_commits_cancellation_notifies_after_commit()
+    public async Task Beginning_a_step_that_commits_cancellation_notifies_in_its_unit_of_work()
     {
         var host = new NeutralHost(false);
         host.Store.Turn.RequestCancellation(host.Clock.GetUtcNow().UtcDateTime);
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
-            Assert.Equal(1, host.Work.Commits);
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(0, host.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Canceled, host.Store.Turn.State);
         };
         var result = await host.Service.BeginProviderStepAsync(host.Claim, Ct);
@@ -157,7 +162,7 @@ public sealed partial class AiAssistantDispatchServiceTests
     }
 
     [Fact]
-    public async Task Progress_that_commits_an_access_failure_notifies_after_commit()
+    public async Task Progress_that_commits_an_access_failure_notifies_in_its_unit_of_work()
     {
         var host = new NeutralHost(false);
         Assert.True((await host.Service.BeginProviderStepAsync(host.Claim, Ct)).Value);
@@ -165,8 +170,8 @@ public sealed partial class AiAssistantDispatchServiceTests
         host.Permissions.Permissions[host.ActorId] = [];
         host.CompletionSignal.BeforeNotify = () =>
         {
-            Assert.False(host.Work.InTransaction);
-            Assert.Equal(2, host.Work.Commits);
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(1, host.Work.Commits);
             Assert.Equal(AiAssistantTurnState.Failed, host.Store.Turn.State);
         };
         Assert.True((await host.Service.RecordProgressAsync(host.Claim, new(host.Context(), null, [], null), Ct)).IsSuccess);

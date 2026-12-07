@@ -44,13 +44,15 @@ internal sealed class WhatsAppSpreadsheetReader(ApplicationDbContext db, IWhatsA
         await Pending(nowUtc, await RetentionDaysAsync(ct)).Select(message => message.ContactId!.Value).Where(id => !excluded.Contains(id))
             .Distinct().OrderBy(id => id).Take(limit).ToListAsync(ct);
 
-    // Only for the processor's wait, as an audio's: one waiting for its next attempt counts once it is near (H11).
-    public async Task<bool> ExistsPendingAsync(DateTime nowUtc, CancellationToken ct)
+    // ADR 0039: the download of a spreadsheet of the contact that waits for its attempt, within its message's retention.
+    public async Task<DateTime?> FindNextAttemptAtAsync(Guid contactId, DateTime nowUtc, CancellationToken ct)
     {
         var cutoff = nowUtc.AddDays(-await RetentionDaysAsync(ct));
-        return await Spreadsheets().Where(message =>
-        message.SpreadsheetState == WhatsAppSpreadsheetState.Pending && message.OccurredAtUtc > cutoff)
-        .Where(RetryDueAt(nowUtc + WhatsAppAcquisitionRetry.ImminentAttempt)).AnyAsync(ct);
+        var waiting = await Spreadsheets().Where(message => message.ContactId == contactId
+                && message.SpreadsheetState == WhatsAppSpreadsheetState.Pending && message.OccurredAtUtc > cutoff)
+            .Select(message => new { message.SpreadsheetFirstFailureAtUtc, message.SpreadsheetFailureCount }).ToListAsync(ct);
+        return waiting.Count == 0 ? null
+            : waiting.Min(row => WhatsAppAcquisitionRetry.NextAttemptAtUtc(row.SpreadsheetFirstFailureAtUtc, row.SpreadsheetFailureCount, nowUtc));
     }
 
     public async Task<WhatsAppSpreadsheetSourceRow?> FindPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken ct) =>

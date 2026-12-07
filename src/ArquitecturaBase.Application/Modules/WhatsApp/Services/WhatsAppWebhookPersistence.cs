@@ -70,7 +70,14 @@ internal sealed partial class WhatsAppWebhookPersistence(
             cancellationToken);
         await messages.LockAsync(Distinct(batch.Statuses.Select(status => status.WaMessageId)), cancellationToken);
 
-        var (saved, repeated) = await SaveInboundAsync(batch.Messages, cancellationToken);
+        var (saved, repeated, senders) = await SaveInboundAsync(batch.Messages, cancellationToken);
+
+        // ADR 0039: el aviso que despierta la entrada de cada contacto se guarda con sus mensajes nuevos. Lo repetido ya avisó al
+        // guardarse, y si quedó a medias Wolverine lo retoma.
+        foreach (var contactId in senders)
+        {
+            outbox.Publish(new WhatsAppInboundPending(contactId));
+        }
 
         // ADR 0039: el aviso que despierta a quien procesa las respuestas de Flow se guarda con ellas. Un reintento de Meta
         // también avisa: la vuelta procesa todas las pendientes y, si no queda nada, no hace nada.
@@ -88,19 +95,20 @@ internal sealed partial class WhatsAppWebhookPersistence(
         return new WebhookCounts(saved, repeated, applied, ignored);
     }
 
-    private async Task<(int Saved, int Repeated)> SaveInboundAsync(
+    private async Task<(int Saved, int Repeated, IReadOnlyCollection<Guid> Senders)> SaveInboundAsync(
         IReadOnlyList<WhatsAppWebhookMessage> inbound,
         CancellationToken cancellationToken)
     {
         if (inbound.Count == 0)
         {
-            return (0, 0);
+            return (0, 0, []);
         }
 
         var stored = await messages.ListExistingIdsAsync(
             Distinct(inbound.Select(message => message.WaMessageId)), cancellationToken);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var resolved = new ResolvedContacts();
+        var senders = new HashSet<Guid>();
         var saved = 0;
 
         // Del más viejo al más nuevo: así el contacto queda con el nombre y el número del último mensaje.
@@ -139,10 +147,11 @@ internal sealed partial class WhatsAppWebhookPersistence(
             storedMessage.Classify(classification.Purpose, classification.EventKind);
             storedMessage.SetInboundSequence(contact.RegisterInboundMessage());
             messages.Add(storedMessage);
+            senders.Add(contact.Id);
             saved++;
         }
 
-        return (saved, inbound.Count - saved);
+        return (saved, inbound.Count - saved, senders);
     }
 
     /// <summary>

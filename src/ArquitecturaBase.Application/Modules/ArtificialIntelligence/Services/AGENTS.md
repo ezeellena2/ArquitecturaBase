@@ -5,12 +5,11 @@ Contiene los casos de uso y sus políticas de conexión, negocio y asistente. He
 ## Al modificar
 
 - Dispatch conserva un único límite por escritura y verifica el fence, la vigencia y el acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument por el mismo camino; Fail conserva los fallos conocidos o inciertos. Claim, BeginProviderStep y RecordProgress también pueden cerrar por vigencia, cancelación o acceso y aplican el mismo aviso al quedar terminales.
-- El aviso neutral de cierre sale después de confirmar la UoW. Reenvía el ChannelId duradero sin interpretarlo y sin contenido. Un rollback o un Result fallido no avisa. Un cierre conocido puede reiterar el aviso coalescente. No cambia aceptación, cuotas, leases, herramientas ni efectos externos.
-- El aviso es una optimización en memoria: la recuperación periódica sigue siendo la autoridad del trabajo pendiente. No agregar cola, persistencia ni bus para el aviso.
+- El aviso neutral de cierre va en la UoW del cierre (ADR 0039): el canal publica con el outbox, así sale con el commit y un rollback o un Result fallido lo descarta. Reenvía ChannelId, RequestId y ChannelConversationId sin interpretarlos ni contenido; reiterar un cierre repite el aviso. No cambia aceptación, cuotas, leases, herramientas ni efectos externos.
 
 ## Referencias
 
-- [Pruebas de cierre y orden postcommit](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantDispatchServiceTests.CompletionSignal.cs).
+- [Pruebas del cierre y su aviso](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantDispatchServiceTests.CompletionSignal.cs).
 - [Normalización y aviso del mismo motor](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantAudioCompletionSignalTests.cs).
 - [Robustez proporcional](../../../../../docs/decisions/0018-robustez-proporcional-al-efecto.md).
 

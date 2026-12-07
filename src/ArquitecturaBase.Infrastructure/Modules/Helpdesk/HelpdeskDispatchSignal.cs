@@ -3,7 +3,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 
-/// <summary>A coalescing in-memory notice for the dispatch worker, like WhatsAppInboundSignal; the worker still polls the table.</summary>
+/// <summary>A coalescing in-memory notice for the dispatch worker until MW5 (ADR 0039); the worker still polls the table.</summary>
 internal sealed class HelpdeskDispatchSignal : IHelpdeskDispatchSignal
 {
     private readonly Channel<bool> notices = Channel.CreateBounded<bool>(

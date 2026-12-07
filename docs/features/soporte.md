@@ -158,7 +158,7 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 `QueuedDeliveries`, que vence al día y no reintenta lo reservado.
 
 1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
-   como `IWhatsAppInboundSignal`, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
+   como el que tenía la entrada de WhatsApp antes de MW2, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
    (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus capturas y su video ya llegaron, o «Enviando»
    (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta la espera. El worker
    (`HelpdeskDispatchBackgroundService`) despierta con el aviso o con su revisión periódica, cada 30 segundos (en el

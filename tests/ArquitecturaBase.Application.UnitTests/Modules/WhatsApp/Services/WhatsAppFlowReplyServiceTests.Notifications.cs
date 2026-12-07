@@ -1,11 +1,16 @@
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
+/// <summary>
+/// ADR 0039: a completed capture wakes the inbound round of its chat, which evaluates what to suggest next, with a notice saved in the
+/// unit of work of the capture (a failed commit takes it back with the capture).
+/// </summary>
 public sealed partial class WhatsAppFlowReplyServiceTests
 {
     [Fact]
-    public async Task Completed_capture_wakes_inbound_after_the_capture_is_committed()
+    public async Task Completed_capture_publishes_the_notice_of_its_chat_with_the_capture()
     {
         var fixture = new Fixture();
         var message = fixture.AddReply("wamid.capture-notice", fixture.ValidAnswers("captured"));
@@ -14,7 +19,7 @@ public sealed partial class WhatsAppFlowReplyServiceTests
 
         Assert.Equal(WhatsAppFlowCaptureState.Completed, message.FlowCaptureState);
         Assert.True(fixture.UnitOfWork.Commits > 0);
-        Assert.Equal(1, fixture.Signal.Notifications);
+        Assert.Equal(new WhatsAppInboundPending(message.ContactId!.Value), Assert.Single(fixture.Outbox.Published.OfType<WhatsAppInboundPending>()));
     }
 
     [Fact]
@@ -28,20 +33,6 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         await fixture.Service.ProcessPendingAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(WhatsAppFlowCaptureState.Rejected, message.FlowCaptureState);
-        Assert.Equal(0, fixture.Signal.Notifications);
-    }
-
-    [Fact]
-    public async Task Failed_capture_commit_does_not_signal_a_follow_up()
-    {
-        var fixture = new Fixture();
-        fixture.AddReply("wamid.failed-commit-notice", fixture.ValidAnswers("captured"));
-        fixture.UnitOfWork.CommitFailure = new InvalidOperationException("The capture commit failed.");
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            fixture.Service.ProcessPendingAsync(TestContext.Current.CancellationToken));
-
-        Assert.True(fixture.UnitOfWork.Rollbacks > 0);
-        Assert.Equal(0, fixture.Signal.Notifications);
+        Assert.Empty(fixture.Outbox.Published.OfType<WhatsAppInboundPending>());
     }
 }

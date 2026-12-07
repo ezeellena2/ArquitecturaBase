@@ -6,7 +6,7 @@ WhatsAppChatModeFixture implementa puertos de cuentas, permisos, conversación y
 
 WhatsAppAudioFixture aporta cuentas reales en memoria, Read por operador, receptor explícito, reloj, objeto privado y puertos de adquisición/repositorio. Verifica contacto antes de mensaje y que la llamada de medios ocurra fuera del límite; no implementa un motor IA alternativo.
 
-Los fixtures Assistant usan Actor/Subject distintos, permisos vigentes y el reloj del negocio. La operación neutral y la consulta de cuenta afirman que se ejecutan fuera de la UoW; la señal afirma postcommit. La confirmación construye la sesión real y sus dos sellos; el dispatch usa ese mismo contenido, sin fabricar valores en el test.
+Los fixtures Assistant usan Actor/Subject distintos, permisos vigentes y el reloj del negocio. La operación neutral y la consulta de cuenta afirman que se ejecutan fuera de la UoW; el aviso de la entrada va al outbox falso, que exige la UoW. La confirmación construye la sesión real y sus dos sellos; el dispatch usa ese mismo contenido, sin fabricar valores en el test.
 
 WhatsAppAssistantTerminalFixture captura sólo las peticiones neutrales H4/H7 y devuelve recibos ficticios tipados. Permite comprobar el acuse estático, el contexto exacto y la fecha original, sin ejecutar modelo, Meta ni persistencia. Desde IA3-A su dueño de autoría sólo resume (crear desde un terminal lanza) y H7 sigue con su sink. Con las planillas trae la versión de la capacidad y un lector falso cuyas referencias, por pedido, arman la cadena de operaciones de una conversación.
 
@@ -16,9 +16,7 @@ WhatsAppFlowDeprecationFixture conserva operación/binding publicados y manifies
 
 WhatsAppFlowPreviewFixture es un Flow publicado en un idioma con un Meta falso que puede dejar de contestar en una llamada de la vista oficial; no simula red ni la respuesta real de Meta.
 
-RecordingWhatsAppInboundSignal cuenta avisos sin interpretar operaciones neutrales ni ejecutar el procesador.
-
-WhatsAppWebhookSignalFixture usa dos UoW ficticias para persistencia y retry, y registra el commit exitoso sólo después del await. Las señales comprueban que ambos límites están cerrados; los casos de firma y commit fallidos no avisan. No acredita concurrencia de PostgreSQL ni efectos externos.
+WhatsAppWebhookFixture usa dos UoW ficticias para persistencia y retry, y registra el commit exitoso sólo después del await; los avisos van con el guardado (ADR 0039). No acredita concurrencia de PostgreSQL ni efectos externos.
 
 WhatsAppSpreadsheetFixture monta una planilla sobre el fixture de la conversación del asistente: Meta, el lector del dueño y la copia afirman correr fuera de la UoW, y la respuesta pasa por la política automática real.
 

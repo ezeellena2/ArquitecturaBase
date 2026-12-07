@@ -34,8 +34,8 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     private static readonly AssistantCapabilityReference Knowledge = new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1);
 
     /// <summary>Ráfagas: how long the person has to stay quiet before the turn, and the most a burst waits since its first message.</summary>
-    public static readonly TimeSpan BurstQuiet = TimeSpan.FromSeconds(4);
-    public static readonly TimeSpan BurstLimit = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan BurstQuiet = WhatsAppAssistantAgentLimits.BurstQuiet;
+    public static readonly TimeSpan BurstLimit = WhatsAppAssistantAgentLimits.BurstLimit;
 
     /// <summary>
     /// Ráfagas (Casos del asistente): with an agent, the turn waits while the person is still writing, 4 s without a new message and

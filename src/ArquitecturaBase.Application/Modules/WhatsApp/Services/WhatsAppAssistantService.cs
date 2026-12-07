@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy access,WhatsAppAssistantSuggestionPolicy policy,
     IWhatsAppAssistantRepository requests,IWhatsAppConversationRepository conversations,IUnitOfWork unitOfWork,
-    IWhatsAppInboundSignal signal,WhatsAppAssistantAcceptancePolicy acceptance,ILogger<WhatsAppAssistantService> logger) : IWhatsAppAssistantService
+    IMessageOutbox outbox,WhatsAppAssistantAcceptancePolicy acceptance,ILogger<WhatsAppAssistantService> logger) : IWhatsAppAssistantService
 {
     public Task<Result<WhatsAppAssistantSuggestionResponse>> RequestAsync(RequestWhatsAppAssistantSuggestionRequest request,CancellationToken ct)=>
         OperationLog.RunAsync<Result<WhatsAppAssistantSuggestionResponse>>(logger,"RequestWhatsAppAssistantSuggestion",()=>RequestCoreAsync(request,ct));
@@ -28,6 +28,8 @@ internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy acc
             var contact=await conversations.GetForUpdateAsync(request.ContactId,token);
             if(contact is null)return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppChatErrors.NotFound);
             if(contact.Mode!=WhatsAppConversationMode.Manual || contact.ModeRevision!=request.ExpectedModeRevision) return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
+            // ADR 0039: the inbound round of this chat runs the accepted reference; its notice is saved with it, and a failure discards it.
+            outbox.Publish(new WhatsAppInboundPending(contact.Id));
             var source=await policy.FindLatestSourceAsync(contact.Id,token);
             // A spreadsheet without a request, or a text waiting for or answered by its spreadsheet, is no source for a suggestion.
             if(source is null || source.ContentExpiresAtUtc<=policy.NowUtc || source.State!=WhatsAppAssistantSourceState.Ready)
@@ -84,7 +86,6 @@ internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy acc
         },CommitPolicy.OnSuccess,ct);
         if(accepted.IsFailure)return accepted.Error;
         if (superseded is not null) await policy.CancelAsync(superseded, ct);
-        signal.Notify();
         var view=await policy.ReadAsync(accepted.Value,ct,actor.Value.Id);
         return view.IsFailure?view.Error:view.Value.Response;
     }
