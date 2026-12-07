@@ -100,7 +100,8 @@ Azure, falta:
    cliente queda en su última promoción. Antes de llevarle la fase 3 de Soporte a una instalación que ya existía, se
    vuelve a correr el script en ella, que le da el rol y el CORS de los videos
    ([despliegue](../guides/despliegue.md#soporte-las-variables-de-jira)). Soporte llega apagado hasta que el script
-   reciba las variables `HELPDESK_JIRA_*`.
+   reciba las variables `HELPDESK_JIRA_*`. Las dos instalaciones de producción lo tienen prendido desde el 2026-12-06
+   ([AB-274](https://ezequielellena0003.atlassian.net/browse/AB-274)); falta un pedido real desde cada una.
 2. **El cliente siguiente**, con la [receta](../deploy/produccion-por-cliente.md#alta-de-un-cliente), cuando el titular
    tenga [sus datos](#lo-que-hace-el-titular-por-cada-cliente). La segunda instalación de producción se creó y publicó
    el 2026-12-06 ([AB-273](https://ezequielellena0003.atlassian.net/browse/AB-273)). Le faltan su clave de IA, la
