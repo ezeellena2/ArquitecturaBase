@@ -56,6 +56,24 @@ public sealed class HelpdeskSettingsServiceTests
     }
 
     [Fact]
+    public async Task Saving_the_same_values_adds_no_row_before_the_first_save_and_keeps_the_revision_after()
+    {
+        var fixture = new Fixture();
+
+        var defaults = await fixture.Service.UpdateAsync(new(0, 100, 5, 90, 7), Ct);
+        Assert.True(defaults.IsSuccess);
+        Assert.Equal(new HelpdeskSettingsResponse(100, 5, 90, 7, 0), defaults.Value);
+        Assert.Null(fixture.Stored);
+        Assert.Equal(0, fixture.Added);
+
+        Assert.True((await fixture.Service.UpdateAsync(new(0, 50, 3, 180, 14), Ct)).IsSuccess);
+        var unchanged = await fixture.Service.UpdateAsync(new(1, 50, 3, 180, 14), Ct);
+        Assert.True(unchanged.IsSuccess);
+        Assert.Equal(new HelpdeskSettingsResponse(50, 3, 180, 14, 1), unchanged.Value);
+        Assert.Equal(1, fixture.Added);
+    }
+
+    [Fact]
     public async Task A_save_with_a_stale_revision_conflicts_without_changing_the_settings()
     {
         var fixture = new Fixture();

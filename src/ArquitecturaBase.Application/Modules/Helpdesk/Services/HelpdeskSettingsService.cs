@@ -34,7 +34,7 @@ internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IH
                 var updated = settings.Update(request.ExpectedRevision!.Value, request.MaxVideoMiB!.Value, request.MaxRecordingMinutes!.Value,
                     request.ClosedRequestRetentionDays!.Value, request.ConfirmationDays!.Value);
                 if (updated.IsFailure) return Result.Failure<HelpdeskSettingsResponse>(updated.Error);
-                if (stored is null) repository.Add(settings);
+                if (stored is null && settings.Revision > 0) repository.Add(settings);
                 return Result.Success(HelpdeskSettingsResponse.From(settings));
             }, CommitPolicy.OnSuccess, cancellationToken);
         });

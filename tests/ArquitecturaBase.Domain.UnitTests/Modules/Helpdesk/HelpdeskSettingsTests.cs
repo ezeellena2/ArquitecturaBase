@@ -40,6 +40,24 @@ public sealed class HelpdeskSettingsTests
         Assert.Equal((40, 4, 60, 10, 1L), Values(settings));
     }
 
+    [Fact]
+    public void Update_with_the_same_values_keeps_the_revision()
+    {
+        var settings = HelpdeskSettings.Create();
+
+        Assert.True(settings.Update(0, 100, 5, 90, 7).IsSuccess);
+        Assert.Equal((100, 5, 90, 7, 0L), Values(settings));
+
+        Assert.True(settings.Update(0, 50, 3, 180, 14).IsSuccess);
+        Assert.Equal((50, 3, 180, 14, 1L), Values(settings));
+
+        Assert.True(settings.Update(1, 50, 3, 180, 14).IsSuccess);
+        Assert.Equal((50, 3, 180, 14, 1L), Values(settings));
+
+        var stale = settings.Update(0, 50, 3, 180, 14);
+        Assert.Equal(HelpdeskSettingsErrors.RevisionConflict, stale.Error);
+    }
+
     [Theory]
     [InlineData(0, 5, 90, 7)]
     [InlineData(101, 5, 90, 7)]

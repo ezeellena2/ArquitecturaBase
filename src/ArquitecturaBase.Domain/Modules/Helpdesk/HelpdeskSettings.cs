@@ -55,6 +55,12 @@ public sealed class HelpdeskSettings : Entity, IAuditable
             return HelpdeskSettingsErrors.Invalid;
         }
 
+        if ((MaxVideoMiB, MaxRecordingMinutes, ClosedRequestRetentionDays, ConfirmationDays)
+            == (maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays, confirmationDays))
+        {
+            return Result.Success();
+        }
+
         (MaxVideoMiB, MaxRecordingMinutes, ClosedRequestRetentionDays, ConfirmationDays) =
             (maxVideoMiB, maxRecordingMinutes, closedRequestRetentionDays, confirmationDays);
         Revision = checked(Revision + 1);
