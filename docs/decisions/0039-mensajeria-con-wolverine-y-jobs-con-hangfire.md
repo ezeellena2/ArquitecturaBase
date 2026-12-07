@@ -7,6 +7,11 @@
 [AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292), por los cortes de
 [su plan](../plans/2026-11-27-produccion-por-cliente.md#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07).
 
+**Enmendada el 2026-12-07** con MW1 ([AB-294](https://ezequielellena0003.atlassian.net/browse/AB-294)) y la revisión de
+Antigravity ([AB-293](https://ezequielellena0003.atlassian.net/browse/AB-293),
+[informe](../reviews/2026-12-07-antigravity-mensajeria-wolverine.md)), verificada contra el código de Wolverine 6.67.1. Cambian
+cómo entra el outbox (punto 2), el código generado (punto 4) y cuándo llega Hangfire (punto 8).
+
 Siguen vigentes:
 - la transacción explícita por caso de uso ([ADR 0001](0001-transaccion-explicita-por-caso-de-uso.md));
 - el contenido de lo que espera, cifrado y dentro de la transacción ([ADR 0015](0015-colas-transaccionales-cifradas.md));
@@ -31,38 +36,55 @@ infraestructura propia:
    - **Colas locales durables:** el mensaje se guarda en la transacción y, después del commit, se procesa en el acto, sin
      consultar la base. Sin otro servidor: ni RabbitMQ ni el transporte de PostgreSQL.
 2. **El outbox entra en `IUnitOfWork`.**
-   - Application declara un puerto para encolar; Infrastructure lo implementa con `IDbContextOutbox<ApplicationDbContext>`.
-   - `ApplicationDbContext` mapea los envelopes de Wolverine, así el guardado de la unidad de trabajo los incluye.
-   - `UnitOfWork` vacía el outbox después de confirmar y lo descarta si no confirma.
-   - No se usan el middleware transaccional de Wolverine ni `SaveChangesAndFlushMessagesAsync`, que confirman por su
-     cuenta. Un test de arquitectura lo hace cumplir.
+   - Application declara `IMessageOutbox`; Infrastructure lo implementa en `Messaging/MessageOutbox` con la API de
+     Wolverine sobre nuestra transacción. EF no mapea los envelopes: el esquema `wolverine` es de Wolverine.
+   - Lo publicado se junta en memoria y se guarda en la misma transacción justo antes del commit, con un contexto de
+     Wolverine nuevo por unidad de trabajo. Así no lo alcanzan los savepoints de Identity, y dos unidades de trabajo de un
+     mismo scope liberan las dos: un contexto de Wolverine libera una sola vez (`MultiFlushMode.OnlyOnce`).
+   - `UnitOfWork` lo libera después del commit, fuera del bloque que deshace, y lo descarta si no confirma.
+   - No se usan `IDbContextOutbox`, el middleware transaccional de Wolverine ni `SaveChangesAndFlushMessagesAsync`, que
+     confirman por su cuenta o liberan una sola vez por scope. Un test de arquitectura lo hace cumplir.
 3. **Los mensajes llevan sólo ids.** El contenido sigue en nuestras tablas, cifrado, con su plazo y su purga (ADR 0015).
    Ningún mensaje ni excepción lleva datos personales.
 4. **Los handlers son adaptadores de entrada, como un controller:**
    - una clase pública por mensaje, en Infrastructure;
    - inyecta una interfaz de servicio y hace una sola llamada, sin lógica, repositorios ni `DbContext`;
    - registro explícito, sin descubrimiento por convención, con un test de inventario;
-   - código generado de antemano (`TypeLoadMode.Static`);
+   - el código de Wolverine se genera en memoria al arrancar (`TypeLoadMode.Dynamic`). `Static` lo pide en el
+     repositorio, fuera de `Modules/<M>`, nombrando a todos los módulos, y `Auto` lo escribe en la carpeta de la Api; se
+     revisa cuando haya handlers de verdad (MW2);
    - siguen prohibidos `ICommand`, `IQuery` y el mediador en el recorrido HTTP.
 5. **Errores:**
    - un reintento corto espera en memoria;
    - uno largo queda programado;
-   - agotados los intentos, el mensaje va a la cola de errores, que se ve y se reintenta desde una pantalla con permiso;
+   - agotados los intentos, el mensaje va a la cola de errores. Por ahora no tiene pantalla (decisión del titular,
+     2026-12-07): cada servicio deja su fila en un estado final que se ve en su pantalla, como «No se pudo enviar», y
+     `/health` avisa si la cola tiene algo;
    - lo incierto no se repite a ciegas (ADR 0018);
    - la reserva de cada fila sigue: la entrega es al menos una vez, y al publicar la revisión nueva puede convivir con la
-     vieja.
+     vieja. Al arrancar, el modo Solo suelta todo lo guardado y lo retoma, también lo que la revisión vieja tiene en
+     memoria: los handlers toleran repetirse. No se agrega nada más por esa convivencia: el titular la juzgó muy
+     improbable;
+   - la cola de errores guarda el texto de la excepción en claro y vence con el plazo de Wolverine (10 días). Un handler
+     no deja escapar el mensaje de una excepción de terceros.
 6. **La revisión periódica de Wolverine va cada 30 s.** Sirve para dos casos en que nadie puede avisar:
    - lo programado para más tarde, como un reintento a Jira en 15 minutos;
-   - lo que quedó a medias si la app se cayó o se reinició.
+   - lo que quedó a medias si la app se cayó o se reinició: lo guardado y no liberado sale en el primer repaso después de
+     arrancar, antes de los 5 s.
 
-   El titular la aceptó como lo estándar: «si es lo profesional y correcto». Las métricas y las trazas de los agentes de
-   Wolverine se apagan, y el log de cada mensaje baja a nada.
-7. **Orden por chat y ritmo de Meta.** Los mensajes de un mismo contacto van a una partición secuencial. Los 6 s entre
-   mensajes a un contacto y la ráfaga del agente esperan en memoria, en esa partición, sin programar nada.
+   El titular la aceptó como lo estándar: «si es lo profesional y correcto». Las métricas de durabilidad, que consultan la
+   base y vienen prendidas, se apagan, y el log de cada mensaje baja a nada.
+7. **Orden por chat y ritmo de Meta.** Por cada contacto va un aviso, «procesar el contacto», a una partición secuencial.
+   El servicio saca de nuestra tabla el próximo mensaje en orden, con las respuestas primero. Si uno espera un reintento,
+   frena sólo ese chat. Los 6 s entre mensajes a un contacto y la ráfaga del agente esperan en memoria, un tramo por paso.
+   Lo eligió el titular el 2026-12-07, entre las opciones de la revisión de Antigravity (H7).
 8. **Los jobs por reloj van con Hangfire,** con almacenamiento en PostgreSQL (Hangfire.PostgreSql, LGPL).
    - Wolverine también tiene jobs recurrentes, pero no trae un panel gratuito: su monitor, CritterWatch, es un producto
      aparte y pago. El titular eligió Hangfire por su panel, donde se ven los jobs, se corren a mano y se reintentan.
-   - Servidor mínimo: la agenda se revisa cada 1 minuto, con pocos trabajadores y un latido largo.
+   - Entra con su primer job y su panel, en MW6. Sin jobs sólo sumaría consultas, y su almacenamiento global
+     (`JobStorage.Current`) se pisa entre los hosts de los tests en paralelo.
+   - Servidor mínimo: la agenda se revisa cada 1 minuto, y la cola también (`QueuePollInterval` viene en 15 s), con pocos
+     trabajadores y un latido largo.
    - El panel queda detrás de un permiso. Nuestro ingreso usa tokens, así que el acceso al panel se resuelve en su corte.
    - Los jobs no reciben datos personales: Hangfire guarda sus argumentos y sus excepciones en claro.
 
@@ -71,8 +93,9 @@ infraestructura propia:
 - **La respuesta de WhatsApp deja de esperar vueltas de workers:** cada paso se procesa al confirmar el anterior.
 - **Sin trabajo, la base recibe unas pocas consultas por minuto,** de Wolverine y de Hangfire, en lugar de unas 13 por
   segundo. Si con eso la Api pasa a la tarifa quieta de Azure se mide al terminar.
-- **Dos esquemas nuevos en la base:** los envelopes de Wolverine y las tablas de Hangfire. Las dos librerías los crean al
-  arrancar. Los dos envelopes que mapea EF quedan con un dueño, que fija el primer corte con su test.
+- **Dos esquemas nuevos en la base:** `wolverine` y el de Hangfire. Las dos librerías los crean al arrancar, fuera de las
+  migraciones de EF. En los tests, el esquema de EF se crea antes de arrancar el host, porque `EnsureCreated` no crea nada
+  si ya hay tablas.
 - **Los 25 workers se migran por cortes,** cada uno con sus tests, y el worker viejo se borra cuando el nuevo pasa los
   mismos.
 - **El multitenant hace lo mismo** después, con la empresa en cada mensaje y el reparto justo entre empresas.

@@ -339,12 +339,14 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
 
 1. **MW1, la base** ([AB-294](https://ezequielellena0003.atlassian.net/browse/AB-294)). Ningún worker cambia todavía:
    - sacar la pieza de AV1;
-   - Wolverine 6.67 en modo Solo, con colas locales durables, el outbox en `IUnitOfWork`, la revisión cada 30 s y el log
-     al mínimo;
-   - Hangfire con PostgreSQL y un servidor mínimo, sin panel todavía;
-   - reglas de arquitectura: handlers como adaptadores con inventario, sin el middleware transaccional de Wolverine, y
-     mensajes sólo con ids;
-   - tests con PostgreSQL de verdad: lo confirmado se procesa, lo deshecho no sale, y lo pendiente al arrancar se procesa.
+   - Wolverine 6.67 en modo Solo, con colas locales durables, el outbox en `IUnitOfWork`, la revisión cada 30 s, sin
+     métricas y con el log al mínimo;
+   - reglas de arquitectura: handlers como adaptadores, sin el middleware transaccional de Wolverine, y mensajes sólo con
+     ids;
+   - tests con PostgreSQL de verdad: lo confirmado sale en el acto, también con dos unidades de trabajo en un scope; lo
+     deshecho no sale; y lo guardado sin liberar sale después de una caída.
+
+   Hangfire pasa a MW6, con su primer job y el panel (enmienda del ADR 0039).
 2. **MW2, la respuesta de WhatsApp** ([AB-295](https://ezequielellena0003.atlassian.net/browse/AB-295)): la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
    de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
 3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
@@ -359,6 +361,48 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    - la documentación ([backend.md](../architecture/backend.md) y las reglas de cada área);
    - medir en Azure el log, el procesador y si la Api pasa a la tarifa quieta.
 8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301)): lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
+
+### Lo que dejó la revisión de Antigravity
+
+El [informe de AB-293](../reviews/2026-12-07-antigravity-mensajeria-wolverine.md) se verificó contra el código de Wolverine
+6.67.1, y el veredicto de cada hallazgo quedó al pie del informe. MW1 aplicó:
+- H1;
+- H2, salvo Hangfire;
+- H3, con `Dynamic`;
+- H4: el proveedor de los pedidos «Sistema» ignora Wolverine, JasperFx y Hangfire;
+- H10: el vencimiento de la cola de errores.
+
+El resto es de cada corte:
+- **MW2:**
+  - la salida encola «procesar el contacto» y drena nuestra tabla en orden, con 64 a 128 particiones y una sola espera
+    corta por paso (H7, elegido por el titular el 2026-12-07);
+  - la lease de Redis por teléfono sigue, por el cruce con el acceso por WhatsApp. La convivencia de revisiones al
+    publicar no se cubre: el titular la juzgó muy improbable (H5);
+  - el reloj que le queda a la retención de la IA pasa a 60 min hasta MW6 (H12);
+  - el puerto de encolar entra donde reemplaza a un `*Signal` o en el repositorio que agrega la fila, porque 78 servicios
+    ya tienen 8 dependencias (H11);
+  - se decide si el código generado pasa a `Static` (H3).
+- **MW3:** la purga de `QueuedDeliveries` vencidos pasa a un job de MW6 (H12).
+- **MW4:**
+  - el retiro de un Flow se programa para cuando vence la última sesión abierta (H8);
+  - los cruces entre módulos van por puertos neutrales, y el tope de la relectura no vive en memoria (H12).
+- **MW5:** el despacho cubre pedidos y respuestas, y ARCA va por secuencia fiscal (H12).
+- **MW6:**
+  - el panel autentica la cookie de Identity con un permiso, abre `unsafe-inline` sólo en su ruta, pide autorización para
+    no caer en el límite anónimo y suma su prefijo de backend (H9);
+  - la cola de errores de Wolverine queda sin pantalla por ahora, por decisión del titular (H4): `/health` avisa si
+    tiene algo, en MW7.
+- **MW7:** la salud mira la memoria o cachea su consulta 60 s, y el job de catálogos sale enseguida si no hay vencidos (H14).
+- **MW8:**
+  - `Balanced`;
+  - los esquemas los crea el dueño en las migraciones;
+  - colas separadas por urgencia, con turno por empresa;
+  - el panel, sólo para la plataforma (H6).
+- **Errores, de MW2 a MW5:**
+  - un resultado incierto termina bien en el handler y queda en nuestra fila;
+  - los reintentos, la vigencia y el final `Failed` los resuelve el servicio, y la cola de errores queda para lo
+    imprevisto (H4);
+  - si hace falta, `RetrySchedule` se recupera de `6e05bbdf` (H13).
 
 **Hecho cuando:**
 - ningún worker propio busca trabajo con una espera fija;
