@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -272,6 +273,43 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
         Assert.Equal((request.Id, request.TicketKey, "Ana Pruebas", "Sí, pasa siempre.", HelpdeskReplyState.Sending, factory.Clock.GetUtcNow().UtcDateTime),
             (saved.RequestId, saved.TicketKey, saved.AuthorName, saved.Text, saved.State, saved.CreatedAtUtc));
         Assert.Null(removed);
+    }
+
+    [Fact]
+    public async Task Saving_identical_helpdesk_settings_neither_inserts_at_revision_zero_nor_increments_revision_when_stored()
+    {
+        try
+        {
+            await factory.ExecuteDbContextAsync(db =>
+                db.Database.ExecuteSqlRawAsync($"DELETE FROM \"HelpdeskSettings\" WHERE \"Id\" = '{HelpdeskSettings.SingletonIdValue}'", Ct));
+
+            var defaults = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskSettingsService>().UpdateAsync(new UpdateHelpdeskSettingsRequest(0, 100, 5, 90, 7), Ct));
+            Assert.True(defaults.IsSuccess);
+            Assert.Equal(0, defaults.Value.Revision);
+            Assert.False(await factory.ExecuteDbContextAsync(db => db.Set<HelpdeskSettings>().AnyAsync(Ct)));
+
+            var firstSave = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskSettingsService>().UpdateAsync(new UpdateHelpdeskSettingsRequest(0, 80, 5, 90, 7), Ct));
+            Assert.True(firstSave.IsSuccess);
+            Assert.Equal(1, firstSave.Value.Revision);
+
+            var modifiedBefore = await factory.ExecuteDbContextAsync(db =>
+                db.Set<HelpdeskSettings>().AsNoTracking().Select(row => row.ModifiedAtUtc).SingleAsync(Ct));
+            factory.Clock.Advance(TimeSpan.FromMinutes(5));
+
+            var sameSave = await factory.ExecuteScopeAsync(services =>
+                services.GetRequiredService<IHelpdeskSettingsService>().UpdateAsync(new UpdateHelpdeskSettingsRequest(1, 80, 5, 90, 7), Ct));
+            Assert.True(sameSave.IsSuccess);
+            Assert.Equal(1, sameSave.Value.Revision);
+            Assert.Equal(modifiedBefore, await factory.ExecuteDbContextAsync(db =>
+                db.Set<HelpdeskSettings>().AsNoTracking().Select(row => row.ModifiedAtUtc).SingleAsync(Ct)));
+        }
+        finally
+        {
+            await factory.ExecuteDbContextAsync(db =>
+                db.Database.ExecuteSqlRawAsync($"DELETE FROM \"HelpdeskSettings\" WHERE \"Id\" = '{HelpdeskSettings.SingletonIdValue}'", Ct));
+        }
     }
 
     [Fact]
