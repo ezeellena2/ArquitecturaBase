@@ -345,8 +345,8 @@ public sealed partial class TransactionBoundaryTests
     [Fact]
     public void Raw_sql_only_reads_locks_or_notifies()
     {
-        // ADR 0038: el trabajo se escribe por EF, así su guardado avisa al worker que lo procesa. Un INSERT, un UPDATE o un
-        // DELETE en SQL crudo saltearía el aviso y la auditoría: el SQL de la app sólo lee, toma locks o avisa. Se mira todo
+        // ADR 0039: el trabajo se escribe por EF, dentro de la unidad de trabajo que también guarda su mensaje. Un INSERT, un
+        // UPDATE o un DELETE en SQL crudo saltearía la auditoría y el outbox: el SQL de la app sólo lee, toma locks o avisa. Se mira todo
         // texto de Application, Infrastructure y Api, salvo las migraciones: también el que arma un ayudante o corre por
         // ADO.NET. Las limpiezas que vacían contenido usan ExecuteUpdate, con su excepción en la regla anterior.
         var controls = CallSites.Literals(typeof(TransactionBoundaryTests).Assembly)
@@ -625,7 +625,7 @@ file static class Purger
         rows.ExecuteDeleteAsync(cancellationToken);
 }
 
-/// <summary>Devuelve trabajo a la cola con un UPDATE en SQL crudo: su worker no se enteraría (ADR 0038).</summary>
+/// <summary>Devuelve trabajo a la cola con un UPDATE en SQL crudo, por fuera de la unidad de trabajo (ADR 0039).</summary>
 file static class RawWriter
 {
     public static Task<int> Requeue(DbContext db, CancellationToken cancellationToken) =>

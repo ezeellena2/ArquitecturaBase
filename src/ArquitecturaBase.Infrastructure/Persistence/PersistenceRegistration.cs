@@ -4,7 +4,6 @@ using ArquitecturaBase.Infrastructure.Persistence.Interceptors;
 using ArquitecturaBase.Infrastructure.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
-using ArquitecturaBase.Infrastructure.Persistence.WorkNotices;
 using ArquitecturaBase.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -26,12 +25,6 @@ internal static class PersistenceRegistration
         // El orden importa: primero el soft delete convierte el borrado en modificación y después se audita.
         services.AddScoped<ISaveChangesInterceptor, SoftDeleteInterceptor>();
         services.AddScoped<ISaveChangesInterceptor, AuditableEntityInterceptor>();
-
-        // Al final, el aviso a los workers (ADR 0038): mira lo que dejaron los dos anteriores. La conexión que escucha
-        // despierta a los workers de cada trabajo avisado.
-        services.AddScoped<ISaveChangesInterceptor, WorkNoticeInterceptor>();
-        services.AddSingleton<WorkWakeUps>();
-        services.AddHostedService<WorkNoticeListener>();
 
         // Única configuración del DbContext. Los tests de integración reutilizan estas opciones y solo cambian
         // el tipo de contexto y la cadena de conexión: lo que se agregue acá (por ejemplo, OpenIddict) también llega a ellos.

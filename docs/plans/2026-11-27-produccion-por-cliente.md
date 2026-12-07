@@ -275,7 +275,7 @@ propio, quedó commiteado (`6e05bbdf`) y se saca en MW1. El análisis completo s
 ## Mensajería con Wolverine y jobs con Hangfire (MW, 2026-12-07)
 
 Estado: **decidido el 2026-12-07 ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md),
-[AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)); MW1 por empezar.** Sale de
+[AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)); MW1 en curso.** Sale de
 [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y de [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288).
 
 Decisiones del titular del 2026-12-07:
@@ -333,8 +333,8 @@ La regla común de errores sale de la lista que tenía AV:
 
 ### Cortes
 
-Antes de MW1, Antigravity revisa el ADR y este plan ([AB-293](https://ezequielellena0003.atlassian.net/browse/AB-293)). Los
-tickets llevan la etiqueta `mensajeria`. Cada corte entra a `main` apenas anda, con sus tests: el build sin advertencias,
+Antigravity revisa el ADR y este plan en paralelo con MW1 ([AB-293](https://ezequielellena0003.atlassian.net/browse/AB-293)), y
+lo que encuentre se aplica sobre lo hecho. Los tickets llevan la etiqueta `mensajeria`. Cada corte entra a `main` apenas anda, con sus tests: el build sin advertencias,
 los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió. Publicar en dev va con el sí del titular.
 
 1. **MW1, la base** ([AB-294](https://ezequielellena0003.atlassian.net/browse/AB-294)). Ningún worker cambia todavía:

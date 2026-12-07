@@ -1,6 +1,6 @@
 # Persistence: PostgreSQL y límite de guardado
 
-`ApplicationDbContext` configura el modelo; `UnitOfWork` abre, confirma y deshace transacciones; `PersistenceRegistration` registra contexto, interceptores, repositorios, lectores, salud y seed; `WorkNotices` despierta a los workers cuando se guarda su trabajo (ADR 0038).
+`ApplicationDbContext` configura el modelo; `UnitOfWork` abre, confirma y deshace transacciones; `PersistenceRegistration` registra contexto, interceptores, repositorios, lectores, salud y seed.
 
 ## Al modificar
 
