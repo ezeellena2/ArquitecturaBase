@@ -78,6 +78,7 @@ internal sealed class WhatsAppOptions
     public bool ProcessInboundInBackground { get; init; } = true;
     public bool ProcessFlowsInBackground { get; set; } = true;
     public bool ProcessOutgoingInBackground { get; init; } = true;
+    public bool ProcessAccessInBackground { get; init; } = true;
 
     /// <summary>
     /// Solo para el número de prueba de Meta (spec 16): su lista de destinatarios guarda los celulares argentinos sin

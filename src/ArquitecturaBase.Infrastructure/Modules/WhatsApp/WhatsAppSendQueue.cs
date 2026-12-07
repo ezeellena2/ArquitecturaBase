@@ -1,26 +1,37 @@
 using System.Threading.Channels;
-using ArquitecturaBase.Infrastructure.Delivery;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Infrastructure.Delivery;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
 /// <summary>
-/// Productive instances enlist encrypted module content in the caller transaction. The two-argument
-/// constructor keeps a bounded memory channel only for isolated transport tests.
+/// Productive instances enlist encrypted module content and publish <see cref="WhatsAppAccessPending"/> in the caller transaction
+/// (ADR 0015, ADR 0039). The two-argument constructor keeps a bounded memory channel only for isolated capacity tests.
 /// </summary>
-internal sealed partial class WhatsAppSendQueue : IWhatsAppSendQueue, IMessageSource<WhatsAppOutboundMessage>
+internal sealed partial class WhatsAppSendQueue : IWhatsAppSendQueue
 {
     private readonly Channel<WhatsAppOutboundMessage> _channel;
     private readonly ILogger<WhatsAppSendQueue> _logger;
     private readonly int _capacity;
     private readonly DurableMessageStore? _store;
+    private readonly IMessageOutbox? _outbox;
 
-    public WhatsAppSendQueue(IOptions<WhatsAppOptions> options, ILogger<WhatsAppSendQueue> logger, DurableMessageStore store) : this(options, logger)
+    public WhatsAppSendQueue(
+        IOptions<WhatsAppOptions> options,
+        ILogger<WhatsAppSendQueue> logger,
+        DurableMessageStore store,
+        IMessageOutbox outbox)
+        : this(options, logger)
     {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(outbox);
         _store = store;
+        _outbox = outbox;
     }
 
     public WhatsAppSendQueue(IOptions<WhatsAppOptions> options, ILogger<WhatsAppSendQueue> logger)
@@ -39,37 +50,27 @@ internal sealed partial class WhatsAppSendQueue : IWhatsAppSendQueue, IMessageSo
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (_store is not null)
+        if (_store is null)
         {
-            return _store.TryEnqueue("whatsapp-access", _capacity, message.GetType().Name, WhatsAppQueuedMessageCodec.Serialize(message), message.ExpiresAtUtc);
+            if (_channel.Writer.TryWrite(message))
+            {
+                return true;
+            }
         }
-
-        if (_channel.Writer.TryWrite(message))
+        else if (_store.TryEnqueue(
+            IWhatsAppAccessRoundService.Channel,
+            _capacity,
+            message.GetType().Name,
+            WhatsAppQueuedMessageCodec.Serialize(message),
+            message.ExpiresAtUtc))
         {
+            _outbox!.Publish(new WhatsAppAccessPending());
             return true;
         }
 
         LogQueueFull(_logger, _capacity);
 
         return false;
-    }
-
-    private WhatsAppOutboundMessage? _current;
-
-    public async IAsyncEnumerable<WhatsAppOutboundMessage> ReadAllAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        await foreach (var message in _channel.Reader.ReadAllAsync(cancellationToken))
-        {
-            _current = message;
-            yield return message;
-            _current = null;
-        }
-    }
-
-    /// <summary>H8: in the transport tests' memory, a message given back returns to the channel for the next reader.</summary>
-    public void GiveBackCurrent()
-    {
-        if (_current is { } message && _channel.Writer.TryWrite(message)) _current = null;
     }
 
     // Sin el destinatario ni el contenido, que puede llevar un código o un enlace.

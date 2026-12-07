@@ -1,8 +1,6 @@
 using ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Delivery;
-using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -47,6 +45,7 @@ public sealed partial class ApiFactory
         // saben qué respondió a qué. WhatsAppBotTests prende el ciclo en segundo plano para probarlo.
         builder.UseSetting("WhatsApp:ProcessInboundInBackground", "false");
         builder.UseSetting("WhatsApp:ProcessOutgoingInBackground", "false");
+        builder.UseSetting("WhatsApp:ProcessAccessInBackground", "false");
 
         // Las respuestas de Flow tampoco (ADR 0039): sin esto, su handler de Wolverine se registra y las procesa solo.
         // WhatsAppFlowRepliesPendingTests lo prende para probarlo.
@@ -72,14 +71,6 @@ public sealed partial class ApiFactory
     {
         services.RemoveAll<IWhatsAppSendQueue>();
         services.AddSingleton<IWhatsAppSendQueue>(WhatsApp);
-        // A host using the capturing producer must not consume deliveries belonging to a real-queue clone.
-        services.AddSingleton<IMessageSource<WhatsAppOutboundMessage>>(provider =>
-        {
-            using var scope = provider.CreateScope();
-            return scope.ServiceProvider.GetRequiredService<IWhatsAppSendQueue>() is WhatsAppSendQueue
-                ? ActivatorUtilities.CreateInstance<WhatsAppMessageSource>(provider)
-                : new IdleMessageSource<WhatsAppOutboundMessage>();
-        });
 
         // Por si algo llegara al cliente de Meta sin pasar por la cola: falla acá en lugar de salir a internet. Un test
         // que necesite respuestas de Meta cambia este handler con WithWebHostBuilder.

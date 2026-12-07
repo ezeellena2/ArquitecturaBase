@@ -1,9 +1,11 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
@@ -37,6 +39,7 @@ public static class WhatsAppInfrastructureRegistration
     /// 64, lo que un contacto espera en memoria frena a pocos otros.
     /// </summary>
     internal const int ContactPartitions = 64;
+    internal const string AccessQueue = "whatsapp-access";
     internal const string InboundQueue = "whatsapp-inbound";
     internal const string OutgoingQueue = "whatsapp-outgoing";
 
@@ -137,6 +140,7 @@ public static class WhatsAppInfrastructureRegistration
             services.AddSingleton<IWhatsAppFlowProvider, DisabledWhatsAppFlowProvider>();
             services.AddSingleton<IWhatsAppPricingAnalyticsClient, DisabledWhatsAppPricingAnalyticsClient>();
             services.AddSingleton<IWhatsAppOutgoingProcessor, DisabledWhatsAppOutgoingProcessor>();
+            services.AddSingleton<IWhatsAppAccessProcessor, DisabledWhatsAppAccessProcessor>();
 
             return services;
         }
@@ -147,11 +151,17 @@ public static class WhatsAppInfrastructureRegistration
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<WhatsAppOptions>, WhatsAppOptionsValidator>();
 
-        services.AddScoped<WhatsAppSendQueue>(provider => new WhatsAppSendQueue(provider.GetRequiredService<IOptions<WhatsAppOptions>>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<WhatsAppSendQueue>>(), provider.GetRequiredService<ArquitecturaBase.Infrastructure.Delivery.DurableMessageStore>()));
+        services.AddScoped<WhatsAppSendQueue>(provider => new WhatsAppSendQueue(
+            provider.GetRequiredService<IOptions<WhatsAppOptions>>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<WhatsAppSendQueue>>(),
+            provider.GetRequiredService<DurableMessageStore>(),
+            provider.GetRequiredService<IMessageOutbox>()));
         services.AddScoped<IWhatsAppSendQueue>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppSendQueue>());
-        services.AddSingleton<ArquitecturaBase.Infrastructure.Delivery.IMessageSource<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppOutboundMessage>, WhatsAppMessageSource>();
-        services.AddHostedService<WhatsAppSenderBackgroundService>();
+        services.AddSingleton<IDurableDeliverySource<WhatsAppOutboundMessage>, WhatsAppMessageSource>();
         services.TryAddSingleton<IWhatsAppDispatchCoordinator, WhatsAppDispatchCoordinator>();
+        services.AddSingleton<WhatsAppAccessProcessor>();
+        services.AddSingleton<IWhatsAppAccessProcessor>(provider => provider.GetRequiredService<WhatsAppAccessProcessor>());
+        AddAccessQueue(services, section);
         // ADR 0039 (MW2d): un envío de un contacto por aviso; cuándo vuelve el contacto lo dice la vuelta de Application.
         services.AddSingleton<WhatsAppOutgoingProcessor>();
         services.AddSingleton<IWhatsAppOutgoingProcessor>(provider => provider.GetRequiredService<WhatsAppOutgoingProcessor>());
@@ -217,6 +227,23 @@ public static class WhatsAppInfrastructureRegistration
         // corre en segundo plano. El plazo se lee de Configuración › WhatsApp en cada corrida (RC3-A).
         services.AddSingleton<WhatsAppMessageRetentionService>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WhatsAppMessageRetentionService>());
+    }
+
+    private static void AddAccessQueue(IServiceCollection services, IConfigurationSection section)
+    {
+        if (!section.GetValue(nameof(WhatsAppOptions.ProcessAccessInBackground), true))
+        {
+            return;
+        }
+
+        services.AddHostedService<WhatsAppAccessStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<WhatsAppAccessPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppAccessRoundService>();
+            wolverine.LocalQueue(AccessQueue).Sequential();
+            wolverine.PublishMessage<WhatsAppAccessPending>().ToLocalQueue(AccessQueue);
+        });
     }
 
     /// <summary>

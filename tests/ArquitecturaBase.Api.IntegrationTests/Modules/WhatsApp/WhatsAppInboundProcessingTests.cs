@@ -194,11 +194,10 @@ public sealed class WhatsAppInboundProcessingTests(ApiFactory factory)
     {
         var waMessageId = MetaWebhook.UniqueWaMessageId();
         var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(waMessageId));
-        await using var api = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<ArquitecturaBase.Infrastructure.Delivery.IMessageSource<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppOutboundMessage>, WhatsAppMessageSource>();
-                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
-            }));
+        await using var api = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
+            .ConfigureTestServices(services =>
+                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta)));
         using var client = api.CreateClient();
         var person = Person.Unique();
         using var hello = await PostSignedAsync(client, person.Says("Hola", Now.AddSeconds(-5)));

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -10,8 +11,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 internal static class WhatsAppQueuedMessageCodec
 {
     /// <summary>N27 and H25: the types this version reads; the queue gives it no other.</summary>
-    public static IReadOnlyCollection<string> MessageTypes { get; } = [nameof(WhatsAppTextMessage), nameof(WhatsAppLinkButtonMessage),
-        nameof(WhatsAppReplyButtonsMessage), nameof(WhatsAppLoginCodeMessage), nameof(WhatsAppInvitationMessage)];
+    public static IReadOnlyCollection<string> MessageTypes { get; } = IWhatsAppAccessRoundService.MessageTypes;
 
     // N27 and H25: a member this version does not know makes it unreadable here, so it is left for another copy, not sent without it.
     private static readonly JsonSerializerOptions Strict = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };

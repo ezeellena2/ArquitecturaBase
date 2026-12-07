@@ -28,11 +28,10 @@ public sealed class WhatsAppAccessAndChatTests(ApiFactory factory)
         using var meta = new HeldMetaHandler();
         await using var manualHost = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta)));
-        await using var accessHost = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<ArquitecturaBase.Infrastructure.Delivery.IMessageSource<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppOutboundMessage>, WhatsAppMessageSource>();
-                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
-            }));
+        await using var accessHost = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
+            .ConfigureTestServices(services =>
+                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta)));
         using var client = manualHost.CreateClient();
         var actor = await ReaderAsync(WhatsAppPermissions.Send);
         var bsuid = await WhatsAppTestConversation.ReceiveBusinessAsync(factory, client, phone);

@@ -54,6 +54,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
     {
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("WhatsApp:PhoneNumberId", phoneNumberId)
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
             .UseDefaultServiceProvider((_, options) => options.ValidateOnBuild = true));
         using var client = api.CreateClient();
 
@@ -63,7 +64,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(api.Services.GetRequiredService<IWhatsAppAvailability>().IsEnabled);
         Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundStartup);
-        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppSenderBackgroundService);
+        Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppAccessStartup);
         Assert.Equal(HealthStatus.Healthy, health.Entries[WhatsAppHealthCheck.Name].Status);
         Assert.Equal("disabled", health.Entries[WhatsAppHealthCheck.Name].Description);
     }
@@ -110,6 +111,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("WhatsApp:AppSecret", "")
             .UseSetting("WhatsApp:VerifyToken", "")
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
             .UseDefaultServiceProvider((_, options) => options.ValidateOnBuild = true)
             .ConfigureLogging(logging => logging.AddFakeLogging()));
         using var client = api.CreateClient();
@@ -130,7 +132,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         Assert.True(availability.IsEnabled);
         Assert.False(availability.IsWebhookEnabled);
         Assert.DoesNotContain(api.Services.GetServices<IHostedService>(), service => service is WhatsAppInboundStartup);
-        Assert.Contains(api.Services.GetServices<IHostedService>(), service => service is WhatsAppSenderBackgroundService);
+        Assert.Contains(api.Services.GetServices<IHostedService>(), service => service is WhatsAppAccessStartup);
 
         var notice = Assert.Single(notices);
         Assert.Equal(LogLevel.Warning, notice.Level);

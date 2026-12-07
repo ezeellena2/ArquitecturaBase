@@ -379,13 +379,15 @@ public sealed partial class UserInvitationEndpointsTests
 
     /// <summary>Una Api con la cola de verdad y la Graph API de mentira: el mensaje sale, y el sender lo guarda.</summary>
     private WebApplicationFactory<Program> WithRealQueue(FakeMetaHandler meta, Action<IServiceCollection>? more = null) =>
-        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
-            services.RemoveAll<IWhatsAppSendQueue>();
-            services.AddScoped<IWhatsAppSendQueue>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppSendQueue>());
-            more?.Invoke(services);
-        }));
+        factory.WithWebHostBuilder(builder => builder
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
+            .ConfigureTestServices(services =>
+            {
+                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
+                services.RemoveAll<IWhatsAppSendQueue>();
+                services.AddScoped<IWhatsAppSendQueue>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppSendQueue>());
+                more?.Invoke(services);
+            }));
 
     /// <summary>La cola corre en segundo plano: lo que guarda aparece en la base cuando termina.</summary>
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)

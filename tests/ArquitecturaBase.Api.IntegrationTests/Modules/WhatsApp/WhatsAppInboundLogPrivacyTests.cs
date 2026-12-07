@@ -34,12 +34,10 @@ public sealed class WhatsAppInboundLogPrivacyTests(ApiFactory factory)
         var meta = new FakeMetaHandler(call => FakeMetaHandler.Success(sentIds[call - 1]));
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("Logging:LogLevel:Default", "Trace")
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
             .ConfigureLogging(logging => logging.AddFakeLogging())
             .ConfigureTestServices(services =>
-                {
-                services.AddSingleton<ArquitecturaBase.Infrastructure.Delivery.IMessageSource<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppOutboundMessage>, WhatsAppMessageSource>();
-                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
-            }));
+                services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta)));
         using var client = api.CreateClient();
         var now = MetaWebhook.TruncatedToSeconds(factory.Clock.GetUtcNow().UtcDateTime);
 

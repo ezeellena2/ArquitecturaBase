@@ -59,7 +59,6 @@ public sealed class QueuedDelivery : Entity
         if (ClaimedAtUtc is null) throw new InvalidOperationException("Only a claimed delivery can be given back.");
         ClaimedAtUtc = null;
         AvailableAtUtc = null;
-        SendFailures = 0;
     }
 
     /// <summary>

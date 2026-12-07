@@ -44,7 +44,7 @@ public sealed class QueuedDeliveryTests
 
         delivery.Release();
 
-        Assert.Equal(((DateTime?)null, (DateTime?)null, 0), (delivery.ClaimedAtUtc, delivery.AvailableAtUtc, delivery.SendFailures));
+        Assert.Equal(((DateTime?)null, (DateTime?)null, 1), (delivery.ClaimedAtUtc, delivery.AvailableAtUtc, delivery.SendFailures));
         delivery.Claim(Now.AddSeconds(7));
         Assert.Equal(Now.AddSeconds(7), delivery.ClaimedAtUtc);
     }

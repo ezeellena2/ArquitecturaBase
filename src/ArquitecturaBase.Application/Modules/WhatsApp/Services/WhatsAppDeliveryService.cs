@@ -12,7 +12,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 /// <summary>
 /// Registra en el historial lo que la cola de WhatsApp mandó o no pudo mandar. Cada registro corre en su propio límite
-/// (ExecuteInTransactionAsync con OnSuccess), en el scope que abre WhatsAppSenderBackgroundService después del HTTP a
+/// (ExecuteInTransactionAsync con OnSuccess), en el scope que abre el procesador de acceso después del HTTP a
 /// Meta, que va fuera de toda transacción.
 /// </summary>
 internal sealed class WhatsAppDeliveryService(
