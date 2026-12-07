@@ -118,7 +118,9 @@ Azure, falta:
    WhatsApp y Formularios escriben dos líneas en cada vuelta aunque no tengan trabajo, y suman unos 340 MB de log por día
    en cada instalación. Pasados los 5 GB gratis del mes de la cuenta, Log Analytics cobra por eso unos USD 28 por mes por
    instalación, y el costo queda por encima del de la [receta](../deploy/produccion-por-cliente.md). La regla que lo
-   evita ya está en [backend.md](../architecture/backend.md#validación-guardado-y-errores).
+   evita ya está en [backend.md](../architecture/backend.md#validación-guardado-y-errores). El 2026-12-06 se bajó el
+   log por configuración en las tres instalaciones y el titular decidió que los workers dejen de preguntar:
+   [los workers esperan un aviso](#los-workers-esperan-un-aviso-av-2026-12-06).
 
 ## Fuera de este plan
 
@@ -261,3 +263,49 @@ escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo 
 `37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests) y probado a mano ahí:
 piezas propias del panel, el bloqueo por contraste, ↺, «Todos en automático» y las flechas con y sin panel; dev quedó sin
 piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con piezas propias de la marca cargadas a mano.
+
+## Los workers esperan un aviso (AV, 2026-12-06)
+
+Estado: **decidido el 2026-12-06 ([ADR 0038](../decisions/0038-los-workers-esperan-un-aviso.md),
+[AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288)); en programación.** Sale de
+[AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271).
+
+**Por qué.** Unos diez workers preguntan a la base cada 1 o 2 segundos si hay trabajo. Lo medido ese día en Azure:
+- **Log:** unos 0,33 GB por día en cada instalación con WhatsApp.
+- **Procesador:** la Api, sin gente, usa unos 0,05 núcleos y recibe unos 20 KB/s, así que se cobra como activa las 24
+  horas: unos USD 27 por mes más que quieta, por instalación.
+- **Demora:** cada respuesta espera vueltas de workers. El 2026-10-21, con la IA simulada, un texto recibido tardaba 6,56 s
+  en salir.
+
+**Mientras tanto.** Las tres instalaciones llevan `Logging__LogLevel__<categoría>=Warning` para cuatro servicios:
+`WhatsAppChatDispatchService`, `WhatsAppFlowDispatchService`, `FormPublicationDispatchService` y
+`FormActionDispatchService`.
+- Las líneas del sondeo pasaron a cero.
+- Esos servicios no registran su «Handling/Handled», pero sí sus fallas.
+- Publicar no lo borra, porque sólo cambia la imagen; se saca en AV6.
+
+**Cortes.** Cada uno entra a `main` apenas anda, con sus tests:
+- **AV1, la pieza:**
+  - una conexión por copia que escucha (`LISTEN`);
+  - el aviso en la transacción que deja trabajo, que también suena al devolverlo o reprogramarlo;
+  - el despertador de cada tipo de trabajo;
+  - la revisión al arrancar y al reconectar.
+
+  Con PostgreSQL, los tests prueban que avisa al confirmar, que no avisa con un rollback y que despierta al reconectar.
+- **AV2, la respuesta de WhatsApp:** la salida, los carriles y la reconciliación del asistente y la entrada, sin los
+  repasos de 30 s ni de 2 s. La latencia se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
+- **AV3, el correo y el acceso por WhatsApp** (`DurableMessageSource`).
+- **AV4, formularios y Flows:** en formularios, las publicaciones, las acciones y la relectura de documentos; en Flows, la
+  publicación, el retiro y las respuestas.
+- **AV5, Soporte y ARCA:** Soporte, sin su repaso de 30 s; en ARCA, los comprobantes y el robot.
+- **AV6, el cierre:**
+  - el test de arquitectura contra los bucles con espera fija;
+  - la regla en [backend.md](../architecture/backend.md#validación-guardado-y-errores);
+  - sacar el parche del log;
+  - medir en Azure el log, el procesador y si la Api pasa a la tarifa quieta.
+
+**Hecho cuando:**
+- ningún worker tiene un bucle con espera fija;
+- sin trabajo, la app no consulta la base;
+- lo que se guarda para mandar sale sin esperar una vuelta;
+- está publicado en dev y en cada cliente y medido.
