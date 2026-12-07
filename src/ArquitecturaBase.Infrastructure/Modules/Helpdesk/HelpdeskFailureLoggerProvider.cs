@@ -12,7 +12,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// excepción, que pueden traer datos de personas. Nunca espera ni lanza. Ignora las categorías del módulo (sus espacios de nombres
 /// <c>Modules.Helpdesk</c>), así una falla al guardar un pedido no se realimenta, y las de EF Core (<c>Microsoft.EntityFrameworkCore.*</c>)
 /// y Npgsql (<c>Npgsql*</c>): anotan como Error un choque único que la app maneja como respuesta normal y, en una falla de la base sin
-/// manejar, lo mismo que anota quien la recibe (el 500, con su ruta), sin decir dónde pasó. Lo registra el módulo, sólo prendido.
+/// manejar, lo mismo que anota quien la recibe (el 500, con su ruta), sin decir dónde pasó. Tampoco las de Wolverine, JasperFx y
+/// Hangfire (ADR 0039): con un despacho en un mensaje, una falla de Jira crearía un pedido que encola otro despacho; la anota el
+/// servicio dueño, con su lugar. Lo registra el módulo, sólo prendido.
 /// </summary>
 internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, TimeProvider timeProvider) : ILoggerProvider
 {
@@ -20,8 +22,12 @@ internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, 
     private const string EntityFrameworkCore = "Microsoft.EntityFrameworkCore";
     private const string Npgsql = "Npgsql";
 
+    private static readonly string[] MessagingLibraries = ["Wolverine", "JasperFx", "Hangfire"];
+
     public ILogger CreateLogger(string categoryName) =>
-        IsModuleCategory(categoryName) || IsDatabaseCategory(categoryName) ? NullLogger.Instance : new FailureLogger(categoryName, queue, timeProvider);
+        IsModuleCategory(categoryName) || IsDatabaseCategory(categoryName) || IsMessagingCategory(categoryName)
+            ? NullLogger.Instance
+            : new FailureLogger(categoryName, queue, timeProvider);
 
     public void Dispose()
     {
@@ -35,6 +41,10 @@ internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, 
         category == EntityFrameworkCore
         || category.StartsWith(EntityFrameworkCore + ".", StringComparison.Ordinal)
         || category.StartsWith(Npgsql, StringComparison.Ordinal);
+
+    // A failed handler or job is logged by its owning service; the library's own log would feed a dispatch back (AB-293, H4).
+    private static bool IsMessagingCategory(string category) =>
+        MessagingLibraries.Any(library => category == library || category.StartsWith(library + ".", StringComparison.Ordinal));
 
     private sealed class FailureLogger(string category, HelpdeskFailureQueue queue, TimeProvider timeProvider) : ILogger
     {

@@ -693,7 +693,9 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
   (`Microsoft.EntityFrameworkCore.*`) ni las de Npgsql (`Npgsql*`), que anotan como Error, sin ruta, un choque único que la app
   maneja como respuesta normal (el webhook de WhatsApp, los `*Linker` que vinculan contactos, la idempotencia por `ProposalId`, `AlreadyJoined`) y, en una
   falla de la base sin manejar, lo mismo que anota quien la recibe: un 500 por la base crea un solo pedido, el de su ruta
-  (AB-261).
+  (AB-261). Tampoco las de Wolverine, JasperFx y Hangfire (`Wolverine*`, `JasperFx*`, `Hangfire*`): con un despacho en un
+  mensaje, una falla de Jira crearía un pedido que encola otro despacho, y así en bucle. Esa falla la anota el servicio
+  dueño, desde su lugar ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), AB-293).
 - **La huella:** el SHA-256 en hexadecimal de `categoría|EventId|tipo|ruta` (64 caracteres), sin el código ni la hora. El
   tipo es el de la excepción o, sin ella, el nombre del EventId («Evento ‹número›» si no tiene); dónde, la ruta o, sin ella,
   el último segmento de la categoría. Hay un pedido por huella, con un índice único filtrado.

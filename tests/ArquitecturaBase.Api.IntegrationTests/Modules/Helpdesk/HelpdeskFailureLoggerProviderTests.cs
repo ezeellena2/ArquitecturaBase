@@ -100,6 +100,26 @@ public sealed class HelpdeskFailureLoggerProviderTests
         Assert.Equal(taken, queue.TryRead(out _));
     }
 
+    [Theory]
+    [InlineData("Wolverine.Runtime.WolverineRuntime", false)]
+    [InlineData("Wolverine.RDBMS.DurabilityAgent", false)]
+    [InlineData("Wolverine", false)]
+    [InlineData("JasperFx.CodeGeneration", false)]
+    [InlineData("Hangfire.Server.Worker", false)]
+    [InlineData("Hangfire", false)]
+    [InlineData("WolverineCompanion.Worker", true)]
+    [InlineData("ArquitecturaBase.Infrastructure.Messaging.MessageOutbox", true)]
+    public void Wolverine_and_Hangfire_are_ignored_so_a_failed_dispatch_does_not_feed_back(string category, bool taken)
+    {
+        var (queue, provider) = Provider();
+        var logger = provider.CreateLogger(category);
+
+        logger.Log(LogLevel.Error, new EventId(10000, "HandlerFailed"), "state", new InvalidOperationException(), (state, _) => state);
+
+        Assert.Equal(taken, logger.IsEnabled(LogLevel.Error));
+        Assert.Equal(taken, queue.TryRead(out _));
+    }
+
     [Fact]
     public async Task What_is_logged_while_a_failure_is_recorded_is_ignored_only_in_that_flow()
     {
