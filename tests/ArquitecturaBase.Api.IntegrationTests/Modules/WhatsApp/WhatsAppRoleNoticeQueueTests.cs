@@ -18,28 +18,29 @@ using Microsoft.Extensions.Time.Testing;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// How the shared outgoing chooses the next chat (H12 and H31), with PostgreSQL, Redis and Meta simulated: what answers someone goes
-/// before the rules' notices, a person in their six-second wait does not hold back the others, a person with a send in progress is
-/// not taken again, and within a chat the order stays.
+/// How each chat goes out (ADR 0039, MW2d), with PostgreSQL, Redis and Meta simulated: every chat runs with its own notice, so a reply
+/// does not wait for the rules' notices nor for another person's six seconds; a person with a send in progress is not taken again,
+/// and within a chat the order stays, whatever the kind of each send.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // H31: with the notices of a role already in the queue, an operator's reply to another chat goes out first; the notices follow
-    // in their order.
+    // MW2d: with the notices of a role already in the queue, an operator's reply goes out with its own notice, without waiting for
+    // them; each notice goes out with its chat's.
     [Fact]
-    public async Task A_manual_reply_goes_out_before_the_notices_of_a_role_already_in_the_queue()
+    public async Task A_manual_reply_goes_out_without_waiting_for_the_notices_of_a_role_already_in_the_queue()
     {
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct, clock);
         var runId = Guid.NewGuid();
-        const int roleRecipients = 3;
-        for (var index = 0; index < roleRecipients; index++)
+        var roleRecipients = new List<Guid>();
+        for (var index = 0; index < 3; index++)
         {
             var recipient = await scenario.RecipientAsync(clock.GetUtcNow().UtcDateTime, Ct);
             await NoticeAsync(scenario, runId, recipient.UserId, "Aviso de rol " + index);
+            roleRecipients.Add(recipient.ContactId);
             clock.Advance(TimeSpan.FromMilliseconds(1));
         }
         var manualRecipient = await scenario.RecipientAsync(clock.GetUtcNow().UtcDateTime, Ct);
@@ -48,26 +49,26 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         using var accepted = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{manualRecipient.ContactId}/messages",
             JsonContent.Create(new { requestId = Guid.NewGuid(), body = "Atención manual" }), userId: actor.ToString());
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
         var dispatchMilliseconds = new List<double>();
-        for (var index = 0; index <= roleRecipients; index++)
+
+        foreach (var contactId in roleRecipients.Prepend(manualRecipient.ContactId))
         {
             var elapsed = Stopwatch.StartNew();
-            await worker.ProcessNextAsync(Ct);
+            Assert.True(await worker.ProcessContactAsync(contactId, Ct));
             dispatchMilliseconds.Add(elapsed.Elapsed.TotalMilliseconds);
-            Assert.Equal(index + 1, scenario.Cloud.Messages.Count);
+            if (contactId == manualRecipient.ContactId) Assert.Equal(["Atención manual"], Bodies(scenario));
         }
 
         Assert.Equal(["Atención manual", "Aviso de rol 0", "Aviso de rol 1", "Aviso de rol 2"], Bodies(scenario));
-        await worker.ProcessNextAsync(Ct);
-        Assert.Equal(roleRecipients + 1, scenario.Cloud.Messages.Count);
-        await WhatsAppRoleQueueMeasurement.WriteAsync(roleRecipients, 1, dispatchMilliseconds, Ct);
+        Assert.False(await worker.ProcessNextAsync(Ct));
+        await WhatsAppRoleQueueMeasurement.WriteAsync(roleRecipients.Count, 1, dispatchMilliseconds, Ct);
     }
 
-    // H31 with the order of a chat: Ana has a notice at the head and a reply behind it, so her chat goes first and her notice goes
-    // out before Beto's older one; her reply follows in her order, after her six seconds, when nobody else is left.
+    // The order of a chat: Ana has a notice at the head and a reply behind it; her chat sends them in that order, the reply after
+    // her six seconds, and Beto's chat goes out on its own.
     [Fact]
-    public async Task A_chat_with_a_reply_behind_its_notice_goes_first_and_keeps_its_order()
+    public async Task A_chat_keeps_its_order_whatever_the_kind_of_each_send()
     {
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct, clock);
@@ -82,16 +83,17 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         using var accepted = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{ana.ContactId}/messages",
             JsonContent.Create(new { requestId = Guid.NewGuid(), body = "Respuesta para Ana" }), userId: actor.ToString());
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
-        for (var index = 0; index < 3; index++) await worker.ProcessNextAsync(Ct);
+        for (var index = 0; index < 2; index++) Assert.True(await worker.ProcessContactAsync(ana.ContactId, Ct));
+        Assert.True(await worker.ProcessContactAsync(beto.ContactId, Ct));
 
-        Assert.Equal(["Aviso para Ana", "Aviso para Beto", "Respuesta para Ana"], Bodies(scenario));
+        Assert.Equal(["Aviso para Ana", "Respuesta para Ana", "Aviso para Beto"], Bodies(scenario));
     }
 
-    // H12: while Ana waits her six seconds, Beto's message goes out; Ana's second one follows when nobody else is left, in her order.
+    // H12: while Ana waits her six seconds, Beto's chat goes out with its own notice; Ana's second message follows in her order.
     [Fact]
-    public async Task Two_messages_to_one_person_do_not_hold_back_the_others()
+    public async Task Two_messages_to_one_person_do_not_hold_back_another_chat()
     {
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct, clock);
@@ -102,17 +104,21 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         await NoticeAsync(scenario, Guid.NewGuid(), ana.UserId, "Segundo para Ana");
         clock.Advance(TimeSpan.FromMilliseconds(1));
         await NoticeAsync(scenario, Guid.NewGuid(), beto.UserId, "Para Beto");
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
-        for (var index = 0; index < 3; index++) await worker.ProcessNextAsync(Ct);
+        Assert.True(await worker.ProcessContactAsync(ana.ContactId, Ct));
+        var betoRound = Stopwatch.StartNew();
+        Assert.True(await worker.ProcessContactAsync(beto.ContactId, Ct));
+        Assert.True(betoRound.Elapsed < WhatsAppDispatchPacing.RecipientWait, "Beto's chat does not wait for Ana's six seconds.");
+        Assert.True(await worker.ProcessContactAsync(ana.ContactId, Ct));
 
         Assert.Equal(["Primero para Ana", "Para Beto", "Segundo para Ana"], Bodies(scenario));
     }
 
-    // The condition H23 asks for, seen with one copy: while Ana's send is in progress nothing else of hers is taken, so another copy
-    // cannot overtake it; Beto's goes on, and once nothing else can go out the queue has nothing to give.
+    // H23, seen with one copy: while Ana's send is in progress nothing else of hers is taken, so another copy cannot overtake it;
+    // Beto's chat goes on.
     [Fact]
-    public async Task A_person_with_a_send_in_progress_is_not_taken_while_the_others_go_out()
+    public async Task A_person_with_a_send_in_progress_is_not_taken_while_another_chat_goes_out()
     {
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct, clock);
@@ -124,13 +130,13 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         clock.Advance(TimeSpan.FromMilliseconds(1));
         await NoticeAsync(scenario, Guid.NewGuid(), beto.UserId, "Para Beto");
 
-        var first = await ReserveAsync(scenario);
-        var second = await ReserveAsync(scenario);
-        var third = await ReserveAsync(scenario);
+        var first = await ReserveAsync(scenario, ana.ContactId);
+        var again = await ReserveAsync(scenario, ana.ContactId);
+        var other = await ReserveAsync(scenario, beto.ContactId);
 
         Assert.Equal(("Primero para Ana", ana.ContactId), (first?.Body, first?.ContactId));
-        Assert.Equal(("Para Beto", beto.ContactId), (second?.Body, second?.ContactId));
-        Assert.Null(third);
+        Assert.Null(again);
+        Assert.Equal(("Para Beto", beto.ContactId), (other?.Body, other?.ContactId));
     }
 
     // H7: Ana's first notice does not go out (the connection failed before Meta): it waits for its next attempt in its place, so
@@ -150,7 +156,7 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         var calls = 0;
         scenario.Cloud.Respond = () => ++calls == 1 ? WhatsAppSendResult.Failed(WhatsAppSendFailure.Transient)
             : WhatsAppSendResult.Sent("wamid.action-" + Guid.NewGuid().ToString("N"));
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
         await worker.ProcessNextAsync(Ct);
         // Out of her six seconds, Ana's chat still waits for its next attempt: Beto's goes out, and nothing of hers.
@@ -175,7 +181,7 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         var run = Guid.NewGuid();
         await NoticeAsync(scenario, run, ana.UserId, "Para Ana");
         scenario.Cloud.Respond = () => WhatsAppSendResult.Failed(WhatsAppSendFailure.RateLimited, 130429);
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -201,7 +207,7 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         var ana = await scenario.RecipientAsync(clock.GetUtcNow().UtcDateTime, Ct);
         var run = Guid.NewGuid();
         await NoticeAsync(scenario, run, ana.UserId, "Para Ana");
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
         for (var outage = 0; outage < 3; outage++)
         {
@@ -230,7 +236,7 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         var run = Guid.NewGuid();
         await NoticeAsync(scenario, run, ana.UserId, "Para Ana");
 
-        Assert.True(await scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct));
+        Assert.True(await new WhatsAppOutgoingDriver(scenario.Services).ProcessNextAsync(Ct));
 
         Assert.Equal(["Para Ana"], Bodies(scenario));
         Assert.Equal(StructuredRecordActionState.Accepted, (await scenario.ScopeAsync(services => services.GetServices<IStructuredRecordActionChannel>()
@@ -262,9 +268,9 @@ public sealed class WhatsAppRoleNoticeQueueTests(ApiFactory factory)
         Assert.Equal(StructuredRecordActionState.Pending, queued.State);
     }
 
-    private static async Task<WhatsAppDispatchResponse?> ReserveAsync(WhatsAppFormActionScenario scenario)
+    private static async Task<WhatsAppDispatchResponse?> ReserveAsync(WhatsAppFormActionScenario scenario, Guid contactId)
     {
-        var reserved = await scenario.ScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(Ct));
+        var reserved = await scenario.ScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(contactId, Ct));
         Assert.True(reserved.IsSuccess);
         return reserved.Value.Operation;
     }

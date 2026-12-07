@@ -172,7 +172,7 @@ public sealed partial class WhatsAppFormSendingTests
             return;
         }
         Assert.All(prepared.GetProperty("catalogs").EnumerateArray(), summary => Assert.Equal(1, summary.GetProperty("count").GetInt32()));
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var sent = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         Assert.Equal(2, sent.Catalogs.Count);
         Assert.Contains(sent.Catalogs, offer => offer.CatalogId == manualId && offer.Options.Single().Text == "Offered item 0");

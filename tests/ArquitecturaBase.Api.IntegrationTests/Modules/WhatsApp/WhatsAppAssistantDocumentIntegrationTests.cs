@@ -289,7 +289,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Equal(("QuickReplies", "Elegir formulario", 6), (queued.GetProperty("kind").GetString(), queued.GetProperty("listButton").GetString(),
             queued.GetProperty("quickReplies").GetArrayLength()));
 
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 5 && !host.Cloud.Messages.OfType<WhatsAppListMessage>().Any(); round++) await worker.ProcessNextAsync(Ct);
         var sent = Assert.Single(host.Cloud.Messages.OfType<WhatsAppListMessage>());
         Assert.Equal(("No reconocí este documento. ¿Qué querés cargar con él?", "Elegir formulario", 6), (sent.Body, sent.Button, sent.Rows.Count));
@@ -322,7 +322,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var operation = await ReadAndInterpretAsync(host, waMessageId);
         await CompleteAsync(host, person, operation);
         Assert.Equal(WhatsAppOutgoingMessageKind.LocationRequest, (await OutgoingAsync(host, (await ReferenceAsync(host, operation.RequestId)).OutgoingId!.Value)).Kind);
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         await worker.ProcessNextAsync(Ct);
         Assert.IsType<WhatsAppLocationRequestMessage>(Assert.Single(host.Cloud.Messages));
         await LocationAsync(host, person.ContactId);
@@ -552,7 +552,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Assert.Equal(("proposed", 1), (why.GetProperty("kind").GetString(), why.GetProperty("doubtful").GetInt32()));
         }
 
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 5 && host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().Count() < 2; round++) await worker.ProcessNextAsync(Ct);
         var resent = host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().Last();
         Assert.Equal(again.Body, resent.Body);
@@ -681,7 +681,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var mark = Assert.Single(content.Server!.Marks!);
         Assert.Equal((host.Forms.FieldId, StructuredDocumentMarkKind.Invalid, true), (mark.FieldId, mark.Kind, content.Server.Correction));
 
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         var resent = Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages.Last());
         Assert.Equal(again.Body, resent.Body);
         Assert.NotEqual(sent.FlowToken, resent.FlowToken);
@@ -746,7 +746,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     // The outgoing worker runs until the Flow goes out to Meta's double.
     private static async Task<WhatsAppFlowMessageResponse> DispatchFlowAsync(WhatsAppAssistantScenario host)
     {
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 5 && !host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().Any(); round++) await worker.ProcessNextAsync(Ct);
         return Assert.Single(host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>());
     }

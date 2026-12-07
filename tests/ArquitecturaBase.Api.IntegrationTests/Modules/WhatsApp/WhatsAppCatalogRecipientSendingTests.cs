@@ -125,7 +125,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.True((await preparation.ReadJsonAsync()).GetProperty("preparation").GetProperty("canSend").GetBoolean());
         using var accepted = await sender.PostAsJsonAsync($"/api/whatsapp/chats/{contactId}/form-messages", Send(context), Ct);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var sent = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         var payload = WhatsAppMessagePayload.Build(sent, new WhatsAppOptions
         { WabaId = sent.Account.WabaId, PhoneNumberId = sent.Account.PhoneNumberId, GraphApiVersion = sent.Account.GraphApiVersion });

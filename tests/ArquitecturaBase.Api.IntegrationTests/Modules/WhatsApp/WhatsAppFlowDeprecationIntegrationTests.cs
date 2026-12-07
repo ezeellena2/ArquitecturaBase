@@ -492,7 +492,7 @@ public sealed partial class WhatsAppFormSendingTests
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         var before = transport.Messages.Count;
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         Assert.Equal(before + 1, transport.Messages.Count);
         var session = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowSession>().AsNoTracking()
             .SingleAsync(row => row.ContactId == contactId && row.VersionId == versionId, Ct));

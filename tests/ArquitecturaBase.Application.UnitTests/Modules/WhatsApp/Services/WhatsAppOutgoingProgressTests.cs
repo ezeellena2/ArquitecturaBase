@@ -16,7 +16,7 @@ public sealed class WhatsAppOutgoingProgressTests
         if (skipped) host.Repository.SkipPending = true;
         else host.Outgoing.ReserveAssistant(host.Now);
 
-        var result = await host.Service.ReserveAsync(Ct);
+        var result = await host.Service.ReserveAsync(host.Context.Contact.Id, Ct);
 
         Assert.True(result.IsSuccess);
         Assert.False(result.Value.Progressed);
@@ -31,7 +31,7 @@ public sealed class WhatsAppOutgoingProgressTests
         var host = await WhatsAppAssistantDispatchFixture.CreateAsync();
         host.Context.Contact.ChangeMode(WhatsAppConversationMode.Manual, null, DateTime.UnixEpoch);
 
-        var result = await host.Service.ReserveAsync(Ct);
+        var result = await host.Service.ReserveAsync(host.Context.Contact.Id, Ct);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(WhatsAppOutgoingMessageState.Failed, host.Outgoing.State);

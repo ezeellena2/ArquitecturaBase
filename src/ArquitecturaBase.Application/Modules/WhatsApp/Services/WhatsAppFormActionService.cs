@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppFormActionService(IWhatsAppFormActionRepository repository, IWhatsAppFormActionReader reader, IUnitOfWork unitOfWork,
-    WhatsAppFormActionPolicy policy, TimeProvider timeProvider, ILogger<WhatsAppFormActionService> logger) : IWhatsAppFormActionService
+    WhatsAppFormActionPolicy policy, IMessageOutbox outbox, TimeProvider timeProvider, ILogger<WhatsAppFormActionService> logger) : IWhatsAppFormActionService
 {
     public async Task<IReadOnlyList<StructuredRecordActionObservationResponse>> ObserveAsync(IReadOnlyCollection<StructuredRecordActionObservationRequest> requests, CancellationToken cancellationToken)
     {
@@ -90,7 +91,9 @@ internal sealed class WhatsAppFormActionService(IWhatsAppFormActionRepository re
             if (string.IsNullOrWhiteSpace(outgoing.Body)) return Result.Success(Failed(WhatsAppFormActionErrors.InvalidMessage, false));
             if (await policy.ValidateAsync(contact, recipientUserId, outgoing, ct) is { } error)
                 return Result.Success(Failed(error, error != WhatsAppFormActionErrors.RecipientChanged));
-            outgoing.RetryFormAction(controlRevision, timeProvider.GetUtcNow().UtcDateTime);
+            // ADR 0039 (MW2d): a manual retry goes back to the queue of its contact, which hears of it with the same unit of work.
+            if (outgoing.RetryFormAction(controlRevision, timeProvider.GetUtcNow().UtcDateTime))
+                outbox.Publish(new WhatsAppOutgoingPending(outgoing.ContactId));
             return Result.Success(ToStatus(outgoing));
         }, CommitPolicy.OnSuccess, cancellationToken);
         OperationLog.Handled(logger, "RetryWhatsAppFormAction");

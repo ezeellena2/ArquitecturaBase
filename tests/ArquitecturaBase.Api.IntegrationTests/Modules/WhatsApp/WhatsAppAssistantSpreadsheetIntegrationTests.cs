@@ -94,7 +94,7 @@ public sealed class WhatsAppAssistantSpreadsheetIntegrationTests(ApiFactory fact
             review.Body);
         Assert.Equal(["Revisar importación", "Cambiar algo"], review.QuickReplies.Select(reply => reply.Title));
         // The import's summary passes the dispatch check of its reference and goes out, after what was queued before it.
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var turn = 0; turn < 10 && (await OutgoingAsync(host, review.Id)).State == WhatsAppOutgoingMessageState.Pending; turn++)
             await worker.ProcessNextAsync(Ct);
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, (await OutgoingAsync(host, review.Id)).State);

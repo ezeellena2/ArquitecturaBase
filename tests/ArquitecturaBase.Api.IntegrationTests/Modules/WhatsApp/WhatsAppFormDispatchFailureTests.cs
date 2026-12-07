@@ -72,7 +72,7 @@ public sealed partial class WhatsAppFormSendingTests
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         var path = (await accepted.ReadJsonAsync()).GetProperty("recoveryPath").GetString();
-        var worker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Services);
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(providerCalls, failures.ProviderCalls);
         using var outcome = await author.GetAsync(path, Ct);

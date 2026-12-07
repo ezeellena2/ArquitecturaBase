@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
 
-internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbContext) : IWhatsAppConversationRepository
+internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbContext, IMessageOutbox outbox) : IWhatsAppConversationRepository
 {
     public async Task<WhatsAppContact?> GetForUpdateAsync(Guid contactId, CancellationToken cancellationToken)
     {
@@ -59,59 +60,44 @@ internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbCont
             && item.MessageEffectStartedAtUtc.HasValue, cancellationToken);
     }
 
-    public async Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    public async Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
-        var waitingSinceUtc = nowUtc - WhatsAppDispatchPacing.RecipientWait;
-        // Preparation can be recovered to Pending. Always take the contact before its outgoing row,
-        // matching Mark/Complete even if a stale worker is still waiting for the destination lease.
-        // H12: a contact with a send in progress is not taken, so a second copy cannot overtake it (H23); one in its wait goes after
-        // the others and, alone, waits its turn at the lease. H31: what answers someone goes before a rule's notice. H7: a chat whose
-        // head waits for its next attempt does not go out, so nothing overtakes it.
+        // ADR 0039 (MW2d): the contact of the notice before its outgoing row, as Mark and Complete take them; it waits for whoever
+        // holds it, so a round never mistakes a contact taken for a moment for one with nothing to send.
         var contact = (await dbContext.Set<WhatsAppContact>()
-            .FromSql($"""
-                SELECT c.* FROM "WhatsAppContacts" AS c
-                JOIN "WhatsAppOutgoingMessages" AS o ON o."ContactId" = c."Id"
-                WHERE o."State" = 'Pending' AND (c."LastDispatchAtUtc" IS NULL OR c."LastDispatchAtUtc" <= {waitingSinceUtc})
-                  AND NOT EXISTS (SELECT 1 FROM "WhatsAppOutgoingMessages" AS s WHERE s."ContactId" = c."Id"
-                    AND (s."State" = 'Sending' OR s."State" = 'Pending' AND s."NextAttemptAtUtc" > {nowUtc}))
-                ORDER BY o."IsNotice", o."RequestedAtUtc", o."Id"
-                LIMIT 1 FOR NO KEY UPDATE OF c SKIP LOCKED
-                """)
-            .ToListAsync(cancellationToken)).SingleOrDefault()
-            ?? (await dbContext.Set<WhatsAppContact>()
-            .FromSql($"""
-                SELECT c.* FROM "WhatsAppContacts" AS c
-                JOIN "WhatsAppOutgoingMessages" AS o ON o."ContactId" = c."Id"
-                WHERE o."State" = 'Pending' AND c."LastDispatchAtUtc" > {waitingSinceUtc}
-                  AND NOT EXISTS (SELECT 1 FROM "WhatsAppOutgoingMessages" AS s WHERE s."ContactId" = c."Id"
-                    AND (s."State" = 'Sending' OR s."State" = 'Pending' AND s."NextAttemptAtUtc" > {nowUtc}))
-                ORDER BY o."IsNotice", o."RequestedAtUtc", o."Id"
-                LIMIT 1 FOR NO KEY UPDATE OF c SKIP LOCKED
-                """)
+            .FromSql($"""SELECT * FROM "WhatsAppContacts" WHERE "Id" = {contactId} FOR NO KEY UPDATE""")
             .ToListAsync(cancellationToken)).SingleOrDefault();
         if (contact is null) return null;
-        // Within a chat the order stays, whatever the mark. The send in progress is asked again here, with the contact already
-        // locked and a fresh snapshot: the choice above may have seen the contact before another copy's reservation committed.
+        // H23: a contact with a send in progress is not taken again; H7: a head that waits for its next attempt holds the chat, so
+        // nothing overtakes it. Within a chat the order stays, whatever the mark.
         var rows = await dbContext.Set<WhatsAppOutgoingMessage>()
             .FromSql($"""
-                SELECT * FROM "WhatsAppOutgoingMessages" WHERE "ContactId" = {contact.Id} AND "State" = 'Pending'
-                  AND NOT EXISTS (SELECT 1 FROM "WhatsAppOutgoingMessages" AS s WHERE s."ContactId" = {contact.Id}
+                SELECT * FROM "WhatsAppOutgoingMessages" WHERE "ContactId" = {contactId} AND "State" = 'Pending'
+                  AND NOT EXISTS (SELECT 1 FROM "WhatsAppOutgoingMessages" AS s WHERE s."ContactId" = {contactId}
                     AND (s."State" = 'Sending' OR s."State" = 'Pending' AND s."NextAttemptAtUtc" > {nowUtc}))
-                ORDER BY "RequestedAtUtc", "Id" LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED
+                ORDER BY "RequestedAtUtc", "Id" LIMIT 1 FOR NO KEY UPDATE
                 """)
             .ToListAsync(cancellationToken);
         return rows.SingleOrDefault();
     }
 
-    public async Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(DateTime cutoffUtc, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoffUtc, CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
         return await dbContext.Set<WhatsAppOutgoingMessage>()
-            .FromSql($"""SELECT * FROM "WhatsAppOutgoingMessages" WHERE "State" = 'Sending' AND "StartedAtUtc" < {cutoffUtc} ORDER BY "Id" FOR NO KEY UPDATE SKIP LOCKED""")
+            .FromSql($"""
+                SELECT * FROM "WhatsAppOutgoingMessages" WHERE "ContactId" = {contactId} AND "State" = 'Sending' AND "StartedAtUtc" <= {cutoffUtc}
+                ORDER BY "Id" FOR NO KEY UPDATE SKIP LOCKED
+                """)
             .ToListAsync(cancellationToken);
     }
 
     public void Add(WhatsAppReadState state) => dbContext.Set<WhatsAppReadState>().Add(state);
-    public void Add(WhatsAppOutgoingMessage outgoing) => dbContext.Set<WhatsAppOutgoingMessage>().Add(outgoing);
+    public void Add(WhatsAppOutgoingMessage outgoing)
+    {
+        // ADR 0039 (MW2d, H11): the outgoing of the contact hears of the send in the same unit of work: whoever adds one cannot forget it.
+        dbContext.Set<WhatsAppOutgoingMessage>().Add(outgoing);
+        outbox.Publish(new WhatsAppOutgoingPending(outgoing.ContactId));
+    }
 }

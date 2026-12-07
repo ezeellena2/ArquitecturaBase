@@ -37,7 +37,7 @@ public sealed class WhatsAppFormActionReplyTests(ApiFactory factory)
             Channel(services).EnqueueAsync(new(run, recipient.UserId, "¿La emito?") { Choices = Choices }, Ct))).State);
         scenario.Cloud.Respond = () => scenario.Cloud.Messages.Count == 1
             ? WhatsAppSendResult.Failed(WhatsAppSendFailure.Other) : WhatsAppSendResult.Sent("wamid.buttons-" + Guid.NewGuid().ToString("N"));
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(StructuredRecordActionState.Pending, (await scenario.ScopeAsync(services => Channel(services).RetryAsync(run, recipient.UserId, 2, Ct))).State);
@@ -74,7 +74,7 @@ public sealed class WhatsAppFormActionReplyTests(ApiFactory factory)
 
         Assert.Equal(new[] { (run, recipient.UserId, "issue"), (run, recipient.UserId, "skip") }, scenario.Replies.Calls);
         Assert.Single(scenario.Cloud.Messages);
-        Assert.False(await scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct));
+        Assert.False(await new WhatsAppOutgoingDriver(scenario.Services).ProcessNextAsync(Ct));
         await AssertHandledAsync(scenario, expected: 2);
     }
 
@@ -88,7 +88,7 @@ public sealed class WhatsAppFormActionReplyTests(ApiFactory factory)
         var buttons = await SendAsync(scenario, run, recipient.UserId);
         var contact = await ContactAsync(scenario, recipient.ContactId);
         using var client = scenario.Host.CreateClient();
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
 
         await PostTapAsync(client, contact, buttons[1].Id, "No emitir");
         await ProcessAsync(scenario);
@@ -117,7 +117,7 @@ public sealed class WhatsAppFormActionReplyTests(ApiFactory factory)
         var buttons = await SendAsync(scenario, run, recipient.UserId);
         var contact = await ContactAsync(scenario, recipient.ContactId);
         using var client = scenario.Host.CreateClient();
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
         await PostTapAsync(client, contact, buttons[1].Id, "No emitir");
         await PostTapAsync(client, contact, buttons[0].Id, "Emitir");
         scenario.Replies.FailNext = true;
@@ -198,7 +198,7 @@ public sealed class WhatsAppFormActionReplyTests(ApiFactory factory)
     private static async Task<IReadOnlyList<WhatsAppReplyButton>> SendAsync(WhatsAppFormActionScenario scenario, Guid run, Guid recipientUserId)
     {
         await scenario.ScopeAsync(services => Channel(services).EnqueueAsync(new(run, recipientUserId, "¿La emito?") { Choices = Choices }, Ct));
-        await scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(scenario.Services).ProcessNextAsync(Ct);
         return Assert.IsType<WhatsAppReplyButtonsMessage>(Assert.Single(scenario.Cloud.Messages)).Buttons;
     }
 

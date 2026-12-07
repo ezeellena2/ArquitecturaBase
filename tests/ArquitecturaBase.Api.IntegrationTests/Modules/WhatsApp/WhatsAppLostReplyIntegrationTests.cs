@@ -4,7 +4,6 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +31,7 @@ public sealed class WhatsAppLostReplyIntegrationTests(ApiFactory factory)
 
         await PostAsync(host, lost);
         await PostAsync(host, lost);
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         await worker.ProcessNextAsync(Ct);
         await worker.ProcessNextAsync(Ct);
 
@@ -53,7 +52,7 @@ public sealed class WhatsAppLostReplyIntegrationTests(ApiFactory factory)
     {
         await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, fileQuestion: true);
         var contact = await SentAsync(host);
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
 
         await PostAsync(host, await LostAsync(host, contact.ContactId, 131052));
         await PostAsync(host, await LostAsync(host, contact.ContactId, 131052));
@@ -89,7 +88,7 @@ public sealed class WhatsAppLostReplyIntegrationTests(ApiFactory factory)
         var contact = await host.ContactAsync(Ct, automatic: true);
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, Assert.IsType<WhatsAppAssistantWorkResponse>(work), "ready"), Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(host.Cloud.Messages));
         return contact;
     }

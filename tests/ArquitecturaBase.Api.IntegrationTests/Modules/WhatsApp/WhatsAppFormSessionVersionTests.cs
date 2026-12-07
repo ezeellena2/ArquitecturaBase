@@ -72,7 +72,7 @@ public sealed partial class WhatsAppFormSendingTests
             new Dictionary<string, string> { ["es"] = "Versión nueva", ["en"] = "New version" }, 1, snapshot.SubmitLabel);
         // The durable queue is shared by the whole collection and each round takes its oldest send: what another test left waiting
         // goes first, so the rounds go on until this chat's own send goes out.
-        var worker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Services);
         for (var round = 0; round < 10 && !cloud.Messages.Any(message => message.To.Value[1..] == waId); round++) await worker.ProcessNextAsync(Ct);
 
         var sent = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages, message => message.To.Value[1..] == waId));

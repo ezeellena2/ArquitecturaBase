@@ -191,7 +191,7 @@ public sealed partial class WhatsAppFormSendingTests
             expectedRecipientContextRevision = context, message = "Completá la visita múltiple",
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var flow = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         var offered = Assert.Single(flow.Catalogs);
         Assert.Equal(20, offered.Options.Count);

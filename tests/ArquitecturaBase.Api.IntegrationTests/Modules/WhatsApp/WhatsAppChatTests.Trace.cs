@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -93,7 +94,7 @@ public sealed partial class WhatsAppChatTests
         var outgoing = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppOutgoingMessage>().Where(item => item.RequestId == requestId)
             .Select(item => item.TraceParent).SingleAsync(Ct));
         Assert.StartsWith($"00-{sendTrace.ToHexString()}-", outgoing, StringComparison.Ordinal);
-        var worker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Services);
         await worker.ProcessNextAsync(Ct);
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(1, meta.Calls);

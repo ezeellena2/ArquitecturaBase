@@ -33,7 +33,7 @@ public sealed class WhatsAppOutgoingShutdownTests(ApiFactory factory)
         var atMeta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         scenario.Cloud.Gate = async token => { atMeta.TrySetResult(); await answer.Task.WaitAsync(token); };
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
         using var stopping = new CancellationTokenSource();
 
         var processing = worker.ProcessNextAsync(stopping.Token);
@@ -56,7 +56,7 @@ public sealed class WhatsAppOutgoingShutdownTests(ApiFactory factory)
         // Someone else is writing to this person: the reply waits for its turn.
         await using var turn = await scenario.Services.GetRequiredService<IWhatsAppDispatchCoordinator>()
             .AcquireAsync(await PhoneAsync(scenario, recipient.ContactId), Ct);
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
         using var stopping = new CancellationTokenSource();
 
         var processing = worker.ProcessNextAsync(stopping.Token);

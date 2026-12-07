@@ -158,6 +158,20 @@ public sealed class WhatsAppFormActionServiceTests
         Assert.Single(host.Repository.Outgoing);
     }
 
+    // ADR 0039 (MW2d): a manual retry puts the send back in its place, and the outgoing of its contact hears of it with the same unit
+    // of work.
+    [Fact]
+    public async Task A_manual_retry_of_a_failure_goes_back_to_the_queue_of_its_contact()
+    {
+        var host = new Host(); await host.Service.EnqueueAsync(host.Message, Ct);
+        var outgoing = Assert.Single(host.Repository.Outgoing); outgoing.Fail(WhatsAppFormActionErrors.SendRejected.Code);
+
+        var result = await host.Service.RetryAsync(host.Message.RunId, host.User.Id, 2, Ct);
+
+        Assert.Equal(StructuredRecordActionState.Pending, result.State);
+        Assert.Equal([new WhatsAppOutgoingPending(outgoing.ContactId)], host.Outbox.Published);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -218,13 +232,15 @@ public sealed class WhatsAppFormActionServiceTests
         public UserAccount User { get; }
         public StructuredRecordActionMessage Message { get; }
         public WhatsAppFormActionService Service { get; }
+        public FakeMessageOutbox Outbox { get; }
         public Host(bool active = true)
         {
             User = Users.AddUser("recipient@example.com", active, phoneNumber: "+5493413654813");
             Repository.Contact!.LinkUser(User.Id);
             Message = new(Guid.NewGuid(), User.Id, "La visita VIS-000001 fue aprobada.");
             var policy = new WhatsAppFormActionPolicy(Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true), Clock);
-            Service = new(Repository,Reader,UnitOfWork,policy,Clock, NullLogger<WhatsAppFormActionService>.Instance);
+            Outbox = new(UnitOfWork);
+            Service = new(Repository,Reader,UnitOfWork,policy,Outbox,Clock, NullLogger<WhatsAppFormActionService>.Instance);
         }
     }
     private sealed class Reader:IWhatsAppFormActionReader

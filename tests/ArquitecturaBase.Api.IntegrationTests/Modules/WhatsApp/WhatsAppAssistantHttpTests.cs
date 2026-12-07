@@ -5,7 +5,6 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,7 +46,7 @@ public sealed partial class WhatsAppAssistantHttpTests(ApiFactory factory)
         AssertExplanation(Assert.Single((await latest.ReadJsonAsync()).GetProperty("outgoing").EnumerateArray()));
         using var privateLatest = await restricted.GetAsync(threadRoute, Ct); Assert.Equal(HttpStatusCode.OK, privateLatest.StatusCode);
         Assert.Equal(JsonValueKind.Null, Assert.Single((await privateLatest.ReadJsonAsync()).GetProperty("outgoing").EnumerateArray()).GetProperty("assistant").ValueKind);
-        await scenario.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(scenario.Host.Services).ProcessNextAsync(Ct);
         var delivered = Assert.IsType<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppFlowMessageResponse>(Assert.Single(scenario.Cloud.Messages));
         Assert.Contains(delivered.InitialValues.SelectMany(item => item.Value), item => item.Value == "Sucursal Norte");
         using var history = await first.GetAsync(threadRoute, Ct); Assert.Equal(HttpStatusCode.OK, history.StatusCode);

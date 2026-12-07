@@ -45,7 +45,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
         var suggestion = await read.ReadJsonAsync();
         Assert.Equal(("Sent", "LocationRequest"), (suggestion.GetProperty("state").GetString(), suggestion.GetProperty("outgoing").GetProperty("kind").GetString()));
 
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         await worker.ProcessNextAsync(Ct); await worker.ProcessNextAsync(Ct);
         Assert.Equal([typeof(WhatsAppLocationRequestMessage), typeof(WhatsAppReplyButtonsMessage)], host.Cloud.Messages.Select(item => item.GetType()));
         var titles = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppMessage>().AsNoTracking()
@@ -75,7 +75,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
 
         await AddLocationAsync(host, contact);
         await ResolveAsync(host, contact.ContactId);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         Assert.Equal(2, host.Cloud.Messages.Count);
         Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages[1]);
@@ -96,7 +96,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
         var contact = await host.ContactAsync(Ct, automatic: true);
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, Assert.IsType<WhatsAppAssistantWorkResponse>(work), "ready"), Ct);
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         await worker.ProcessNextAsync(Ct); await worker.ProcessNextAsync(Ct);
 
         Assert.Equal([typeof(WhatsAppLocationRequestMessage), typeof(WhatsAppReplyButtonsMessage)], host.Cloud.Messages.Select(item => item.GetType()));
@@ -128,7 +128,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
 
         await AddLocationAsync(host, contact);
         await ResolveAsync(host, contact.ContactId);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         Assert.IsType<WhatsAppLocationRequestMessage>(Assert.Single(host.Cloud.Messages));
         Assert.Equal((WhatsAppOutgoingMessageKind.Flow, WhatsAppOutgoingMessageState.Failed), (await OutgoingAsync(host, contact.ContactId))[1]);
@@ -145,7 +145,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
             .Where(item => item.ContactId == contact.ContactId).Select(item => item.AssistantContentExpiresAtUtc).SingleAsync(Ct));
 
         host.Clock.SetUtcNow(new DateTimeOffset(expiry!.Value.AddMinutes(1)));
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         Assert.IsType<WhatsAppLocationRequestMessage>(Assert.Single(host.Cloud.Messages));
         Assert.Equal((WhatsAppOutgoingMessageKind.Flow, WhatsAppOutgoingMessageState.Failed), (await OutgoingAsync(host, contact.ContactId))[1]);
@@ -229,7 +229,7 @@ public sealed class WhatsAppAssistantLocationIntegrationTests(ApiFactory factory
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, Assert.IsType<WhatsAppAssistantWorkResponse>(work), "ready"), Ct);
         Assert.True(await UnresolvedOfferAsync(host, contact.ContactId, Guid.NewGuid()));
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         Assert.IsType<WhatsAppLocationRequestMessage>(Assert.Single(host.Cloud.Messages));
         Assert.Equal([(WhatsAppOutgoingMessageKind.LocationRequest, WhatsAppOutgoingMessageState.Accepted)], await OutgoingAsync(host, contact.ContactId));
         var origins = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>().AsNoTracking()

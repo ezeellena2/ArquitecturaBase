@@ -120,7 +120,7 @@ public sealed partial class WhatsAppFormSendingTests
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         Assert.Equal("LocationRequest", (await sent.ReadJsonAsync()).GetProperty("kind").GetString());
-        var outgoingWorker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var outgoingWorker = new WhatsAppOutgoingDriver(host.Services);
         await outgoingWorker.ProcessNextAsync(Ct);
         var request = Assert.IsType<WhatsAppLocationRequestMessage>(Assert.Single(cloud.Messages));
         Assert.Equal("Para completar «Visita de prueba», mandanos tu ubicación.", request.Body);

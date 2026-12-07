@@ -196,7 +196,7 @@ public sealed partial class WhatsAppFormSendingTests
             expectedRecipientContextRevision = context, message = "Completá la recepción",
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var flow = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         var session = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowSession>().SingleAsync(value => value.ContactId == contactId, Ct));
         var response = new JsonObject { ["flow_token"] = flow.FlowToken, [keys[0]] = "Proveedor del norte" };

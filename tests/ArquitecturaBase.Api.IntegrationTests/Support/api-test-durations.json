@@ -371,7 +371,7 @@
   "Modules.WhatsApp.WhatsAppMessageReaderTests": 0,
   "Modules.WhatsApp.WhatsAppMessageRetentionTests": 17,
   "Modules.WhatsApp.WhatsAppOpenApiTests": 16,
-  "Modules.WhatsApp.WhatsAppOutgoingBackgroundServiceTests": 0,
+  "Modules.WhatsApp.WhatsAppOutgoingProcessorTests": 0,
   "Modules.WhatsApp.WhatsAppOutgoingContentEncryptionMigrationTests": 12,
   "Modules.WhatsApp.WhatsAppOutgoingShutdownTests": 14,
   "Modules.WhatsApp.WhatsAppReceiptTimelineMigrationTests": 5,

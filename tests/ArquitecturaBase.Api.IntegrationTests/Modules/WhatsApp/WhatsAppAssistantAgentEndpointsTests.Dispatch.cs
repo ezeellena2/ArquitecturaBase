@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -154,7 +155,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         // wait six seconds). What Meta got, in its order.
         public async Task<IReadOnlyList<JsonElement>> DispatchAsync(FakeMetaHandler meta, int count)
         {
-            var worker = App.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+            var worker = new WhatsAppOutgoingDriver(App.Services);
             var waited = Stopwatch.StartNew();
             while (meta.Calls < count && waited.Elapsed < TimeSpan.FromSeconds(30))
                 if (!await worker.ProcessNextAsync(Ct)) await Task.Delay(TimeSpan.FromMilliseconds(200), TimeProvider.System, Ct);

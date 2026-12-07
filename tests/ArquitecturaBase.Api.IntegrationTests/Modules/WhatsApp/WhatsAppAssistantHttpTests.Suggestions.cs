@@ -45,7 +45,7 @@ public sealed partial class WhatsAppAssistantHttpTests
         using var second=host.Client(host.SecondOperator);using var replay=await second.PostAsJsonAsync(route+"/send",new{requestId=Guid.NewGuid(),includedFieldIds=Array.Empty<Guid>()},Ct);
         Assert.Equal(HttpStatusCode.Accepted,replay.StatusCode);Assert.Equal(receipt.GetProperty("id").GetGuid(),(await replay.ReadJsonAsync()).GetProperty("id").GetGuid());
         Assert.Equal((2,2),await C4CountsAsync(host,contact.ContactId));Assert.DoesNotContain(host.Operations.SubmitRequests,request=>request.Context.SubjectUserId==contact.RecipientId);Assert.DoesNotContain(host.Operations.ReadContexts,context=>context.SubjectUserId==contact.RecipientId);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         var child=Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages.Last());
         await WhatsAppAssistantCaptureFixture.ReplyAsync(host,contact,child,host.Forms.AlternativeFieldId,Ct);
         var origin=host.Host.Services.GetRequiredService<CapturingStructuredRecordPort>().Captures[^1].Origin;Assert.NotNull(origin);
@@ -184,7 +184,7 @@ public sealed partial class WhatsAppAssistantHttpTests
     {
         var work=await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId,Ct));Assert.True(work.IsSuccess);Assert.NotNull(work.Value);
         await host.CompleteOutcomeAsync(contact.ContactId,host.Outcome(contact,work.Value,"ready"),Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         return Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages.Last());
     }
 }

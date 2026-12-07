@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -39,7 +40,7 @@ public sealed class WhatsAppAccessAndChatTests(ApiFactory factory)
         using var request = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{contact.Id}/messages",
             JsonContent.Create(new { requestId = Guid.NewGuid(), body = "Respuesta del negocio" }), userId: actor.ToString());
         Assert.Equal(HttpStatusCode.Accepted, request.StatusCode);
-        var manual = manualHost.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        var manual = new WhatsAppOutgoingDriver(manualHost.Services).ProcessNextAsync(Ct);
         try
         {
             await meta.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);

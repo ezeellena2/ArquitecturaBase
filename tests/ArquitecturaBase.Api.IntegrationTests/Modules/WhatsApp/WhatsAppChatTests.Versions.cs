@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.AspNetCore.TestHost;
@@ -48,7 +49,7 @@ public sealed partial class WhatsAppChatTests
         await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"WhatsAppOutgoingMessages\" SET \"Kind\" = 99 WHERE \"RequestId\" = {requestId}", Ct));
 
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
 
         Assert.Equal(0, meta.Calls);
         var row = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppOutgoingMessage>().Where(item => item.RequestId == requestId)

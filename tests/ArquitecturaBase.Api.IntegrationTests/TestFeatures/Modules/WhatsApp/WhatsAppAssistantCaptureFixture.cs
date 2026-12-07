@@ -8,7 +8,6 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +40,7 @@ internal static class WhatsAppAssistantCaptureFixture
             requestId=Guid.NewGuid(),definitionId=host.Forms.Form.DefinitionId,versionId=host.Forms.Form.VersionId,expectedModeRevision=0,
             expectedRecipientContextRevision=revision,message="Completá la visita."},ct);
         Assert.Equal(HttpStatusCode.Accepted,sent.StatusCode);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(ct);
         return Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages.Last());
     }
 

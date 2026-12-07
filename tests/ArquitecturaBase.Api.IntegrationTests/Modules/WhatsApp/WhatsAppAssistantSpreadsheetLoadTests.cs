@@ -81,7 +81,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
         var now = host.Clock.GetUtcNow().UtcDateTime;
         Assert.Equal(0, await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().CountOffersAsync(person.ContactId, now.AddDays(-1), now.AddDays(1), Ct)));
 
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 12 && host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().Count() < 3; round++) await worker.ProcessNextAsync(Ct);
         Assert.IsType<WhatsAppTextMessage>(host.Cloud.Messages[0]);
         Assert.Equal(["1 de 3 · $ 95.000 · Ferretería Norte", "2 de 3 · $ 12.500 · Kiosco Sur", "3 de 3 · $ 7.000 · Bar Centro"],
@@ -211,7 +211,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
         var loads = await LoadReferencesAsync(host, continuation.RequestId);
         Assert.Equal([1, 2, 3], loads.Select(row => row.ActionOrdinal));
         Assert.Equal(three.Rows.Select(row => row.DocumentId), inbox.Sends.Select(send => send.DocumentId));
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 12 && host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().Count() < 3; round++) await worker.ProcessNextAsync(Ct);
         var flows = host.Cloud.Messages.OfType<WhatsAppFlowMessageResponse>().ToArray();
         Assert.Equal(["1 de 3 · $ 1.000", "2 de 3 · $ 2.000", "3 de 3 · $ 3.000"], flows.Select(flow => flow.Body));
@@ -278,7 +278,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
         await CompleteAsync(host, person, operation);
         var first = await OutgoingAsync(host, (await LoadReferencesAsync(host, operation.RequestId))[0].OutgoingId!.Value);
         Assert.Equal((WhatsAppOutgoingMessageKind.LocationRequest, (string?)null), (first.Kind, first.Footer));
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var round = 0; round < 12 && host.Cloud.Messages.OfType<WhatsAppLocationRequestMessage>().Count() < 3; round++) await worker.ProcessNextAsync(Ct);
         Assert.Equal(3, host.Cloud.Messages.OfType<WhatsAppLocationRequestMessage>().Count());
 

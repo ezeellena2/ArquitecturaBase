@@ -230,7 +230,7 @@ public sealed partial class WhatsAppFormSendingTests
             }, Ct);
             Assert.Equal(HttpStatusCode.Accepted, send.StatusCode);
             var previousCount = transport.Messages.Count;
-            await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+            await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
             Assert.Equal(previousCount + 1, transport.Messages.Count);
             var sent = transport.Messages.Last();
             Assert.Equal(expectedCulture == "en" ? "Complete the form “Translated visit”." : "Completá el formulario «Visita original».", sent.Body);

@@ -29,7 +29,7 @@ public sealed class WhatsAppSharedContentIntegrationTests(ApiFactory factory)
         await AddLocationAsync(host, contact, "Bv. Oroño 1234, S2000 Rosario");
 
         Assert.Equal(1, (await ProcessAsync(host, contact.ContactId)).Value);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         var resend = Assert.IsType<WhatsAppFlowMessageResponse>(host.Cloud.Messages[1]);
         Assert.Equal("Puse tu ubicación en «Dirección de entrega». Revisá el formulario «Registrar visita» y confirmalo.", resend.Body);
@@ -84,7 +84,7 @@ public sealed class WhatsAppSharedContentIntegrationTests(ApiFactory factory)
         Assert.Equal(1, (await ProcessAsync(host, contact.ContactId)).Value);
         await TakeAsync(host, contact.ContactId);
 
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(host.Cloud.Messages));
         var resend = (await OutgoingAsync(host, contact.ContactId))[1];
@@ -125,7 +125,7 @@ public sealed class WhatsAppSharedContentIntegrationTests(ApiFactory factory)
         Assert.Equal(1, (await ProcessAsync(host, contact.ContactId)).Value);
         await ReplyAsync(host, contact.ContactId, captured);
 
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(host.Cloud.Messages));
         var resend = (await OutgoingAsync(host, contact.ContactId))[1];
@@ -228,7 +228,7 @@ public sealed class WhatsAppSharedContentIntegrationTests(ApiFactory factory)
         var contact = await host.ContactAsync(Ct, automatic: true);
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, Assert.IsType<WhatsAppAssistantWorkResponse>(work), "ready"), Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(host.Cloud.Messages));
         return contact;
     }

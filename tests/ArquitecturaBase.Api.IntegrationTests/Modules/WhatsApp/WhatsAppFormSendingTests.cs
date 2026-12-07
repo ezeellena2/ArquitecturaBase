@@ -113,7 +113,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
         Assert.Equal(queued.GetProperty("id").GetGuid(), (await replay.ReadJsonAsync()).GetProperty("id").GetGuid());
         source.Preparation = new([], []);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var sentFlow = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         Assert.Equal("Abrir formulario", sentFlow.ButtonText);
         Assert.Equal(offeredItem, Assert.Single(Assert.Single(sentFlow.Catalogs).Options).Id);
@@ -134,7 +134,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         using var unownedAccepted = await client.PostAsJsonAsync($"/api/whatsapp/chats/{unownedContactId}/form-messages", unownedRequest, Ct);
         Assert.True(unownedAccepted.StatusCode == HttpStatusCode.Accepted, await unownedAccepted.Content.ReadAsStringAsync(Ct));
         provider.OwnsPhone = false;
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         Assert.Single(cloud.Messages);
         var path = (await unownedAccepted.ReadJsonAsync()).GetProperty("recoveryPath").GetString();
         using var outcome = await client.GetAsync(path, Ct);

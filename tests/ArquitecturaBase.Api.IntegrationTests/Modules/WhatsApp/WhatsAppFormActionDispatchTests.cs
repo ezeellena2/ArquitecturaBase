@@ -30,7 +30,7 @@ public sealed class WhatsAppFormActionDispatchTests(ApiFactory factory)
         await scenario.ScopeAsync(services => Channel(services).EnqueueAsync(new(run, recipient.UserId, "Visita recibida"), Ct));
         using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         scenario.Cloud.BeforeReturn = shutdown.Cancel;
-        await scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(shutdown.Token);
+        await new WhatsAppOutgoingDriver(scenario.Services).ProcessNextAsync(shutdown.Token);
         var result = await scenario.ScopeAsync(services => Channel(services).GetAsync(run, recipient.UserId, Ct));
         Assert.Equal(StructuredRecordActionState.Accepted, result.State);
         Assert.Single(scenario.Cloud.Messages);
@@ -47,7 +47,7 @@ public sealed class WhatsAppFormActionDispatchTests(ApiFactory factory)
         var document = new StructuredRecordActionDocument(key, "Visita aprobada.pdf", "application/pdf", content.Length, Convert.ToHexString(SHA256.HashData(content)));
         await scenario.ScopeAsync(services => Channel(services).EnqueueAsync(new(run, recipient.UserId, "Tu visita aprobada", document), Ct));
         scenario.Cloud.Respond = () => scenario.Cloud.Messages.Count == 1 ? WhatsAppSendResult.Failed(WhatsAppSendFailure.Other) : WhatsAppSendResult.Sent("wamid.confirmed-document");
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(scenario.Services);
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(StructuredRecordActionState.Failed, (await scenario.ScopeAsync(services => Channel(services).GetAsync(run, recipient.UserId, Ct))).State);
         Assert.Equal(StructuredRecordActionState.Pending, (await scenario.ScopeAsync(services => Channel(services).RetryAsync(run, recipient.UserId, 2, Ct))).State);
@@ -68,7 +68,7 @@ public sealed class WhatsAppFormActionDispatchTests(ApiFactory factory)
         var recipient = await scenario.RecipientAsync(Now, Ct); var run = Guid.NewGuid();
         scenario.Cloud.Respond = WhatsAppSendResult.Uncertain;
         await scenario.ScopeAsync(services => Channel(services).EnqueueAsync(new(run, recipient.UserId, "Visita recibida"), Ct));
-        var worker = scenario.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>(); await worker.ProcessNextAsync(Ct);
+        var worker = new WhatsAppOutgoingDriver(scenario.Services); await worker.ProcessNextAsync(Ct);
         var status = await scenario.ScopeAsync(services => Channel(services).GetAsync(run, recipient.UserId, Ct));
         Assert.Equal(StructuredRecordActionState.Uncertain, status.State); Assert.False(status.CanRetry);
         Assert.Equal(StructuredRecordActionState.Uncertain, (await scenario.ScopeAsync(services => Channel(services).RetryAsync(run, recipient.UserId, 2, Ct))).State);
@@ -99,8 +99,10 @@ public sealed class WhatsAppFormActionDispatchTests(ApiFactory factory)
         Assert.Equal(request.RunId, row.RequestId);
     }
 
+    // ADR 0039 (MW2d): the round of a contact waits for an old worker that holds it, instead of taking it for one with nothing to
+    // send, and takes its send once it lets go; meanwhile the old worker still reaches the pending outgoing.
     [Fact]
-    public async Task Reservation_skips_a_contact_held_by_an_old_worker_without_locking_its_pending_outgoing()
+    public async Task A_round_waits_for_an_old_worker_that_holds_its_contact_and_then_takes_its_send()
     {
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct);
         await using var second = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", scenario.ConnectionString));
@@ -117,14 +119,18 @@ public sealed class WhatsAppFormActionDispatchTests(ApiFactory factory)
             Assert.NotNull(await repository.GetOutgoingAsync(outgoing.Id, Ct)); return true;
         }, Ct);
         await contactLocked.Task.WaitAsync(Ct);
+        await using var scope = second.Services.CreateAsyncScope();
+        var reserving = scope.ServiceProvider.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(recipient.ContactId, Ct);
         try
         {
-            await using var scope = second.Services.CreateAsyncScope();
-            var reservation = await scope.ServiceProvider.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-            Assert.False(reservation.Value.Progressed);
-            Assert.Null(reservation.Value.Operation);
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+            Assert.False(reserving.IsCompleted);
         }
         finally { release.TrySetResult(); await holder; }
+
+        var reservation = await reserving.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.True(reservation.Value.Progressed);
+        Assert.Equal("Visita recibida", reservation.Value.Operation?.Body);
     }
     private static IStructuredRecordActionChannel Channel(IServiceProvider services) => services.GetServices<IStructuredRecordActionChannel>().Single(channel => channel.ChannelId == "phone");
 }

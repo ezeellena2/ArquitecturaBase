@@ -141,7 +141,7 @@ public sealed partial class WhatsAppFormSendingTests
             expectedRecipientContextRevision = context, message = "Completá la factura",
         }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var flow = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
         var session = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowSession>().SingleAsync(value => value.ContactId == contactId, Ct));
         // «No» after writing the period: what is left in the hidden question does not reach the owner.

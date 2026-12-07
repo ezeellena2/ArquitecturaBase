@@ -144,7 +144,7 @@ public sealed partial class WhatsAppFormSendingTests
                     expectedRecipientContextRevision = recipientContext, message = "Completá el formulario" }, Ct);
             Assert.Equal(HttpStatusCode.Accepted, acceptedSend.StatusCode);
             outgoingId = (await acceptedSend.ReadJsonAsync()).GetProperty("id").GetGuid();
-            await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+            await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
             var sent = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
             Assert.Equal("771003", sent.FlowId);
             flowToken = sent.FlowToken;

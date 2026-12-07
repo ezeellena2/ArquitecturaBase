@@ -104,7 +104,7 @@ public sealed class WhatsAppSpreadsheetPostgresTests(ApiFactory factory)
         Assert.Equal((message.Id, WhatsAppAssistantRequestState.Sent, (Guid?)reply.Id), (reference.SourceMessageId, reference.State, reference.OutgoingId));
 
         // It leaves through the outbox like any other reply of the assistant, once.
-        var outbox = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var outbox = new WhatsAppOutgoingDriver(host.Host.Services);
         await outbox.ProcessNextAsync(Ct);
         await outbox.ProcessNextAsync(Ct);
         Assert.Equal(reply.Body, Assert.IsType<WhatsAppTextMessage>(Assert.Single(host.Cloud.Messages)).Body);

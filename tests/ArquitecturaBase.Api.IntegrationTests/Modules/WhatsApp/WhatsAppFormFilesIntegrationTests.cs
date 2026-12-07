@@ -110,7 +110,7 @@ public sealed partial class WhatsAppFormSendingTests
             using var sent=await author.PostAsJsonAsync($"/api/whatsapp/chats/{contactId}/form-messages",new {requestId=Guid.NewGuid(),definitionId,versionId,expectedModeRevision=0,expectedRecipientContextRevision=context,message="Completá la visita"},Ct);
             Assert.Equal(HttpStatusCode.Accepted,sent.StatusCode);
             var previousCount=transport.Messages.Count;
-            for(var i=0;i<5&&transport.Messages.Count==previousCount;i++){await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);if(transport.Messages.Count==previousCount)await Task.Delay(TimeSpan.FromSeconds(1),Ct);}
+            for(var i=0;i<5&&transport.Messages.Count==previousCount;i++){await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);if(transport.Messages.Count==previousCount)await Task.Delay(TimeSpan.FromSeconds(1),Ct);}
             Assert.Equal(previousCount+1,transport.Messages.Count);var flow=transport.Messages.Last();
             var answer=new JsonObject{["flow_token"]=flow.FlowToken};
             answer[keys[0]]=new JsonArray(new JsonObject{["id"]=123L,["file_name"]="obra.jpg",["mime_type"]="image/jpeg",["sha256"]=kind=="Hash"?new string('0',64):Convert.ToBase64String(SHA256.HashData(kind == "Type" ? pdf : photo))});

@@ -11,6 +11,9 @@ public static class WhatsAppDispatchPacing
     /// <summary>H7: how long a send that did not go out (the network or Meta refused it before it arrived) waits to try again.</summary>
     public static readonly TimeSpan RetryWait = TimeSpan.FromSeconds(30);
 
+    /// <summary>Cuánto puede seguir en curso un envío antes de recuperarse: el de una copia que se cayó mientras mandaba.</summary>
+    public static readonly TimeSpan SendingLimit = TimeSpan.FromMinutes(2);
+
     /// <summary>
     /// H7: a send that did not go out is retried at most twice, three attempts as in the access queue; the third refusal fails it
     /// like any other, so a long outage does not hold the chat (and the operator) for hours.

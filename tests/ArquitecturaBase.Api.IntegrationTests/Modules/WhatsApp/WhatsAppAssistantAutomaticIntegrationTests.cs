@@ -38,12 +38,12 @@ public sealed class WhatsAppAssistantAutomaticIntegrationTests(ApiFactory factor
         Assert.Equal((1, 1), await CountsAsync(host, contact.ContactId));
         var replay = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct));
         Assert.True(replay.IsSuccess); Assert.Null(replay.Value);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
 
         contact = contact with { SourceMessageId = await host.AddNewerSourceAsync(contact, Ct) };
         var second = await PrepareAsync(host, contact.ContactId);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, second, "ready"), Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         Assert.Equal((2, 2), await CountsAsync(host, contact.ContactId));
 
         contact = contact with { SourceMessageId = await host.AddNewerSourceAsync(contact, Ct) };
@@ -73,7 +73,7 @@ public sealed class WhatsAppAssistantAutomaticIntegrationTests(ApiFactory factor
         contact = contact with { SourceMessageId = await host.AddNewerSourceAsync(contact, Ct) };
         var nextDay = await PrepareAsync(host, contact.ContactId);
         await host.CompleteOutcomeAsync(contact.ContactId, host.Outcome(contact, nextDay, "ready"), Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         Assert.Equal((3, 3), await CountsAsync(host, contact.ContactId)); Assert.Equal(3, host.Cloud.Messages.Count);
         var fromPreviousUtc = TimeZoneInfo.ConvertTimeToUtc(boundaryLocal.AddDays(-1), zone);
         var toNextUtc = TimeZoneInfo.ConvertTimeToUtc(boundaryLocal.AddDays(1), zone);

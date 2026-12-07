@@ -12,13 +12,13 @@ public interface IWhatsAppConversationRepository
     Task<IReadOnlyList<WhatsAppAssistantRequest>> ListPendingAutomaticRequestsAsync(Guid contactId, CancellationToken cancellationToken);
     Task<bool> ExistsStartedAssistantMessageAsync(Guid contactId, CancellationToken cancellationToken);
     /// <summary>
-    /// H12 and H31: the head of the next chat that can go out at <paramref name="nowUtc"/>, locked. A contact with a send in
-    /// progress, or whose head waits for its next attempt (H7), is not taken; one whose last send finished less than
-    /// <see cref="Models.WhatsAppDispatchPacing.RecipientWait"/> ago is still in its wait and goes after the others; between the
-    /// chats that can go out, what answers someone goes before a rule's notice. Within a chat the order stays.
+    /// ADR 0039 (MW2d): the head of the contact's chat that can go out at <paramref name="nowUtc"/>, with the contact locked first
+    /// (it waits for whoever holds it). A contact with a send in progress (H23), or whose head waits for its next attempt (H7), gives
+    /// nothing; the pace of the person (<see cref="Models.WhatsAppDispatchPacing.RecipientWait"/>) is the round's and the turn's.
+    /// Within a chat the order stays.
     /// </summary>
-    Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(DateTime nowUtc, CancellationToken cancellationToken);
-    Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(DateTime cutoffUtc, CancellationToken cancellationToken);
+    Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoffUtc, CancellationToken cancellationToken);
     void Add(WhatsAppReadState state);
     void Add(WhatsAppOutgoingMessage outgoing);
 }

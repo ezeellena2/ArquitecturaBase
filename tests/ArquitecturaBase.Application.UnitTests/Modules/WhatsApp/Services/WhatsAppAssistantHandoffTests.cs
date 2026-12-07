@@ -58,7 +58,7 @@ public sealed class WhatsAppAssistantHandoffTests
         var host = new Host();
         await host.Policy.HandOffAsync(host.Repository.Contact, host.Recipient, Guid.CreateVersion7(), "case", "Motivo", "Te paso con una persona.", Ct);
 
-        var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         var started = await host.Service.MarkAssistantMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct);
         await host.Service.CompleteAsync(work.ContactId, work.Id, "wamid.handoff", false, Ct, work.DispatchReservationId);
 
@@ -75,7 +75,7 @@ public sealed class WhatsAppAssistantHandoffTests
         await host.Policy.HandOffAsync(host.Repository.Contact, host.Recipient, Guid.CreateVersion7(), "case", "Motivo", "Te paso con una persona.", Ct);
         host.Repository.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
 
-        var work = (await host.Service.ReserveAsync(Ct)).Value.Operation;
+        var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation;
 
         Assert.Null(work);
         Assert.Equal(WhatsAppOutgoingMessageState.Failed, Assert.Single(host.Repository.Added).State);
@@ -86,7 +86,7 @@ public sealed class WhatsAppAssistantHandoffTests
     {
         var host = new Host();
         await host.Policy.HandOffAsync(host.Repository.Contact, host.Recipient, Guid.CreateVersion7(), "case", "Motivo", "Te paso con una persona.", Ct);
-        var handoff = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var handoff = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         await host.Service.MarkAssistantMessageEffectAsync(handoff.ContactId, handoff.Id, handoff.DispatchReservationId!.Value, Ct);
         await host.Service.CompleteAsync(handoff.ContactId, handoff.Id, "wamid.handoff", false, Ct, handoff.DispatchReservationId);
         var reply = WhatsAppOutgoingMessage.Create(Guid.CreateVersion7(), host.Repository.Contact.Id, Guid.CreateVersion7(), "Hola, soy Ana.", Now.UtcDateTime);
@@ -136,9 +136,9 @@ public sealed class WhatsAppAssistantHandoffTests
 
         public Task<WhatsAppContact?> GetForUpdateAsync(Guid id, CancellationToken ct) => Task.FromResult<WhatsAppContact?>(Contact.Id == id ? Contact : null);
         public Task<WhatsAppOutgoingMessage?> GetOutgoingAsync(Guid id, CancellationToken ct) => Task.FromResult(Added.SingleOrDefault(item => item.Id == id));
-        public Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(DateTime waitingSinceUtc, CancellationToken ct) =>
+        public Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime waitingSinceUtc, CancellationToken ct) =>
             Task.FromResult(Added.FirstOrDefault(item => item.State == WhatsAppOutgoingMessageState.Pending));
-        public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(DateTime cutoff, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppOutgoingMessage>>([]);
+        public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoff, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppOutgoingMessage>>([]);
         public Task<IReadOnlyList<WhatsAppAssistantRequest>> ListPendingAutomaticRequestsAsync(Guid contactId, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppAssistantRequest>>([]);
         public Task<bool> ExistsStartedAssistantMessageAsync(Guid contactId, CancellationToken ct) => Task.FromResult(false);
         public Task<WhatsAppOutgoingMessage?> GetByRequestAsync(Guid contact, Guid actor, Guid request, CancellationToken ct) => throw new NotSupportedException();

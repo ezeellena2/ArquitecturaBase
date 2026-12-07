@@ -13,7 +13,7 @@ public sealed class WhatsAppAssistantDispatchTests
     public async Task An_automatic_send_reserves_the_existing_queue_without_a_manual_operator()
     {
         var host = await WhatsAppAssistantDispatchFixture.CreateAsync();
-        var result = await host.Service.ReserveAsync(Ct);
+        var result = await host.Service.ReserveAsync(host.Context.Contact.Id, Ct);
         Assert.True(result.IsSuccess); Assert.True(result.Value.Progressed); Assert.NotNull(result.Value.Operation);
         Assert.Equal(WhatsAppMessageOrigin.Assistant,result.Value.Operation.Origin);
         Assert.NotNull(result.Value.Operation.DispatchReservationId); Assert.Null(host.Outgoing.OperatorUserId);
@@ -97,7 +97,7 @@ public sealed class WhatsAppAssistantDispatchTests
         var reservation=host.Outgoing.ReserveAssistant(host.Now);
         if(posted)host.Outgoing.MarkAssistantMessageEffect(reservation,host.Now);
         host.Context.Clock.Advance(TimeSpan.FromMinutes(3));
-        Assert.True((await host.Service.RecoverExpiredAsync(Ct)).IsSuccess);
+        Assert.True((await host.Service.RecoverExpiredAsync(host.Context.Contact.Id, Ct)).IsSuccess);
         Assert.Equal(posted?WhatsAppOutgoingMessageState.Uncertain:WhatsAppOutgoingMessageState.Pending,host.Outgoing.State);
         Assert.Empty(host.Messages.Added);
     }

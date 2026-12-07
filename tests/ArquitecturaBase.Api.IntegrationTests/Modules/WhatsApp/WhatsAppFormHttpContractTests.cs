@@ -99,7 +99,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.Equal(recoveryPath, sent.GetProperty("recoveryPath").GetString());
         await CaptureAsync("outgoing-pending", author.GetAsync(recoveryPath, Ct), HttpStatusCode.OK);
         var pendingThread = await CaptureAsync("thread-pending", author.GetAsync($"/api/whatsapp/chats/{contactId}/messages", Ct), HttpStatusCode.OK);
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         var completed = await CaptureAsync("outgoing-accepted", author.GetAsync(recoveryPath, Ct), HttpStatusCode.OK);
         Assert.Equal("Accepted", completed.GetProperty("state").GetString());
         var acceptedThread = await CaptureAsync("thread-accepted", author.GetAsync($"/api/whatsapp/chats/{contactId}/messages", Ct), HttpStatusCode.OK);
@@ -115,7 +115,7 @@ public sealed partial class WhatsAppFormSendingTests
             next["expectedRecipientContextRevision"] = (await selection.ReadJsonAsync()).GetProperty("recipientContextRevision").GetString();
             await CaptureAsync(uncertain ? "send-before-uncertain" : "send-before-failed", author.PostAsJsonAsync($"/api/whatsapp/chats/{nextContactId}/form-messages", next, Ct), HttpStatusCode.Accepted);
             transport.NextResult = uncertain ? WhatsAppSendResult.Uncertain() : WhatsAppSendResult.Failed(WhatsAppSendFailure.Undeliverable);
-            await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+            await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
             var outcome = await CaptureAsync(uncertain ? "outgoing-uncertain" : "outgoing-failed",
                 author.GetAsync($"/api/whatsapp/chats/{nextContactId}/outgoing/{nextRequestId}", Ct), HttpStatusCode.OK);
             Assert.Equal(uncertain ? "Uncertain" : "Failed", outcome.GetProperty("state").GetString());
@@ -206,7 +206,7 @@ public sealed partial class WhatsAppFormSendingTests
             Assert.Equal("es", originalReceipt.GetProperty("form").GetProperty("culture").GetString());
             AssertOriginalMap(originalReceipt.GetProperty("form").GetProperty("name"), "Formulario original");
             transport.NextResult = WhatsAppSendResult.Sent("wamid.fixture-" + Guid.NewGuid().ToString("N"));
-            await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+            await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
             var originalHistory = await CaptureAsync(key + "-history", author.GetAsync($"/api/whatsapp/chats/{originalContactId}/messages", Ct), HttpStatusCode.OK);
             var originalMessage = Assert.Single(originalHistory.GetProperty("messages").EnumerateArray(), message => message.GetProperty("kind").GetString() == "Flow");
             Assert.Equal(originalVersionId, originalMessage.GetProperty("form").GetProperty("versionId").GetGuid());

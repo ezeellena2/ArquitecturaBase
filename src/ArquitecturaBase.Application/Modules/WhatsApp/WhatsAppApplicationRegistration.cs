@@ -103,6 +103,7 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppInboundService, WhatsAppInboundService>();
         // ADR 0039: la vuelta de cada contacto, que corre el handler de su aviso; sus pasos los corre Infrastructure.
         services.AddScoped<IWhatsAppInboundRoundService, WhatsAppInboundRoundService>();
+        services.AddScoped<IWhatsAppOutgoingRoundService, WhatsAppOutgoingRoundService>();
         services.AddScoped<WhatsAppAudioAccessPolicy>();
         services.AddScoped<WhatsAppAudioStoragePolicy>();
         services.AddScoped<WhatsAppAudioPreparationPolicy>();

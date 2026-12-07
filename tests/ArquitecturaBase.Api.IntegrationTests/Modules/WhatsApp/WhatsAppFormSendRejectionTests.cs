@@ -88,7 +88,7 @@ public sealed partial class WhatsAppFormSendingTests
                 case "Invisible": request["message"] = "\u200B"; break;
                 case "EmployeePermission":
                     await factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().SetRolesAsync(employeeId, [], Ct));
-                    await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+                    await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
                     break;
             }
             using var outcome = reason == "EmployeePermission"

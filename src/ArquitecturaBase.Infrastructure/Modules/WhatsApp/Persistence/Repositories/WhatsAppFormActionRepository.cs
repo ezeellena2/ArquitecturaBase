@@ -1,11 +1,13 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
 
-internal sealed class WhatsAppFormActionRepository(ApplicationDbContext dbContext) : IWhatsAppFormActionRepository
+internal sealed class WhatsAppFormActionRepository(ApplicationDbContext dbContext, IMessageOutbox outbox) : IWhatsAppFormActionRepository
 {
     public async Task LockAsync(Guid runId, Guid recipientUserId, CancellationToken cancellationToken)
     {
@@ -42,5 +44,10 @@ internal sealed class WhatsAppFormActionRepository(ApplicationDbContext dbContex
         tapIds.Count == 0 ? [] : await dbContext.Set<WhatsAppMessage>()
             .Where(message => tapIds.Contains(message.Id) && message.ContactId == contactId && message.Direction == WhatsAppMessageDirection.Inbound)
             .ToListAsync(cancellationToken);
-    public void Add(WhatsAppOutgoingMessage outgoing) => dbContext.Set<WhatsAppOutgoingMessage>().Add(outgoing);
+    public void Add(WhatsAppOutgoingMessage outgoing)
+    {
+        // ADR 0039 (MW2d, H11): the notice of a rule wakes the outgoing of its contact with the same unit of work.
+        dbContext.Set<WhatsAppOutgoingMessage>().Add(outgoing);
+        outbox.Publish(new WhatsAppOutgoingPending(outgoing.ContactId));
+    }
 }

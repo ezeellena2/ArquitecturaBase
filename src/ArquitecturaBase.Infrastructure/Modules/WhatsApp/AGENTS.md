@@ -5,7 +5,7 @@ Adaptadores del módulo opcional. Leé [WhatsApp](../../../../docs/features/what
 - `Persistence/`: modelo, lectores, repositorios y `WhatsAppLockKeys` ([guía](Persistence/AGENTS.md)).
 - Clientes de Graph: `WhatsAppCloudClient` (mensajes), `WhatsAppFlowClient` (Flows, preview y retiro), `WhatsAppMediaClient` (descarga), `WhatsAppMediaUploadClient` (documentos), `WhatsAppPricingAnalyticsClient` (consumo) y `WhatsAppFlowEnvironment` (cuenta WABA y número).
 - Webhook: firma, lectura del lote y reintento único. Cola de acceso cifrada: `WhatsAppSendQueue`, codec y `WhatsAppMessageSource`. Protectores de Flows, sesiones y respuestas.
-- Workers: cola de acceso (`Sender`), salida durable (`Outgoing`), publicación y retiro de Flows y retención; la entrada y las respuestas de Flow, con Wolverine (`Messaging`); `WhatsAppDispatchCoordinator` da la lease por destino.
+- Workers: cola de acceso (`Sender`), publicación y retiro de Flows y retención; la entrada, la salida durable y las respuestas de Flow, con Wolverine (`Messaging`); `WhatsAppDispatchCoordinator` da la lease por destino.
 - Registro, opciones, salud y versiones `Disabled*` para el transporte apagado.
 
 ## Al modificar
@@ -19,7 +19,7 @@ Adaptadores del módulo opcional. Leé [WhatsApp](../../../../docs/features/what
 - El parser conserva un Audio nuevo aunque su descriptor no sirva (sólo Ogg/Opus) y no reclasifica Media anterior. Un documento que es planilla por su nombre o su tipo entra como `Spreadsheet`, con su `caption` y su descriptor; los demás, y una foto JPEG o PNG, como `ReceivedDocument`, que el procesador baja y lee antes de interpretar; video, sticker y otras fotos siguen como Media. El cliente de medios recibe el tope de cada llamador.
 - Cada protector tiene propósito propio ligado a sus identidades; no se reutilizan ni se renombran. Los IDs de botones ya enviados no cambian.
 - Logs sin cuerpos, códigos, tokens, valores ni números completos. Los tests usan Meta simulado y avanzan los workers apagados a mano; probá reintentos, carreras y privacidad con el nivel de logs de los tests.
-- La entrada de un contacto corre con su aviso, en una de 64 colas secuenciales: `WhatsAppInboundProcessor` corre sus pasos y la vuelta de Application dice cuándo vuelve; al arrancar, `WhatsAppInboundStartup` avisa a lo pendiente ([espera y avisos](../../../../docs/features/whatsapp.md#espera-del-asistente-y-avisos-locales--2026-10-21)).
+- La entrada de un contacto corre con su aviso, en una de 64 colas secuenciales: `WhatsAppInboundProcessor` corre sus pasos y la vuelta de Application dice cuándo vuelve; al arrancar, `WhatsAppInboundStartup` avisa a lo pendiente. La salida igual (MW2d): `WhatsAppOutgoingProcessor` manda el próximo envío del contacto y `WhatsAppOutgoingStartup` avisa al arrancar ([espera y avisos](../../../../docs/features/whatsapp.md#espera-del-asistente-y-avisos-locales--2026-10-21)).
 - `WhatsAppFlowNavigation` arma el `navigate` del mensaje y de la vista oficial con la oferta sellada: del Shown, sólo título y descripción, y una vacía se omite sin recuperar Detail; las ofertas anteriores conservan Text/Detail y el compilador no cambia ([catálogos](../../../../docs/features/whatsapp.md#catálogos-de-formularios--k7)).
 
 ## Referencias

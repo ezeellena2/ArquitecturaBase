@@ -347,8 +347,9 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      deshecho no sale; y lo guardado sin liberar sale después de una caída.
 
    Hangfire pasa a MW6, con su primer job y el panel (enmienda del ADR 0039).
-2. **MW2, la respuesta de WhatsApp** ([AB-295](https://ezequielellena0003.atlassian.net/browse/AB-295)): la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
-   de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
+2. **MW2, la respuesta de WhatsApp, hecho el 2026-12-07** ([AB-295](https://ezequielellena0003.atlassian.net/browse/AB-295)): la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
+   de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después ([whatsapp](../features/whatsapp.md)):
+   la salida pasó de 2,18 a 0,40 s y del proveedor de audio al envío, de 1,78 a 0,66 s.
 
    - **MW2a, las respuestas de Flows, hecho el 2026-12-07.** El guardado del webhook publica el aviso en su unidad de
      trabajo, y `WhatsAppFlowRepliesPendingHandler` corre el servicio, que dice si hace falta otra vuelta: enseguida si el
@@ -369,7 +370,12 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      turno programan su cierre (`AiAssistantTurnDue`, con `IMessageOutbox.Schedule`), y `ExpireAsync` lo cierra a su hora
      con el aviso al canal. Al arrancar, un aviso por pendiente, hasta el tope. La retención corre cada 60 min (H12), con
      la conciliación por lotes como respaldo. Se borraron los carriles y `WorkerPollingSeconds`.
-   - Sigue la salida.
+   - **MW2d, la salida, hecho el 2026-12-07.** `WhatsAppOutgoingPending(ContactId)` va en 64 colas secuenciales por contacto, como
+     la entrada (H7). Lo publican el repositorio que agrega el envío (H11) y el reintento manual de un aviso. La vuelta de
+     Application (`WhatsAppOutgoingRoundService`) corre el procesador de Infrastructure, que manda el envío más viejo de ese chat
+     con la lease de Redis por teléfono, y dice cuándo vuelve: el ritmo de 6 s espera en memoria; el reintento y la recuperación
+     de un envío en curso, programados. Al arrancar, un aviso por contacto con algo esperando. Cada chat corre por su lado, así que
+     el orden entre chats de H31 deja de existir; dentro de un chat, se mantiene. Se borró el worker de la salida.
 3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
 4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
@@ -402,7 +408,8 @@ El resto es de cada corte:
   - el reloj que le queda a la retención de la IA pasa a 60 min hasta MW6 (H12);
   - el puerto de encolar entra donde reemplaza a un `*Signal` o en el repositorio que agrega la fila, porque 78 servicios
     ya tienen 8 dependencias (H11);
-  - se decide si el código generado pasa a `Static` (H3).
+  - H3 queda para decidir con la medición en Azure (MW7): el primer mensaje de cada arranque paga la compilación de Wolverine
+    (texto → envío 7,3 s contra 4,2 s antes de MW2); `Static` lo evita a cambio de generar el código en el build.
 - **MW3:** la purga de `QueuedDeliveries` vencidos pasa a un job de MW6 (H12).
 - **MW4:**
   - el retiro de un Flow se programa para cuando vence la última sesión abierta (H8);

@@ -1,29 +1,45 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
-internal sealed partial class WhatsAppOutgoingBackgroundService(
-    IServiceScopeFactory scopes, IWhatsAppDispatchCoordinator coordinator, IOptions<WhatsAppOptions> options,
-    TimeProvider timeProvider, WhatsAppHealth health, ILogger<WhatsAppOutgoingBackgroundService> logger) : BackgroundService
+/// <summary>
+/// Manda el próximo envío de un contacto cuando llega su aviso (ADR 0039, MW2d), en lugar del worker que buscaba el envío más viejo
+/// de todos cada 2 s: recupera el que quedó a medias, reserva la cabeza del chat, toma el turno de escribirle a esa persona en Redis
+/// y llama a Meta, cada paso en su scope. Cuándo vuelve el contacto lo decide la vuelta de Application. Después de cada vuelta, lo que
+/// espera en la salida alimenta los medidores (H9, H12), sin un reloj en reposo.
+/// </summary>
+internal sealed partial class WhatsAppOutgoingProcessor(
+    IServiceScopeFactory scopes, IWhatsAppDispatchCoordinator coordinator, TimeProvider timeProvider, WhatsAppHealth health,
+    ILogger<WhatsAppOutgoingProcessor> logger) : IWhatsAppOutgoingProcessor
 {
-    public async Task<bool> ProcessNextAsync(CancellationToken cancellationToken)
+    public async Task<bool> RunContactAsync(Guid contactId, CancellationToken cancellationToken)
+    {
+        var progressed = await SendNextAsync(contactId, cancellationToken);
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            await ObserveWorkloadAsync(cancellationToken);
+        }
+
+        return progressed;
+    }
+
+    private async Task<bool> SendNextAsync(Guid contactId, CancellationToken cancellationToken)
     {
         WhatsAppDispatchReservationResponse reservation;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var service = scope.ServiceProvider.GetRequiredService<IWhatsAppChatDispatchService>();
-            await service.RecoverExpiredAsync(cancellationToken);
-            reservation = (await service.ReserveAsync(cancellationToken)).Value;
+            await service.RecoverExpiredAsync(contactId, cancellationToken);
+            reservation = (await service.ReserveAsync(contactId, cancellationToken)).Value;
         }
 
         var operation = reservation.Operation;
@@ -192,7 +208,11 @@ internal sealed partial class WhatsAppOutgoingBackgroundService(
             var snapshot = await scope.ServiceProvider.GetRequiredService<IWhatsAppOutgoingWorkloadReader>().FindAsync(cancellationToken);
             WhatsAppMetrics.ObserveWorkload(snapshot, timeProvider.GetUtcNow().UtcDateTime);
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested) { LogWorkloadFailed(logger, exception); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The host stopped while reading them: the send already ended.
+        }
+        catch (Exception exception) { LogWorkloadFailed(logger, exception); }
     }
 
     private static async Task<MemoryStream?> ReadDocumentAsync(Stream content, WhatsAppOutgoingDocument document, CancellationToken cancellationToken)
@@ -211,24 +231,6 @@ internal sealed partial class WhatsAppOutgoingBackgroundService(
         { await result.DisposeAsync(); return null; }
         result.Position = 0;
         return result;
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Value.ProcessOutgoingInBackground) { return; }
-        var nextWorkloadAtUtc = DateTimeOffset.MinValue;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            // H9: once a minute, what waits now feeds the gauges, as the assistant's workload does.
-            if (timeProvider.GetUtcNow() >= nextWorkloadAtUtc)
-            {
-                nextWorkloadAtUtc = timeProvider.GetUtcNow().AddMinutes(1);
-                await ObserveWorkloadAsync(stoppingToken);
-            }
-            try { if (await ProcessNextAsync(stoppingToken)) continue; }
-            catch (Exception exception) when (!stoppingToken.IsCancellationRequested) { LogRoundFailed(logger, exception); }
-            await Task.Delay(TimeSpan.FromSeconds(2), timeProvider, stoppingToken);
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The WhatsApp outgoing {OutgoingId} did not go out ({Failure}, Meta code {MetaErrorCode}); retry {Retry} of {MaxRetries} after its wait.")]
@@ -275,9 +277,6 @@ internal sealed partial class WhatsAppOutgoingBackgroundService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The WhatsApp outgoing {OutgoingId} was not sent: {Failure} (Meta code {MetaErrorCode}).")]
     private static partial void LogNotSent(ILogger logger, Guid outgoingId, WhatsAppSendFailure failure, int? metaErrorCode);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A round of the WhatsApp outgoing failed; the next one tries again.")]
-    private static partial void LogRoundFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The WhatsApp outgoing {OutgoingId} was refused for the access token: {Failure} (Meta code {MetaErrorCode}).")]
     private static partial void LogTokenRefused(ILogger logger, Guid outgoingId, WhatsAppSendFailure failure, int? metaErrorCode);

@@ -38,6 +38,7 @@ public static class WhatsAppInfrastructureRegistration
     /// </summary>
     internal const int ContactPartitions = 64;
     internal const string InboundQueue = "whatsapp-inbound";
+    internal const string OutgoingQueue = "whatsapp-outgoing";
 
     /// <summary>Sin un valor: dice qué clave falta, para qué sirve y cuál es la de desarrollo.</summary>
     public const string MissingPublicOriginMessage =
@@ -68,6 +69,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddScoped<IWhatsAppAssistantHistoryReader, WhatsAppAssistantHistoryReader>();
         services.AddScoped<IWhatsAppAudioReader, WhatsAppAudioReader>();
         services.AddScoped<IWhatsAppOutgoingWorkloadReader, WhatsAppOutgoingWorkloadReader>();
+        services.AddScoped<IWhatsAppOutgoingQueueReader, WhatsAppOutgoingQueueReader>();
         services.AddScoped<IWhatsAppAudioRepository, WhatsAppAudioRepository>();
         services.AddScoped<IWhatsAppSpreadsheetReader, WhatsAppSpreadsheetReader>();
         services.AddScoped<IWhatsAppSpreadsheetRepository, WhatsAppSpreadsheetRepository>();
@@ -134,6 +136,7 @@ public static class WhatsAppInfrastructureRegistration
             services.AddScoped<IWhatsAppFlowEnvironment, DisabledWhatsAppFlowEnvironment>();
             services.AddSingleton<IWhatsAppFlowProvider, DisabledWhatsAppFlowProvider>();
             services.AddSingleton<IWhatsAppPricingAnalyticsClient, DisabledWhatsAppPricingAnalyticsClient>();
+            services.AddSingleton<IWhatsAppOutgoingProcessor, DisabledWhatsAppOutgoingProcessor>();
 
             return services;
         }
@@ -149,8 +152,10 @@ public static class WhatsAppInfrastructureRegistration
         services.AddSingleton<ArquitecturaBase.Infrastructure.Delivery.IMessageSource<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppOutboundMessage>, WhatsAppMessageSource>();
         services.AddHostedService<WhatsAppSenderBackgroundService>();
         services.TryAddSingleton<IWhatsAppDispatchCoordinator, WhatsAppDispatchCoordinator>();
-        services.AddSingleton<WhatsAppOutgoingBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<WhatsAppOutgoingBackgroundService>());
+        // ADR 0039 (MW2d): un envío de un contacto por aviso; cuándo vuelve el contacto lo dice la vuelta de Application.
+        services.AddSingleton<WhatsAppOutgoingProcessor>();
+        services.AddSingleton<IWhatsAppOutgoingProcessor>(provider => provider.GetRequiredService<WhatsAppOutgoingProcessor>());
+        AddOutgoingQueue(services, section);
 
         services.AddHttpClient<IWhatsAppMediaUploadClient, WhatsAppMediaUploadClient>("WhatsAppMediaUpload",
                 client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
@@ -212,6 +217,32 @@ public static class WhatsAppInfrastructureRegistration
         // corre en segundo plano. El plazo se lee de Configuración › WhatsApp en cada corrida (RC3-A).
         services.AddSingleton<WhatsAppMessageRetentionService>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WhatsAppMessageRetentionService>());
+    }
+
+    /// <summary>
+    /// ADR 0039 (MW2d): la salida de un contacto corre cuando llega su aviso, en la partición del contacto, de a uno, como la entrada.
+    /// Con la salida apagada en segundo plano (los tests, que avanzan a mano) no hay handler ni particiones, y el aviso no va a ninguna
+    /// cola.
+    /// </summary>
+    private static void AddOutgoingQueue(IServiceCollection services, IConfigurationSection section)
+    {
+        if (!section.GetValue(nameof(WhatsAppOptions.ProcessOutgoingInBackground), true))
+        {
+            return;
+        }
+
+        services.AddHostedService<WhatsAppOutgoingStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<WhatsAppOutgoingPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppOutgoingRoundService>();
+            wolverine.MessagePartitioning.PublishToPartitionedLocalMessaging(OutgoingQueue, ContactPartitions, topology =>
+            {
+                topology.Message<WhatsAppOutgoingPending>();
+                topology.GroupBy<WhatsAppOutgoingPending>(message => message.ContactId.ToString("N"));
+                topology.ConfigureQueues(queue => queue.UseDurableInbox().Sequential());
+            });
+        });
     }
 
     /// <summary>

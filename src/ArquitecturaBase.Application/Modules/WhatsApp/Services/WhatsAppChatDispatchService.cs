@@ -13,12 +13,12 @@ internal sealed class WhatsAppChatDispatchService(
     IWhatsAppConversationRepository repository, IWhatsAppMessageRepository messages, IUnitOfWork unitOfWork,
     TimeProvider timeProvider, WhatsAppOutgoingSendGuard sends, ILogger<WhatsAppChatDispatchService> logger) : IWhatsAppChatDispatchService
 {
-    public Task<Result<WhatsAppDispatchReservationResponse>> ReserveAsync(CancellationToken cancellationToken) =>
+    public Task<Result<WhatsAppDispatchReservationResponse>> ReserveAsync(Guid contactId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<WhatsAppDispatchReservationResponse>>(logger, "ReserveWhatsAppOutgoing", () =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            var outgoing = await repository.GetNextPendingAsync(nowUtc, ct);
+            var outgoing = await repository.GetNextPendingAsync(contactId, nowUtc, ct);
             if (outgoing is null) { return Result.Success(new WhatsAppDispatchReservationResponse(false, null)); }
             var contact = await repository.GetForUpdateAsync(outgoing.ContactId, ct);
             // H25: a kind this version does not know waits, in its place, for a copy that knows it, without spending its retries;
@@ -182,11 +182,12 @@ internal sealed class WhatsAppChatDispatchService(
             return Result.Success(operation.MarkFormActionMessageEffect(reservationId, timeProvider.GetUtcNow().UtcDateTime));
         }, CommitPolicy.OnSuccess, cancellationToken));
 
-    public Task<Result> RecoverExpiredAsync(CancellationToken cancellationToken) =>
+    public Task<Result> RecoverExpiredAsync(Guid contactId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result>(logger, "RecoverWhatsAppOutgoing", () =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            foreach (var operation in await repository.ListExpiredSendingAsync(timeProvider.GetUtcNow().UtcDateTime.AddMinutes(-2), ct))
+            var cutoffUtc = timeProvider.GetUtcNow().UtcDateTime - WhatsAppDispatchPacing.SendingLimit;
+            foreach (var operation in await repository.ListExpiredSendingAsync(contactId, cutoffUtc, ct))
             {
                 if (operation.Origin == WhatsAppMessageOrigin.FormAction) operation.RecoverExpiredFormAction();
                 else if (operation.Origin == WhatsAppMessageOrigin.Assistant) operation.RecoverExpiredAssistant();

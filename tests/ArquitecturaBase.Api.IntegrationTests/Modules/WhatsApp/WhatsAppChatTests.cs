@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -60,7 +61,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
         var operationId = (await sent.ReadJsonAsync()).GetProperty("id").GetGuid();
         Assert.Equal(operationId, (await repeated.ReadJsonAsync()).GetProperty("id").GetGuid());
         var reserved = await factory.ExecuteScopeAsync(async services =>
-            (await services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(Ct)).Value.Operation);
+            (await services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(contactId, Ct)).Value.Operation);
         Assert.NotNull(reserved);
         Assert.Equal(operationId, reserved.Id);
         var waId = MetaWebhook.UniqueWaMessageId();
@@ -149,7 +150,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
             var db = services.GetRequiredService<Infrastructure.Persistence.ApplicationDbContext>();
             await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "WhatsAppOutgoingMessages" SET "State" = 'Sending', "StartedAtUtc" = {Now.AddMinutes(-3)} WHERE "Id" = {id}""", Ct);
         });
-        await factory.ExecuteScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().RecoverExpiredAsync(Ct));
+        await factory.ExecuteScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().RecoverExpiredAsync(contactId, Ct));
         using var outcome = await client.SendAsync(HttpMethod.Get, $"/api/whatsapp/chats/{contactId}/outgoing/{requestId}", userId: actor.ToString());
         Assert.Equal("Uncertain", (await outcome.ReadJsonAsync()).GetProperty("state").GetString());
         using var review = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{contactId}/outgoing/{requestId}/review", userId: actor.ToString());
@@ -181,7 +182,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
             var db = services.GetRequiredService<Infrastructure.Persistence.ApplicationDbContext>();
             await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "WhatsAppOutgoingMessages" SET "State" = 'Sending', "StartedAtUtc" = {Now.AddMinutes(-3)} WHERE "Id" = {id}""", Ct);
         });
-        await factory.ExecuteScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().RecoverExpiredAsync(Ct));
+        await factory.ExecuteScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().RecoverExpiredAsync(contactId, Ct));
         using var blocked = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{contactId}/messages",
             JsonContent.Create(new { requestId = Guid.NewGuid(), body = "Beto quiere responder" }), userId: beto.ToString());
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
@@ -305,7 +306,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
         using var sent = await client.SendAsync(HttpMethod.Post, $"/api/whatsapp/chats/{contactId}/messages",
             JsonContent.Create(new { requestId, body = "Respuesta para el cliente" }), userId: actor.ToString());
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
-        var worker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Services);
         await worker.ProcessNextAsync(Ct);
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(1, meta.Calls);

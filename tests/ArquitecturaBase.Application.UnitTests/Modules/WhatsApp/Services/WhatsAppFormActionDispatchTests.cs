@@ -23,7 +23,7 @@ public sealed class WhatsAppFormActionDispatchTests
         var host = new Host(manual: true);
         host.Clock.Advance(TimeSpan.FromHours(25));
 
-        Assert.True((await host.Service.ReserveAsync(Ct)).Value.Progressed);
+        Assert.True((await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Progressed);
 
         Assert.Equal((WhatsAppOutgoingMessageState.Failed, "WhatsApp.Send.WindowClosed"), (host.Repository.Outgoing.State, host.Repository.Outgoing.FailureCode));
     }
@@ -38,13 +38,13 @@ public sealed class WhatsAppFormActionDispatchTests
         var host = new Host(manual: manual);
         typeof(WhatsAppOutgoingMessage).GetProperty(nameof(WhatsAppOutgoingMessage.Kind))!.SetValue(host.Repository.Outgoing, (WhatsAppOutgoingMessageKind)99);
 
-        var first = (await host.Service.ReserveAsync(Ct)).Value;
+        var first = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value;
 
         Assert.Equal((true, (WhatsAppDispatchResponse?)null), (first.Progressed, first.Operation));
         Assert.Equal((WhatsAppOutgoingMessageState.Pending, (DateTime?)Now.UtcDateTime.AddSeconds(30), 0),
             (host.Repository.Outgoing.State, host.Repository.Outgoing.NextAttemptAtUtc, host.Repository.Outgoing.DispatchRetries));
         host.Clock.Advance(TimeSpan.FromMinutes(10));
-        Assert.Null((await host.Service.ReserveAsync(Ct)).Value.Operation);
+        Assert.Null((await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation);
         Assert.Equal((WhatsAppOutgoingMessageState.Failed, code), (host.Repository.Outgoing.State, host.Repository.Outgoing.FailureCode));
     }
 
@@ -52,7 +52,7 @@ public sealed class WhatsAppFormActionDispatchTests
     public async Task Reservation_in_bot_mode_does_not_require_an_operator_or_start_the_message_effect()
     {
         var host = new Host(); host.Repository.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
-        var work = (await host.Service.ReserveAsync(Ct)).Value.Operation;
+        var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation;
         Assert.NotNull(work);
         Assert.Equal(WhatsAppMessageOrigin.FormAction, work.Origin);
         Assert.NotNull(work.DispatchReservationId);
@@ -62,7 +62,7 @@ public sealed class WhatsAppFormActionDispatchTests
     [Fact]
     public async Task A_link_revoked_after_reservation_stops_the_effect_before_the_provider()
     {
-        var host = new Host(); var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var host = new Host(); var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         host.Repository.Contact.UnlinkUser();
         var started = await host.Service.MarkFormActionMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct);
         Assert.False(started.Value);
@@ -73,24 +73,24 @@ public sealed class WhatsAppFormActionDispatchTests
     [Fact]
     public async Task Expired_preparation_requeues_but_an_expired_message_effect_only_reconciles()
     {
-        var host = new Host(); var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
-        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(Ct);
+        var host = new Host(); var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
+        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(host.Repository.Contact.Id, Ct);
         Assert.Equal(WhatsAppOutgoingMessageState.Pending, host.Repository.Outgoing.State);
-        var next = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var next = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         Assert.NotEqual(work.DispatchReservationId, next.DispatchReservationId);
         Assert.False((await host.Service.MarkFormActionMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct)).Value);
         Assert.True((await host.Service.MarkFormActionMessageEffectAsync(next.ContactId, next.Id, next.DispatchReservationId!.Value, Ct)).Value);
-        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(Ct);
+        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(host.Repository.Contact.Id, Ct);
         Assert.Equal(WhatsAppOutgoingMessageState.Uncertain, host.Repository.Outgoing.State);
-        Assert.Null((await host.Service.ReserveAsync(Ct)).Value.Operation);
+        Assert.Null((await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation);
     }
 
     [Fact]
     public async Task A_stale_completion_cannot_replace_a_new_preparation()
     {
-        var host = new Host(); var old = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
-        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(Ct);
-        var current = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var host = new Host(); var old = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
+        host.Clock.Advance(TimeSpan.FromMinutes(3)); await host.Service.RecoverExpiredAsync(host.Repository.Contact.Id, Ct);
+        var current = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         var stale = await host.Service.CompleteAsync(old.ContactId, old.Id, "wamid.old", false, Ct, old.DispatchReservationId);
         Assert.True(stale.IsFailure);
         Assert.Equal(WhatsAppOutgoingMessageState.Sending, host.Repository.Outgoing.State);
@@ -102,7 +102,7 @@ public sealed class WhatsAppFormActionDispatchTests
     [Fact]
     public async Task Reserving_asks_for_people_out_of_their_wait_and_a_finished_send_starts_it()
     {
-        var host = new Host(); var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var host = new Host(); var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         Assert.Equal(Now.UtcDateTime, host.Repository.NowUtc);
         Assert.Null(host.Repository.Contact.LastDispatchAtUtc);
         Assert.True((await host.Service.MarkFormActionMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct)).Value);
@@ -117,7 +117,7 @@ public sealed class WhatsAppFormActionDispatchTests
     [Fact]
     public async Task A_notice_that_did_not_go_out_waits_for_its_next_attempt()
     {
-        var host = new Host(); var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var host = new Host(); var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         Assert.True((await host.Service.MarkFormActionMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct)).Value);
 
         Assert.True((await host.Service.RetryLaterAsync(work.ContactId, work.Id, work.DispatchReservationId, Ct)).IsSuccess);
@@ -132,7 +132,7 @@ public sealed class WhatsAppFormActionDispatchTests
     [Fact]
     public async Task A_confirmed_document_keeps_its_system_origin_and_cannot_be_sent_again()
     {
-        var host = new Host(true); var work = (await host.Service.ReserveAsync(Ct)).Value.Operation!;
+        var host = new Host(true); var work = (await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation!;
         Assert.True((await host.Service.RecordFormActionMediaAsync(work.Id, work.DispatchReservationId!.Value, "123456", Ct)).Value);
         Assert.True((await host.Service.MarkFormActionMessageEffectAsync(work.ContactId, work.Id, work.DispatchReservationId!.Value, Ct)).Value);
         var completed = await host.Service.CompleteAsync(work.ContactId, work.Id, "wamid.confirmed", false, Ct, work.DispatchReservationId);
@@ -143,7 +143,7 @@ public sealed class WhatsAppFormActionDispatchTests
         Assert.Null(message.OperatorUserId);
         await host.Service.CompleteAsync(work.ContactId, work.Id, "wamid.confirmed", false, Ct, work.DispatchReservationId);
         Assert.Single(host.Messages.Added);
-        Assert.Null((await host.Service.ReserveAsync(Ct)).Value.Operation);
+        Assert.Null((await host.Service.ReserveAsync(host.Repository.Contact.Id, Ct)).Value.Operation);
     }
 
     private sealed class Host
@@ -187,12 +187,12 @@ public sealed class WhatsAppFormActionDispatchTests
         public Task<IReadOnlyList<WhatsAppAssistantRequest>> ListPendingAutomaticRequestsAsync(Guid contactId, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppAssistantRequest>>([]);
         public Task<bool> ExistsStartedAssistantMessageAsync(Guid contactId, CancellationToken ct) => Task.FromResult(false);
         public DateTime? NowUtc { get; private set; }
-        public Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(DateTime waitingSinceUtc, CancellationToken ct)
+        public Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime waitingSinceUtc, CancellationToken ct)
         {
             NowUtc = waitingSinceUtc;
             return Task.FromResult<WhatsAppOutgoingMessage?>(Outgoing.State == WhatsAppOutgoingMessageState.Pending ? Outgoing : null);
         }
-        public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(DateTime cutoff, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppOutgoingMessage>>(Outgoing.State == WhatsAppOutgoingMessageState.Sending && Outgoing.StartedAtUtc < cutoff ? [Outgoing] : []);
+        public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoff, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppOutgoingMessage>>(Outgoing.State == WhatsAppOutgoingMessageState.Sending && Outgoing.StartedAtUtc < cutoff ? [Outgoing] : []);
         public Task<WhatsAppOutgoingMessage?> GetByRequestAsync(Guid contact, Guid actor, Guid request, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> ExistsUnresolvedOutgoingAsync(Guid contact, CancellationToken ct) => throw new NotSupportedException();
         public Task<WhatsAppReadState?> GetReadStateAsync(Guid contact, Guid actor, CancellationToken ct) => throw new NotSupportedException();

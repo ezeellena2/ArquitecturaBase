@@ -50,7 +50,7 @@ public sealed partial class WhatsAppFormSendingTests
         var contactId = await CreateLinkedContactAsync(employeeId, clock);
         var waId = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppContact>().Where(contact => contact.Id == contactId)
             .Select(contact => contact.WaId).SingleAsync(Ct));
-        var outgoingWorker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var outgoingWorker = new WhatsAppOutgoingDriver(host.Services);
         using var choices = await author.GetAsync($"/api/whatsapp/chats/{contactId}/forms", Ct);
         var context = (await choices.ReadJsonAsync()).GetProperty("recipientContextRevision").GetString();
         foreach (var message in new[] { "Completá la entrega de hoy", "Completá la entrega de mañana" })

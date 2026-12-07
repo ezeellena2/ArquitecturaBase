@@ -114,7 +114,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.True(response.StatusCode == HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(Ct));
         Assert.Equal(lookups, provider.MembershipLookups);
         // Only the dispatch asks Meta, as documented, and with the lookup down nothing goes out.
-        await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
         Assert.Equal(lookups + 1, provider.MembershipLookups);
         Assert.Empty(cloud.Messages);
         var path = (await response.ReadJsonAsync()).GetProperty("recoveryPath").GetString();

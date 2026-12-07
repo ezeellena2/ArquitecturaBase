@@ -197,7 +197,7 @@ public sealed partial class WhatsAppFormSendingTests
                 new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
                     expectedRecipientContextRevision = context, message = "Formulario de prueba" }, Ct);
             Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-            await host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+            await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
             return transport.Messages.Last();
         }
 

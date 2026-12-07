@@ -1,8 +1,8 @@
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 
 /// <summary>
-/// La vuelta de la entrada de un contacto (ADR 0039): la corre el handler de su aviso, <c>WhatsAppInboundPending</c>. La
-/// implementación está en Infrastructure porque corre cada paso en un scope propio, con la IA y Meta entre uno y otro.
+/// La vuelta de la entrada de un contacto (ADR 0039): la corre el handler de su aviso, <c>WhatsAppInboundPending</c>. Los pasos los
+/// corre <c>IWhatsAppInboundProcessor</c>, en Infrastructure, cada uno en un scope propio, con la IA y Meta entre uno y otro.
 /// </summary>
 public interface IWhatsAppInboundRoundService
 {

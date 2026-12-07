@@ -88,7 +88,7 @@ internal sealed class WhatsAppFormAppPreview(string webRoot, string statePath, T
         string? publishedState = null;
         try
         {
-            var worker = host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+            var worker = new WhatsAppOutgoingDriver(host.Services);
             while (!File.Exists(statePath + ".done"))
             {
                 // Only the opt-in preview follows wall time; authentication keeps its normal lifetimes.

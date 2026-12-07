@@ -568,7 +568,7 @@ public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
 
     private static async Task<WhatsAppOutgoingMessage> DispatchOutgoingAsync(WhatsAppAssistantScenario host, Guid outgoingId)
     {
-        var worker = host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>();
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
         for (var turn = 0; turn < 10 && (await OutgoingAsync(host, outgoingId)).State == WhatsAppOutgoingMessageState.Pending; turn++)
         {
             if (!await worker.ProcessNextAsync(Ct))

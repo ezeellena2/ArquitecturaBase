@@ -7,7 +7,6 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +24,7 @@ public sealed class WhatsAppAssistantDeclineIntegrationTests(ApiFactory factory)
         var initial=await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId,Ct));
         Assert.True(initial.IsSuccess);Assert.NotNull(initial.Value);
         var question=host.Outcome(contact,initial.Value,"clarification");await host.CompleteOutcomeAsync(contact.ContactId,question,Ct);
-        await host.Host.Services.GetRequiredService<WhatsAppOutgoingBackgroundService>().ProcessNextAsync(Ct);
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessNextAsync(Ct);
         contact=contact with {SourceMessageId=await host.AddNewerSourceAsync(contact,Ct)};
         var next=await host.ScopeAsync(services=>services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId,Ct));
         Assert.True(next.IsSuccess);Assert.NotNull(next.Value);var work=next.Value;
