@@ -333,10 +333,11 @@ La regla común de errores sale de la lista que tenía AV:
 
 ### Cortes
 
-Cada corte entra a `main` apenas anda, con sus tests: el build sin advertencias, los unitarios y `ArchitectureTests`
-enteros y la integración de lo que cambió. Publicar en dev va con el sí del titular.
+Antes de MW1, Antigravity revisa el ADR y este plan ([AB-293](https://ezequielellena0003.atlassian.net/browse/AB-293)). Los
+tickets llevan la etiqueta `mensajeria`. Cada corte entra a `main` apenas anda, con sus tests: el build sin advertencias,
+los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió. Publicar en dev va con el sí del titular.
 
-1. **MW1, la base.** Ningún worker cambia todavía:
+1. **MW1, la base** ([AB-294](https://ezequielellena0003.atlassian.net/browse/AB-294)). Ningún worker cambia todavía:
    - sacar la pieza de AV1;
    - Wolverine 6.67 en modo Solo, con colas locales durables, el outbox en `IUnitOfWork`, la revisión cada 30 s y el log
      al mínimo;
@@ -344,20 +345,20 @@ enteros y la integración de lo que cambió. Publicar en dev va con el sí del t
    - reglas de arquitectura: handlers como adaptadores con inventario, sin el middleware transaccional de Wolverine, y
      mensajes sólo con ids;
    - tests con PostgreSQL de verdad: lo confirmado se procesa, lo deshecho no sale, y lo pendiente al arrancar se procesa.
-2. **MW2, la respuesta de WhatsApp:** la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
+2. **MW2, la respuesta de WhatsApp** ([AB-295](https://ezequielellena0003.atlassian.net/browse/AB-295)): la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
    de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
-3. **MW3, el correo y el acceso por WhatsApp.**
-4. **MW4, formularios y Flows:** las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
-5. **MW5, Soporte y ARCA:** el despacho, los comprobantes y el robot de la plataforma.
-6. **MW6, los jobs:** las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
+3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
+4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
+5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
+6. **MW6, los jobs** ([AB-299](https://ezequielellena0003.atlassian.net/browse/AB-299)): las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
    detrás de un permiso.
-7. **MW7, el cierre:**
+7. **MW7, el cierre** ([AB-300](https://ezequielellena0003.atlassian.net/browse/AB-300)):
    - el test contra las esperas fijas;
    - `/health`;
    - sacar el parche del log;
    - la documentación ([backend.md](../architecture/backend.md) y las reglas de cada área);
    - medir en Azure el log, el procesador y si la Api pasa a la tarifa quieta.
-8. **MW8, el multitenant:** lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
+8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301)): lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
 
 **Hecho cuando:**
 - ningún worker propio busca trabajo con una espera fija;
