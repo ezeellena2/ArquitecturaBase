@@ -185,6 +185,54 @@ public sealed class HelpdeskSyncServiceTests
     }
 
     [Fact]
+    public async Task Opening_a_request_whose_ticket_changed_status_saves_its_status_closing_date_and_comments_even_inside_the_minute()
+    {
+        var fixture = new Fixture();
+        var followerId = Guid.CreateVersion7();
+        var changed = fixture.AddReceivedRequest("SOP-10");
+        Assert.True(changed.Join(followerId, "Bruno", "bruno@example.com", "Pedidos", "/orders", null, "abc1234", null,
+            fixture.Time.GetUtcNow().UtcDateTime).IsSuccess);
+        var unchanged = fixture.AddReceivedRequest("SOP-11");
+        var commentsBroken = fixture.AddReceivedRequest("SOP-12");
+
+        fixture.Jira.Tickets["SOP-10"] = (HelpdeskTicketStatus.ToDo, [Comment("1", "Ya lo miramos")]);
+        fixture.Jira.Tickets["SOP-11"] = (HelpdeskTicketStatus.ToDo, [Comment("2", "Sigue igual")]);
+        fixture.Jira.Tickets["SOP-12"] = (HelpdeskTicketStatus.ToDo, []);
+        Assert.True((await fixture.Service().RefreshAsync(Ct)).IsSuccess);
+        changed.MarkSeen();
+        changed.MarkSeenBy(followerId);
+        unchanged.MarkSeen();
+
+        // Inside the global minute: SOP-10 resolves in Jira with a new customer comment; SOP-11 stays ToDo; SOP-12 moves to InProgress
+        // while reading its comments fails.
+        fixture.Time.Advance(TimeSpan.FromSeconds(15));
+        var closedInJira = fixture.Time.GetUtcNow().UtcDateTime.AddSeconds(-5);
+        fixture.Jira.Tickets["SOP-10"] = (HelpdeskTicketStatus.Done, [Comment("1", "Ya lo miramos"), Comment("3", "Quedó resuelto")]);
+        fixture.Jira.ClosureDates["SOP-10"] = closedInJira;
+        fixture.Jira.Tickets["SOP-12"] = (HelpdeskTicketStatus.InProgress, []);
+        fixture.Jira.CommentsFailFor = "SOP-12";
+        fixture.Events.Clear();
+
+        Assert.True((await fixture.Service().RefreshAsync(Ct, changed.Id)).IsSuccess);
+        Assert.Equal(HelpdeskTicketStatus.Done, changed.TicketStatus);
+        Assert.Equal(closedInJira, changed.ClosedAtUtc);
+        Assert.Equal(["Ya lo miramos", "Quedó resuelto"], changed.SupportComments.Select(comment => comment.Text));
+        Assert.NotNull(changed.NewsAtUtc);
+        Assert.NotNull(Assert.Single(changed.Followers).NewsAtUtc);
+
+        fixture.Events.Clear();
+        Assert.True((await fixture.Service().RefreshAsync(Ct, unchanged.Id)).IsSuccess);
+        Assert.Equal(HelpdeskTicketStatus.ToDo, unchanged.TicketStatus);
+        Assert.Null(unchanged.NewsAtUtc);
+        Assert.Equal(["Sigue igual"], unchanged.SupportComments.Select(comment => comment.Text));
+        Assert.DoesNotContain("comments:SOP-11", fixture.Events);
+
+        var failed = await fixture.Service().RefreshAsync(Ct, commentsBroken.Id);
+        Assert.Equal(HelpdeskSyncErrors.JiraUnavailable, failed.Error);
+        Assert.Equal(HelpdeskTicketStatus.ToDo, commentsBroken.TicketStatus);
+    }
+
+    [Fact]
     public async Task Opening_the_same_request_again_inside_a_minute_does_not_ask_jira_for_its_ticket_and_after_the_minute_asks_again()
     {
         var fixture = new Fixture();
@@ -290,7 +338,7 @@ public sealed class HelpdeskSyncServiceTests
         public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(saved.SingleOrDefault(request => request.Id == requestId) is { } request
                 ? new HelpdeskRequestSyncTargetRow(request.RequesterUserId, request.TicketKey, request.State, request.TicketStatus,
-                    request.IsFollowedBy(viewerUserId))
+                    request.IsFollowedBy(viewerUserId), request.ClosedAtUtc)
                 : null);
 
         public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -374,7 +422,7 @@ public sealed class HelpdeskSyncServiceTests
             events.Add("comments:" + key);
             return Task.FromResult<HelpdeskCustomerCommentsResult>(key == CommentsFailFor
                 ? new HelpdeskCustomerCommentsResult.Uncertain()
-                : new HelpdeskCustomerCommentsResult.Listed(Tickets[key].Comments));
+                : new HelpdeskCustomerCommentsResult.Listed(Tickets.TryGetValue(key, out var ticket) ? ticket.Comments : []));
         }
 
         public Task<HelpdeskTicketReopenResult> ReopenAsync(string key, CancellationToken cancellationToken) =>
@@ -386,7 +434,9 @@ public sealed class HelpdeskSyncServiceTests
             events.Add("check:" + key);
             return Task.FromResult<HelpdeskTicketPresenceResult>(DeletedKeys.Contains(key)
                 ? new HelpdeskTicketPresenceResult.NotFound()
-                : new HelpdeskTicketPresenceResult.Exists(HelpdeskTicketStatus.InProgress));
+                : Tickets.TryGetValue(key, out var ticket)
+                    ? new HelpdeskTicketPresenceResult.Exists(ticket.Status, ClosureDates.GetValueOrDefault(key))
+                    : new HelpdeskTicketPresenceResult.Exists(HelpdeskTicketStatus.ToDo));
         }
 
         public Task<HelpdeskTicketCreateResult> CreateAsync(HelpdeskTicketDraft draft, CancellationToken cancellationToken) =>

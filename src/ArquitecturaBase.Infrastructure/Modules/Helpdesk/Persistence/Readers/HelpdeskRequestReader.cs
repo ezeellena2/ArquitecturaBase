@@ -246,7 +246,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.TicketKey,
                 request.State,
                 request.TicketStatus,
-                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId)))
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId),
+                request.ClosedAtUtc))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) =>

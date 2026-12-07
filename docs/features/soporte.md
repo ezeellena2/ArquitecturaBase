@@ -432,7 +432,7 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   como mucho (`StartTicketCheckAsync` anota `TicketCheckedAtUtc` con la fila tomada; otra apertura dentro del minuto no
   llama a Jira): un 404 (el ticket fue
   eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), sin contar como falla;
-  si existe, actualiza su categoría y su fecha de cierre; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
+  si existe y cambió su estado, actualiza su categoría, su fecha de cierre y sus comentarios `#cliente`; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
   cambiar lo guardado. Un `requestId` inexistente, sin ticket o que quien consulta no puede abrir se ignora sin llamar a
   Jira.
 - **Borrar a mano (`DELETE api/helpdesk/requests/{id}`):** responde 204. Autoriza primero pertenencia o `helpdesk.delete`

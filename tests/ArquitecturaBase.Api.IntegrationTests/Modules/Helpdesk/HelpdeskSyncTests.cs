@@ -275,6 +275,34 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(HelpdeskTicketStatus.Deleted, (await StoredAsync(key)).TicketStatus);
     }
 
+    [Fact]
+    public async Task Opening_a_request_inside_the_minute_saves_its_changed_status_closure_date_and_customer_comments()
+    {
+        var jira = NewJira();
+        await using var host = Host(jira);
+        var (owner, ownerId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+        var key = await SeedForUserAsync(jira, ownerId);
+        var request = await StoredAsync(key);
+
+        using var initial = await owner.PostAsync(Refresh, null, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, initial.StatusCode);
+
+        factory.Clock.Advance(TimeSpan.FromSeconds(10));
+        var closedInJira = TruncateToMilliseconds(factory.Clock.GetUtcNow().UtcDateTime);
+        jira.SetStatus(key, "done");
+        jira.AddComment(key, "#cliente Quedó corregido");
+        jira.AddComment(key, "Nota interna");
+
+        using var opened = await owner.PostAsJsonAsync(Refresh, new { requestId = request.Id }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, opened.StatusCode);
+
+        var saved = await StoredAsync(key);
+        Assert.Equal(HelpdeskTicketStatus.Done, saved.TicketStatus);
+        Assert.Equal(closedInJira, saved.ClosedAtUtc);
+        Assert.Equal("Quedó corregido", Assert.Single(saved.SupportComments).Text);
+        Assert.NotNull(saved.NewsAtUtc);
+    }
+
     private static DateTime TruncateToMilliseconds(DateTime utc) =>
         new(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
 

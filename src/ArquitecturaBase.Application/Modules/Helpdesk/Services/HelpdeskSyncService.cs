@@ -121,12 +121,29 @@ internal sealed partial class HelpdeskSyncService(
         if (started.IsFailure) return Result.Failure(started.Error);
         if (!started.Value) return Result.Success();
 
-        return await tickets.CheckTicketAsync(ticketKey, cancellationToken) switch
+        switch (await tickets.CheckTicketAsync(ticketKey, cancellationToken))
         {
-            HelpdeskTicketPresenceResult.Exists => Result.Success(),
-            HelpdeskTicketPresenceResult.NotFound => await steps.MarkDeletedAsync(requestId, cancellationToken),
-            _ => FailCheck(ticketKey),
-        };
+            case HelpdeskTicketPresenceResult.Exists exists
+                when (target.TicketStatus ?? HelpdeskTicketStatus.ToDo) != exists.Status
+                    || (exists.Status == HelpdeskTicketStatus.Done
+                        && exists.StatusCategoryChangedAtUtc is { } changedAtUtc
+                        && target.ClosedAtUtc != changedAtUtc):
+                if (await tickets.ListCustomerCommentsAsync(ticketKey, cancellationToken) is not HelpdeskCustomerCommentsResult.Listed comments)
+                {
+                    CommentsNotListed(logger, ticketKey);
+                    return Result.Failure(HelpdeskSyncErrors.JiraUnavailable);
+                }
+
+                return await steps.ApplyTicketAsync(requestId,
+                    new HelpdeskSyncedTicketResponse(ticketKey, exists.Status, comments.Comments, exists.StatusCategoryChangedAtUtc),
+                    cancellationToken);
+            case HelpdeskTicketPresenceResult.Exists:
+                return Result.Success();
+            case HelpdeskTicketPresenceResult.NotFound:
+                return await steps.MarkDeletedAsync(requestId, cancellationToken);
+            default:
+                return FailCheck(ticketKey);
+        }
     }
 
     private Result FailCheck(string ticketKey)

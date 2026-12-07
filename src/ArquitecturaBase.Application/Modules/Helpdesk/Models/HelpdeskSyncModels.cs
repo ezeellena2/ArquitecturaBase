@@ -32,4 +32,5 @@ public sealed record HelpdeskRequestSyncTargetRow(
     string? TicketKey,
     HelpdeskRequestState State,
     HelpdeskTicketStatus? TicketStatus,
-    bool IsFollowing);
+    bool IsFollowing,
+    DateTime? ClosedAtUtc = null);
