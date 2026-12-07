@@ -24,6 +24,8 @@ DocumentReadingHandler y DocumentReadingClient son los dobles de la lectura de d
 
 `FailingReadAssistantSource` es una lectura cuya base falla siempre (`FictionalDbException`, I5).
 
+`AiAssistantQueryRepository` arma el repositorio para un test que sólo lee o compone sus consultas: su outbox rechaza publicar (ADR 0039). `AiAssistantExecutionScenario` recibe al final la configuración del host, como la cola del asistente prendida.
+
 `RaisedVersionAssistantSource` registra una versión ficticia de una capacidad, junto a la que se conserva (I4); rechaza toda llamada, y un turno sellado con la anterior nunca la corre.
 
 `AiAssistantExecutionProviderHandler` responde también un estado o rechaza la conexión (`FailWith`, `RefuseConnection`), corre algo antes de responder una llamada (`BeforeAnswer`, I10), y `ProviderConnectionFailure` usa el handler del registro con una conexión que nunca llega (nombre, rechazo, TLS o plazo de conexión), sin red (I6).

@@ -11,6 +11,7 @@ using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,9 @@ internal sealed class AiAssistantExecutionScenario(WebApplicationFactory<Program
     public AiAssistantTransactionProbe Transactions { get; } = transactions;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<AiAssistantExecutionScenario> CreateAsync(ApiFactory factory, AiProvider provider, string toolId, Action<IServiceCollection>? configureServices = null)
+    // configureHost goes last, so it can change what the scenario sets, such as turning the assistant's queue on (ADR 0039).
+    public static async Task<AiAssistantExecutionScenario> CreateAsync(ApiFactory factory, AiProvider provider, string toolId, Action<IServiceCollection>? configureServices = null,
+        Action<IWebHostBuilder>? configureHost = null)
     {
         var transactions = new AiAssistantTransactionProbe();
         var handler = new AiAssistantExecutionProviderHandler(provider, toolId, transactions);
@@ -50,6 +53,7 @@ internal sealed class AiAssistantExecutionScenario(WebApplicationFactory<Program
                     .ConfigurePrimaryHttpMessageHandler(() => handler);
                 configureServices?.Invoke(services);
             });
+            configureHost?.Invoke(builder);
         });
         var client = host.CreateClient();
         await using (var scope = host.Services.CreateAsyncScope())

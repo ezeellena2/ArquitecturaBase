@@ -147,12 +147,16 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
         var conversation = AiConversation.Create(Guid.NewGuid(), submittedAtUtc);
         var turn = AiAssistantTurn.Create(conversation.OwnerUserId, conversation.Id, Guid.NewGuid(), 1, "protected-question", "es", "UTC",
             AiProvider.OpenAI, model, 1, submittedAtUtc, submittedAtUtc.AddDays(30));
+        // Closed, so they do not hold the installation's places in the base the collection shares: the usage counts what reached the
+        // provider whatever its state.
         if (reachProvider)
         {
             Assert.True(turn.Claim(Guid.NewGuid(), submittedAtUtc.AddMinutes(2)).IsSuccess);
             Assert.True(turn.BeginProviderStep(turn.Fence, submittedAtUtc.AddSeconds(1), 5).IsSuccess);
             turn.RecordUsage(input, output, audioSeconds);
+            Assert.True(turn.Fail(turn.Fence, AiAssistantErrors.ProviderRejected.Code, false, submittedAtUtc.AddSeconds(2)).IsSuccess);
         }
+        else turn.RequestCancellation(submittedAtUtc.AddSeconds(1));
         return (conversation, turn);
     }
 

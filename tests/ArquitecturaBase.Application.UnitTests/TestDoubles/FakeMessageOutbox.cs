@@ -22,4 +22,19 @@ internal sealed class FakeMessageOutbox(FakeUnitOfWork unitOfWork) : IMessageOut
 
         Published.Add(message);
     }
+
+    public List<(object Message, DateTimeOffset At)> Scheduled { get; } = [];
+
+    public void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+        where TMessage : class
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (!unitOfWork.InTransaction)
+        {
+            throw new InvalidOperationException("A message is scheduled inside a unit of work (ADR 0039).");
+        }
+
+        Scheduled.Add((message, at));
+    }
 }

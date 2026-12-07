@@ -1,4 +1,5 @@
 using System.Reflection;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using Microsoft.Extensions.Time.Testing;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -18,7 +19,7 @@ public sealed class AiAssistantConversationScopeQueryTests
     {
         using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
-        var repository = new AiAssistantRepository(db, new FakeTimeProvider());
+        var repository = AiAssistantQueryRepository.Create(db, new FakeTimeProvider());
         var query = Assert.IsAssignableFrom<IQueryable<AiAssistantTurn>>(typeof(AiAssistantRepository)
             .GetMethod("ActiveForActorChannel", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(repository, [Guid.NewGuid(), "fixture-manual", scoped ? Guid.NewGuid() : null]));

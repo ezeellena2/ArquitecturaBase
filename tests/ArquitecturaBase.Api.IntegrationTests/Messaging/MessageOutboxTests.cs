@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine.RDBMS;
@@ -142,6 +143,32 @@ public sealed class MessageOutboxTests(ApiFactory factory)
         Assert.True(await handled);
     }
 
+    // ADR 0039 (MW2c): lo programado se guarda con el caso de uso para su hora y no sale antes; lo suelta la revisión de Wolverine.
+    // Si la unidad de trabajo no confirma, no queda nada programado.
+    [Fact]
+    public async Task A_message_scheduled_in_a_committed_unit_of_work_is_saved_for_its_time_and_not_handled_before()
+    {
+        var kept = Guid.NewGuid();
+        var discarded = Guid.NewGuid();
+        var at = TimeProvider.System.GetUtcNow().AddHours(1);
+        var before = await ScheduledWidgetsAsync();
+
+        await RunAsync((_, outbox, _) =>
+        {
+            outbox.Schedule(new WidgetTouched(discarded), at);
+            return Task.FromResult(Result.Failure(BusinessFailure));
+        });
+        await RunAsync((_, outbox, _) =>
+        {
+            outbox.Schedule(new WidgetTouched(kept), at);
+            return Task.FromResult(Result.Success());
+        });
+
+        Assert.False(await Probe.WaitAsync(kept, Silence, Ct));
+        var scheduled = Assert.Single((await ScheduledWidgetsAsync()).Except(before));
+        Assert.True(Math.Abs((scheduled - at).TotalSeconds) < 1);
+    }
+
     [Fact]
     public async Task Publishing_outside_a_unit_of_work_is_an_error()
     {
@@ -149,6 +176,18 @@ public sealed class MessageOutboxTests(ApiFactory factory)
         var outbox = scope.ServiceProvider.GetRequiredService<IMessageOutbox>();
 
         Assert.Throws<InvalidOperationException>(() => outbox.Publish(new WidgetTouched(Guid.NewGuid())));
+    }
+
+    // Las filas programadas de WidgetTouched en el almacén de Wolverine, con su hora.
+    private async Task<IReadOnlyList<DateTimeOffset>> ScheduledWidgetsAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
+            .SqlQueryRaw<DateTimeOffset>("""
+                SELECT execution_time AS "Value" FROM wolverine.wolverine_incoming_envelopes
+                WHERE status = 'Scheduled' AND message_type LIKE '%WidgetTouched%'
+                """)
+            .ToListAsync(Ct);
     }
 
     private static Task<Result> PublishAsync(IMessageOutbox outbox, Guid widgetId, Result result)

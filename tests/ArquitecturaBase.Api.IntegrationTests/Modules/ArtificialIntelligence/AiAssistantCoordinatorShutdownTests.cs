@@ -174,10 +174,10 @@ public sealed class AiAssistantCoordinatorShutdownTests
         Assert.Equal((0, 0), (fixture.ClaimCalls, fixture.ProviderCalls));
     }
 
-    // The drain starts with the host's stop and lasts its shutdown timeout less the margin to close the turn; meanwhile no lane
-    // claims again, and its end cuts the step with the shutdown code.
+    // The drain starts with the host's stop and lasts its shutdown timeout less the margin to close the turn; meanwhile a notice from
+    // the queue claims nothing, and its end cuts the step with the shutdown code.
     [Fact]
-    public async Task The_worker_drains_for_the_hosts_shutdown_timeout_less_the_closing_margin_and_claims_nothing_after_the_stop()
+    public async Task The_runner_drains_for_the_hosts_shutdown_timeout_less_the_closing_margin_and_claims_nothing_after_the_stop()
     {
         var clock = new FakeTimeProvider();
         var calling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -186,21 +186,23 @@ public sealed class AiAssistantCoordinatorShutdownTests
             DuringProviderCall = async token => { calling.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); },
         };
         await using var services = Services(fixture);
-        var options = Options.Create(new AiAssistantOptions { Limits = new() { RunningCapacity = 1 }, CompletionPersistenceSeconds = 5 });
         using var lifetime = new StoppingLifetime();
-        var drain = AiAssistantBackgroundService.DrainTime(TimeSpan.FromSeconds(25), 5);
-        using var worker = new AiAssistantBackgroundService(Coordinator(services, clock), clock, options,
-            Options.Create(new HostOptions { ShutdownTimeout = TimeSpan.FromSeconds(25) }), lifetime, NullLogger<AiAssistantBackgroundService>.Instance);
+        using var telemetry = new AiAssistantTelemetry(clock);
+        var drain = AiAssistantTurnRunner.DrainTime(TimeSpan.FromSeconds(25), 5);
+        var runner = new AiAssistantTurnRunner(Coordinator(services, clock), services.GetRequiredService<IServiceScopeFactory>(), telemetry,
+            clock, Options.Create(new AiAssistantOptions { CompletionPersistenceSeconds = 5 }),
+            Options.Create(new HostOptions { ShutdownTimeout = TimeSpan.FromSeconds(25) }), lifetime, NullLogger<AiAssistantTurnRunner>.Instance);
 
-        await worker.StartAsync(Ct);
+        var running = runner.ProcessNextAsync(Ct);
         await calling.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         lifetime.StopApplication();
         clock.Advance(drain - TimeSpan.FromSeconds(1));
         await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
         Assert.Equal(0, fixture.FailCalls);
         clock.Advance(TimeSpan.FromSeconds(1));
-        await worker.StopAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
+        Assert.True(await running.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.False(await runner.ProcessNextAsync(Ct));
         Assert.Equal(TimeSpan.FromSeconds(18), drain);
         Assert.Equal((AiAssistantErrors.Interrupted.Code, true), (fixture.FailureCode, fixture.FailureWasUncertain));
         Assert.Equal(1, fixture.ClaimCalls);
@@ -209,8 +211,8 @@ public sealed class AiAssistantCoordinatorShutdownTests
     [Fact]
     public void The_drain_never_goes_below_zero_and_waits_for_a_host_without_a_shutdown_timeout()
     {
-        Assert.Equal(TimeSpan.Zero, AiAssistantBackgroundService.DrainTime(TimeSpan.FromSeconds(5), 5));
-        Assert.Equal(Timeout.InfiniteTimeSpan, AiAssistantBackgroundService.DrainTime(Timeout.InfiniteTimeSpan, 5));
+        Assert.Equal(TimeSpan.Zero, AiAssistantTurnRunner.DrainTime(TimeSpan.FromSeconds(5), 5));
+        Assert.Equal(Timeout.InfiniteTimeSpan, AiAssistantTurnRunner.DrainTime(Timeout.InfiniteTimeSpan, 5));
     }
 
     private static ServiceProvider Services(AiAssistantProposalCoordinatorFixture fixture)

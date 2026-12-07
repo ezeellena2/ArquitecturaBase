@@ -17,7 +17,6 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
-using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -222,7 +221,7 @@ public sealed class AiAssistantHomeRemovalTests(ApiFactory factory)
         await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
             scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
         var now = factory.Clock.GetUtcNow().UtcDateTime;
-        await new AiAssistantRepository(db, factory.Clock).ListPurgeableAsync(now,
+        await AiAssistantQueryRepository.Create(db, factory.Clock).ListPurgeableAsync(now,
             new(now.AddHours(-24), "home-audio", "home-document", "ai/assistant/documents/", [".pdf", ".jpg", ".png"]),
             null, 1, Ct);
 

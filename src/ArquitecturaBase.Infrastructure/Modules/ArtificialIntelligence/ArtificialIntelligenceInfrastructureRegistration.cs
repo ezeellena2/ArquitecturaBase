@@ -1,5 +1,8 @@
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers;
@@ -12,12 +15,16 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 public static class ArtificialIntelligenceInfrastructureRegistration
 {
     public const string OpenAiHttpClientName = "AiOpenAI";
     public const string AnthropicHttpClientName = "AiAnthropic";
     public const string GooglePlacesHttpClientName = "AiGooglePlaces";
+
+    /// <summary>ADR 0039: la cola de los turnos del asistente, que corre tantos a la vez como lugares tiene (sus carriles de antes).</summary>
+    internal const string AssistantQueue = "ai-assistant";
     public static IServiceCollection AddArtificialIntelligenceInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         if (services.Any(x => x.ServiceType == typeof(IAiSecretProtector))) return services;
@@ -53,8 +60,10 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddSingleton<IReadOnlyCollection<AiAssistantDocumentModelProfile>>(provider => provider.GetRequiredService<IOptions<AiAssistantOptions>>().Value.DocumentModelProfiles);
         services.AddSingleton<AiAssistantCoordinator>();
         services.AddSingleton<AiAssistantTelemetry>();
-        services.AddHostedService<AiAssistantBackgroundService>();
+        services.AddSingleton<AiAssistantTurnRunner>();
+        services.AddSingleton<IAiAssistantTurnRunner>(provider => provider.GetRequiredService<AiAssistantTurnRunner>());
         services.AddHostedService<AiAssistantRetentionBackgroundService>();
+        AddAssistantQueue(services, configuration);
         // I10: the assistant's traces, with the context each turn keeps, beside its meters.
         services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter("ArquitecturaBase.AiAssistant", "ArquitecturaBase.AiAssistant.Maintenance", "ArquitecturaBase.AiAssistant.Application"))
             .WithTracing(tracing => tracing.AddSource(AiAssistantTracing.SourceName));
@@ -72,6 +81,32 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddAiAssistantProvidersAndProtection();
         return services;
     }
+    /// <summary>
+    /// ADR 0039: cada turno aceptado trae su aviso, y su cierre a su hora va programado. Con el asistente apagado en segundo plano (los
+    /// tests, que avanzan el coordinador a mano) no hay handlers ni cola, y los avisos no van a ninguna.
+    /// </summary>
+    private static void AddAssistantQueue(IServiceCollection services, IConfiguration configuration)
+    {
+        var assistant = configuration.GetSection("ArtificialIntelligence:Assistant").Get<AiAssistantOptions>() ?? new AiAssistantOptions();
+        if (!assistant.ProcessInBackground)
+        {
+            return;
+        }
+
+        services.AddHostedService<AiAssistantStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<AiAssistantTurnPendingHandler>();
+            wolverine.Discovery.IncludeType<AiAssistantTurnDueHandler>();
+
+            // Las implementaciones son internas: el código de Wolverine las pide al scope del mensaje en lugar de armarlas.
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IAiAssistantTurnService>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IAiAssistantDispatchService>();
+            wolverine.LocalQueue(AssistantQueue).MaximumParallelMessages(assistant.Limits.RunningCapacity);
+            wolverine.PublishMessage<AiAssistantTurnPending>().ToLocalQueue(AssistantQueue);
+        });
+    }
+
     private static void ConfigureClient(IHttpClientBuilder client) => client.RemoveAllLoggers().RemoveAllResilienceHandlers()
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
 }

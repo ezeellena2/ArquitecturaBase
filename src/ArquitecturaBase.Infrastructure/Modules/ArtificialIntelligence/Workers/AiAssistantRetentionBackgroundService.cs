@@ -7,6 +7,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 
+/// <summary>
+/// El mantenimiento del asistente, una vez cada <see cref="AiAssistantOptions.MaintenanceIntervalMinutes"/> (60 min, H12) hasta que
+/// MW6 lo pase a un job de Hangfire: purga el contenido vencido, mide la carga y concilia por lotes lo vencido que nadie cerró. El
+/// cierre de cada turno a su hora lo programa su alta (ADR 0039); este lote es el respaldo, sin aviso al canal.
+/// </summary>
 internal sealed partial class AiAssistantRetentionBackgroundService(
     IServiceScopeFactory scopes, TimeProvider timeProvider, IOptions<AiAssistantOptions> options,
     AiAssistantTelemetry telemetry, ILogger<AiAssistantRetentionBackgroundService> logger) : BackgroundService
@@ -14,8 +19,6 @@ internal sealed partial class AiAssistantRetentionBackgroundService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!options.Value.ProcessInBackground) return;
-        var nextPurgeAtUtc = timeProvider.GetUtcNow().UtcDateTime;
-        var nextObservationAtUtc = nextPurgeAtUtc;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -29,18 +32,11 @@ internal sealed partial class AiAssistantRetentionBackgroundService(
                         LogMaintenanceRejected(logger, "reconcile", reconciled.Error.Code);
                     }
                 }
-                var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-                if (nowUtc >= nextPurgeAtUtc)
+                await PurgeDueContentAsync(stoppingToken);
+                await using (var scope = scopes.CreateAsyncScope())
                 {
-                    await PurgeDueContentAsync(stoppingToken);
-                    nextPurgeAtUtc = nowUtc.AddMinutes(options.Value.MaintenanceIntervalMinutes);
-                }
-                if (nowUtc >= nextObservationAtUtc)
-                {
-                    await using var scope = scopes.CreateAsyncScope();
                     telemetry.Observe(await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>()
-                        .FindWorkloadAsync(nowUtc, options.Value.Limits.LeaseGraceSeconds, stoppingToken));
-                    nextObservationAtUtc = nowUtc.AddSeconds(30);
+                        .FindWorkloadAsync(timeProvider.GetUtcNow().UtcDateTime, options.Value.Limits.LeaseGraceSeconds, stoppingToken));
                 }
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
@@ -48,7 +44,7 @@ internal sealed partial class AiAssistantRetentionBackgroundService(
                 telemetry.RecordMaintenanceFailure();
                 LogMaintenanceFailed(logger, exception.GetType().Name);
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(options.Value.WorkerPollingSeconds), timeProvider, stoppingToken); }
+            try { await Task.Delay(TimeSpan.FromMinutes(options.Value.MaintenanceIntervalMinutes), timeProvider, stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
         }
     }

@@ -56,7 +56,17 @@ public interface IAiAssistantRepository
         int limit, CancellationToken cancellationToken);
     Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(Guid turnId, CancellationToken cancellationToken);
     void AddConversation(AiConversation conversation);
+    /// <summary>
+    /// Adds the turn and, with the outbox of the unit of work in course (ADR 0039), its notice to the assistant's queue and the close
+    /// at its time for when it stops waiting for a place: nobody who adds a turn can forget them.
+    /// </summary>
     void AddTurn(AiAssistantTurn turn);
+
+    /// <summary>
+    /// ADR 0039: adds to the unit of work in course the close of the turn at its time: a pending one when it stops waiting for
+    /// a place, a running one at its deadline and grace.
+    /// </summary>
+    void AddExpiry(AiAssistantTurn turn);
     void AddReceipt(AiAssistantRequestReceipt receipt);
     void AddTool(AiAssistantToolExecution execution);
     void RemoveTool(AiAssistantToolExecution execution);

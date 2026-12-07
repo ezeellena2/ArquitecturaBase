@@ -38,6 +38,8 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
             if (await repository.CountRunningAsync(ct) >= limits.RunningCapacity) return Result.Success<AiAssistantClaimResponse?>(null);
             var claimed = turn.Claim(Guid.NewGuid(), now.AddSeconds(limits.RunningSeconds));
             if (claimed.IsFailure) return claimed.Error;
+            // ADR 0039: the close at its time, if the copy that runs it never closes it.
+            repository.AddExpiry(turn);
             var access = await dispatchGuard.ValidateAsync(turn, ct);
             if (access is not null)
             {
@@ -213,6 +215,26 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
             }, () => terminalTurn, cancellationToken);
             if (outcome.IsFailure) return outcome.Error;
             return terminalTurn!.State == AiAssistantTurnState.Pending;
+        });
+
+    // ADR 0039: the close of a turn at its time, under the same locks as the batch reconciliation. Only a turn that this close ends is
+    // announced: one not due yet, already closed or unknown stays as it is, without another notice.
+    public Task<Result> ExpireAsync(Guid turnId, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result>(logger, "ExpireAsync", async () =>
+        {
+            AiAssistantTurn? terminalTurn = null;
+            return await ExecuteClosingAsync(async ct =>
+            {
+                await repository.LockBudgetAsync(ct);
+                var turn = await repository.GetTurnAsync(turnId, ct);
+                if (turn is null) return Result.Success();
+                await repository.LockActorAsync(turn.OwnerUserId, ct);
+                await repository.LockConversationAsync(turn.ConversationId, ct);
+                var state = turn.State;
+                turn.Reconcile(timeProvider.GetUtcNow().UtcDateTime, limits.PendingSeconds, limits.LeaseGraceSeconds);
+                if (turn.State != state) terminalTurn = turn;
+                return Result.Success();
+            }, () => terminalTurn, cancellationToken);
         });
 
     // ADR 0039: the owner of the channel hears of a terminal close in the same unit of work, through the outbox, so its notice leaves

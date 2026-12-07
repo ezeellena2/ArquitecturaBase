@@ -9,4 +9,11 @@ public interface IMessageOutbox
 {
     void Publish<TMessage>(TMessage message)
         where TMessage : class;
+
+    /// <summary>
+    /// Como <see cref="Publish{TMessage}"/>, pero el mensaje sale a su hora: lo suelta la revisión de Wolverine (cada 30 s),
+    /// nunca antes. Para lo que vence más adelante, como el cierre de un turno del asistente.
+    /// </summary>
+    void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+        where TMessage : class;
 }

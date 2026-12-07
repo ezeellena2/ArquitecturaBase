@@ -146,6 +146,7 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
         FailureWasUncertain = uncertain;
         return Task.FromResult(Result.Success());
     }
+    public Task<Result> ExpireAsync(Guid turnId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<Result<bool>> ReleaseAsync(AiAssistantClaimResponse accepted, CancellationToken cancellationToken)
     {
         ReleaseCalls++;
@@ -163,7 +164,8 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
     public Task<IReadOnlyList<string>> ListRetainedAttachmentKeysAsync(IReadOnlyCollection<string> attachmentKeys, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListRetainedRequestIdsAsync(string channelId, IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyDictionary<Guid, string>> ListProtectedAttachmentsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<AiAssistantWorkloadRow> FindWorkloadAsync(DateTime nowUtc, int leaseGraceSeconds, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<AiAssistantWorkloadRow> FindWorkloadAsync(DateTime nowUtc, int leaseGraceSeconds, CancellationToken cancellationToken) =>
+        Task.FromResult(new AiAssistantWorkloadRow(0, 0, 0, null, null));
     public Task<int> CountPendingAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<AiConversationRow?> FindConversationAsync(Guid actor, Guid conversationId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<AiConversationRow>> ListConversationsAsync(Guid actor, ListAiConversationsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

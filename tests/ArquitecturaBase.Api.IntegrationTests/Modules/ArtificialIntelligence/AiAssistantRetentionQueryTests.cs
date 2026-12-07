@@ -1,4 +1,5 @@
 using System.Reflection;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
@@ -16,7 +17,7 @@ public sealed class AiAssistantRetentionQueryTests
         var clock = new FakeTimeProvider();
         using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
-        var repository = new AiAssistantRepository(db, clock);
+        var repository = AiAssistantQueryRepository.Create(db, clock);
         var method = typeof(AiAssistantRepository).GetMethod("Removable", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var now = clock.GetUtcNow().UtcDateTime;
         var query = Assert.IsAssignableFrom<IQueryable<AiConversation>>(method.Invoke(repository, [now, null]));

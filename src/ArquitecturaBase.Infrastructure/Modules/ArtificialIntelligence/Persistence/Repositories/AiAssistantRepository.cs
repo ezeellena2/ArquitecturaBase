@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -7,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 
-internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, TimeProvider timeProvider) : IAiAssistantRepository
+internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, TimeProvider timeProvider, IMessageOutbox outbox, AiAssistantLimits limits)
+    : IAiAssistantRepository
 {
     public Task LockBudgetAsync(CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([AiAdvisoryLockKeys.AssistantBudget], cancellationToken);
@@ -206,6 +209,19 @@ internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, Time
         dbContext.RequireTransaction();
         if (AiAssistantTracing.Current() is { } trace) turn.RecordTrace(trace);
         dbContext.Set<AiAssistantTurn>().Add(turn);
+
+        // ADR 0039 (H11): the queue hears of the turn, and its close is scheduled for when it stops waiting, in the same unit of work:
+        // whoever adds a turn cannot forget them.
+        outbox.Publish(new AiAssistantTurnPending(turn.Id));
+        AddExpiry(turn);
+    }
+    public void AddExpiry(AiAssistantTurn turn)
+    {
+        dbContext.RequireTransaction();
+        var dueUtc = turn.State == AiAssistantTurnState.Running && turn.DeadlineAtUtc is { } deadline
+            ? deadline.AddSeconds(limits.LeaseGraceSeconds)
+            : turn.SubmittedAtUtc.AddSeconds(limits.PendingSeconds);
+        outbox.Schedule(new AiAssistantTurnDue(turn.Id), new DateTimeOffset(DateTime.SpecifyKind(dueUtc, DateTimeKind.Utc)));
     }
     public void AddReceipt(AiAssistantRequestReceipt receipt) { dbContext.RequireTransaction(); dbContext.Set<AiAssistantRequestReceipt>().Add(receipt); }
     public void AddTool(AiAssistantToolExecution execution) { dbContext.RequireTransaction(); dbContext.Set<AiAssistantToolExecution>().Add(execution); }

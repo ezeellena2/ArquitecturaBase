@@ -28,6 +28,8 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.Replace(ServiceDescriptor.Scoped<IAssistantProposalLookup, AiAssistantProposalLookup>());
         services.Replace(ServiceDescriptor.Scoped<IBusinessKnowledgeSource, AiBusinessKnowledgeSource>());
         services.TryAddScoped<IAiAssistantDispatchService, AiAssistantDispatchService>();
+        // ADR 0039: la vuelta de la cola del asistente, que corre el handler de su aviso; el turno lo corre Infrastructure.
+        services.TryAddScoped<IAiAssistantTurnService, AiAssistantTurnService>();
         services.TryAddScoped<IAiAssistantExecutionService, AiAssistantExecutionService>();
         services.TryAddScoped<IAiAssistantRetentionService, AiAssistantRetentionService>();
         services.TryAddScoped<AiAssistantCapabilityCatalogPolicy>();

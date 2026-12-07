@@ -1,9 +1,9 @@
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
-using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -70,7 +70,7 @@ public sealed class AiAssistantAudioReservationMigrationTests(ApiFactory factory
             db.Set<AiAssistantTurn>().Add(second);
             await db.SaveChangesAsync(Ct);
             db.ChangeTracker.Clear();
-            var reservation = await new AiAssistantRepository(db, factory.Clock).GetActiveForActorChannelAsync(actor, channel, null, Ct);
+            var reservation = await AiAssistantQueryRepository.Create(db, factory.Clock).GetActiveForActorChannelAsync(actor, channel, null, Ct);
             if (withInterpretation) { Assert.NotNull(reservation); Assert.Equal(second.Id, reservation.Id); }
             else Assert.Null(reservation);
 

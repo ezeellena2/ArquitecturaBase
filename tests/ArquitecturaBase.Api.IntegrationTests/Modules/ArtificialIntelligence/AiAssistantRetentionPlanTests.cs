@@ -3,7 +3,6 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Readers;
-using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -102,7 +101,7 @@ public sealed class AiAssistantRetentionPlanTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
             scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
-        var repository = new AiAssistantRepository(db, factory.Clock);
+        var repository = AiAssistantQueryRepository.Create(db, factory.Clock);
         // RC1-A: the Home reason with a cut inside the seeded history, so it has rows to find.
         await repository.ListPurgeableAsync(nowUtc, new(nowUtc.AddHours(-24), "home-audio", "home-document", "ai/assistant/documents/",
             [".pdf", ".jpg", ".png"]), new(nowUtc.AddDays(-30), ["home", "home-audio", "home-document"]), 128, Ct);

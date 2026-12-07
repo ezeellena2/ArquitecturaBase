@@ -235,6 +235,8 @@ internal sealed class OperationsStore(FakeTimeProvider clock, FakeUnitOfWork wor
     public Task<int> CountRunningAsync(CancellationToken ct) => Task.FromResult(Turns.Count(item => item.State == AiAssistantTurnState.Running));
     public void AddConversation(AiConversation conversation) { RequireTransaction(); Conversations.Add(conversation); }
     public void AddTurn(AiAssistantTurn turn) { RequireTransaction(); Turns.Add(turn); }
+    public List<(Guid TurnId, AiAssistantTurnState State)> ScheduledExpiries { get; } = [];
+    public void AddExpiry(AiAssistantTurn turn) { RequireTransaction(); ScheduledExpiries.Add((turn.Id, turn.State)); }
     public void AddReceipt(AiAssistantRequestReceipt receipt) { RequireTransaction(); Receipts.Add(receipt); }
     public void AddTool(AiAssistantToolExecution execution) { RequireTransaction(); Tools.Add(execution); }
     public Task<AiConnectionRow> FindAsync(CancellationToken ct) { ConnectionReads++; return Task.FromResult(Connection); }

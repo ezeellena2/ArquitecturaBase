@@ -293,7 +293,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         public Task LockActorAsync(Guid ownerUserId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task LockConversationAsync(Guid conversationId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task LockAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<AiAssistantTurn?> GetTurnAsync(Guid turnId, CancellationToken cancellationToken) => Task.FromResult<AiAssistantTurn?>(Turn);
+        public Task<AiAssistantTurn?> GetTurnAsync(Guid turnId, CancellationToken cancellationToken) => Task.FromResult(turnId == Turn.Id ? Turn : null);
         public Task<AiConversation?> GetConversationAsync(Guid ownerUserId, Guid conversationId, CancellationToken cancellationToken) => Task.FromResult<AiConversation?>(Conversation);
         public Task<AiConnectionRow> FindAsync(CancellationToken cancellationToken) => Task.FromResult(new AiConnectionRow(AiProvider.OpenAI, "model", "cipher-key", true, ConnectionRevision));
         public Task<AiAssistantRequestReceipt?> GetReceiptAsync(Guid ownerUserId, Guid requestId, CancellationToken cancellationToken) =>
@@ -341,6 +341,8 @@ public sealed partial class AiAssistantDispatchServiceTests
             Task.FromResult<IReadOnlyList<AiAssistantToolExecution>>(Tools);
         public void AddConversation(AiConversation conversation) => throw new NotSupportedException();
         public void AddTurn(AiAssistantTurn turn) => throw new NotSupportedException();
+        public List<(Guid TurnId, AiAssistantTurnState State)> ScheduledExpiries { get; } = [];
+        public void AddExpiry(AiAssistantTurn turn) => ScheduledExpiries.Add((turn.Id, turn.State));
         public void AddReceipt(AiAssistantRequestReceipt receipt) => throw new NotSupportedException();
         public void AddTool(AiAssistantToolExecution execution) => Tools.Add(execution);
         public void RemoveTool(AiAssistantToolExecution execution) => throw new NotSupportedException();

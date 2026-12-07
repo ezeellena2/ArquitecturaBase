@@ -12,7 +12,6 @@ public sealed class AiAssistantOptions
     public AiAssistantDocumentModelProfile[] DocumentModelProfiles { get; set; } = [];
     public AiAssistantModelProfile[] ModelProfiles { get; set; } = [];
     public bool ProcessInBackground { get; set; } = true;
-    public int WorkerPollingSeconds { get; set; } = 1;
     public int MaintenanceIntervalMinutes { get; set; } = 60;
     public int CompletionPersistenceSeconds { get; set; } = 5;
 
@@ -37,7 +36,7 @@ public sealed class AiAssistantOptions
             && limits.DocumentTimeoutSeconds > 0 && limits.DocumentTimeoutSeconds < limits.RunningSeconds
             && limits.DocumentOutputTokens is > 0 and <= AiAssistantLimits.DocumentOutputTokensCeiling
             && limits.MaximumReadingCharacters is >= StructuredAttachmentLimits.MaximumDocumentCharacters and <= AiAssistantLimits.ReadingCharactersCeiling
-            && WorkerPollingSeconds is > 0 and <= 60 && MaintenanceIntervalMinutes is > 0 and <= 60
+            && MaintenanceIntervalMinutes is > 0 and <= 60
             && CompletionPersistenceSeconds is > 0 and <= 5
             && AudioModelProfiles.All(profile => profile.Provider == ArquitecturaBase.Domain.Modules.ArtificialIntelligence.AiProvider.OpenAI
                 && !string.IsNullOrWhiteSpace(profile.Id) && profile.Id.Length <= 80 && profile.Version > 0

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
-using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -60,7 +60,7 @@ public sealed class AiAssistantDocumentReadingMigrationTests(ApiFactory factory)
             db.Set<AiAssistantTurn>().Add(secondReading);
             await db.SaveChangesAsync(Ct);
             db.ChangeTracker.Clear();
-            var reservation = await new AiAssistantRepository(db, factory.Clock).GetActiveForActorChannelAsync(actor, channel, null, Ct);
+            var reservation = await AiAssistantQueryRepository.Create(db, factory.Clock).GetActiveForActorChannelAsync(actor, channel, null, Ct);
             Assert.Equal(interpretation.Id, reservation?.Id);
             var (duplicateConversation, duplicate) = Turn(actor, channel, now, interpretationProfile, "duplicate-interpretation");
             db.Set<AiConversation>().Add(duplicateConversation);

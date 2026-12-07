@@ -15,4 +15,10 @@ public interface IAiAssistantDispatchService
     /// past its deadline or with a step closes instead (false).
     /// </summary>
     Task<Result<bool>> ReleaseAsync(AiAssistantClaimResponse claim, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ADR 0039: closes the turn at its time if it is still open, a pending one past its wait or a running one past its deadline and
+    /// grace, and its channel hears of it in the same unit of work. One not due yet, already closed or unknown stays as it is.
+    /// </summary>
+    Task<Result> ExpireAsync(Guid turnId, CancellationToken cancellationToken);
 }

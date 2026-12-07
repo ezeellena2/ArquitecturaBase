@@ -360,10 +360,16 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      Infrastructure) y dice cuándo vuelve: la ráfaga, el contacto tomado o un intento cercano esperan en memoria; un
      reintento de descarga vuelve a su hora, programado; un paso que falló, a los 30 s; lo que espera a la IA, con su
      cierre. Al arrancar, un barrido avisa a lo pendiente. Se borraron la señal, el sondeo y `InboundPollSeconds`.
-     - Queda para MW2c que la conciliación de turnos vencidos avise al canal.
      - Un chat que pasa a Asistente no avisa: su último mensaje se mira en la próxima vuelta del contacto
        (`WhatsAppChatModeService` ya tiene 8 dependencias).
-   - Siguen los carriles y el cierre de turnos de la IA, y la salida.
+   - **MW2c, la IA, hecho el 2026-12-07.** `AddTurn` publica `AiAssistantTurnPending` en la unidad de trabajo que acepta
+     (H11), y la cola `ai-assistant` corre `RunningCapacity` avisos a la vez, en lugar de los carriles que preguntaban cada
+     segundo. `AiAssistantTurnService` toma el siguiente con el corredor (`IAiAssistantTurnRunner`: el coordinador con el
+     vaciado de I12) y dice cuándo vuelve: enseguida si quedan pendientes, a los 30 s si no pudo tomar. Aceptar y tomar un
+     turno programan su cierre (`AiAssistantTurnDue`, con `IMessageOutbox.Schedule`), y `ExpireAsync` lo cierra a su hora
+     con el aviso al canal. Al arrancar, un aviso por pendiente, hasta el tope. La retención corre cada 60 min (H12), con
+     la conciliación por lotes como respaldo. Se borraron los carriles y `WorkerPollingSeconds`.
+   - Sigue la salida.
 3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
 4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
