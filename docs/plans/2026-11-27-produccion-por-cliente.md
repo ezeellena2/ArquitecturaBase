@@ -376,7 +376,21 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      con la lease de Redis por teléfono, y dice cuándo vuelve: el ritmo de 6 s espera en memoria; el reintento y la recuperación
      de un envío en curso, programados. Al arrancar, un aviso por contacto con algo esperando. Cada chat corre por su lado, así que
      el orden entre chats de H31 deja de existir; dentro de un chat, se mantiene. Se borró el worker de la salida.
-3. **MW3, el correo y el acceso por WhatsApp** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)).
+3. **MW3, el correo y el acceso por WhatsApp, hecho el 2026-12-07** ([AB-296](https://ezequielellena0003.atlassian.net/browse/AB-296)):
+   - el contenido sigue cifrado en `QueuedDeliveries` (ADR 0015), con una migración aditiva (`SendFailures`) para contar los
+     intentos transitorios de la cola de acceso sin cambiar el formato JSON cifrado (H25);
+   - `EmailQueue` publica `EmailDeliveryPending` y `WhatsAppSendQueue` publica `WhatsAppAccessPending` con `IMessageOutbox.Publish`
+     en la misma unidad de trabajo que agrega la fila, hacia las colas locales secuenciales `email-delivery` y `whatsapp-access`
+     (`Email:ProcessInBackground` y `WhatsApp:ProcessAccessInBackground`), con sus barridos al arrancar (`EmailDeliveryStartup` y
+     `WhatsAppAccessStartup`);
+   - `EmailDeliveryRoundService` y `WhatsAppAccessRoundService` conducen una reserva por intento (`EmailDeliveryProcessor` y
+     `WhatsAppAccessProcessor`), conservan la lease de Redis por teléfono con la salida del chat (`WhatsAppDispatchCoordinator`, H5),
+     esperan en memoria sólo los tramos cortos (≤ 5 s en correo, ≤ 6 s en WhatsApp) y programan en Wolverine las esperas mayores,
+     descartan como vencido todo código cuyo reintento caería en o después de `ExpiresAtUtc`, dejan incierto y sin reenvío todo corte
+     durante el cuerpo SMTP o el POST a Meta (ADR 0018) y devuelven a pendiente lo cortado por el apagado antes del proveedor;
+   - se borraron `EmailBackgroundService`, `WhatsAppSenderBackgroundService`, `IMessageSource` e `IdleMessageSource`;
+   - queda para **MW6** pasar la purga periódica de `QueuedDeliveries` vencidos (cuando no entran reservas) a un job de Hangfire
+     (H12).
 4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
 6. **MW6, los jobs** ([AB-299](https://ezequielellena0003.atlassian.net/browse/AB-299)): las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
@@ -410,7 +424,7 @@ El resto es de cada corte:
     ya tienen 8 dependencias (H11);
   - H3 queda para decidir con la medición en Azure (MW7): el primer mensaje de cada arranque paga la compilación de Wolverine
     (texto → envío 7,3 s contra 4,2 s antes de MW2); `Static` lo evita a cambio de generar el código en el build.
-- **MW3:** la purga de `QueuedDeliveries` vencidos pasa a un job de MW6 (H12).
+- **MW3 (hecho el 2026-12-07):** correo y acceso por WhatsApp corren con avisos de Wolverine sobre `QueuedDeliveries`; la purga periódica de `QueuedDeliveries` vencidos cuando no entran reservas pasa a un job de Hangfire en **MW6** (H12).
 - **MW4:**
   - el retiro de un Flow se programa para cuando vence la última sesión abierta (H8);
   - los cruces entre módulos van por puertos neutrales, y el tope de la relectura no vive en memoria (H12).

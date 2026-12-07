@@ -21,4 +21,4 @@ Contiene `ApiFactory`, helpers de autenticación y scopes de prueba. Configura p
 - [Configuración de la factory](ApiFactory.cs).
 - [Hosts de caché](CacheTestHost.cs).
 
-El proveedor efímero de protección se comparte entre clones de una factory. Un productor capturador de módulo usa una fuente inactiva para no tomar entregas de un host con cola real. Las pruebas de transporte que alimentan la cola concreta activan explícitamente la fuente durable; nunca reemplazar esa fuente por memoria en pruebas transaccionales.
+El proveedor efímero de protección se comparte entre clones de una factory. En el arnés compartido el productor de acceso de WhatsApp captura en memoria y `WhatsApp:ProcessAccessInBackground` va apagado para no consumir entregas de un clon con cola real; las pruebas que ejercitan la cola durable prenden ese flag sobre su host y nunca reemplazan la fuente durable por memoria en pruebas transaccionales.
