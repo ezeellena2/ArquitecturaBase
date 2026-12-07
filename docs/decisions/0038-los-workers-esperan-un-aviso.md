@@ -17,8 +17,8 @@ Cambia cómo espera cada worker y nada más. Siguen vigentes:
 Lo que sale del sistema (WhatsApp, correo, Jira, ARCA, la IA) se guarda en la base y lo manda un worker. Eso está bien. Lo
 que está mal es cómo se entera el worker de que tiene trabajo:
 - **Preguntan sin parar.** Unos diez preguntan a la base cada 1 o 2 segundos:
-  - el correo y el acceso por WhatsApp, cada 1 s;
-  - los carriles del asistente, cada 1 s;
+  - el correo y el acceso por WhatsApp, cada medio segundo;
+  - los carriles del asistente, cada 1 s, aun después de hacer un trabajo;
   - la salida de WhatsApp, los Flows, las publicaciones y las acciones de formularios, cada 2 s;
   - la relectura de documentos, cada 5 s;
   - los comprobantes de ARCA, cada 2 s.
