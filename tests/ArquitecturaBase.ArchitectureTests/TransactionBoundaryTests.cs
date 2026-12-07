@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.ArchitectureTests.Support;
 using ArquitecturaBase.Domain.Results;
@@ -342,6 +343,33 @@ public sealed partial class TransactionBoundaryTests
     }
 
     [Fact]
+    public void Raw_sql_only_reads_locks_or_notifies()
+    {
+        // ADR 0038: el trabajo se escribe por EF, así su guardado avisa al worker que lo procesa. Un INSERT, un UPDATE o un
+        // DELETE en SQL crudo saltearía el aviso y la auditoría: el SQL de la app sólo lee, toma locks o avisa. Se mira todo
+        // texto de Application, Infrastructure y Api, salvo las migraciones: también el que arma un ayudante o corre por
+        // ADO.NET. Las limpiezas que vacían contenido usan ExecuteUpdate, con su excepción en la regla anterior.
+        var controls = CallSites.Literals(typeof(TransactionBoundaryTests).Assembly)
+            .Where(literal => literal.Owner == typeof(RawWriter).FullName || literal.Owner == typeof(Locker).FullName);
+
+        // Casos de control, al pie de este archivo: RawWriter devuelve trabajo a la cola con un UPDATE, y Locker toma un lock
+        // con SELECT … FOR UPDATE, que no escribe. Las formas con alias o con ONLY también escriben.
+        Assert.Equal([typeof(RawWriter).FullName!], SqlWriters(controls));
+        Assert.All<string>(
+            ["UPDATE ONLY \"Jobs\" AS j SET \"State\" = 1", "update jobs j set state = 1", "INSERT INTO jobs VALUES (1)",
+                "DELETE FROM jobs", "TRUNCATE jobs", "MERGE INTO jobs USING other ON true"],
+            sql => Assert.Matches(SqlWrite(), sql));
+        Assert.All<string>(
+            ["SELECT 1 FROM jobs FOR UPDATE", "SELECT * FROM jobs FOR NO KEY UPDATE SKIP LOCKED", "SELECT 1 FROM jobs FOR UPDATE OF jobs NOWAIT"],
+            sql => Assert.DoesNotMatch(SqlWrite(), sql));
+
+        // Si no viera el SQL de la app, la regla pasaría en silencio: el núcleo toma sus locks con SQL crudo.
+        Assert.Contains(Literals, literal => literal.Value.Contains("FOR UPDATE", StringComparison.Ordinal));
+
+        Assert.Empty(SqlWriters(Literals));
+    }
+
+    [Fact]
     public void The_unit_of_work_has_a_single_way_to_save()
     {
         // Si alguien vuelve a agregar SaveChangesAsync (o cualquier otra forma de guardar), falla acá.
@@ -482,6 +510,23 @@ public sealed partial class TransactionBoundaryTests
             CallSites.CallsOnPublicPaths(assembly, UnitOfWorkContract, nameof(IUnitOfWork.ExecuteInTransactionAsync))),
     ];
 
+    /// <summary>Los tipos con un texto que escribe en SQL, fuera de las migraciones, que cambian el esquema.</summary>
+    private static string[] SqlWriters(IEnumerable<CallSites.Literal> literals) =>
+    [
+        .. literals
+            .Where(literal => !literal.Owner.Contains(".Migrations.", StringComparison.Ordinal) && SqlWrite().IsMatch(literal.Value))
+            .Select(literal => literal.Owner)
+            .Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Un INSERT, un DELETE, un MERGE, un TRUNCATE o un UPDATE con su SET, también con ONLY o con un alias. «FOR UPDATE» es un
+    /// lock y no entra.
+    /// </summary>
+    [GeneratedRegex(@"\b(INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE)\b|\bUPDATE\s+(ONLY\s+)?\S+(\s+(AS\s+)?\w+)?\s+SET\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SqlWrite();
+
     /// <summary>Quienes llaman a ExecuteUpdate o a ExecuteDelete, que saltean los interceptores.</summary>
     private static string[] BulkUpdaters(IEnumerable<CallSites.Call> calls) =>
     [
@@ -578,6 +623,20 @@ file static class Purger
 {
     public static Task<int> Purge(IQueryable<Ledger> rows, CancellationToken cancellationToken) =>
         rows.ExecuteDeleteAsync(cancellationToken);
+}
+
+/// <summary>Devuelve trabajo a la cola con un UPDATE en SQL crudo: su worker no se enteraría (ADR 0038).</summary>
+file static class RawWriter
+{
+    public static Task<int> Requeue(DbContext db, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlRawAsync("UPDATE \"Jobs\" SET \"State\" = 'Pending' WHERE \"State\" = 'Failed'", cancellationToken);
+}
+
+/// <summary>Toma un lock con SQL crudo: lee y no escribe.</summary>
+file static class Locker
+{
+    public static Task<int> Lock(DbContext db, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlRawAsync("SELECT 1 FROM \"Jobs\" WHERE \"Id\" = 1 FOR NO KEY UPDATE SKIP LOCKED", cancellationToken);
 }
 
 /// <summary>
