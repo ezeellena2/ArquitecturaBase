@@ -120,7 +120,8 @@ Azure, falta:
    instalación, y el costo queda por encima del de la [receta](../deploy/produccion-por-cliente.md). La regla que lo
    evita ya está en [backend.md](../architecture/backend.md#validación-guardado-y-errores). El 2026-12-06 se bajó el
    log por configuración en las tres instalaciones y el titular decidió que los workers dejen de preguntar:
-   [los workers esperan un aviso](#los-workers-esperan-un-aviso-av-2026-12-06).
+   [los workers esperan un aviso](#los-workers-esperan-un-aviso-av-2026-12-06). El 2026-12-07 eso pasó a
+   [mensajería con Wolverine y jobs con Hangfire](#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07).
 
 ## Fuera de este plan
 
@@ -266,403 +267,100 @@ piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con pi
 
 ## Los workers esperan un aviso (AV, 2026-12-06)
 
-Estado: **decidido el 2026-12-06 ([ADR 0038](../decisions/0038-los-workers-esperan-un-aviso.md),
-[AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288)) y completado el 2026-12-07 con la enmienda del ADR; AV1
-en programación.** Sale de [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271).
+Reemplazado el 2026-12-07 por [mensajería con Wolverine y jobs con Hangfire](#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07)
+([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md)). El corte AV1, la pieza del aviso
+propio, quedó commiteado (`6e05bbdf`) y se saca en MW1. El análisis completo sigue en el historial de Git de este archivo
+(`10acdc95`).
+
+## Mensajería con Wolverine y jobs con Hangfire (MW, 2026-12-07)
+
+Estado: **decidido el 2026-12-07 ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md),
+[AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)); MW1 por empezar.** Sale de
+[AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y de [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288).
 
 Decisiones del titular del 2026-12-07:
-1. **Una pieza propia,** ni MassTransit ni RabbitMQ: quedan para más adelante y para otros procesos.
-2. **Ningún control periódico de respaldo,** tampoco uno cada 15 minutos: un mensaje que llega tarde, de la nada, es peor
-   que el problema que tapa.
-3. **Lo que no sale a tiempo no sale tarde:** cada tipo de envío tiene su vigencia; pasada, no se manda, queda fallido y
-   se ve.
+1. **Lo que se prende solo va con Wolverine** y su outbox transaccional, en colas locales durables, sin otro servidor.
+2. **Los jobs por reloj van con Hangfire,** porque Wolverine no trae un panel gratuito para ver los jobs, correrlos a mano y
+   reintentarlos.
+3. **La revisión periódica de Wolverine va cada 30 s.** Suelta lo programado y recupera lo que quedó a medias si la app se
+   cayó; con la app viva, una falla se reintenta en el acto.
 
-El plan sale de leer el código el 2026-12-07 en cuatro partes, con archivo y línea en cada afirmación: WhatsApp y el
-asistente; correo, formularios y Flows; Soporte, ARCA y las limpiezas; el multitenant. Dos informes independientes llegan
-a lo mismo, seguir en PostgreSQL con avisos y con la hora exacta del próximo vencimiento: el de Claude
-(`docs/reviews/2026-12-06-mensajeria-alternativas.md`) y el de Antigravity
-(`docs/reviews/2026-12-06-antigravity-mensajeria.md`, [AB-289](https://ezequielellena0003.atlassian.net/browse/AB-289)).
-
-**Por qué.** Unos diez workers preguntan a la base cada 1 o 2 segundos si hay trabajo. Lo medido el 2026-12-06 en Azure:
-- **Log:** unos 0,33 GB por día en cada instalación con WhatsApp.
-- **Procesador:** la Api, sin gente, usa unos 0,05 núcleos y recibe unos 20 KB/s, así que se cobra como activa las 24
-  horas: unos USD 27 por mes más que quieta, por instalación.
-- **Demora:** cada respuesta espera vueltas de workers. El 2026-10-21, con la IA simulada, un texto recibido tardaba 6,56 s
-  en salir.
+Lo técnico que fija el ADR sin otra decisión:
+- el outbox entra en `IUnitOfWork`: se vacía después de confirmar y se descarta si no confirma;
+- los mensajes llevan sólo ids, y el contenido sigue cifrado en nuestras tablas;
+- los handlers son adaptadores con registro explícito;
+- los mensajes de un contacto van a una partición secuencial, y los 6 s y la ráfaga esperan en memoria;
+- Wolverine en la versión 6.67, en modo Solo.
 
 **Mientras tanto.** Las tres instalaciones llevan `Logging__LogLevel__<categoría>=Warning` para cuatro servicios:
 `WhatsAppChatDispatchService`, `WhatsAppFlowDispatchService`, `FormPublicationDispatchService` y
-`FormActionDispatchService`.
-- Las líneas del sondeo pasaron a cero.
-- Esos servicios no registran su «Handling/Handled», pero sí sus fallas.
-- Publicar no lo borra, porque sólo cambia la imagen; se saca en AV6.
+`FormActionDispatchService`. Se saca en MW7.
 
-### Las seis piezas
+### Qué pasa con cada worker
 
-El aviso de PostgreSQL resuelve una parte: enterarse al instante del trabajo nuevo. Para que ningún worker pregunte por las
-dudas hacen falta seis piezas:
+Son los 25 que corren todo el tiempo, contados el 2026-12-07.
 
-1. **El aviso** (`LISTEN`/`NOTIFY`), para el trabajo nuevo.
-2. **La alarma a la hora exacta,** para el trabajo que vence más tarde: un reintento en 30 s, los 6 s entre mensajes a un
-   mismo contacto, la ráfaga del agente, una reserva que vence. A esa hora nadie avisa, así que el worker pone una alarma.
-3. **Avisos entre módulos.** Muchos trabajos esperan que termine otro: la respuesta de WhatsApp espera a la IA, y la
-   publicación de un formulario espera al Flow. El que termina avisa.
-4. **Una regla común de errores:** cómo se reintenta, qué es «falló para siempre», quién lo ve y quién lo borra.
-5. **Lo que despierta la app sin ser un worker:** el chequeo de salud de Azure cada 10 s, las métricas cada 30 y 60 s, la
-   cancelación de la IA cada 500 ms y la espera de 250 ms contra Redis.
-6. **Tests que rompen el build** si alguien vuelve a meter una espera fija o se olvida de avisar.
+| # | Worker | Hoy | Pasa a | Corte |
+|---|---|---|---|---|
+| 1 | Entrada de WhatsApp | Aviso en memoria o 30 s; 2 s con pendientes | Mensaje de Wolverine por contacto; la ráfaga espera en memoria | MW2 |
+| 2 | Asistente (4 carriles) | Cada 1 s | Mensaje de Wolverine por turno, en una cola de 4 a la vez | MW2 |
+| 3 | Retención del asistente | 1 s, 30 s y 60 min | Cierre de turnos vencidos programado a su hora; la purga, job de Hangfire | MW2 y MW6 |
+| 4 | Salida de WhatsApp | 2 s; Redis cada 250 ms | Mensaje de Wolverine por contacto; los 6 s esperan en memoria | MW2 |
+| 5 | Respuestas de Flows | Aviso en memoria o 30 s | Mensaje de Wolverine | MW2 |
+| 6 | Correo | 0,5 s | Mensaje de Wolverine | MW3 |
+| 7 | Acceso por WhatsApp | 0,5 s; reintento en memoria cada 6 s | Mensaje de Wolverine | MW3 |
+| 8 | Acciones de formularios | 2 s | Mensaje de Wolverine; las consultas, programadas | MW4 |
+| 9 | Publicación de formularios | 2 s, una por vuelta | Mensaje de Wolverine | MW4 |
+| 10 | Relectura de documentos | 5 s | Mensaje de Wolverine | MW4 |
+| 11 | Catálogos externos | 5 min | Job de Hangfire | MW6 |
+| 12 | Publicación de Flows | 2 s, una por vuelta | Mensaje de Wolverine | MW4 |
+| 13 | Retiro de Flows | 2 s, uno por vuelta | Mensaje de Wolverine, al cambiar el formulario o la sesión | MW4 |
+| 14 | Soporte | Aviso en memoria o 30 s; 3 s esperando la IA | Mensaje de Wolverine | MW5 |
+| 15 | Fallas de la app | Cola en memoria | Queda igual, a propósito | — |
+| 16 | Comprobantes de ARCA | 2 s sin trabajo | Mensaje de Wolverine | MW5 |
+| 17 | Robot de ARCA, lado de la plataforma | 30 s | Mensaje de Wolverine | MW5 |
+| 18 | Robot de ARCA, lado de la empresa | Cola en memoria | Queda igual, a propósito: lleva la clave fiscal | — |
+| 19 | Aviso del certificado de ARCA | 1 h | Job de Hangfire | MW6 |
+| 20 a 25 | Limpiezas: mensajes de WhatsApp, borradores, documentos recibidos, pedidos cerrados, datos del ingreso y archivos privados | Su reloj | Jobs de Hangfire | MW6 |
 
-### Cómo funciona
-
-**El aviso.**
-- Una conexión dice `LISTEN` y queda esperando, sin gastar nada. Una transacción dice `NOTIFY` con el nombre de un trabajo,
-  por ejemplo `whatsapp.outgoing`.
-- El aviso llega sólo si la transacción confirma. Dos avisos iguales en la misma transacción llegan una sola vez, y los de
-  transacciones distintas llegan en el orden en que confirmaron.
-- Cada copia de la app abre una sola conexión que escucha, directa a PostgreSQL, y despierta a los workers del trabajo
-  avisado. El aviso lleva sólo el nombre del trabajo, nunca datos.
-- El aviso no queda guardado: si nadie escuchaba, se pierde. Por eso cada worker revisa la base una vez al arrancar, y
-  cuando la conexión que escucha se reconecta, todos revisan una vez. No es preguntar por las dudas: es una revisión por
-  cada evento.
-
-**Quién avisa.**
-- La configuración de EF de cada tabla de trabajo declara qué trabajos avisa y qué propiedades mira su worker, en general
-  el estado y las horas (`NotifiesWork`).
-- Un interceptor de EF, en la misma transacción que guarda, emite el aviso cuando una fila se agrega o cambia algo de eso.
-- No avisa en las escrituras que no le cambian nada al worker, como el latido de una reserva o la marca de «enviando». Si
-  avisara, cada copia daría una vuelta de más por cada cambio. El aviso mira columnas, no valores: si el estado también marca
-  «enviando», el worker mira la hora del próximo intento.
-- Cada módulo declara sus tablas y sus trabajos; el núcleo no nombra módulos.
-- Cubre todos los caminos de hoy: todo el trabajo se guarda por EF. Lo único que escribe por fuera son dos limpiezas de
-  WhatsApp que vacían el contenido de mensajes ya procesados, y eso no deja trabajo.
-- Antigravity propuso triggers en la base. Quedó el interceptor por tres razones:
-  - con el test que prohíbe escribir trabajo por fuera de EF cubre lo mismo;
-  - lo revisa el compilador, y un trigger que quedó viejo por una columna renombrada haría fallar el guardado del
-    negocio, no sólo el aviso;
-  - los tests arman la base sin migraciones (`EnsureCreatedAsync`), y ahí el interceptor funciona igual.
-
-**El despertador y el bucle común.**
-- Cada worker duerme hasta lo primero de tres cosas: llega un aviso de su trabajo, suena su alarma o la app se apaga.
-- El despertador recuerda un aviso que llegó mientras el worker trabajaba: al terminar, el worker da otra vuelta enseguida.
-- Mientras haya trabajo vencido, el worker sigue sin pausa. Hoy varios toman uno por vuelta y después esperan 2 s.
-- Cuando no queda nada, lee de la base la hora de lo próximo que vence y pone la alarma. Si no hay nada programado, duerme
-  hasta el próximo aviso.
-
-**Lo único periódico que queda:**
-- las limpiezas por privacidad, con su reloj de 15 minutos a 1 día: borran lo vencido, no buscan trabajo;
-- el latido de la conexión que escucha, cada 60 s, por debajo de los 4 minutos en que Azure corta una conexión quieta. No
-  consulta nada.
-
-### Un mensaje de WhatsApp, paso a paso
-
-Hoy, con la IA simulada, un texto tarda 6,56 s en salir, y casi todo es espera entre workers. Después, esa espera queda en
-casi cero y queda sólo lo que tardan la IA y Meta.
-
-| # | Paso | Hoy | Después |
-|---|---|---|---|
-| 1 | Meta llama al webhook | Valida la firma y guarda el mensaje y el contacto en una transacción. | Igual. |
-| 2 | Se entera la entrada | Aviso en memoria después del commit, sólo en la copia que recibió el webhook. Las otras copias, o la misma si se reinició justo, se enteran a los 30 s. | El guardado avisa `whatsapp.inbound` y llega a todas las copias con el commit. |
-| 3 | La entrada procesa el contacto | Toma el contacto con `SKIP LOCKED`, marca los mensajes y resuelve toques, archivos y la respuesta pública. | Igual. |
-| 4 | Ráfaga del agente | Si el agente espera que la persona termine de escribir (4 s sin mensajes, como mucho 15 s), la entrada vuelve a mirar cada 2 s. | La entrada guarda en el contacto la hora en que termina la ráfaga y pone la alarma. |
-| 5 | Pide el turno a la IA | Guarda la solicitud y el turno en `AiAssistantTurns`. | Igual. El guardado avisa `ai.turns`. |
-| 6 | Un carril toma el turno | Cuatro carriles preguntan cada 1 s, aun después de trabajar. | Los carriles duermen hasta `ai.turns` y toman el turno al instante. |
-| 7 | Mientras la IA piensa | La entrada mira cada 2 s si el turno terminó, y el carril lee cada 500 ms si alguien lo canceló. | La entrada duerme. Cancelar avisa `ai.cancellations`. |
-| 8 | Termina el turno | Avisa en memoria, sólo en la copia del carril. Si el turno vence, lo descubre el repaso de 2 s. | El cierre del turno avisa `ai.turn-finished`, también cuando vence o falla. |
-| 9 | La entrada deja la respuesta | Revalida y la guarda en `WhatsAppOutgoingMessages`. | Igual. El guardado avisa `whatsapp.outgoing`. |
-| 10 | La salida la toma | Pregunta cada 2 s. | Duerme hasta `whatsapp.outgoing`. |
-| 11 | Los 6 s entre mensajes a un contacto | Si al contacto se le escribió hace menos de 6 s, atiende otros chats y vuelve a los 2 s. Además intenta tomar el turno del contacto en Redis cada 250 ms, hasta 30 s. | Alarma a `último envío + 6 s`. Si el turno en Redis está tomado, devuelve la fila con la hora en que se libera. |
-| 12 | Meta responde | Aceptado, rechazado o incierto. | Igual. |
-| 13 | Llega «entregado», «leído» o «falló» | El webhook lo guarda y no despierta a nadie. | Igual. |
-
-**Las demás ramas de WhatsApp:**
-- **Botones de acciones de formulario, ubicaciones que pidió un Flow y toques de autoría, documento o soporte:** hoy
-  dependen del aviso en memoria o de los 30 s. Después llegan como mensajes y avisan `whatsapp.inbound`.
-- **Respuesta de un Flow:** después se entera con `whatsapp.flow-replies`. Si la captura terminó, avisa a la entrada para
-  que el asistente siga.
-- **Flow que Meta no pudo entregar (131052):** se reenvía en la transacción del webhook, y ese guardado avisa
-  `whatsapp.outgoing`.
-- **Audios, planillas y documentos:** se descargan con reintentos a los 30, 90, 210, 450, 930, 1.890 y 3.810 s, y después
-  cada hora. Esa hora pasa de calcularse en cada consulta a una columna, con su alarma.
-- **Un documento que espera su pedido:** alarma a la hora en que deja de esperar; un texto posterior avisa al guardarse.
-- **Fuera de la ventana de 24 h, número sin WhatsApp o problema con el token:** no se reintenta y queda «No se pudo
-  enviar», como hoy.
-- **Falla pasajera de Meta:** se reintenta a los 30 s, hasta 2 veces; la fila modificada avisa y la alarma queda a los
-  30 s.
-- **Salida trabada en «Enviando» más de 2 min:** alarma a `inicio + 2 min` de la más vieja.
-- **Un tipo de salida que esta versión no conoce:** espera hasta 10 min a que la tome otra versión, con alarma a
-  `pedido + 10 min`.
-- **Turno de la IA vencido** (120 s esperando carril, o 15 s pasado su límite): hoy lo cierra un repaso cada 1 s que no
-  avisa a nadie; después, alarma al próximo vencimiento, y el cierre avisa `ai.turn-finished`.
-- **Varias copias de la app:** hoy el aviso en memoria despierta a una sola. Después escuchan todas, y la reserva decide
-  quién toma cada cosa, como hoy.
-
-### Los demás casos
-
-**Correo y acceso por WhatsApp** (la misma tabla, `QueuedDeliveries`, cada uno con su canal):
-- Hoy preguntan cada 500 ms, con una espera que no usa el reloj inyectado. Cada reserva borra además las filas vencidas de
-  todos los canales. El acceso por WhatsApp reintenta en memoria hasta 3 veces cada 6 s, con la fila reservada.
-- Después, el alta y las devoluciones avisan `email` o `whatsapp.access`, la alarma queda a la próxima `AvailableAtUtc`,
-  el reintento del acceso se guarda en la fila con su hora y el borrado de las vencidas pasa a una limpieza con reloj.
-
-**Acciones de formularios:**
-- Hoy preguntan cada 2 s. Una acción puede esperar a otra, y cuando la primera termina la segunda no cambia: sólo el
-  sondeo la encuentra. Nadie borra las terminadas y no están en `/health`.
-- Después, cualquier cambio de estado de una acción avisa `forms.actions`, la alarma queda a la próxima `NextCheckAtUtc`
-  o al vencimiento de una reserva, y lo que espera a una persona se ve en `/health`.
-
-**Publicación de formularios, publicación de Flows y retiro de Flows:**
-- Hoy preguntan cada 2 s y toman uno por vuelta. La publicación de formularios mira su propia hora, hasta 30 min, para
-  saber si el Flow terminó. Lo incierto se reverifica sin fin, y el retiro vuelve a mirar cada 5 min mientras el formulario
-  use la versión.
-- Después siguen sin pausa hasta que no queda nada vencido. Cuando un Flow cambia avisa `whatsapp.flows`, que también
-  escucha la publicación de formularios. El retiro escucha los cambios de los formularios y de las sesiones de Flow, con
-  alarma al vencimiento de la próxima sesión abierta. Las reverificaciones siguen con su alarma y, pasado un tope, se ven
-  en `/health`.
-
-**Relectura de documentos y catálogos externos:**
-- La relectura pregunta cada 5 s y cuenta sus fallas en memoria. Después escucha `ai.turn-finished` y la activación de
-  versiones, con alarma a `RereadAfterUtc`, y el contador pasa a la fila.
-- Los catálogos preguntan cada 5 min. Después, alarma al próximo refresco o reintento; sin conexión con ARCA, duermen
-  hasta que la conexión cambie.
-
-**Soporte:**
-- Hoy, aviso en memoria sólo en la copia que lo emite, más un repaso cada 30 s; mientras espera la clasificación de la IA
-  mira cada 3 s; el alta de un pedido lee la fila cada 500 ms hasta 5 s.
-- Después, el alta, las respuestas, los reintentos y las devoluciones avisan `helpdesk.dispatch`, con alarma a la próxima
-  `NextAttemptAtUtc` o al vencimiento de una reserva. La clasificación escucha `ai.turn-finished`, con su tope de 1 min.
-  El alta espera el aviso de que el pedido llegó a Jira, con el mismo tope de 5 s. Lo decidido en
-  [AB-285](https://ezequielellena0003.atlassian.net/browse/AB-285) sigue: desde el intento 5 queda «Falló» y sigue cada
-  hora. La cola de fallas de la app sigue en memoria.
-
-**ARCA:**
-- **Comprobantes:** avisan `arca.vouchers` al darse de alta, al autorizarse y al volver a la cola. La alarma queda al
-  próximo intento de una secuencia libre: la consulta deja afuera las bloqueadas por otro comprobante, que hoy figuran
-  como vencidas y harían girar una alarma ingenua. Las métricas se leen aparte. No se borran: tienen valor legal.
-- **Robot de la plataforma:** avisa cuando termina el lado de la empresa o el admin lo rearma, con alarma a
-  `NextAttemptAtUtc` o al vencimiento de la reserva.
-- **Robot de la empresa:** queda en memoria, a propósito: lleva la clave fiscal, que nunca toca la base.
-- **Certificado:** alarma a `vencimiento − días de aviso`. Cambiar los días o el certificado avisa `arca.certificates`.
-
-**El asistente fuera de WhatsApp.** Inicio, Soporte y Formularios usan los mismos carriles. Cada módulo que espera un turno
-escucha `ai.turn-finished`. La retención cierra los turnos vencidos con alarma, purga con su reloj y mide la carga sólo
-cuando hubo actividad.
-
-**Limpiezas, que siguen con su reloj:**
-
-| Limpieza | Reloj |
-|---|---|
-| Texto de mensajes de WhatsApp de más de 90 días | 1 vez por día |
-| Purga del asistente | 60 min |
-| Borradores de formularios | 15 min |
-| Documentos recibidos | 1 h |
-| Pedidos cerrados de Soporte | 1 vez por día |
-| Datos del ingreso | 24 h |
-| Archivos privados sin uso | 1 h |
-| Entregas vencidas de correo y acceso (nueva; hoy va colgada de cada reserva) | 1 h |
-
-**Lo que despierta la app sin ser un worker:**
-
-| Qué | Hoy | Después |
-|---|---|---|
-| Chequeo de salud de Azure | Pide `/health` cada 10 s, que consulta PostgreSQL, Redis y Soporte con un caché de 2 s. | Cada 60 s, y los chequeos leen el estado que dejan los workers en memoria. Se mide antes y después. |
-| Métricas | La salida de WhatsApp cada 60 s, ARCA en cada vuelta y la carga del asistente cada 30 s. | Sólo cuando hubo actividad, más una vez al arrancar. |
-| Cancelación de la IA | Mientras corre un turno, lee la base cada 500 ms. | Cancelar avisa `ai.cancellations`. |
-| Turno de Redis por contacto | Hasta 120 intentos, uno cada 250 ms. | Devuelve la fila con la hora en que se libera. |
-| Alta de un pedido de Soporte | Lee la fila cada 500 ms, hasta 5 s. | Espera el aviso, con el mismo tope. |
-| Ticket de acceso de ARCA | Si otra copia lo está pidiendo, lee cada 500 ms hasta su plazo. | Espera el aviso de que el ticket se guardó, con el mismo plazo. |
-
-Quedan como están las esperas que corren sólo mientras hay una operación en curso y no buscan trabajo: el latido de una
-reserva mientras se envía un WhatsApp o corre el robot de ARCA, el reintento de guardar el cierre de un turno de la IA, la
-espera de Redis cuando otro pedido llena el mismo dato del caché y el plazo para abrir un PDF.
-
-### Inventario
-
-Son 25 workers que corren todo el tiempo, contados uno por uno el 2026-12-07 (`AddHostedService`). Además hay cuatro
-chequeos que corren una sola vez al arrancar y no cambian.
-
-| # | Worker | Hoy | Después se despierta con | Su alarma | Corte |
-|---|---|---|---|---|---|
-| 1 | Entrada de WhatsApp | Aviso en memoria o 30 s; 2 s con pendientes | `whatsapp.inbound`, `ai.turn-finished` | Fin de la ráfaga, reintento de archivos, documento que espera, sesión de ubicación | AV2 |
-| 2 | Asistente (4 carriles) | Cada 1 s | `ai.turns` | — | AV2 |
-| 3 | Retención del asistente | 1 s, 30 s y 60 min | Alarma | Próximo turno que vence; la purga, con reloj | AV2 |
-| 4 | Salida de WhatsApp | 2 s; Redis cada 250 ms | `whatsapp.outgoing` | Último envío + 6 s, reintento, «Enviando» + 2 min, tipo desconocido + 10 min | AV2 |
-| 5 | Respuestas de Flows | Aviso en memoria o 30 s | `whatsapp.flow-replies` | Próximo reintento (columna nueva) | AV2 |
-| 6 | Correo | 0,5 s | `email` | `AvailableAtUtc` | AV3 |
-| 7 | Acceso por WhatsApp | 0,5 s; reintento en memoria cada 6 s | `whatsapp.access` | `AvailableAtUtc` | AV3 |
-| 8 | Acciones de formularios | 2 s | `forms.actions` | `NextCheckAtUtc`, reserva | AV4 |
-| 9 | Publicación de formularios | 2 s, una por vuelta | `forms.publications`, `whatsapp.flows` | `NextCheckAtUtc`, reserva | AV4 |
-| 10 | Relectura de documentos | 5 s | `forms.reread`, `ai.turn-finished`, `forms.versions` | `RereadAfterUtc` | AV4 |
-| 11 | Catálogos externos | 5 min | Cambios de la conexión con ARCA | Próximo refresco o reintento | AV4 |
-| 12 | Publicación de Flows | 2 s, una por vuelta | `whatsapp.flows` | `NextCheckAtUtc`, reserva | AV4 |
-| 13 | Retiro de Flows | 2 s, uno por vuelta | `whatsapp.flow-deprecations`, `forms.versions`, `whatsapp.flow-sessions` | Próxima revisión, vencimiento de sesión | AV4 |
-| 14 | Soporte | Aviso en memoria o 30 s; 3 s esperando la IA | `helpdesk.dispatch`, `ai.turn-finished` | `NextAttemptAtUtc`, reserva, tope de la clasificación | AV5 |
-| 15 | Fallas de la app | Cola en memoria | Igual, a propósito | — | — |
-| 16 | Comprobantes de ARCA | 2 s sin trabajo | `arca.vouchers` | Próximo intento de una secuencia libre | AV5 |
-| 17 | Robot de ARCA, lado de la plataforma | 30 s | `arca.robot` | `NextAttemptAtUtc`, reserva | AV5 |
-| 18 | Robot de ARCA, lado de la empresa | Cola en memoria | Igual, a propósito: lleva la clave fiscal | — | — |
-| 19 | Aviso del certificado de ARCA | 1 h | `arca.certificates` | Vencimiento − días de aviso | AV5 |
-| 20 a 25 | Limpiezas: mensajes de WhatsApp, borradores, documentos recibidos, pedidos cerrados, datos del ingreso y archivos privados | Su reloj | Igual | — | — |
-
-**Horas que hoy se calculan y no están guardadas.** La alarma tiene que poder preguntarle a la base «¿cuándo vence lo
-próximo?» con una sola consulta:
-
-| Qué | Hoy | Después |
-|---|---|---|
-| Reintentos de audio, planilla, documento y respuesta de Flow | `primera falla + escala` en cada consulta | Columna con la hora del próximo intento, en el mensaje |
-| Ráfaga del agente | Se calcula desde el último mensaje | Columna en el contacto con la hora en que termina |
-| Contador de fallas de la relectura | En memoria | Columna en el documento |
-| Turno de la IA vencido | `enviado + 120 s` o `límite + 15 s` | En la consulta de la alarma: las columnas ya existen |
-| 6 s por contacto, «Enviando» trabado, tipo desconocido | `último envío + 6 s`, `inicio + 2 min`, `pedido + 10 min` | Igual, en la consulta de la alarma |
-| Catálogos y certificado | `refresco + 1 día`, `falla + 15 min`, `vencimiento − días` | Igual, en la consulta de la alarma |
-
-### La regla común de errores
-
-Hoy cada worker resolvió los errores a su manera:
-
-| Worker | Reintenta | Final |
-|---|---|---|
-| Correo | De 2 s a 15 min, duplicando, hasta que vence | Invitación fallida o sin confirmar |
-| Acceso por WhatsApp | 3 veces cada 6 s, en memoria | Fallido o incierto |
-| Salida de WhatsApp | 2 veces a los 30 s | Fallido o incierto |
-| Archivos y respuestas de Flow | De 30 s a 1 h; se rinde con 5 fallas y 1 día | Rechazado |
-| Soporte | De 1 min a 1 h; desde el intento 5 queda «Falló» y sigue cada hora | Decidido en AB-285 |
-| Acciones de formularios | Consulta de 15 s a 15 min, 8 veces | Manual o para una persona |
-| Publicación de formularios y Flows | Reverifica lo incierto sin fin | Una persona lo descarta |
-| Retiro de Flows | 5, 15, 30 y 60 min, sin fin | «Necesita atención» |
-| Relectura | 3 errores, contados en memoria | Lectura no disponible |
-| Comprobantes de ARCA | De 30 s a 1 h, hasta que cierra la ventana de fecha | Revisión de una persona |
-| Robot de ARCA | 5 veces, de 2 min a 1 h | Fallido |
-
-La regla:
-1. **Todo reintento guarda en la fila la hora del próximo intento.** Nada de reintentos en memoria que retienen la fila,
-   como hoy el acceso por WhatsApp y la relectura.
-2. **Una sola escala en Domain** (`RetrySchedule`): espera creciente con tope. Cada trabajo fija su primera espera, su
-   tope y su límite de intentos o de tiempo.
-3. **Tres resultados, como hoy:** pasajero, se reintenta; definitivo, falla en el acto; incierto, nunca se repite a
-   ciegas y va a verificación o a una persona ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)).
-4. **Todo trabajo tiene un final explícito:** una falla terminal, o «sigue intentando» sólo donde está decidido: en
-   Soporte (AB-285), en ARCA hasta que cierra la ventana de fecha y en las verificaciones contra Meta.
-5. **Lo que termina mal o espera a una persona se ve:** queda «Degraded» en el `/health` de su módulo y aparece en su
-   pantalla. Hoy sólo tienen `/health` el correo, el token de WhatsApp y Soporte.
-6. **Cada tabla de cola dice quién la purga.** Hoy nadie borra las filas terminadas de acciones de formularios,
-   publicaciones, operaciones de Flow ni la salida de WhatsApp, de la que sólo se vacía el contenido. Los comprobantes de
-   ARCA se guardan por ley. Los plazos van a Configuración.
-7. **Lo que ya no sirve no sale tarde.** Cada tipo de envío tiene su vigencia; por ejemplo, un código de ingreso vence a
-   los 10 minutos. Pasada, no se manda: queda fallido y se ve. La vigencia de cada tipo se fija en su corte.
-
-### Cómo nos aseguramos de que no quede ninguno a medias
-
-**Tests que rompen el build:**
-1. **Arquitectura:** ningún worker con una espera fija (`Task.Delay`, `PeriodicTimer` o `Timer` con un plazo constante).
-   Las únicas excepciones son las limpiezas, con su nombre. Entra en AV6, cuando ya no quede ninguna.
-2. **Arquitectura:** ninguna escritura de trabajo por fuera de EF. `ExecuteUpdate` y `ExecuteDelete` ya tenían sus
-   excepciones con nombre, las limpiezas que vacían contenido; el SQL crudo sólo lee, toma locks o avisa
-   (`TransactionBoundaryTests`).
-3. **Arquitectura:** cada worker declara qué avisos escucha y qué tablas procesa, y cada aviso que escucha lo da alguna
-   tabla del modelo; cada tabla que procesa avisa alguno de sus trabajos (`WorkListenerTests`).
-4. **Por worker, con PostgreSQL de verdad:** guardar trabajo lo despierta; deshacer la transacción no lo despierta; lo que
-   vence después lo despierta a su hora, con reloj falso; lo pendiente al arrancar se procesa; si la conexión que escucha
-   se corta y vuelve, revisa una vez.
-5. **La demora de WhatsApp,** medida con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
-
-**En producción:** la medición en Azure del log, el procesador, si la Api pasa a la tarifa quieta y la demora.
-
-Un worker está terminado sólo cuando su fila del inventario tiene los cinco tests del punto 4 en verde y su manejo de
-errores sigue la regla común. El plan se actualiza al cerrar cada corte.
-
-### Sin controles periódicos
-
-Decidido el 2026-12-07: no hay ningún control que revise cada tanto «por si se perdió un aviso». Un aviso sólo se puede
-perder de dos maneras, y las dos se resuelven en el momento:
-- **Se cortó la conexión que escucha.** Se reconecta en el acto y todos los workers revisan una vez. Un corte silencioso,
-  sin error de red, lo descubre el latido en hasta unos 2 minutos: es la demora más larga que admite el diseño.
-- **Un camino guarda trabajo sin avisar.** No puede pasar: el aviso no se escribe en cada servicio, lo emite el guardado de
-  la tabla, y los tests impiden escribir trabajo por fuera de EF y dejar una tabla de trabajo sin aviso.
+La regla común de errores sale de la lista que tenía AV:
+- todo reintento largo queda programado en Wolverine, no en memoria;
+- lo incierto nunca se repite a ciegas;
+- todo trabajo tiene un final explícito;
+- lo que falla o espera a una persona se ve en una pantalla con permiso;
+- cada tabla de cola dice quién la purga;
+- lo que ya no sirve no sale tarde: cada tipo de envío tiene su vigencia, que se fija en su corte.
 
 ### Cortes
 
 Cada corte entra a `main` apenas anda, con sus tests: el build sin advertencias, los unitarios y `ArchitectureTests`
 enteros y la integración de lo que cambió. Publicar en dev va con el sí del titular.
 
-1. **AV1, la pieza.** Todavía no cambia ningún worker:
-   - la conexión que escucha, con su latido de 60 s y su reconexión;
-   - el despertador de cada worker y los avisos del interceptor, declarados en el modelo con `NotifiesWork`;
-   - el bucle común (`WorkLoop`) con la alarma;
-   - la escala común de reintentos (`RetrySchedule`), con su límite de intentos y su vigencia;
-   - los tests de arquitectura 2 y 3;
-   - la enmienda del ADR 0038.
-2. **AV2, la respuesta de WhatsApp:** la entrada; el asistente con sus carriles, su retención y la cancelación; la salida;
-   las respuestas de Flows. Se mide la demora.
-3. **AV3, el correo y el acceso por WhatsApp,** con la limpieza nueva de entregas vencidas.
-4. **AV4, formularios y Flows:** las acciones, la publicación, la relectura, los catálogos, la publicación de Flows y su
-   retiro.
-5. **AV5, Soporte y ARCA:** el despacho, la espera del alta, los comprobantes, el robot de la plataforma, el aviso del
-   certificado y la espera del ticket de acceso.
-6. **AV6, el cierre:**
+1. **MW1, la base.** Ningún worker cambia todavía:
+   - sacar la pieza de AV1;
+   - Wolverine 6.67 en modo Solo, con colas locales durables, el outbox en `IUnitOfWork`, la revisión cada 30 s y el log
+     al mínimo;
+   - Hangfire con PostgreSQL y un servidor mínimo, sin panel todavía;
+   - reglas de arquitectura: handlers como adaptadores con inventario, sin el middleware transaccional de Wolverine, y
+     mensajes sólo con ids;
+   - tests con PostgreSQL de verdad: lo confirmado se procesa, lo deshecho no sale, y lo pendiente al arrancar se procesa.
+2. **MW2, la respuesta de WhatsApp:** la entrada, los carriles y el cierre de turnos de la IA, la salida y las respuestas
+   de Flows. La demora se mide con `WhatsAppAssistantLatencyIntegrationTests` antes y después.
+3. **MW3, el correo y el acceso por WhatsApp.**
+4. **MW4, formularios y Flows:** las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
+5. **MW5, Soporte y ARCA:** el despacho, los comprobantes y el robot de la plataforma.
+6. **MW6, los jobs:** las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
+   detrás de un permiso.
+7. **MW7, el cierre:**
    - el test contra las esperas fijas;
-   - `/health` y las métricas;
-   - sacar el parche del log (AB-271);
-   - la documentación: el ADR, [backend.md](../architecture/backend.md) y las reglas de cada área;
-   - la medición en Azure.
-7. **AV7, el multitenant.**
-
-### El multitenant
-
-Tiene 17 workers, todos con período fijo: un test de arquitectura obliga a que hereden de `PeriodicWorker`. Además tiene dos
-esperas que no son workers. Lo más grave:
-- **El asistente** busca turnos cada 100 ms, lo controla cada 200 ms mientras corre y el stream hacia el navegador lee cada
-  100 ms.
-- **El outbox de correo y WhatsApp** despierta cada 10 s y manda hasta 25 por vuelta, así que una respuesta espera hasta
-  10 s.
-- **La entrada de WhatsApp** se entera por un aviso en memoria de una sola copia, o a los 30 s.
-- **Workers que preguntan aunque no haya nada:** los avisos de presupuesto cada 1 min, la recuperación de cuentas cada
-  30 s, las difusiones y los chats esperando cada 1 min, el número de Plataforma cada 30 s.
-- **Le faltan tres cosas que la base sí tiene:** el orden por chat, los 6 s por contacto y el reparto entre empresas: una
-  difusión grande de una empresa atrasa a todas las demás.
-
-El plan para el multitenant:
-- La misma pieza: el aviso, la alarma, la regla común y los tests. El test que obliga a usar `PeriodicWorker` se cambia
-  por el que prohíbe las esperas fijas.
-- El outbox suma la empresa, la prioridad (códigos, conversaciones o envíos masivos) y la clave de orden por chat, con los
-  6 s por contacto y el reparto justo entre empresas.
-- Los trabajos por empresa dejan de recorrer las empresas de a una.
-- Siguen con reloj las limpiezas y la sincronización de plantillas con Meta. Meta también avisa esos cambios por webhook:
-  se evalúa en el corte.
-- Antigravity propuso avisos por Redis con un sondeo de respaldo cada 5 a 10 s; se descartó por la regla de no preguntar
-  por las dudas. La conexión que escucha va directa a PostgreSQL, así que convive con PgBouncer. Si con miles de empresas
-  el aviso de PostgreSQL llegara a frenar los commits, se cambia el aviso por Redis sin tocar el resto.
-
-### Lo que no cambia
-
-- La cola en la base, cifrada y dentro de la transacción del caso de uso
-  ([ADR 0015](../decisions/0015-colas-transaccionales-cifradas.md)).
-- El orden de cada envío: reservar, llamar afuera sin transacción y confirmar en otra. Lo incierto no se repite
-  (ADR 0015 y ADR 0018).
-- El orden por chat, los 6 s por contacto y la prioridad de las respuestas sobre los avisos.
-- Las reglas de negocio, las pantallas y los servicios.
-
-### MassTransit y RabbitMQ
-
-Dan hecho el aviso, los mensajes programados, los eventos entre módulos, los reintentos y la cola de errores. No resuelven:
-- **La cola en la base sigue:** ninguna transacción abarca PostgreSQL y RabbitMQ a la vez, así que lo que se guarda para
-  mandar sigue pasando por una tabla.
-- **El outbox de MassTransit también pregunta en reposo:** su servicio de entrega consulta la base cada `QueryDelay`
-  cuando no hay mensajes.
-- **Las reglas propias siguen siendo nuestras:** los 6 s por contacto que exige Meta, la ráfaga del agente, que lo
-  incierto no se repita y las secuencias de ARCA.
-
-Cuestan la licencia de MassTransit 9 (el objetivo publicado es de USD 400 por mes para una pyme, sin precio final; la 8,
-gratis, recibe arreglos sólo hasta fin de 2026), un RabbitMQ por empresa (de USD 10 a 40 por mes en un contenedor propio,
-o desde unos 19 en CloudAMQP) y reescribir los 25 workers de la base y los 17 del multitenant.
-
-### Lo que queda por decidir, al llegar a su corte
-
-- Los plazos de purga de las tablas que hoy no borra nadie.
-- La vigencia de cada tipo de envío.
-- Cuándo empieza el multitenant.
+   - `/health`;
+   - sacar el parche del log;
+   - la documentación ([backend.md](../architecture/backend.md) y las reglas de cada área);
+   - medir en Azure el log, el procesador y si la Api pasa a la tarifa quieta.
+8. **MW8, el multitenant:** lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
 
 **Hecho cuando:**
-- ningún worker tiene un bucle con espera fija;
-- sin trabajo, la app no consulta la base;
-- lo que se guarda para mandar sale sin esperar una vuelta;
+- ningún worker propio busca trabajo con una espera fija;
+- lo que se guarda para mandar sale al confirmar;
+- los jobs se ven y se corren a mano en el panel;
 - está publicado en dev y en cada cliente y medido.

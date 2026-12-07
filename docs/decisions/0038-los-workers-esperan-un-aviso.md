@@ -2,6 +2,9 @@
 
 ## Estado
 
+**Reemplazada** el 2026-12-07 por el [ADR 0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md): el
+titular eligió Wolverine para lo que se prende solo y Hangfire para los jobs. Lo que sigue queda como registro.
+
 **Aceptada**, 2026-12-06, por decisión explícita del titular: «no podemos tener workers que estén escuchando POR LAS DUDAS»
 y, ante la propuesta, «sí, hacé las 2». Sale de [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y rige con
 [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288), por los cortes de su
