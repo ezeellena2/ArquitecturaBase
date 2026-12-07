@@ -5,7 +5,9 @@
 **Aceptada**, 2026-12-06, por decisión explícita del titular: «no podemos tener workers que estén escuchando POR LAS DUDAS»
 y, ante la propuesta, «sí, hacé las 2». Sale de [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y rige con
 [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288), por los cortes de su
-[plan](../plans/2026-11-27-produccion-por-cliente.md#los-workers-esperan-un-aviso-av-2026-12-06).
+[plan](../plans/2026-11-27-produccion-por-cliente.md#los-workers-esperan-un-aviso-av-2026-12-06). **Enmendada** el
+2026-12-07 con el plan completo: pieza propia, ningún control periódico y una vigencia para cada envío (ver
+[Enmiendas](#enmiendas)).
 
 Cambia cómo espera cada worker y nada más. Siguen vigentes:
 - la cola en la base, cifrada y dentro de la transacción del caso de uso ([ADR 0015](0015-colas-transaccionales-cifradas.md));
@@ -72,3 +74,61 @@ Lo medido el 2026-12-06 en Azure:
   - igual hace falta la cola en la base para no perder un mensaje ni mandarlo sin el guardado;
   - el disparador de colas de Functions y KEDA también consultan periódicamente por dentro.
 - **Hangfire o Quartz:** también consultan la base periódicamente.
+- **Una biblioteca estándar con RabbitMQ (MassTransit o Wolverine),** evaluada el 2026-12-07:
+  - la cola en la base sigue, porque ninguna transacción abarca PostgreSQL y RabbitMQ;
+  - sus outbox también preguntan en reposo;
+  - MassTransit 9 es paga;
+  - y RabbitMQ es otro servidor por instalación.
+
+  Quedan para más adelante y para otros procesos ([enmienda del 2026-12-07](#enmiendas)).
+- **Un control periódico de respaldo,** aunque sea cada 15 minutos: haría llegar mensajes viejos de la nada.
+- **Triggers en la base para dar el aviso,** que propuso Antigravity: el interceptor lo revisa el compilador, un trigger que
+  quedó viejo haría fallar el guardado del negocio y los tests arman la base sin migraciones.
+
+## Enmiendas
+
+**Enmienda (2026-12-07, decisiones del titular en AB-288): el plan completo.** El titular comparó este ADR con
+MassTransit y RabbitMQ, con el informe de Claude y con el de Antigravity
+([AB-289](https://ezequielellena0003.atlassian.net/browse/AB-289)), y decidió:
+
+1. **Una pieza propia.** Ni MassTransit ni RabbitMQ por ahora; quedan para más adelante y para otros procesos.
+2. **Ningún control periódico de respaldo,** tampoco uno cada 15 minutos: «imaginate un usuario que a los 15 minutos de
+   la nada le llegue un mensaje sólo porque había fallado antes». Un aviso se pierde sólo de dos formas:
+   - se corta la conexión que escucha, y entonces todos revisan al reconectar;
+   - un camino guarda trabajo sin avisar, y eso lo impiden los tests.
+3. **Lo que no sale a tiempo no sale tarde.** Cada tipo de envío tiene su vigencia: pasada, no se manda, queda fallido y
+   se ve.
+
+Con eso, la decisión suma:
+
+- **El aviso lo da el guardado de la tabla.** La configuración de EF de cada tabla de trabajo declara qué trabajos avisa y
+  qué propiedades mira su worker, en general el estado y las horas (`NotifiesWork`). Un interceptor emite `pg_notify` en la
+  misma transacción cuando una fila se agrega o cambia algo de eso. El latido de una reserva o la marca de «enviando» no
+  avisan, así el worker no se despierta a sí mismo.
+- **La alarma.** Nadie avisa del trabajo que vence más tarde: un reintento, los 6 s por contacto, la ráfaga del agente o
+  una reserva. Por eso el worker lee la hora de lo próximo que vence y duerme hasta esa hora o hasta un aviso. Donde hoy
+  esa hora se calcula en cada consulta, pasa a una columna.
+- **El bucle común** (`WorkLoop`). Revisa al arrancar, hace todo lo vencido sin pausa y después duerme. Un aviso que llega
+  mientras trabaja lo hace dar otra vuelta. Cada worker declara sus trabajos y sus tablas (`IWorkListener`).
+- **Avisos entre módulos.** Lo que espera a otro trabajo escucha su aviso: la respuesta de WhatsApp escucha que terminó el
+  turno de la IA.
+- **Una regla común de errores:**
+  - una sola escala de reintentos en Domain (`RetrySchedule`), con su primera espera, su tope, su límite de intentos y su
+    vigencia;
+  - el reintento se guarda en la fila con su hora, nunca en memoria;
+  - tres resultados: pasajero, definitivo e incierto, que no se repite a ciegas ([ADR 0018](0018-robustez-proporcional-al-efecto.md));
+  - todo trabajo tiene un final explícito, lo que falla o espera a una persona se ve, y cada tabla de cola dice quién la
+    purga.
+- **El latido de la conexión que escucha** va cada 60 s, por debajo de los 4 minutos en que Azure corta una conexión
+  quieta. No consulta nada.
+- **Lo que despierta la app sin ser un worker** también deja de preguntar, en el corte de su área: el chequeo de salud, las
+  métricas, la cancelación de la IA, el turno de Redis por contacto, el alta de un pedido de Soporte y el ticket de acceso
+  de ARCA.
+- **Tests que rompen el build:**
+  - el SQL crudo sólo lee, toma locks o avisa (`TransactionBoundaryTests`);
+  - cada trabajo que espera un worker lo avisa alguna tabla, y cada tabla que procesa avisa alguno de sus trabajos
+    (`WorkListenerTests`);
+  - al cerrar, ningún worker tiene una espera fija.
+
+El detalle, el inventario de los 25 workers y los cortes están en
+[su plan](../plans/2026-11-27-produccion-por-cliente.md#los-workers-esperan-un-aviso-av-2026-12-06).
