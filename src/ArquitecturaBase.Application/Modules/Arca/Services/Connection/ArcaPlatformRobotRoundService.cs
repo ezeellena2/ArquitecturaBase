@@ -17,9 +17,20 @@ internal sealed class ArcaPlatformRobotRoundService(
 
     public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
     {
-        await processor.ProcessDuePlatformAsync(cancellationToken);
-        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        if (await reader.FindNextDuePlatformAtAsync(nowUtc, cancellationToken) is not { } dueUtc)
+        DateTime nowUtc;
+        DateTime? nextDue;
+        try
+        {
+            await processor.ProcessDuePlatformAsync(cancellationToken);
+            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            nextDue = await reader.FindNextDuePlatformAtAsync(nowUtc, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"ARCA platform robot round failed ({exception.GetType().Name}).");
+        }
+
+        if (nextDue is not { } dueUtc)
         {
             return null;
         }

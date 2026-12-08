@@ -78,19 +78,41 @@ public sealed class HelpdeskDispatchRoundServiceTests
         Assert.Equal(new HelpdeskDispatchesPending(requestId), published);
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+        var reader = new ProbeQueueReader();
+        var failing = new HelpdeskDispatchRoundService(
+            new ProbeProcessor { Failure = new TimeoutException("Jira failed for ana@example.com") }, reader, clock);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.RunAsync(null, Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new HelpdeskDispatchRoundService(
+            new ProbeProcessor { Failure = new OperationCanceledException("canceled") }, reader, clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.RunAsync(null, Ct));
+    }
+
     private sealed class ProbeProcessor : IHelpdeskDispatchProcessor
     {
+        public Exception? Failure { get; init; }
         public List<string> Calls { get; } = [];
 
         public Task DispatchClassifiedAsync(Guid requestId, CancellationToken cancellationToken)
         {
             Calls.Add($"classified:{requestId:D}");
+            if (Failure is not null) throw Failure;
             return Task.CompletedTask;
         }
 
         public Task ProcessDueAsync(CancellationToken cancellationToken)
         {
             Calls.Add("due");
+            if (Failure is not null) throw Failure;
             return Task.CompletedTask;
         }
     }

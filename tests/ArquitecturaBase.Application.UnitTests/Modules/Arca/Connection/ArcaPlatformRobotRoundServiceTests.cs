@@ -31,13 +31,34 @@ public sealed class ArcaPlatformRobotRoundServiceTests
         Assert.Equal(TimeSpan.FromSeconds(30), await service.RunAsync(Ct));
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+        var runs = new FakeArcaRobotRuns();
+        var failing = new ArcaPlatformRobotRoundService(
+            new ProbeRobotProcessor { Failure = new TimeoutException("Playwright failed for 20-12345678-9") }, runs, clock);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.RunAsync(Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("20-12345678-9", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new ArcaPlatformRobotRoundService(
+            new ProbeRobotProcessor { Failure = new OperationCanceledException("canceled") }, runs, clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.RunAsync(Ct));
+    }
+
     private sealed class ProbeRobotProcessor : IArcaPlatformRobotProcessor
     {
+        public Exception? Failure { get; init; }
         public int Runs { get; private set; }
 
         public Task ProcessDuePlatformAsync(CancellationToken cancellationToken)
         {
             Runs++;
+            if (Failure is not null) throw Failure;
             return Task.CompletedTask;
         }
     }

@@ -39,16 +39,37 @@ public sealed class ArcaVoucherRoundServiceTests
         Assert.Equal(TimeSpan.FromSeconds(30), await service.RunAsync(Ct));
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+        var reader = new ProbeVoucherReader();
+        var failing = new ArcaVoucherRoundService(
+            new ProbeVoucherProcessor([], []) { Failure = new TimeoutException("WSFE failed for 20-12345678-9") }, reader, clock);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.RunAsync(Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("20-12345678-9", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new ArcaVoucherRoundService(
+            new ProbeVoucherProcessor([], []) { Failure = new OperationCanceledException("canceled") }, reader, clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.RunAsync(Ct));
+    }
+
     private sealed class ProbeVoucherProcessor(IEnumerable<bool> caeWork, IEnumerable<bool> pdfWork) : IArcaVoucherProcessor
     {
         private readonly Queue<bool> cae = new(caeWork);
         private readonly Queue<bool> pdf = new(pdfWork);
 
+        public Exception? Failure { get; init; }
         public List<string> Calls { get; } = [];
 
         public Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
         {
             Calls.Add("cae");
+            if (Failure is not null) throw Failure;
             return Task.FromResult(cae.Count > 0 && cae.Dequeue());
         }
 
