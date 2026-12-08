@@ -117,7 +117,7 @@ public sealed partial class WhatsAppFormSendingTests
         var versionId = receipt.GetProperty("versionId").GetGuid();
         var operationId = receipt.GetProperty("operationId").GetGuid();
         var driver = host.Services.GetRequiredService<IStructuredFormPublicationDriver>();
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
         var published = false;
         for (var attempt = 0; attempt < 25; attempt++)
         {

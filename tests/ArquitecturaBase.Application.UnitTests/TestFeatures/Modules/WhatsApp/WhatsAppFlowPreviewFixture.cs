@@ -76,7 +76,9 @@ internal sealed class WhatsAppFlowPreviewFixture : IWhatsAppFlowReader, IWhatsAp
         Hang == stage ? Task.Delay(Timeout.Infinite, cancellationToken) : Task.CompletedTask;
 
     public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> ExistsOpenVersionWorkAsync(Guid versionId, DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
     public byte[] ProtectManifest(Guid operationId, Guid neutralOperationId, Guid versionId, WhatsAppFlowStoredManifest manifest) => throw new NotSupportedException();

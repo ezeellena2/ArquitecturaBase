@@ -20,6 +20,7 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         Assert.Equal(WhatsAppFlowCaptureState.Completed, message.FlowCaptureState);
         Assert.True(fixture.UnitOfWork.Commits > 0);
         Assert.Equal(new WhatsAppInboundPending(message.ContactId!.Value), Assert.Single(fixture.Outbox.Published.OfType<WhatsAppInboundPending>()));
+        Assert.Equal(new WhatsAppFlowDeprecationsPending(), Assert.Single(fixture.Outbox.Published.OfType<WhatsAppFlowDeprecationsPending>()));
     }
 
     [Fact]
@@ -34,5 +35,6 @@ public sealed partial class WhatsAppFlowReplyServiceTests
 
         Assert.Equal(WhatsAppFlowCaptureState.Rejected, message.FlowCaptureState);
         Assert.Empty(fixture.Outbox.Published.OfType<WhatsAppInboundPending>());
+        Assert.Equal(new WhatsAppFlowDeprecationsPending(), Assert.Single(fixture.Outbox.Published.OfType<WhatsAppFlowDeprecationsPending>()));
     }
 }

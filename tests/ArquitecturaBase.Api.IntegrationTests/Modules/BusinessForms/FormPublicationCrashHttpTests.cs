@@ -65,7 +65,7 @@ public sealed partial class FormPublicationEndpointsTests
         });
         clock.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(1));
 
-        await host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(operationId, Ct);
+        await host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(operationId, Ct);
 
         var reconciled = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormPublicationOperation>().SingleAsync(row => row.Id == operationId, Ct));
         Assert.Equal(FormPublicationState.Uncertain, reconciled.State);
@@ -120,7 +120,7 @@ public sealed partial class FormPublicationEndpointsTests
             return true;
         });
         clock.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(1));
-        await host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(operationId, Ct);
+        await host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(operationId, Ct);
         var stuck = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormPublicationOperation>().SingleAsync(row => row.Id == operationId, Ct));
         Assert.Equal(FormPublicationState.Uncertain, stuck.State);
 

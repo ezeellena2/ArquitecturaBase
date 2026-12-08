@@ -68,7 +68,7 @@ builder.Services
     .AddHelpdeskApi();
 
 // Optional business forms module: draft authoring and recovery.
-builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure().AddBusinessFormsApi();
+builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure(builder.Configuration).AddBusinessFormsApi();
 
 var app = builder.Build();
 

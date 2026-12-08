@@ -88,7 +88,7 @@ public sealed partial class WhatsAppFormSendingTests
         var secondBinding = await RetirementBindingAsync(secondVersion);
         var second = await SendRetirementSessionAsync(host, author, contactId, definitionId, secondVersion, transport);
         Assert.True(first.Session.ExpiresAtUtc < second.Session.ExpiresAtUtc);
-        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
         await worker.ProcessNextAsync(firstBinding.Id, Ct);
         await worker.ProcessNextAsync(secondBinding.Id, Ct);
         Assert.Equal(0, provider.Deprecation.Posts);
@@ -173,8 +173,8 @@ public sealed partial class WhatsAppFormSendingTests
         var before = await RetirementBindingAsync(versionId);
         using var deactivated = await author.PostAsJsonAsync($"/api/forms/definitions/{definitionId}/deactivation", new { expectedRevision = 1 }, Ct);
         Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
-        var firstWorker = firstHost.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
-        var secondWorker = secondHost.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
+        var firstWorker = firstHost.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
+        var secondWorker = secondHost.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
         var firstAttempt = firstWorker.ProcessNextAsync(before.Id, Ct);
         try
         {
@@ -250,7 +250,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         using var unavailable = await author.GetAsync($"/api/forms/definitions/{definitionId}", Ct);
         Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
-        await host.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>().ProcessNextAsync(before.Id, Ct);
+        await host.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>().ProcessNextAsync(before.Id, Ct);
         Assert.Equal(deletedAt, clock.GetUtcNow());
         var completed = await RetirementBindingAsync(versionId);
         Assert.Equal(WhatsAppFlowDeprecationState.Deprecated, completed.DeprecationState);
@@ -276,7 +276,7 @@ public sealed partial class WhatsAppFormSendingTests
         var before = await RetirementBindingAsync(versionId);
         using var deactivated = await author.PostAsJsonAsync($"/api/forms/definitions/{definitionId}/deactivation", new { expectedRevision = 1 }, Ct);
         Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
-        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
         var rejectedAtUtc = clock.GetUtcNow().UtcDateTime;
 
         await worker.ProcessNextAsync(before.Id, Ct);
@@ -325,7 +325,7 @@ public sealed partial class WhatsAppFormSendingTests
         using var deactivated = await author.PostAsJsonAsync($"/api/forms/definitions/{definitionId}/deactivation", new { expectedRevision = 1 }, Ct);
         Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
         await using var changedAccount = host.WithWebHostBuilder(builder => builder.UseSetting("WhatsApp:WabaId", "333"));
-        var worker = changedAccount.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
+        var worker = changedAccount.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
         var delays = new[] { 5, 15, 30, 60, 60 };
         for (var attempt = 0; attempt < delays.Length; attempt++)
         {
@@ -347,7 +347,7 @@ public sealed partial class WhatsAppFormSendingTests
         }
 
         var confirmedAtUtc = clock.GetUtcNow().UtcDateTime;
-        await host.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>().ProcessNextAsync(before.Id, Ct);
+        await host.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>().ProcessNextAsync(before.Id, Ct);
         var confirmed = await RetirementBindingAsync(versionId);
         Assert.Equal(WhatsAppFlowDeprecationState.Deprecated, confirmed.DeprecationState);
         Assert.Equal(confirmedAtUtc, confirmed.DeprecatedAtUtc);
@@ -372,7 +372,7 @@ public sealed partial class WhatsAppFormSendingTests
         var before = await RetirementBindingAsync(versionId);
         using var deactivated = await author.PostAsJsonAsync($"/api/forms/definitions/{definitionId}/deactivation", new { expectedRevision = 1 }, Ct);
         Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
-        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowDeprecationProcessor>();
         await worker.ProcessNextAsync(before.Id, Ct);
         var uncertain = await RetirementBindingAsync(versionId);
         Assert.Equal(WhatsAppFlowDeprecationState.Uncertain, uncertain.DeprecationState);
@@ -466,7 +466,7 @@ public sealed partial class WhatsAppFormSendingTests
         for (var step = 0; step < 25; step++)
         {
             await host.Services.GetRequiredService<IStructuredFormPublicationDriver>().ProcessAsync(operationId, Ct);
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
             using var status = await author.GetAsync(receipt.GetProperty("recoveryPath").GetString(), Ct);
             Assert.Equal(HttpStatusCode.OK, status.StatusCode);

@@ -126,7 +126,7 @@ internal sealed class WhatsAppFormAppPreview(string webRoot, string statePath, T
                         && (operation.NextCheckAtUtc == null || operation.NextCheckAtUtc <= nowUtc))
                     .OrderBy(operation => operation.CreatedAtUtc).Select(operation => operation.NeutralOperationId).ToArrayAsync(deadline.Token));
                 foreach (var operation in publicationIds)
-                    await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operation, deadline.Token);
+                    await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operation, deadline.Token);
                 await Task.Delay(TimeSpan.FromSeconds(1), deadline.Token);
             }
         }

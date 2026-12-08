@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IAssistantProposalLookup, DisabledAssistantProposalLookup>();
         services.TryAddSingleton<IAssistantOperationCompletionSignal, DisabledAssistantOperationCompletionSignal>();
         services.TryAddSingleton<IStructuredFormSource, DisabledStructuredFormSource>();
+        services.TryAddSingleton<IStructuredFormPublicationSignal, DisabledStructuredFormPublicationSignal>();
         services.TryAddSingleton<IStructuredFormChannelStateSource, DisabledStructuredFormChannelStateSource>();
         services.TryAddSingleton<IStructuredFormRetirementSource, DisabledStructuredFormRetirementSource>();
         services.TryAddScoped<IStructuredRecordSink, UnavailableStructuredRecordSink>();

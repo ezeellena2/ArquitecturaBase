@@ -41,6 +41,7 @@ internal sealed class WhatsAppFlowReplyStateService(IWhatsAppMessageRepository m
                     var session = await sessions.GetAsync(knownSessionId, ct);
                     session?.CompleteCapture(waMessageId, WhatsAppFlowCaptureState.Rejected, null, null, failureCode ?? FlowErrors.CaptureFailed.Code, rejectedQuestion);
                 }
+                outbox.Publish(new WhatsAppFlowDeprecationsPending());
             }
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
@@ -53,6 +54,7 @@ internal sealed class WhatsAppFlowReplyStateService(IWhatsAppMessageRepository m
         {
             await messages.LockAsync([waMessageId], ct);
             var message = await messages.GetInboundAsync(waMessageId, ct);
+            var wasPending = message is { ProcessedAtUtc: null };
             message?.SetFlowReplyCapture(state, recordId, number, errorCode, rejectedQuestion);
             if (message is not null && sessionId is { } id)
             {
@@ -63,6 +65,8 @@ internal sealed class WhatsAppFlowReplyStateService(IWhatsAppMessageRepository m
                     await rejections.QueueAsync(message, session, rejection, ct);
             }
             message?.MarkProcessed(timeProvider.GetUtcNow().UtcDateTime);
+            if (wasPending)
+                outbox.Publish(new WhatsAppFlowDeprecationsPending());
 
             // ADR 0039: a completed capture wakes the inbound round of its chat, which evaluates what to suggest next; the notice is
             // saved with the capture.

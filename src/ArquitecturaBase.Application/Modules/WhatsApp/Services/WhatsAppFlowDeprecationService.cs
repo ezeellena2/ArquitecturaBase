@@ -18,8 +18,33 @@ internal sealed partial class WhatsAppFlowDeprecationService(IWhatsAppFlowReposi
     IWhatsAppFlowProtector protector, IStructuredFormRetirementSource retirement, IUnitOfWork unitOfWork,
     TimeProvider timeProvider, ILogger<WhatsAppFlowDeprecationService> logger) : IWhatsAppFlowDeprecationService
 {
-    public Task<IReadOnlyList<Guid>> ListDueBindingIdsAsync(CancellationToken cancellationToken) =>
-        reader.ListDueDeprecationBindingsAsync(timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+    public async Task<IReadOnlyList<Guid>> ListDueBindingIdsAsync(CancellationToken cancellationToken)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
+        var due = rows
+            .Where(row => !row.HasPendingReplies
+                && (row.OpenSessionExpiresAtUtc is null || row.OpenSessionExpiresAtUtc <= nowUtc)
+                && (row.LeaseExpiresAtUtc is null || row.LeaseExpiresAtUtc <= nowUtc)
+                && (row.NextCheckAtUtc is null || row.NextCheckAtUtc <= nowUtc))
+            .ToArray();
+        if (due.Length == 0)
+        {
+            return [];
+        }
+
+        var unused = (await retirement.ListUnusedAsync(
+                due.Select(row => new StructuredFormVersionReference(row.DefinitionId, row.VersionId)).Distinct().ToArray(),
+                cancellationToken))
+            .ToHashSet();
+        return due
+            .Where(row => unused.Contains(new StructuredFormVersionReference(row.DefinitionId, row.VersionId)))
+            .OrderBy(row => row.NextCheckAtUtc ?? row.CreatedAtUtc)
+            .ThenBy(row => row.BindingId)
+            .Select(row => row.BindingId)
+            .Take(20)
+            .ToArray();
+    }
 
     public Task<Result<WhatsAppFlowDeprecationWorkResponse?>> ReserveAsync(Guid? bindingId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<WhatsAppFlowDeprecationWorkResponse?>>(logger, "ReserveWhatsAppFlowDeprecation", () =>

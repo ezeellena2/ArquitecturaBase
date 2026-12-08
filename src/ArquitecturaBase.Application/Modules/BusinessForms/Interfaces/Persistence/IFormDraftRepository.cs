@@ -14,5 +14,6 @@ public interface IFormDraftRepository
     void Add(BusinessFormDefinition definition);
     void Remove(BusinessFormDefinition definition);
     void AddChange(BusinessFormDraftChange change);
+    void AddRetirementNotice();
     Task UpdateExpiredResultsAsync(DateTime nowUtc, CancellationToken cancellationToken);
 }

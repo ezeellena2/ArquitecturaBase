@@ -46,7 +46,7 @@ public sealed class FormPublicationWorkerTests(ApiFactory factory)
         var operationId = receipt.GetProperty("operationId").GetGuid();
         var recoveryPath = receipt.GetProperty("recoveryPath").GetString();
 
-        await host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(operationId, Ct);
+        await host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(operationId, Ct);
 
         var sentRequest = Assert.IsType<StructuredFormPublicationRequest>(channelDouble.LastRequest);
         Assert.Equal([BusinessFormsPermissions.Read, BusinessFormsPermissions.Publish], sentRequest.RequiredPermissions);
@@ -96,7 +96,7 @@ public sealed class FormPublicationWorkerTests(ApiFactory factory)
         var stored = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormPublicationOperation>().Where(value => value.Id == operationId)
             .Select(value => value.TraceParent).SingleAsync(Ct));
 
-        await host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(operationId, Ct);
+        await host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(operationId, Ct);
 
         // The listener hears every host of the process, and other collections publish at the same time: the span is this operation's.
         var dispatch = Assert.Single(stopped, activity => activity.OperationName == "forms.publication"
@@ -129,7 +129,7 @@ public sealed class FormPublicationWorkerTests(ApiFactory factory)
         var receipt = await accepted.ReadJsonAsync();
         var operationId = receipt.GetProperty("operationId").GetGuid();
         var recoveryPath = receipt.GetProperty("recoveryPath").GetString();
-        var worker = host.Services.GetRequiredService<FormPublicationBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormPublicationProcessor>();
 
         await worker.ProcessNextAsync(operationId, Ct);
         using var uncertain = await client.GetAsync(recoveryPath, Ct);
@@ -163,7 +163,7 @@ public sealed class FormPublicationWorkerTests(ApiFactory factory)
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, actor.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
         var receipt = await AcceptAsync(client, definitionId, saved);
         var operationId = receipt.GetProperty("operationId").GetGuid();
-        var worker = host.Services.GetRequiredService<FormPublicationBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormPublicationProcessor>();
 
         await worker.ProcessNextAsync(operationId, Ct);
         var actorId = Guid.Parse(actor.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader).Single());
@@ -216,7 +216,7 @@ public sealed class FormPublicationWorkerTests(ApiFactory factory)
         var second = await AcceptAsync(client, secondDefinitionId, secondSaved);
         host.Services.GetRequiredService<UnreadableFormPublicationProtector>().FailReadOperationId = first.GetProperty("operationId").GetGuid();
 
-        await host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(null, Ct);
+        await host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(null, Ct);
 
         var firstOperation = await isolated.ExecuteDbContextAsync(db => db.Set<BusinessFormPublicationOperation>()
             .SingleAsync(value => value.Id == first.GetProperty("operationId").GetGuid(), Ct));

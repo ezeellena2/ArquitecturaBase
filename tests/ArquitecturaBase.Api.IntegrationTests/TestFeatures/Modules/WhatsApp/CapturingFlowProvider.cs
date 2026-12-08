@@ -17,6 +17,8 @@ internal sealed class CapturingFlowProvider(TimeProvider timeProvider) : IWhatsA
     public bool OwnsPhone { get; set; } = true;
     public bool MembershipUnavailable { get; set; }
     public int MembershipLookups { get; private set; }
+    public bool CreateUncertainOnce { get; set; }
+    public int UnknownCreationInspections { get; private set; }
     public bool PublishUncertainOnce { get; set; }
     public string? LastPreviewFlowId { get; private set; }
     public TimeSpan PreviewLifetime { get; set; } = TimeSpan.FromMinutes(5);
@@ -30,7 +32,9 @@ internal sealed class CapturingFlowProvider(TimeProvider timeProvider) : IWhatsA
     public Task<WhatsAppFlowEffectResponse> CreateAsync(WhatsAppFlowAccountContext account, string technicalName, CancellationToken cancellationToken)
     {
         Creates++; var id = Interlocked.Increment(ref _sequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _flows[id] = (technicalName, null, false); return Task.FromResult(new WhatsAppFlowEffectResponse(true, false, id, []));
+        _flows[id] = (technicalName, null, false);
+        var uncertain = CreateUncertainOnce; CreateUncertainOnce = false;
+        return Task.FromResult(new WhatsAppFlowEffectResponse(!uncertain, uncertain, uncertain ? null : id, []));
     }
     public Task<WhatsAppFlowEffectResponse> UploadAsync(WhatsAppFlowAccountContext account, string metaFlowId, string json, CancellationToken cancellationToken)
     {
@@ -58,7 +62,11 @@ internal sealed class CapturingFlowProvider(TimeProvider timeProvider) : IWhatsA
         var matches = existing.Name == technicalName && existing.Json is not null && Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(existing.Json))) == expectedHash;
         return Task.FromResult(new WhatsAppFlowVerificationResponse(existing.Published, !existing.Published, matches, !RejectUpload, true));
     }
-    public Task<WhatsAppFlowVerificationResponse> InspectUnknownCreationAsync(WhatsAppFlowAccountContext account, string technicalName, CancellationToken cancellationToken) => Task.FromResult(new WhatsAppFlowVerificationResponse(false, false, false, false, false, _flows.Count(flow => flow.Value.Name == technicalName)));
+    public Task<WhatsAppFlowVerificationResponse> InspectUnknownCreationAsync(WhatsAppFlowAccountContext account, string technicalName, CancellationToken cancellationToken)
+    {
+        UnknownCreationInspections++;
+        return Task.FromResult(new WhatsAppFlowVerificationResponse(false, false, false, false, false, _flows.Count(flow => flow.Value.Name == technicalName)));
+    }
     public WhatsAppFlowPreviewStart? LastPreviewStart { get; private set; }
     public Task<Result<StructuredFormPreviewResponse>> GetPreviewAsync(WhatsAppFlowAccountContext account, string metaFlowId, WhatsAppFlowPreviewStart start, CancellationToken cancellationToken)
     {

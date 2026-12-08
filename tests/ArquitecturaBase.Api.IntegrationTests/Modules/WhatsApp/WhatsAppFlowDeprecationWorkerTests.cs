@@ -6,7 +6,6 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -49,8 +48,8 @@ public sealed class WhatsAppFlowDeprecationWorkerTests
     {
         await using var provider = new ServiceCollection().AddSingleton<IWhatsAppFlowDeprecationService>(fake)
             .AddSingleton<IWhatsAppFlowEnvironment>(fake).AddSingleton<IWhatsAppFlowProvider>(fake).BuildServiceProvider();
-        var worker = new WhatsAppFlowDeprecationBackgroundService(provider.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new WhatsAppOptions()), fake.Clock, NullLogger<WhatsAppFlowDeprecationBackgroundService>.Instance);
+        var worker = new WhatsAppFlowDeprecationProcessor(provider.GetRequiredService<IServiceScopeFactory>(),
+            fake.Clock, NullLogger<WhatsAppFlowDeprecationProcessor>.Instance);
         await worker.ProcessNextAsync(Guid.NewGuid(), ct);
     }
 }

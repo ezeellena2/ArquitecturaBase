@@ -265,7 +265,7 @@ public sealed partial class WhatsAppFormSendingTests
         var receipt = await accepted.ReadJsonAsync();
         var operationId = receipt.GetProperty("operationId").GetGuid();
         var driver = host.Services.GetRequiredService<IStructuredFormPublicationDriver>();
-        var publisher = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var publisher = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
         for (var attempt = 0; attempt < 20; attempt++)
         {
             await driver.ProcessAsync(operationId, Ct);

@@ -75,7 +75,7 @@ public sealed partial class WhatsAppFlowReconciliationTests
             return true;
         });
 
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
         await worker.ProcessNextAsync(null, Ct);
 
         Assert.Equal(1, provider.Creates);

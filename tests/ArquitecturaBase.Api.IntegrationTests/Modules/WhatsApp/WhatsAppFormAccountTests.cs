@@ -44,7 +44,7 @@ public sealed partial class WhatsAppFormSendingTests
             snapshot), Ct)).IsSuccess);
         for (var step = 0; step < 12; step++)
         {
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
         }
         var contactId = await CreateLinkedContactAsync(employeeId, clock);
@@ -95,7 +95,7 @@ public sealed partial class WhatsAppFormSendingTests
             snapshot), Ct)).IsSuccess);
         for (var step = 0; step < 12; step++)
         {
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
         }
         var contactId = await CreateLinkedContactAsync(employeeId, clock);

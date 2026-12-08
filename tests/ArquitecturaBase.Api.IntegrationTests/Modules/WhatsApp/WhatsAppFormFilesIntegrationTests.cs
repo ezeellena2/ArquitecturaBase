@@ -94,7 +94,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.Equal(HttpStatusCode.Accepted,accepted.StatusCode); var receipt=await accepted.ReadJsonAsync();
         var versionId=receipt.GetProperty("versionId").GetGuid();var operationId=receipt.GetProperty("operationId").GetGuid();
         var driver=host.Services.GetRequiredService<IStructuredFormPublicationDriver>();
-        for(var i=0;i<20;i++){await driver.ProcessAsync(operationId,Ct);await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId,Ct);clock.Advance(TimeSpan.FromSeconds(16));}
+        for(var i=0;i<20;i++){await driver.ProcessAsync(operationId,Ct);await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId,Ct);clock.Advance(TimeSpan.FromSeconds(16));}
         using var published=await author.GetAsync(receipt.GetProperty("recoveryPath").GetString(),Ct);
         Assert.Equal("Published",(await published.ReadJsonAsync()).GetProperty("state").GetString());
         Guid? keptRecord=null;Guid? keptFile=null;long expectedNumber=0;var retrying=new List<Guid>();

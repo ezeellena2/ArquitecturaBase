@@ -279,7 +279,7 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
         for (var step = 0; step < 20; step++)
         {
             await setup.Services.GetRequiredService<IStructuredFormPublicationDriver>().ProcessAsync(operationId, Ct);
-            await setup.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await setup.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
             using var status = await author.GetAsync(receipt.GetProperty("recoveryPath").GetString(), Ct);
             if ((await status.ReadJsonAsync()).GetProperty("state").GetString() == "Published") return;

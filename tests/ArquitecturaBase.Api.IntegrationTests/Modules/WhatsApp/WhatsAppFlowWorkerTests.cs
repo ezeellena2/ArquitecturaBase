@@ -26,7 +26,7 @@ public sealed partial class WhatsAppFormSendingTests
         var operationId = await AcceptFlowAsync(host.Services, actorId);
         var flowOperationId = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowOperation>()
             .Where(operation => operation.NeutralOperationId == operationId).Select(operation => operation.Id).SingleAsync(Ct));
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
 
         provider.MembershipUnavailable = true;
         await worker.ProcessNextAsync(operationId, Ct);
@@ -75,7 +75,7 @@ public sealed partial class WhatsAppFormSendingTests
         provider.OwnsPhone = false;
         var flowOperationId = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowOperation>()
             .Where(operation => operation.NeutralOperationId == operationId).Select(operation => operation.Id).SingleAsync(Ct));
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
 
         await worker.ProcessNextAsync(operationId, Ct);
         clock.Advance(TimeSpan.FromSeconds(16));

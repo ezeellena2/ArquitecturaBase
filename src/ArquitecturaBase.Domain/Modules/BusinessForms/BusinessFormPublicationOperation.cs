@@ -53,6 +53,15 @@ public sealed class BusinessFormPublicationOperation : Entity, IAuditable
         if (ProtectedManifest.Length != 0) throw new InvalidOperationException("A publication manifest is immutable.");
         ProtectedManifest = protectedManifest.ToArray();
     }
+
+    public void WakeFromChannel(DateTime nowUtc)
+    {
+        if (State == FormPublicationState.Publishing && !(LeaseExpiresAtUtc > nowUtc))
+        {
+            NextCheckAtUtc = null;
+        }
+    }
+
     public Result<long> Reserve(DateTime nowUtc, TimeSpan leaseDuration)
     {
         if (leaseDuration <= TimeSpan.Zero || !IsOpen || LeaseExpiresAtUtc > nowUtc || NextCheckAtUtc > nowUtc || Fence == long.MaxValue)

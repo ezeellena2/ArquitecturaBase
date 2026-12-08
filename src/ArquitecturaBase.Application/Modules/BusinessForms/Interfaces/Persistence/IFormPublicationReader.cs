@@ -6,6 +6,7 @@ public interface IFormPublicationReader
 {
     Task<FormPublicationStatusResponse?> FindOperationAsync(Guid definitionId, Guid actor, Guid requestId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken);
+    Task<DateTime?> FindNextCheckAtAsync(CancellationToken cancellationToken);
     Task<FormPublicationStoredRow?> FindStoredAsync(Guid operationId, CancellationToken cancellationToken);
     Task<FormPublicationStoredRow?> FindVersionAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken);
     Task<FormPublicationStoredRow?> FindActiveVersionAsync(Guid definitionId, CancellationToken cancellationToken);

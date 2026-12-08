@@ -82,13 +82,13 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
         operation.SealManifest(protector.ProtectManifest(Context(operation), new(1, attemptFingerprint, publicationFingerprint,
             id, version.Id, saved.Revision, contentHash, saved.Name, saved.Prefix, saved.Draft.Culture, saved.Draft.SubmitLabel, profiles, saved.Draft.Fields.Any(field => field.Files is not null) ? maxFileSizeMiB : null)));
         definition.LockPrefix();
-        publicationRepository.AddVersion(version); publicationRepository.AddOperation(operation);
         if (appOnly)
         {
             // SA3-A: nothing outside the system waits for it (ADR 0018), so the version is active in this same boundary.
             var published = operation.PublishWithoutChannels(nowUtc); if (published.IsFailure) return published.Error;
             var activated = definition.ActivateVersion(operation.BaseActiveVersionId, version.Id); if (activated.IsFailure) return activated.Error;
         }
+        publicationRepository.AddVersion(version); publicationRepository.AddOperation(operation);
         return Receipt(operation, appOnly);
     }
 

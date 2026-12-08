@@ -26,7 +26,9 @@ internal sealed class FormPublicationDiscardService(IFormDraftRepository drafts,
             var operation = await publications.GetOpenOperationAsync(id, requestId, ct);
             if (operation is null) return Result.Failure(FormPublicationErrors.NotFound);
             if (operation.DraftRevision != request.ExpectedRevision) return Result.Failure(FormDraftErrors.RevisionConflict);
-            return operation.Discard(timeProvider.GetUtcNow().UtcDateTime);
+            var discarded = operation.Discard(timeProvider.GetUtcNow().UtcDateTime);
+            if (discarded.IsSuccess) publications.AddRetirementNotice();
+            return discarded;
         }, CommitPolicy.OnSuccess, cancellationToken);
     });
 }

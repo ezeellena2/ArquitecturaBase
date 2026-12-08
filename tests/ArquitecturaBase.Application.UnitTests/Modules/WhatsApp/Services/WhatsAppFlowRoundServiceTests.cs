@@ -1,0 +1,66 @@
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
+
+public sealed class WhatsAppFlowRoundServiceTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Round_runs_the_processor_and_stops_when_all_flow_operations_completed()
+    {
+        var host = new Host();
+
+        Assert.Null(await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(1, host.ProcessorCalls);
+    }
+
+    [Fact]
+    public async Task Round_returns_zero_when_another_flow_operation_is_due_now()
+    {
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime.AddSeconds(-1) };
+
+        Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(1, host.ProcessorCalls);
+    }
+
+    [Fact]
+    public async Task Round_returns_the_remaining_wait_for_the_next_flow_step()
+    {
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime.AddSeconds(15) };
+
+        Assert.Equal(TimeSpan.FromSeconds(15), await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(1, host.ProcessorCalls);
+    }
+
+    private sealed class Host : IWhatsAppFlowProcessor, IWhatsAppFlowReader
+    {
+        public static readonly DateTimeOffset Now = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
+
+        public FakeTimeProvider Clock { get; } = new(Now);
+        public int ProcessorCalls { get; private set; }
+        public DateTime? NextCheckAtUtc { get; set; }
+        public WhatsAppFlowRoundService Service => new(this, this, Clock);
+
+        public Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
+        {
+            Assert.Null(operationId);
+            ProcessorCalls++;
+            return Task.CompletedTask;
+        }
+
+        public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => Task.FromResult(NextCheckAtUtc);
+
+        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsOpenVersionWorkAsync(Guid versionId, DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

@@ -12,7 +12,7 @@ public sealed class WhatsAppFlowReservationBoundaryTests
     {
         var unitOfWork = new FakeUnitOfWork();
         var service = new WhatsAppFlowDispatchService(null!, null!, null!, unitOfWork, null!,
-            new FakeTimeProvider(), NullLogger<WhatsAppFlowDispatchService>.Instance);
+            new FakeTimeProvider(), NullLogger<WhatsAppFlowDispatchService>.Instance, null!);
 
         var result = await service.ReserveAsync(Guid.Empty, TestContext.Current.CancellationToken);
 

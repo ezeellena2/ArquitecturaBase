@@ -16,6 +16,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<IFormSettingsService, FormSettingsService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<UpdateFormSettingsRequest>, UpdateFormSettingsRequestValidator>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredFormSource, BusinessFormSource>());
+        services.Replace(ServiceDescriptor.Scoped<IStructuredFormPublicationSignal, BusinessFormPublicationSignal>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredFormRetirementSource, BusinessFormRetirementSource>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredRecordSink, BusinessFormRecordCaptureSink>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredRecordSource, BusinessFormRecordSource>());
@@ -213,6 +214,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<IFormPublicationChannelDispatchService, FormPublicationChannelDispatchService>();
         services.TryAddScoped<IFormPreviewService, FormPreviewService>();
         services.TryAddScoped<IFormPublicationDispatchService, FormPublicationDispatchService>();
+        services.TryAddScoped<IFormPublicationRoundService, FormPublicationRoundService>();
         services.TryAddScoped<IFormPublicationStatusService, FormPublicationStatusService>();
         services.TryAddScoped<IFormPublicationAcceptanceService, FormPublicationAcceptanceService>();
         services.TryAddScoped<IFormPublicationDiscardService, FormPublicationDiscardService>();

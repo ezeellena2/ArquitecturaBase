@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Common.Logging;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
@@ -15,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppFlowDispatchService(IWhatsAppFlowRepository repository, IWhatsAppFlowReader reader,
     IWhatsAppFlowProtector protector, IUnitOfWork unitOfWork, IPermissionService permissions, TimeProvider timeProvider,
-    ILogger<WhatsAppFlowDispatchService> logger) : IWhatsAppFlowDispatchService
+    ILogger<WhatsAppFlowDispatchService> logger, IStructuredFormPublicationSignal publicationSignal) : IWhatsAppFlowDispatchService
 {
     public async Task<IReadOnlyList<Guid>> ListDueOperationIdsAsync(CancellationToken cancellationToken)
     {
@@ -62,7 +63,9 @@ internal sealed partial class WhatsAppFlowDispatchService(IWhatsAppFlowRepositor
         if (binding is null || bindings.Any(value => value.State == WhatsAppFlowPublicationState.Failed)
             && binding.State != WhatsAppFlowPublicationState.Uncertain && !binding.InFlight)
         {
-            operation.Release(nowUtc, true, false); return Result.Success<WhatsAppFlowWorkResponse?>(null);
+            operation.Release(nowUtc, true, false);
+            publicationSignal.NotifyUpdated(operation.NeutralOperationId);
+            return Result.Success<WhatsAppFlowWorkResponse?>(null);
         }
         WhatsAppFlowProjection projection;
         try { projection = protector.ReadProjection(operation.Id, binding.Id, operation.VersionId, binding.Culture, binding.ProtectedProjection); }
@@ -143,10 +146,18 @@ internal sealed partial class WhatsAppFlowDispatchService(IWhatsAppFlowRepositor
         }
         Release(operation, bindings, nowUtc); return Result.Success();
     }
-    private static void Release(WhatsAppFlowOperation operation, IReadOnlyList<WhatsAppFlowBinding> bindings, DateTime nowUtc) => operation.Release(nowUtc,
-        !bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Uncertain || binding.InFlight)
-            && (bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Failed) || bindings.All(binding => binding.State == WhatsAppFlowPublicationState.Published)),
-        bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Uncertain));
+    private void Release(WhatsAppFlowOperation operation, IReadOnlyList<WhatsAppFlowBinding> bindings, DateTime nowUtc)
+    {
+        var requiresReview = bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Uncertain);
+        var completed = !bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Uncertain || binding.InFlight)
+            && (bindings.Any(binding => binding.State == WhatsAppFlowPublicationState.Failed)
+                || bindings.All(binding => binding.State == WhatsAppFlowPublicationState.Published));
+        operation.Release(nowUtc, completed, requiresReview);
+        if (completed || requiresReview)
+        {
+            publicationSignal.NotifyUpdated(operation.NeutralOperationId);
+        }
+    }
     private static void DeferUnreadablePayload(WhatsAppFlowOperation operation, DateTime nowUtc) => operation.Release(nowUtc, false, true);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Unreadable WhatsApp Flow {PayloadKind}; retry scheduled without altering external-effect uncertainty ({ExceptionType}).")]

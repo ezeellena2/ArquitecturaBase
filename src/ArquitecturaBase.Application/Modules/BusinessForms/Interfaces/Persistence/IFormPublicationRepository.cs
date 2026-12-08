@@ -14,4 +14,5 @@ public interface IFormPublicationRepository
     void AddField(BusinessFormField field);
     void AddVersion(BusinessFormVersion version);
     void AddOperation(BusinessFormPublicationOperation operation);
+    void AddRetirementNotice();
 }

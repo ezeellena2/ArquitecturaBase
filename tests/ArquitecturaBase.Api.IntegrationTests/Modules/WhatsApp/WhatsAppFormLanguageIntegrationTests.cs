@@ -182,7 +182,7 @@ public sealed partial class WhatsAppFormSendingTests
             for (var step = 0; step < 25; step++)
             {
                 await driver.ProcessAsync(operationId, Ct);
-                await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+                await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
                 clock.Advance(TimeSpan.FromSeconds(16));
                 using var status = await author.GetAsync(receipt.GetProperty("recoveryPath").GetString(), Ct);
                 Assert.Equal(HttpStatusCode.OK, status.StatusCode);

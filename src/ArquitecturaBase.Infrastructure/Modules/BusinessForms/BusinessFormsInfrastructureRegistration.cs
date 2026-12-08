@@ -1,26 +1,34 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Security;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Seed;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms;
 public static class BusinessFormsInfrastructureRegistration
 {
-    public static IServiceCollection AddBusinessFormsInfrastructure(this IServiceCollection services)
+    internal const string PublicationQueue = "form-publications";
+
+    public static IServiceCollection AddBusinessFormsInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
         // F18: its traces, with the context each action run and publication operation keeps.
         services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource(FormsTelemetry.SourceName));
         services.AddScoped<ISaveChangesInterceptor, FormsTraceInterceptor>();
-        services.AddOptions<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormPublicationWorkerOptions>().BindConfiguration("BusinessForms:PublicationWorker");
-        services.AddSingleton<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormPublicationBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormPublicationBackgroundService>());
+        services.AddOptions<Workers.FormPublicationWorkerOptions>().BindConfiguration("BusinessForms:PublicationWorker");
+        services.AddSingleton<Workers.FormPublicationProcessor>();
+        services.AddSingleton<IFormPublicationProcessor>(provider => provider.GetRequiredService<Workers.FormPublicationProcessor>());
+        AddPublicationQueue(services, configuration);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IDatabaseSeedParticipant, FormVersionPresentationSeeder>());
         services.TryAddSingleton<IFormWorkbookWriter, Export.ClosedXmlFormWorkbookWriter>();
         services.TryAddSingleton<IFormSpreadsheetReader, Import.ClosedXmlFormSpreadsheetReader>();
@@ -98,5 +106,22 @@ public static class BusinessFormsInfrastructureRegistration
         services.AddSingleton<Workers.FormDocumentRereadBackgroundService>();
         services.AddHostedService(provider => provider.GetRequiredService<Workers.FormDocumentRereadBackgroundService>());
         return services;
+    }
+
+    private static void AddPublicationQueue(IServiceCollection services, IConfiguration? configuration)
+    {
+        if (configuration is null || !configuration.GetValue("BusinessForms:PublicationWorker:ProcessInBackground", true))
+        {
+            return;
+        }
+
+        services.AddHostedService<FormPublicationStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<FormPublicationsPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormPublicationRoundService>();
+            wolverine.LocalQueue(PublicationQueue).Sequential();
+            wolverine.PublishMessage<FormPublicationsPending>().ToLocalQueue(PublicationQueue);
+        });
     }
 }

@@ -86,7 +86,7 @@ public sealed partial class WhatsAppFormSendingTests
             check.Cultures.Select(item => new StructuredFormPublicationCulture(item.Culture, item.CompilationFingerprint)).ToArray(), snapshot), Ct)).IsSuccess);
         for (var index = 0; index < 12; index++)
         {
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
         }
         var route = $"/api/whatsapp/chats/{contactId}/messages";

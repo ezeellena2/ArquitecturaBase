@@ -44,6 +44,7 @@ internal sealed class WhatsAppFlowPublicationFixture : IWhatsAppFlowRepository, 
     public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) =>
         Task.FromResult(Previous?.NeutralOperationId == neutralOperationId ? Previous : null);
     public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public byte[] ProtectManifest(Guid operationId, Guid neutralOperationId, Guid versionId, WhatsAppFlowStoredManifest manifest) => [1];
     public WhatsAppFlowStoredManifest ReadManifest(Guid operationId, Guid neutralOperationId, Guid versionId, byte[] protectedManifest) =>
         PreviousManifest ?? throw new NotSupportedException();
@@ -54,6 +55,7 @@ internal sealed class WhatsAppFlowPublicationFixture : IWhatsAppFlowRepository, 
     }
     public WhatsAppFlowProjection ReadProjection(Guid operationId, Guid bindingId, Guid versionId, string culture, byte[] protectedProjection) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
+    public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>>([]);
     public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) => Task.FromResult<WhatsAppFlowDeprecationCandidateRow?>(null);
     public Task<bool> ExistsOpenVersionWorkAsync(Guid versionId, DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult(true);
 }

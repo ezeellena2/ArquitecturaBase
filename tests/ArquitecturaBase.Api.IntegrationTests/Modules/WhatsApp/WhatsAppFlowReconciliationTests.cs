@@ -38,7 +38,7 @@ public sealed partial class WhatsAppFlowReconciliationTests(ApiFactory factory)
         var operationId = await AcceptFlowAsync(host.Services, actorId);
         provider.OwnsPhone = false;
 
-        await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+        await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
 
         Assert.Equal(2, provider.MembershipLookups);
         Assert.Equal((0, 0, 0), (provider.Creates, provider.Uploads, provider.Publishes));
@@ -64,7 +64,7 @@ public sealed partial class WhatsAppFlowReconciliationTests(ApiFactory factory)
         var operationId = await AcceptFlowAsync(host.Services, actorId);
         var flowOperationId = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowOperation>()
             .Where(operation => operation.NeutralOperationId == operationId).Select(operation => operation.Id).SingleAsync(Ct));
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
         WhatsAppFlowBinding? binding = null;
         for (var attempt = 0; attempt < 12; attempt++)
         {

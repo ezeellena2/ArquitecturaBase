@@ -37,6 +37,7 @@ public static class WhatsAppApplicationRegistration
 
         // Compilación local de formularios; disponible sin transporte, sin efectos externos ni aceptación durable.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredFormChannel, WhatsAppStructuredFormChannel>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredFormRetirementSignal, WhatsAppFormRetirementSignal>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordOriginSource, WhatsAppStructuredRecordOriginSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordActionChannel, WhatsAppStructuredRecordActionChannel>());
         services.AddScoped<IWhatsAppFormActionService, WhatsAppFormActionService>();
@@ -105,6 +106,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppInboundRoundService, WhatsAppInboundRoundService>();
         services.AddScoped<IWhatsAppOutgoingRoundService, WhatsAppOutgoingRoundService>();
         services.AddScoped<IWhatsAppAccessRoundService, WhatsAppAccessRoundService>();
+        services.AddScoped<IWhatsAppFlowRoundService, WhatsAppFlowRoundService>();
+        services.AddScoped<IWhatsAppFlowDeprecationRoundService, WhatsAppFlowDeprecationRoundService>();
         services.AddScoped<WhatsAppAudioAccessPolicy>();
         services.AddScoped<WhatsAppAudioStoragePolicy>();
         services.AddScoped<WhatsAppAudioPreparationPolicy>();

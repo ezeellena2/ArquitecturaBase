@@ -51,7 +51,10 @@ internal sealed class WhatsAppFlowDeprecationFixture : IWhatsAppFlowRepository, 
     public void AddBinding(WhatsAppFlowBinding binding) => throw new NotSupportedException();
     public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([Binding.Id]);
+    public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>>([new(Binding.Id, Operation.DefinitionId, Operation.VersionId, Binding.CreatedAtUtc, Binding.DeprecationLeaseExpiresAtUtc, Binding.DeprecationNextCheckAtUtc, HasOpenWork ? nowUtc.AddMinutes(30) : null, false)]);
     public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) =>
         Task.FromResult<WhatsAppFlowDeprecationCandidateRow?>(bindingId == Binding.Id ? new(Binding.Id, Operation.Id, Operation.NeutralOperationId, Operation.DefinitionId, Operation.VersionId) : null);
     public Task<bool> ExistsOpenVersionWorkAsync(Guid versionId, DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult(HasOpenWork);

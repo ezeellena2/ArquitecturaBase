@@ -62,7 +62,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
             check.Cultures.Select(item => new StructuredFormPublicationCulture(item.Culture, item.CompilationFingerprint)).ToArray(), snapshot);
         Assert.True((await channel.AcceptAsync(publication, Ct)).IsSuccess);
 
-        var worker = host.Services.GetRequiredService<WhatsAppFlowBackgroundService>();
+        var worker = host.Services.GetRequiredService<WhatsAppFlowProcessor>();
         for (var step = 0; step < 12; step++)
         {
             await worker.ProcessNextAsync(operationId, Ct);

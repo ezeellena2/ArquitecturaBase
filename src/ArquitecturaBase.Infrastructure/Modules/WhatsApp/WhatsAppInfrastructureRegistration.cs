@@ -40,6 +40,8 @@ public static class WhatsAppInfrastructureRegistration
     /// </summary>
     internal const int ContactPartitions = 64;
     internal const string AccessQueue = "whatsapp-access";
+    internal const string FlowsQueue = "whatsapp-flows";
+    internal const string FlowDeprecationsQueue = "whatsapp-flow-deprecations";
     internal const string InboundQueue = "whatsapp-inbound";
     internal const string OutgoingQueue = "whatsapp-outgoing";
 
@@ -141,6 +143,8 @@ public static class WhatsAppInfrastructureRegistration
             services.AddSingleton<IWhatsAppPricingAnalyticsClient, DisabledWhatsAppPricingAnalyticsClient>();
             services.AddSingleton<IWhatsAppOutgoingProcessor, DisabledWhatsAppOutgoingProcessor>();
             services.AddSingleton<IWhatsAppAccessProcessor, DisabledWhatsAppAccessProcessor>();
+            services.AddSingleton<IWhatsAppFlowProcessor, DisabledWhatsAppFlowProcessor>();
+            services.AddSingleton<IWhatsAppFlowDeprecationProcessor, DisabledWhatsAppFlowDeprecationProcessor>();
 
             return services;
         }
@@ -189,10 +193,11 @@ public static class WhatsAppInfrastructureRegistration
             .RemoveAllResilienceHandlers()
             .AddStandardResilienceHandler(resilience => resilience.Retry.DisableForUnsafeHttpMethods());
 
-        services.AddSingleton<WhatsAppFlowBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<WhatsAppFlowBackgroundService>());
-        services.AddSingleton<WhatsAppFlowDeprecationBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<WhatsAppFlowDeprecationBackgroundService>());
+        services.AddSingleton<WhatsAppFlowProcessor>();
+        services.AddSingleton<IWhatsAppFlowProcessor>(provider => provider.GetRequiredService<WhatsAppFlowProcessor>());
+        services.AddSingleton<WhatsAppFlowDeprecationProcessor>();
+        services.AddSingleton<IWhatsAppFlowDeprecationProcessor>(provider => provider.GetRequiredService<WhatsAppFlowDeprecationProcessor>());
+        AddFlowQueues(services, section);
         services.AddScoped<IWhatsAppFlowEnvironment, WhatsAppFlowEnvironment>();
         services.AddHttpClient<IWhatsAppFlowProvider, WhatsAppFlowClient>(FlowHttpClientName,
                 client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
@@ -269,6 +274,28 @@ public static class WhatsAppInfrastructureRegistration
                 topology.GroupBy<WhatsAppOutgoingPending>(message => message.ContactId.ToString("N"));
                 topology.ConfigureQueues(queue => queue.UseDurableInbox().Sequential());
             });
+        });
+    }
+
+    private static void AddFlowQueues(IServiceCollection services, IConfigurationSection section)
+    {
+        if (!section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true))
+        {
+            return;
+        }
+
+        services.AddHostedService<WhatsAppFlowStartup>();
+        services.AddHostedService<WhatsAppFlowDeprecationStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<WhatsAppFlowsPendingHandler>();
+            wolverine.Discovery.IncludeType<WhatsAppFlowDeprecationsPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowRoundService>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowDeprecationRoundService>();
+            wolverine.LocalQueue(FlowsQueue).Sequential();
+            wolverine.PublishMessage<WhatsAppFlowsPending>().ToLocalQueue(FlowsQueue);
+            wolverine.LocalQueue(FlowDeprecationsQueue).Sequential();
+            wolverine.PublishMessage<WhatsAppFlowDeprecationsPending>().ToLocalQueue(FlowDeprecationsQueue);
         });
     }
 

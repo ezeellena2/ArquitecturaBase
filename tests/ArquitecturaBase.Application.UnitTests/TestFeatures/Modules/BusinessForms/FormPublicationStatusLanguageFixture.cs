@@ -63,6 +63,8 @@ internal sealed class FormPublicationStatusLanguageFixture : IFormPublicationRea
 
     public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+    public Task<DateTime?> FindNextCheckAtAsync(CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     public Task<FormPublicationStoredRow?> FindVersionAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     public Task<FormPublicationStoredRow?> FindActiveVersionAsync(Guid definitionId, CancellationToken cancellationToken) =>

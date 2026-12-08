@@ -88,6 +88,7 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
     public void Remove(BusinessFormDefinition definition) => throw new NotSupportedException();
     public void Add(BusinessFormDefinition definition) => throw new NotSupportedException();
     public void AddChange(BusinessFormDraftChange change) => throw new NotSupportedException();
+    public void AddRetirementNotice() => throw new NotSupportedException();
     public Task UpdateExpiredResultsAsync(DateTime time,CancellationToken ct) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request,bool canEdit,bool canRead,CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)

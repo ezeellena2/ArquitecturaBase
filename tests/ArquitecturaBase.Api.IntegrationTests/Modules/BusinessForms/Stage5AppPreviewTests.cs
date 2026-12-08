@@ -152,7 +152,7 @@ public sealed partial class FormPublicationEndpointsTests
                     && operation.State != FormPublicationState.Published && operation.State != FormPublicationState.Failed)
                 .OrderBy(operation => operation.AcceptedAtUtc).Select(operation => operation.Id).ToArrayAsync(token));
             foreach (var operation in publicationIds)
-                await preview.Host.Services.GetRequiredService<FormPublicationBackgroundService>().ProcessNextAsync(operation, token);
+                await preview.Host.Services.GetRequiredService<FormPublicationProcessor>().ProcessNextAsync(operation, token);
             var runs = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormActionRun>().AsNoTracking()
                 .Where(run => owned.Contains(run.RecordId) && (run.State == FormActionRunState.Waiting || run.State == FormActionRunState.Running))
                 .OrderBy(run => run.CreatedAtUtc).ThenBy(run => run.Id).Select(run => run.Id).ToArrayAsync(token));

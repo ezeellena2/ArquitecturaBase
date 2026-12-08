@@ -14,7 +14,6 @@ internal sealed class WhatsAppTestModule : IApiTestModule
     {
         factory.ConfigureWhatsAppServices(services);
         services.AddSingleton<IStructuredFormAppPreviewDriver, StructuredFormAppPreviewDriver>();
-        services.Configure<ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppOptions>(options => options.ProcessFlowsInBackground = false);
     }
     public IReadOnlyCollection<string> Routes => ExplicitRouteInventoryTests.InstalledWhatsAppRoutes;
 }

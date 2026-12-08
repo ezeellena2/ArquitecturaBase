@@ -203,7 +203,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
                 check.Cultures.Select(item=>new StructuredFormPublicationCulture(item.Culture,item.CompilationFingerprint)).ToArray(),snapshot);
             Assert.True((await channel.AcceptAsync(request,ct)).IsSuccess);
             for(var step=0;step<12;step++)
-            {await Host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId,ct);Clock.Advance(TimeSpan.FromSeconds(16));}
+            {await Host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId,ct);Clock.Advance(TimeSpan.FromSeconds(16));}
             var bindings=await ScopeAsync(services=>services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppFlowBinding>().AsNoTracking().Where(item=>item.VersionId==form.VersionId).ToListAsync(ct));
             Assert.All(bindings,item=>Assert.Equal(WhatsAppFlowPublicationState.Published,item.State));Assert.Equal(2,bindings.Count);
         }

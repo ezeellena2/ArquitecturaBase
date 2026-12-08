@@ -61,7 +61,12 @@ internal sealed class FormLifecycleService(IFormDraftRepository drafts, IFormPub
             if (definition.Revision != request.ExpectedRevision) return Result.Failure(FormDraftErrors.RevisionConflict);
             if (await publications.ExistsOpenOperationAsync(id, innerCt)) return Result.Failure(FormPublicationErrors.InProgress);
             var deactivated = definition.Deactivate(request.ExpectedRevision, actor.Value, clock.GetUtcNow().UtcDateTime);
-            if (deactivated.IsSuccess) { committedRevision = definition.Revision; deactivatedAtUtc = definition.DeactivatedAtUtc!.Value; }
+            if (deactivated.IsSuccess)
+            {
+                committedRevision = definition.Revision;
+                deactivatedAtUtc = definition.DeactivatedAtUtc!.Value;
+                drafts.AddRetirementNotice();
+            }
             return deactivated;
         }, CommitPolicy.OnSuccess, ct);
         if (changed.IsFailure) return changed.Error;

@@ -4,7 +4,6 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Testing;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -19,24 +18,14 @@ public sealed class WhatsAppFlowWorkerLoggingTests
         await using var provider = new ServiceCollection()
             .AddSingleton<IWhatsAppFlowDispatchService>(new ThrowingWhatsAppFlowDispatch(secretMarker))
             .BuildServiceProvider();
-        var logger = new FakeLogger<WhatsAppFlowBackgroundService>();
-        var worker = new WhatsAppFlowBackgroundService(provider.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new WhatsAppOptions { ProcessFlowsInBackground = true }), TimeProvider.System, logger);
+        var logger = new FakeLogger<WhatsAppFlowProcessor>();
+        var processor = new WhatsAppFlowProcessor(provider.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, logger);
 
-        await worker.StartAsync(Ct);
-        await WaitForLogAsync(logger, Ct);
-        await worker.StopAsync(Ct);
+        await processor.ProcessNextAsync(null, Ct);
 
         var message = Assert.Single(logger.Collector.GetSnapshot()).Message;
         Assert.Contains(nameof(InvalidOperationException), message, StringComparison.Ordinal);
         Assert.DoesNotContain(secretMarker, message, StringComparison.Ordinal);
-    }
-
-    private static async Task WaitForLogAsync<T>(FakeLogger<T> logger, CancellationToken cancellationToken) where T : class
-    {
-        for (var attempt = 0; attempt < 100 && logger.Collector.GetSnapshot().Count == 0; attempt++)
-            await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken);
-        Assert.NotEmpty(logger.Collector.GetSnapshot());
     }
 
     private sealed class ThrowingWhatsAppFlowDispatch(string message) : IWhatsAppFlowDispatchService

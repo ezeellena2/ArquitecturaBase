@@ -60,7 +60,7 @@ public sealed partial class WhatsAppFormSendingTests
             check.Cultures.Select(item => new StructuredFormPublicationCulture(item.Culture, item.CompilationFingerprint)).ToArray(), snapshot), Ct)).IsSuccess);
         for (var index = 0; index < 12; index++)
         {
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(operationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(operationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
         }
 
@@ -182,7 +182,7 @@ public sealed partial class WhatsAppFormSendingTests
                 originalCheck.Cultures.Select(item => new StructuredFormPublicationCulture(item.Culture, item.CompilationFingerprint)).ToArray(), originalSnapshot), Ct)).IsSuccess);
             for (var step = 0; step < 12; step++)
             {
-                await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(originalOperationId, Ct);
+                await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(originalOperationId, Ct);
                 clock.Advance(TimeSpan.FromSeconds(16));
             }
             var originalContactId = await CreateLinkedContactAsync(await FixtureEmployeeAsync("en"), clock);

@@ -45,7 +45,7 @@ public sealed partial class WhatsAppFormSendingTests
             check.Cultures.Select(item => new StructuredFormPublicationCulture(item.Culture, item.CompilationFingerprint)).ToArray(), snapshot), Ct)).IsSuccess);
         for (var step = 0; step < 12; step++)
         {
-            await host.Services.GetRequiredService<WhatsAppFlowBackgroundService>().ProcessNextAsync(publicationId, Ct);
+            await host.Services.GetRequiredService<WhatsAppFlowProcessor>().ProcessNextAsync(publicationId, Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
         }
         var binding = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowBinding>()

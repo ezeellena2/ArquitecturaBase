@@ -25,18 +25,19 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
         return ids;
     }
 
-    public Task<Result<FormPublicationWorkResponse?>> ReserveAsync(Guid? operationId, CancellationToken cancellationToken) =>
+    public Task<Result<FormPublicationWorkResponse?>> ReserveAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false) =>
         OperationLog.RunAsync<Result<FormPublicationWorkResponse?>>(logger, "ReserveFormPublication", async () =>
     {
         if (operationId is not { } id) return Result.Success<FormPublicationWorkResponse?>(null);
-        return await unitOfWork.ExecuteInTransactionAsync(ct => ReserveCoreAsync(id, ct), CommitPolicy.OnSuccess, cancellationToken);
+        return await unitOfWork.ExecuteInTransactionAsync(ct => ReserveCoreAsync(id, channelSignaled, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
-    private async Task<Result<FormPublicationWorkResponse?>> ReserveCoreAsync(Guid id, CancellationToken ct)
+    private async Task<Result<FormPublicationWorkResponse?>> ReserveCoreAsync(Guid id, bool channelSignaled, CancellationToken ct)
     {
         if (id == Guid.Empty) return Result.Success<FormPublicationWorkResponse?>(null);
         await drafts.LockDefinitionsAsync(ct);
         var operation = await repository.GetByIdAsync(id, ct); if (operation is null) return Result.Success<FormPublicationWorkResponse?>(null);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        if (channelSignaled) operation.WakeFromChannel(nowUtc);
         var previousState = operation.State;
         var reserved = operation.Reserve(nowUtc, TimeSpan.FromMinutes(2)); if (reserved.IsFailure) return Result.Success<FormPublicationWorkResponse?>(null);
         var reconciliationOnly = false;
@@ -45,6 +46,7 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
             if (previousState == FormPublicationState.Accepted)
             {
                 operation.RecordChannelResult(reserved.Value, nowUtc, "Failed", "AuthorizationChanged");
+                repository.AddRetirementNotice();
                 return Result.Success<FormPublicationWorkResponse?>(null);
             }
             reconciliationOnly = true;
@@ -117,11 +119,17 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
             : responses.Any(response => response.State == "Uncertain" || response.RequiresReview) ? "Uncertain" : responses.All(response => response.State == "Published" && !response.RequiresReview) ? "Published" : "Publishing";
         var stage = state == "Published" ? "Activation" : responses.FirstOrDefault(response => response.State != "Published")?.Stage ?? "AuthorizationChanged";
         var recorded = operation.RecordChannelResult(work.Fence, nowUtc, state, stage); if (recorded.IsFailure) return recorded;
-        if (state != "Published") return Result.Success();
+        if (state != "Published")
+        {
+            if (state == "Failed") repository.AddRetirementNotice();
+            return Result.Success();
+        }
         var definition = await drafts.GetAsync(operation.DefinitionId, ct) ?? throw new InvalidOperationException("The publication definition is missing.");
         var activated = definition.ActivateVersion(operation.BaseActiveVersionId, operation.VersionId);
         if (activated.IsFailure) return operation.DeferActivation(work.Fence, nowUtc);
-        return operation.Complete(work.Fence, nowUtc);
+        var completed = operation.Complete(work.Fence, nowUtc);
+        if (completed.IsSuccess) repository.AddRetirementNotice();
+        return completed;
     }
     private async Task<bool> AllowedAsync(Guid actor, CancellationToken ct) => await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Read, ct)
         && await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Publish, ct);

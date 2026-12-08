@@ -52,10 +52,10 @@ internal sealed class FormsTestModule : IApiTestModule
         "GET /api/forms/folders/{id:guid}/forms", "PUT /api/forms/folders/{id:guid}/forms",
         "GET /api/forms/definitions/{id:guid}/folders", "PUT /api/forms/definitions/{id:guid}/folders",
         "GET /api/forms/catalogs/{id:guid}/folders", "PUT /api/forms/catalogs/{id:guid}/folders"];
-    public void ConfigureSettings(IWebHostBuilder builder) { }
+    public void ConfigureSettings(IWebHostBuilder builder) =>
+        builder.UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "false");
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
-        services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormPublicationWorkerOptions>(options => options.ProcessInBackground = false);
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormActionWorkerOptions>(options => options.ProcessInBackground = false);
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormCatalogFeedWorkerOptions>(options => options.ProcessInBackground = false);
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormDocumentRereadWorkerOptions>(options => options.ProcessInBackground = false);
