@@ -7,6 +7,7 @@ Implementa los puertos de `Application/Interfaces/Channels` que el núcleo y otr
 - `BusinessFormRecordSource` → `IStructuredRecordSource`: `formrecords.read` antes y después de leer por lote; proyecta con la cultura de cada versión, sin claves de almacenamiento.
 - `BusinessFormEntryOriginSource` → `IStructuredRecordOriginSource`: el origen «App» (`channelId` `app`, quien cargó y cuándo, sin conversación ni dirección) de los registros `EnteredInApp`, leído por lote.
 - `BusinessFormRetirementSource` → `IStructuredFormRetirementSource`: lock de definiciones e `IFormUnusedVersionReader`.
+- `BusinessFormPublicationSignal`, `BusinessFormActionSignal` y `BusinessFormAssistantOperationCompletionSignal` (`forms-documents`, `TryAddEnumerable`) publican los avisos de Wolverine (`FormPublicationsPending`, `FormActionsPending` y `FormDocumentRereadsPending`) en la UoW del canal o del motor (MW4, ADR 0039).
 - `FormPrivateFileRetentionSource` → `IPrivateFileRetentionSource`: sólo claves que `FormPdfStorageKey.TryParse` reconoce, de runs GeneratePdf existentes, por lote, aun sin `StoredFile` confirmado.
 - `FormPermissionCatalogSource` → `IPermissionCatalogSource`: `BusinessFormsPermissions.All` y textos de `Resources/Permissions`.
 - `FormClientCapabilitySource` → `IClientCapabilitySource`: `forms`, `form-files` sólo con almacenamiento privado y `form-channels` si hay un canal de formularios registrado (`IServiceProviderIsService`, porque los canales son scoped).

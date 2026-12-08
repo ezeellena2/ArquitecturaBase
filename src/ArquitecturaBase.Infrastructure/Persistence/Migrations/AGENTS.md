@@ -27,7 +27,7 @@ AddCatalogAndPersonAttributeOriginalCulture agrega `OriginalCulture` con default
 
 AllowCatalogItemsWithoutSpanishText vuelve nullable `TextEs` de las opciones; Down bloquea la tabla y rechaza una opción sin texto en español.
 
-AddFormRecordRows agrega `Row` (de 0 a 99, default 0) a valores y referencias, con los índices únicos `RecordId, FieldId, Row, Position` y `RecordId, FieldId, Row, ItemId`, y `RejectedRow` nullable al recibo, que exige `RejectedFieldId`. No reescribe filas: lo guardado queda en el ítem 0. Down toma locks de respuestas, valores, referencias y recibos y rechaza, antes del DDL, una respuesta de una versión con bloque (aun sin ítems), un `Row` mayor que 0 o un `RejectedRow`; los bloques de borradores y versiones sin respuestas no lo frenan. FormRecordRowsMigrationTests prepara Up/Down/Up con historia conservada, los índices y CHECK reales, el lector de referencias y cada rechazo.
+AddFormRecordRows suma `Row` (0..99, default 0) a valores y referencias con índices únicos `(RecordId, FieldId, Row, Position|ItemId)` y `RejectedRow` nullable al recibo (exige `RejectedFieldId`), sin reescribir filas; Down bloquea respuestas, valores, referencias y recibos y rechaza versiones con respuestas y bloque, `Row > 0` o `RejectedRow` (FormRecordRowsMigrationTests).
 
 AddExternalCatalogs suma el tipo `External` (un catálogo que mantiene un módulo, de sólo lectura) con las cuatro columnas nullable del feed (`FeedRefreshedAtUtc`, `FeedFailedAtUtc`, `FeedFailureCode` y `FeedLeaseUntilUtc`), que un CHECK deja sólo para `External`, y amplía los CHECK de filtros y de tipo de valor. No reescribe catálogos. Down toma el lock de la tabla y rechaza un catálogo `External` antes de cualquier DDL; FormExternalCatalogsMigrationTests prueba ese rechazo con las columnas intactas.
 
@@ -76,6 +76,8 @@ AddHelpdeskTicketCheckAndBackfillClosedAt suma `TicketCheckedAtUtc` (nullable) a
 AddHelpdeskSystemRequestsAndConfirmation (fase 6 de Soporte) vuelve nullable `RequesterUserId` de los pedidos y `AuthorUserId` de las respuestas (anotadas en `MigrationCoexistenceTests`) y suma `FailureFingerprint` (único filtrado), `FailureOccurrences` y `ConfirmedAtUtc`, sin reescribir filas. Su Down se niega con un pedido «Sistema» o una respuesta `Fixed`, `StillHappening` o `Recurred`. Lo prueba HelpdeskSystemRequestPersistenceTests.
 
 AddHelpdeskConfirmationDays suma `ConfirmationDays` a `HelpdeskSettings` con 7 por omisión en la base, para la fila guardada y la imagen anterior.
+
+AddFormDocumentProposalRereadThrows (MW4) suma `RereadThrowIds` (`uuid[]`, nullable) a `FormDocumentProposals` para persistir los lanzamientos por documento en la relectura (`MaxThrows = 3`).
 
 ## Referencias
 

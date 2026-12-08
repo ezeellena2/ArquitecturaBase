@@ -391,7 +391,12 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    - se borraron `EmailBackgroundService`, `WhatsAppSenderBackgroundService`, `IMessageSource` e `IdleMessageSource`;
    - queda para **MW6** pasar la purga periódica de `QueuedDeliveries` vencidos (cuando no entran reservas) a un job de Hangfire
      (H12).
-4. **MW4, formularios y Flows** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)): las acciones, la publicación, la relectura, la publicación de Flows y su retiro.
+4. **MW4, formularios y Flows, hecho el 2026-12-08** ([AB-297](https://ezequielellena0003.atlassian.net/browse/AB-297)):
+   - cinco colas locales secuenciales de Wolverine (`form-publications`, `form-actions`, `form-document-rereads`, `whatsapp-flows` y `whatsapp-flow-deprecations`), con sus `*RoundService`, procesadores y barridos de arranque (`*Startup`), respetando `BusinessForms:{PublicationWorker,ActionWorker,DocumentRereadWorker}:ProcessInBackground` y `WhatsApp:ProcessFlowsInBackground`;
+   - cruces entre módulos por puertos neutrales en `Application/Interfaces/Channels` (`IStructuredFormPublicationSignal`, `IStructuredFormRetirementSignal`, `IStructuredRecordActionSignal` y colección `IAssistantOperationCompletionSignal` con `TryAddEnumerable`, H12);
+   - el retiro de Flows programa además una vuelta para el `MAX(ExpiresAtUtc)` de las sesiones abiertas de versiones ya no usadas, así retira por reloj cuando vencen sin respuesta (H8);
+   - el tope de tres lanzamientos consecutivos por documento en la relectura (`MaxThrows = 3`) se persiste en `FormDocumentProposals.RereadThrowIds` (`AddFormDocumentProposalRereadThrows`, H12), sin diccionario en memoria;
+   - se borraron `FormPublicationBackgroundService`, `FormActionBackgroundService`, `FormDocumentRereadBackgroundService`, `WhatsAppFlowBackgroundService` y `WhatsAppFlowDeprecationBackgroundService`.
 5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
 6. **MW6, los jobs** ([AB-299](https://ezequielellena0003.atlassian.net/browse/AB-299)): las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
    detrás de un permiso.
@@ -425,9 +430,9 @@ El resto es de cada corte:
   - H3 queda para decidir con la medición en Azure (MW7): el primer mensaje de cada arranque paga la compilación de Wolverine
     (texto → envío 7,3 s contra 4,2 s antes de MW2); `Static` lo evita a cambio de generar el código en el build.
 - **MW3 (hecho el 2026-12-07):** correo y acceso por WhatsApp corren con avisos de Wolverine sobre `QueuedDeliveries`; la purga periódica de `QueuedDeliveries` vencidos cuando no entran reservas pasa a un job de Hangfire en **MW6** (H12).
-- **MW4:**
+- **MW4 (hecho el 2026-12-08):**
   - el retiro de un Flow se programa para cuando vence la última sesión abierta (H8);
-  - los cruces entre módulos van por puertos neutrales, y el tope de la relectura no vive en memoria (H12).
+  - los cruces entre módulos van por puertos neutrales (`IStructuredFormPublicationSignal`, `IStructuredFormRetirementSignal`, `IStructuredRecordActionSignal` e `IAssistantOperationCompletionSignal` múltiple), y el tope de la relectura (`MaxThrows = 3`) queda persistido en `FormDocumentProposals.RereadThrowIds` (H12).
 - **MW5:** el despacho cubre pedidos y respuestas, y ARCA va por secuencia fiscal (H12).
 - **MW6:**
   - el panel autentica la cookie de Identity con un permiso, abre `unsafe-inline` sólo en su ruta, pide autorización para

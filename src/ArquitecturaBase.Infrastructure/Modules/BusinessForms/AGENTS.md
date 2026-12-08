@@ -3,12 +3,12 @@
 Adaptadores del módulo opcional de formularios: implementan los puertos de `Application/Modules/BusinessForms`. Leé [formularios](../../../../docs/features/formularios.md) antes de tocarlo. El núcleo no nombra este módulo y este módulo no nombra a WhatsApp.
 
 - `Persistence/`: configuraciones EF, lectores, repositorios, `FormAdvisoryLockKeys` y el seed de presentación de versiones ([guía](Persistence/AGENTS.md)).
-- `Workers/`: publicación en canales, motor de acciones y purga de comprobantes de borrador ([guía](Workers/AGENTS.md)).
+- `Workers/` y `Messaging/`: publicación, acciones y relectura por Wolverine, más catálogos y purgas ([guía](Workers/AGENTS.md)).
 - `Pdf/`: renderer de la copia fija y del preview del diseño ([guía](Pdf/AGENTS.md)).
 - `Security/`: Data Protection de comprobantes de guardado y de ticket de chequeo y manifiesto de publicación.
 - `Export/`: `ClosedXmlFormWorkbookWriter`, el XLSX del export de respuestas y del de opciones de un catálogo; aplica el formato de Excel de cada celda y, sin él, el de su tipo (las fechas, con el de la hoja). En los dos, el encabezado lleva el tono de la planilla y cada columna mide lo que lleva, con tope; la línea donde empieza cada respuesta sale de `GroupStarts`.
 - `Import/`: lector acotado XLSX/CSV en memoria, preflight del ZIP y cachés de fórmulas sin evaluación ([guía](Import/AGENTS.md)).
-- `Documents/`: `FormDocumentReader` dice qué documento es por sus bytes y lee sin renderizar ni ejecutar: las páginas de un PDF (PdfPig, con los objetos contados y los flujos comprimidos medidos antes, en un hilo propio y con un plazo; una falta de memoria queda en un log; con contraseña de apertura, `Protected`), el encabezado de una foto (SkiaSharp) y el texto de un Word (OpenXml abre el paquete y el XML se lee nodo por nodo, con topes, tras el preflight del ZIP de `Import/`).
+- `Documents/`: `FormDocumentReader` detecta el tipo por sus bytes y lee sin renderizar ni ejecutar: PDF (PdfPig con conteo de objetos y medición de flujos en hilo propio con plazo; con contraseña, `Protected`), encabezado de foto (SkiaSharp) y texto de Word (OpenXml y XML nodo por nodo tras preflight del ZIP de `Import/`).
 - `BusinessFormsInfrastructureRegistration`: único lugar que nombra las clases concretas; `Program.cs` lo compone.
 
 ## Al modificar
