@@ -207,14 +207,17 @@ No alcanza con chequear un permiso por tipo de aviso: hay pantallas compartidas 
 
 ## 3. Borrador del ADR y de la fila de las premisas
 
-### 3.1. Borrador de `docs/decisions/0041-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md`
+### 3.1. Borrador de `docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md`
+
+*(Confirmado contra `docs/decisions/README.md`: `0041` es bases externas por túnel y `0042` es conexiones MCP gobernadas; `0043` es el próximo número libre del índice).*
 
 ```markdown
-# ADR 0041: avisos en vivo por SSE y pantallas sin sondeo por las dudas
+# ADR 0043: avisos en vivo por SSE y pantallas sin sondeo por las dudas
 
 ## Estado
 
-**Propuesta**, 2026-12-08 ([AB-305](https://ezequielellena0003.atlassian.net/browse/AB-305)). Complementa en el navegador al
+**Aceptada**, 2026-12-08, por decisión del titular ([AB-305](https://ezequielellena0003.atlassian.net/browse/AB-305)); rige por
+los cortes `LV1` a `LV5`. Complementa en el navegador al
 [ADR 0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), que quitó las esperas fijas en los procesos de fondo, y
 respeta los módulos por instalación del [ADR 0040](0040-modulos-habilitados-por-instalacion.md).
 
@@ -278,13 +281,13 @@ hace 24 consultas por minuto (y valida el token y sus permisos en cada una), imp
 
 | Premisa | Fuente completa y evidencia que la protege |
 | --- | --- |
-| Ninguna pantalla sondea al servidor por las dudas: los cambios confirmados emiten un aviso mínimo (`type` e `id`, sin datos) por una única conexión SSE autenticada (`GET /api/live-notices`, `TypedResults.ServerSentEvents` leído con `fetch` y Bearer en memoria), recién después del commit y filtrado por módulo habilitado, permisos efectivos y audiencia privada. La pantalla invalida sólo la consulta alcanzada y relee una vez al reconectar. | [ADR 0041](../decisions/0041-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md), [Borde HTTP y avisos en vivo](backend.md#borde-http), [Transporte del front](../../../ArquitecturaBaseFront/docs/architecture.md#reglas), `LiveNoticeBoundaryTests`, `LiveNoticesEndpointsTests` (commit vs rollback, permisos y apagado) y `noPollingQueries.test.ts` en `src/test/architecture`. |
+| Ninguna pantalla sondea al servidor por las dudas: los cambios confirmados emiten un aviso mínimo (`type` e `id`, sin datos) por una única conexión SSE autenticada (`GET /api/live-notices`, `TypedResults.ServerSentEvents` leído con `fetch` y Bearer en memoria), recién después del commit y filtrado por módulo habilitado, permisos efectivos y audiencia privada. La pantalla invalida sólo la consulta alcanzada y relee una vez al reconectar. | [ADR 0043](../decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md), [Borde HTTP y avisos en vivo](backend.md#borde-http), [Transporte del front](../../../ArquitecturaBaseFront/docs/architecture.md#reglas), `LiveNoticeBoundaryTests`, `LiveNoticesEndpointsTests` (commit vs rollback, permisos y apagado) y `noPollingQueries.test.ts` en `src/test/architecture`. |
 
 ### 3.3. Los tres tests que hacen cumplir la regla automáticamente
 
 1. **En el front (`src/test/architecture/noPollingQueries.test.ts`, corre en `npm run lint` y `npm run test`):**
    - Analiza el AST de TypeScript (`ts.createSourceFile`, como `featureDependencies.test.ts` y `designArchitecture.test.ts`) en todos los `.ts`/`.tsx` de `src/` fuera de `src/test/`:
-     - **Falla** si cualquier objeto de opciones pasado a `useQuery`, `useInfiniteQuery`, `queryOptions` o `setQueryDefaults` contiene la propiedad `refetchInterval` o `refetchIntervalInBackground` fuera de `ALLOWED_POLLING_FILES` (lista vacía al cerrar AV5; durante AV1–AV4 sólo contiene los archivos aún no migrados, y el test falla también si un archivo de la lista ya no la usa, igual que `ServiceOutputNamingTests.Exceptions`).
+     - **Falla** si cualquier objeto de opciones pasado a `useQuery`, `useInfiniteQuery`, `queryOptions` o `setQueryDefaults` contiene la propiedad `refetchInterval` o `refetchIntervalInBackground` fuera de `ALLOWED_POLLING_FILES` (lista vacía al cerrar `LV5`; durante `LV1`–`LV4` sólo contiene los archivos aún no migrados, y el test falla también si un archivo de la lista ya no la usa, igual que `ServiceOutputNamingTests.Exceptions`).
      - **Falla** si un `setInterval` o un bucle `for`/`while` invoca funciones de `api.*` o `*/api/*` para sondear estado.
    - **Casos de control:** prueba el detector contra snippets en memoria que deben fallar (`useQuery({ queryKey: k, queryFn: f, refetchInterval: 2000 })`, `refetchInterval: q => 5000`, `setInterval(() => void fetchStatus(), 2000)`) y snippets que deben pasar (`setInterval(() => setNow(Date.now()), 1000)`, `useQuery({ queryKey: k, queryFn: f })`).
 2. **En arquitectura del backend (`tests/ArquitecturaBase.ArchitectureTests/LiveNoticeBoundaryTests.cs`):**
@@ -299,49 +302,51 @@ hace 24 consultas por minuto (y valida el token y sus permisos en cada una), imp
 
 ---
 
-## 4. Cortes de implementación (empezando por el chat de WhatsApp)
+## 4. Cortes de implementación (`LV1` a `LV5`, empezando por el chat de WhatsApp)
 
-Cada corte deja `main` compilando, sin advertencias y con suites verdes, reduciendo progresivamente la lista transitoria de `noPollingQueries.test.ts` hasta dejarla vacía en `AV5`.
+*(Se usa el prefijo `LV` —Live Notices— para no superponerse con `AV1`–`AV5`, que eran los cortes del ADR 0038 ya reemplazado).*
 
-### Corte `AV1` · Pieza común (back + front) y Chat de WhatsApp
+Cada corte deja `main` compilando, sin advertencias y con suites verdes, reduciendo progresivamente la lista transitoria de `noPollingQueries.test.ts` hasta dejarla vacía en `LV5`.
+
+### Corte `LV1` · Pieza común (back + front) y Chat de WhatsApp
 - **Qué entra:**
-  - **Back:** `ILiveNoticeOutbox` en `UnitOfWork`, `ILiveNoticeTypeSource` + `LiveNoticeCatalog`, `LiveNoticeHub` en memoria (cola acotada de 64, `ping` cada 25 s, exclusión `[LongLivedStream]` en `GlobalRequestLimits`, tope por cuenta y total, cierre con `ApplicationStopping` y revocación inmediata al cambiar roles/estado de cuenta), `LiveNoticesController` (`GET /api/live-notices`), y `WhatsAppLiveNoticeTypeSource` (`whatsapp.chat`) emitido en webhook entrante/estados, vueltas `WhatsAppInboundRoundService` y `WhatsAppOutgoingRoundService`, `MarkReadAsync`, transcripción de audio y `WhatsAppAssistantOperationCompletionSignal` (`whatsapp-manual` / `whatsapp-assistant`).
+  - **Back:** `ILiveNoticeOutbox` en `UnitOfWork`, `ILiveNoticeTypeSource` + `LiveNoticeCatalog`, `LiveNoticeHub` en memoria (cola acotada de 64, `ping` cada 25 s, exclusión `[LongLivedStream]` en `GlobalRequestLimits`, tope de 5 por cuenta desplazando la más vieja con `replaced` y tope total con `429 ProblemDetails`, cierre con `ApplicationStopping` y revocación inmediata al cambiar roles/estado de cuenta), `LiveNoticesController` (`GET /api/live-notices`), y `WhatsAppLiveNoticeTypeSource` (`whatsapp.chat`) emitido en webhook entrante/estados, vueltas `WhatsAppInboundRoundService` y `WhatsAppOutgoingRoundService`, `MarkReadAsync`, transcripción de audio y `WhatsAppAssistantOperationCompletionSignal` (`whatsapp-manual` / `whatsapp-assistant`).
   - **Front:** `shared/api/liveNotices.ts` (`fetch` + `ReadableStream`, renovación `401`, backoff, diferido en pestaña oculta y relectura única al reconectar), montaje en el caparazón autenticado, adopción en `WhatsAppChatPage.tsx`, `useChatThread.ts` y `useAssistantSuggestion.ts` (quitando sus dos `refetchInterval` de 5 s y el `setInterval` de 5 s), más `noPollingQueries.test.ts` bloqueando desde el día 1 que `whatsapp/pages/WhatsAppChatPage.tsx`, `whatsapp/hooks/useChatThread.ts` y `whatsapp/hooks/useAssistantSuggestion.ts` vuelvan a sondear.
-- **Tests de `AV1`:**
+- **Tests de `LV1`:**
   - `LiveNoticeCatalogTests` y `LiveNoticeAudienceTests` (unitarios);
-  - `LiveNoticesEndpointsTests` (401, `ready`, commit vs rollback con `FailingCommitUnitOfWork`, permisos, revocación de rol/cuenta en vivo, módulo apagado ADR 0040, sin `ResponseCompression`, no consume `GlobalRequestLimits`, 429 global y cierre `< 1 s` con `ApplicationStopping`) + `WhatsAppLiveNoticesTests` (mensaje entrante, estado de Meta, salida y sugerencia Manual avisan a `whatsapp.read` y no a quien no lo tiene) + actualización de `ExplicitRouteInventoryTests` y `OpenApiTests`;
+  - `LiveNoticesEndpointsTests` (401, `ready`, commit vs rollback con `FailingCommitUnitOfWork`, permisos, revocación de rol/cuenta en vivo, módulo apagado ADR 0040, sin `ResponseCompression`, no consume `GlobalRequestLimits`, 5 por cuenta con `replaced`, 429 global y cierre `< 1 s` con `ApplicationStopping`) + `WhatsAppLiveNoticesTests` (mensaje entrante, estado de Meta, salida y sugerencia Manual avisan a `whatsapp.read` y no a quien no lo tiene) + actualización de `ExplicitRouteInventoryTests` y `OpenApiTests`;
   - `shared/api/liveNotices.test.ts` y pruebas de `WhatsAppChatPage`, `useChatThread` y `useAssistantSuggestion` comprobando 0 lecturas en 60 s ociosos, actualización inmediata al recibir `whatsapp.chat` y conservación de borrador y posición de scroll (`whatsapp.spec.ts`).
 
-### Corte `AV2` · Soporte y el robot de ARCA
+### Corte `LV2` · Soporte y el robot de ARCA
 - **Qué entra:**
   - **Back:** `HelpdeskLiveNoticeTypeSource` (`helpdesk.request`, audiencia `UsersOrPermission` para solicitante + seguidores o `helpdesk.readall`) en `HelpdeskDispatchRoundService` y pedidos «Sistema»; `ArcaLiveNoticeTypeSource` (`arca.robot`, permiso `arca.read`) en `ArcaRobotRunStore` (cubre tanto el robot de empresa #18 en memoria como el de plataforma en Wolverine).
   - **Front:** retiro de `refetchInterval` en `HelpdeskPage.tsx`, `RequestPanel.tsx` y `arca/connection/robot.ts`, reemplazados por invalidación al recibir `helpdesk.request` y `arca.robot` (se mantiene `POST /api/helpdesk/refresh` manual y al abrir para sincronizar cambios hechos afuera en Jira). Se quitan esos tres archivos de la lista transitoria de `noPollingQueries.test.ts`.
-- **Tests de `AV2`:**
+- **Tests de `LV2`:**
   - Integración en Soporte: un pedido que pasa de `sending` a `received` o `failed` notifica al autor, a un seguidor y a quien tiene `helpdesk.readall`, pero **no** a otro operador con sólo `helpdesk.request`;
   - Integración en ARCA: avance de pasos del robot emite `arca.robot` sólo a `arca.read`;
   - Vitest de `HelpdeskPage`, `RequestPanel` y `useArcaRobotRun` sin `refetchInterval`.
 
-### Corte `AV3` · Inicio (turnos, dictado y documentos) y «Probar» del agente de WhatsApp
+### Corte `LV3` · Inicio (turnos, dictado y documentos) y «Probar» del agente de WhatsApp
 - **Qué entra:**
   - **Back:** `AiLiveNoticeTypeSource` (`ai.assistant`, audiencia estricta `OnlyUsers(turn.OwnerUserId)` con `ai.assistant.use`) emitido en `AiAssistantDispatchService` al guardar progreso de herramientas y al cerrar turnos, normalizaciones de audio y lecturas de documentos del canal Inicio; `whatsapp.assistant-test` (`OnlyUsers(ownerUserId)` con `whatsapp.configureassistant`) al cerrar pruebas del agente.
   - **Front:** retiro de `refetchInterval` en `useAssistantConversation.ts` y reemplazo de los bucles `while (wait(pollingAfterSeconds))` / `pause(1500)` en `useAssistantDictation.ts`, `useAssistantDocument.ts` y `useAssistantAgentTests.ts` por espera despertada por aviso SSE (con lectura única al reconectar).
-- **Tests de `AV3`:**
+- **Tests de `LV3`:**
   - Integración de privacidad entre usuarios: dos sesiones abiertas con `ai.assistant.use`; el turno, audio y documento de A emiten `ai.assistant` únicamente en el stream de A y jamás en el de B;
   - Vitest de `useAssistantConversation`, `useAssistantDictation`, `useAssistantDocument` y `useAssistantAgentTests` verificando resolución inmediata al llegar el aviso, cancelación limpia al salir y recuperación al reconectar.
 
-### Corte `AV4` · Formularios (propuesta con IA, acciones/emisión, documentos recibidos y publicación)
+### Corte `LV4` · Formularios (propuesta con IA, acciones/emisión, documentos recibidos y publicación)
 - **Qué entra:**
   - **Back:** `BusinessFormsLiveNoticeTypeSource` (`forms.document-proposal` privado del autor con `buildsForms`; `forms.response-workflow` con permisos de lectura/decisión/reglas; `forms.received-document` con `formdocuments.read`; `forms.publication` con `formtemplates.publish`), emitidos desde el cierre de propuestas, `FormActionRoundService` / `BusinessFormActionSignal`, `FormDocumentRereadRoundService` / captura de documentos recibidos y `FormPublicationRoundService` / `BusinessFormPublicationSignal`.
   - **Front:** retiro de `refetchInterval` en `useDocumentFormProposal.ts` y `useResponseWorkflow.ts`, y de los bucles `wait(2000)` / `setTimeout(consult)` en `useReceivedDocuments.ts` y `useFormPublication.ts` (invalidando también `receivedDocumentMenuCountsKey` cuando entra o cambia un documento recibido).
-- **Tests de `AV4`:**
+- **Tests de `LV4`:**
   - Integración de los cuatro avisos de `BusinessForms` (incluida la emisión fiscal de ARCA que notifica `forms.response-workflow` por el puerto neutral sin acoplar módulos);
   - Vitest de `useDocumentFormProposal`, `useResponseWorkflow` (+ `ResponseIssuance`), `useReceivedDocuments` y `useFormPublication`.
 
-### Corte `AV5` · Cierre documental, guardias finales y corrida completa
+### Corte `LV5` · Cierre documental, guardias finales y corrida completa
 - **Qué entra:**
-  - Vaciar por completo la lista transitoria de `noPollingQueries.test.ts` (0 excepciones de `refetchInterval` y 0 `setInterval` con llamadas a `api`);
+  - Vaciar por completo la lista transitoria de `noPollingQueries.test.ts` (0 excepciones de `refetchInterval` y 0 `setInterval` / `while + setTimeout` con llamadas a `api`);
   - Agregar `LiveNoticeBoundaryTests.cs` en `ArchitectureTests` con sus casos de control;
-  - Pasar el ADR 0041 a **Aceptada**, sumar la fila en `docs/architecture/premisas-de-la-plantilla.md` y actualizar `docs/architecture/backend.md`, `docs/features/*`, `../ArquitecturaBaseFront/docs/architecture.md` y los `AGENTS.md` locales (verificando el tope de 30 KB en ambos repositorios);
+  - Cerrar la documentación en `docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md`, `docs/decisions/README.md`, `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/features/*`, `../ArquitecturaBaseFront/docs/architecture.md` y los `AGENTS.md` locales (verificando el tope de 30 KB en ambos repositorios);
   - Corrida completa por el carril de backend y front.
 
 ---
@@ -372,21 +377,10 @@ El contrato HTTP hacia el navegador (`GET /api/live-notices`, `fetch` + Bearer e
 
 ---
 
-## 6. Preguntas para el titular (con la opción recomendada primero)
+## 6. Decisiones confirmadas por el titular (2026-12-08)
 
-1. **¿Incluimos también los 6 bucles imperativos de sondeo HTTP además de los 8 `refetchInterval`?** *(En la auditoría aparecieron 6 hooks que preguntan en bucle con `setInterval` o `while + setTimeout`: la sugerencia Manual del chat cada 5 s, «Probar» del agente cada 1,5 s, dictado y adjunto de Inicio cada ~2 s, relectura de documento recibido cada 2 s y publicación de formulario en Meta).*
-   - **(Recomendada) Sí, migrar los 14 puntos en los cortes AV1–AV4 y prohibir ambos patrones en `noPollingQueries.test.ts`**, dejando únicamente los relojes visuales locales que no hacen llamadas HTTP.
-   - Migrar sólo los 8 `refetchInterval` (más la sugerencia del chat) y dejar las esperas cortas de subidas puntuales (dictado, adjunto, prueba del agente y publicación) en una lista blanca explícita.
-
-2. **¿Qué hacemos cuando una misma persona supera el tope de conexiones abiertas (ej. 5 pestañas, o varios `F5` seguidos con red lenta)?** *(Cada pestaña guarda su token en memoria, así que abre su propia conexión SSE).*
-   - **(Recomendada) Tope de 5 conexiones por cuenta desplazando a la más vieja con un evento `replaced`** (si esa pestaña vieja está oculta en segundo plano, queda pausada hasta que la persona vuelva a mirarla; así un `F5` nunca choca con `429` y 6 pestañas abiertas nunca entran en guerra de reconexión; el tope total de la instalación sí responde `429 ProblemDetails`).
-   - Rechazar la conexión nueva con `429 ProblemDetails` apenas la cuenta tenga 5 abiertas, sin cerrar la más vieja.
-   - Compartir una sola conexión SSE entre pestañas del mismo navegador eligiendo una pestaña líder por `BroadcastChannel`.
-
-3. **¿Cómo tratamos a una pestaña que queda horas oculta en segundo plano (`document.visibilityState === "hidden"`)?**
-   - **(Recomendada) Mantener la conexión SSE abierta (en reposo sólo recibe el `ping` de 22 bytes cada 25 s, 0 SQL) pero diferir los `GET` de invalidación hasta que la pestaña vuelva a estar visible**, pidiendo una sola vez lo que cambió al volver (un segundo monitor a la vista sigue actualizando en el acto).
-   - Cerrar también la conexión SSE tras unos minutos con la pestaña oculta y reconectar (releyendo las consultas activas) recién cuando vuelva a primer plano.
-
-4. **En Soporte, ¿mantenemos que las respuestas que escribe soporte directamente en Jira se sigan trayendo al abrir `/soporte` o tocar «Actualizar» (`POST /api/helpdesk/refresh`)?** *(Con AV2 desaparece el sondeo cada 2 s mientras un pedido o mensaje está «Enviando» o clasificándose con IA; lo externo a la app en Jira hoy no empuja webhooks por el ADR 0036).*
-   - **(Recomendada) Sí, mantener el ADR 0036:** avisos en vivo para todo lo que procesa y confirma nuestra app (eliminando el sondeo de 2 s), y sincronización con Jira a pedido al abrir o tocar «Actualizar».
-   - Planificar aparte un webhook o conector desde Jira para empujar también comentarios externos sin tocar «Actualizar».
+1. **Alcance completo en el front (14 puntos y guardia doble):** entran tanto las **8** consultas con `refetchInterval` como los **6** bucles imperativos de sondeo HTTP (`setInterval` y `while + setTimeout`) en los cortes `LV1`–`LV4`. `noPollingQueries.test.ts` prohíbe ambos patrones; sólo quedan los relojes visuales locales que no hacen pedidos HTTP.
+2. **Tope de conexiones por cuenta y por instalación:** **5 conexiones por cuenta** (`MaxConnectionsPerUser = 5`), desplazando a la más vieja con `event: replaced` (si esa pestaña está oculta, queda pausada hasta volver a primer plano). El tope total de la instalación responde `429` con `ProblemDetails`.
+3. **Pestañas ocultas (`document.visibilityState === "hidden"`):** el stream SSE sigue abierto (en reposo sólo recibe `ping` cada 25 s, 0 SQL) y los pedidos HTTP de invalidación se difieren hasta que la pestaña vuelva a estar visible, ejecutándose **una sola vez**.
+4. **Soporte y Jira:** se mantiene el **ADR 0036** (`LV2` elimina el sondeo de 2 s de «Enviando» y clasificación IA con avisos en vivo; lo que soporte escribe afuera en Jira se sigue trayendo al abrir `/soporte` o con «Actualizar»). Un posible webhook de Jira queda anotado sólo como idea aparte, sin plan.
+5. **Numeración y nombres:** el ADR toma el número libre **`0043`** de `docs/decisions/README.md` (`0041` es bases externas por túnel y `0042` conexiones MCP), y los cortes se nombran **`LV1` a `LV5`** (`AV1`–`AV5` eran los del ADR 0038 ya reemplazado).
