@@ -20,6 +20,7 @@ public static class BusinessFormsInfrastructureRegistration
 {
     internal const string PublicationQueue = "form-publications";
     internal const string ActionQueue = "form-actions";
+    internal const string DocumentRereadQueue = "form-document-rereads";
 
     public static IServiceCollection AddBusinessFormsInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -105,8 +106,9 @@ public static class BusinessFormsInfrastructureRegistration
         services.TryAddScoped<IFormDocumentProposalReader, FormDocumentProposalReader>();
         services.AddOptions<Workers.FormDocumentRereadWorkerOptions>().BindConfiguration("BusinessForms:DocumentRereadWorker")
             .Validate(value => value.PollInterval > TimeSpan.Zero, "BusinessForms:DocumentRereadWorker:PollInterval must be positive.").ValidateOnStart();
-        services.AddSingleton<Workers.FormDocumentRereadBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<Workers.FormDocumentRereadBackgroundService>());
+        services.AddSingleton<Workers.FormDocumentRereadProcessor>();
+        services.AddSingleton<IFormDocumentRereadProcessor>(provider => provider.GetRequiredService<Workers.FormDocumentRereadProcessor>());
+        AddDocumentRereadQueue(services, configuration);
         return services;
     }
 
@@ -141,6 +143,23 @@ public static class BusinessFormsInfrastructureRegistration
             wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormActionRoundService>();
             wolverine.LocalQueue(ActionQueue).Sequential();
             wolverine.PublishMessage<FormActionsPending>().ToLocalQueue(ActionQueue);
+        });
+    }
+
+    private static void AddDocumentRereadQueue(IServiceCollection services, IConfiguration? configuration)
+    {
+        if (configuration is null || !configuration.GetValue("BusinessForms:DocumentRereadWorker:ProcessInBackground", true))
+        {
+            return;
+        }
+
+        services.AddHostedService<FormDocumentRereadStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<FormDocumentRereadsPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormDocumentRereadRoundService>();
+            wolverine.LocalQueue(DocumentRereadQueue).Sequential();
+            wolverine.PublishMessage<FormDocumentRereadsPending>().ToLocalQueue(DocumentRereadQueue);
         });
     }
 }

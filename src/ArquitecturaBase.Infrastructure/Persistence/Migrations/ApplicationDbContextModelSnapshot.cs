@@ -3547,6 +3547,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("RereadDay")
                         .HasColumnType("date");
 
+                    b.PrimitiveCollection<Guid[]>("RereadThrowIds")
+                        .HasColumnType("uuid[]");
+
                     b.Property<Guid?>("RereadVersionId")
                         .HasColumnType("uuid");
 

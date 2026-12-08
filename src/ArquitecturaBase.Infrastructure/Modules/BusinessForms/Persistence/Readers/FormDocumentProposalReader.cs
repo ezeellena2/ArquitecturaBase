@@ -54,6 +54,21 @@ internal sealed class FormDocumentProposalReader(ApplicationDbContext dbContext)
             .OrderBy(document => document.ExtractionRequestedAtUtc).ThenBy(document => document.Id).Select(document => document.Id).Take(maximum)
             .ToListAsync(cancellationToken);
 
+    public async Task<DateTime?> FindNextRereadAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        if ((await ListRereadsDueAsync(nowUtc, 1, cancellationToken)).Count > 0)
+        {
+            return nowUtc;
+        }
+
+        return await (from proposal in dbContext.Set<FormDocumentProposal>().AsNoTracking()
+                      join version in FormOfferableVersionQuery.ChannelVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
+                      where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
+                          && proposal.PendingRereadIds.Length > 0
+                          && proposal.RereadAfterUtc != null && proposal.RereadAfterUtc > nowUtc
+                      select proposal.RereadAfterUtc).MinAsync(cancellationToken);
+    }
+
     private IQueryable<FormDocumentProposalStoredRow> Rows(IQueryable<FormDocumentProposal> proposals) =>
         proposals.Select(proposal => new FormDocumentProposalStoredRow(proposal.Id, proposal.RequestId, proposal.ActorUserId, proposal.Culture,
             proposal.TimeZoneId, proposal.RequestedAtUtc, proposal.TopicId,

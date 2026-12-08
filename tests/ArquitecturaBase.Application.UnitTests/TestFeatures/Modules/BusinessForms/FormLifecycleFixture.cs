@@ -76,7 +76,9 @@ internal sealed class FormLifecycleFixture : IFormDraftRepository, IFormPublicat
     public void Add(BusinessFormDefinition definition) => throw new NotSupportedException();
     public int RetirementNotices { get; private set; }
     public void AddChange(BusinessFormDraftChange change) => throw new NotSupportedException();
+    public int DocumentRereadNotices { get; private set; }
     public void AddRetirementNotice() { Assert.True(UnitOfWork.InTransaction); RetirementNotices++; }
+    public void AddDocumentRereadNotice() { Assert.True(UnitOfWork.InTransaction); DocumentRereadNotices++; }
     public Task UpdateExpiredResultsAsync(DateTime now, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormPublicationOperation?> GetOperationAsync(Guid actor, Guid request, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormPublicationOperation?> GetOpenOperationAsync(Guid definitionId, Guid requestId, CancellationToken ct) => throw new NotSupportedException();

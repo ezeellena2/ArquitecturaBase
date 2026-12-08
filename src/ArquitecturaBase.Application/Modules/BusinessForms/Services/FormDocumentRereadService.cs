@@ -67,8 +67,12 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
                 var deferred = proposal.DeferReread(today.EndUtc);
                 return deferred.IsFailure ? deferred.Error : Result.Success<FormDocumentRereadWorkResponse?>(null);
             }
+            var selected = proposal.PendingRereadIds.Take(left).ToArray();
             return new FormDocumentRereadWorkResponse(proposal.Id, definitionId, form.VersionId, proposal.ActorUserId, proposal.Culture, proposal.TimeZoneId,
-                [.. proposal.PendingRereadIds.Take(left)]);
+                selected)
+            {
+                PriorThrows = selected.ToDictionary(id => id, proposal.RereadThrowsFor),
+            };
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
 
@@ -98,6 +102,14 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
             return deferred.IsFailure ? deferred.Error : false;
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
+
+    public Task<Result<int>> RecordThrowAsync(Guid proposalId, Guid versionId, Guid documentId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync<Result<int>>(async ct =>
+        {
+            await repository.LockAsync(proposalId, ct);
+            if (await repository.GetAsync(proposalId, ct) is not { } proposal) return 0;
+            return proposal.RecordRereadThrow(versionId, documentId);
+        }, CommitPolicy.OnSuccess, cancellationToken);
 
     // What passes: the engine's quota and capacity (too many requests) and what it says may be retried (a turn still active).
     private static bool IsTransient(Error error) =>

@@ -133,8 +133,11 @@ internal sealed class FormDocumentProposalFixture : IFormDocumentProposalReposit
         Task.FromResult<IReadOnlyList<Guid>>(Topics.TryGetValue(topicId, out var ids) ? ids.Take(maximum).ToArray() : []);
     public Task<IReadOnlyList<Guid>> ListRereadsDueAsync(DateTime nowUtc, int maximum, CancellationToken cancellationToken) =>
         throw new NotSupportedException("What the re-reading lists is covered with PostgreSQL.");
+    public DateTime? NextRereadAtUtc { get; set; }
     public Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken) =>
         throw new NotSupportedException("What the re-reading lists is covered with PostgreSQL.");
+    public Task<DateTime?> FindNextRereadAtAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(NextRereadAtUtc);
 
     private FormDocumentProposalStoredRow Row(FormDocumentProposal proposal) => new(proposal.Id, proposal.RequestId, proposal.ActorUserId, proposal.Culture,
         proposal.TimeZoneId, proposal.RequestedAtUtc, proposal.TopicId, proposal.TopicId is { } topic ? TopicNames.GetValueOrDefault(topic) : null,

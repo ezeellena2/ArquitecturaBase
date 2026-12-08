@@ -87,6 +87,7 @@ public sealed record FormDocumentRereadDueResponse(IReadOnlyList<Guid> ProposalI
 public sealed record FormDocumentRereadWorkResponse(Guid ProposalId, Guid DefinitionId, Guid VersionId, Guid ActorUserId, string Culture, string TimeZoneId,
     IReadOnlyList<Guid> DocumentIds)
 {
+    public IReadOnlyDictionary<Guid, int>? PriorThrows { get; init; }
     public override string ToString() => "FormDocumentRereadWorkResponse { Content = [REDACTED] }";
 }
 

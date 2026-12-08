@@ -39,6 +39,8 @@ public sealed class FormDocumentProposal : Entity, IAuditable
     /// <summary>The business day its re-reads were last counted on, and how many it took that day: its part of the asker's daily share.</summary>
     public DateOnly? RereadDay { get; private set; }
     public int RereadsOnDay { get; private set; }
+    /// <summary>H12 (MW4): consecutive step throws recorded per pending document of <see cref="RereadVersionId"/>, persisted across rounds and replicas.</summary>
+    public Guid[]? RereadThrowIds { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
     public DateTime? ModifiedAtUtc { get; private set; }
@@ -94,6 +96,7 @@ public sealed class FormDocumentProposal : Entity, IAuditable
         if (DefinitionId is null || RereadsFor(versionId) || RereadHeld(nowUtc)) return FormReceivedDocumentErrors.StateConflict;
         RereadVersionId = versionId;
         PendingRereadIds = [.. DocumentIds];
+        RereadThrowIds = null;
         RereadAfterUtc = holdUntilUtc;
         return Result.Success();
     }
@@ -117,6 +120,12 @@ public sealed class FormDocumentProposal : Entity, IAuditable
     public void Reread(Guid documentId)
     {
         PendingRereadIds = [.. PendingRereadIds.Where(id => id != documentId)];
+        if (RereadThrowIds is not null)
+        {
+            var remaining = RereadThrowIds.Where(id => id != documentId).ToArray();
+            RereadThrowIds = remaining.Length == 0 || PendingRereadIds.Length == 0 ? null : remaining;
+        }
+
         if (PendingRereadIds.Length == 0) RereadAfterUtc = null;
     }
 
@@ -130,6 +139,21 @@ public sealed class FormDocumentProposal : Entity, IAuditable
         RereadsOnDay = RereadsOn(day) + count;
         RereadDay = day;
         return Result.Success();
+    }
+
+    /// <summary>How many consecutive steps threw for <paramref name="documentId"/> in the active re-read version.</summary>
+    public int RereadThrowsFor(Guid documentId) => RereadThrowIds?.Count(id => id == documentId) ?? 0;
+
+    /// <summary>Records one consecutive step throw for <paramref name="documentId"/> while it remains pending for <paramref name="versionId"/>.</summary>
+    public int RecordRereadThrow(Guid versionId, Guid documentId)
+    {
+        if (versionId == Guid.Empty || documentId == Guid.Empty || !RereadsFor(versionId) || !PendingRereadIds.Contains(documentId))
+        {
+            return 0;
+        }
+
+        RereadThrowIds = RereadThrowIds is null ? [documentId] : [.. RereadThrowIds, documentId];
+        return RereadThrowsFor(documentId);
     }
 
     /// <summary>The engine cannot take them now (its quota or its capacity): the pending ones wait until <paramref name="afterUtc"/>.</summary>

@@ -55,7 +55,8 @@ internal sealed class FormsTestModule : IApiTestModule
     public void ConfigureSettings(IWebHostBuilder builder) =>
         builder
             .UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "false")
-            .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "false");
+            .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "false")
+            .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "false");
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormActionWorkerOptions>(options => options.ProcessInBackground = false);

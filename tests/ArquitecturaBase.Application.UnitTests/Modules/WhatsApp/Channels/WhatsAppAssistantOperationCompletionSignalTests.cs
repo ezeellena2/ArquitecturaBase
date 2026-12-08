@@ -84,14 +84,20 @@ public sealed class WhatsAppAssistantOperationCompletionSignalTests
         if (moduleFirst) services.AddWhatsAppApplication().AddApplication();
         else services.AddApplication().AddWhatsAppApplication();
         services.AddWhatsAppApplication();
-        var descriptor = Assert.Single(services, service => service.ServiceType == typeof(IAssistantOperationCompletionSignal));
+        var descriptor = Assert.Single(services, service =>
+            service.ServiceType == typeof(IAssistantOperationCompletionSignal)
+            && service.ImplementationType == typeof(WhatsAppAssistantOperationCompletionSignal));
         Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-        Assert.Equal(typeof(WhatsAppAssistantOperationCompletionSignal), descriptor.ImplementationType);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
 
-        await host.InUnitOfWorkAsync(ct => scope.ServiceProvider.GetRequiredService<IAssistantOperationCompletionSignal>()
-            .NotifyAsync("whatsapp-assistant", RequestId, null, ct));
+        await host.InUnitOfWorkAsync(async ct =>
+        {
+            foreach (var signal in scope.ServiceProvider.GetServices<IAssistantOperationCompletionSignal>())
+            {
+                await signal.NotifyAsync("whatsapp-assistant", RequestId, null, ct);
+            }
+        });
 
         Assert.Equal(new WhatsAppInboundPending(ContactId), Assert.Single(host.Outbox.Published));
     }

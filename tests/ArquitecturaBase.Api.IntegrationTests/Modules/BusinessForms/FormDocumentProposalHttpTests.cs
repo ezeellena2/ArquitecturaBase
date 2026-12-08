@@ -245,7 +245,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
 
         // Published as a publication leaves it: the worker reads each document again for the form, once, with the designer's context.
         var (versionId, fields) = await PublishAsync(scenario, definitionId, Ct);
-        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadBackgroundService>();
+        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         await worker.ProcessDueAsync(Ct);
         await worker.ProcessDueAsync(Ct);
 
@@ -281,7 +281,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         var topicId = (await GroupsAsync(client, scenario.Sender)).Single().GetProperty("topic").GetProperty("id").GetGuid();
         var definitionId = await DraftAsync(scenario, client, designer, topicId);
         await PublishAsync(scenario, definitionId, Ct);
-        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadBackgroundService>();
+        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         Guid[] Rereads() => [.. scenario.Engine.Submitted.Where(operation => operation.Context.FocusDefinitionId == definitionId)
             .Select(operation => operation.Context.ChannelConversationId!.Value)];
         Task<FormDocumentProposal> RequestAsync() => factory.ExecuteDbContextAsync(db => db.Set<FormDocumentProposal>().AsNoTracking()
@@ -323,7 +323,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         var topicId = (await GroupsAsync(client, scenario.Sender)).Single().GetProperty("topic").GetProperty("id").GetGuid();
         var definitionId = await DraftAsync(scenario, client, designer, topicId);
         await PublishAsync(scenario, definitionId, Ct);
-        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadBackgroundService>();
+        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         Guid[] Rereads() => [.. scenario.Engine.Submitted.Where(operation => operation.Context.FocusDefinitionId == definitionId)
             .Select(operation => operation.Context.ChannelConversationId!.Value)];
         Task<FormDocumentProposal> RequestAsync() => factory.ExecuteDbContextAsync(db => db.Set<FormDocumentProposal>().AsNoTracking()
@@ -378,8 +378,8 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         await scenario.DbAsync(async db => { await FormSettingsTestData.SaveAsync(db, Ct, dailyRereadsPerAsker: 3); return true; });
         await using var one = scenario.Host.WithWebHostBuilder(_ => { });
         await using var two = scenario.Host.WithWebHostBuilder(_ => { });
-        static FormDocumentRereadBackgroundService Worker(WebApplicationFactory<Program> host) =>
-            host.Services.GetRequiredService<FormDocumentRereadBackgroundService>();
+        static FormDocumentRereadProcessor Worker(WebApplicationFactory<Program> host) =>
+            host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         int Rereads(Guid definitionId) => scenario.Engine.Submitted.Count(operation => operation.Context.FocusDefinitionId == definitionId);
         Task<FormDocumentProposal> RequestAsync(Guid id) =>
             scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(value => value.Id == id, Ct));
@@ -419,7 +419,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         var designer = await scenario.PersonAsync("Dora Diseña", Designer, Ct);
         var (first, firstForm) = await PublishedRequestAsync(scenario, designer);
         var (_, secondForm) = await PublishedRequestAsync(scenario, designer);
-        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadBackgroundService>();
+        var worker = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         int Rereads(Guid definitionId) => scenario.Engine.Submitted.Count(operation => operation.Context.FocusDefinitionId == definitionId);
         Task<FormDocumentProposal> RequestAsync() =>
             scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(value => value.Id == first, Ct));

@@ -68,4 +68,10 @@ internal sealed class FormPublicationRepository(
             signal.NotifyUnused();
         }
     }
+
+    public void AddDocumentRereadNotice()
+    {
+        dbContext.RequireTransaction();
+        outbox.Publish(new FormDocumentRereadsPending());
+    }
 }

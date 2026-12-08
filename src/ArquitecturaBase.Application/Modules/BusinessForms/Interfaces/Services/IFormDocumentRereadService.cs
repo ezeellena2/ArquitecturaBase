@@ -22,4 +22,6 @@ public interface IFormDocumentRereadService
     /// version started over (what the engine took still counts).
     /// </summary>
     Task<Result<bool>> RecordAsync(FormDocumentRereadOutcomeRequest request, CancellationToken cancellationToken);
+    /// <summary>Persists one consecutive step throw for a pending document of <paramref name="versionId"/> and returns the updated count (H12).</summary>
+    Task<Result<int>> RecordThrowAsync(Guid proposalId, Guid versionId, Guid documentId, CancellationToken cancellationToken);
 }

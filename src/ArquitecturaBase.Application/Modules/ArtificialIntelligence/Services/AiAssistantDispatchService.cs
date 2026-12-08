@@ -14,8 +14,37 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
-internal sealed class AiAssistantDispatchService(IAiAssistantRepository repository, IUnitOfWork unitOfWork, AiAssistantDispatchGuard dispatchGuard, IAiConversationProtector protector, AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantDispatchService> logger, IAssistantOperationCompletionSignal completionSignal) : IAiAssistantDispatchService
+internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
 {
+    private readonly IAiAssistantRepository repository;
+    private readonly IUnitOfWork unitOfWork;
+    private readonly AiAssistantDispatchGuard dispatchGuard;
+    private readonly IAiConversationProtector protector;
+    private readonly AiAssistantLimits limits;
+    private readonly TimeProvider timeProvider;
+    private readonly ILogger<AiAssistantDispatchService> logger;
+    private readonly IReadOnlyList<IAssistantOperationCompletionSignal> completionSignals;
+
+    public AiAssistantDispatchService(IAiAssistantRepository repository, IUnitOfWork unitOfWork, AiAssistantDispatchGuard dispatchGuard,
+        IAiConversationProtector protector, AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantDispatchService> logger,
+        IEnumerable<IAssistantOperationCompletionSignal> completionSignals)
+    {
+        this.repository = repository;
+        this.unitOfWork = unitOfWork;
+        this.dispatchGuard = dispatchGuard;
+        this.protector = protector;
+        this.limits = limits;
+        this.timeProvider = timeProvider;
+        this.logger = logger;
+        this.completionSignals = [.. completionSignals];
+    }
+
+    internal AiAssistantDispatchService(IAiAssistantRepository repository, IUnitOfWork unitOfWork, AiAssistantDispatchGuard dispatchGuard,
+        IAiConversationProtector protector, AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantDispatchService> logger,
+        IAssistantOperationCompletionSignal completionSignal)
+        : this(repository, unitOfWork, dispatchGuard, protector, limits, timeProvider, logger, [completionSignal])
+    {
+    }
     // A poll (I10): each lane asks every second, so it does not go through OperationLog; the coordinator logs a failure in Warning.
     public async Task<Result<AiAssistantClaimResponse?>> ClaimAsync(CancellationToken cancellationToken)
     {
@@ -246,7 +275,12 @@ internal sealed class AiAssistantDispatchService(IAiAssistantRepository reposito
             var result = await work(ct);
             if (result.IsSuccess && touched() is { State: AiAssistantTurnState.Completed or AiAssistantTurnState.Failed
                 or AiAssistantTurnState.Uncertain or AiAssistantTurnState.Canceled or AiAssistantTurnState.Expired } turn)
-                await completionSignal.NotifyAsync(turn.ChannelId, turn.RequestId, turn.ChannelConversationId, ct);
+            {
+                foreach (var completionSignal in completionSignals)
+                {
+                    await completionSignal.NotifyAsync(turn.ChannelId, turn.RequestId, turn.ChannelConversationId, ct);
+                }
+            }
             return result;
         }, CommitPolicy.OnSuccess, cancellationToken);
 

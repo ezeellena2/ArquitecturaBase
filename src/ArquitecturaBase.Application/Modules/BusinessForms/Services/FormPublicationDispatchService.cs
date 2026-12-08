@@ -128,7 +128,14 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
         var activated = definition.ActivateVersion(operation.BaseActiveVersionId, operation.VersionId);
         if (activated.IsFailure) return operation.DeferActivation(work.Fence, nowUtc);
         var completed = operation.Complete(work.Fence, nowUtc);
-        if (completed.IsSuccess) repository.AddRetirementNotice();
+        if (completed.IsSuccess)
+        {
+            repository.AddRetirementNotice();
+            if ((await repository.GetVersionAsync(operation.VersionId, ct))?.DocumentReadingJson is not null)
+            {
+                repository.AddDocumentRereadNotice();
+            }
+        }
         return completed;
     }
     private async Task<bool> AllowedAsync(Guid actor, CancellationToken ct) => await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Read, ct)
