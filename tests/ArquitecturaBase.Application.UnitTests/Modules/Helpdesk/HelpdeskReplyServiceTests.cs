@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -37,7 +38,8 @@ public sealed class HelpdeskReplyServiceTests
         Assert.Equal((request.Id, "SOP-9", "Ana Pruebas", HelpdeskReplyState.Sending), (saved.RequestId, saved.TicketKey, saved.AuthorName, saved.State));
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
         Assert.Equal(["lock", "get"], fixture.RequestCalls);
-        Assert.Equal(["commit", "notify"], fixture.Events);
+        Assert.Equal(["outbox", "commit"], fixture.Events);
+        Assert.Equal([new HelpdeskDispatchesPending()], fixture.Outbox.Published);
     }
 
     [Theory]
@@ -100,7 +102,7 @@ public sealed class HelpdeskReplyServiceTests
         Assert.Equal((fixture.UserId, "Bruno Pruebas", HelpdeskReplyKind.Reply, true),
             (saved.AuthorUserId, saved.AuthorName, saved.Kind, result.Value.IsMine));
         Assert.Equal("Bruno Pruebas", result.Value.AuthorName);
-        Assert.Equal(["commit", "notify"], fixture.Events);
+        Assert.Equal(["outbox", "commit"], fixture.Events);
     }
 
     [Fact]
@@ -157,7 +159,7 @@ public sealed class HelpdeskReplyServiceTests
         Assert.Equal((saved.Id, "requester", "Se arregló.", "sending", "fixed", true),
             (result.Value.Id, result.Value.Author, result.Value.Text, result.Value.State, result.Value.Kind, result.Value.IsMine));
         Assert.Equal((HelpdeskReplyKind.Fixed, fixture.Time.GetUtcNow().UtcDateTime), (saved.Kind, request.ConfirmedAtUtc));
-        Assert.Equal(["commit", "notify"], fixture.Events);
+        Assert.Equal(["outbox", "commit"], fixture.Events);
     }
 
     [Fact]
@@ -197,7 +199,7 @@ public sealed class HelpdeskReplyServiceTests
 
         Assert.Equal((HelpdeskRequestErrors.NotFound, HelpdeskRequestErrors.NotFound), (result.Error, missing.Error));
         Assert.Empty(fixture.Replies.Added);
-        Assert.DoesNotContain("notify", fixture.Events);
+        Assert.DoesNotContain("outbox", fixture.Events);
     }
 
     [Fact]
@@ -268,7 +270,7 @@ public sealed class HelpdeskReplyServiceTests
         public Fixture(string? displayName = "Ana Pruebas")
         {
             UnitOfWork = new FakeUnitOfWork(Events);
-            Signal = new RecordingSignal(Events);
+            Outbox = new RecordingOutbox(UnitOfWork, Events);
             var user = Accounts.AddUser("persona@example.com");
             Accounts.ArrangeAsync(accounts => accounts.SetDisplayNameAsync(user.Id, displayName, CancellationToken.None)).GetAwaiter().GetResult();
             UserId = user.Id;
@@ -279,7 +281,7 @@ public sealed class HelpdeskReplyServiceTests
         public InMemoryUserAccounts Accounts { get; } = new();
         public Guid UserId { get; }
         public FakeUnitOfWork UnitOfWork { get; }
-        public RecordingSignal Signal { get; }
+        public RecordingOutbox Outbox { get; }
         public FakeReplies Replies { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
         public List<string> RequestCalls { get; } = [];
@@ -307,7 +309,7 @@ public sealed class HelpdeskReplyServiceTests
             new FakeCurrentUser { UserId = UserId },
             new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests, RequestCalls), Replies, Time, new HelpdeskAccessPolicy(new FakePermissionService()),
                 new FixedVersion(), new FakeSettings(() => Settings)),
-            Signal,
+            Outbox,
             UnitOfWork,
             NullLogger<HelpdeskReplyService>.Instance);
     }
@@ -317,9 +319,20 @@ public sealed class HelpdeskReplyServiceTests
         public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) => Task.FromResult(current());
     }
 
-    private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
+    private sealed class RecordingOutbox(FakeUnitOfWork unitOfWork, List<string> events) : IMessageOutbox
     {
-        public void Notify() => events.Add("notify");
+        public List<object> Published { get; } = [];
+
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class
+        {
+            if (!unitOfWork.InTransaction) throw new InvalidOperationException("A message is published inside a unit of work (ADR 0039).");
+            Published.Add(message);
+            events.Add("outbox");
+        }
+
+        public void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+            where TMessage : class => throw new NotSupportedException();
     }
 
     private sealed class FixedVersion : IHelpdeskAppVersion

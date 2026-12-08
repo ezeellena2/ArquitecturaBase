@@ -1,9 +1,8 @@
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 
 /// <summary>
-/// El worker del envío, <see cref="HelpdeskDispatchBackgroundService"/> (<c>Helpdesk:Worker</c>), con el nombre de opciones
-/// de los demás (<c>ArcaVoucherWorkerOptions</c>). Sólo existe para los tests, que lo apagan y corren las vueltas cuando
-/// quieren, como el de la cola de ARCA; la espera entre revisiones es técnica y va en el código.
+/// La cola del envío de Soporte (<c>Helpdesk:Worker</c>), con el nombre de opciones de las demás (<c>ArcaVoucherWorkerOptions</c>).
+/// Sólo existe para los tests, que apagan el procesamiento en segundo plano de Wolverine y corren las rondas cuando quieren.
 /// </summary>
 internal sealed class HelpdeskDispatchWorkerOptions
 {

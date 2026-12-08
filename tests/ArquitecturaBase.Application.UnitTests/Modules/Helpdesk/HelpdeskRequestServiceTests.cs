@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -101,7 +102,8 @@ public sealed class HelpdeskRequestServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
-        Assert.Equal(["commit", "files:2", "notify"], fixture.Events);
+        Assert.Equal(["outbox", "commit", "files:2"], fixture.Events);
+        Assert.Equal([new HelpdeskDispatchesPending()], fixture.Outbox.Published);
 
         var saved = Assert.Single(fixture.Requests.Added);
         Assert.Equal(result.Value.Id, saved.Id);
@@ -129,7 +131,7 @@ public sealed class HelpdeskRequestServiceTests
         var result = await fixture.CreateAsync(request);
 
         Assert.IsType<ValidationError>(result.Error);
-        Assert.Equal((0, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Signal.Notices));
+        Assert.Equal((0, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Outbox.Notices));
     }
 
     [Fact]
@@ -174,7 +176,7 @@ public sealed class HelpdeskRequestServiceTests
         var foreignError = Assert.IsType<ValidationError>(foreignResult.Error);
         Assert.Equal(HelpdeskRequestErrors.VideoKeyInvalid.Code, foreignError.Code);
         Assert.Equal(["videoKey"], foreignError.Errors.Keys);
-        Assert.Equal((1, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Signal.Notices));
+        Assert.Equal((1, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Outbox.Notices));
 
         // 3. Missing object.
         var missingKey = HelpdeskRequest.VideoKeyFor(fixture.UserId, Guid.CreateVersion7());
@@ -246,7 +248,7 @@ public sealed class HelpdeskRequestServiceTests
         public MemoryStoredFileRepository StoredFiles { get; } = new();
         public InMemoryUserAccounts Accounts { get; } = new();
         public FakeRequests Requests { get; private set; } = null!;
-        public RecordingSignal Signal { get; private set; } = null!;
+        public RecordingOutbox Outbox { get; private set; } = null!;
         public FakeUnitOfWork UnitOfWork { get; set; } = null!;
         public HelpdeskSettingsResponse? Settings { get; private init; }
         public Guid UserId { get; private set; }
@@ -256,7 +258,7 @@ public sealed class HelpdeskRequestServiceTests
             var fixture = new Fixture { Store = store ?? new MemoryPrivateFileStore(), Settings = settings };
             fixture.UnitOfWork = new FakeUnitOfWork(fixture.Events);
             fixture.Requests = new FakeRequests(fixture.Time);
-            fixture.Signal = new RecordingSignal(fixture.Events);
+            fixture.Outbox = new RecordingOutbox(() => fixture.UnitOfWork.InTransaction, fixture.Events);
             var user = fixture.Accounts.AddUser("ana@example.com");
             await fixture.Accounts.ArrangeAsync(accounts => accounts.SetDisplayNameAsync(user.Id, "Ana Pruebas", Ct));
             fixture.UserId = user.Id;
@@ -282,7 +284,7 @@ public sealed class HelpdeskRequestServiceTests
             new FakeCurrentUser { UserId = UserId },
             new HelpdeskRequestRecorder(Accounts, store, StoredFiles, StoredFiles, Requests, new FakeSettings(settings), new FixedVersion(), Time),
             Requests,
-            Signal,
+            Outbox,
             UnitOfWork,
             Time,
             NullLogger<HelpdeskRequestService>.Instance);
@@ -383,15 +385,21 @@ public sealed class HelpdeskRequestServiceTests
         private DateTime CreatedAt() => createdAt == default ? createdAt = time.GetUtcNow().UtcDateTime : createdAt;
     }
 
-    private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
+    private sealed class RecordingOutbox(Func<bool> inTransaction, List<string> events) : IMessageOutbox
     {
-        public int Notices { get; private set; }
+        public List<object> Published { get; } = [];
+        public int Notices => Published.Count;
 
-        public void Notify()
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class
         {
-            Notices++;
-            events.Add("notify");
+            if (!inTransaction()) throw new InvalidOperationException("A message is published inside a unit of work (ADR 0039).");
+            Published.Add(message);
+            events.Add("outbox");
         }
+
+        public void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+            where TMessage : class => throw new NotSupportedException();
     }
 
     private sealed class FixedVersion : IHelpdeskAppVersion

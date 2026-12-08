@@ -57,14 +57,18 @@ internal sealed partial class HelpdeskDispatchService(
         return ids;
     }
 
-    public async Task<HelpdeskDispatchWorkResponse?> ReserveAsync(Guid requestId, CancellationToken cancellationToken)
+    public Task<HelpdeskDispatchWorkResponse?> ReserveAsync(Guid requestId, CancellationToken cancellationToken) =>
+        ReserveAsync(requestId, classificationCompleted: false, cancellationToken);
+
+    public async Task<HelpdeskDispatchWorkResponse?> ReserveAsync(Guid requestId, bool classificationCompleted,
+        CancellationToken cancellationToken)
     {
         if (!options.Value.IsEnabled) return null;
         OperationLog.Handling(logger, "ReserveHelpdeskRequest");
 
         // Not taking the request is the common answer (another host has it, or it is not due): it is not a failure to log.
-        var reserved = await unitOfWork.ExecuteInTransactionAsync(ct => ReserveCoreAsync(requestId, ct), CommitPolicy.OnAnyResult,
-            cancellationToken);
+        var reserved = await unitOfWork.ExecuteInTransactionAsync(ct => ReserveCoreAsync(requestId, classificationCompleted, ct),
+            CommitPolicy.OnAnyResult, cancellationToken);
         OperationLog.Handled(logger, "ReserveHelpdeskRequest");
         return reserved.IsSuccess ? reserved.Value : null;
     }
@@ -123,7 +127,8 @@ internal sealed partial class HelpdeskDispatchService(
             _ => throw new ArgumentOutOfRangeException(nameof(contentType), contentType, "Unsupported video content type."),
         };
 
-    private async Task<Result<HelpdeskDispatchWorkResponse?>> ReserveCoreAsync(Guid requestId, CancellationToken ct)
+    private async Task<Result<HelpdeskDispatchWorkResponse?>> ReserveCoreAsync(Guid requestId, bool classificationCompleted,
+        CancellationToken ct)
     {
         if (await requests.GetForDispatchAsync(requestId, ct) is not { } request || request.State == HelpdeskRequestState.Received)
         {
@@ -133,7 +138,7 @@ internal sealed partial class HelpdeskDispatchService(
         // A new owner per reservation: a late result of an earlier reservation, even from this host, is never taken as its own.
         var owner = Guid.CreateVersion7();
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        var reserved = request.Reserve(owner, nowUtc.Add(LeaseDuration), nowUtc);
+        var reserved = request.Reserve(owner, nowUtc.Add(LeaseDuration), nowUtc, classificationCompleted);
         if (reserved.IsFailure) return reserved.Error;
 
         var captures = await reader.ListAttachmentFilesAsync(request.Id, ct);

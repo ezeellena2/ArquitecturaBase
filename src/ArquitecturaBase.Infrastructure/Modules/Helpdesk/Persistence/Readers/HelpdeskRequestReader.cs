@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
 
-internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IHelpdeskRequestReader
+internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IHelpdeskRequestReader, IHelpdeskDispatchQueueReader
 {
     // The orders of the design: the ticket by its whole number (empty last in both directions, by ApplySort), the type with
     // «Mejora» before «Problema» and the state as the person sees it (Sending, Received, In progress, Resolved, Failed).
@@ -115,6 +115,41 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             select reply.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
+
+    public async Task<DateTime?> FindNextDueAtAsync(TimeSpan classificationWait, CancellationToken cancellationToken)
+    {
+        var dueRequest = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.State != HelpdeskRequestState.Received
+                && !(request.LeaseOwner == null
+                    && request.TicketKey == null
+                    && request.ClassificationState == HelpdeskClassificationState.Requested
+                    && request.Attempts == 0
+                    && request.ClassificationRequestedAtUtc != null))
+            .MinAsync(request => request.LeaseOwner == null ? request.NextAttemptAtUtc : request.LeaseExpiresAtUtc, cancellationToken);
+
+        var oldestClassificationRequested = await dbContext.Set<HelpdeskRequest>().AsNoTracking()
+            .Where(request => request.State != HelpdeskRequestState.Received
+                && request.LeaseOwner == null
+                && request.TicketKey == null
+                && request.ClassificationState == HelpdeskClassificationState.Requested
+                && request.Attempts == 0
+                && request.ClassificationRequestedAtUtc != null)
+            .MinAsync(request => (DateTime?)request.ClassificationRequestedAtUtc, cancellationToken);
+
+        var dueClassification = oldestClassificationRequested?.Add(classificationWait);
+
+        var dueReply = await (from reply in dbContext.Set<HelpdeskReply>().AsNoTracking()
+            join request in dbContext.Set<HelpdeskRequest>() on reply.RequestId equals request.Id
+            where reply.State != HelpdeskReplyState.Sent
+                && (request.TicketStatus == null || request.TicketStatus != HelpdeskTicketStatus.Deleted)
+            select reply.LeaseOwner == null ? (DateTime?)reply.NextAttemptAtUtc : reply.LeaseExpiresAtUtc)
+            .MinAsync(cancellationToken);
+
+        return Earliest(Earliest(dueRequest, dueClassification), dueReply);
+    }
+
+    private static DateTime? Earliest(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null || first <= second ? first : second;
 
     public async Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
         await dbContext.Set<HelpdeskRequest>().AsNoTracking()

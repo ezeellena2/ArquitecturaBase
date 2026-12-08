@@ -1,9 +1,9 @@
 using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
@@ -14,17 +14,17 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 
 /// <summary>
-/// El alta de un pedido (ADR 0036): valida, sube las capturas antes del límite (<see cref="HelpdeskRequestRecorder"/>), guarda
-/// el pedido y sus archivos en un solo límite, despierta al worker después del commit y lee la fila hasta
-/// <see cref="CreationWait"/>: el ticket se crea en segundo plano, y la respuesta es «Recibido» con su clave si el ticket y
-/// sus capturas llegaron a Jira a tiempo. La clave sola no corta la espera.
+/// El alta de un pedido (ADR 0036, ADR 0039): valida, sube las capturas antes del límite (<see cref="HelpdeskRequestRecorder"/>),
+/// guarda el pedido, sus archivos y el aviso del outbox en un solo límite, y lee la fila hasta <see cref="CreationWait"/>: el
+/// ticket se crea en segundo plano, y la respuesta es «Recibido» con su clave si el ticket y sus capturas llegaron a Jira a
+/// tiempo. La clave sola no corta la espera.
 /// </summary>
 internal sealed class HelpdeskRequestService(
     IRequestValidator validator,
     ICurrentUser currentUser,
     HelpdeskRequestRecorder recorder,
     IHelpdeskRequestReader reader,
-    IHelpdeskDispatchSignal signal,
+    IMessageOutbox outbox,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     ILogger<HelpdeskRequestService> logger) : IHelpdeskRequestService
@@ -48,7 +48,14 @@ internal sealed class HelpdeskRequestService(
             try
             {
                 created = await unitOfWork.ExecuteInTransactionAsync<Result<HelpdeskRequest>>(
-                    _ => Task.FromResult(recorder.Record(request, prepared.Value)), CommitPolicy.OnSuccess, cancellationToken);
+                    _ =>
+                    {
+                        var recorded = recorder.Record(request, prepared.Value);
+                        if (recorded.IsSuccess) outbox.Publish(new HelpdeskDispatchesPending());
+                        return Task.FromResult(recorded);
+                    },
+                    CommitPolicy.OnSuccess,
+                    cancellationToken);
             }
             catch (UniqueConstraintViolationException) when (request.VideoKey is not null)
             {
@@ -57,7 +64,6 @@ internal sealed class HelpdeskRequestService(
 
             if (created.IsFailure) return created.Error;
 
-            signal.Notify();
             return await WaitForTicketAsync(created.Value.Id, cancellationToken);
         });
     }

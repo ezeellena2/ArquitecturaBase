@@ -425,7 +425,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
             if (logs is not null) services.AddSingleton<ILoggerProvider>(logs);
         }));
 
-    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) => host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Worker(WebApplicationFactory<Program> host) => host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
     private static string Title(string scenario) => $"Envío {scenario} {Guid.NewGuid():N}";
 

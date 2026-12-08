@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.Helpdesk.Channels;
@@ -81,7 +82,8 @@ public sealed class HelpdeskSupportRequestChannelTests
         Assert.Null(created.Value.TicketKey);
         Assert.Equal(TimeSpan.Zero, fixture.Time.GetUtcNow() - start);
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
-        Assert.Equal(["lock", "commit", "notify"], fixture.Events);
+        Assert.Equal(["lock", "outbox", "commit"], fixture.Events);
+        Assert.Equal([new HelpdeskDispatchesPending()], fixture.Outbox.Published);
 
         var saved = Assert.Single(fixture.Requests.Added);
         Assert.Equal(created.Value.RequestId, saved.Id);
@@ -198,7 +200,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         Assert.Equal(SupportRequestChannelErrors.Invalid, badHash.Error);
 
         Assert.Empty(fixture.Requests.Added);
-        Assert.Equal(0, fixture.Signal.Notices);
+        Assert.Equal(0, fixture.Outbox.Notices);
     }
 
     [Fact]
@@ -236,7 +238,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         public FakePermissions Permissions { get; } = new();
         public ChannelFakeRequests Requests { get; private set; } = null!;
         public ChannelFakeUnitOfWork UnitOfWork { get; private set; } = null!;
-        public RecordingSignal Signal { get; private set; } = null!;
+        public RecordingOutbox Outbox { get; private set; } = null!;
         public HelpdeskOptions Options { get; private init; } = null!;
 
         public static async Task<Fixture> CreateAsync(
@@ -258,7 +260,7 @@ public sealed class HelpdeskSupportRequestChannelTests
             };
             full.Requests = new ChannelFakeRequests(full.Time, full.Events);
             full.UnitOfWork = new ChannelFakeUnitOfWork(full.Events);
-            full.Signal = new RecordingSignal(full.Events);
+            full.Outbox = new RecordingOutbox(full.UnitOfWork, full.Events);
             var user = full.Accounts.AddUser("ana@example.com", isActive: isActive, phoneNumber: "+5491123456789");
             await full.Accounts.ArrangeAsync(accounts => accounts.SetDisplayNameAsync(user.Id, "Ana Gómez", Ct));
             full.UserId = user.Id;
@@ -274,7 +276,7 @@ public sealed class HelpdeskSupportRequestChannelTests
                 Microsoft.Extensions.Options.Options.Create(Options),
                 recorder,
                 Requests,
-                Signal,
+                Outbox,
                 UnitOfWork,
                 NullLogger<HelpdeskChannelRequestService>.Instance);
             return new HelpdeskSupportRequestChannel(service);
@@ -334,6 +336,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         public int Transactions { get; private set; }
         public int Commits { get; private set; }
         public CommitPolicy LastPolicy { get; private set; }
+        public bool InTransaction { get; private set; }
         public Action? ThrowUniqueViolationOnCommit { get; set; }
 
         public async Task<TResult> ExecuteInTransactionAsync<TResult>(
@@ -342,21 +345,29 @@ public sealed class HelpdeskSupportRequestChannelTests
         {
             Transactions++;
             LastPolicy = commitPolicy;
-            var result = await work(cancellationToken);
-            if (ThrowUniqueViolationOnCommit is { } onConflict)
+            InTransaction = true;
+            try
             {
-                ThrowUniqueViolationOnCommit = null;
-                onConflict();
-                throw new UniqueConstraintViolationException("IX_HelpdeskRequests_ProposalId", new InvalidOperationException("duplicate key"));
-            }
+                var result = await work(cancellationToken);
+                if (ThrowUniqueViolationOnCommit is { } onConflict)
+                {
+                    ThrowUniqueViolationOnCommit = null;
+                    onConflict();
+                    throw new UniqueConstraintViolationException("IX_HelpdeskRequests_ProposalId", new InvalidOperationException("duplicate key"));
+                }
 
-            if (commitPolicy == CommitPolicy.OnAnyResult || result is not Result { IsFailure: true })
+                if (commitPolicy == CommitPolicy.OnAnyResult || result is not Result { IsFailure: true })
+                {
+                    Commits++;
+                    events.Add("commit");
+                }
+
+                return result;
+            }
+            finally
             {
-                Commits++;
-                events.Add("commit");
+                InTransaction = false;
             }
-
-            return result;
         }
     }
 
@@ -448,14 +459,21 @@ public sealed class HelpdeskSupportRequestChannelTests
         public Task<IReadOnlyList<HelpdeskSimilarRequestRow>> ListSimilarAsync(IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
+    private sealed class RecordingOutbox(ChannelFakeUnitOfWork unitOfWork, List<string> events) : IMessageOutbox
     {
-        public int Notices { get; private set; }
-        public void Notify()
+        public List<object> Published { get; } = [];
+        public int Notices => Published.Count;
+
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class
         {
-            Notices++;
-            events.Add("notify");
+            if (!unitOfWork.InTransaction) throw new InvalidOperationException("A message is published inside a unit of work (ADR 0039).");
+            Published.Add(message);
+            events.Add("outbox");
         }
+
+        public void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+            where TMessage : class => throw new NotSupportedException();
     }
 
     private sealed class FixedVersion : IHelpdeskAppVersion

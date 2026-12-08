@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Common.Exceptions;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
@@ -74,7 +75,8 @@ public sealed class HelpdeskJoinServiceTests
             (saved.Id, "requester", "Me pasa al filtrar", fixture.Time.GetUtcNow().UtcDateTime, "sending", "Bruno Pruebas", true, "meToo"),
             (result.Value.Id, result.Value.Author, result.Value.Text, result.Value.CreatedAtUtc, result.Value.State, result.Value.AuthorName, result.Value.IsMine, result.Value.Kind));
         Assert.Equal((1, 1, CommitPolicy.OnSuccess), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
-        Assert.Equal(["commit", "notify"], fixture.Events);
+        Assert.Equal(["outbox", "commit"], fixture.Events);
+        Assert.Equal([new HelpdeskDispatchesPending()], fixture.Outbox.Published);
     }
 
     [Fact]
@@ -146,7 +148,7 @@ public sealed class HelpdeskJoinServiceTests
         var result = await fixture.Service().JoinAsync(open.Id, ValidInput(), Ct);
 
         Assert.Equal(HelpdeskRequestErrors.AlreadyJoined, result.Error);
-        Assert.DoesNotContain("notify", fixture.Events);
+        Assert.Equal(1, fixture.UnitOfWork.Rollbacks);
     }
 
     private static JoinHelpdeskRequestRequest ValidInput() => new(null, "Formularios", "/forms", null);
@@ -182,7 +184,7 @@ public sealed class HelpdeskJoinServiceTests
         public Fixture(string? displayName, string email)
         {
             UnitOfWork = new FakeUnitOfWork(Events);
-            Signal = new RecordingSignal(Events);
+            Outbox = new RecordingOutbox(UnitOfWork, Events);
             var user = Accounts.AddUser(email);
             Accounts.ArrangeAsync(accounts => accounts.SetDisplayNameAsync(user.Id, displayName, CancellationToken.None)).GetAwaiter().GetResult();
             UserId = user.Id;
@@ -195,7 +197,7 @@ public sealed class HelpdeskJoinServiceTests
         public FakePermissionService Permissions { get; } = new();
         public Guid UserId { get; }
         public FakeUnitOfWork UnitOfWork { get; }
-        public RecordingSignal Signal { get; }
+        public RecordingOutbox Outbox { get; }
         public FakeReplies Replies { get; } = new();
         public List<HelpdeskRequest> Requests { get; } = [];
 
@@ -214,14 +216,25 @@ public sealed class HelpdeskJoinServiceTests
             new FakeCurrentUser { UserId = UserId },
             new HelpdeskReplyRecorder(Accounts, new FakeRequests(Requests), Replies, Time, new HelpdeskAccessPolicy(Permissions), new FixedVersion(),
                 new DefaultSettings()),
-            Signal,
+            Outbox,
             UnitOfWork,
             NullLogger<HelpdeskJoinService>.Instance);
     }
 
-    private sealed class RecordingSignal(List<string> events) : IHelpdeskDispatchSignal
+    private sealed class RecordingOutbox(FakeUnitOfWork unitOfWork, List<string> events) : IMessageOutbox
     {
-        public void Notify() => events.Add("notify");
+        public List<object> Published { get; } = [];
+
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class
+        {
+            if (!unitOfWork.InTransaction) throw new InvalidOperationException("A message is published inside a unit of work (ADR 0039).");
+            Published.Add(message);
+            events.Add("outbox");
+        }
+
+        public void Schedule<TMessage>(TMessage message, DateTimeOffset at)
+            where TMessage : class => throw new NotSupportedException();
     }
 
     private sealed class FixedVersion : IHelpdeskAppVersion

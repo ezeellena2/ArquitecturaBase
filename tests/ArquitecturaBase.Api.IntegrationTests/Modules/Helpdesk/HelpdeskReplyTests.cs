@@ -294,8 +294,8 @@ public sealed class HelpdeskReplyTests(ApiFactory factory)
         .UseSetting("Helpdesk:Worker:ProcessInBackground", "false")
         .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
 
-    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) =>
-        host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Worker(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
     private static async Task<HealthStatus> HelpdeskEntryAsync(WebApplicationFactory<Program> host)
     {

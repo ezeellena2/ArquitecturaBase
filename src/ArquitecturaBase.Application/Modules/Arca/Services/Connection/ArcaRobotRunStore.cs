@@ -45,7 +45,12 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
             if (outcome is not ArcaRobotOutcome.Failed failed)
             {
                 if (!run.Succeed(owner, nowUtc)) return false;
-                other?.Wake(nowUtc);
+                if (other is not null)
+                {
+                    other.Wake(nowUtc);
+                    runs.AddPlatformNotice();
+                }
+
                 return true;
             }
 
@@ -65,8 +70,16 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
             var finished = company.CompleteByHand(nowUtc);
             if (finished.IsFailure) return finished;
 
-            if (await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, token) is { } platform) platform.Reschedule(nowUtc);
-            else runs.Add(ArcaRobotRun.SchedulePlatform(connection.Id, nowUtc));
+            if (await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, token) is { } platform)
+            {
+                platform.Reschedule(nowUtc);
+                runs.AddPlatformNotice();
+            }
+            else
+            {
+                runs.Add(ArcaRobotRun.SchedulePlatform(connection.Id, nowUtc));
+            }
+
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
 
@@ -76,8 +89,11 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
             await connections.LockConnectionAsync(token);
             if (await connections.GetConnectionAsync(token) is not { } connection) return ArcaConnectionErrors.NotConnected;
             if (connection.Mode != ArcaAccessMode.PlatformDelegationAutomated) return ArcaConnectionErrors.RobotModeMismatch;
-            return await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, token) is { } platform
-                ? platform.RearmPlatform(timeProvider.GetUtcNow().UtcDateTime) : ArcaConnectionErrors.RobotPlatformNotRejected;
+            if (await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, token) is not { } platform)
+                return ArcaConnectionErrors.RobotPlatformNotRejected;
+            var rearmed = platform.RearmPlatform(timeProvider.GetUtcNow().UtcDateTime);
+            if (rearmed.IsSuccess) runs.AddPlatformNotice();
+            return rearmed;
         }, CommitPolicy.OnSuccess, cancellationToken);
 
     public async Task<ArcaPlatformRobotWorkResponse?> ReservePlatformAsync(Guid runId, Guid owner, CancellationToken cancellationToken) =>
@@ -131,8 +147,15 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
         }
 
         // El lado de la plataforma empieza junto con el del cliente: crea el certificado y autoriza mientras el cliente delega.
-        if (await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, cancellationToken) is { } platform) platform.Reschedule(nowUtc);
-        else runs.Add(ArcaRobotRun.SchedulePlatform(connection.Id, nowUtc));
+        if (await runs.GetAsync(connection.Id, ArcaRobotSide.Platform, cancellationToken) is { } platform)
+        {
+            platform.Reschedule(nowUtc);
+            runs.AddPlatformNotice();
+        }
+        else
+        {
+            runs.Add(ArcaRobotRun.SchedulePlatform(connection.Id, nowUtc));
+        }
 
         var delegated = catalog.DelegatedCodes;
         return new ArcaCompanyRobotWorkResponse(company.Id, owner, connection.Cuit, platformCuit,

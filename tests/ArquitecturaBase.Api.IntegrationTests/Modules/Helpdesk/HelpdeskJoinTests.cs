@@ -279,8 +279,8 @@ public sealed class HelpdeskJoinTests(ApiFactory factory)
         .UseSetting("Helpdesk:Worker:ProcessInBackground", "false")
         .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
 
-    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) =>
-        host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Worker(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
     private async Task<Guid> SeedAsync(SimulatedJira jira, Guid requester, string title, bool ticket = true, bool resolved = false)
     {

@@ -22,7 +22,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Invoicing;
 /// </summary>
 internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, IArcaAccessTicketProvider tickets, IArcaInvoicingClient client,
     IArcaFiscalPdfRenderer renderer, IPrivateFileStore files, IOptions<ArcaVoucherWorkerOptions> options, TimeProvider timeProvider,
-    ArcaInvoicingTelemetry telemetry, ILogger<ArcaVoucherProcessor> logger)
+    ArcaInvoicingTelemetry telemetry, ILogger<ArcaVoucherProcessor> logger) : IArcaVoucherProcessor
 {
     /// <summary>H26: lee cómo está la cola para la métrica.</summary>
     public async Task ObserveAsync(CancellationToken cancellationToken)

@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
 using ArquitecturaBase.Domain.Modules.Arca.Invoicing;
@@ -7,7 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Persistence.Repositories.Invoicing;
 
-internal sealed class ArcaVoucherRepository(ApplicationDbContext dbContext) : IArcaVoucherRepository
+internal sealed class ArcaVoucherRepository(
+    ApplicationDbContext dbContext,
+    IMessageOutbox outbox,
+    IEnumerable<IStructuredRecordActionSignal> actionSignals) : IArcaVoucherRepository
 {
     public Task<ArcaVoucher?> GetVoucherAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Set<ArcaVoucher>().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -45,7 +50,24 @@ internal sealed class ArcaVoucherRepository(ApplicationDbContext dbContext) : IA
                 && x.VoucherType == sequence.VoucherType && x.Number != null)
             .MaxAsync(x => x.Number, cancellationToken);
 
-    public void Add(ArcaVoucher voucher) { dbContext.RequireTransaction(); dbContext.Set<ArcaVoucher>().Add(voucher); }
+    public void Add(ArcaVoucher voucher)
+    {
+        dbContext.RequireTransaction();
+        dbContext.Set<ArcaVoucher>().Add(voucher);
+        outbox.Publish(new ArcaVouchersPending());
+    }
 
     public void Add(ArcaVoucherSequence sequence) { dbContext.RequireTransaction(); dbContext.Set<ArcaVoucherSequence>().Add(sequence); }
+
+    public void AddPendingNotice()
+    {
+        dbContext.RequireTransaction();
+        outbox.Publish(new ArcaVouchersPending());
+    }
+
+    public void AddActionNotice(Guid requestKey)
+    {
+        dbContext.RequireTransaction();
+        foreach (var signal in actionSignals) signal.NotifyUpdated(requestKey);
+    }
 }

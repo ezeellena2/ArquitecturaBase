@@ -23,4 +23,13 @@ internal sealed class ArcaRobotRunReader(ApplicationDbContext dbContext) : IArca
                     || (x.Status == ArcaRobotRunStatus.Running && x.LeaseExpiresAtUtc <= nowUtc)))
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+
+    public Task<DateTime?> FindNextDuePlatformAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        _ = nowUtc;
+        return dbContext.Set<ArcaRobotRun>().AsNoTracking()
+            .Where(x => x.Side == ArcaRobotSide.Platform
+                && (x.Status == ArcaRobotRunStatus.Waiting || x.Status == ArcaRobotRunStatus.Running))
+            .MinAsync(x => x.Status == ArcaRobotRunStatus.Waiting ? (DateTime?)x.NextAttemptAtUtc : x.LeaseExpiresAtUtc, cancellationToken);
+    }
 }

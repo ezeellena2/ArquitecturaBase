@@ -10,4 +10,6 @@ public interface IArcaRobotRunRepository
     Task<ArcaRobotRun?> GetAsync(Guid runId, CancellationToken cancellationToken);
 
     void Add(ArcaRobotRun run);
+
+    void AddPlatformNotice();
 }

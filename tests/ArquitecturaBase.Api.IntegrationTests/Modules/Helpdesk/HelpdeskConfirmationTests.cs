@@ -276,8 +276,8 @@ public sealed class HelpdeskConfirmationTests(ApiFactory factory)
         .UseSetting("Helpdesk:Worker:ProcessInBackground", "false")
         .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
 
-    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) =>
-        host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Worker(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
     // A problem of the person, resolved in Jira and in the app at resolvedAtUtc (now, by default).
     private async Task<(Guid Id, string Key)> SeedResolvedAsync(SimulatedJira jira, Guid requester, DateTime? resolvedAtUtc = null)

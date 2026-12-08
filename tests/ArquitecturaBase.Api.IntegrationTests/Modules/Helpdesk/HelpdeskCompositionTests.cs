@@ -105,10 +105,10 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
         Assert.Contains(application.Controllers, controller => controller.ControllerType == typeof(Program).GetTypeInfo());
     }
 
-    // Whether the host runs the dispatch, retention and failure workers, takes the failures from the logs (fase 6) and has the
-    // helpdesk readiness check.
+    // Whether the host registers the dispatch processor, retention and failure workers, takes the failures from the logs (fase 6) and
+    // has the helpdesk readiness check.
     private static (bool Worker, bool Retention, bool Failures, bool FailureLogs, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
-        (api.Services.GetServices<IHostedService>().OfType<HelpdeskDispatchBackgroundService>().Any(),
+        (api.Services.GetService<HelpdeskDispatchProcessor>() is not null,
             api.Services.GetServices<IHostedService>().OfType<HelpdeskClosedRequestRetentionBackgroundService>().Any(),
             api.Services.GetServices<IHostedService>().OfType<HelpdeskFailureBackgroundService>().Any(),
             api.Services.GetServices<ILoggerProvider>().OfType<HelpdeskFailureLoggerProvider>().Any(),

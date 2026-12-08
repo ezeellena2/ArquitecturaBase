@@ -18,4 +18,7 @@ public interface IArcaVoucherReader
     Task<IReadOnlyList<Guid>> ListDuePdfsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ArcaVoucherRow>> ListByRequestsAsync(IReadOnlyCollection<Guid> requestKeys, CancellationToken cancellationToken);
+
+    /// <summary>Cuándo vence la próxima secuencia elegible o el próximo reintento de PDF fiscal, sin contar secuencias frenadas por revisión.</summary>
+    Task<DateTime?> FindNextDueAtAsync(DateTime nowUtc, CancellationToken cancellationToken);
 }

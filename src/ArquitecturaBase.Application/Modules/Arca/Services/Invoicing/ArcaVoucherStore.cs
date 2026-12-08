@@ -47,8 +47,11 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
             : null;
 
     public async Task<bool> AttachPdfAsync(Guid voucherId, string storageKey, string sha256, long size, CancellationToken cancellationToken) =>
-        (await unitOfWork.ExecuteInTransactionAsync(token => PdfCoreAsync(voucherId, voucher => voucher.AttachPdf(storageKey, sha256, size), token),
-            CommitPolicy.OnSuccess, cancellationToken)).Value;
+        (await unitOfWork.ExecuteInTransactionAsync(token => PdfCoreAsync(voucherId, voucher =>
+        {
+            voucher.AttachPdf(storageKey, sha256, size);
+            vouchers.AddActionNotice(voucher.RequestKey);
+        }, token), CommitPolicy.OnSuccess, cancellationToken)).Value;
 
     public async Task<bool> PostponePdfAsync(Guid voucherId, string failureCode, CancellationToken cancellationToken) =>
         (await unitOfWork.ExecuteInTransactionAsync(token => PdfCoreAsync(voucherId,
@@ -103,6 +106,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
         if (voucher.Number is null && !ArcaIssueDateWindow.Admits(voucher.Concept, voucher.RequestedOn, ArcaIssueDateWindow.Today(nowUtc)))
         {
             voucher.RequireReview(ArcaVoucherReviewReason.DateOutOfRange, nowUtc);
+            vouchers.AddActionNotice(voucher.RequestKey);
             return Nothing(sequence, owner, fence);
         }
 
@@ -127,6 +131,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
             && voucher.ReviewedLastAuthorized != lastAuthorized)
         {
             voucher.RequireReview(ArcaVoucherReviewReason.ArcaAhead, nowUtc, lastAuthorized);
+            vouchers.AddActionNotice(voucher.RequestKey);
             sequence.Release(work.Owner, work.Fence);
             return Result.Success<ArcaVoucherWorkResponse?>(null);
         }
@@ -147,6 +152,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
             case ArcaReconciliation.NotIssued when ArcaVoucherRequestPolicy.Fingerprint(work.Request) != voucher.DataHash:
                 // H2: what would go out again is not what was saved with the number; a person decides, with the number held.
                 voucher.RequireReview(ArcaVoucherReviewReason.DataChanged, nowUtc, lastAuthorized);
+                vouchers.AddActionNotice(voucher.RequestKey);
                 break;
             case ArcaReconciliation.NotIssued:
                 voucher.Resend(sequence.LeaseUntilUtc ?? nowUtc);
@@ -156,6 +162,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
                 voucher.RequireReview(ArcaIssueDateWindow.Admits(voucher.Concept, voucher.RequestedOn, today)
                     ? ArcaVoucherReviewReason.DateBeforeLastVoucher : ArcaVoucherReviewReason.DateOutOfRange, nowUtc);
                 sequence.ReleasePending(voucher.Id);
+                vouchers.AddActionNotice(voucher.RequestKey);
                 break;
             case ArcaReconciliation.Issued when found!.AuthorizationDueOn is { } due:
                 voucher.Authorize(found.AuthorizationCode!, due, null, nowUtc);
@@ -167,9 +174,11 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
             case ArcaReconciliation.Taken:
                 // H3: what the review saw: ARCA has at least this number (the last one is only asked when it does not have it).
                 voucher.RequireReview(ArcaVoucherReviewReason.NumberTaken, nowUtc, Math.Max(lastAuthorized, work.Request.Number));
+                vouchers.AddActionNotice(voucher.RequestKey);
                 break;
             default:
                 voucher.RequireReview(ArcaVoucherReviewReason.NumberMissing, nowUtc, lastAuthorized);
+                vouchers.AddActionNotice(voucher.RequestKey);
                 break;
         }
 
@@ -186,7 +195,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
         return true;
     }
 
-    private static void Complete(ArcaVoucher voucher, ArcaVoucherSequence sequence, ArcaAuthorization authorization, DateTime nowUtc)
+    private void Complete(ArcaVoucher voucher, ArcaVoucherSequence sequence, ArcaAuthorization authorization, DateTime nowUtc)
     {
         var messages = ArcaVoucherRowPolicy.Messages(authorization);
         switch (authorization)
@@ -198,6 +207,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
             case { Result: ArcaAuthorizationResult.Rejected }:
                 voucher.Reject(ArcaVoucherRowPolicy.FailureCode(authorization, ArcaInvoicingErrors.RejectedWithoutReason.Code), messages, nowUtc);
                 sequence.ReleasePending(voucher.Id);
+                vouchers.AddActionNotice(voucher.RequestKey);
                 break;
             default:
                 voucher.MarkUncertain(ArcaVoucherRowPolicy.FailureCode(authorization, ArcaInvoicingErrors.AnswerUnclear.Code), nowUtc);

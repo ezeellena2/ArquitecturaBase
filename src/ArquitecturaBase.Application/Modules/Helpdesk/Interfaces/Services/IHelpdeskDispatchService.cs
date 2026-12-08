@@ -19,6 +19,9 @@ public interface IHelpdeskDispatchService
     /// </summary>
     Task<HelpdeskDispatchWorkResponse?> ReserveAsync(Guid requestId, CancellationToken cancellationToken);
 
+    /// <summary>Reserva el pedido cuando acaba de llegar el aviso de su clasificación con IA terminada.</summary>
+    Task<HelpdeskDispatchWorkResponse?> ReserveAsync(Guid requestId, bool classificationCompleted, CancellationToken cancellationToken);
+
     /// <summary>
     /// Busca (si el intento anterior quedó incierto) o crea el ticket, guarda su clave apenas existe y sube las capturas que
     /// faltan. No guarda el resultado: eso es <see cref="CompleteAsync"/>.

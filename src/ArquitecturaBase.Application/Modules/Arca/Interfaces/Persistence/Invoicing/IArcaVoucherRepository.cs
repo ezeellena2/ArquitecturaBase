@@ -36,4 +36,8 @@ public interface IArcaVoucherRepository
     void Add(ArcaVoucher voucher);
 
     void Add(ArcaVoucherSequence sequence);
+
+    void AddPendingNotice();
+
+    void AddActionNotice(Guid requestKey);
 }

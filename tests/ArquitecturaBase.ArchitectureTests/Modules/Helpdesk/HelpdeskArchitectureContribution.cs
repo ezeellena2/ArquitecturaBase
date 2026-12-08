@@ -12,10 +12,12 @@ internal sealed class HelpdeskArchitectureContribution : IModuleArchitectureCont
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
 
     // Coordinadores de pasos (ADR 0001, enmienda del 2026-12-06), sin límite propio: «Actualizar» reserva la consulta, pregunta a Jira y
-    // guarda o anota la falla con HelpdeskSyncSteps; la clasificación guarda con HelpdeskClassificationSteps antes y después de la IA.
+    // guarda o anota la falla con HelpdeskSyncSteps; la clasificación guarda con HelpdeskClassificationSteps antes y después de la IA; y la
+    // ronda de Wolverine (MW5) despacha primero el pedido recién clasificado y después el resto vencido, cada paso en su scope.
     public IReadOnlyCollection<string> StepCoordinators =>
     [
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskSyncService",
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskClassificationService",
+        "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskDispatchRoundService",
     ];
 }

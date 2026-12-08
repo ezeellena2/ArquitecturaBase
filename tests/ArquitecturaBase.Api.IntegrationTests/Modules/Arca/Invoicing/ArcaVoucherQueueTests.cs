@@ -527,28 +527,32 @@ public sealed class ArcaVoucherQueueTests(ApiFactory factory) : IDisposable
         }
     }
 
-    // H33: the worker goes on without its pause while it asks for CAEs: three vouchers go out without the clock moving.
+    // H33: the round goes on without pausing while it asks for CAEs: three vouchers go out without the clock moving.
     [Fact]
     public async Task The_worker_does_not_pause_between_vouchers_it_issues()
     {
         var ct = TestContext.Current.CancellationToken;
         Arca();
         await ArcaVoucherScenario.ConnectAsync(factory, authority);
-        var worker = new ArcaVoucherBackgroundService(factory.Services.GetRequiredService<ArcaVoucherProcessor>(),
-            Microsoft.Extensions.Options.Options.Create(new ArcaVoucherWorkerOptions()), factory.Clock,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<ArcaVoucherBackgroundService>.Instance);
+        var start = factory.Clock.GetUtcNow();
         try
         {
             ArcaVoucherOrder[] orders = [ArcaVoucherScenario.Order(Today), ArcaVoucherScenario.Order(Today), ArcaVoucherScenario.Order(Today)];
             foreach (var order in orders) await EnqueueAsync(order);
 
-            await worker.StartAsync(ct);
-            await WaitUntilAsync(() => orders.All(order => VoucherAsync(order.RequestKey).GetAwaiter().GetResult().State == ArcaVoucherState.Authorized), ct);
+            await using var scope = factory.Services.CreateAsyncScope();
+            var delay = await scope.ServiceProvider.GetRequiredService<IArcaVoucherRoundService>().RunAsync(ct);
+
+            // Sin almacén privado en la factory base, los tres CAEs salen en la misma ronda sin mover el reloj y sus PDFs quedan para 30 s.
+            Assert.Equal(TimeSpan.FromSeconds(30), delay);
+            Assert.Equal(start, factory.Clock.GetUtcNow());
+            foreach (var order in orders)
+            {
+                Assert.Equal(ArcaVoucherState.Authorized, (await VoucherAsync(order.RequestKey)).State);
+            }
         }
         finally
         {
-            await worker.StopAsync(CancellationToken.None);
-            worker.Dispose();
             await ArcaVoucherScenario.RemoveAsync(factory);
         }
     }

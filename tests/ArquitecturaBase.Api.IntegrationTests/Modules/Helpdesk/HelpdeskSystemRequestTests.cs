@@ -159,14 +159,14 @@ public sealed class HelpdeskSystemRequestTests(ApiFactory factory)
     public async Task A_failure_of_the_module_itself_creates_nothing()
     {
         await using var host = Host(NewJira());
-        var category = typeof(HelpdeskDispatchBackgroundService).FullName!;
+        var category = typeof(HelpdeskDispatchProcessor).FullName!;
         var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(category);
         var exception = new InvalidOperationException(ExceptionText);
 
         logger.Log(LogLevel.Critical, new EventId(1, "RoundFailed"), "state", exception, (state, _) => state);
         await Failures(host).ProcessPendingAsync(Ct);
 
-        Assert.Empty(await SystemRequestsAtAsync(nameof(HelpdeskDispatchBackgroundService)));
+        Assert.Empty(await SystemRequestsAtAsync(nameof(HelpdeskDispatchProcessor)));
     }
 
     [Fact]
@@ -376,8 +376,8 @@ public sealed class HelpdeskSystemRequestTests(ApiFactory factory)
     private static HelpdeskFailureBackgroundService Failures(WebApplicationFactory<Program> host) =>
         host.Services.GetRequiredService<HelpdeskFailureBackgroundService>();
 
-    private static HelpdeskDispatchBackgroundService Dispatch(WebApplicationFactory<Program> host) =>
-        host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Dispatch(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
     // As a refresh would leave it after support resolves the ticket in Jira.
     private Task ResolveInAppAsync(Guid requestId) => factory.InTransactionAsync(async services =>

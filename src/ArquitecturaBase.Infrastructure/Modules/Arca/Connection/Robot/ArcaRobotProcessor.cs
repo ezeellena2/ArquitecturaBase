@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot;
 /// del robot es un bug: se registra el tipo y el lado queda frenado por pantalla cambiada, que avisa al dueño.
 /// </summary>
 internal sealed partial class ArcaRobotProcessor(IServiceScopeFactory scopes, IArcaDelegationRobot robot, TimeProvider timeProvider,
-    ILogger<ArcaRobotProcessor> logger)
+    ILogger<ArcaRobotProcessor> logger) : IArcaPlatformRobotProcessor
 {
     /// <summary>El lado del cliente, con la clave que llegó en memoria; al volver, nadie más la tiene.</summary>
     public async Task RunCompanyAsync(ArcaCompanyRobotWorkResponse job, ArcaFiscalCredentials credentials, CancellationToken cancellationToken)

@@ -51,8 +51,12 @@ internal sealed class ArcaVoucherReviewService(IArcaConnectionRepository connect
         if (reviewed.IsFailure) return reviewed.Error;
 
         // Sin número, la secuencia deja de esperarla.
-        if (heldNumber && !voucher.HoldsNumber && await vouchers.GetSequenceAsync(sequenceRow, cancellationToken) is { } sequence)
+        var freedSequence = heldNumber && !voucher.HoldsNumber;
+        if (freedSequence && await vouchers.GetSequenceAsync(sequenceRow, cancellationToken) is { } sequence)
             sequence.ReleasePending(voucher.Id);
+        if (freedSequence || voucher.State is ArcaVoucherState.Queued or ArcaVoucherState.Uncertain)
+            vouchers.AddPendingNotice();
+        vouchers.AddActionNotice(voucher.RequestKey);
         return ArcaVoucherRowPolicy.Response(voucher);
     }
 
@@ -75,6 +79,8 @@ internal sealed class ArcaVoucherReviewService(IArcaConnectionRepository connect
         await connections.LockConnectionAsync(cancellationToken);
         if (await vouchers.GetVoucherByRequestAsync(requestKey, cancellationToken) is not { } voucher) return ArcaInvoicingErrors.VoucherNotFound;
         var cancelled = voucher.Cancel(timeProvider.GetUtcNow().UtcDateTime);
-        return cancelled.IsFailure ? cancelled.Error : ArcaVoucherRowPolicy.Response(voucher);
+        if (cancelled.IsFailure) return cancelled.Error;
+        vouchers.AddActionNotice(voucher.RequestKey);
+        return ArcaVoucherRowPolicy.Response(voucher);
     }
 }

@@ -46,4 +46,32 @@ internal sealed class ArcaVoucherReader(ApplicationDbContext dbContext) : IArcaV
                 x.CaeDueOn, x.IssuedOn, x.RequestedOn, x.Total, x.FailureCode, x.WaitedForArca, x.NextAttemptAtUtc, x.Revision, x.PdfStorageKey,
                 x.PdfSha256, x.PdfSize, x.PayloadJson, x.MessagesJson, x.Failures))
             .ToListAsync(cancellationToken);
+
+    public async Task<DateTime?> FindNextDueAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var sequences = dbContext.Set<ArcaVoucherSequence>().AsNoTracking();
+        var vouchers = dbContext.Set<ArcaVoucher>().AsNoTracking();
+
+        var dueVoucher = await vouchers
+            .Where(v => (v.State == ArcaVoucherState.Queued || v.State == ArcaVoucherState.Sending || v.State == ArcaVoucherState.Uncertain)
+                && !sequences.Any(s => s.Environment == v.Environment && s.Cuit == v.Cuit && s.PointOfSale == v.PointOfSale && s.VoucherType == v.VoucherType
+                    && ((s.LeaseUntilUtc != null && s.LeaseUntilUtc > nowUtc)
+                        || (s.PendingVoucherId != null && vouchers.Any(p => p.Id == s.PendingVoucherId && p.State == ArcaVoucherState.NeedsReview)))))
+            .MinAsync(v => (DateTime?)v.NextAttemptAtUtc, cancellationToken);
+
+        var dueLease = await sequences
+            .Where(s => s.LeaseUntilUtc != null && s.LeaseUntilUtc > nowUtc
+                && vouchers.Any(v => v.Environment == s.Environment && v.Cuit == s.Cuit && v.PointOfSale == s.PointOfSale && v.VoucherType == s.VoucherType
+                    && (v.State == ArcaVoucherState.Queued || v.State == ArcaVoucherState.Sending || v.State == ArcaVoucherState.Uncertain)))
+            .MinAsync(s => s.LeaseUntilUtc, cancellationToken);
+
+        var duePdf = await vouchers
+            .Where(v => v.State == ArcaVoucherState.Authorized && v.PdfStorageKey == null)
+            .MinAsync(v => (DateTime?)v.NextAttemptAtUtc, cancellationToken);
+
+        return Earliest(Earliest(dueVoucher, dueLease), duePdf);
+    }
+
+    private static DateTime? Earliest(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null || first <= second ? first : second;
 }

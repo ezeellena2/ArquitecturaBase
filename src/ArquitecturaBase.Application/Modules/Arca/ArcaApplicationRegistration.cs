@@ -48,6 +48,7 @@ public static class ArcaApplicationRegistration
         services.TryAddScoped<ArcaRobotAlertPolicy>();
         services.TryAddScoped<IArcaRobotRunStore, ArcaRobotRunStore>();
         services.TryAddScoped<IArcaRobotService, ArcaRobotService>();
+        services.TryAddScoped<IArcaPlatformRobotRoundService, ArcaPlatformRobotRoundService>();
     }
 
     private static void AddRegistry(IServiceCollection services)
@@ -67,6 +68,7 @@ public static class ArcaApplicationRegistration
         services.TryAddScoped<IArcaVoucherService, ArcaVoucherService>();
         services.TryAddScoped<IArcaVoucherReviewService, ArcaVoucherReviewService>();
         services.TryAddScoped<IArcaVoucherStore, ArcaVoucherStore>();
+        services.TryAddScoped<IArcaVoucherRoundService, ArcaVoucherRoundService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPrivateFileRetentionSource, ArcaPrivateFileRetentionSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordIssuer, ArcaStructuredRecordIssuer>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredPartyLookup, ArcaStructuredPartyLookup>());

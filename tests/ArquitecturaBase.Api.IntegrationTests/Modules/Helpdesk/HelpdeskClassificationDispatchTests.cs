@@ -242,7 +242,7 @@ public sealed class HelpdeskClassificationDispatchTests(ApiFactory factory)
         await using var second = Host(jira, assistant);
 
         // Each host is built here, one after the other: two hosts built at once share the files of the factory.
-        HelpdeskDispatchBackgroundService[] workers = [Worker(first), Worker(second)];
+        HelpdeskDispatchProcessor[] workers = [Worker(first), Worker(second)];
         var requestId = await AddAsync();
         try
         {
@@ -304,10 +304,10 @@ public sealed class HelpdeskClassificationDispatchTests(ApiFactory factory)
             HelpdeskTestModule.UseAssistant(services, assistant);
         }));
 
-    private static HelpdeskDispatchBackgroundService Worker(WebApplicationFactory<Program> host) =>
-        host.Services.GetRequiredService<HelpdeskDispatchBackgroundService>();
+    private static HelpdeskDispatchProcessor Worker(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<HelpdeskDispatchProcessor>();
 
-    private static Task BothAsync(HelpdeskDispatchBackgroundService[] workers) =>
+    private static Task BothAsync(HelpdeskDispatchProcessor[] workers) =>
         Task.WhenAll(workers.Select(worker => Task.Run(() => worker.ProcessDueAsync(Ct), Ct)));
 
     private static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";

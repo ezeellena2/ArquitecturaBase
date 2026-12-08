@@ -12,9 +12,11 @@ internal sealed class ArcaTransactionContribution : IModuleArchitectureContribut
     // - El robot reserva la empresa y, si su cola está llena, cierra enseguida la corrida (IArcaRobotRunStore, un límite por paso).
     // - La constancia pide el ticket compartido (que el proveedor guarda en sus pasos), consulta el padrón fuera de toda transacción y
     //   después guarda la empresa.
+    // - La ronda de comprobantes de Wolverine (MW5) drena las secuencias listas y sus PDFs enseguida después del CAE, cada paso en su scope.
     public IReadOnlyCollection<string> StepCoordinators =>
     [
         "ArquitecturaBase.Application.Modules.Arca.Services.Connection.ArcaRobotService",
         "ArquitecturaBase.Application.Modules.Arca.Channels.Registry.ArcaRegistryServiceDefinition",
+        "ArquitecturaBase.Application.Modules.Arca.Services.Invoicing.ArcaVoucherRoundService",
     ];
 }

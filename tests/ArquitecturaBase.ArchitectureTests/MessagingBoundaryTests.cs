@@ -147,10 +147,7 @@ public sealed class MessagingBoundaryTests
     }
 
     private static bool IsServiceContract(Type type) =>
-        type.IsInterface
-        && type.Namespace is { } contracts
-        && contracts.StartsWith("ArquitecturaBase.Application.", StringComparison.Ordinal)
-        && contracts.EndsWith(".Interfaces.Services", StringComparison.Ordinal);
+        type.IsInterface && type.ResidesIn("ArquitecturaBase.Application.Interfaces.Services");
 
     // Ids, enums y números: el contenido sigue en nuestras tablas, cifrado (ADR 0015).
     private static bool IsId(Type type)

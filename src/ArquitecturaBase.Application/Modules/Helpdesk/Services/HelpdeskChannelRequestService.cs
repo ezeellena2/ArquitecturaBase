@@ -1,10 +1,10 @@
 using ArquitecturaBase.Application.Common.Exceptions;
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.Helpdesk.Channels;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
-using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
@@ -20,7 +20,7 @@ internal sealed class HelpdeskChannelRequestService(
     IOptions<HelpdeskOptions> options,
     HelpdeskChannelRequestRecorder recorder,
     IHelpdeskRequestReader reader,
-    IHelpdeskDispatchSignal signal,
+    IMessageOutbox outbox,
     IUnitOfWork unitOfWork,
     ILogger<HelpdeskChannelRequestService> logger) : IHelpdeskChannelRequestService
 {
@@ -79,7 +79,12 @@ internal sealed class HelpdeskChannelRequestService(
             try
             {
                 created = await unitOfWork.ExecuteInTransactionAsync(
-                    ct => recorder.RecordInTransactionAsync(request, validated.Value, account.Value, copied.Value, limitPerHour, ct),
+                    async ct =>
+                    {
+                        var recorded = await recorder.RecordInTransactionAsync(request, validated.Value, account.Value, copied.Value, limitPerHour, ct);
+                        if (recorded.IsSuccess) outbox.Publish(new HelpdeskDispatchesPending());
+                        return recorded;
+                    },
                     CommitPolicy.OnSuccess,
                     cancellationToken);
             }
@@ -97,7 +102,6 @@ internal sealed class HelpdeskChannelRequestService(
 
             if (created.IsFailure) return created.Error;
 
-            signal.Notify();
             // Without waiting for the ticket (AB-256): the dispatch waits for the classification up to a minute, and the channel's
             // inbound round answers its chats one at a time. The chat answers with the link to the request instead of its number.
             return new SupportRequestCreatedResponse(created.Value.Id, null);

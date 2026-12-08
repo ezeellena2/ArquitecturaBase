@@ -19,10 +19,19 @@ internal sealed class FakeArcaRobotRuns : IArcaRobotRunRepository, IArcaRobotRun
 
     public Task<ArcaRobotRun?> GetAsync(Guid runId, CancellationToken cancellationToken) => Task.FromResult(Runs.SingleOrDefault(run => run.Id == runId));
 
+    public int PlatformNotices { get; private set; }
+
     public void Add(ArcaRobotRun run)
     {
         Assert.True(InTransaction(), "ARCA robot writes happen inside the unit of work.");
         Runs.Add(run);
+        if (run.Side == ArcaRobotSide.Platform) PlatformNotices++;
+    }
+
+    public void AddPlatformNotice()
+    {
+        Assert.True(InTransaction(), "ARCA robot writes happen inside the unit of work.");
+        PlatformNotices++;
     }
 
     public Task<IReadOnlyList<ArcaRobotRunRow>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ArcaRobotRunRow>>(
@@ -33,6 +42,12 @@ internal sealed class FakeArcaRobotRuns : IArcaRobotRunRepository, IArcaRobotRun
     public Task<IReadOnlyList<Guid>> ListDuePlatformRunsAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>([.. Runs.Where(run => run.Side == ArcaRobotSide.Platform
             && ((run.Status == ArcaRobotRunStatus.Waiting && run.NextAttemptAtUtc <= nowUtc) || run.IsInterrupted(nowUtc))).Select(run => run.Id)]);
+
+    public Task<DateTime?> FindNextDuePlatformAtAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(Runs
+            .Where(run => run.Side == ArcaRobotSide.Platform && run.Status is ArcaRobotRunStatus.Waiting or ArcaRobotRunStatus.Running)
+            .Select(run => run.Status == ArcaRobotRunStatus.Waiting ? (DateTime?)run.NextAttemptAtUtc : run.LeaseExpiresAtUtc)
+            .Min());
 }
 
 /// <summary>La cola en memoria del host: guarda lo encolado y, con <see cref="WhenEnqueued"/>, deja ver el momento del encolado.</summary>

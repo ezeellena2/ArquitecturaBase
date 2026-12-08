@@ -431,7 +431,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <see cref="HelpdeskRequestErrors.NotDue"/>: la reserva siguiente, pasada la espera, lo toma y busca antes de crear.
     /// Como cambia el pedido aunque devuelva un error, quien reserva guarda con <c>CommitPolicy.OnAnyResult</c>.
     /// </summary>
-    public Result Reserve(Guid owner, DateTime untilUtc, DateTime nowUtc)
+    public Result Reserve(Guid owner, DateTime untilUtc, DateTime nowUtc, bool classificationCompleted = false)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(owner, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(untilUtc, nowUtc);
@@ -443,7 +443,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
             return HelpdeskRequestErrors.NotDue;
         }
 
-        if (NextAttemptAtUtc is not { } next || next > nowUtc) return HelpdeskRequestErrors.NotDue;
+        var classifiedNow = classificationCompleted && TicketKey is null && ClassificationState == HelpdeskClassificationState.Requested;
+        if (!classifiedNow && (NextAttemptAtUtc is not { } next || next > nowUtc)) return HelpdeskRequestErrors.NotDue;
 
         LeaseOwner = owner;
         LeaseExpiresAtUtc = untilUtc;
