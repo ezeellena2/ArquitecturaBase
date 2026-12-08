@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.LiveNotices;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
@@ -116,6 +117,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter(WhatsAppMetrics.MeterName))
             .WithTracing(tracing => tracing.AddSource(WhatsAppTelemetry.SourceName));
         services.AddScoped<ISaveChangesInterceptor, WhatsAppTraceInterceptor>();
+        services.AddScoped<ISaveChangesInterceptor, WhatsAppChatLiveNoticeInterceptor>();
 
         AddMessageRetention(services, section);
 

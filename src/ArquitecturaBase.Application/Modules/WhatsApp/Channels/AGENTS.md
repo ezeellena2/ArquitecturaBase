@@ -10,6 +10,7 @@ Implementa puertos neutrales de `Application/Interfaces/Channels` con lo que sab
 | `WhatsAppInvitationChannel` | `IInvitationChannel` | chequea disponibilidad, número, consentimiento y nombre, en ese orden; encola la plantilla o marca la invitación no enviada |
 | `WhatsAppInvitationDeliveryStatusSource` | `IInvitationDeliveryStatusSource` | último estado de Meta del saliente; Pending sin id |
 | `WhatsAppPermissionCatalogSource` | `IPermissionCatalogSource` | códigos y textos del módulo |
+| `WhatsAppLiveNoticeTypeSource` | `ILiveNoticeTypeSource` | `whatsapp.chat` con permiso `whatsapp.read` (ADR 0043) |
 | `WhatsAppStructuredFormChannel` | `IStructuredFormChannel` (`phone`) | chequeo local; Accept, Status y Preview por los servicios de Flows |
 | `WhatsAppStructuredRecordActionChannel` | `IStructuredRecordActionChannel` (`phone`) | avisos de reglas por `IWhatsAppFormActionService`, con botones si traen opciones |
 | `WhatsAppStructuredRecordOriginSource` | `IStructuredRecordOriginSource` | canal, remitente e instante de respuestas, por lote |
@@ -39,4 +40,4 @@ La evidencia local de retiro (`IStructuredFormChannelStateSource`) la implementa
 - [Pruebas de adaptadores](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/WhatsApp/Channels) y [del canal de formularios](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/WhatsApp/WhatsAppStructuredFormChannelTests.cs).
 - [Catálogo de permisos extensible](../../../../../docs/decisions/0010-catalogo-de-permisos-extensible.md) y [puertos de módulos](../../../../../docs/architecture/backend.md#módulos-opcionales).
 
-WhatsAppAssistantOperationCompletionSignal (scoped, `TryAddEnumerable`) recibe el aviso neutral de cierre del motor. Sólo whatsapp-assistant y whatsapp-manual despiertan la entrada de su contacto: en la UoW del cierre publica `WhatsAppInboundPending` con el outbox; el contacto es la conversación del canal o sale del pedido (`FindOperationContactAsync`). Otros identificadores no tienen efecto. No lee contenido ni guarda.
+WhatsAppAssistantOperationCompletionSignal (scoped, `TryAddEnumerable`) recibe el aviso neutral de cierre del motor. Sólo whatsapp-assistant y whatsapp-manual despiertan la entrada de su contacto: en la UoW del cierre publica `WhatsAppInboundPending` con el outbox y el aviso en vivo `whatsapp.chat` con `ILiveNoticeOutbox`; el contacto es la conversación del canal o sale del pedido (`FindOperationContactAsync`). Otros identificadores no tienen efecto. No lee contenido ni guarda.

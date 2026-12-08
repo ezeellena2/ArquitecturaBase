@@ -86,6 +86,7 @@ public static class WhatsAppApplicationRegistration
         // TryAddEnumerable: registrado dos veces, tomaría dos veces los locks.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPhoneLinkParticipant, WhatsAppPhoneLinkParticipant>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, WhatsAppPermissionCatalogSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILiveNoticeTypeSource, WhatsAppLiveNoticeTypeSource>());
 
         services.AddScoped<IWhatsAppFlowPublicationService, WhatsAppFlowPublicationService>();
         services.AddScoped<IWhatsAppFlowStatusService, WhatsAppFlowStatusService>();
