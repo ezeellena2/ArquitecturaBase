@@ -93,6 +93,17 @@ public sealed class FormCatalogsController(IFormCatalogService service, IFormCat
     public async Task<IActionResult> Update([FromRoute] Guid id, [FromBody] UpdateManualCatalogHttpRequest request, CancellationToken cancellationToken) =>
         (await service.UpdateManualAsync(id, Map(request), cancellationToken)).ToActionResult(this);
 
+    [HttpDelete("{id:guid}")]
+    [HasPermission(BusinessFormsPermissions.CatalogsManage)]
+    [EnableRateLimiting(BusinessFormsApiRegistration.WritePolicy)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete([FromRoute] Guid id, [FromBody] DeleteFormCatalogHttpRequest request, CancellationToken cancellationToken) =>
+        (await service.DeleteAsync(id, new(request.ExpectedRevision), cancellationToken)).ToActionResult(this);
+
     [HttpPost("{id:guid}/proposal/approve")]
     [HasPermission(BusinessFormsPermissions.CatalogsManage)]
     [EnableRateLimiting(BusinessFormsApiRegistration.WritePolicy)]

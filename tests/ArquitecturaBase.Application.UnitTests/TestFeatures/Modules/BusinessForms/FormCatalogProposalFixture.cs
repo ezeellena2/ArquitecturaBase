@@ -52,6 +52,7 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
         new Dictionary<string,string?> { [culture] = "Reviewed active supervisors" }, CatalogAssistantFixture.Proposal.Filters, Assistant.Actor);
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task LockFoldersAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken ct)
     {
@@ -64,6 +65,8 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.SingleOrDefault(catalog => catalog.ProposalId == id));
     public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public void Add(BusinessFormCatalog catalog) { TransactionGuard.Require(() => Uow.InTransaction); Catalogs.Add(catalog); }
+    public void Remove(BusinessFormCatalog catalog) => throw new NotSupportedException();
+    public Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public void AddItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogFilterChoiceResponse>> ListRolesAsync(CancellationToken ct) => Task.FromResult(Roles);
@@ -83,12 +86,13 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     public Task<int> CountUsageAsync(Guid id, CancellationToken ct) => Task.FromResult(0);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>([]);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
-    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool edit, bool read, CancellationToken ct) => throw new NotSupportedException();
+    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool edit, bool read, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
 
     public Task<IReadOnlyList<FormCatalogFieldUsageRow>> ListFieldUsageAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogFieldUsageRow>>([]);
     public Task<bool> ExistsSourceUsageAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(false);
     public Task<IReadOnlyList<FormCatalogItemUsageRow>> ListItemUsesAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>([]);
     public Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson,
         IReadOnlyCollection<Guid> personFieldIds, CancellationToken cancellationToken, Guid? groupByFieldId = null) => throw new NotSupportedException();
 }

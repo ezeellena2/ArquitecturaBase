@@ -19,15 +19,22 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
     public Task<bool> ExistsSourceUsageAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(SourceInUse);
     public List<FormCatalogItemUsageRow> ItemUses { get; } = [];
     public List<Guid[]> ItemUseReads { get; } = [];
+    public List<FormCatalogUsageRow> CatalogUses { get; } = [];
+    public List<Guid[]> CatalogUseReads { get; } = [];
     public Task<IReadOnlyList<FormCatalogItemUsageRow>> ListItemUsesAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
     {
         ItemUseReads.Add([.. itemIds]);
         return Task.FromResult<IReadOnlyList<FormCatalogItemUsageRow>>(ItemUses.Where(use => itemIds.Contains(use.ItemId)).ToArray());
     }
+    public Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct)
+    {
+        CatalogUseReads.Add([.. catalogIds]);
+        return Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>(CatalogUses.Where(use => catalogIds.Contains(use.CatalogId)).ToArray());
+    }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(Items.GetValueOrDefault(catalogId) ?? (IReadOnlyList<FormCatalogStoredItemRow>)[]);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
-    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct) => throw new NotSupportedException();
+    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(0);
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();

@@ -8,6 +8,7 @@ public static class FormCatalogErrors
     public static readonly Error NotFound = Error.NotFound("Forms.Catalog.NotFound", "The catalog was not found.");
     public static readonly Error RevisionConflict = Error.Conflict("Forms.Catalog.RevisionConflict", "The catalog changed. Reload it and try again.");
     public static readonly Error Inactive = Error.Conflict("Forms.Catalog.Inactive", "The catalog is inactive.");
+    public static readonly Error InUse = Error.Conflict("Forms.Catalog.InUse", "The catalog is in use and cannot be deleted.");
     public static readonly Error ItemNotFound = Error.NotFound("Forms.Catalog.ItemNotFound", "The catalog item was not found.");
     public static readonly Error ItemInUse = Error.Conflict("Forms.Catalog.ItemInUse", "The catalog item is in use and cannot be deleted.");
     public static readonly Error ManualItemsUnavailable = Error.Conflict("Forms.Catalog.ManualItemsUnavailable", "This catalog does not contain manual items.");

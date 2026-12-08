@@ -9,14 +9,30 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
     public BusinessFormCatalog? Catalog { get; private set; } = catalog;
     public List<BusinessFormCatalogItem> Items { get; } = items?.ToList() ?? [];
     public List<Guid> Locks { get; } = [];
+    public List<string> LockSteps { get; } = [];
+    public HashSet<Guid> CatalogsWithFolders { get; } = [];
+    public Action? WhileLocking { get; set; }
 
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
-    public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task LockDefinitionsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        LockSteps.Add("definitions");
+        return Task.CompletedTask;
+    }
+    public Task LockFoldersAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        LockSteps.Add("folders");
+        return Task.CompletedTask;
+    }
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Locks.Add(id);
+        LockSteps.Add("catalog:" + id.ToString("N"));
+        WhileLocking?.Invoke();
         return Task.CompletedTask;
     }
 
@@ -32,6 +48,17 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
         Task.FromResult(Items.Where(item => item.CatalogId == id).ToList());
 
     public void Add(BusinessFormCatalog value) => Catalog = value;
+
+    public void Remove(BusinessFormCatalog value)
+    {
+        if (Catalog?.Id == value.Id) Catalog = null;
+    }
+
+    public Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken)
+    {
+        CatalogsWithFolders.Remove(catalogId);
+        return Task.CompletedTask;
+    }
 
     public void AddItems(IEnumerable<BusinessFormCatalogItem> values) => Items.AddRange(values);
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> values) { foreach (var value in values.ToArray()) Items.Remove(value); }

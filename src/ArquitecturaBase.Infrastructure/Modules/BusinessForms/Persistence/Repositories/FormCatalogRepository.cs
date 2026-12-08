@@ -14,6 +14,9 @@ internal sealed class FormCatalogRepository(ApplicationDbContext dbContext) : IF
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Definitions], cancellationToken);
 
+    public Task LockFoldersAsync(CancellationToken cancellationToken) =>
+        dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Folders], cancellationToken);
+
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.CatalogKey(key)], cancellationToken);
 
@@ -36,6 +39,25 @@ internal sealed class FormCatalogRepository(ApplicationDbContext dbContext) : IF
     {
         dbContext.RequireTransaction();
         dbContext.Set<BusinessFormCatalog>().Add(catalog);
+    }
+
+    // Only a catalog nothing has ever used: the service checks it under the definitions, catalog and folders locks.
+    public void Remove(BusinessFormCatalog catalog)
+    {
+        dbContext.RequireTransaction();
+        dbContext.Set<BusinessFormCatalog>().Remove(catalog);
+    }
+
+    public async Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken)
+    {
+        dbContext.RequireTransaction();
+        var memberships = await dbContext.Set<BusinessFormFolderMembership>()
+            .Where(membership => membership.ItemKind == FormFolderItemKind.Catalog && membership.ItemId == catalogId)
+            .ToListAsync(cancellationToken);
+        if (memberships.Count > 0)
+        {
+            dbContext.Set<BusinessFormFolderMembership>().RemoveRange(memberships);
+        }
     }
 
     // Only an item nothing uses: the service checks it under the catalog lock. The deferred unique keys allow renumbering.

@@ -24,7 +24,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (original.IsFailure) return original.Error;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
         var result = await unitOfWork.ExecuteInTransactionAsync(ct => CreateCoreAsync(request, ct), CommitPolicy.OnSuccess, cancellationToken);
-        return await WithUsageCountAsync(result, canReadForms, cancellationToken);
+        return await WithUsageAndDeletionAsync(result, access.Value, canReadForms, cancellationToken);
     }
 
     public async Task<Result<FormCatalogSaveResponse>> UpdateManualAsync(Guid id, UpdateManualCatalogRequest request, CancellationToken cancellationToken)
@@ -34,7 +34,17 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
         var result = await unitOfWork.ExecuteInTransactionAsync(ct => UpdateCoreAsync(id, request, ct), CommitPolicy.OnSuccess, cancellationToken);
-        return await WithUsageCountAsync(result, canReadForms, cancellationToken);
+        return await WithUsageAndDeletionAsync(result, access.Value, canReadForms, cancellationToken);
+    }
+
+    public async Task<Result> DeleteAsync(Guid id, DeleteFormCatalogRequest request, CancellationToken cancellationToken)
+    {
+        var access = await accessGuard.CheckAsync(true, cancellationToken);
+        if (access.IsFailure) return access.Error;
+        if (request.ExpectedRevision is null or < 1 or > 9007199254740991)
+            return FieldErrors.On(FormCatalogErrors.ContentInvalid, "expectedRevision");
+        return await unitOfWork.ExecuteInTransactionAsync(ct => DeleteCoreAsync(id, request.ExpectedRevision.Value, ct),
+            CommitPolicy.OnSuccess, cancellationToken);
     }
 
     public async Task<Result<FormCatalogDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -45,8 +55,14 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (row is null) return FormCatalogErrors.NotFound;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
         int? usageCount = canReadForms ? await reader.CountUsageAsync(id, cancellationToken) : null;
-        var detail = Map(row, usageCount, null) with { Proposal = await FormCatalogProposalPresentation.ReadAsync(
-            row.ProposalEvidenceJson, row.ProposalState, row.ProposalDecidedByUserId, row.ProposalDecidedAtUtc, users, cancellationToken) };
+        var deletion = await DescribeDeletionAsync(row.Id, row.Kind, row.ProposalState, row.Revision, row.ItemsCount,
+            access.Value, canReadForms, cancellationToken);
+        var detail = Map(row, usageCount, null) with
+        {
+            Proposal = await FormCatalogProposalPresentation.ReadAsync(
+                row.ProposalEvidenceJson, row.ProposalState, row.ProposalDecidedByUserId, row.ProposalDecidedAtUtc, users, cancellationToken),
+            Deletion = deletion,
+        };
         var items = row.FieldsJson is null && row.PresentationJson is null ? [] : await reader.ListAllItemsAsync(id, cancellationToken);
         return await FormCatalogFieldPresentation.DescribeAsync(detail, row.FieldsJson, row.PresentationJson, items, reader, canReadForms, cancellationToken);
     }
@@ -59,7 +75,20 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var localized = request with { DisplayCulture = Culture() };
         var canEdit = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.CatalogsManage, cancellationToken);
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
-        return await reader.FindPageAsync(localized, canEdit, canReadForms, cancellationToken);
+        var page = await reader.FindPageAsync(localized, canEdit, canReadForms, cancellationToken);
+        var deletableIds = page.Items.Where(item => item.Deletion is not null).Select(item => item.Id).ToArray();
+        if (deletableIds.Length == 0) return page;
+        var uses = (await reader.ListUsesAsync(deletableIds, cancellationToken)).ToLookup(use => use.CatalogId);
+        var canReadRecords = canReadForms && await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.RecordsRead, cancellationToken);
+        var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(access.Value, accessGuard, cancellationToken);
+        return page with
+        {
+            Items = page.Items.Select(item => item.Deletion is not { } current ? item : item with
+            {
+                Deletion = FormCatalogDeletionPolicy.DescribeDeletable(current.Revision, current.ItemsCount, uses[item.Id],
+                    localized.DisplayCulture, canReadForms, canReadRecords, canReadPersonAttributes),
+            }).ToArray(),
+        };
     }
 
     public async Task<Result<PagedResult<FormCatalogItemResponse>>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
@@ -111,7 +140,11 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var recorded = recorder.Record(catalog, [], request.Items!, fieldContext: fields.Value.Context);
         if (recorded.IsFailure) return recorded.Error;
         repository.Add(catalog);
-        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count), catalog.FieldsJson,
+        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count) with
+        {
+            Proposal = await FormCatalogProposalPresentation.ReadAsync(catalog.ProposalEvidenceJson, catalog.ProposalState,
+                catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct),
+        }, catalog.FieldsJson,
             catalog.PresentationJson, FormCatalogFieldPresentation.ToRows(recorded.Value.Items), reader, canReadForms, ct, fields.Value.Context.Sources);
         return new FormCatalogSaveResponse(detail, recorded.Value.IdentityMap, fields.Value.IdentityMap);
     }
@@ -157,7 +190,11 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (recorded.IsFailure) return recorded.Error;
         var updated = catalog.UpdateManual(request.ExpectedRevision!.Value, FormCatalogProposalPolicy.Texts(request.Name), FormCatalogProposalPolicy.Texts(request.Description), request.IsActive);
         if (updated.IsFailure) return updated.Error;
-        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count), catalog.FieldsJson,
+        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count) with
+        {
+            Proposal = await FormCatalogProposalPresentation.ReadAsync(catalog.ProposalEvidenceJson, catalog.ProposalState,
+                catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct),
+        }, catalog.FieldsJson,
             catalog.PresentationJson, FormCatalogFieldPresentation.ToRows(recorded.Value.Items), reader, canReadForms, ct, fields.Value.Context.Sources);
         return new FormCatalogSaveResponse(detail, recorded.Value.IdentityMap, fields.Value.IdentityMap);
     }
@@ -182,6 +219,38 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         return Result.Success();
     }
 
+    private async Task<Result> DeleteCoreAsync(Guid id, long expectedRevision, CancellationToken ct)
+    {
+        // BC1-A: definitions first (capture order), then the catalog, then folders before removing memberships.
+        await repository.LockDefinitionsAsync(ct);
+        await repository.LockAsync(id, ct);
+        await repository.LockFoldersAsync(ct);
+        var access = await accessGuard.CheckAsync(true, ct);
+        if (access.IsFailure) return access.Error;
+        var catalog = await repository.GetAsync(id, ct);
+        if (catalog is null) return FormCatalogErrors.NotFound;
+        if (catalog.Kind == BusinessFormCatalogKind.External) return FormCatalogErrors.ReadOnly;
+        if (catalog.ProposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded
+            || catalog.Revision != expectedRevision)
+        {
+            return FormCatalogErrors.RevisionConflict;
+        }
+        var uses = await reader.ListUsesAsync([id], ct);
+        if (uses.Count > 0)
+        {
+            var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, ct);
+            var canReadRecords = canReadForms && await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.RecordsRead, ct);
+            var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(access.Value, accessGuard, ct);
+            return FormCatalogDeletionPolicy.InUseError(
+                FormCatalogDeletionPolicy.MapUses(uses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes));
+        }
+        var items = await repository.ListItemsAsync(id, ct);
+        if (items.Count > 0) repository.RemoveItems(items);
+        await repository.RemoveFolderMembershipsAsync(id, ct);
+        repository.Remove(catalog);
+        return Result.Success();
+    }
+
     private async Task LockCatalogsAsync(Guid id, IReadOnlyList<FormCatalogFieldSaveRequest?>? fields, CancellationToken ct)
     {
         // An inactive field can change its source or rules too, and is then validated against that source.
@@ -189,13 +258,31 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         foreach (var catalogId in sourceIds.Append(id).Distinct().Order()) await repository.LockAsync(catalogId, ct);
     }
 
-    private async Task<Result<FormCatalogSaveResponse>> WithUsageCountAsync(Result<FormCatalogSaveResponse> result, bool canReadForms,
-        CancellationToken cancellationToken)
+    private async Task<Result<FormCatalogSaveResponse>> WithUsageAndDeletionAsync(Result<FormCatalogSaveResponse> result, Guid actor,
+        bool canReadForms, CancellationToken cancellationToken)
     {
         if (result.IsFailure) return result.Error;
         var response = result.Value;
         int? usageCount = canReadForms ? await reader.CountUsageAsync(response.Catalog.Id, cancellationToken) : null;
-        return response with { Catalog = response.Catalog with { UsageCount = usageCount } };
+        var state = response.Catalog.Proposal is { State: var s } ? Enum.Parse<BusinessFormCatalogProposalState>(s) : (BusinessFormCatalogProposalState?)null;
+        var deletion = await DescribeDeletionAsync(response.Catalog.Id, response.Catalog.Kind, state, response.Catalog.Revision,
+            response.Catalog.ItemsCount, actor, canReadForms, cancellationToken);
+        return response with { Catalog = response.Catalog with { UsageCount = usageCount, Deletion = deletion } };
+    }
+
+    private async Task<FormCatalogDeletionResponse?> DescribeDeletionAsync(Guid id, string kind, BusinessFormCatalogProposalState? proposalState,
+        long revision, int? itemsCount, Guid actor, bool canReadForms, CancellationToken cancellationToken)
+    {
+        if (kind == FormCatalogKindPolicy.External
+            || proposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded)
+        {
+            return null;
+        }
+        var uses = await reader.ListUsesAsync([id], cancellationToken);
+        var canReadRecords = canReadForms && await accessGuard.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, cancellationToken);
+        var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(actor, accessGuard, cancellationToken);
+        return FormCatalogDeletionPolicy.Describe(kind, proposalState, revision, itemsCount, uses, Culture(),
+            canReadForms, canReadRecords, canReadPersonAttributes);
     }
 
     private static FormCatalogDetailResponse Map(FormCatalogStoredRow row, int? usageCount, string? unavailableReasonCode) => new(row.Id, row.Key, ReadTexts(row.NameJson),

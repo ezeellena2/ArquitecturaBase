@@ -176,6 +176,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         throw new NotSupportedException("An import never reads every sheet.");
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task LockFoldersAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken ct)
     {
@@ -195,6 +196,8 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         return Task.FromResult(Items.Where(item => item.CatalogId == id).ToList());
     }
     public void Add(BusinessFormCatalog catalog) => throw new NotSupportedException();
+    public void Remove(BusinessFormCatalog catalog) => throw new NotSupportedException();
+    public Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public void AddItems(IEnumerable<BusinessFormCatalogItem> items) { Assert.True(Work.InTransaction); Items.AddRange(items); }
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
@@ -226,7 +229,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid id, CancellationToken ct) { UsageReads++; return Task.FromResult(UsageCount); }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
-    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct) => throw new NotSupportedException();
+    public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public static FormSpreadsheetRow Row(int number, params string[] cells) => new(number, cells.Select(value => new FormSpreadsheetCell(value)).ToArray());
     private static Dictionary<string, string> Texts() => new() { ["es"] = "Propio", ["en"] = "Own" };
@@ -235,6 +238,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         Task.FromResult<IReadOnlyList<FormCatalogFieldUsageRow>>(FieldUses.Where(use => fieldIds.Contains(use.FieldId)).ToArray());
     public Task<bool> ExistsSourceUsageAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(false);
     public Task<IReadOnlyList<FormCatalogItemUsageRow>> ListItemUsesAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>([]);
     public Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson,
         IReadOnlyCollection<Guid> personFieldIds, CancellationToken cancellationToken, Guid? groupByFieldId = null) => throw new NotSupportedException();
 }

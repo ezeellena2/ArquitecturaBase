@@ -61,3 +61,6 @@ public sealed record FormCatalogPresentationHttpRequest(IReadOnlyList<string>? T
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FormCatalogPresentationCheckHttpRequest(FormCatalogPresentationHttpRequest? Presentation);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DeleteFormCatalogHttpRequest(long? ExpectedRevision);

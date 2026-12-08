@@ -52,9 +52,17 @@ internal sealed class FormCatalogImportRecorder(IFormCatalogRepository repositor
             var marked = catalog.MarkImported(application.ExpectedRevision, sheet.Sha256, timeProvider.GetUtcNow().UtcDateTime);
             if (marked.IsFailure) return marked.Error;
         }
+        var uses = catalog.ProposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded
+            ? [] : await reader.ListUsesAsync([catalog.Id], cancellationToken);
+        var canReadRecords = canReadForms && await access.HasPermissionAsync(actor.Value, BusinessFormsPermissions.RecordsRead, cancellationToken);
+        var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(actor.Value, access, cancellationToken);
         var detail = new FormCatalogDetailResponse(catalog.Id, catalog.Key, ReadTexts(catalog.NameJson), ReadTexts(catalog.DescriptionJson),
             catalog.OriginalCulture, catalog.Kind.ToString(), catalog.Revision, catalog.IsActive, recorded.Value.Items.Count, null, null,
-            ValueType: catalog.ValueType.ToString());
+            ValueType: catalog.ValueType.ToString())
+        {
+            Deletion = FormCatalogDeletionPolicy.Describe(catalog.Kind.ToString(), catalog.ProposalState, catalog.Revision,
+                recorded.Value.Items.Count, uses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes),
+        };
         detail = await FormCatalogFieldPresentation.DescribeAsync(detail, catalog.FieldsJson, catalog.PresentationJson,
             FormCatalogFieldPresentation.ToRows(recorded.Value.Items), reader, canReadForms, cancellationToken, source.Value.Sources);
         return new FormCatalogSaveResponse(detail, new Dictionary<string, Guid>(StringComparer.Ordinal),

@@ -10,12 +10,13 @@ public interface IFormCatalogReader
     Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken,
         string? fieldValueContainmentJson = null, int limit = 201);
     Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, bool canReadRecords = false, bool canReadPersonAttributes = false);
     Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken);
     Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FormCatalogFieldUsageRow>> ListFieldUsageAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds, CancellationToken cancellationToken);
     Task<bool> ExistsSourceUsageAsync(Guid catalogId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FormCatalogItemUsageRow>> ListItemUsesAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);
     // LD1-A: with the field a question chooses first by, it also counts the values and the options of the largest one.
     Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson, IReadOnlyCollection<Guid> personFieldIds,
         CancellationToken cancellationToken, Guid? groupByFieldId = null);

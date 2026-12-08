@@ -128,18 +128,31 @@ internal sealed class FormCatalogProposalService(IFormCatalogRepository reposito
             ? FieldErrors.On(FormCatalogErrors.ContentInvalid, "filters") : localized;
     }
 
-    private async Task<FormCatalogDetailResponse> MapAsync(BusinessFormCatalog catalog, Guid actor, CancellationToken ct)
+    private async Task<FormCatalogDetailResponse> MapAsync(BusinessFormCatalog catalog, Guid actor, CancellationToken ct, int? itemsCount = 0)
     {
-        int? usage = await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Read, ct)
-            ? await catalogReader.CountUsageAsync(catalog.Id, ct) : null;
-        return await FormCatalogProposalPresentation.MapAsync(catalog, usage, users, ct);
+        var canReadForms = await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Read, ct);
+        int? usage = canReadForms ? await catalogReader.CountUsageAsync(catalog.Id, ct) : null;
+        var detail = await FormCatalogProposalPresentation.MapAsync(catalog, usage, users, ct);
+        if (catalog.ProposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded)
+            return detail;
+        var culture = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var uses = await catalogReader.ListUsesAsync([catalog.Id], ct);
+        var canReadRecords = canReadForms && await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, ct);
+        var canReadPersonAttributes = await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.PersonDataManage, ct)
+            || await permissions.HasPermissionAsync(actor, ArquitecturaBase.Domain.Authorization.Permissions.Users.Manage, ct)
+            || await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.Manage, ct);
+        return detail with
+        {
+            Deletion = FormCatalogDeletionPolicy.Describe(catalog.Kind.ToString(), catalog.ProposalState, catalog.Revision,
+                itemsCount, uses, culture, canReadForms, canReadRecords, canReadPersonAttributes),
+        };
     }
 
     // The detail of a Manual catalog, with its options and fields, as its own page reads it.
     private async Task<FormCatalogSaveResponse> ManualAsync(BusinessFormCatalog catalog, Guid actor, CancellationToken ct)
     {
         var items = await catalogReader.ListAllItemsAsync(catalog.Id, ct);
-        var detail = await MapAsync(catalog, actor, ct) with { ItemsCount = items.Count, ValueType = catalog.ValueType.ToString() };
+        var detail = await MapAsync(catalog, actor, ct, items.Count) with { ItemsCount = items.Count, ValueType = catalog.ValueType.ToString() };
         var canReadForms = detail.UsageCount is not null;
         return new FormCatalogSaveResponse(await FormCatalogFieldPresentation.DescribeAsync(detail, catalog.FieldsJson, catalog.PresentationJson,
             items, catalogReader, canReadForms, ct), new Dictionary<string, Guid>(), new Dictionary<string, Guid>());

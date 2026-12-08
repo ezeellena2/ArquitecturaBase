@@ -82,14 +82,26 @@ internal sealed class FormCatalogFiltersService(
                     if (existing.Kind != BusinessFormCatalogKind.Filters || existing.FiltersJson is null)
                         return FormDefinitionErrors.RequestConflict;
                     var saved = JsonSerializer.Deserialize<FormCatalogFilterDefinition>(existing.FiltersJson, JsonSerializerOptions.Web)!;
-                    return Result<FormCatalogSaveResponse>.Success(new FormCatalogSaveResponse(Map(existing, saved, canReadForms ? 0 : null), EmptyIdentityMap()));
+                    var existingUses = await catalogReader.ListUsesAsync([existing.Id], ct);
+                    var canReadRecords = canReadForms && await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.RecordsRead, ct);
+                    var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(access.Value, accessGuard, ct);
+                    var existingDetail = Map(existing, saved, canReadForms ? await catalogReader.CountUsageAsync(existing.Id, ct) : null) with
+                    {
+                        Deletion = FormCatalogDeletionPolicy.Describe(existing.Kind.ToString(), existing.ProposalState,
+                            existing.Revision, null, existingUses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes),
+                    };
+                    return Result<FormCatalogSaveResponse>.Success(new FormCatalogSaveResponse(existingDetail, EmptyIdentityMap()));
                 }
                 catalog.AssignCreationRequest(requestId);
             }
             await repository.LockAsync(catalog.Id, ct);
             repository.Add(catalog);
+            var createdDetail = Map(catalog, request.Filters!, canReadForms ? 0 : null) with
+            {
+                Deletion = FormCatalogDeletionPolicy.DescribeDeletable(catalog.Revision, null, [], Culture(), false, false, false),
+            };
             return Result<FormCatalogSaveResponse>.Success(
-                new FormCatalogSaveResponse(Map(catalog, request.Filters!, canReadForms ? 0 : null), EmptyIdentityMap()));
+                new FormCatalogSaveResponse(createdDetail, EmptyIdentityMap()));
         }, CommitPolicy.OnSuccess, cancellationToken);
         return created;
     }
@@ -124,10 +136,16 @@ internal sealed class FormCatalogFiltersService(
                 FormCatalogProposalPolicy.Texts(request.Description), JsonSerializer.Serialize(request.Filters, JsonSerializerOptions.Web), request.IsActive);
             if (result.IsFailure) return result.Error;
             int? usageCount = canReadForms ? await catalogReader.CountUsageAsync(catalog.Id, ct) : null;
+            var uses = catalog.ProposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded
+                ? [] : await catalogReader.ListUsesAsync([catalog.Id], ct);
+            var canReadRecords = canReadForms && await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.RecordsRead, ct);
+            var canReadPersonAttributes = await FormCatalogDeletionPolicy.CanReadPersonAttributesAsync(access.Value, accessGuard, ct);
             var detail = Map(catalog, request.Filters!, usageCount) with
             {
                 Proposal = await FormCatalogProposalPresentation.ReadAsync(catalog.ProposalEvidenceJson, catalog.ProposalState,
-                    catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct)
+                    catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct),
+                Deletion = FormCatalogDeletionPolicy.Describe(catalog.Kind.ToString(), catalog.ProposalState, catalog.Revision,
+                    null, uses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes),
             };
             return new FormCatalogSaveResponse(detail, EmptyIdentityMap());
         }, CommitPolicy.OnSuccess, cancellationToken);

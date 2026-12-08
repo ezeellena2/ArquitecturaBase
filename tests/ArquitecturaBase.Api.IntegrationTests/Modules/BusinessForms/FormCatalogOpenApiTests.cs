@@ -54,6 +54,23 @@ public sealed class FormCatalogOpenApiTests(ApiFactory factory)
         Assert.Contains("uuid", property.GetRawText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Catalog_delete_route_and_deletion_projection_are_declared_in_openapi()
+    {
+        var document = await OpenApiTests.ReadDocumentAsync(factory);
+        var deleteOperation = document.GetProperty("paths").GetProperty("/api/forms/catalogs/{id}").GetProperty("delete");
+        Assert.True(deleteOperation.GetProperty("responses").TryGetProperty("204", out _));
+        Assert.True(deleteOperation.GetProperty("responses").TryGetProperty("409", out _));
+
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        Assert.True(schemas.GetProperty("DeleteFormCatalogHttpRequest").GetProperty("properties").TryGetProperty("expectedRevision", out _));
+        Assert.True(schemas.GetProperty("FormCatalogDetailResponse").GetProperty("properties").TryGetProperty("deletion", out _));
+        Assert.True(schemas.GetProperty("FormCatalogListItemResponse").GetProperty("properties").TryGetProperty("deletion", out _));
+        var deletionProperties = schemas.GetProperty("FormCatalogDeletionResponse").GetProperty("properties");
+        foreach (var name in new[] { "canDelete", "revision", "itemsCount", "uses" })
+            Assert.True(deletionProperties.TryGetProperty(name, out _), $"Missing {name} in FormCatalogDeletionResponse");
+    }
+
     // OpenAPI 3.1 marca null en el tipo ("type": ["null", "object"]) o en una alternativa de oneOf/anyOf.
     private static bool AdmitsNull(JsonElement schema) =>
         (schema.TryGetProperty("nullable", out var nullable) && nullable.ValueKind == JsonValueKind.True)

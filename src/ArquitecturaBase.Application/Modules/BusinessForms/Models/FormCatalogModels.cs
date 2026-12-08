@@ -61,6 +61,34 @@ public sealed record FormCatalogManualItemMoveRequest(Guid? ItemId, string? Dire
 /// </summary>
 public sealed record FormCatalogItemSortRequest(string? Column, bool Descending = false);
 
+public sealed record DeleteFormCatalogRequest(long? ExpectedRevision);
+
+public sealed record FormCatalogUsageRow(
+    Guid CatalogId,
+    string Kind,
+    string? NameJson,
+    int Count,
+    int VersionCount = 0,
+    int ResponseCount = 0);
+
+public sealed record FormCatalogDeletionUseResponse(
+    string Kind,
+    string? Name,
+    int Count)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? VersionCount { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ResponseCount { get; init; }
+}
+
+public sealed record FormCatalogDeletionResponse(
+    bool CanDelete,
+    long Revision,
+    int? ItemsCount,
+    IReadOnlyList<FormCatalogDeletionUseResponse> Uses);
+
 public sealed record FormCatalogListItemResponse(
     Guid Id,
     string Name,
@@ -70,7 +98,12 @@ public sealed record FormCatalogListItemResponse(
     int? UsageCount,
     string State,
     string? StateReason,
-    bool CanEdit, string ValueType = "Text");
+    bool CanEdit, string ValueType = "Text")
+{
+    /// <summary>Whether the catalog can be deleted, its revision and total options, and what uses it; absent in External and unapproved proposals.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FormCatalogDeletionResponse? Deletion { get; init; }
+}
 
 public sealed record FormCatalogsPageResponse(
     IReadOnlyList<FormCatalogListItemResponse> Items,
@@ -114,6 +147,10 @@ public sealed record FormCatalogDetailResponse(
     /// <summary>When the source of an External catalog last answered or failed, and why; absent in the others.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FormCatalogFeedResponse? Feed { get; init; }
+
+    /// <summary>Whether the catalog can be deleted, its revision and total options, and what uses it; absent in External and unapproved proposals.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FormCatalogDeletionResponse? Deletion { get; init; }
 }
 
 public sealed record FormCatalogFeedResponse(DateTime? RefreshedAtUtc, DateTime? FailedAtUtc, string? FailureCode);

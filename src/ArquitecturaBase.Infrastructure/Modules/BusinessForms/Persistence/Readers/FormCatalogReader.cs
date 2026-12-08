@@ -36,7 +36,7 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
         """);
 
     public async Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool canReadRecords = false, bool canReadPersonAttributes = false)
     {
         var nameColumn = request.DisplayCulture == "en" ? "DisplayNameEn" : "DisplayNameEs";
         var descriptionColumn = request.DisplayCulture == "en" ? "DisplayDescriptionEn" : "DisplayDescriptionEs";
@@ -92,7 +92,18 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
                 EF.Property<string>(value.Catalog, descriptionColumn) == "" ? null : EF.Property<string>(value.Catalog, descriptionColumn),
                 value.Catalog.Kind.ToString(), value.Catalog.Kind == BusinessFormCatalogKind.Manual || value.Catalog.Kind == BusinessFormCatalogKind.External
                     ? dbContext.Set<BusinessFormCatalogItem>().Count(item => item.CatalogId == value.Catalog.Id && item.IsActive) : (int?)null,
-                canReadForms ? value.UsageCount : null, value.Catalog.IsActive ? "Active" : "Inactive", null, canEdit, value.Catalog.ValueType.ToString()));
+                canReadForms ? value.UsageCount : null, value.Catalog.IsActive ? "Active" : "Inactive", null, canEdit, value.Catalog.ValueType.ToString())
+            {
+                Deletion = value.Catalog.Kind == BusinessFormCatalogKind.External
+                    || value.Catalog.ProposalState == BusinessFormCatalogProposalState.Pending
+                    || value.Catalog.ProposalState == BusinessFormCatalogProposalState.Discarded
+                        ? null
+                        : new FormCatalogDeletionResponse(true, value.Catalog.Revision,
+                            value.Catalog.Kind == BusinessFormCatalogKind.Manual
+                                ? dbContext.Set<BusinessFormCatalogItem>().Count(item => item.CatalogId == value.Catalog.Id)
+                                : null,
+                            Array.Empty<FormCatalogDeletionUseResponse>()),
+            });
     }
 
     private IQueryable<BusinessFormCatalog> FilterCatalogs(ListFormCatalogsRequest request, string nameColumn, string descriptionColumn)
