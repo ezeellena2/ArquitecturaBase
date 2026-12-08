@@ -430,3 +430,5 @@ JT1 a JT7 son del plan de tickets desde formularios ([G.2](../plans/integracione
   `provision-azure.sh`): el permiso del video es un SAS de delegación de usuario, que firma la identidad de la Api.
 - **El celular** no graba la pantalla desde el navegador: `getDisplayMedia` no existe en Chrome de Android ni en Safari
   del iPhone. El teléfono sí, con su propio grabador.
+
+**Enmienda (2026-12-07, [ADR 0040](0040-modulos-habilitados-por-instalacion.md)):** `Modules:Helpdesk:Enabled = false` lo apaga entero, sin componerlo; la dirección de Jira sigue prendiendo o apagando el módulo compuesto.

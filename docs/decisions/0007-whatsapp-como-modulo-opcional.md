@@ -47,3 +47,5 @@ El diseño concreto se escribe como spec al arrancar la Etapa 6, porque tiene de
 **Nota documental (2026-09-30):** la planificación inicial se conserva como contexto de la decisión
 aceptada. Las etapas están cumplidas; las enmiendas y el contrato de módulos describen la regla
 implementada. El plan original se retiró con procedencia en Git, sin cambiar esta decisión.
+
+**Enmienda (2026-12-07, [ADR 0040](0040-modulos-habilitados-por-instalacion.md)):** además de quitarlo del código, una instalación lo apaga con `Modules:WhatsApp:Enabled = false`: `Program.cs` no lo compone, una convención del núcleo saca sus rutas y quedan los adaptadores neutros del núcleo. La cadena de migraciones no cambia.

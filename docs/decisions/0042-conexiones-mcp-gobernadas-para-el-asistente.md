@@ -1,0 +1,85 @@
+# ADR 0042: conexiones MCP gobernadas para el asistente de Inicio
+
+## Estado
+
+**Aceptada**, 2026-12-07, por el titular, con los ajustes de la revisión de ese día. Rige desde la Etapa 4 del
+[plan de módulos por instalación](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#7-etapa-4--especificación-técnica-y-lienzo-3-modulesmcp-mcp-1-consultas-en-inicio)
+(`MCP-1`). Su pantalla es el tablero MC, con ruta hija ([registrado en el front](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md)).
+
+Enmienda el [ADR 0017](0017-inicio-asistente-y-operaciones-durables.md) y el [0020](0020-motor-unico-de-ia-con-capacidades.md),
+que dejaban afuera el MCP externo. Sigue el [0014](0014-credenciales-de-ia-fuera-de-la-base.md) para las credenciales.
+
+## Contexto
+
+Una instalación quiere que el asistente de Inicio consulte en vivo servidores `MCP Streamable HTTP` de terceros. Los ADR
+0017 y 0020 los dejaron afuera por tres riesgos:
+- herramientas que nadie gobierna;
+- prompt injection desde las descripciones remotas;
+- datos internos que salen en los argumentos.
+
+La especificación de MCP dice lo mismo: el nombre, la descripción y las `annotations` que manda un servidor son pistas no
+confiables.
+
+## Decisión
+
+1. **Módulo opcional `Mcp`** (`Modules/Mcp` en cada capa, interruptor del [0040](0040-modulos-habilitados-por-instalacion.md),
+   apagado por defecto).
+   - Registra servidores por HTTPS. La credencial (Bearer o un encabezado) se cifra con `Mcp:SecretProtection`.
+   - Permisos: `mcp.read` y `mcp.manage`, que incluye al primero.
+   - No referencia al módulo de IA ni el de IA a él (`ModuleBoundaryTests`). Entra al asistente sólo como
+     `IAssistantCapabilitySource`, como Formularios y Soporte.
+2. **Descubrir a pedido, habilitar a mano.**
+   - «Descubrir herramientas» hace `initialize` y `tools/list`.
+   - Guarda cada herramienta apagada, con un `SchemaSha256` calculado sobre la forma canónica de sus parámetros.
+   - **Compatible** es la que tiene sólo parámetros escalares: texto, número, sí o no u opción acotada.
+   - **No compatible:** la que tiene parámetros anidados o sin esquema válido, y la que se declara de escritura
+     (`readOnlyHint: false` o `destructiveHint: true`). Esa pista se respeta porque restringe; que diga «sólo leo» no
+     prueba nada.
+3. **Lo que lee el modelo lo escribió el administrador.** Para habilitar una herramienta, el administrador elige el
+   permiso requerido, del catálogo activo, y aprueba la descripción para el asistente, de 10 a 300 caracteres.
+   - La pantalla la prellena con la del servidor como punto de partida.
+   - El modelo recibe sólo la descripción aprobada y un esquema plano de parámetros escalares, nunca el texto de
+     `tools/list`.
+4. **Un esquema que cambió no se ejecuta.** Antes de invocar, el turno compara el `SchemaSha256` aprobado con el
+   `tools/list` de su propia sesión MCP: una lectura por turno, no un sondeo.
+   - Si cambió, no invoca, y la herramienta queda en «Requiere revisión» hasta que un administrador apruebe el esquema
+     nuevo.
+   - Volver a descubrir marca lo mismo.
+5. **Tope de herramientas por instalación.** El máximo de herramientas habilitadas es un valor de Configuración, con un
+   límite técnico en el código (4 por defecto), para no degradar la elección de herramientas del modelo.
+6. **El resultado es un dato externo no confiable.**
+   - `mcp.tool@1` se ofrece sólo en Inicio, nunca por WhatsApp.
+   - Su salida va truncada y saneada.
+   - No autoriza ni prellena propuestas de escritura.
+   - **Lectura interna sensible:** cada capacidad declara en su definición si lee datos internos sensibles. Dentro de un
+     mismo turno, una capacidad MCP y una de esas lecturas se excluyen en los dos sentidos: lo primero que se usa saca a
+     lo otro del turno.
+7. **Transporte cerrado.**
+   - Sólo `https://` y `AllowAutoRedirect = false`.
+   - Un `ConnectCallback` resuelve el DNS una vez por conexión y rechaza: loopback, privadas (`10/8`, `172.16/12`,
+     `192.168/16`), `100.64/10`, `0.0.0.0/8`, link-local e IMDS (`169.254/16`, `fe80::/10`), `fc00::/7`, multicast,
+     reservadas y las IPv4 escritas como IPv6.
+   - Tiempo límite por invocación de 5 a 15 s; lee hasta 256 KB.
+   - El cliente usa el SDK oficial de MCP para .NET si cumple estas reglas con un `HttpClient` propio. Si no, uno
+     propio que soporte JSON y SSE y `Mcp-Session-Id`. Se decide al empezar la etapa.
+
+## Consecuencias
+
+- **Arnés:** `harnesses/assistant-qualification` suma un servidor MCP de prueba y casos de selección, de esquema
+  alterado y de instrucciones inyectadas en un resultado.
+- **Dependencias entre módulos:** el permiso por defecto se elige del catálogo en la pantalla; el módulo no nombra
+  permisos de otro módulo.
+- **Fuera de `MCP-1`:** escrituras, OAuth y WhatsApp. Cada uno necesita su ADR.
+- **El costo de una herramienta:** cada invocación es una llamada HTTP a un tercero que el administrador eligió, sin
+  reintentos automáticos.
+
+## Alternativas descartadas
+
+- **Conectar el modelo directo al servidor o exponer todo lo descubierto:** le pasa al modelo texto no confiable y
+  satura las herramientas.
+- **Detectar el cambio de esquema sólo al volver a descubrir:** una herramienta cambiada se seguiría ejecutando hasta
+  que alguien mire.
+- **Un tope fijo en el código:** es una regla de negocio y va a Configuración.
+- **Una casilla «Apruebo el esquema» en el diálogo:** habilitar ya aprueba el esquema que se ve.
+- **Ofrecerlo en WhatsApp o con escrituras en la primera etapa:** amplía el riesgo a interlocutores externos y a efectos
+  sin confirmación.

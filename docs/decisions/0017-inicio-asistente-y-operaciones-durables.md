@@ -26,3 +26,5 @@ Streaming de texto, escrituras de negocio y MCP externo quedan fuera. Los límit
 - Reintentar HTTP facturable automáticamente: puede duplicar consumo y respuestas.
 - SQL/URLs genéricos elegidos por el modelo: incumplen autorización y alcance tipado.
 - Una transacción abierta durante el proveedor: retiene locks y mezcla efectos externos con rollback.
+
+**Enmienda (2026-12-07, [ADR 0042](0042-conexiones-mcp-gobernadas-para-el-asistente.md)):** el MCP externo deja de estar fuera: entra sólo como herramientas de lectura que un administrador habilita, con su descripción aprobada, ofrecidas en Inicio.

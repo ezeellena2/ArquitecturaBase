@@ -61,3 +61,5 @@ Todo uso de un modelo pasa por un único motor del módulo `ArtificialIntelligen
 - **Un cliente de IA por funcionalidad**, como describía el plan original: duplica la ejecución durable, las cuotas, la auditoría y los permisos, y cada función nueva diverge.
 - **Herramientas que escriben o actúan directamente:** rompen la única forma de guardar, la revisión de permisos del módulo dueño y la confirmación humana.
 - **Un framework de agentes o MCP externo:** suma dependencia y superficie sin resolver la autorización; ADR 0017 ya los dejó afuera.
+
+**Enmienda (2026-12-07, [ADR 0042](0042-conexiones-mcp-gobernadas-para-el-asistente.md)):** el módulo `Mcp` aporta la capacidad `mcp.tool@1` por `IAssistantCapabilitySource`, sólo en Inicio y sólo de lectura; cada capacidad declara si lee datos internos sensibles, para excluirlas en el turno que usa MCP.
