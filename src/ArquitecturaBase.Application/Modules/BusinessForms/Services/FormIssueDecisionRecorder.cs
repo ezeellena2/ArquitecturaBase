@@ -44,6 +44,7 @@ internal sealed class FormIssueDecisionRecorder(FormRecordAmendmentGuard access,
             var requested = run.RequestIssueReview(run.Fence, true, actor, now);
             if (requested.IsFailure) return requested.Error;
             if (tapId is { } issuedBy) run.RecordDecisionTap(issuedBy);
+            runs.AddPendingNotice();
             return Result.Success<(string Prefix, long Number)?>(null);
         }
         // The run that waited is released with the void and ends «No aplica»: nothing goes to the issuer.

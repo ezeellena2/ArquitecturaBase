@@ -184,7 +184,7 @@ public sealed partial class FormRuleEndpointsTests
         var root=$"/api/forms/records/{seeded.RecordId}";var recipientUserId=actor;
         using var pending=await manager.GetAsync(root+"/workflow",Ct);var expectedRevision=(await pending.ReadJsonAsync()).GetProperty("actions")[0].GetProperty("revision").GetInt64();
         using var review=await manager.PostAsJsonAsync($"{root}/actions/{seeded.RunId}/review",new{recipientUserId,expectedRevision,wasSent},Ct);Assert.Equal(HttpStatusCode.Accepted,review.StatusCode);
-        await workerHost.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(seeded.RunId,Ct);
+        await workerHost.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(seeded.RunId,Ct);
         Assert.Empty(channel.Messages);Assert.Equal(actor,Assert.Single(channel.Reviews).ReviewedByUserId);
         using var response=await manager.GetAsync(root+"/workflow",Ct);var action=(await response.ReadJsonAsync()).GetProperty("actions")[0];
         Assert.Equal(wasSent?"Completed":"Failed",action.GetProperty("state").GetString());Assert.Equal(!wasSent,action.GetProperty("canRetry").GetBoolean());
@@ -242,7 +242,7 @@ public sealed partial class FormRuleEndpointsTests
         {
             using var current=await manager.GetAsync(route,Ct);var expectedRevision=(await current.ReadJsonAsync()).GetProperty("actions")[0].GetProperty("revision").GetInt64();
             using var review=await manager.PostAsJsonAsync(reviewRoute,new{recipientUserId=target.User,expectedRevision,wasSent=target.WasSent},Ct);Assert.Equal(HttpStatusCode.Accepted,review.StatusCode);
-            await workerHost.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(seeded.RunId,Ct);
+            await workerHost.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(seeded.RunId,Ct);
         }
         Assert.Empty(channel.Messages);Assert.Equal(2,channel.Reviews.Count);
         using var firstReplay=await manager.PostAsJsonAsync(reviewRoute,new{recipientUserId=first,expectedRevision=initialAction.GetProperty("revision").GetInt64(),wasSent=true},Ct);Assert.Equal(HttpStatusCode.Accepted,firstReplay.StatusCode);
@@ -297,7 +297,7 @@ public sealed partial class FormRuleEndpointsTests
         Assert.Equal("Waiting",(await retried.ReadJsonAsync()).GetProperty("actions")[0].GetProperty("state").GetString());
         await FormWorkflowContractCapture.WriteAsync(retried,"role-retry-en",Ct);
         using var replay=await manager.PostAsJsonAsync(control+second+"/retry",new{expectedRevision=revision},Ct);Assert.Equal(HttpStatusCode.Accepted,replay.StatusCode);
-        await workerHost.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(seeded.RunId,Ct);
+        await workerHost.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(seeded.RunId,Ct);
         Assert.Equal(second,Assert.Single(channel.Messages).RecipientUserId);
         using var done=await manager.GetAsync(route,Ct);var finished=(await done.ReadJsonAsync()).GetProperty("actions")[0];
         Assert.Equal("Completed",finished.GetProperty("state").GetString());
@@ -333,7 +333,7 @@ public sealed partial class FormRuleEndpointsTests
         using var review = await client.PostAsJsonAsync($"/api/forms/records/{seeded.RecordId}/actions/{seeded.RunId}/review",
             new { recipientUserId = actor, expectedRevision = revision, wasSent = false }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, review.StatusCode);
-        await host.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(seeded.RunId, Ct);
+        await host.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(seeded.RunId, Ct);
         using var completed = await client.GetAsync(route, Ct);
         var savedAction = (await completed.ReadJsonAsync()).GetProperty("actions")[0];
         var savedReview = savedAction.GetProperty("recipients")[0].GetProperty("review");

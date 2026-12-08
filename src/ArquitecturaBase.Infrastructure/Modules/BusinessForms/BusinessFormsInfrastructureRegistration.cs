@@ -19,6 +19,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms;
 public static class BusinessFormsInfrastructureRegistration
 {
     internal const string PublicationQueue = "form-publications";
+    internal const string ActionQueue = "form-actions";
 
     public static IServiceCollection AddBusinessFormsInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -39,8 +40,9 @@ public static class BusinessFormsInfrastructureRegistration
         services.TryAddScoped<IFormPdfDesignRepository, FormPdfDesignRepository>();
         services.TryAddScoped<IFormPdfRenderer, Pdf.SkiaFormPdfRenderer>();
         services.AddOptions<Workers.FormActionWorkerOptions>().BindConfiguration("BusinessForms:ActionWorker");
-        services.AddSingleton<Workers.FormActionBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<Workers.FormActionBackgroundService>());
+        services.AddSingleton<Workers.FormActionProcessor>();
+        services.AddSingleton<IFormActionProcessor>(provider => provider.GetRequiredService<Workers.FormActionProcessor>());
+        AddActionQueue(services, configuration);
         services.AddOptions<Workers.FormCatalogFeedWorkerOptions>().BindConfiguration("BusinessForms:CatalogFeedWorker")
             .Validate(value => value.PollInterval > TimeSpan.Zero, "BusinessForms:CatalogFeedWorker:PollInterval must be positive.").ValidateOnStart();
         services.AddSingleton<Workers.FormCatalogFeedBackgroundService>();
@@ -122,6 +124,23 @@ public static class BusinessFormsInfrastructureRegistration
             wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormPublicationRoundService>();
             wolverine.LocalQueue(PublicationQueue).Sequential();
             wolverine.PublishMessage<FormPublicationsPending>().ToLocalQueue(PublicationQueue);
+        });
+    }
+
+    private static void AddActionQueue(IServiceCollection services, IConfiguration? configuration)
+    {
+        if (configuration is null || !configuration.GetValue("BusinessForms:ActionWorker:ProcessInBackground", true))
+        {
+            return;
+        }
+
+        services.AddHostedService<FormActionStartup>();
+        services.ConfigureWolverine(wolverine =>
+        {
+            wolverine.Discovery.IncludeType<FormActionsPendingHandler>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormActionRoundService>();
+            wolverine.LocalQueue(ActionQueue).Sequential();
+            wolverine.PublishMessage<FormActionsPending>().ToLocalQueue(ActionQueue);
         });
     }
 }

@@ -22,10 +22,17 @@ internal sealed class FormRecordVoidRecorder(IFormActionRunRepository runs)
             if (voided.IsFailure) return voided.Error;
             if (await runs.GetOpenTaskAsync(record.Id, cancellationToken) is { } task && task.Close() is { IsFailure: true } closed) return closed.Error;
         }
+        var releasedAny = false;
         foreach (var run in await runs.ListLiveIssuancesAsync(record.Id, cancellationToken))
-            if (run is { State: FormActionRunState.Uncertain } && run.FailureCode == FormActionErrors.AwaitingConfirmation.Code
-                && run.RequestConsult(nowUtc) is { IsFailure: true } released)
-                return released.Error;
+        {
+            if (run is { State: FormActionRunState.Uncertain } && run.FailureCode == FormActionErrors.AwaitingConfirmation.Code)
+            {
+                var released = run.RequestConsult(nowUtc);
+                if (released.IsFailure) return released.Error;
+                releasedAny = true;
+            }
+        }
+        if (releasedAny) runs.AddPendingNotice();
         return Result.Success();
     }
 }

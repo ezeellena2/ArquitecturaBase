@@ -25,7 +25,7 @@ public sealed partial class FormRuleEndpointsTests
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);
         var (recordId, runId) = await SeedIssueRunAsync(manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var later = factory.Clock.GetUtcNow().UtcDateTime.AddMinutes(10);
 
         issuer.Next = new(StructuredIssueState.Pending, WaitingForProvider: true, NextCheckAtUtc: later);
@@ -63,7 +63,7 @@ public sealed partial class FormRuleEndpointsTests
         await using var host = IssuerHost(issuer);
         using var client = InHost(host, manager);
         var (recordId, runId) = await SeedIssueRunAsync(manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var later = factory.Clock.GetUtcNow().UtcDateTime.AddMinutes(10);
 
         issuer.Next = new(StructuredIssueState.Pending, "test.issue.unavailable", WaitingForProvider: true, NextCheckAtUtc: later) { Attempts = 3 };
@@ -91,7 +91,7 @@ public sealed partial class FormRuleEndpointsTests
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);
         using var client = InHost(host, manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
 
         var (rejectedId, rejectedRun) = await SeedIssueRunAsync(manager);
         issuer.Next = new(StructuredIssueState.Rejected, "test.issue.10015") { FailureDetail = "10015 · El número de documento del receptor no es válido." };
@@ -130,7 +130,7 @@ public sealed partial class FormRuleEndpointsTests
         using var deciding = InHost(host, reviewer);
         using var managing = InHost(host, manager);
         var (recordId, runId) = await SeedIssueRunAsync(reviewer);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         // The texts of the review are the issuer's, by language: the core never names the issuer nor its reasons.
         issuer.Next = new(StructuredIssueState.NeedsReview, ReviewReason: "test.issue.dateOutOfRange", Revision: 4)
         {
@@ -174,7 +174,7 @@ public sealed partial class FormRuleEndpointsTests
         await using var host = IssuerHost(issuer);
         using var deciding = InHost(host, reviewer);
         var (recordId, runId) = await SeedIssueRunAsync(reviewer);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         issuer.Next = new(StructuredIssueState.NeedsReview, ReviewReason: "test.issue.numberTaken", Revision: 2);
         await worker.ProcessNextAsync(runId, Ct);
         var action = await WorkflowActionAsync(deciding, recordId);
@@ -221,7 +221,7 @@ public sealed partial class FormRuleEndpointsTests
         using var loading = InHost(host, loader);
         using var reading = InHost(host, reader);
         var (recordId, runId) = await SeedIssueRunAsync(author, enteredInApp: false);
-        await host.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(runId, Ct);
+        await host.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(runId, Ct);
         var confirmation = $"/api/forms/records/{recordId}/actions/{runId}/confirmation";
 
         using var missing = await loading.PostAsJsonAsync(confirmation, new { issue = false }, Ct);
@@ -242,7 +242,7 @@ public sealed partial class FormRuleEndpointsTests
         await using var host = IssuerHost(issuer);
         using var loading = InHost(host, author);
         using var managing = InHost(host, manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var (recordId, runId) = await SeedIssueRunAsync(author, enteredInApp: false);
         await worker.ProcessNextAsync(runId, Ct);
         var definitionId = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecord>().Where(record => record.Id == recordId)
@@ -273,7 +273,7 @@ public sealed partial class FormRuleEndpointsTests
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);
         using var managing = InHost(host, manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var (recordId, runId) = await SeedIssueRunAsync(author, enteredInApp: false);
         await worker.ProcessNextAsync(runId, Ct);
         var definitionId = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecord>().Where(record => record.Id == recordId)
@@ -306,7 +306,7 @@ public sealed partial class FormRuleEndpointsTests
         await using var host = IssuerHost(issuer);
         using var loading = InHost(host, author);
         using var managing = InHost(host, manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var good = issuer.Preview;
         issuer.Preview = new(null, null, null, FormActionErrors.IssueDataUnavailable.Code);
         var (recordId, runId) = await SeedIssueRunAsync(author, enteredInApp: false);
@@ -337,7 +337,7 @@ public sealed partial class FormRuleEndpointsTests
         var (recordId, runId) = await SeedIssueRunAsync(manager);
         var definitionId = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecord>().Where(record => record.Id == recordId)
             .Select(record => record.DefinitionId).SingleAsync(Ct));
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         issuer.Next = new(StructuredIssueState.Issued, Result: Voucher("Factura C"));
         await worker.ProcessNextAsync(runId, Ct);
 
@@ -380,7 +380,7 @@ public sealed partial class FormRuleEndpointsTests
         await using var host = IssuerHost(issuer);
         using var deciding = InHost(host, reviewer);
         var (recordId, runId) = await SeedIssueRunAsync(author, enteredInApp: false);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         await worker.ProcessNextAsync(runId, Ct);
 
         var action = await WorkflowActionAsync(deciding, recordId);
@@ -403,7 +403,7 @@ public sealed partial class FormRuleEndpointsTests
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);
         using var client = InHost(host, author);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
 
         var (confirmedId, confirmedRun) = await SeedIssueRunAsync(author, enteredInApp: false);
         await worker.ProcessNextAsync(confirmedRun, Ct);
@@ -464,7 +464,7 @@ public sealed partial class FormRuleEndpointsTests
         var issuer = new TestRecordIssuer();
         await using var host = IssuerHost(issuer);
         using var client = InHost(host, author);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var summary = issuer.Preview;
         issuer.Preview = new(null, null, null, FormActionErrors.IssueDataUnavailable.Code);
 

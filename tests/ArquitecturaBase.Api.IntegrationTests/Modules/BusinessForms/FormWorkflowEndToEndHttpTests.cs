@@ -156,7 +156,7 @@ public sealed partial class FormRuleEndpointsTests
             Assert.IsType<SkiaFormPdfRenderer>(services.GetRequiredService<IFormPdfRenderer>());
             return Task.FromResult(true);
         });
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         foreach (var run in receivedRuns) await worker.ProcessNextAsync(run, Ct);
         using var pending = await downloader.GetAsync($"/api/forms/records/{recordId}/workflow", Ct);
         Assert.Equal("PendingApproval", (await pending.ReadJsonAsync()).GetProperty("recordState").GetString());

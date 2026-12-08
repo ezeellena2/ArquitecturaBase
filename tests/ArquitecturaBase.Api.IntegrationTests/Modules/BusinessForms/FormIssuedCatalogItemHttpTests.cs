@@ -23,7 +23,7 @@ public sealed partial class FormResponseEndpointsTests
         var customers = await SeedIssuedCustomersAsync(key);
         var (_, firstRun) = await SeedIssueRunAsync(manager);
         var (_, secondRun) = await SeedIssueRunAsync(manager);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         issuer.Next = new(StructuredIssueState.Pending)
         {
             CatalogItem = new(key, "30500010912", "Comercial del Sur S.A.",
@@ -61,7 +61,7 @@ public sealed partial class FormResponseEndpointsTests
                 new Dictionary<string, string> { ["tax_id"] = "30500010912", ["legal_name"] = legalName, ["vat_condition"] = "6" }, "tax_id"),
         };
 
-        await host.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(run, Ct);
+        await host.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(run, Ct);
 
         var added = Assert.Single(await factory.ExecuteDbContextAsync(db =>
             db.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => item.CatalogId == customers.CatalogId).ToListAsync(Ct)));

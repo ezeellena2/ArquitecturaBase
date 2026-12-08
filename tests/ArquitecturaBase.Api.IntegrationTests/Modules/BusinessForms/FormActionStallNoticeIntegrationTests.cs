@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers;
 using ArquitecturaBase.Application.Models.StructuredData;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -46,8 +45,7 @@ public sealed partial class FormRuleEndpointsTests
         });
         async Task Poll()
         {
-            using var worker=new FormActionBackgroundService(host.Services.GetRequiredService<IServiceScopeFactory>(),TimeProvider.System,
-                Options.Create(new FormActionWorkerOptions{ProcessInBackground=false}),NullLogger<FormActionBackgroundService>.Instance);
+            var worker=new FormActionProcessor(host.Services.GetRequiredService<IServiceScopeFactory>(),NullLogger<FormActionProcessor>.Instance);
             await worker.ProcessNextAsync(runId,Ct);
         }
         // The shared database keeps more than 100 due runs from other tests, and the worker's list fills with them before the

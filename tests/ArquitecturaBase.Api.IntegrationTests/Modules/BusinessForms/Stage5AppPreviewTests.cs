@@ -157,7 +157,7 @@ public sealed partial class FormPublicationEndpointsTests
                 .Where(run => owned.Contains(run.RecordId) && (run.State == FormActionRunState.Waiting || run.State == FormActionRunState.Running))
                 .OrderBy(run => run.CreatedAtUtc).ThenBy(run => run.Id).Select(run => run.Id).ToArrayAsync(token));
             foreach (var run in runs)
-                await preview.Host.Services.GetRequiredService<FormActionBackgroundService>().ProcessNextAsync(run, token);
+                await preview.Host.Services.GetRequiredService<FormActionProcessor>().ProcessNextAsync(run, token);
         }
     }
 

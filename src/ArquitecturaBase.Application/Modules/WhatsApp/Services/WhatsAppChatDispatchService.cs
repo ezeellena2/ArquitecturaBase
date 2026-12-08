@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Common.Logging;
 using Microsoft.Extensions.Logging;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -11,7 +12,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppChatDispatchService(
     IWhatsAppConversationRepository repository, IWhatsAppMessageRepository messages, IUnitOfWork unitOfWork,
-    TimeProvider timeProvider, WhatsAppOutgoingSendGuard sends, ILogger<WhatsAppChatDispatchService> logger) : IWhatsAppChatDispatchService
+    TimeProvider timeProvider, WhatsAppOutgoingSendGuard sends, ILogger<WhatsAppChatDispatchService> logger,
+    IEnumerable<IStructuredRecordActionSignal>? actionSignals = null) : IWhatsAppChatDispatchService
 {
     public Task<Result<WhatsAppDispatchReservationResponse>> ReserveAsync(Guid contactId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<WhatsAppDispatchReservationResponse>>(logger, "ReserveWhatsAppOutgoing", () =>
@@ -106,6 +108,13 @@ internal sealed class WhatsAppChatDispatchService(
 
             // H12: this person's six seconds count from here, and meanwhile the next chat is chosen without waiting for them.
             contact.RecordDispatch(timeProvider.GetUtcNow().UtcDateTime);
+            if (operation.Origin == WhatsAppMessageOrigin.FormAction && actionSignals is not null)
+            {
+                foreach (var signal in actionSignals)
+                {
+                    signal.NotifyUpdated(operation.RequestId);
+                }
+            }
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken));
 

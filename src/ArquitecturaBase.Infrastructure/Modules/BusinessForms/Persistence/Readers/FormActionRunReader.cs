@@ -26,6 +26,51 @@ internal sealed class FormActionRunReader(ApplicationDbContext db,TimeProvider t
             .OrderBy(run=>run.UpdatedAtUtc).ThenBy(run=>run.Id).Select(run=>run.Id).Take(100-due.Length).ToArrayAsync(cancellationToken);
         return [..due,..stalled];
     }
+    public async Task<DateTime?> FindNextDueAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var candidates = await db.Set<BusinessFormActionRun>().AsNoTracking()
+            .Where(run => FormActionKinds.Known.Contains(run.Kind)
+                && (run.State == FormActionRunState.Waiting || run.State == FormActionRunState.Running)
+                && (run.DependsOnRunId == null || db.Set<BusinessFormActionRun>().Any(previous => previous.Id == run.DependsOnRunId
+                    && (previous.State == FormActionRunState.Completed || previous.State == FormActionRunState.NotApplicable))))
+            .Select(run => new { run.LeaseExpiresAtUtc, run.NextCheckAtUtc })
+            .ToArrayAsync(cancellationToken);
+
+        DateTime? earliest = null;
+        foreach (var row in candidates)
+        {
+            var due = nowUtc;
+            if (row.LeaseExpiresAtUtc is { } lease && lease > due)
+            {
+                due = lease;
+            }
+
+            if (row.NextCheckAtUtc is { } next && next > due)
+            {
+                due = next;
+            }
+
+            if (earliest is null || due < earliest.Value)
+            {
+                earliest = due;
+            }
+
+            if (earliest <= nowUtc)
+            {
+                return nowUtc;
+            }
+        }
+
+        if (earliest is not null)
+        {
+            return earliest;
+        }
+
+        var hasStall = await db.Set<BusinessFormActionRun>().AsNoTracking()
+            .Where(BusinessFormActionRun.UnnoticedStall)
+            .AnyAsync(run => FormActionKinds.Known.Contains(run.Kind), cancellationToken);
+        return hasStall ? nowUtc.AddSeconds(30) : null;
+    }
     public async Task<FormIssueConfirmationResponse?> FindIssueConfirmationAsync(Guid recordId,Guid actorUserId,CancellationToken cancellationToken)
     {
         var waiting=FormActionErrors.AwaitingConfirmation.Code;

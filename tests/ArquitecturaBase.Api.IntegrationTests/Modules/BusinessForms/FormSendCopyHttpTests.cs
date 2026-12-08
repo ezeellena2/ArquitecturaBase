@@ -36,7 +36,7 @@ public sealed partial class FormResponseEndpointsTests
             services.AddSingleton<IPrivateFileStore>(files);
         }));
         using var client = InHost(host, author);
-        var worker = host.Services.GetRequiredService<FormActionBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormActionProcessor>();
         var (definitionId, versionId, amountId, addressId) = await SeedCopyFormAsync(author);
         byte[] pdf = [37, 80, 68, 70, 45, 49, 46, 55];
         // Each issuance leaves its own fiscal PDF in the private store.

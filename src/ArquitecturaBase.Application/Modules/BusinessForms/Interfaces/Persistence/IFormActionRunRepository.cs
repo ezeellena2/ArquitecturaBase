@@ -10,4 +10,5 @@ public interface IFormActionRunRepository
     Task<BusinessFormTask?> GetOpenTaskAsync(Guid recordId,CancellationToken cancellationToken);
     void Add(BusinessFormActionRun run);
     void AddTask(BusinessFormTask task);
+    void AddPendingNotice();
 }

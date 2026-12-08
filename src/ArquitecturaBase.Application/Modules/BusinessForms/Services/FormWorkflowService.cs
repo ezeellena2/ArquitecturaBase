@@ -34,6 +34,7 @@ internal sealed class FormWorkflowService(FormWorkflowReadPolicy readPolicy,IFor
             if(!await access.StillAllowedAsync(actor.Value,ct)||!await permissions.HasPermissionAsync(actor.Value,BusinessFormsPermissions.RulesManage,ct))return Result.Failure(FormDefinitionErrors.Forbidden);
             var run=await runs.GetAsync(runId,ct);if(run is null||run.RecordId!=recordId)return Result.Failure(FormActionErrors.NotFound);
             var now=timeProvider.GetUtcNow().UtcDateTime;
+            Result outcome;
             if(issue)
             {
                 // Deciding on an issuance takes, besides managing the rules, the permission its issuer asks for. A notice is
@@ -46,9 +47,9 @@ internal sealed class FormWorkflowService(FormWorkflowReadPolicy readPolicy,IFor
                 var replay=run.DeliveryReviewRecipientUserId is null&&run.DeliveryReviewExpectedRevision==expectedRevision
                     &&run.DeliveryReviewWasSent==wasSent&&run.DeliveryReviewedByUserId==actor.Value;
                 if(!replay&&!FormWorkflowReadPolicy.InReview(run.OutcomeJson))return Result.Failure(FormActionErrors.StateConflict);
-                return run.RequestIssueReview(expectedRevision,wasSent!.Value,actor.Value,now);
+                outcome=run.RequestIssueReview(expectedRevision,wasSent!.Value,actor.Value,now);
             }
-            if(wasSent is {} decision)
+            else if(wasSent is {} decision)
             {
                 var snapshot=FormDraftPolicy.Read<FormActionSnapshot>(run.SnapshotJson);
                 if(!snapshot.Recipients.Any(recipient=>recipient.UserId==recipientUserId))return Result.Failure(FormActionErrors.StateConflict);
@@ -60,17 +61,22 @@ internal sealed class FormWorkflowService(FormWorkflowReadPolicy readPolicy,IFor
                     return Result.Success();
                 if(!replay&&recipients?.Any(recipient=>recipient.UserId==recipientUserId&&recipient.Status.State==ArquitecturaBase.Application.Models.StructuredData.StructuredRecordActionState.Uncertain)!=true)
                     return Result.Failure(FormActionErrors.StateConflict);
-                return run.RequestDeliveryReview(recipientUserId,expectedRevision,decision,actor.Value,now);
+                outcome=run.RequestDeliveryReview(recipientUserId,expectedRevision,decision,actor.Value,now);
             }
-            if(onlyRecipient)
+            else if(onlyRecipient)
             {
                 // Only a confirmed failure that the channel can retry: never an uncertain send nor one that went out.
-                var outcome=run.OutcomeJson is null?null:FormDraftPolicy.Read<FormActionOutcomeResponse>(run.OutcomeJson);
-                if(outcome?.Recipients?.Any(recipient=>recipient.UserId==recipientUserId&&recipient.Status.State==ArquitecturaBase.Application.Models.StructuredData.StructuredRecordActionState.Failed
+                var priorOutcome=run.OutcomeJson is null?null:FormDraftPolicy.Read<FormActionOutcomeResponse>(run.OutcomeJson);
+                if(priorOutcome?.Recipients?.Any(recipient=>recipient.UserId==recipientUserId&&recipient.Status.State==ArquitecturaBase.Application.Models.StructuredData.StructuredRecordActionState.Failed
                     &&recipient.Status.CanRetry)!=true)return Result.Failure(FormActionErrors.StateConflict);
-                return run.RequestRecipientRetry(recipientUserId,expectedRevision,now,actor.Value);
+                outcome=run.RequestRecipientRetry(recipientUserId,expectedRevision,now,actor.Value);
             }
-            return retry?run.RequestRetry(now,actor.Value):run.RequestConsult(now,actor.Value);
+            else
+            {
+                outcome=retry?run.RequestRetry(now,actor.Value):run.RequestConsult(now,actor.Value);
+            }
+            if(outcome.IsSuccess&&run.State is FormActionRunState.Waiting or FormActionRunState.Running)runs.AddPendingNotice();
+            return outcome;
         },CommitPolicy.OnSuccess,cancellationToken);
         return changed.IsFailure?changed.Error:await GetAsync(recordId,cancellationToken);
     }

@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.StructuredData;
@@ -11,7 +12,8 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppFormActionService(IWhatsAppFormActionRepository repository, IWhatsAppFormActionReader reader, IUnitOfWork unitOfWork,
-    WhatsAppFormActionPolicy policy, IMessageOutbox outbox, TimeProvider timeProvider, ILogger<WhatsAppFormActionService> logger) : IWhatsAppFormActionService
+    WhatsAppFormActionPolicy policy, IMessageOutbox outbox, TimeProvider timeProvider, ILogger<WhatsAppFormActionService> logger,
+    IEnumerable<IStructuredRecordActionSignal>? actionSignals = null) : IWhatsAppFormActionService
 {
     public async Task<IReadOnlyList<StructuredRecordActionObservationResponse>> ObserveAsync(IReadOnlyCollection<StructuredRecordActionObservationRequest> requests, CancellationToken cancellationToken)
     {
@@ -68,6 +70,13 @@ internal sealed class WhatsAppFormActionService(IWhatsAppFormActionRepository re
             var outgoing = await repository.GetByRunForUpdateAsync(runId, recipientUserId, ct);
             if (outgoing is null) return Result.Success(new StructuredRecordActionResponse(StructuredRecordActionState.NotFound));
             outgoing.ReviewFormAction(review.ExpectedRevision, review.WasSent, review.ReviewedByUserId, review.ReviewedAtUtc);
+            if (actionSignals is not null)
+            {
+                foreach (var signal in actionSignals)
+                {
+                    signal.NotifyUpdated(runId);
+                }
+            }
             return Result.Success(ToStatus(outgoing));
         }, CommitPolicy.OnSuccess, cancellationToken);
         OperationLog.Handled(logger, "ReviewWhatsAppFormAction");

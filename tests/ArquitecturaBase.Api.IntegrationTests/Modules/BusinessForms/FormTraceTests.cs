@@ -14,7 +14,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -117,8 +116,7 @@ public sealed partial class FormRuleEndpointsTests
         }));
         Func<Guid, Task> process = async id =>
         {
-            using var worker = new FormActionBackgroundService(host.Services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
-                Options.Create(new FormActionWorkerOptions { ProcessInBackground = false }), NullLogger<FormActionBackgroundService>.Instance);
+            var worker = new FormActionProcessor(host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<FormActionProcessor>.Instance);
             await worker.ProcessNextAsync(id, Ct);
             Assert.Single(channel.Messages);
             await host.DisposeAsync();
