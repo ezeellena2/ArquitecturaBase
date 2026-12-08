@@ -8,7 +8,7 @@
 - Cada ruta agrega inventario, permisos, cuerpo, status, errores y OpenAPI. Probá también caminos fallidos y efectos persistidos.
 - Usá identificadores o búsquedas propias por escenario y restaurá cambios compartidos para evitar interferencias.
 - Para carreras usá coordinación explícita y hosts independientes cuando sea la garantía que querés verificar.
-- Docker es obligatorio: ninguna sustitución en memoria demuestra restricciones PostgreSQL ni coherencia Redis.
+- Docker es obligatorio: ninguna sustitución en memoria demuestra restricciones PostgreSQL ni coherencia Redis. Para presupuestos de consultas y planes de índices usá `factory.CaptureSqlCommands()` (`SqlCommandCounterInterceptor`) y `ExplainPlanAssert`.
 
 ## Referencias
 

@@ -190,12 +190,15 @@ Cada empresa tiene su instalación y le pone su marca desde Apariencia, sin cód
   aparte de `SystemSettingsService`.
 - **Limpieza (ME2c).** `BrandImageRetentionSource` (en `Application/Channels`) le dice a la limpieza de archivos que conserve
   las claves actuales; una reemplazada o quitada se borra en la próxima pasada, como un archivo sin metadata.
-- **Se sirven sin sesión (ME2d).** `GET api/settings/brand/logo` e `…/icon` responden la imagen con `ETag` y `nosniff`; con
-  `?v=` igual a la versión actual, `Cache-Control: public, max-age=31536000, immutable`, y si no, `no-cache` (con 304 ante
-  `If-None-Match`). Sin imagen, 404.
+- **Se sirven sin sesión (ME2d y EC-1).** `GET api/settings/brand/logo` e `…/icon` consultan primero la metadata cacheada en
+  Redis (`BrandImageService.FindMetadataAsync` sobre `ISystemSettingsReader`, con respaldo en PostgreSQL si Redis no responde,
+  [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)) y responden la imagen con `ETag` y `nosniff`; con `?v=` igual a la
+  versión actual, `Cache-Control: public, max-age=31536000, immutable`, y si no, `no-cache` (con `304 Not Modified` ante
+  `If-None-Match`, sin tocar PostgreSQL ni abrir `IPrivateFileStore.OpenReadAsync`). Sin imagen, 404.
 - **Presentación (ME7).** `GET api/settings/presentation` suma `brand`: `appName`, `logoVersion` e `iconVersion` (nulos sin
   imagen), para el ingreso y el caparazón. `branding` del panel suma las mismas dos versiones; nunca se publica la clave.
-  Los cachés pasan a `settings:presentation:v3` y `settings:branding:v2`.
+  Los cachés usan `settings:presentation:v4` y `settings:branding:v3` (que conserva internamente clave y tipo de imagen para
+  resolver el `304`).
 - **Correos (ME2e).** El encabezado lleva `<origen público>api/settings/brand/logo?v=<versión>` o, sin logo, el nombre.
   `EmailLogoUrl` salió del dominio, del contrato y de los textos; su columna se borra en el despliegue siguiente, porque la
   imagen anterior todavía la lee mientras corre el bundle ([migración](../guides/migracion.md#convivencia-de-versiones)).
