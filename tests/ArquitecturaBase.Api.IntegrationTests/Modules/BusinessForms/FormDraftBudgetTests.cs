@@ -60,7 +60,8 @@ public sealed partial class FormDraftEndpointsTests
         // of a long list. «Armar formulario con la IA» (DOC6) adds three: asking for a proposal, reading it and creating its draft.
         // Discarding a stuck publication (F3) adds one, and reviewing a topic of «Formularios que faltan» (F7) another. The folders
         // of the side menu (CM1 to CM6) leave one more, and Configuración › Formularios (RC4-A) adds two: reading and saving it.
-        Assert.Equal(126,paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
+        // Deleting a catalog nothing ever used (BC1-A) adds one.
+        Assert.Equal(127,paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
             .Sum(path => path.Value.EnumerateObject().Count(operation => operation.Name is "get" or "post" or "put" or "delete")));
         // Creating from a Home proposal (IA2): 201 with what it created, problems for invalid, unavailable and replaced, and the status.
         foreach (var (path, schema) in new[] { ("/api/forms/definitions/assistant-proposals", "FormDraftAssistantProposalResponse"),
