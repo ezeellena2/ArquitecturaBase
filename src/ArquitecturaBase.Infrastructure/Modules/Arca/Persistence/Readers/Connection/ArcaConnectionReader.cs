@@ -44,4 +44,8 @@ internal sealed class ArcaConnectionReader(ApplicationDbContext dbContext) : IAr
             .Where(x => x.CertificateId == certificateId && x.ServiceCode == service.Value)
             .Select(x => new ArcaTicketRow(x.ProtectedCredentials, x.ExpiresAtUtc, x.BlockedUntilUtc))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<bool> ExistsActiveServiceAsync(ArcaServiceCode service, CancellationToken cancellationToken) =>
+        dbContext.Set<ArcaConnection>().AsNoTracking()
+            .AnyAsync(x => x.Status == ArcaConnectionStatus.Active && x.EnabledServices.Contains(service.Value), cancellationToken);
 }

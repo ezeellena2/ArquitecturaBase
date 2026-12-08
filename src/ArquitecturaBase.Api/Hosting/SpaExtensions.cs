@@ -14,7 +14,7 @@ internal static class SpaExtensions
     /// </para>
     /// </summary>
     private static readonly string[] BackendPrefixes =
-        ["/api", "/account", "/connect", "/signin-google", "/.well-known", "/webhooks", "/swagger", "/openapi", "/health", "/alive"];
+        ["/api", "/account", "/connect", "/signin-google", "/.well-known", "/webhooks", "/hangfire", "/swagger", "/openapi", "/health", "/alive"];
 
     /// <summary>La carpeta donde Vite deja los archivos con el hash del contenido en el nombre (su `build.assetsDir`).</summary>
     private const string HashedAssetsPath = "/assets";

@@ -28,20 +28,21 @@ public sealed class SpaHostingTests(ApiFactory factory)
     }
 
     [Theory]
-    [InlineData("/api/no-existe")]
-    [InlineData("/account/no-existe")]
-    [InlineData("/connect/no-existe")]
-    [InlineData("/health/no-existe")]
-    [InlineData("/webhooks/no-existe")]
-    public async Task Backend_routes_keep_returning_a_problem(string url)
+    [InlineData("/api/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/account/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/connect/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/health/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/webhooks/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/hangfire/no-existe", HttpStatusCode.Unauthorized, "Http.Unauthorized")]
+    public async Task Backend_routes_keep_returning_a_problem(string url, HttpStatusCode status, string code)
     {
         using var client = factory.CreateClient();
 
         using var response = await client.SendAsync(HttpMethod.Get, url, language: "es");
         var problem = await response.ReadJsonAsync();
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("Http.NotFound", problem.GetProperty("code").GetString());
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, problem.GetProperty("code").GetString());
     }
 
     /// <summary>

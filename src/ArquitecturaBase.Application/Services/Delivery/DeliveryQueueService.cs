@@ -79,4 +79,12 @@ internal sealed class DeliveryQueueService(IDeliveryRepository deliveries, IUnit
             if (delivery is not null) deliveries.Remove(delivery);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
+
+    public Task<Result> PurgeExpiredAsync(CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await deliveries.LockRetentionAsync(ct);
+            await deliveries.DeleteExpiredAsync(timeProvider.GetUtcNow().UtcDateTime, ct);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
 }

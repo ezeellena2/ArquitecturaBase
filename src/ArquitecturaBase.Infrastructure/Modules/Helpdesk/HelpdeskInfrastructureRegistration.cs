@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
@@ -68,8 +69,9 @@ public static class HelpdeskInfrastructureRegistration
         services.AddSingleton<HelpdeskDispatchProcessor>();
         services.AddSingleton<IHelpdeskDispatchProcessor>(provider => provider.GetRequiredService<HelpdeskDispatchProcessor>());
         AddDispatchQueue(services, configuration);
-        services.AddSingleton<HelpdeskClosedRequestRetentionBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<HelpdeskClosedRequestRetentionBackgroundService>());
+        services.AddSingleton<HelpdeskClosedRequestRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, HelpdeskClosedRequestRetentionJob>(
+            provider => provider.GetRequiredService<HelpdeskClosedRequestRetentionJob>()));
         services.AddHealthChecks().AddCheck<HelpdeskHealthCheck>(HelpdeskHealthCheck.Name, failureStatus: HealthStatus.Degraded);
 
         // The failures the app logs (fase 6): the LoggerFactory takes every ILoggerProvider of the container.

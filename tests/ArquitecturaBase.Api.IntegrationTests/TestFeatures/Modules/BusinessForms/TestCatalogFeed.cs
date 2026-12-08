@@ -9,6 +9,7 @@ internal sealed class TestCatalogFeed : IStructuredCatalogFeed
     public const string Key = "test.feed-colors";
     private int reads;
 
+    public bool IsReady { get; set; } = true;
     public IReadOnlyList<StructuredFeedItem>? Items { get; set; }
     public string? FailureCode { get; set; } = "test.unavailable";
     public int Reads => Volatile.Read(ref reads);
@@ -18,6 +19,8 @@ internal sealed class TestCatalogFeed : IStructuredCatalogFeed
         new(Key, new Dictionary<string, string> { ["es"] = "Colores", ["en"] = "Colors" }, new Dictionary<string, string> { ["es"] = "Se actualiza solo." },
             "Integer", new StructuredFormStandardFolder("test-feed", new Dictionary<string, string> { ["es"] = "Origen de prueba" })),
     ];
+
+    public Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(IsReady);
 
     public Task<StructuredFeedReadResponse> ReadAsync(string catalogKey, CancellationToken cancellationToken)
     {

@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Repositories;
@@ -46,8 +47,10 @@ public static class BusinessFormsInfrastructureRegistration
         AddActionQueue(services, configuration);
         services.AddOptions<Workers.FormCatalogFeedWorkerOptions>().BindConfiguration("BusinessForms:CatalogFeedWorker")
             .Validate(value => value.PollInterval > TimeSpan.Zero, "BusinessForms:CatalogFeedWorker:PollInterval must be positive.").ValidateOnStart();
-        services.AddSingleton<Workers.FormCatalogFeedBackgroundService>();
-        services.AddHostedService(provider => provider.GetRequiredService<Workers.FormCatalogFeedBackgroundService>());
+        services.AddSingleton<Workers.FormCatalogFeedProcessor>();
+        services.AddSingleton<Workers.FormCatalogFeedJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormCatalogFeedJob>(
+            provider => provider.GetRequiredService<Workers.FormCatalogFeedJob>()));
         services.TryAddScoped<IFormApprovalReader, FormApprovalReader>();
         services.TryAddScoped<IFormSettingsReader, FormSettingsReader>();
         services.TryAddScoped<IFormSettingsRepository, FormSettingsRepository>();
@@ -95,12 +98,16 @@ public static class BusinessFormsInfrastructureRegistration
         services.TryAddScoped<IFormLifecycleReader, FormLifecycleReader>();
         services.TryAddScoped<IFormUnusedVersionReader, FormUnusedVersionReader>();
         services.TryAddSingleton<IFormChangeProtector, DataProtectionFormChangeProtector>();
-        services.AddHostedService<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormDraftRetentionBackgroundService>();
+        services.AddSingleton<Workers.FormDraftRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormDraftRetentionJob>(
+            provider => provider.GetRequiredService<Workers.FormDraftRetentionJob>()));
         // Task 7: the inbox «Documentos recibidos», its protection and its purge.
         services.TryAddScoped<IFormReceivedDocumentRepository, FormReceivedDocumentRepository>();
         services.TryAddScoped<IFormReceivedDocumentReader, FormReceivedDocumentReader>();
         services.TryAddSingleton<IFormReceivedDocumentProtector, DataProtectionFormReceivedDocumentProtector>();
-        services.AddHostedService<Workers.FormReceivedDocumentRetentionBackgroundService>();
+        services.AddSingleton<Workers.FormReceivedDocumentRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormReceivedDocumentRetentionJob>(
+            provider => provider.GetRequiredService<Workers.FormReceivedDocumentRetentionJob>()));
         // Task 14 (DOC6): the requests of «Armar formulario con la IA» and the re-reading of their documents after publishing.
         services.TryAddScoped<IFormDocumentProposalRepository, FormDocumentProposalRepository>();
         services.TryAddScoped<IFormDocumentProposalReader, FormDocumentProposalReader>();

@@ -1,5 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Infrastructure.Jobs;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Infrastructure.Files;
 
@@ -14,7 +16,9 @@ internal static class FileStorageRegistration
         services.AddSingleton<IPrivateFileUploadGrantIssuer, AzureBlobUploadGrantIssuer>();
         services.AddSingleton<IFileContentProcessor, FileContentProcessor>();
         services.AddSingleton<IImageInspector, SkiaImageInspector>();
-        services.AddHostedService<PrivateFileCleanupBackgroundService>();
+        services.AddSingleton<PrivateFileCleanupJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, PrivateFileCleanupJob>(
+            provider => provider.GetRequiredService<PrivateFileCleanupJob>()));
         return services;
     }
 }

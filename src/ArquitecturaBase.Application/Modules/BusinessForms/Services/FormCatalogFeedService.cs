@@ -27,8 +27,41 @@ internal sealed class FormCatalogFeedService(IEnumerable<IStructuredCatalogFeed>
         var declared = Declared();
         if (declared.Count == 0) return [];
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var hasExistingDue = await reader.ExistsDueAsync(declared.Keys, now, now - RetryAfter, now - RefreshEvery, cancellationToken);
+        var readyKeys = await ReadyKeysAsync(declared, cancellationToken);
+        if (!hasExistingDue && (readyKeys.Count == 0 || await reader.CountAsync(readyKeys, cancellationToken) == readyKeys.Count))
+        {
+            return [];
+        }
+
         var stored = (await reader.ListAsync(declared.Keys, cancellationToken)).ToDictionary(row => row.Key, StringComparer.Ordinal);
-        return declared.Keys.Where(key => Due(stored.GetValueOrDefault(key), now)).Order(StringComparer.Ordinal).ToArray();
+        return declared.Keys
+            .Where(key => stored.TryGetValue(key, out var row) ? Due(row, now) : readyKeys.Contains(key))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static async Task<HashSet<string>> ReadyKeysAsync(
+        Dictionary<string, (IStructuredCatalogFeed Feed, StructuredFeedCatalog Catalog)> declared,
+        CancellationToken cancellationToken)
+    {
+        var readyFeeds = new Dictionary<IStructuredCatalogFeed, bool>();
+        var readyKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, entry) in declared)
+        {
+            if (!readyFeeds.TryGetValue(entry.Feed, out var isReady))
+            {
+                isReady = await entry.Feed.IsReadyAsync(cancellationToken);
+                readyFeeds[entry.Feed] = isReady;
+            }
+
+            if (isReady)
+            {
+                readyKeys.Add(key);
+            }
+        }
+
+        return readyKeys;
     }
 
     // A failed read waits 15 minutes; one that worked, a day. A host holding the refresh is left alone until its lease ends.

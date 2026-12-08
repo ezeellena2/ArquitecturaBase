@@ -39,4 +39,7 @@ public interface IDeliveryQueueService
     /// is no longer claimed: it is completed and the caller reports it as not sent.
     /// </summary>
     Task<Result<bool>> DeferAsync(Guid id, TimeSpan wait, CancellationToken cancellationToken);
+
+    /// <summary>MW6 (H12): purges expired queued deliveries when no new claims arrive.</summary>
+    Task<Result> PurgeExpiredAsync(CancellationToken cancellationToken);
 }

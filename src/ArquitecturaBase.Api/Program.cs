@@ -131,6 +131,7 @@ app.UseSpaStaticFiles();
 app.UseSpaFallback();
 
 app.MapDefaultEndpoints();
+app.MapProtectedHangfireDashboard();
 app.MapControllers();
 
 await app.RunAsync();

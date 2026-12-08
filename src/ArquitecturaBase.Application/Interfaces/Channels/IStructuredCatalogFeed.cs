@@ -11,6 +11,12 @@ public interface IStructuredCatalogFeed
 {
     IReadOnlyList<StructuredFeedCatalog> Catalogs { get; }
 
+    /// <summary>
+    /// MW6 (H14): whether this feed is configured and ready to create catalogs that do not exist yet, so unconfigured modules exit
+    /// with a lightweight check instead of probing every declared catalog key.
+    /// </summary>
+    Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
     /// <summary>The current items of one of its catalogs, or a stable failure code when it cannot read them now.</summary>
     Task<StructuredFeedReadResponse> ReadAsync(string catalogKey, CancellationToken cancellationToken);
 }

@@ -255,8 +255,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("Email:DailyProfileCodeLimitPerAccount", "1000000");
         builder.UseSetting("Email:DailyInvitationLimitPerAdministrator", "1000000");
 
-        // N16: la retención la corren los tests que la prueban; sola, borraría lo viejo de otros tests.
+        // N16 y MW6: las limpiezas y el servidor de Hangfire quedan apagados por defecto; los prenden los tests de jobs.
         builder.UseSetting("IdentityRetention:RunInBackground", "false");
+        builder.UseSetting("Hangfire:RunServerInBackground", "false");
 
         builder.UseSetting("Seed:AdminEmail", AdminEmail);
 

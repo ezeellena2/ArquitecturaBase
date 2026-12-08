@@ -14,7 +14,6 @@ using ArquitecturaBase.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenIddict.Abstractions;
@@ -24,7 +23,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Auth;
 
 /// <summary>
 /// N16 y N31: la retención de los datos del ingreso contra PostgreSQL. La base es compartida: cada test mira sus propias
-/// filas, y la corre entera, con la corrida del worker (<see cref="IdentityRetentionBackgroundService.RunAsync"/>), hasta
+/// filas, y la corre entera, con la corrida del job (<see cref="IdentityRetentionJob.RunAsync"/>), hasta
 /// que no queda ningún lote ni tramo, así lo viejo de otros tests no le cambia el resultado.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
@@ -303,9 +302,9 @@ public sealed class IdentityRetentionTests(ApiFactory factory)
         Assert.Contains("IX_LoginAudits_OccurredAtUtc_RequestInfo", plans[2], StringComparison.Ordinal);
     }
 
-    // El worker registrado en la Api: la corrida de los tests es la misma que la del ciclo.
-    private IdentityRetentionBackgroundService Worker =>
-        factory.Services.GetServices<IHostedService>().OfType<IdentityRetentionBackgroundService>().Single();
+    // El job registrado en la Api: la corrida de los tests es la misma que ejecuta Hangfire.
+    private IdentityRetentionJob Worker =>
+        factory.Services.GetRequiredService<IdentityRetentionJob>();
 
     private Task RunAsync() => Worker.RunAsync(Ct);
 

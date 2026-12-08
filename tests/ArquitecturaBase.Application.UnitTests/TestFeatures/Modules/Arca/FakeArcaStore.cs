@@ -85,6 +85,10 @@ internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnection
                 certificate.ProtectedPrivateKey, certificate.CertificatePem!, connection.PlatformCuit)
             : null);
 
+    public Task<bool> ExistsActiveServiceAsync(ArcaServiceCode service, CancellationToken cancellationToken) =>
+        Task.FromResult(Connection is { Status: ArcaConnectionStatus.Active } connection
+            && connection.EnabledServices.Contains(service.Value, StringComparer.Ordinal));
+
     public Task<ArcaInvoicingSettings?> GetSettingsAsync(Guid connectionId, CancellationToken cancellationToken) =>
         Task.FromResult(Settings?.ConnectionId == connectionId ? Settings : null);
 

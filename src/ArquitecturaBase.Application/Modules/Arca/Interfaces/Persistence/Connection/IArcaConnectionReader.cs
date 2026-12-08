@@ -14,4 +14,7 @@ public interface IArcaConnectionReader
 
     /// <summary>El certificado de ese papel si ya está cargado; null si no hay o todavía espera el archivo de ARCA.</summary>
     Task<ArcaSigningCertificateRow?> FindSigningCertificateAsync(ArcaCertificateRole role, CancellationToken cancellationToken);
+
+    /// <summary>MW6 (H14): si hay una conexión activa con ese servicio elegido, sin hidratar certificados.</summary>
+    Task<bool> ExistsActiveServiceAsync(ArcaServiceCode service, CancellationToken cancellationToken);
 }

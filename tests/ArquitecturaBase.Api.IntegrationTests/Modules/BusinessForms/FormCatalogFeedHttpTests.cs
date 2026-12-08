@@ -24,7 +24,7 @@ public sealed partial class FormResponseEndpointsTests
         var feed = new TestCatalogFeed();
         await using var host = FeedHost(feed);
         await RemoveFedCatalogAsync();
-        var worker = host.Services.GetRequiredService<FormCatalogFeedBackgroundService>();
+        var worker = host.Services.GetRequiredService<FormCatalogFeedProcessor>();
         try
         {
             await worker.ProcessDueAsync(Ct);
@@ -75,7 +75,7 @@ public sealed partial class FormResponseEndpointsTests
         await RemoveFedCatalogAsync();
         try
         {
-            await host.Services.GetRequiredService<FormCatalogFeedBackgroundService>().ProcessDueAsync(Ct);
+            await host.Services.GetRequiredService<FormCatalogFeedProcessor>().ProcessDueAsync(Ct);
             var catalog = await FedCatalogAsync();
             using var manager = await OperatorAsync([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage]);
 
@@ -94,6 +94,32 @@ public sealed partial class FormResponseEndpointsTests
             using var listed = await manager.GetAsync("/api/forms/catalogs?kind=External", Ct);
             Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
             Assert.Contains((await listed.ReadJsonAsync()).GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == catalog.Id);
+        }
+        finally
+        {
+            await RemoveFedCatalogAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Unready_or_fresh_catalog_feeds_exit_with_exists_without_reading_the_source()
+    {
+        var feed = new TestCatalogFeed { IsReady = false, Items = [TestCatalogFeed.Item("1", "Rojo")] };
+        await using var host = FeedHost(feed);
+        await RemoveFedCatalogAsync();
+        var processor = host.Services.GetRequiredService<FormCatalogFeedProcessor>();
+        try
+        {
+            await processor.ProcessDueAsync(Ct);
+            Assert.Equal(0, feed.Reads);
+            Assert.Null(await FedCatalogAsync());
+
+            feed.IsReady = true;
+            await processor.ProcessDueAsync(Ct);
+            Assert.Equal(1, feed.Reads);
+
+            await processor.ProcessDueAsync(Ct);
+            Assert.Equal(1, feed.Reads);
         }
         finally
         {

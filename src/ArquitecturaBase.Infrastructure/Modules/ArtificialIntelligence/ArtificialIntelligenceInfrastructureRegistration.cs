@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Int
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
@@ -15,6 +16,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 public static class ArtificialIntelligenceInfrastructureRegistration
@@ -62,7 +64,9 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddSingleton<AiAssistantTelemetry>();
         services.AddSingleton<AiAssistantTurnRunner>();
         services.AddSingleton<IAiAssistantTurnRunner>(provider => provider.GetRequiredService<AiAssistantTurnRunner>());
-        services.AddHostedService<AiAssistantRetentionBackgroundService>();
+        services.AddSingleton<AiAssistantRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, AiAssistantRetentionJob>(
+            provider => provider.GetRequiredService<AiAssistantRetentionJob>()));
         AddAssistantQueue(services, configuration);
         // I10: the assistant's traces, with the context each turn keeps, beside its meters.
         services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter("ArquitecturaBase.AiAssistant", "ArquitecturaBase.AiAssistant.Maintenance", "ArquitecturaBase.AiAssistant.Application"))

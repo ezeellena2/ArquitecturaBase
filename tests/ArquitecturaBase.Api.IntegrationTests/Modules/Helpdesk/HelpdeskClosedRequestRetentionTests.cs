@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
 /// <summary>
-/// La pasada diaria de retención (<see cref="HelpdeskClosedRequestRetentionBackgroundService"/>) sobre PostgreSQL: borra los
+/// La pasada diaria de retención (<see cref="HelpdeskClosedRequestRetentionJob"/>) sobre PostgreSQL: borra los
 /// pedidos cerrados cuyo <c>ClosedAtUtc</c> venció según <c>ClosedRequestRetentionDays</c>, junto con sus hijos y filas
 /// <c>StoredFile</c>, sin llamar a Jira, y deja intactos los cerrados sin vencer, los reabiertos, los problemas resueltos que
 /// todavía esperan «¿Se arregló?» y los que tienen una respuesta que todavía no llegó a Jira.
@@ -88,7 +88,7 @@ public sealed class HelpdeskClosedRequestRetentionTests(ApiFactory factory) : IA
         factory.Clock.Advance(TimeSpan.FromDays(4));
 
         var callsBefore = jira.CallsReceived;
-        var worker = host.Services.GetRequiredService<HelpdeskClosedRequestRetentionBackgroundService>();
+        var worker = host.Services.GetRequiredService<HelpdeskClosedRequestRetentionJob>();
         await worker.RunAsync(Ct);
 
         Assert.Equal(callsBefore, jira.CallsReceived);

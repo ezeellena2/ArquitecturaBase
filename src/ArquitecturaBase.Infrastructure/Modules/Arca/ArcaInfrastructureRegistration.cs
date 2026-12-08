@@ -9,6 +9,7 @@ using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot;
@@ -65,7 +66,9 @@ public static class ArcaInfrastructureRegistration
         services.AddScoped<IArcaNoticeRecipientReader, ArcaNoticeRecipientReader>();
         services.AddOptions<ArcaCertificateNoticeOptions>().Bind(configuration.GetSection("Arca:CertificateNotice"))
             .Validate(x => x.IsValid(), "Configure Arca:CertificateNotice:Interval between one minute and one day.").ValidateOnStart();
-        services.AddHostedService<ArcaCertificateNoticeBackgroundService>();
+        services.AddSingleton<ArcaCertificateNoticeJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, ArcaCertificateNoticeJob>(
+            provider => provider.GetRequiredService<ArcaCertificateNoticeJob>()));
         ConfigureClient(services.AddHttpClient(WsaaHttpClientName));
         AddRobot(services, configuration);
     }

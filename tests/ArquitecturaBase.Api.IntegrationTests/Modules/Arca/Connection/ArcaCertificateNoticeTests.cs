@@ -9,7 +9,6 @@ using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Connection;
 
@@ -24,8 +23,8 @@ public sealed class ArcaCertificateNoticeTests(ApiFactory factory) : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private ArcaCertificateNoticeBackgroundService Worker =>
-        factory.Services.GetServices<IHostedService>().OfType<ArcaCertificateNoticeBackgroundService>().Single();
+    private ArcaCertificateNoticeJob Worker =>
+        factory.Services.GetRequiredService<ArcaCertificateNoticeJob>();
 
     [Fact]
     public async Task Only_active_accounts_that_manage_the_connection_with_a_confirmed_email_receive_it()

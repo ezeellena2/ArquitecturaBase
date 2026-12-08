@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Delivery;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
@@ -228,10 +229,12 @@ public static class WhatsAppInfrastructureRegistration
         services.AddOptions<WhatsAppMessageRetentionOptions>()
             .Bind(section);
 
-        // Uno solo, con su propio tipo, como el procesador: los tests lo llaman con ClearExpiredTextsAsync y el host lo
-        // corre en segundo plano. El plazo se lee de Configuración › WhatsApp en cada corrida (RC3-A).
+        // Uno solo, con su propio tipo, como el procesador: los tests lo llaman con ClearExpiredTextsAsync y Hangfire lo corre
+        // todos los días (MW6). El plazo se lee de Configuración › WhatsApp en cada corrida (RC3-A).
         services.AddSingleton<WhatsAppMessageRetentionService>();
-        services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WhatsAppMessageRetentionService>());
+        services.AddSingleton<WhatsAppMessageRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, WhatsAppMessageRetentionJob>(
+            serviceProvider => serviceProvider.GetRequiredService<WhatsAppMessageRetentionJob>()));
     }
 
     private static void AddAccessQueue(IServiceCollection services, IConfigurationSection section)

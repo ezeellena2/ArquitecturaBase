@@ -6,6 +6,7 @@ using ArquitecturaBase.Api.Modules.Helpdesk;
 using ArquitecturaBase.Api.Modules.Helpdesk.Routing;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -109,7 +110,7 @@ public sealed class HelpdeskCompositionTests(ApiFactory factory)
     // has the helpdesk readiness check.
     private static (bool Worker, bool Retention, bool Failures, bool FailureLogs, bool HealthCheck) Dispatch(WebApplicationFactory<Program> api) =>
         (api.Services.GetService<HelpdeskDispatchProcessor>() is not null,
-            api.Services.GetServices<IHostedService>().OfType<HelpdeskClosedRequestRetentionBackgroundService>().Any(),
+            api.Services.GetServices<IHangfireRecurringJob>().OfType<HelpdeskClosedRequestRetentionJob>().Any(),
             api.Services.GetServices<IHostedService>().OfType<HelpdeskFailureBackgroundService>().Any(),
             api.Services.GetServices<ILoggerProvider>().OfType<HelpdeskFailureLoggerProvider>().Any(),
             api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Any(check => check.Name == HelpdeskHealthCheck.Name));

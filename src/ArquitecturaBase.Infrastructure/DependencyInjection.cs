@@ -7,6 +7,7 @@ using ArquitecturaBase.Infrastructure.Files;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Identity;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Phones;
@@ -38,13 +39,16 @@ public static class DependencyInjection
         // La base: contexto, interceptores, health check, unidad de trabajo, repositorios, lectores y seeders.
         services.AddPersistence(configuration);
         services.AddMessaging(configuration);
+        services.AddJobs(configuration);
         services.AddCaching(configuration, environment);
 
         services.AddScoped<IOpenIddictTokenRevoker, OpenIddictTokenRevoker>();
 
-        // N16: la retención de los datos del ingreso, con la poda de OpenIddict.
+        // N16: la retención de los datos del ingreso, con la poda de OpenIddict (job de Hangfire, MW6).
         services.AddScoped<IOpenIddictPruner, OpenIddictPruner>();
-        services.AddHostedService<IdentityRetentionBackgroundService>();
+        services.AddSingleton<IdentityRetentionJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, IdentityRetentionJob>(
+            provider => provider.GetRequiredService<IdentityRetentionJob>()));
 
         services.AddOptions<LoginCodeHashOptions>()
             .BindConfiguration(LoginCodeHashOptions.SectionName)
