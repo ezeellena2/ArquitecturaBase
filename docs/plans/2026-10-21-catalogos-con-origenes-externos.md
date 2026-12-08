@@ -171,26 +171,43 @@ eliminados y versiones viejas: acá se borra la fuente entera y una referencia v
 4. Un campo de otro catálogo que lo tiene de fuente, activo o no, y un valor guardado que apunta a una de sus opciones.
 5. Un dato de las personas (`BusinessFormPersonAttribute`) que sale de él y un valor guardado de ese dato.
 6. Un filtro fijo o por persona y el `groupBy` de una pregunta que lo nombran.
-7. Una sesión de envío o una captura por WhatsApp o la app que preparó sus opciones.
-8. Lo que el relevamiento encuentre además: documentos y propuestas del asistente, la biblioteca y lo que guarde su
-   identidad en otra columna. Si aparece algo que no está en esta lista, se suma y se avisa.
+7. Una sesión de envío o una captura por WhatsApp o la app que preparó sus opciones (toda sesión, recibo de captura
+   `BusinessFormCaptureReceipt` o documento recibido `FormReceivedDocument` apunta a una `BusinessFormVersion` inmutable
+   que ya lo sella en `SchemaJson`).
+8. **Sumado en el relevamiento (BC1-A):**
+   - En cualquier formulario o versión (`FormDefinitions` y `BusinessFormVersions`, eliminados o no): la opción inicial
+     de una pregunta atada (`source.default`), la presentación propia (`source.presentation`), las condiciones entre
+     preguntas (`showWhen.values`), los cruces de «Lectura de documentos» (`DocumentReadingJson`, `lookups[*].field` con
+     la identidad de un campo del catálogo, incluso con la lectura apagada) y la evidencia de una propuesta del asistente
+     (`FormDefinitions.ProposalEvidenceJson`, `originalProposal.questions[*].catalog.id`).
+   - En revisiones de reglas (`BusinessFormRuleSets`, activas o no): también el esquema sellado en `QuestionSchemaJson`
+     aunque ninguna condición de `RulesJson` nombre una opción en particular.
+   - En respuestas: `BusinessFormRecordValues` (`ChoiceId` o `TextValue`), los campos extra sellados en referencias de
+     otro catálogo (`BusinessFormRecordReferences.FieldValuesJson`) y los valores propuestos en el origen de captura
+     (`BusinessFormRecords.CaptureOriginJson`).
+   - No frenan el borrado: las propuestas del asistente aún no convertidas en formulario ni la biblioteca (revalidan si
+     el catálogo existe o lo vuelven a crear por su `Key`), y las carpetas (`BusinessFormFolderMemberships`), que se
+     limpian en la misma transacción.
 
 Sólo se borran los catálogos `Manual` y `Filters`. Un `External` lo vuelve a crear su origen; una propuesta del asistente se
 descarta con lo de siempre.
 
 ### Tareas
 
-- **BC1 · El back.** Un lector `ListUsesAsync` (o el nombre que pida [ADR 0008](../decisions/0008-nombres-de-repositorios-y-lectores.md)),
-  hermano de `ListItemUsesAsync`, que devuelva los usos por tipo con el primero que nombrar; el detalle del catálogo suma
-  `deletion` (si se puede borrar y, si no, el motivo con el formulario y las cantidades) y `DELETE api/forms/catalogs/{id}`
-  con `expectedRevision`, permiso de administrar catálogos, el lock del catálogo y el de definiciones en el orden de la
-  captura, la misma revisión de usos adentro y 409 `Forms.Catalog.InUse` con `uses` si algo apareció. Nada se borra si una
-  falla. Error nuevo en `FormCatalogErrors` con su texto en `Errors.resx` y `.en.resx`, ruta en
-  `ExplicitRouteInventoryTests` y contratos exportados.
-- **BC2 · El front.** «Borrar» en el menú del editor del catálogo y el tacho en `RowActions` de la lista, los dos con el motivo
-  cuando está apagado; el diálogo de confirmación con el nombre, la cantidad de opciones y «No se puede deshacer»; el 409 en
-  el diálogo, sin borrar; después de borrar, la lista con el aviso «Borramos el catálogo «X».». Escenas del tablero.
-- **BC3 · Cierre.** La regla en [formularios](../features/formularios.md), la decisión en las premisas si corresponde, la
+- **BC1 · El back (hecho, 2026-12-08).** Un lector `ListUsesAsync` (según [ADR 0008](../decisions/0008-nombres-de-repositorios-y-lectores.md)),
+  hermano de `ListItemUsesAsync`, devuelve los usos por tipo (`forms`, `records`, `rules`, `suggestions`, `catalogs` y
+  `people`) con el primero que nombrar; el detalle y el listado suman `deletion` (si se puede borrar y, si no, el motivo
+  con el formulario y las cantidades, filtrando nombres según permisos) y `DELETE api/forms/catalogs/{id}` con
+  `expectedRevision`, permiso `formcatalogs.manage`, locks en orden de captura (`forms:definitions` →
+  `forms:catalog:{id}` → `forms:folders`), la misma revisión de usos adentro y 409 `Forms.Catalog.InUse` con `uses` si
+  algo apareció. Error nuevo en `FormCatalogErrors` con su texto en `Errors.resx` y `.en.resx`, ruta en
+  `ExplicitRouteInventoryTests`, OpenAPI y ocho capturas HTTP exportadas a `catalogs-http/deletion`.
+- **BC2 · El front (hecho, 2026-12-08).** «Borrar» en `⋮` de `CatalogActionsMenu` y el tacho en `RowActions` de la lista, los dos
+  apagados con `disabledReason` cuando tienen usos; `CatalogDeletionDialog` con el nombre, la cantidad de opciones (o los
+  filtros) y «No se puede deshacer»; el 409 `Forms.Catalog.InUse` en rojo dentro del diálogo abierto apagando «Borrar
+  catálogo»; después de borrar, la lista con el aviso «Borramos el catálogo «X».», limpieza de caché e invalidación de
+  carpetas. Escenas de los seis paneles en `catalogDeletion.spec.ts`.
+- **BC3 · Cierre (regla escrita; pendiente verificación y retiro del plan).** La regla en [formularios](../features/formularios.md), la decisión en las premisas si corresponde, la
   prueba a mano en dev y este plan retirado.
 
 ## Preguntas abiertas

@@ -832,6 +832,21 @@ Guardar una regla o una sugerencia comprueba, bajo el lock de definiciones, que 
 
 Eliminar es un borrado físico: libera el código, el lugar en las 10.000 y su posición, y las demás opciones cierran el hueco en el mismo guardado. Los campos se revisan contra las opciones que quedan, así que una eliminada no necesita convertir ni ser única. La importación no elimina: Reemplazar sigue dando de baja lo que falta.
 
+### Borrar un catálogo que nunca se usó — BC1-A, 2026-12-08
+
+Un catálogo `Manual` o `Filters` que nunca se usó en ningún lado se puede borrar físicamente (`DELETE /api/forms/catalogs/{id}` con `expectedRevision` y `formcatalogs.read` + `formcatalogs.manage`, 204); si algo lo usa o lo usó, sólo se da de baja. Un catálogo `External` (que mantiene su origen) y una propuesta del asistente pendiente o descartada no se borran (`Forms.Catalog.ReadOnly` 409, y no traen `deletion`).
+
+El criterio es más estricto que el de eliminar una opción: cuenta cualquier referencia actual o histórica, incluidas las de formularios eliminados, versiones reemplazadas, revisiones inactivas de reglas o sugerencias, campos inactivos de otros catálogos y datos de cuentas borradas:
+- `forms`: cualquier borrador o versión (`FormDefinitions` y `BusinessFormVersions`, eliminados o no) que nombre el catálogo, una de sus opciones o uno de sus campos en `source.catalog`, `source.match`, `source.groupBy`, `source.default`, `source.presentation`, `showWhen.values`, los cruces de `DocumentReadingJson` (`lookups[*].field`, aun apagada) o la evidencia original de `ProposalEvidenceJson` (`originalProposal.questions[*].catalog.id`).
+- `records`: cualquier respuesta en `BusinessFormRecordReferences` (referencia directa o campo extra sellado en `FieldValuesJson` de otro catálogo), `BusinessFormRecordCatalogFields`, `BusinessFormRecordValues` (`ChoiceId` o `TextValue`), `ValuesJson` o `CaptureOriginJson` (`proposedValues`).
+- `rules` y `suggestions`: cualquier revisión, activa o no, de `BusinessFormRuleSets` (`RulesJson` o `QuestionSchemaJson`) o `BusinessFormSuggestionSets` (`SuggestionsJson`).
+- `catalogs`: cualquier campo (activo o inactivo) en `FieldsJson` o valor guardado en `FieldValuesJson` de otro catálogo.
+- `people`: cualquier atributo (activo o inactivo) en `BusinessFormPersonAttributes` o valor guardado en `BusinessFormPersonData.ValuesJson` (incluidas cuentas borradas).
+
+Las propuestas del asistente sin crear y los estándares de la biblioteca no frenan el borrado (revalidan la existencia o vuelven a crear por `Key`). El detalle (`GET /api/forms/catalogs/{id}` y los recibos de guardado/importación/aprobación) y cada fila de `GET /api/forms/catalogs` suman `deletion` (`canDelete`, `revision`, `itemsCount` total de opciones guardadas en `Manual` o `null` en `Filters`, y `uses` en el orden de arriba con el primer nombre localizado y las cantidades). La privacidad sigue a cada permiso: sin `formtemplates.read`, los usos de `forms`, `records`, `rules` y `suggestions` traen `name: null` y omiten `versionCount` y `responseCount`; sin `formrecords.read`, `forms` omite `responseCount` y `records` informa `count: 1`; sin permiso de leer atributos de personas (`formpersondata.manage`, `users.manage` o `formtemplates.manage`), `people` trae `name: null`.
+
+`DELETE /api/forms/catalogs/{id}` toma los locks en el orden de la captura (`forms:definitions` → `forms:catalog:{id}` → `forms:folders`), revalida permisos, revisión (`Forms.Catalog.RevisionConflict` 409) y `ListUsesAsync` adentro: si apareció un uso responde 409 `Forms.Catalog.InUse` con `uses` y no borra nada; si está libre elimina físicamente el catálogo, sus opciones, sus campos y sus membresías en `BusinessFormFolderMemberships`. En el front (BC1-A), «Borrar» va al final de ⋮ en el editor (en rojo tras una línea) y como tacho en `RowActions` de la lista después de «Carpetas…»; con uso, ambos quedan apagados (`aria-disabled`) con el motivo en su tooltip; un 409 `Forms.Catalog.InUse` se muestra en rojo dentro del diálogo «¿Borrar «X»?» apagando «Borrar catálogo», y al borrar vuelve o refresca la lista e invalida las carpetas con «Borramos el catálogo «X».».
+
 
 ## Catálogos con tipo de valor — E1-B, 2026-10-22
 
