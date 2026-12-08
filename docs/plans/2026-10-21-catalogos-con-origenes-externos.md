@@ -1,6 +1,6 @@
 # Catálogos: hoja de ruta
 
-**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumó lo que mostraron [dos bases reales del mismo ERP](#dos-bases-reales-del-mismo-erp-2026-11-19).
+**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumó lo que mostraron [dos bases reales del mismo ERP](#dos-bases-reales-del-mismo-erp-2026-11-19), y el 2026-12-08 [borrar un catálogo que nunca se usó](#borrar-un-catálogo-que-nunca-se-usó-bc1-a-2026-12-08).
 
 ## Lo que definió el usuario
 
@@ -137,6 +137,61 @@ Lo que deja para el diseño:
   un vendedor.
 - **El ERP convive con aplicaciones que le escriben, aunque no tenga API:** tiene tablas de sincronización y recibe órdenes de
   otra aplicación.
+
+## Borrar un catálogo que nunca se usó (BC1-A, 2026-12-08)
+
+**Estado:** decidido y sin programar; lo programa Antigravity con el pedido de [AB-302](https://ezequielellena0003.atlassian.net/browse/AB-302). Hoy un catálogo sólo se da
+de baja. El titular lo pidió al tener que dar de baja, en una instalación, un catálogo que «Agregar» de la biblioteca había
+creado y que nadie usó: «tenemos que revisar realmente que no haya sido utilizado en ningún lado y si no fue utilizado poder
+borrarlo tranquilamente».
+
+### Lo que definió el titular
+
+No se vuelve a preguntar.
+
+- **Se borra sólo lo que nunca se usó en ningún lado.** El servidor lo comprueba entero; la columna «Lo usan»
+  (`UsageCount`, borradores vigentes) no alcanza para decidirlo.
+- **Dos entradas, la misma regla:** «Borrar» en el menú ⋮ del catálogo, debajo de «Dar de baja» y separado por una línea,
+  y el tacho en las acciones de cada fila de la lista, después de carpetas. Con uso, los dos quedan apagados con el motivo.
+- **Es definitivo:** se van el catálogo, sus opciones, sus campos y su lugar en las carpetas. La confirmación lo dice.
+- **Tablero:** BC1-A en el [Sistema visual](https://claude.ai/artifact/HPbmDPLnr8JZ9TxevtTqJJ#artboard-FWA-BC1-Borrar),
+  página «Formularios por WhatsApp», con seis pantallas: el menú, la confirmación, lo apagado, el 409 en el diálogo, y la
+  lista con el tacho libre y apagado.
+
+### Qué cuenta como uso
+
+Todo lo que lo nombra o nombró, también lo dado de baja, eliminado, anterior o de una cuenta borrada. Es más estricto que
+[eliminar una opción](../features/formularios.md#eliminar-una-opción--2026-10-29), que deja pasar formularios
+eliminados y versiones viejas: acá se borra la fuente entera y una referencia vieja quedaría sin nada que mostrar.
+
+1. Una pregunta de un borrador o de cualquier versión (`source.catalog`), de cualquier formulario, eliminado o no.
+2. Una respuesta que guardó una de sus opciones o sus campos (`BusinessFormRecordCatalogField`, `BusinessFormRecordReference`
+   y los valores JSON).
+3. Una revisión de reglas o de sugerencias que nombra una de sus opciones, también las que ya no están activas.
+4. Un campo de otro catálogo que lo tiene de fuente, activo o no, y un valor guardado que apunta a una de sus opciones.
+5. Un dato de las personas (`BusinessFormPersonAttribute`) que sale de él y un valor guardado de ese dato.
+6. Un filtro fijo o por persona y el `groupBy` de una pregunta que lo nombran.
+7. Una sesión de envío o una captura por WhatsApp o la app que preparó sus opciones.
+8. Lo que el relevamiento encuentre además: documentos y propuestas del asistente, la biblioteca y lo que guarde su
+   identidad en otra columna. Si aparece algo que no está en esta lista, se suma y se avisa.
+
+Sólo se borran los catálogos `Manual` y `Filters`. Un `External` lo vuelve a crear su origen; una propuesta del asistente se
+descarta con lo de siempre.
+
+### Tareas
+
+- **BC1 · El back.** Un lector `ListUsesAsync` (o el nombre que pida [ADR 0008](../decisions/0008-nombres-de-repositorios-y-lectores.md)),
+  hermano de `ListItemUsesAsync`, que devuelva los usos por tipo con el primero que nombrar; el detalle del catálogo suma
+  `deletion` (si se puede borrar y, si no, el motivo con el formulario y las cantidades) y `DELETE api/forms/catalogs/{id}`
+  con `expectedRevision`, permiso de administrar catálogos, el lock del catálogo y el de definiciones en el orden de la
+  captura, la misma revisión de usos adentro y 409 `Forms.Catalog.InUse` con `uses` si algo apareció. Nada se borra si una
+  falla. Error nuevo en `FormCatalogErrors` con su texto en `Errors.resx` y `.en.resx`, ruta en
+  `ExplicitRouteInventoryTests` y contratos exportados.
+- **BC2 · El front.** «Borrar» en el menú del editor del catálogo y el tacho en `RowActions` de la lista, los dos con el motivo
+  cuando está apagado; el diálogo de confirmación con el nombre, la cantidad de opciones y «No se puede deshacer»; el 409 en
+  el diálogo, sin borrar; después de borrar, la lista con el aviso «Borramos el catálogo «X».». Escenas del tablero.
+- **BC3 · Cierre.** La regla en [formularios](../features/formularios.md), la decisión en las premisas si corresponde, la
+  prueba a mano en dev y este plan retirado.
 
 ## Preguntas abiertas
 
