@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ArquitecturaBase.Api.Authentication;
 using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
+using ArquitecturaBase.Api.Hosting;
 using ArquitecturaBase.Api.Json;
 using ArquitecturaBase.Api.Localization;
 using ArquitecturaBase.Api.OpenApi;
@@ -25,6 +26,15 @@ public static class DependencyInjection
 
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
         {
+            // EC-1: UseStatusCodePages envuelve a UseRequestLocalization para cubrir UseGlobalRequestLimits; al volver hacia
+            // afuera con un 401/403/404/405 sin cuerpo se restaura la cultura negociada que dejó el pedido.
+            var culture = context.HttpContext.Features.Get<Microsoft.AspNetCore.Localization.IRequestCultureFeature>()?.RequestCulture;
+            if (culture is not null)
+            {
+                System.Globalization.CultureInfo.CurrentCulture = culture.Culture;
+                System.Globalization.CultureInfo.CurrentUICulture = culture.UICulture;
+            }
+
             // Los errores que arma el propio framework salen con el mismo formato que los nuestros.
             ProblemDetailsMapper.CompleteFrameworkProblem(context.ProblemDetails);
 
@@ -49,6 +59,7 @@ public static class DependencyInjection
         services.AddRequestLocalizationDefaults();
         services.AddRateLimitingPolicies();
         services.AddGlobalRequestLimits();
+        services.AddHangfireDashboardAntiforgery();
         services.AddOpenApiDocumentation();
 
         // Los controllers leen y escriben con las opciones de MVC; los ProblemDetails que se arman fuera de un controller

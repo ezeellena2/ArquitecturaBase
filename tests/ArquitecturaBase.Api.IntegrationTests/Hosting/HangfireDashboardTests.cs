@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Infrastructure.Identity;
+using ArquitecturaBase.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,13 +10,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Hosting;
 
 /// <summary>
-/// MW6 (AB-299, ADR 0039, H9): el panel <c>/hangfire</c> exige la cookie <see cref="IdentityConstants.ApplicationScheme"/>
-/// y el permiso <c>settings.manage</c>, corta el acceso al cerrar sesión o rotar <c>SecurityStamp</c>, habilita
-/// <c>'unsafe-inline'</c> en <c>script-src</c> únicamente bajo <c>/hangfire</c>, no cae en el <c>index.html</c> del SPA y no
-/// entra en el límite por IP de pedidos anónimos.
+/// MW6 (AB-299, ADR 0039, H9): el panel <c>/hangfire</c> exige la cookie <see cref="IdentityConstants.ApplicationScheme"/>,
+/// el permiso <c>settings.manage</c> y un token antifalsificación válido en todo <c>POST</c>, corta el acceso al cerrar sesión o
+/// rotar <c>SecurityStamp</c>, habilita <c>'unsafe-inline'</c> en <c>script-src</c> únicamente bajo <c>/hangfire</c>, no cae en el
+/// <c>index.html</c> del SPA y no entra en el límite por IP de pedidos anónimos.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
-public sealed class HangfireDashboardTests(ApiFactory factory)
+public sealed partial class HangfireDashboardTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -59,6 +61,7 @@ public sealed class HangfireDashboardTests(ApiFactory factory)
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
 
+        (string Header, string Token) csrf;
         using (var dashboard = await admin.GetAsync("/hangfire", Ct))
         {
             var html = await dashboard.Content.ReadAsStringAsync(Ct);
@@ -67,10 +70,11 @@ public sealed class HangfireDashboardTests(ApiFactory factory)
             Assert.Equal("text/html", dashboard.Content.Headers.ContentType?.MediaType);
             Assert.Contains("Hangfire", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(ApiFactory.SpaMarker, html, StringComparison.Ordinal);
+            csrf = ExtractCsrf(html);
         }
 
         using (var recurring = await admin.GetAsync("/hangfire/recurring", Ct))
-        using (var stats = await admin.PostAsync("/hangfire/stats", new FormUrlEncodedContent([]), Ct))
+        using (var stats = await PostWithCsrfAsync(admin, "/hangfire/stats", csrf, []))
         {
             Assert.Equal(HttpStatusCode.OK, recurring.StatusCode);
             Assert.Equal(HttpStatusCode.OK, stats.StatusCode);
@@ -136,7 +140,8 @@ public sealed class HangfireDashboardTests(ApiFactory factory)
         for (var i = 0; i < 6; i++)
         {
             using var dashboard = await admin.GetAsync("/hangfire", Ct);
-            using var stats = await admin.PostAsync("/hangfire/stats", new FormUrlEncodedContent([]), Ct);
+            var csrf = ExtractCsrf(await dashboard.Content.ReadAsStringAsync(Ct));
+            using var stats = await PostWithCsrfAsync(admin, "/hangfire/stats", csrf, []);
 
             Assert.Equal(HttpStatusCode.OK, dashboard.StatusCode);
             Assert.Equal(HttpStatusCode.OK, stats.StatusCode);
@@ -155,4 +160,99 @@ public sealed class HangfireDashboardTests(ApiFactory factory)
             Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", appCsp, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public async Task Dashboard_post_endpoints_reject_missing_or_forged_antiforgery_tokens_and_accept_valid_ones()
+    {
+        factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAll();
+
+        // 1. POST sin haber abierto el panel ni traer cookie/token antiforgery -> 403 Forbidden.
+        using (var withoutPanel = factory.CreateClient())
+        {
+            _ = await withoutPanel.LoginAsync(factory, ApiFactory.AdminEmail);
+            using var missingOnStats = await withoutPanel.PostAsync("/hangfire/stats", new FormUrlEncodedContent([]), Ct);
+            using var missingOnTrigger = await withoutPanel.PostAsync(
+                "/hangfire/recurring/trigger",
+                new FormUrlEncodedContent([new KeyValuePair<string, string>("jobs[]", QueuedDeliveriesRetentionJob.Id)]),
+                Ct);
+
+            Assert.Equal(HttpStatusCode.Forbidden, missingOnStats.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, missingOnTrigger.StatusCode);
+        }
+
+        // 2. El primer GET /hangfire entrega la cookie antifalsificación (__Host-, Path=/, Secure, HttpOnly, SameSite=Strict) y el token en el HTML.
+        using var admin = factory.CreateClient();
+        _ = await admin.LoginAsync(factory, ApiFactory.AdminEmail);
+
+        (string Header, string Token) csrf;
+        using (var dashboard = await admin.GetAsync("/hangfire", Ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, dashboard.StatusCode);
+            var setCookies = dashboard.Headers.TryGetValues("Set-Cookie", out var values) ? values.ToArray() : [];
+            var antiforgeryCookie = Assert.Single(setCookies, header => header.StartsWith("__Host-", StringComparison.Ordinal));
+            Assert.Contains("path=/;", antiforgeryCookie, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("path=/hangfire", antiforgeryCookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=strict", antiforgeryCookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("secure", antiforgeryCookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("httponly", antiforgeryCookie, StringComparison.OrdinalIgnoreCase);
+
+            csrf = ExtractCsrf(await dashboard.Content.ReadAsStringAsync(Ct));
+        }
+
+        // 3. Con la cookie antiforgery presente pero sin el encabezado o con un token fraguado -> 403 Forbidden.
+        using (var withoutHeader = await admin.PostAsync(
+            "/hangfire/recurring/trigger",
+            new FormUrlEncodedContent([new KeyValuePair<string, string>("jobs[]", QueuedDeliveriesRetentionJob.Id)]),
+            Ct))
+        using (var forgedHeader = await PostWithCsrfAsync(
+            admin,
+            "/hangfire/recurring/trigger",
+            (csrf.Header, csrf.Token + "-forged"),
+            [new KeyValuePair<string, string>("jobs[]", QueuedDeliveriesRetentionJob.Id)]))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, withoutHeader.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, forgedHeader.StatusCode);
+        }
+
+        // 4. Con cookie + encabezado CSRF válido emitido por el panel -> 200 OK.
+        using (var validStats = await PostWithCsrfAsync(admin, "/hangfire/stats", csrf, []))
+        using (var validTrigger = await PostWithCsrfAsync(
+            admin,
+            "/hangfire/recurring/trigger",
+            csrf,
+            [new KeyValuePair<string, string>("jobs[]", QueuedDeliveriesRetentionJob.Id)]))
+        {
+            Assert.Equal(HttpStatusCode.OK, validStats.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, validTrigger.StatusCode);
+        }
+    }
+
+    private static (string Header, string Token) ExtractCsrf(string html)
+    {
+        var header = CsrfHeaderMeta().Match(html);
+        var token = CsrfTokenMeta().Match(html);
+        Assert.True(header.Success, "GET /hangfire did not emit <meta name=\"csrf-header\">.");
+        Assert.True(token.Success, "GET /hangfire did not emit <meta name=\"csrf-token\">.");
+        return (WebUtility.HtmlDecode(header.Groups["value"].Value), WebUtility.HtmlDecode(token.Groups["value"].Value));
+    }
+
+    private static Task<HttpResponseMessage> PostWithCsrfAsync(
+        HttpClient client,
+        string url,
+        (string Header, string Token) csrf,
+        IEnumerable<KeyValuePair<string, string>> form)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new FormUrlEncodedContent(form),
+        };
+        request.Headers.Add(csrf.Header, csrf.Token);
+        return client.SendAsync(request, Ct);
+    }
+
+    [GeneratedRegex("<meta\\s+name=\"csrf-header\"\\s+content=\"(?<value>[^\"]+)\"", RegexOptions.IgnoreCase)]
+    private static partial Regex CsrfHeaderMeta();
+
+    [GeneratedRegex("<meta\\s+name=\"csrf-token\"\\s+content=\"(?<value>[^\"]+)\"", RegexOptions.IgnoreCase)]
+    private static partial Regex CsrfTokenMeta();
 }
