@@ -37,6 +37,9 @@ internal sealed class HelpdeskTestModule : IApiTestModule
         builder.UseSetting("Helpdesk:Worker:ProcessInBackground", "false");
     }
 
+    public void EnableBackgroundProcessing(IWebHostBuilder builder) =>
+        builder.UseSetting("Helpdesk:Worker:ProcessInBackground", "true");
+
     public void ConfigureServices(ApiFactory factory, IServiceCollection services) => UseJira(services, new SimulatedJira(factory.Clock, AccountEmail, ApiToken));
 
     /// <summary>El cliente real de Jira del host habla con <paramref name="jira"/>, que varios hosts pueden compartir.</summary>

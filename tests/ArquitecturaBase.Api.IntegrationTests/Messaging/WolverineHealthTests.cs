@@ -93,24 +93,23 @@ public sealed class WolverineHealthTests(ApiFactory factory)
         await ApiFactory.CreateSchemaAsync(isolatedDb, Ct);
         var capture = new IdleLogCapture();
 
-        await using var host = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("ConnectionStrings:appdb", isolatedDb)
-            .UseSetting("Hangfire:RunServerInBackground", "true")
-            .UseSetting("Email:ProcessInBackground", "true")
-            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
-            .UseSetting("WhatsApp:ProcessInboundInBackground", "true")
-            .UseSetting("WhatsApp:ProcessOutgoingInBackground", "true")
-            .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
-            .UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "true")
-            .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "true")
-            .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "true")
-            .UseSetting("Helpdesk:Worker:ProcessInBackground", "true")
-            .UseSetting("Arca:Invoicing:Worker:ProcessInBackground", "true")
-            .UseSetting("Logging:LogLevel:Default", "Information")
-            .UseSetting("Logging:LogLevel:ArquitecturaBase", "Information")
-            .UseSetting("Logging:LogLevel:Wolverine", "Information")
-            .UseSetting("Logging:LogLevel:Hangfire", "Information")
-            .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(capture)));
+        await using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder
+                .UseSetting("ConnectionStrings:appdb", isolatedDb)
+                .UseSetting("Hangfire:RunServerInBackground", "true")
+                .UseSetting("Email:ProcessInBackground", "true")
+                .UseSetting("Logging:LogLevel:Default", "Information")
+                .UseSetting("Logging:LogLevel:ArquitecturaBase", "Information")
+                .UseSetting("Logging:LogLevel:Wolverine", "Information")
+                .UseSetting("Logging:LogLevel:Hangfire", "Information")
+                .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(capture));
+
+            foreach (var module in ApiTestModules.All)
+            {
+                module.EnableBackgroundProcessing(builder);
+            }
+        });
 
         // Arranca el host y deja pasar los barridos únicos de *Startup.
         _ = host.Services;

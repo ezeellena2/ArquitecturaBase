@@ -48,6 +48,11 @@ internal sealed class ArcaTestModule : IApiTestModule
         builder.UseSetting("Arca:Robot:Platform:FiscalKey", FakeArcaWeb.PlatformKey);
     }
 
+    public void EnableBackgroundProcessing(IWebHostBuilder builder) =>
+        builder
+            .UseSetting("Arca:Invoicing:Worker:ProcessInBackground", "true")
+            .UseSetting("Arca:Robot:ProcessInBackground", "true");
+
     // Los clientes de ARCA hablan con FakeArca, que no abre red y falla ante una operación que no conoce.
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {

@@ -122,6 +122,33 @@ namespace ArquitecturaBase.ArchitectureTests
         }
 
         [Fact]
+        public void Core_files_do_not_configure_optional_module_sections()
+        {
+            var installedModules = ModuleFolders().ToHashSet(StringComparer.Ordinal);
+            Assert.NotEmpty(installedModules);
+
+            // Casos de control: una clave "<Módulo>:..." en el núcleo o en otro módulo se detecta; dentro de su propio módulo pasa.
+            var controlModules = new HashSet<string>(["Control", "Sms"], StringComparer.Ordinal);
+            Assert.Equal(
+                ["tests/ArquitecturaBase.Api.IntegrationTests/Messaging/Example.cs configures the module Control"],
+                ConfigurationViolations("tests/ArquitecturaBase.Api.IntegrationTests/Messaging/Example.cs", "builder.UseSetting(\"Control:Worker:Enabled\", \"true\");", controlModules));
+            Assert.Equal(
+                ["tests/ArquitecturaBase.Api.IntegrationTests/Modules/Control/Example.cs configures the module Sms"],
+                ConfigurationViolations("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Control/Example.cs", "builder.UseSetting(\"Sms:Enabled\", \"true\");", controlModules));
+            Assert.Empty(
+                ConfigurationViolations("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Control/Example.cs", "builder.UseSetting(\"Control:Worker:Enabled\", \"true\");", controlModules));
+
+            var files = SourceFiles().Concat(TestSourceFiles()).ToList();
+            var violations = files
+                .SelectMany(file => ConfigurationViolations(file.Key, file.Value, installedModules))
+                .ToArray();
+
+            Assert.True(
+                violations.Length == 0,
+                "Core or foreign test configures an optional module section:" + Environment.NewLine + string.Join(Environment.NewLine, violations));
+        }
+
+        [Fact]
         public void The_context_does_not_expose_the_entities_of_a_module()
         {
             // Que el detector mire algo: el contexto expone conjuntos del núcleo.
@@ -327,6 +354,37 @@ namespace ArquitecturaBase.ArchitectureTests
 
         [GeneratedRegex(@"^(src/ArquitecturaBase\.(Domain|Application|Infrastructure|Api)|tests/ArquitecturaBase\.[^/]+)/(TestFeatures/)?Modules/(?<module>[^/]+)/")]
         private static partial Regex ModuleFolder();
+
+        [GeneratedRegex("\"(?<module>[A-Z][A-Za-z0-9]*):[A-Za-z0-9_:]+\"")]
+        private static partial Regex ModuleConfigurationLiteral();
+
+        private static IEnumerable<string> ConfigurationViolations(
+            string relativePath,
+            string text,
+            HashSet<string> installedModules)
+        {
+            if (relativePath == ProgramFile || IsGeneratedByEntityFramework(relativePath))
+            {
+                return [];
+            }
+
+            // Excepciones históricas documentadas en las guías quitar-*.md (invitación del núcleo con WhatsApp apagado y
+            // composiciones explícitas de aislamiento/latencia entre WhatsApp e IA).
+            var allowWhatsAppSwitch = relativePath == "tests/ArquitecturaBase.Api.IntegrationTests/Users/UserInvitationEndpointsTests.cs";
+            var allowWhatsAppAiComposition = relativePath is
+                "tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/WhatsApp/WhatsAppAssistantIsolationScenario.cs"
+                or "tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/WhatsApp/WhatsAppAssistantLatencyScenario.cs";
+
+            var own = ModuleFolder().Match(relativePath) is { Success: true } folder ? folder.Groups["module"].Value : null;
+
+            return ModuleConfigurationLiteral().Matches(text)
+                .Select(match => (Module: match.Groups["module"].Value, Literal: match.Value))
+                .Where(entry => installedModules.Contains(entry.Module) && entry.Module != own)
+                .Where(entry => !(allowWhatsAppSwitch && entry.Literal == "\"WhatsApp:PhoneNumberId\""))
+                .Where(entry => !(allowWhatsAppAiComposition && entry.Module == "ArtificialIntelligence"))
+                .Select(entry => $"{relativePath} configures the module {entry.Module}")
+                .Distinct(StringComparer.Ordinal);
+        }
 
         private static bool IsDbSet(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(DbSet<>);
 

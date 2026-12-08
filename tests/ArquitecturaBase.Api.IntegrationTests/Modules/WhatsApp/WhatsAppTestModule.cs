@@ -10,6 +10,13 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 internal sealed class WhatsAppTestModule : IApiTestModule
 {
     public void ConfigureSettings(IWebHostBuilder builder) => ApiFactory.ConfigureWhatsAppSettings(builder);
+
+    public void EnableBackgroundProcessing(IWebHostBuilder builder) =>
+        builder
+            .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
+            .UseSetting("WhatsApp:ProcessInboundInBackground", "true")
+            .UseSetting("WhatsApp:ProcessOutgoingInBackground", "true")
+            .UseSetting("WhatsApp:ProcessFlowsInBackground", "true");
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
         factory.ConfigureWhatsAppServices(services);

@@ -6,6 +6,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Support;
 internal interface IApiTestModule
 {
     void ConfigureSettings(IWebHostBuilder builder);
+    void EnableBackgroundProcessing(IWebHostBuilder builder) { }
     void ConfigureServices(ApiFactory factory, IServiceCollection services);
     IReadOnlyCollection<string> Routes { get; }
 }

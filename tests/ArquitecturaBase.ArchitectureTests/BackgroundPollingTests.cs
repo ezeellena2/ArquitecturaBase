@@ -12,7 +12,7 @@ namespace ArquitecturaBase.ArchitectureTests;
 /// con Wolverine y los procesos por reloj van con Hangfire. Sólo quedan los barridos únicos de arranque (<c>*Startup</c>) y los
 /// lectores explícitos de un <c>Channel</c> en memoria con nombre y motivo. En Application, <c>Task.Delay</c> sólo se admite en
 /// los <c>*RoundService</c> de Wolverine (esperas cortas acotadas en memoria) y en las esperas declaradas dentro de un pedido
-/// HTTP activo (<c>HelpdeskRequestService.WaitForTicketAsync</c>, H14).
+/// HTTP activo (<see cref="IModuleArchitectureContribution.RequestBoundWaitServices"/>, H14).
 /// </summary>
 public sealed class BackgroundPollingTests
 {

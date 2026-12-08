@@ -43,6 +43,9 @@ internal sealed class AiTestModule : IApiTestModule
             builder.UseSetting(prefix + "SupportsTerminalAnswer", "true");
         }
     }
+
+    public void EnableBackgroundProcessing(IWebHostBuilder builder) =>
+        builder.UseSetting("ArtificialIntelligence:Assistant:ProcessInBackground", "true");
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
         services.RemoveAll<ILlmClient>();

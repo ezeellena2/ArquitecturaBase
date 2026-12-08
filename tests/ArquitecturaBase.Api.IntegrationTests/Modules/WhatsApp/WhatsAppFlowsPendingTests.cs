@@ -202,18 +202,22 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
     {
         var connection = factory.NewDatabaseConnectionString("wa_flow_e2e");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
-        var api = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("ConnectionStrings:appdb", connection)
-            .UseSetting("WhatsApp:WabaId", "222")
-            .UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "true")
-            .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
-            .ConfigureTestServices(services =>
-            {
-                services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProvider>(provider));
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
-                services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProcessor>(sp =>
-                    new ClockAdvancingFlowProcessor(sp.GetRequiredService<WhatsAppFlowProcessor>(), clock)));
-            }));
+        var publicationDriver = factory.Services.GetRequiredService<IStructuredFormPublicationDriver>();
+        var api = factory.WithWebHostBuilder(builder =>
+        {
+            publicationDriver.EnableBackgroundPublication(builder);
+            builder
+                .UseSetting("ConnectionStrings:appdb", connection)
+                .UseSetting("WhatsApp:WabaId", "222")
+                .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
+                .ConfigureTestServices(services =>
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProvider>(provider));
+                    services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                    services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProcessor>(sp =>
+                        new ClockAdvancingFlowProcessor(sp.GetRequiredService<WhatsAppFlowProcessor>(), clock)));
+                });
+        });
         await api.Services.SeedDatabaseAsync(Ct);
         return new IsolatedApi(api);
     }

@@ -146,14 +146,17 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
         var connection = factory.NewDatabaseConnectionString("wa_flow_deprec");
         var keyPrefix = "test:flow_deprec:" + Guid.NewGuid().ToString("N");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
-        var api = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("ConnectionStrings:appdb", connection)
-            .UseSetting("Caching:KeyPrefix", keyPrefix)
-            .UseSetting("WhatsApp:WabaId", "222")
-            .UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "true")
-            .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
-            .UseSetting("WhatsApp:ProcessOutgoingInBackground", cloud is not null ? "true" : "false")
-            .ConfigureTestServices(services =>
+        var publicationDriver = factory.Services.GetRequiredService<IStructuredFormPublicationDriver>();
+        var api = factory.WithWebHostBuilder(builder =>
+        {
+            publicationDriver.EnableBackgroundPublication(builder);
+            builder
+                .UseSetting("ConnectionStrings:appdb", connection)
+                .UseSetting("Caching:KeyPrefix", keyPrefix)
+                .UseSetting("WhatsApp:WabaId", "222")
+                .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
+                .UseSetting("WhatsApp:ProcessOutgoingInBackground", cloud is not null ? "true" : "false")
+                .ConfigureTestServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProvider>(provider));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
@@ -174,7 +177,8 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
                         options.Durability.ScheduledJobPollingTime = TimeSpan.FromMilliseconds(200);
                     });
                 }
-            }));
+            });
+        });
         await api.Services.SeedDatabaseAsync(Ct);
         return new IsolatedApi(api);
     }

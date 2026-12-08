@@ -51,6 +51,24 @@ public sealed partial class HelpdeskRemovalGuideTests
         }
     }
 
+    [Fact]
+    public void The_final_search_includes_untracked_files_that_git_does_not_ignore()
+    {
+        var relativePath = $"tests/ArquitecturaBase.ArchitectureTests/{nameof(HelpdeskRemovalGuideTests)}-{Guid.NewGuid():N}.txt";
+        var fullPath = Path.Combine(SolutionRoot.FullPath, relativePath);
+        File.WriteAllText(fullPath, "// Helpdesk:Worker:ProcessInBackground");
+        try
+        {
+            var unexpected = UnexpectedMatches();
+
+            Assert.Contains(relativePath, unexpected);
+        }
+        finally
+        {
+            File.Delete(fullPath);
+        }
+    }
+
     private static List<string> UnexpectedMatches()
     {
         var guide = Guide();
@@ -74,11 +92,12 @@ public sealed partial class HelpdeskRemovalGuideTests
     private static bool RemovedWithTheModule(string path) =>
         path.Contains("/Modules/Helpdesk/", StringComparison.Ordinal);
 
-    // The files `git grep` reads: the versioned ones, never what git ignores (the React copied to `wwwroot`, a local
-    // `dotnet publish` in `.artifacts`, test outputs). A versioned file deleted but not yet committed is not read.
+    // The files `git grep` reads plus untracked non-ignored files, never what git ignores (the React copied to `wwwroot`, a
+    // local `dotnet publish` in `.artifacts`, test outputs). Including `--others --exclude-standard` catches new files before
+    // `git add`.
     private static List<string> SourceFiles()
     {
-        var git = new ProcessStartInfo("git", ["ls-files", "-z"])
+        var git = new ProcessStartInfo("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
         {
             WorkingDirectory = SolutionRoot.FullPath,
             RedirectStandardOutput = true,
