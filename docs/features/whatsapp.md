@@ -76,7 +76,7 @@ Todo cuelga de la sección `WhatsApp` y se lee **al arrancar**: cambiar cualquie
 | `DisplayPhoneNumber` | — | el WhatsApp del negocio, solo dígitos (`whatsappNumber` de `GET /account/login-methods`), para el botón que abre el chat desde Mi perfil |
 | `RetryDelaySeconds` | `6` | espera antes de reintentar; nunca menos de 6, el límite de Meta por persona |
 | `QueueCapacity` | `100` | cola de envío, como la del correo ([colas transaccionales](../architecture/backend.md#colas-transaccionales)). Con WhatsApp apagado, encolar devuelve `false` con un Warning |
-| `ProcessInboundInBackground`, `ApplyMessageRetentionInBackground` | `true` | entrantes (el handler de su aviso y el barrido al arrancar) y retención; en los tests, `false` |
+| `ProcessInboundInBackground`, `ApplyMessageRetentionInBackground` | `true` | entrantes (el handler de su aviso y el barrido al arrancar) y opción heredada de retención (desde MW6 `WhatsAppMessageRetentionJob` corre en Hangfire, apagado en `ApiFactory` por `Hangfire:RunServerInBackground`) |
 | `ProcessFlowsInBackground`, `ProcessOutgoingInBackground`, `ProcessAccessInBackground` | `true` | Flows (publicación, retiro y respuestas), salida del chat y cola de acceso; en los tests se apagan y se ejecutan de forma controlada |
 | `SendArgentineMobilesWithoutNine` | `false` | solo para el número de prueba de Meta |
 

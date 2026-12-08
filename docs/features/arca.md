@@ -105,7 +105,7 @@ cambiaron), y el estado se recalcula en el mismo guardado.
   en el renglón «Aviso de vencimiento» de la zona «Certificado» (AC5-A, en el
   [diseño del front](../../../ArquitecturaBaseFront/docs/design/arca-conexion.md)), con la revisión de la conexión y el 409 de
   siempre; desconectar se lo lleva y una conexión nueva vuelve a 30. Desde ese día la pantalla muestra el aviso amarillo.
-- **El correo:** el worker (`Arca:CertificateNotice`, al arrancar y cada hora) mira el certificado activo y, cuando entra en
+- **El correo:** el job horario de Hangfire (`ArcaCertificateNoticeJob`, [ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW6) mira el certificado activo y, cuando entra en
   esos días y todavía no venció, encola un correo para cada cuenta activa cuyos roles dan `arca.manage` y que tiene el
   correo confirmado (los administradores lo tienen), en su idioma y con la fecha sólo con números en su zona, y marca el
   certificado (`ExpiryNoticeSentAtUtc`): uno por certificado. El certificado de una renovación trae su propio aviso.

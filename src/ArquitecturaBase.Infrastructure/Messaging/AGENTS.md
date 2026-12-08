@@ -11,6 +11,7 @@
 - La entrega es al menos una vez, y al arrancar, Solo retoma todo lo guardado: el servicio tolera repetirse con la reserva de su fila. Lo incierto termina bien en el handler y queda en nuestra fila; ninguna excepción de terceros sale con su texto.
 - El código se genera en memoria (`TypeLoadMode.Dynamic`): `Auto` lo escribe en la carpeta de la Api y `Static` lo pide en el repositorio.
 - Wolverine crea su esquema al arrancar, fuera de las migraciones. En los tests, el esquema de EF se crea antes de arrancar el host (`ApiFactory.CreateSchemaAsync`).
+- `WolverineHealthCheck` (`wolverine`, sin el tag `live`) cachea 60 s su consulta a `wolverine.wolverine_dead_letters` y degrada `/health` (`Degraded`) si la cola de errores tiene mensajes o si el almacenamiento falla.
 
 ## Referencias
 

@@ -447,8 +447,8 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   en uno «Eliminado en Jira» sí deja borrarlo). Toma la fila con `FOR UPDATE` y en
   un único límite borra el pedido (con cascada sobre capturas, comentarios y respuestas) y sus `StoredFile` de capturas y
   video. El ticket sigue en Jira y los objetos del Storage los retira la limpieza de archivos privados.
-- **La pasada diaria (`HelpdeskClosedRequestRetentionBackgroundService`):** corre cada 24 horas cuando la conexión está
-  prendida (y `Helpdesk:Worker:ProcessInBackground` es verdadero), toma sin esperar el lock de sesión `helpdesk:retention`
+- **La pasada diaria (`HelpdeskClosedRequestRetentionJob`):** corre a diario en Hangfire cuando la conexión está
+  prendida ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW6), toma sin esperar el lock de sesión `helpdesk:retention`
   y borra en lotes de 100, sin llamar a Jira, los pedidos cerrados cuyo `ClosedAtUtc` venció según
   `closedRequestRetentionDays`. No borra los que se reabrieron ni un problema de una persona en «Listo» que todavía espera
   «¿Se arregló?» (JT62): sin `ConfirmedAtUtc` desde `ClosedAtUtc` y dentro de los días de `confirmationDays`. Otra respuesta

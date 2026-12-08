@@ -4,7 +4,7 @@
 
 ## Al modificar
 
-- **Almacenamiento por DI (`H2`):** `JobStorage` se registra con `new PostgreSqlStorage(new NpgsqlConnectionFactory(...), ...)` antes de `AddHangfire`, y los filtros con un `IJobFilterProvider` propio del contenedor. Prohibido leer o escribir `JobStorage.Current`, `GlobalConfiguration.Configuration` o `RecurringJob.*`: se pisan entre hosts de tests en paralelo.
+- **Almacenamiento y logs por DI (`H2`):** `JobStorage` (`new PostgreSqlStorage(new NpgsqlConnectionFactory(...), ...)`) e `ILogProvider` (`ResilientHangfireLogProvider`, tolerante al cierre de hosts temporales) se registran antes de `AddHangfire`, y los filtros con un `IJobFilterProvider` propio del contenedor. Prohibido leer o escribir `JobStorage.Current`, `GlobalConfiguration.Configuration` o `RecurringJob.*`: se pisan entre hosts de tests en paralelo.
 - **Servidor mínimo (`H9`):** `QueuePollInterval` y `SchedulePollingInterval` van en 1 min, `WorkerCount = 1` y latido de 5 min. `Hangfire:RunServerInBackground` lo apaga por defecto en `ApiFactory`.
 - **Privacidad y errores (`H10`):** cada job implementa `IHangfireRecurringJob`, se suma con `TryAddEnumerable` desde su área o módulo, devuelve `Task` sin valor y recibe sólo `CancellationToken` (sin argumentos con datos personales). Toda vuelta pasa por `HangfireJobRunner`, y `SanitizedFailedStateFilter` con `HangfireJobExpirationFilter` impiden que `hangfire.state` guarde mensajes o pilas de excepciones de terceros.
 - **Idempotencia:** dos corridas seguidas de cualquier job no duplican efectos ni rompen estado; cada paso abre su propio scope.

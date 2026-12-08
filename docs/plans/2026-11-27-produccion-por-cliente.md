@@ -407,12 +407,15 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    - diez jobs por reloj idempotentes y sin datos personales en sus argumentos (`IHangfireRecurringJob` con `TryAddEnumerable`): `queued-deliveries-retention` (purga horaria de `QueuedDeliveries` vencidos, H12), `identity-retention`, `private-file-cleanup`, `form-catalog-feeds` (cada 5 min, con salida rápida `EXISTS` cuando no hay catálogos vencidos o el origen externo no está activo, H14), `form-draft-retention`, `form-received-document-retention`, `arca-certificate-notice`, `whatsapp-message-retention`, `helpdesk-closed-request-retention` y `ai-assistant-retention`;
    - se borraron los ocho `BackgroundService` por reloj y `WhatsAppMessageRetentionService` dejó de heredar de `BackgroundService`;
    - el panel `/hangfire` autentica la cookie `IdentityConstants.ApplicationScheme` con el permiso `settings.manage` (`RequireAuthorization`, `StatsPollingInterval = 15 s` y sin cadena de conexión en pantalla, H9), abre `'unsafe-inline'` en `script-src` sólo bajo `/hangfire` y suma `/hangfire` en `BackendPrefixes`, `SpaHostingTests` y `vite.config.ts` del front. Un enlace desde el menú del SPA requiere su tablero de diseño antes de programarse y queda anotado.
-7. **MW7, el cierre** ([AB-300](https://ezequielellena0003.atlassian.net/browse/AB-300)):
-   - el test contra las esperas fijas;
-   - `/health`;
-   - sacar el parche del log;
-   - la documentación ([backend.md](../architecture/backend.md) y las reglas de cada área);
-   - medir en Azure el log, el procesador y si la Api pasa a la tarifa quieta.
+7. **MW7, el cierre, en código el 2026-12-08** ([AB-300](https://ezequielellena0003.atlassian.net/browse/AB-300)):
+   - hecho en el repositorio:
+     - `BackgroundPollingTests` (y sus casos de control en `BackgroundPollingControls`): ningún `IHostedService` o `BackgroundService` propio usa `Task.Delay` ni `PeriodicTimer`, ni queda vivo fuera de `*Startup` salvo los dos lectores explícitos de `Channel` en memoria (`HelpdeskFailureBackgroundService` y `ArcaCompanyRobotBackgroundService`); en Application, `Task.Delay` sólo se admite en los `*RoundService` de Wolverine y en la espera acotada dentro del POST activo (`HelpdeskRequestService.WaitForTicketAsync`, H14);
+     - `WolverineHealthCheck` en `/health` (`Healthy` normal, `Degraded` si `wolverine.wolverine_dead_letters` tiene mensajes o si el almacenamiento falla, sin degradar `/alive` y cacheado 60 s sobre `TimeProvider`, H14), más prueba de cero líneas de log `Information` en vueltas ociosas (`WolverineHealthTests`);
+     - documentación actualizada en [backend.md](../architecture/backend.md) y en las reglas funcionales (`identidad`, `inteligencia-artificial`, `soporte`, `arca` y `whatsapp`);
+   - pendiente tras el push (en Azure):
+     - sacar el parche del log (`Logging__LogLevel__<categoría>=Warning` en las cuatro categorías de las tres instalaciones);
+     - publicar en dev y medir en Container Apps las cuatro métricas por minuto (`Requests`, `CpuPercentage`, `RxBytes` y `Replicas`), el volumen del log y el paso a tarifa quieta;
+     - decidir H3 (`TypeLoadMode.Static`) con esa medición.
 8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301)): lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
 
 ### Lo que dejó la revisión de Antigravity
