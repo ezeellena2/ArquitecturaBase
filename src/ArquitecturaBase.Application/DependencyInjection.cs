@@ -5,9 +5,11 @@ using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Configuration.Auth;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
 using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Services.Auth;
 using ArquitecturaBase.Application.Services.Delivery;
+using ArquitecturaBase.Application.Services.Notifications;
 using ArquitecturaBase.Application.Services.Roles;
 using ArquitecturaBase.Application.Services.Settings;
 using ArquitecturaBase.Application.Services.Users;
@@ -62,6 +64,7 @@ public static class DependencyInjection
         services.TryAddScoped<IBusinessKnowledgeSource, UnavailableBusinessKnowledgeSource>();
         services.TryAddScoped<ISupportRequestChannel, UnavailableSupportRequestChannel>();
         services.TryAddSingleton<IPermissionCatalog, PermissionCatalog>();
+        services.TryAddSingleton<ILiveNoticeCatalog, LiveNoticeCatalog>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, UsersSystemQuerySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, RolesSystemQuerySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, HelpSystemQuerySource>());
@@ -105,6 +108,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileQueryService, ProfileQueryService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IProfilePhoneService, ProfilePhoneService>();
+        services.AddScoped<ILiveNoticeService, LiveNoticeService>();
 
         // Los validadores del núcleo: los de un módulo opcional los registra el módulo, con su propio registro.
         services.AddValidatorsFromAssembly(

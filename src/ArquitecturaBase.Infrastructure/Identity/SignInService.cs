@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
@@ -21,7 +22,8 @@ internal sealed class SignInService(
     SignInManager<ApplicationUser> signInManager,
     IOpenIddictAuthorizationManager authorizationManager,
     IOpenIddictTokenManager tokenManager,
-    ApplicationDbContext dbContext) : ISignInService
+    ApplicationDbContext dbContext,
+    ILiveNoticeOutbox? liveNotices = null) : ISignInService
 {
     public async Task<bool> IsLockedOutAsync(Guid userId, CancellationToken cancellationToken) =>
         await userManager.IsLockedOutAsync(await userManager.RequireUserAsync(userId, cancellationToken));
@@ -62,6 +64,7 @@ internal sealed class SignInService(
         // EnableTokenEntryValidation, un token revocado deja de valer en el acto, sin esperar a que venza.
         await authorizationManager.RevokeBySubjectAsync(subject, cancellationToken);
         await tokenManager.RevokeBySubjectAsync(subject, cancellationToken);
+        liveNotices?.DisconnectUser(userId);
     }
 
     public async Task SignInAsync(Guid userId, CancellationToken cancellationToken)

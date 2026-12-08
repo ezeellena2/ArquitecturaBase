@@ -15,6 +15,7 @@ public sealed class TestAuthHandler(
 {
     public const string SchemeName = "Test";
     public const string UserIdHeader = "X-Test-UserId";
+    public const string ExpiresAtUnixHeader = "X-Test-ExpiresAtUnix";
 
     /// <summary>Esquema por defecto de los tests: el de prueba si viene X-Test-UserId; si no, los tokens reales.</summary>
     public const string PolicySchemeName = "TestOrBearer";
@@ -26,7 +27,13 @@ public sealed class TestAuthHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], SchemeName);
+        List<Claim> claims = [new Claim(ClaimTypes.NameIdentifier, userId.ToString())];
+        if (Request.Headers.TryGetValue(ExpiresAtUnixHeader, out var expiresAt) && !string.IsNullOrWhiteSpace(expiresAt))
+        {
+            claims.Add(new Claim("exp", expiresAt.ToString()));
+        }
+
+        var identity = new ClaimsIdentity(claims, SchemeName);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
 
         return Task.FromResult(AuthenticateResult.Success(ticket));

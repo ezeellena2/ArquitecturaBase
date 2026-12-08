@@ -141,6 +141,7 @@
   <data name="System.Query.Unavailable" xml:space="preserve"><value>The source is not available right now. Try again in a few minutes.</value></data>
   <data name="System.Query.Forbidden" xml:space="preserve"><value>Your account cannot access this source.</value></data>
   <data name="System.Query.InvalidArguments" xml:space="preserve"><value>Review the query arguments.</value></data>
+  <data name="LiveNotices.Connection.LimitExceeded" xml:space="preserve"><value>Too many live notice connections are open. Try again in a few seconds.</value></data>
   <data name="Ai.Assistant.Invalid" xml:space="preserve"><value>Review the question details.</value></data>
   <data name="Ai.Assistant.SessionRequired" xml:space="preserve"><value>Sign in to use the assistant.</value></data>
   <data name="Ai.Assistant.Forbidden" xml:space="preserve"><value>You do not have permission to use the assistant.</value></data>

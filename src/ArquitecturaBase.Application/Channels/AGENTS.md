@@ -7,6 +7,7 @@ SystemQueries aporta usuarios agregados, roles y ayuda curada versionada; son fu
 ## Al modificar
 
 - `PermissionCatalog` compone el catálogo estático y fuentes opcionales; no conoce nombres de módulos. Sus textos siguen la cultura actual y falla por códigos duplicados o por una inclusión que no es de su fuente, no está en el catálogo o no tiene el mismo prefijo, todo lo que va antes del último punto (`ai.business.manage` sólo incluye `ai.business.*`). Junta lo que incluye cada permiso (`Includes`, también a través de otro) y calcula lo que permiten unos códigos (`Effective`). [ADR 0010](../../../docs/decisions/0010-catalogo-de-permisos-extensible.md).
+- `LiveNoticeCatalog` compone `system.permissions` y las fuentes `ILiveNoticeTypeSource` de los módulos presentes; rechaza nombres fuera de `<prefijo>.<nombre>`, el prefijo reservado `system.`, tipos repetidos y permisos ausentes de `IPermissionCatalog` ([ADR 0043](../../../docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md)).
 
 - El canal verifica sus precondiciones y encola según el contrato. No abre una transacción ni guarda por su cuenta.
 - El correo se registra como un canal entre varios; una implementación deshabilitada conserva el comportamiento del núcleo cuando no hay proveedor.

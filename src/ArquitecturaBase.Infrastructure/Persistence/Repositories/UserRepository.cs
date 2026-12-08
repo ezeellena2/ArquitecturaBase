@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Domain.Authentication;
@@ -25,7 +26,8 @@ internal sealed class UserRepository(
     ApplicationDbContext dbContext,
     IInitialAdmin initialAdmin,
     IAdministrativeChangeRepository changes,
-    TimeProvider timeProvider) : IUserRepository
+    TimeProvider timeProvider,
+    ILiveNoticeOutbox? liveNotices = null) : IUserRepository
 {
     public Task LockExternalSignInAsync(
         Email email, string provider, string providerKey, CancellationToken cancellationToken)
@@ -214,6 +216,11 @@ internal sealed class UserRepository(
             (await userManager.AddToRolesAsync(user, added)).EnsureSucceeded("assign the roles");
         }
 
+        if (removed.Count > 0 || added.Count > 0)
+        {
+            liveNotices?.NotifyPermissionsChanged(userId);
+        }
+
         return new RoleAssignment(added, removed);
     }
 
@@ -241,6 +248,11 @@ internal sealed class UserRepository(
         user.SetActive(isActive);
 
         (await userManager.UpdateAsync(user)).EnsureSucceeded("update the account status");
+
+        if (!isActive)
+        {
+            liveNotices?.DisconnectUser(userId);
+        }
     }
 
     // El interceptor convierte el Delete de Identity en borrado lógico y completa la auditoría.
@@ -253,6 +265,7 @@ internal sealed class UserRepository(
         user.AdvanceRevision();
 
         (await userManager.DeleteAsync(user)).EnsureSucceeded("delete the user");
+        liveNotices?.DisconnectUser(userId);
     }
 
     public async Task UpdateProfileAsync(

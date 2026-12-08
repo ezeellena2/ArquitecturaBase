@@ -19,4 +19,16 @@ internal sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : IC
     }
 
     public bool IsAuthenticated => httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated ?? false;
+
+    public DateTimeOffset? SessionExpiresAtUtc
+    {
+        get
+        {
+            var raw = httpContextAccessor.HttpContext?.User?.FindFirstValue("exp");
+
+            return long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unixSeconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(unixSeconds)
+                : null;
+        }
+    }
 }

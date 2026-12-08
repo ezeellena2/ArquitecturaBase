@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Infrastructure.Identity;
@@ -12,7 +13,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Repositories;
 /// Escrituras de roles con RoleManager, que guarda el rol y cada claim por separado sobre el contexto compartido. No abre
 /// transacción: exige la del caso de uso. Sin ella, un rol podría quedar con parte de sus permisos.
 /// </summary>
-internal sealed class RoleRepository(RoleManager<ApplicationRole> roleManager, ApplicationDbContext dbContext) : IRoleRepository
+internal sealed class RoleRepository(
+    RoleManager<ApplicationRole> roleManager,
+    ApplicationDbContext dbContext,
+    ILiveNoticeOutbox? liveNotices = null) : IRoleRepository
 {
     public async Task<Guid> CreateAsync(
         string name,
@@ -44,10 +48,12 @@ internal sealed class RoleRepository(RoleManager<ApplicationRole> roleManager, A
             .Select(claim => claim.Value)
             .ToHashSet(StringComparer.Ordinal);
 
+        var permissionsChanged = !current.SetEquals(permissions);
+
         // Guardar lo mismo no avanza la revisión: daría un conflicto falso a quien tiene el rol abierto.
         if (!string.Equals(role.Name, name, StringComparison.Ordinal)
             || !string.Equals(role.Description, description, StringComparison.Ordinal)
-            || !current.SetEquals(permissions))
+            || permissionsChanged)
         {
             role.AdvanceRevision();
         }
@@ -59,6 +65,11 @@ internal sealed class RoleRepository(RoleManager<ApplicationRole> roleManager, A
         (await roleManager.UpdateAsync(role)).EnsureSucceeded("update the role");
 
         await SetRolePermissionsAsync(role, permissions);
+
+        if (permissionsChanged)
+        {
+            liveNotices?.NotifyPermissionsChanged();
+        }
     }
 
     public async Task DeleteAsync(Guid roleId, CancellationToken cancellationToken)
@@ -67,6 +78,7 @@ internal sealed class RoleRepository(RoleManager<ApplicationRole> roleManager, A
 
         (await roleManager.DeleteAsync(await RequireRoleAsync(roleId, cancellationToken)))
             .EnsureSucceeded("delete the role");
+        liveNotices?.NotifyPermissionsChanged();
     }
 
     public async Task LockAsync(Guid roleId, CancellationToken cancellationToken)

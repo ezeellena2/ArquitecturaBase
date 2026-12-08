@@ -82,7 +82,7 @@ internal sealed class GlobalRequestLimiter : IDisposable
 
         Limiter = PartitionedRateLimiter.CreateChained(
             PartitionedRateLimiter.Create<HttpContext, string>(context => AnonymousWindow(context, limits)),
-            PartitionedRateLimiter.Create<HttpContext, string>(context => IsProbe(context)
+            PartitionedRateLimiter.Create<HttpContext, string>(context => IsExemptFromConcurrencyLimit(context)
                 ? RateLimitPartition.GetNoLimiter(string.Empty)
                 : RateLimitPartition.GetConcurrencyLimiter(InFlightPartition, _ => new ConcurrencyLimiterOptions
                 {
@@ -121,6 +121,10 @@ internal sealed class GlobalRequestLimiter : IDisposable
     private static bool IsAnonymous(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null
         || endpoint.Metadata.GetMetadata<IAuthorizeData>() is null;
+
+    private static bool IsExemptFromConcurrencyLimit(HttpContext context) =>
+        IsProbe(context)
+        || context.GetEndpoint()?.Metadata.GetMetadata<LongLivedStreamAttribute>() is not null;
 
     private static bool IsProbe(HttpContext context) =>
         context.Request.Path.StartsWithSegments(Extensions.HealthEndpointPath)

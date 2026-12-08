@@ -1,3 +1,5 @@
+using System.Globalization;
+using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.AspNetCore.Mvc;
 
@@ -76,6 +78,14 @@ public static class ControllerResultExtensions
     private static ObjectResult ToProblem(Error error, ControllerBase controller)
     {
         var problem = ProblemDetailsMapper.FromError(error, controller.ProblemDetailsFactory, controller.HttpContext);
+
+        if (problem.Status == StatusCodes.Status429TooManyRequests
+            && error.Metadata is not null
+            && error.Metadata.TryGetValue(LoginCodeErrors.RetryAfterKey, out var retryAfter)
+            && retryAfter is int seconds and > 0)
+        {
+            controller.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        }
 
         return new ObjectResult(problem) { StatusCode = problem.Status };
     }

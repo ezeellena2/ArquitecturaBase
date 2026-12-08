@@ -8,6 +8,7 @@ using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Identity;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Infrastructure.LiveNotices;
 using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Phones;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         // La base: contexto, interceptores, health check, unidad de trabajo, repositorios, lectores y seeders.
         services.AddPersistence(configuration);
         services.AddMessaging(configuration);
+        services.AddLiveNotices();
         services.AddJobs(configuration);
         services.AddCaching(configuration, environment);
 

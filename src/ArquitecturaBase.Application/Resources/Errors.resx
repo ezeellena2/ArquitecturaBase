@@ -141,6 +141,7 @@
   <data name="System.Query.Unavailable" xml:space="preserve"><value>La fuente no está disponible en este momento. Probá de nuevo en unos minutos.</value></data>
   <data name="System.Query.Forbidden" xml:space="preserve"><value>Tu cuenta no puede acceder a esta fuente.</value></data>
   <data name="System.Query.InvalidArguments" xml:space="preserve"><value>Revisá los argumentos de la consulta.</value></data>
+  <data name="LiveNotices.Connection.LimitExceeded" xml:space="preserve"><value>Hay demasiadas conexiones de avisos en vivo abiertas. Intentá de nuevo en unos segundos.</value></data>
   <data name="Ai.Assistant.Invalid" xml:space="preserve"><value>Revisá los datos de la consulta.</value></data>
   <data name="Ai.Assistant.SessionRequired" xml:space="preserve"><value>Ingresá para usar el asistente.</value></data>
   <data name="Ai.Assistant.Forbidden" xml:space="preserve"><value>No tenés permiso para usar el asistente.</value></data>

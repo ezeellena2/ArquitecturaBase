@@ -1,6 +1,7 @@
 using System.Data.Common;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Infrastructure.LiveNotices;
 using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,11 @@ namespace ArquitecturaBase.Infrastructure.Persistence;
 /// vez se activa EnableRetryOnFailure, BeginTransactionAsync lanza, y no hay que "arreglarlo" envolviendo el trabajo en
 /// la estrategia.
 /// </summary>
-internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, MessageOutbox outbox, ILogger<UnitOfWork> logger) : IUnitOfWork
+internal sealed partial class UnitOfWork(
+    ApplicationDbContext dbContext,
+    MessageOutbox outbox,
+    ILogger<UnitOfWork> logger,
+    LiveNoticeOutbox? liveNotices = null) : IUnitOfWork
 {
     private IDbContextTransaction? _transaction;
 
@@ -45,6 +50,7 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, Message
         // que ver lo que el otro acaba de confirmar (ConcurrencyStamp): por eso no se sube el aislamiento.
         var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         _transaction = transaction;
+        liveNotices?.EnterTransaction();
         TResult result;
 
         try
@@ -80,11 +86,17 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, Message
         finally
         {
             _transaction = null;
+            liveNotices?.ExitTransaction();
             await transaction.DisposeAsync();
         }
 
-        // ADR 0039: fuera del try, con el caso de uso ya confirmado: liberar lo publicado no lo deshace ni lo vuelve un error.
+        // ADR 0039 y 0043: fuera del try, con el caso de uso ya confirmado: liberar lo publicado no lo deshace ni lo vuelve un error.
         await outbox.ReleaseAsync();
+        if (liveNotices is not null)
+        {
+            await liveNotices.ReleaseAsync();
+        }
+
         return result;
     }
 
@@ -107,8 +119,9 @@ internal sealed partial class UnitOfWork(ApplicationDbContext dbContext, Message
             // guardado posterior del mismo scope lo revive en autocommit.
             dbContext.ChangeTracker.Clear();
 
-            // ADR 0039: lo que se publicó en esta transacción no sale.
+            // ADR 0039 y 0043: lo que se publicó en esta transacción no sale.
             outbox.Discard();
+            liveNotices?.Discard();
         }
     }
 

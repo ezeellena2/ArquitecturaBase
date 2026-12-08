@@ -1,14 +1,14 @@
 # Infrastructure: adaptadores técnicos
 
-Implementa los puertos de Application. `Persistence` encapsula PostgreSQL; `Messaging`, Wolverine y el outbox; `Jobs`, Hangfire para los procesos por reloj; `Identity` y `Identity/OpenIddict`, cuentas y protocolo; `Caching`, Redis; `Emails`, entrega; `Phones`, interpretación; `Security`, criptografía; `Settings`, opciones iniciales del seed.
+Implementa los puertos de Application: `Persistence` (PostgreSQL), `Messaging` (Wolverine y outbox), `LiveNotices` (hub y outbox SSE), `Jobs` (Hangfire por reloj), `Identity` y `Identity/OpenIddict`, `Caching` (Redis), `Emails`, `Phones`, `Security` y `Settings` (seed).
 
 ## Al modificar
 
-- Las consultas EF de negocio van detrás de repositorios o lectores. El contexto directo queda para los componentes técnicos autorizados.
-- El registro pertenece al adaptador dueño. Persistencia del núcleo se registra solo en `PersistenceRegistration`; los módulos tienen su propio registro.
-- Las excepciones expresan fallas de infraestructura. Una falla de negocio usa los errores y resultados de Domain.
-- Un singleton no captura servicios scoped. Para caché, workers y tareas de fondo, resolvé el scope de cada operación.
-- Verificá comportamiento técnico con integración real; los tests de arquitectura comprueban las fronteras.
+- Consultas EF de negocio detrás de repositorios o lectores; contexto directo solo en componentes técnicos autorizados.
+- Cada adaptador registra lo suyo; persistencia del núcleo solo en `PersistenceRegistration` y cada módulo en su registro.
+- Excepciones solo para fallas de infraestructura; las de negocio usan errores y resultados de Domain.
+- Un singleton no captura servicios scoped: en caché, workers y tareas de fondo abrí un scope por operación.
+- Verificá conducta técnica con integración real; `ArchitectureTests` comprueba las fronteras.
 
 ## Referencias
 

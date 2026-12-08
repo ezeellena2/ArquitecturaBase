@@ -7,6 +7,7 @@ IClientCapabilitySource aporta identificadores instalados neutrales; Settings lo
 ## Al modificar
 
 - `IPermissionCatalogSource` aporta códigos y textos de un módulo mediante `TryAddEnumerable`. No requiere versión apagada: sin fuentes el catálogo mantiene los permisos del núcleo.
+- `ILiveNoticeTypeSource` declara los tipos de aviso en vivo (`<prefijo>.<nombre>`) de un módulo y los permisos que habilitan a recibirlos, mediante `TryAddEnumerable` y sin versión apagada ([ADR 0043](../../../../docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md)).
 
 - El núcleo consume estos puertos sin nombrar el módulo. Los adaptadores opcionales se registran dentro del módulo.
 - Distinguí un puerto reemplazable (`TryAdd`), uno por canal (`TryAddEnumerable`) y uno que avisa a todos los participantes; no inventar un adaptador apagado por simetría.
