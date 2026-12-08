@@ -254,8 +254,9 @@ internal sealed class FakeEmailQueue : IEmailQueue
     /// <summary>Corre al encolar, antes de aceptar o no el mensaje: así un test ve qué había pasado hasta ese momento.</summary>
     public Action<EmailMessage>? WhenEnqueued { get; set; }
 
-    public bool TryEnqueue(EmailMessage message)
+    public ValueTask<bool> TryEnqueueAsync(EmailMessage message, CancellationToken cancellationToken)
     {
+        _ = cancellationToken;
         WhenEnqueued?.Invoke(message);
 
         if (Accepts)
@@ -263,7 +264,7 @@ internal sealed class FakeEmailQueue : IEmailQueue
             Messages.Add(message);
         }
 
-        return Accepts;
+        return ValueTask.FromResult(Accepts);
     }
 }
 
@@ -329,6 +330,10 @@ internal sealed class FakeSystemSettingsReader : ISystemSettingsReader
 
     public Task<ArquitecturaBase.Application.Models.Settings.SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Branding);
+
+    public Task<ArquitecturaBase.Application.Models.Settings.BrandImageMetadataRow?> FindBrandImageAsync(
+        BrandImageKind kind, CancellationToken cancellationToken) =>
+        Task.FromResult<ArquitecturaBase.Application.Models.Settings.BrandImageMetadataRow?>(null);
 
     public ArquitecturaBase.Application.Models.Settings.IdentityRetentionResponse Retention { get; set; } =
         ArquitecturaBase.Application.Models.Settings.IdentityRetentionResponse.Defaults;

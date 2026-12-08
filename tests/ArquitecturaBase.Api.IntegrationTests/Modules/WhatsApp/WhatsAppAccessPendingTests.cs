@@ -44,11 +44,11 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
 
         await using (var scope = api.Services.CreateAsyncScope())
         {
-            var rolledBack = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            var rolledBack = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<IWhatsAppSendQueue>()
-                    .TryEnqueue(new WhatsAppLoginCodeMessage(TestPhones.Unique(), "es", "123456")));
-                return Task.FromResult(Result.Failure(UserErrors.NotFound));
+                Assert.True(await scope.ServiceProvider.GetRequiredService<IWhatsAppSendQueue>()
+                    .TryEnqueueAsync(new WhatsAppLoginCodeMessage(TestPhones.Unique(), "es", "123456"), token));
+                return Result.Failure(UserErrors.NotFound);
             }, CommitPolicy.OnSuccess, Ct);
             Assert.True(rolledBack.IsFailure);
         }

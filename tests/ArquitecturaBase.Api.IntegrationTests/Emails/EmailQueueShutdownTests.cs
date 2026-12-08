@@ -204,8 +204,11 @@ public sealed class EmailQueueShutdownTests(ApiFactory factory) : IClassFixture<
 
             await using (var scope = offline.Services.CreateAsyncScope())
             {
-                await scope.ServiceProvider.GetRequiredService<IDeliveryQueueService>()
-                    .ClaimNextAsync("email", [nameof(EmailMessage)], Ct);
+                var deliveries = scope.ServiceProvider.GetRequiredService<IDeliveryQueueService>();
+                var claimed = await deliveries.ClaimNextAsync("email", [nameof(EmailMessage)], Ct);
+                Assert.True(claimed.IsSuccess);
+                Assert.Null(claimed.Value);
+                Assert.True((await deliveries.PurgeExpiredAsync(Ct)).IsSuccess);
             }
 
             Assert.Empty(await RowsAsync(connection));
@@ -269,10 +272,10 @@ public sealed class EmailQueueShutdownTests(ApiFactory factory) : IClassFixture<
     private static async Task EnqueueAsync(WebApplicationFactory<Program> api, EmailMessage message)
     {
         await using var scope = api.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(scope.ServiceProvider.GetRequiredService<IEmailQueue>().TryEnqueue(message));
-            return Task.FromResult(Result.Success());
+            Assert.True(await scope.ServiceProvider.GetRequiredService<IEmailQueue>().TryEnqueueAsync(message, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, Ct);
     }
 

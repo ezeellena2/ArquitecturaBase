@@ -24,10 +24,10 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var channel = "queue-test-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 2, "test-v2", "newer-content", null));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 2, "test-v2", "newer-content", null, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
 
         var claimed = await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IDeliveryQueueService>().ClaimNextAsync(channel, Types, ct));
@@ -42,10 +42,10 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var channel = "queue-test-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 60, "test", "unread-content", null));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 60, "test", "unread-content", null, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
         Task<Result<ArquitecturaBase.Application.Models.Delivery.DeliveryMessageResponse?>> ClaimAsync() =>
             factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IDeliveryQueueService>().ClaimNextAsync(channel, Types, ct));
@@ -73,11 +73,11 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     [Fact]
     public async Task Enqueue_requires_the_callers_transaction()
     {
-        await factory.ExecuteScopeAsync(provider =>
+        await factory.ExecuteScopeAsync(async provider =>
         {
             var queue = provider.GetRequiredService<IEmailQueue>();
-            Assert.Throws<InvalidOperationException>(() => queue.TryEnqueue(new EmailMessage("test@example.test", "subject", "body", "body")));
-            return Task.CompletedTask;
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await queue.TryEnqueueAsync(new EmailMessage("test@example.test", "subject", "body", "body"), TestContext.Current.CancellationToken));
         });
     }
 
@@ -86,16 +86,16 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var channel = "queue-test-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 2, "test", "private-code-123456", null));
-            return Task.FromResult(Result.Failure(UserErrors.NotFound));
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 2, "test", "private-code-123456", null, token));
+            return Result.Failure(UserErrors.NotFound);
         }, CommitPolicy.OnSuccess, ct));
         Assert.False(await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct)));
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 2, "test", "private-code-123456", null));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 2, "test", "private-code-123456", null, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
         var persisted = await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().SingleAsync(delivery => delivery.Channel == channel, ct));
         Assert.DoesNotContain("123456", persisted.ProtectedPayload, StringComparison.Ordinal);
@@ -113,10 +113,10 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var channel = "two-hosts-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 1, "test", "encrypted-content", null));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 1, "test", "encrypted-content", null, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
 
         await using var secondHost = factory.WithWebHostBuilder(_ => { });
@@ -129,18 +129,23 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Expired_content_is_removed_even_without_a_consumer_for_its_channel()
+    public async Task Expired_content_is_not_purged_during_claim_and_is_removed_by_retention_purge_even_without_a_consumer()
     {
         var channel = "disabled-channel-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 1, "test", "private-content", factory.Clock.GetUtcNow().UtcDateTime.AddSeconds(1)));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 1, "test", "private-content", factory.Clock.GetUtcNow().UtcDateTime.AddSeconds(1), token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
         factory.Clock.Advance(TimeSpan.FromSeconds(2));
-        await ClaimAsync("other-channel-" + Guid.NewGuid().ToString("N"));
 
+        // EC-1: claiming a message on a hot channel does not scan or purge expired rows across channels.
+        await ClaimAsync("other-channel-" + Guid.NewGuid().ToString("N"));
+        Assert.True(await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct)));
+
+        var purged = await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IDeliveryQueueService>().PurgeExpiredAsync(ct));
+        Assert.True(purged.IsSuccess);
         Assert.False(await factory.ExecuteDbContextAsync(db => db.Set<QueuedDelivery>().AnyAsync(delivery => delivery.Channel == channel, ct)));
     }
 
@@ -148,12 +153,12 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     public async Task Capacity_includes_messages_added_in_the_same_transaction()
     {
         var channel = "capacity-" + Guid.NewGuid().ToString("N");
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
             var queue = provider.GetRequiredService<DurableMessageStore>();
-            Assert.True(queue.TryEnqueue(channel, 1, "test", "first", null));
-            Assert.False(queue.TryEnqueue(channel, 1, "test", "second", null));
-            return Task.FromResult(Result.Failure(UserErrors.NotFound));
+            Assert.True(await queue.TryEnqueueAsync(channel, 1, "test", "first", null, token));
+            Assert.False(await queue.TryEnqueueAsync(channel, 1, "test", "second", null, token));
+            return Result.Failure(UserErrors.NotFound);
         }, CommitPolicy.OnSuccess, TestContext.Current.CancellationToken));
     }
 
@@ -164,10 +169,10 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var channel = "queue-test-" + Guid.NewGuid().ToString("N");
         var ct = TestContext.Current.CancellationToken;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 2, "test", "private-code-123456", null));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 2, "test", "private-code-123456", null, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, ct));
         var source = new TextSource(channel, factory.Services);
         var first = await source.ClaimNextAsync(ct);
@@ -248,16 +253,16 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     {
         var logger = new Microsoft.Extensions.Logging.Testing.FakeLogger<ArquitecturaBase.Infrastructure.Emails.EmailQueue>();
         var second = new EmailMessage("laura@example.test", "123456 es tu código", "<p>123456</p>", "123456");
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
             var queue = new ArquitecturaBase.Infrastructure.Emails.EmailQueue(
                 Microsoft.Extensions.Options.Options.Create(new ArquitecturaBase.Infrastructure.Emails.EmailOptions { QueueCapacity = 1 }),
                 logger,
                 provider.GetRequiredService<DurableMessageStore>(),
                 provider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Integrations.Messaging.IMessageOutbox>());
-            queue.TryEnqueue(new EmailMessage("ana@example.test", "654321 es tu código", "<p>654321</p>", "654321"));
-            Assert.False(queue.TryEnqueue(second));
-            return Task.FromResult(Result.Failure(UserErrors.NotFound));
+            _ = await queue.TryEnqueueAsync(new EmailMessage("ana@example.test", "654321 es tu código", "<p>654321</p>", "654321"), token);
+            Assert.False(await queue.TryEnqueueAsync(second, token));
+            return Result.Failure(UserErrors.NotFound);
         }, CommitPolicy.OnSuccess, TestContext.Current.CancellationToken));
 
         var record = Assert.Single(logger.Collector.GetSnapshot(), record => record.Message.Contains(second.Id.ToString(), StringComparison.Ordinal));
@@ -266,10 +271,10 @@ public sealed class TransactionalEmailQueueTests(ApiFactory factory) : IClassFix
     }
 
     private Task<Result> EnqueueAsync(string channel, DateTime? expiresAtUtc) =>
-        factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
-            Assert.True(provider.GetRequiredService<DurableMessageStore>().TryEnqueue(channel, 2, "test", "private-code-123456", expiresAtUtc));
-            return Task.FromResult(Result.Success());
+            Assert.True(await provider.GetRequiredService<DurableMessageStore>().TryEnqueueAsync(channel, 2, "test", "private-code-123456", expiresAtUtc, token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, TestContext.Current.CancellationToken));
 
     private Task<Result<ArquitecturaBase.Application.Models.Delivery.DeliveryMessageResponse?>> ClaimAsync(string channel) =>

@@ -80,7 +80,7 @@ internal sealed partial class WhatsAppInboundService(
         var reply = await replies.DecideAsync(phone.Value, deciding.ReplyId!, cancellationToken);
 
         // A rejected enqueue rolls back processed markers, so the action can be recovered.
-        if (!sendQueue.TryEnqueue(reply))
+        if (!await sendQueue.TryEnqueueAsync(reply, cancellationToken))
         {
             throw new InvalidOperationException(
                 "The WhatsApp queue did not take the access instructions; the messages stay pending for the next round.");

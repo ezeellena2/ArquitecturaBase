@@ -71,7 +71,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
 
     /// <summary>Apagado, igual hay una cola de envío: Application nunca recibe un null. No encola nada y lo dice.</summary>
     [Fact]
-    public void Without_a_phone_number_id_the_send_queue_drops_every_message()
+    public async Task Without_a_phone_number_id_the_send_queue_drops_every_message()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["WhatsApp:GraphApiVersion"] = "v25.0" })
@@ -84,7 +84,7 @@ public sealed class WhatsAppRegistrationTests(ApiFactory factory)
         var sendQueue = provider.GetRequiredService<IWhatsAppSendQueue>();
 
         Assert.False(provider.GetRequiredService<IWhatsAppAvailability>().IsEnabled);
-        Assert.False(sendQueue.TryEnqueue(new WhatsAppTextMessage(TestPhones.Unique(), "Hola")));
+        Assert.False(await sendQueue.TryEnqueueAsync(new WhatsAppTextMessage(TestPhones.Unique(), "Hola"), Ct));
     }
 
     /// <summary>El mensaje se basta solo: trae el comando entero, listo para copiar, sin mandar a buscarlo a otro lado.</summary>

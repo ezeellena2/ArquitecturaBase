@@ -38,7 +38,7 @@ internal sealed partial class ArcaCertificateNoticeService(IArcaConnectionReposi
 
         foreach (var person in people)
         {
-            if (emailQueue.TryEnqueue(ArcaCertificateNoticePolicy.Compose(person, certificate.NotAfterUtc!.Value))) continue;
+            if (await emailQueue.TryEnqueueAsync(ArcaCertificateNoticePolicy.Compose(person, certificate.NotAfterUtc!.Value), cancellationToken)) continue;
             LogNotQueued(people.Count);
             return ArcaConnectionErrors.ExpiryNoticeNotQueued;
         }

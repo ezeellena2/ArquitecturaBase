@@ -404,6 +404,11 @@ public sealed partial class UserInvitationEndpointsTests
     /// <summary>La cola llena: no toma nada.</summary>
     private sealed class FullSendQueue : IWhatsAppSendQueue
     {
-        public bool TryEnqueue(WhatsAppOutboundMessage message) => false;
+        public ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
+        {
+            _ = message;
+            _ = cancellationToken;
+            return ValueTask.FromResult(false);
+        }
     }
 }

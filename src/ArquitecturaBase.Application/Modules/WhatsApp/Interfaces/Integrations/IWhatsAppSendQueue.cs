@@ -13,5 +13,5 @@ public interface IWhatsAppSendQueue
     /// Devuelve <c>false</c> con capacidad agotada, contenido vencido o módulo apagado.
     /// Puede esperar a PostgreSQL, nunca a Meta. Aceptar no confirma la entrega.
     /// </summary>
-    bool TryEnqueue(WhatsAppOutboundMessage message);
+    ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken);
 }

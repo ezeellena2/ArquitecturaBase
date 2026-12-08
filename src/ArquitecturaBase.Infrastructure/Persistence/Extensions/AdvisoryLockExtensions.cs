@@ -5,17 +5,6 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Extensions;
 
 internal static class AdvisoryLockExtensions
 {
-    // The existing queue port is synchronous; this only waits for PostgreSQL, never for an external sender.
-    public static void AcquireAdvisoryLocks(this DbContext dbContext, IEnumerable<string> keys)
-    {
-        ArgumentNullException.ThrowIfNull(dbContext);
-        ArgumentNullException.ThrowIfNull(keys);
-        dbContext.RequireTransaction();
-        foreach (var key in keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-        {
-            dbContext.Database.ExecuteSql($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
-        }
-    }
     /// <summary>
     /// El mismo lock que <see cref="AcquireAdvisoryLocksAsync"/>, como sentencia de una migración, que corre en su propia
     /// transacción y lo suelta al confirmar. Recibe el número que da hashtextextended(clave, 0): una migración no nombra la

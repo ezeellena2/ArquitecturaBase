@@ -87,7 +87,7 @@ internal sealed class DestinationCodeIssuer(
         // código se guarda como no enviado.
         var message = await render(email.Value, issued.Value.Code, issued.Value.LifetimeMinutes,
             CultureInfo.GetCultureInfo(UserCultures.Of(user)), cancellationToken);
-        if (emailQueue.TryEnqueue(message with { ExpiresAtUtc = issued.Value.SendBeforeUtc }))
+        if (await emailQueue.TryEnqueueAsync(message with { ExpiresAtUtc = issued.Value.SendBeforeUtc }, cancellationToken))
         {
             issued.Value.LoginCode.MarkSent(issued.Value.IssuedAtUtc);
         }

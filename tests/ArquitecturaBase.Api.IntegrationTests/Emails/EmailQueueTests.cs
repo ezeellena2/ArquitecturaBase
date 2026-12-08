@@ -22,7 +22,11 @@ public sealed class EmailQueueTests
 
         // Sin nadie que lea: el correo que sobra no puede dejar esperando al pedido de código.
         var messages = Enumerable.Range(1, Capacity + 1).Select(Message).ToList();
-        var accepted = messages.Select(queue.TryEnqueue).ToList();
+        var accepted = new List<bool>(messages.Count);
+        foreach (var message in messages)
+        {
+            accepted.Add(await queue.TryEnqueueAsync(message, Ct));
+        }
 
         Assert.Equal([true, true, true, false], accepted);
         Assert.Equal(Capacity, await CountQueuedAsync(queue));

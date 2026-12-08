@@ -49,6 +49,58 @@ internal static class CallSites
             ? [new Call(owner, called.DeclaringType.FullName, called.Name)]
             : []);
 
+    /// <summary>
+    /// Las llamadas ejecutadas o atadas como delegado, excluyendo <c>ldtoken</c>: dentro de un árbol de expresión
+    /// (<c>Expression&lt;Func&lt;…&gt;&gt;</c>) el compilador carga el <c>MethodInfo</c> con <c>ldtoken</c> para que EF Core lo
+    /// traduzca a SQL, sin invocar el método sincrónico en memoria.
+    /// </summary>
+    public static IReadOnlyList<Call> ExecutedCalls(Assembly assembly) =>
+        Read<Call>(assembly, (owner, instruction) => instruction.OpCode != OpCodes.Ldtoken
+            && instruction.Operand is MethodReference called
+                ? [new Call(owner, called.DeclaringType.FullName, called.Name)]
+                : []);
+
+    /// <summary>
+    /// Como <see cref="CallsThatCanReach"/>, pero ignorando <c>ldtoken</c> de árboles de expresión. Si <paramref name="baseType"/>
+    /// es una clase concreta o abstracta y <paramref name="includeUnrelatedInterfaces"/> es <c>false</c>, una interfaz sólo cuenta
+    /// cuando es <paramref name="baseType"/> o hereda de ella.
+    /// </summary>
+    public static IReadOnlyList<Call> ExecutedCallsThatCanReach(
+        Assembly assembly,
+        Type baseType,
+        IReadOnlyCollection<string> methods,
+        bool includeUnrelatedInterfaces = true)
+    {
+        ArgumentNullException.ThrowIfNull(baseType);
+        ArgumentNullException.ThrowIfNull(methods);
+
+        return Read<Call>(assembly, (owner, instruction) => instruction.OpCode != OpCodes.Ldtoken
+            && instruction.Operand is MethodReference called
+            && methods.Contains(called.Name, StringComparer.Ordinal)
+            && CanReach(called, baseType.FullName!, includeUnrelatedInterfaces)
+                ? [new Call(owner, called.DeclaringType.FullName, called.Name)]
+                : []);
+    }
+
+    /// <summary>
+    /// Las llamadas ejecutadas a <c>Enumerable.ToList</c> o <c>Enumerable.ToArray</c> cuyo argumento en la pila proviene de una
+    /// expresión <see cref="IQueryable"/> (por ejemplo <c>dbContext.Set&lt;T&gt;().Where(...).ToList()</c>), que materializan
+    /// sincrónicamente la consulta de EF Core en lugar de usar <c>ToListAsync</c> / <c>ToArrayAsync</c>.
+    /// </summary>
+    public static IReadOnlyList<Call> SynchronousQueryableMaterializations(Assembly assembly) =>
+        Open<Call>(assembly, module =>
+        {
+            Dictionary<string, bool> queryableCache = new(StringComparer.Ordinal);
+            return
+            [
+                .. module.GetTypes()
+                    .Where(type => !IsEmittedByGenerator(Outermost(type)))
+                    .SelectMany(type => type.Methods
+                        .Where(method => method.HasBody)
+                        .SelectMany(method => FindQueryableMaterializations(Outermost(type).FullName, method, queryableCache))),
+            ];
+        });
+
     public static IReadOnlyList<SizedCall> SizedCalls(Assembly assembly) =>
         Read<SizedCall>(assembly, (owner, instruction) => instruction.Operand is MethodReference called
             ? [new SizedCall(owner, called.DeclaringType.FullName, called.Name, called.Parameters.Count)]
@@ -303,27 +355,155 @@ internal static class CallSites
     };
 
     // El método que de verdad se llama (si la llamada nombra un tipo derivado que no lo redefine, Cecil sube por la
-    // herencia hasta encontrarlo) y la cadena de tipos base de quien lo declara. Un método de una interfaz cuenta siempre:
-    // un tipo que hereda de baseType la puede implementar con el método heredado, sin que su IL tenga una llamada que ver,
-    // y quien la implementa puede vivir en otro ensamblado o ser el propio EF (IStateManager.SaveChanges guarda sin pasar
-    // por DbContext). La cadena de una interfaz no tiene tipos base que recorrer.
-    private static bool CanReach(MethodReference called, string baseType)
+    // herencia hasta encontrarlo) y la cadena de tipos base de quien lo declara. Un método de una interfaz cuenta siempre
+    // cuando includeUnrelatedInterfaces es true: un tipo que hereda de baseType la puede implementar con el método heredado,
+    // sin que su IL tenga una llamada que ver, y quien la implementa puede vivir en otro ensamblado o ser el propio EF
+    // (IStateManager.SaveChanges guarda sin pasar por DbContext). La cadena de una interfaz no tiene tipos base que recorrer.
+    private static bool CanReach(MethodReference called, string baseType, bool includeUnrelatedInterfaces = true)
     {
         var method = called.Resolve() ?? throw new InvalidOperationException($"Cecil could not resolve {called.FullName}.");
 
         if (method.DeclaringType.IsInterface)
         {
-            return true;
+            return includeUnrelatedInterfaces || ImplementsOrEqualsInterface(method.DeclaringType, baseType);
         }
 
         for (var type = method.DeclaringType; type is not null; type = BaseOf(type))
         {
-            if (type.FullName == baseType)
+            if (type.FullName == baseType || ImplementsAnyInterface(type, baseType))
             {
                 return true;
             }
         }
 
+        return false;
+    }
+
+    private static bool ImplementsOrEqualsInterface(TypeDefinition type, string interfaceFullName) =>
+        type.FullName == interfaceFullName || ImplementsAnyInterface(type, interfaceFullName);
+
+    private static bool ImplementsAnyInterface(TypeDefinition type, string interfaceFullName) =>
+        type.Interfaces.Any(implemented =>
+        {
+            var iface = implemented.InterfaceType.GetElementType();
+            if (iface.FullName == interfaceFullName)
+            {
+                return true;
+            }
+
+            var resolved = iface.Resolve();
+            return resolved is not null && ImplementsAnyInterface(resolved, interfaceFullName);
+        });
+
+    private static IEnumerable<Call> FindQueryableMaterializations(
+        string owner,
+        MethodDefinition method,
+        Dictionary<string, bool> queryableCache)
+    {
+        var enumerableName = typeof(Enumerable).FullName!;
+        foreach (var instruction in method.Body.Instructions)
+        {
+            if (instruction.OpCode == OpCodes.Ldtoken
+                || instruction.Operand is not MethodReference { Name: "ToList" or "ToArray" } called
+                || called.DeclaringType.FullName != enumerableName)
+            {
+                continue;
+            }
+
+            var sourceType = StackProducerTypeOf(method, instruction.Previous);
+            if (IsQueryableType(sourceType, queryableCache))
+            {
+                yield return new Call(owner, typeof(Queryable).FullName!, called.Name);
+            }
+        }
+    }
+
+    private static TypeReference? StackProducerTypeOf(MethodDefinition method, Instruction? instruction)
+    {
+        while (instruction is not null
+            && instruction.OpCode.Code is Code.Nop or Code.Castclass or Code.Unbox_Any or Code.Box)
+        {
+            instruction = instruction.Previous;
+        }
+
+        if (instruction is null)
+        {
+            return null;
+        }
+
+        return instruction.OpCode.Code switch
+        {
+            Code.Call or Code.Callvirt or Code.Newobj when instruction.Operand is MethodReference producer => producer.ReturnType,
+            Code.Ldfld or Code.Ldsfld when instruction.Operand is FieldReference field => field.FieldType,
+            Code.Ldloc or Code.Ldloc_S when instruction.Operand is VariableDefinition variable => variable.VariableType,
+            Code.Ldloc_0 => method.Body.Variables[0].VariableType,
+            Code.Ldloc_1 => method.Body.Variables[1].VariableType,
+            Code.Ldloc_2 => method.Body.Variables[2].VariableType,
+            Code.Ldloc_3 => method.Body.Variables[3].VariableType,
+            Code.Ldarg or Code.Ldarg_S when instruction.Operand is ParameterDefinition parameter => parameter.ParameterType,
+            Code.Ldarg_0 => ArgumentAt(method, 0),
+            Code.Ldarg_1 => ArgumentAt(method, 1),
+            Code.Ldarg_2 => ArgumentAt(method, 2),
+            Code.Ldarg_3 => ArgumentAt(method, 3),
+            _ => null,
+        };
+    }
+
+    private static TypeReference? ArgumentAt(MethodDefinition method, int opcodeIndex)
+    {
+        if (method.HasThis)
+        {
+            return opcodeIndex == 0 ? method.DeclaringType : method.Parameters[opcodeIndex - 1].ParameterType;
+        }
+
+        return method.Parameters[opcodeIndex].ParameterType;
+    }
+
+    private static bool IsQueryableType(TypeReference? type, Dictionary<string, bool> cache)
+    {
+        if (type is null or GenericParameter)
+        {
+            return false;
+        }
+
+        var element = type.GetElementType();
+        if (cache.TryGetValue(element.FullName, out var cached))
+        {
+            return cached;
+        }
+
+        if (element.FullName is "System.Linq.IQueryable"
+            or "System.Linq.IQueryable`1"
+            or "System.Linq.IOrderedQueryable"
+            or "System.Linq.IOrderedQueryable`1")
+        {
+            cache[element.FullName] = true;
+            return true;
+        }
+
+        if (element.FullName == typeof(object).FullName || element.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true)
+        {
+            cache[element.FullName] = false;
+            return false;
+        }
+
+        var resolved = element.Resolve();
+        if (resolved is null)
+        {
+            cache[element.FullName] = false;
+            return false;
+        }
+
+        for (var current = resolved; current is not null; current = BaseOf(current))
+        {
+            if (ImplementsOrEqualsInterface(current, "System.Linq.IQueryable"))
+            {
+                cache[element.FullName] = true;
+                return true;
+            }
+        }
+
+        cache[element.FullName] = false;
         return false;
     }
 

@@ -10,13 +10,14 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// </summary>
 internal sealed partial class DisabledWhatsAppSendQueue(ILogger<DisabledWhatsAppSendQueue> logger) : IWhatsAppSendQueue
 {
-    public bool TryEnqueue(WhatsAppOutboundMessage message)
+    public ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
+        _ = cancellationToken;
 
         LogDropped(logger, message.GetType().Name);
 
-        return false;
+        return ValueTask.FromResult(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "WhatsApp is disabled (no WhatsApp:PhoneNumberId); a {MessageType} was not queued")]

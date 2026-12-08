@@ -43,11 +43,11 @@ public sealed class EmailDeliveryPendingTests(ApiFactory factory)
 
         await using (var scope = api.Services.CreateAsyncScope())
         {
-            var rolledBack = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            var rolledBack = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<IEmailQueue>()
-                    .TryEnqueue(new EmailMessage(TestEmails.Unique("rollback"), "Asunto", "<p>Hola</p>", "Hola")));
-                return Task.FromResult(Result.Failure(UserErrors.NotFound));
+                Assert.True(await scope.ServiceProvider.GetRequiredService<IEmailQueue>()
+                    .TryEnqueueAsync(new EmailMessage(TestEmails.Unique("rollback"), "Asunto", "<p>Hola</p>", "Hola"), token));
+                return Result.Failure(UserErrors.NotFound);
             }, CommitPolicy.OnSuccess, Ct);
             Assert.True(rolledBack.IsFailure);
         }

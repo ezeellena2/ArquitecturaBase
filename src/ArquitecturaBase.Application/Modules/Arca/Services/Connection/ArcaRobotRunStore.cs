@@ -27,19 +27,19 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
             CommitPolicy.OnSuccess, cancellationToken);
 
     public Task<bool> BeginStepAsync(Guid runId, Guid owner, string step, CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, _, nowUtc) => run.Begin(step, owner, nowUtc, options.Value.Lease), cancellationToken);
+        ChangeAsync(runId, (run, _, nowUtc, _) => ValueTask.FromResult(run.Begin(step, owner, nowUtc, options.Value.Lease)), cancellationToken);
 
     public Task<bool> RecordStepOutputAsync(Guid runId, Guid owner, string step, string output, CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, _, nowUtc) => run.Record(step, output, owner, nowUtc, options.Value.Lease), cancellationToken);
+        ChangeAsync(runId, (run, _, nowUtc, _) => ValueTask.FromResult(run.Record(step, output, owner, nowUtc, options.Value.Lease)), cancellationToken);
 
     public Task<bool> RenewLeaseAsync(Guid runId, Guid owner, CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, _, nowUtc) => run.Renew(owner, nowUtc, options.Value.Lease), cancellationToken);
+        ChangeAsync(runId, (run, _, nowUtc, _) => ValueTask.FromResult(run.Renew(owner, nowUtc, options.Value.Lease)), cancellationToken);
 
     public Task<bool> CompleteStepAsync(Guid runId, Guid owner, string step, string? output, CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, _, nowUtc) => run.Complete(step, output, owner, nowUtc, options.Value.Lease), cancellationToken);
+        ChangeAsync(runId, (run, _, nowUtc, _) => ValueTask.FromResult(run.Complete(step, output, owner, nowUtc, options.Value.Lease)), cancellationToken);
 
     public Task<bool> FinishCompanyAsync(Guid runId, Guid owner, ArcaRobotOutcome outcome, CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, other, nowUtc) =>
+        ChangeAsync(runId, async (run, other, nowUtc, token) =>
         {
             if (run.Side != ArcaRobotSide.Company) return false;
             if (outcome is not ArcaRobotOutcome.Failed failed)
@@ -55,7 +55,7 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
             }
 
             if (!run.Fail(failed.Failure, failed.Step, owner, nowUtc)) return false;
-            alerts.Notify(run, failed, nowUtc);
+            await alerts.NotifyAsync(run, failed, nowUtc, token);
             return true;
         }, cancellationToken);
 
@@ -109,10 +109,10 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
 
     public Task<bool> FinishPlatformAsync(Guid runId, Guid owner, ArcaRobotOutcome outcome, Result<ArcaTestResponse>? verification,
         CancellationToken cancellationToken) =>
-        ChangeAsync(runId, (run, company, nowUtc) =>
+        ChangeAsync(runId, async (run, company, nowUtc, token) =>
         {
             if (run.Side != ArcaRobotSide.Platform) return false;
-            if (outcome is ArcaRobotOutcome.Failed failed) return Stopped(run, owner, failed, nowUtc);
+            if (outcome is ArcaRobotOutcome.Failed failed) return await StoppedAsync(run, owner, failed, nowUtc, token);
 
             // Sin confirmar porque el cliente no había terminado: si terminó mientras tanto, vuelve enseguida; si no, lo espera.
             if (verification is null)
@@ -121,7 +121,7 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
                 return run.Postpone(owner, null, null, companyDone ? nowUtc : nowUtc.Add(options.Value.CompanyWait));
             }
 
-            return Verified(run, owner, verification, nowUtc);
+            return await VerifiedAsync(run, owner, verification, nowUtc, token);
         }, cancellationToken);
 
     private async Task<Result<ArcaCompanyRobotWorkResponse>> ReserveCompanyCoreAsync(Guid operatorId, Guid owner, long expectedRevision,
@@ -175,7 +175,7 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
         {
             // H19: una pasada interrumpida más allá de los intentos frena el lado de la plataforma, y avisa.
             if (interrupted && run.Status == ArcaRobotRunStatus.Failed)
-                alerts.Notify(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(ArcaRobotFailure.Interrupted, run.FailedStep ?? ArcaRobotSteps.PlatformLogin), nowUtc);
+                await alerts.NotifyAsync(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(ArcaRobotFailure.Interrupted, run.FailedStep ?? ArcaRobotSteps.PlatformLogin), nowUtc, cancellationToken);
             return Result.Success<ArcaPlatformRobotWorkResponse?>(null);
         }
 
@@ -184,7 +184,7 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
         if ((active ?? pending) is not { } certificate)
         {
             if (run.Fail(ArcaRobotFailure.ScreenChanged, ArcaRobotSteps.PlatformCertificate, owner, nowUtc))
-                alerts.Notify(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(ArcaRobotFailure.ScreenChanged, ArcaRobotSteps.PlatformCertificate), nowUtc);
+                await alerts.NotifyAsync(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(ArcaRobotFailure.ScreenChanged, ArcaRobotSteps.PlatformCertificate), nowUtc, cancellationToken);
             return Result.Success<ArcaPlatformRobotWorkResponse?>(null);
         }
 
@@ -208,12 +208,13 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
     }
 
     /// <summary>ARCA sin responder o un host caído esperan con su espera creciente; lo demás frena y avisa si corresponde.</summary>
-    private bool Stopped(ArcaRobotRun run, Guid owner, ArcaRobotOutcome.Failed failed, DateTime nowUtc)
+    private async ValueTask<bool> StoppedAsync(ArcaRobotRun run, Guid owner, ArcaRobotOutcome.Failed failed, DateTime nowUtc,
+        CancellationToken cancellationToken)
     {
         if (failed.Failure is ArcaRobotFailure.Unavailable or ArcaRobotFailure.Interrupted && run.Attempts < options.Value.MaxAttempts)
             return run.Postpone(owner, failed.Failure, failed.Step, nowUtc.Add(RetryDelay(run.Attempts)));
         if (!run.Fail(failed.Failure, failed.Step, owner, nowUtc)) return false;
-        alerts.Notify(run, failed, nowUtc);
+        await alerts.NotifyAsync(run, failed, nowUtc, cancellationToken);
         return true;
     }
 
@@ -221,7 +222,8 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
     /// La prueba en verde para todos los servicios termina el trabajo. ARCA bloqueando otro ticket o tardando en reflejar la
     /// delegación espera; si después de los intentos sigue sin reflejarla, el robot leyó mal una pantalla y avisa.
     /// </summary>
-    private bool Verified(ArcaRobotRun run, Guid owner, Result<ArcaTestResponse> tested, DateTime nowUtc)
+    private async ValueTask<bool> VerifiedAsync(ArcaRobotRun run, Guid owner, Result<ArcaTestResponse> tested, DateTime nowUtc,
+        CancellationToken cancellationToken)
     {
         if (tested.IsFailure) return run.Postpone(owner, null, ArcaRobotSteps.Verify, nowUtc.Add(RetryDelay(run.Attempts)));
         var checks = tested.Value.Checks;
@@ -237,7 +239,7 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
 
         var failure = notReflected ? ArcaRobotFailure.ScreenChanged : ArcaRobotFailure.Unavailable;
         if (!run.Fail(failure, ArcaRobotSteps.Verify, owner, nowUtc)) return false;
-        alerts.Notify(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(failure, ArcaRobotSteps.Verify), nowUtc);
+        await alerts.NotifyAsync(run, (ArcaRobotOutcome.Failed)ArcaRobotOutcome.Stopped(failure, ArcaRobotSteps.Verify), nowUtc, cancellationToken);
         return true;
     }
 
@@ -248,13 +250,14 @@ internal sealed class ArcaRobotRunStore(IArcaConnectionRepository connections, I
     }
 
     /// <summary>Un cambio sobre un lado, con el otro lado de la misma conexión a mano, en una transacción.</summary>
-    private async Task<bool> ChangeAsync(Guid runId, Func<ArcaRobotRun, ArcaRobotRun?, DateTime, bool> change, CancellationToken cancellationToken) =>
+    private async Task<bool> ChangeAsync(Guid runId, Func<ArcaRobotRun, ArcaRobotRun?, DateTime, CancellationToken, ValueTask<bool>> change,
+        CancellationToken cancellationToken) =>
         (await unitOfWork.ExecuteInTransactionAsync(async token =>
         {
             await connections.LockConnectionAsync(token);
             if (await runs.GetAsync(runId, token) is not { } run) return Result.Success(false);
             var otherSide = run.Side == ArcaRobotSide.Company ? ArcaRobotSide.Platform : ArcaRobotSide.Company;
             var other = await runs.GetAsync(run.ConnectionId, otherSide, token);
-            return Result.Success(change(run, other, timeProvider.GetUtcNow().UtcDateTime));
+            return Result.Success(await change(run, other, timeProvider.GetUtcNow().UtcDateTime, token));
         }, CommitPolicy.OnSuccess, cancellationToken)).Value;
 }

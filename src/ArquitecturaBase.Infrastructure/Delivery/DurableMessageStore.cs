@@ -9,12 +9,20 @@ namespace ArquitecturaBase.Infrastructure.Delivery;
 /// <summary>Enlists an encrypted delivery in the caller's context, without saving or sending.</summary>
 internal sealed class DurableMessageStore(ApplicationDbContext dbContext, IDataProtectionProvider protection, TimeProvider timeProvider)
 {
-    public bool TryEnqueue(string channel, int capacity, string messageType, string payload, DateTime? expiresAtUtc)
+    public async ValueTask<bool> TryEnqueueAsync(
+        string channel,
+        int capacity,
+        string messageType,
+        string payload,
+        DateTime? expiresAtUtc,
+        CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
-        dbContext.AcquireAdvisoryLocks([AdvisoryLockKeys.Delivery(channel)]);
+        await dbContext.AcquireAdvisoryLocksAsync([AdvisoryLockKeys.Delivery(channel)], cancellationToken);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        var pending = dbContext.Set<QueuedDelivery>().Count(delivery => delivery.Channel == channel && delivery.ClaimedAtUtc == null && delivery.ExpiresAtUtc > nowUtc);
+        var pending = await dbContext.Set<QueuedDelivery>().CountAsync(
+            delivery => delivery.Channel == channel && delivery.ClaimedAtUtc == null && delivery.ExpiresAtUtc > nowUtc,
+            cancellationToken);
         pending += dbContext.ChangeTracker.Entries<QueuedDelivery>().Count(entry => entry.State == EntityState.Added && entry.Entity.Channel == channel);
         if (pending >= capacity || expiresAtUtc <= nowUtc) return false;
         var encrypted = protection.CreateProtector("ArquitecturaBase.Delivery.v1", channel, messageType).Protect(payload);

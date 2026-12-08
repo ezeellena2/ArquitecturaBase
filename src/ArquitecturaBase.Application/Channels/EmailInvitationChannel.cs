@@ -51,7 +51,7 @@ internal sealed partial class EmailInvitationChannel(
             cancellationToken);
         var email = rendered with { Invitation = new EmailInvitationReference(user.Id, invitation.Id) };
 
-        if (!emailQueue.TryEnqueue(email))
+        if (!await emailQueue.TryEnqueueAsync(email, cancellationToken))
         {
             invitation.MarkSendFailed();
             LogEmailNotQueued(logger);

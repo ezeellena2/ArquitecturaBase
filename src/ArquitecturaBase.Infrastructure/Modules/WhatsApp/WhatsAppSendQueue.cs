@@ -46,7 +46,7 @@ internal sealed partial class WhatsAppSendQueue : IWhatsAppSendQueue
             new BoundedChannelOptions(_capacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     }
 
-    public bool TryEnqueue(WhatsAppOutboundMessage message)
+    public async ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -57,12 +57,13 @@ internal sealed partial class WhatsAppSendQueue : IWhatsAppSendQueue
                 return true;
             }
         }
-        else if (_store.TryEnqueue(
+        else if (await _store.TryEnqueueAsync(
             IWhatsAppAccessRoundService.Channel,
             _capacity,
             message.GetType().Name,
             WhatsAppQueuedMessageCodec.Serialize(message),
-            message.ExpiresAtUtc))
+            message.ExpiresAtUtc,
+            cancellationToken))
         {
             _outbox!.Publish(new WhatsAppAccessPending());
             return true;

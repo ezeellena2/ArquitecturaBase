@@ -248,7 +248,10 @@ internal sealed class WhatsAppAssistantSupportPolicy(
     /// in the caller's unit of work. Nothing goes with an operator in charge, without a number or with the link unchanged; false only
     /// when the queue does not take it.
     /// </summary>
-    public bool QueueLinkChangedNotice(WhatsAppContact contact, WhatsAppAssistantSupportTapOutcome outcome)
+    public ValueTask<bool> QueueLinkChangedNoticeAsync(
+        WhatsAppContact contact,
+        WhatsAppAssistantSupportTapOutcome outcome,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(contact);
         if (outcome is not { LinkChanged: true, Reference: { } reference, Body: { } notice }
@@ -257,10 +260,10 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             || contact.WaId is not { } waId
             || WhatsAppIds.Parse(phoneNumbers, waId) is not { IsSuccess: true } phone)
         {
-            return true;
+            return ValueTask.FromResult(true);
         }
 
-        return sendQueue.TryEnqueue(new WhatsAppTextMessage(phone.Value, notice));
+        return sendQueue.TryEnqueueAsync(new WhatsAppTextMessage(phone.Value, notice), cancellationToken);
     }
 }
 

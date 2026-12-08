@@ -61,11 +61,14 @@ public sealed class WhatsAppInboundLogPrivacyTests(ApiFactory factory)
         Assert.Equal(2, replies.Count);
         await using (var scope = api.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            await scope.ServiceProvider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
                 var sendQueue = scope.ServiceProvider.GetRequiredService<WhatsAppSendQueue>();
-                Assert.All(replies, reply => Assert.True(sendQueue.TryEnqueue(reply)));
-                return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success());
+                foreach (var reply in replies)
+                {
+                    Assert.True(await sendQueue.TryEnqueueAsync(reply, token));
+                }
+                return ArquitecturaBase.Domain.Results.Result.Success();
             }, ArquitecturaBase.Application.Interfaces.Persistence.CommitPolicy.OnSuccess, Ct);
         }
         await WaitUntilAsync(async () => await factory.ExecuteDbContextAsync(db =>

@@ -63,7 +63,7 @@ internal sealed class SignInCodeIssuer(
             // SMTP, así que no alarga el lock del destino. Si la cola está llena, el código se guarda como no enviado.
             var message = await templateRenderer.RenderLoginCodeAsync(email.Value, issued.Value.Code, issued.Value.LifetimeMinutes, culture,
                 cancellationToken);
-            if (emailQueue.TryEnqueue(message with { ExpiresAtUtc = issued.Value.SendBeforeUtc }))
+            if (await emailQueue.TryEnqueueAsync(message with { ExpiresAtUtc = issued.Value.SendBeforeUtc }, cancellationToken))
             {
                 issued.Value.LoginCode.MarkSent(issued.Value.IssuedAtUtc);
             }

@@ -32,7 +32,7 @@ internal sealed partial class ArcaRobotAlertPolicy(IEmailQueue emailQueue, IOpti
     public static bool Applies(ArcaRobotSide side, ArcaRobotFailure failure) =>
         failure == ArcaRobotFailure.ScreenChanged || side == ArcaRobotSide.Platform;
 
-    public void Notify(ArcaRobotRun run, ArcaRobotOutcome.Failed failed, DateTime nowUtc)
+    public async Task NotifyAsync(ArcaRobotRun run, ArcaRobotOutcome.Failed failed, DateTime nowUtc, CancellationToken cancellationToken)
     {
         LogStopped(run.Side, failed.Failure, failed.Step);
         if (!Applies(run.Side, failed.Failure)) return;
@@ -40,7 +40,7 @@ internal sealed partial class ArcaRobotAlertPolicy(IEmailQueue emailQueue, IOpti
         var key = ArcaRobotRun.AlertKeyFor(failed.Failure, failed.Step);
         if (!run.ShouldAlert(key, nowUtc, options.Value.AlertInterval)) return;
         if (string.IsNullOrWhiteSpace(options.Value.AlertEmail)) return;
-        if (!emailQueue.TryEnqueue(Compose(options.Value.AlertEmail.Trim(), run.Side, failed, nowUtc)))
+        if (!await emailQueue.TryEnqueueAsync(Compose(options.Value.AlertEmail.Trim(), run.Side, failed, nowUtc), cancellationToken))
         {
             LogAlertNotQueued(failed.Failure, failed.Step);
             return;

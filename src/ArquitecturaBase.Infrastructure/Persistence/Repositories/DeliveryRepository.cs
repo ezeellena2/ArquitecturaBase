@@ -14,10 +14,18 @@ internal sealed class DeliveryRepository(ApplicationDbContext dbContext) : IDeli
                 && (delivery.AvailableAtUtc == null || delivery.AvailableAtUtc <= nowUtc) && messageTypes.Contains(delivery.MessageType))
             .OrderBy(delivery => delivery.CreatedAtUtc).ThenBy(delivery => delivery.Id).FirstOrDefaultAsync(cancellationToken);
     public Task<QueuedDelivery?> GetAsync(Guid id, CancellationToken cancellationToken) => dbContext.Set<QueuedDelivery>().SingleOrDefaultAsync(delivery => delivery.Id == id, cancellationToken);
-    public async Task DeleteExpiredAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    public Task<int> DeleteExpiredAsync(DateTime nowUtc, int batchSize, CancellationToken cancellationToken)
     {
-        var expired = await dbContext.Set<QueuedDelivery>().Where(delivery => delivery.ExpiresAtUtc <= nowUtc).ToListAsync(cancellationToken);
-        dbContext.RemoveRange(expired);
+        var expiredIds = dbContext.Set<QueuedDelivery>()
+            .Where(delivery => delivery.ExpiresAtUtc <= nowUtc)
+            .OrderBy(delivery => delivery.ExpiresAtUtc)
+            .ThenBy(delivery => delivery.Id)
+            .Select(delivery => delivery.Id)
+            .Take(batchSize);
+
+        return dbContext.Set<QueuedDelivery>()
+            .Where(delivery => expiredIds.Contains(delivery.Id))
+            .ExecuteDeleteAsync(cancellationToken);
     }
     public void Remove(QueuedDelivery delivery) => dbContext.Remove(delivery);
 }

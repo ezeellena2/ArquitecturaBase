@@ -80,7 +80,7 @@ internal sealed partial class WhatsAppInvitationChannel(
             await appName.GetAsync(cancellationToken),
             WhatsAppAccessActions.WantToEnterIn(culture));
 
-        if (!sendQueue.TryEnqueue(message))
+        if (!await sendQueue.TryEnqueueAsync(message, cancellationToken))
         {
             invitation.MarkSendFailed();
             LogNotQueued(logger);

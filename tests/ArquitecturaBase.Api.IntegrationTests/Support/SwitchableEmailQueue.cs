@@ -22,7 +22,7 @@ internal sealed class SwitchableEmailQueue : IEmailQueue
         return this;
     }
 
-    public bool TryEnqueue(EmailMessage message)
+    public async ValueTask<bool> TryEnqueueAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         if (!Accepts)
         {
@@ -31,6 +31,6 @@ internal sealed class SwitchableEmailQueue : IEmailQueue
 
         Queued.Enqueue(message);
 
-        return _inner?.TryEnqueue(message) ?? true;
+        return _inner is null || await _inner.TryEnqueueAsync(message, cancellationToken);
     }
 }

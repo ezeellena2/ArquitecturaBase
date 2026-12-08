@@ -411,8 +411,9 @@ public sealed class RequestLoginCodeServiceTests
         /// <summary>En false, hace de cola llena.</summary>
         public bool Accepts { get; set; } = true;
 
-        public bool TryEnqueue(EmailMessage message)
+        public ValueTask<bool> TryEnqueueAsync(EmailMessage message, CancellationToken cancellationToken)
         {
+            _ = cancellationToken;
             events.Add("enqueue");
 
             if (Failure is { } error)
@@ -425,7 +426,7 @@ public sealed class RequestLoginCodeServiceTests
                 Messages.Add(message);
             }
 
-            return Accepts;
+            return ValueTask.FromResult(Accepts);
         }
     }
 }

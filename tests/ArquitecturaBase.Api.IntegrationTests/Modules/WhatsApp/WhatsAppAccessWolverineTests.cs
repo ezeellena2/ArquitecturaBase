@@ -59,11 +59,11 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
         var rolledBackPhone = TestPhones.Unique();
         await using (var scope = host.Api.Services.CreateAsyncScope())
         {
-            var failed = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            var failed = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<IWhatsAppSendQueue>()
-                    .TryEnqueue(new WhatsAppLoginCodeMessage(rolledBackPhone, "es", "123456")));
-                return Task.FromResult(Result.Failure(UserErrors.NotFound));
+                Assert.True(await scope.ServiceProvider.GetRequiredService<IWhatsAppSendQueue>()
+                    .TryEnqueueAsync(new WhatsAppLoginCodeMessage(rolledBackPhone, "es", "123456"), token));
+                return Result.Failure(UserErrors.NotFound);
             }, CommitPolicy.OnSuccess, Ct);
             Assert.True(failed.IsFailure);
         }

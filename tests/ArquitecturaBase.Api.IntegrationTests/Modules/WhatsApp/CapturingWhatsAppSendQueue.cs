@@ -21,13 +21,14 @@ public sealed class CapturingWhatsAppSendQueue : IWhatsAppSendQueue
     public static string CodeOf(WhatsAppOutboundMessage message) =>
         Assert.IsType<WhatsAppLoginCodeMessage>(message).Code;
 
-    public bool TryEnqueue(WhatsAppOutboundMessage message)
+    public ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
+        _ = cancellationToken;
 
         _messages.Enqueue(message);
 
-        return true;
+        return ValueTask.FromResult(true);
     }
 
     public IReadOnlyList<WhatsAppOutboundMessage> SentTo(PhoneNumber to) =>

@@ -49,11 +49,11 @@ public sealed class EmailDeliveryWolverineTests(ApiFactory factory)
         var rolledBackTo = TestEmails.Unique("rollback");
         await using (var scope = host.Api.Services.CreateAsyncScope())
         {
-            var failed = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            var failed = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<IEmailQueue>()
-                    .TryEnqueue(new EmailMessage(rolledBackTo, "Asunto", "<p>Hola</p>", "Hola")));
-                return Task.FromResult(Result.Failure(UserErrors.NotFound));
+                Assert.True(await scope.ServiceProvider.GetRequiredService<IEmailQueue>()
+                    .TryEnqueueAsync(new EmailMessage(rolledBackTo, "Asunto", "<p>Hola</p>", "Hola"), token));
+                return Result.Failure(UserErrors.NotFound);
             }, CommitPolicy.OnSuccess, Ct);
             Assert.True(failed.IsFailure);
         }

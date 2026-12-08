@@ -227,8 +227,9 @@ internal sealed class FakeWhatsAppSendQueue : IWhatsAppSendQueue
     /// <summary>Corre al encolar, antes de aceptar o no el mensaje: así un test ve qué había pasado hasta ese momento.</summary>
     public Action<WhatsAppOutboundMessage>? WhenEnqueued { get; set; }
 
-    public bool TryEnqueue(WhatsAppOutboundMessage message)
+    public ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
     {
+        _ = cancellationToken;
         WhenEnqueued?.Invoke(message);
 
         if (Accepts)
@@ -236,7 +237,7 @@ internal sealed class FakeWhatsAppSendQueue : IWhatsAppSendQueue
             Messages.Add(message);
         }
 
-        return Accepts;
+        return ValueTask.FromResult(Accepts);
     }
 }
 

@@ -89,7 +89,7 @@ internal sealed class WhatsAppCodeIssuer(
         // Con el registro abierto cualquiera pide un código para cualquier número: lo que sale gasta además un lugar de la dirección.
         var registrationOpen = await accountCreation.AllowsNewAccountAsync(email: null, cancellationToken);
         // La cola puede rechazar el mensaje. En ese caso se guarda el código como no enviado.
-        if ((user is not null || registrationOpen) && Send(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.SignInCode)
+        if ((user is not null || registrationOpen) && await SendAsync(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.SignInCode, cancellationToken)
             && registrationOpen && quota.TakeAddress() is { } addressError)
         {
             return addressError;
@@ -128,7 +128,7 @@ internal sealed class WhatsAppCodeIssuer(
 
         // Si la cola no lo toma, queda sin fecha de envío y no consume el tope. Con el registro abierto, quien abre varias cuentas
         // para pedir desde cada perfil gasta los lugares de su dirección (H10).
-        if (Send(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.VerifyPhoneCode)
+        if (await SendAsync(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.VerifyPhoneCode, cancellationToken)
             && await accountCreation.AllowsNewAccountAsync(email: null, cancellationToken) && quota.TakeAddress() is { } addressError)
         {
             return addressError;
@@ -160,7 +160,7 @@ internal sealed class WhatsAppCodeIssuer(
             return issued.Error;
         }
 
-        if (Send(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.VerifyPhoneCode)
+        if (await SendAsync(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.VerifyPhoneCode, cancellationToken)
             && await accountCreation.AllowsNewAccountAsync(email: null, cancellationToken) && quota.TakeAddress() is { } addressError)
         {
             return addressError;
@@ -185,9 +185,16 @@ internal sealed class WhatsAppCodeIssuer(
 
     // Se encola antes del commit para que la fila se confirme ya marcada como enviada. Encolar no espera a Meta, así que
     // no alarga el lock del número.
-    private bool Send(PhoneNumber phone, string culture, IssuedLoginCode issued, WhatsAppAccessEventKind eventKind)
+    private async ValueTask<bool> SendAsync(
+        PhoneNumber phone,
+        string culture,
+        IssuedLoginCode issued,
+        WhatsAppAccessEventKind eventKind,
+        CancellationToken cancellationToken)
     {
-        if (!sendQueue.TryEnqueue(new WhatsAppLoginCodeMessage(phone, culture, issued.Code, eventKind) { ExpiresAtUtc = issued.LoginCode.ExpiresAtUtc }))
+        if (!await sendQueue.TryEnqueueAsync(
+            new WhatsAppLoginCodeMessage(phone, culture, issued.Code, eventKind) { ExpiresAtUtc = issued.LoginCode.ExpiresAtUtc },
+            cancellationToken))
         {
             return false;
         }

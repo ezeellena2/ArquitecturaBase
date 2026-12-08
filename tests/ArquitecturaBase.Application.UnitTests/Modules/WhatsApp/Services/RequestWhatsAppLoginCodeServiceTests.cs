@@ -499,15 +499,16 @@ public sealed class RequestWhatsAppLoginCodeServiceTests
 
         public bool Accepts { get; set; } = true;
 
-        public bool TryEnqueue(WhatsAppOutboundMessage message)
+        public ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
         {
+            _ = cancellationToken;
             events.Add("enqueue");
             if (Accepts)
             {
                 Messages.Add(message);
             }
 
-            return Accepts;
+            return ValueTask.FromResult(Accepts);
         }
     }
 }

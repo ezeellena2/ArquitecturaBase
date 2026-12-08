@@ -14,12 +14,16 @@ public sealed class WhatsAppSendQueueTests
 
     /// <summary>Encolar nunca espera: con la cola llena, el mensaje no entra y quien llama se entera.</summary>
     [Fact]
-    public void A_full_queue_rejects_the_message_without_waiting_and_logs_it()
+    public async Task A_full_queue_rejects_the_message_without_waiting_and_logs_it()
     {
         var logger = new FakeLogger<WhatsAppSendQueue>();
         var sendQueue = new WhatsAppSendQueue(Options.Create(new WhatsAppOptions { QueueCapacity = 2 }), logger);
 
-        var accepted = Enumerable.Range(1, 3).Select(_ => sendQueue.TryEnqueue(new WhatsAppTextMessage(To, "Hola"))).ToList();
+        var accepted = new List<bool>(3);
+        for (var index = 0; index < 3; index++)
+        {
+            accepted.Add(await sendQueue.TryEnqueueAsync(new WhatsAppTextMessage(To, "Hola"), TestContext.Current.CancellationToken));
+        }
 
         Assert.Equal([true, true, false], accepted);
         var record = Assert.Single(logger.Collector.GetSnapshot());

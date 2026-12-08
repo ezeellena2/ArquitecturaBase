@@ -34,7 +34,7 @@ internal sealed class WhatsAppAssistantSupportService(
                 await automatic.MarkChoiceAsync(tap, contactId, token);
                 if (outcome.LinkChanged)
                 {
-                    return support.QueueLinkChangedNotice(contact, outcome)
+                    return await support.QueueLinkChangedNoticeAsync(contact, outcome, token)
                         ? Result.Success()
                         : throw new InvalidOperationException("The WhatsApp queue did not take the support notice; the tap stays pending for the next round.");
                 }

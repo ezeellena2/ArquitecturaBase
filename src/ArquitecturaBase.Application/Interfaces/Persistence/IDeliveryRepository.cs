@@ -9,6 +9,6 @@ public interface IDeliveryRepository
     /// <summary>N27 and H25: only of the message types the reader knows, and none a copy left to wait.</summary>
     Task<QueuedDelivery?> GetNextAsync(string channel, IReadOnlyCollection<string> messageTypes, DateTime nowUtc, CancellationToken cancellationToken);
     Task<QueuedDelivery?> GetAsync(Guid id, CancellationToken cancellationToken);
-    Task DeleteExpiredAsync(DateTime nowUtc, CancellationToken cancellationToken);
+    Task<int> DeleteExpiredAsync(DateTime nowUtc, int batchSize, CancellationToken cancellationToken);
     void Remove(QueuedDelivery delivery);
 }

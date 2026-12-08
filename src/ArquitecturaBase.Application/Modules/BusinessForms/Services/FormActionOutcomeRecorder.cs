@@ -20,8 +20,8 @@ internal sealed class FormActionOutcomeRecorder(FormPdfDocumentRecorder document
     /// «SendCopy»: the copy by email leaves by the app's durable mail queue in the transaction that confirms its run, so it is queued
     /// once; a queue that does not take it leaves the run failed, to retry.
     /// </summary>
-    public FormActionOutcomeResponse QueueCopy(FormActionOutcomeResponse outcome) =>
-        outcome is { State: FormActionRunState.Completed, Email: { } email } && !emails.TryEnqueue(email)
+    public async ValueTask<FormActionOutcomeResponse> QueueCopyAsync(FormActionOutcomeResponse outcome, CancellationToken cancellationToken) =>
+        outcome is { State: FormActionRunState.Completed, Email: { } email } && !await emails.TryEnqueueAsync(email, cancellationToken)
             ? new(FormActionRunState.Failed, FormActionErrors.CopyNotQueued.Code, true) : outcome;
 
     /// <summary>

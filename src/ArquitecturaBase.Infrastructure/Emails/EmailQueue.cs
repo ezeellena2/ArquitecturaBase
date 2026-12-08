@@ -43,7 +43,7 @@ internal sealed partial class EmailQueue : IEmailQueue
             new BoundedChannelOptions(_capacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     }
 
-    public bool TryEnqueue(EmailMessage message)
+    public async ValueTask<bool> TryEnqueueAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -54,12 +54,13 @@ internal sealed partial class EmailQueue : IEmailQueue
                 return true;
             }
         }
-        else if (_store.TryEnqueue(
+        else if (await _store.TryEnqueueAsync(
             IEmailDeliveryRoundService.Channel,
             _capacity,
             nameof(EmailMessage),
             JsonSerializer.Serialize(message),
-            message.ExpiresAtUtc))
+            message.ExpiresAtUtc,
+            cancellationToken))
         {
             _outbox!.Publish(new EmailDeliveryPending());
             return true;

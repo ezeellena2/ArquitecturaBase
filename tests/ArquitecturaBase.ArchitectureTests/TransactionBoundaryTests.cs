@@ -323,9 +323,13 @@ public sealed partial class TransactionBoundaryTests
     [Fact]
     public void Bulk_updates_and_deletes_only_where_documented()
     {
-        // ExecuteUpdate y ExecuteDelete saltean los interceptores de auditoría y de borrado lógico: el núcleo no los usa, y
-        // un módulo suma sus excepciones, cada una con su motivo.
-        List<string> allowed = [];
+        // ExecuteUpdate y ExecuteDelete saltean los interceptores de auditoría y de borrado lógico: en el núcleo sólo se
+        // permiten para filas técnicas sin IAuditable ni ISoftDeletable cuyo contenido cifrado no debe hidratarse en memoria
+        // (EC-1: QueuedDelivery en DeliveryRepository.DeleteExpiredAsync); un módulo suma sus excepciones, cada una con su motivo.
+        List<string> allowed =
+        [
+            "ArquitecturaBase.Infrastructure.Persistence.Repositories.DeliveryRepository",
+        ];
         AddModuleBulkUpdateOwners(allowed);
 
         var owners = BulkUpdaters(Calls);

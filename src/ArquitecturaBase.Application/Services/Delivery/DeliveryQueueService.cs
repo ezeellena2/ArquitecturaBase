@@ -10,13 +10,13 @@ internal sealed class DeliveryQueueService(IDeliveryRepository deliveries, IUnit
     /// <summary>N27 and H25: how long a delivery a copy could not read waits for another, and how many reads it gets.</summary>
     internal static readonly TimeSpan ReadRetryWait = TimeSpan.FromSeconds(30);
     internal const int MaxReadFailures = 10;
+    internal const int ExpiredBatchSize = 500;
+    internal static readonly TimeSpan MaxPurgeDuration = TimeSpan.FromMinutes(5);
 
     public Task<Result<DeliveryMessageResponse?>> ClaimNextAsync(string channel, IReadOnlyCollection<string> messageTypes, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            await deliveries.LockRetentionAsync(ct);
-            await deliveries.DeleteExpiredAsync(nowUtc, ct);
             await deliveries.LockAsync(channel, ct);
             var next = await deliveries.GetNextAsync(channel, messageTypes, nowUtc, ct);
             if (next is null) return Result.Success<DeliveryMessageResponse?>(null);
@@ -80,11 +80,24 @@ internal sealed class DeliveryQueueService(IDeliveryRepository deliveries, IUnit
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
 
-    public Task<Result> PurgeExpiredAsync(CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteInTransactionAsync(async ct =>
+    public async Task<Result> PurgeExpiredAsync(CancellationToken cancellationToken)
+    {
+        var started = timeProvider.GetTimestamp();
+        while (true)
         {
-            await deliveries.LockRetentionAsync(ct);
-            await deliveries.DeleteExpiredAsync(timeProvider.GetUtcNow().UtcDateTime, ct);
-            return Result.Success();
-        }, CommitPolicy.OnSuccess, cancellationToken);
+            var fullBatch = false;
+            var batch = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                await deliveries.LockRetentionAsync(ct);
+                var deleted = await deliveries.DeleteExpiredAsync(timeProvider.GetUtcNow().UtcDateTime, ExpiredBatchSize, ct);
+                fullBatch = deleted >= ExpiredBatchSize;
+                return Result.Success();
+            }, CommitPolicy.OnSuccess, cancellationToken);
+
+            if (batch.IsFailure || !fullBatch || timeProvider.GetElapsedTime(started) >= MaxPurgeDuration)
+            {
+                return batch;
+            }
+        }
+    }
 }

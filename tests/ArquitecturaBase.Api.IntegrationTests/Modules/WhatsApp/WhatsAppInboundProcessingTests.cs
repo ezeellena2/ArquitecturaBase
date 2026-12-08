@@ -211,10 +211,10 @@ public sealed class WhatsAppInboundProcessingTests(ApiFactory factory)
 
         await using (var scope = api.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            await scope.ServiceProvider.GetRequiredService<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<WhatsAppSendQueue>().TryEnqueue(message));
-                return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success());
+                Assert.True(await scope.ServiceProvider.GetRequiredService<WhatsAppSendQueue>().TryEnqueueAsync(message, token));
+                return ArquitecturaBase.Domain.Results.Result.Success();
             }, ArquitecturaBase.Application.Interfaces.Persistence.CommitPolicy.OnSuccess, Ct);
         }
         var saved = await WaitForMessageAsync(waMessageId);
@@ -428,8 +428,8 @@ public sealed class WhatsAppInboundProcessingTests(ApiFactory factory)
     {
         public bool Rejecting { get; set; } = true;
 
-        public bool TryEnqueue(WhatsAppOutboundMessage message) =>
-            !(Rejecting && message.To == rejected) && inner.TryEnqueue(message);
+        public async ValueTask<bool> TryEnqueueAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken) =>
+            !(Rejecting && message.To == rejected) && await inner.TryEnqueueAsync(message, cancellationToken);
     }
 
     /// <summary>Una persona distinta por test, que le escribe al bot desde su número, con su BSUID y su nombre de perfil.</summary>

@@ -59,12 +59,12 @@ public sealed class HangfireJobsTests(ApiFactory factory)
         var expiredChannel = "mw6-expired-" + Guid.NewGuid().ToString("N");
         var activeChannel = "mw6-active-" + Guid.NewGuid().ToString("N");
         var now = factory.Clock.GetUtcNow().UtcDateTime;
-        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        await factory.ExecuteScopeAsync(provider => provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
         {
             var store = provider.GetRequiredService<DurableMessageStore>();
-            Assert.True(store.TryEnqueue(expiredChannel, 2, "test", "expired-secret", now.AddSeconds(1)));
-            Assert.True(store.TryEnqueue(activeChannel, 2, "test", "active-secret", now.AddHours(1)));
-            return Task.FromResult(Result.Success());
+            Assert.True(await store.TryEnqueueAsync(expiredChannel, 2, "test", "expired-secret", now.AddSeconds(1), token));
+            Assert.True(await store.TryEnqueueAsync(activeChannel, 2, "test", "active-secret", now.AddHours(1), token));
+            return Result.Success();
         }, CommitPolicy.OnSuccess, Ct));
 
         factory.Clock.Advance(TimeSpan.FromSeconds(5));

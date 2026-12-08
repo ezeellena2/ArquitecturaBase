@@ -44,10 +44,10 @@ public sealed class WhatsAppAccessAndChatTests(ApiFactory factory)
         {
             await meta.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             await using var scope = accessHost.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
-                Assert.True(scope.ServiceProvider.GetRequiredService<WhatsAppSendQueue>().TryEnqueue(new WhatsAppLoginCodeMessage(phone, "es", "135790")));
-                return Task.FromResult(Result.Success());
+                Assert.True(await scope.ServiceProvider.GetRequiredService<WhatsAppSendQueue>().TryEnqueueAsync(new WhatsAppLoginCodeMessage(phone, "es", "135790"), token));
+                return Result.Success();
             }, CommitPolicy.OnSuccess, Ct);
             factory.Clock.Advance(TimeSpan.FromMilliseconds(250));
             await Task.Delay(200, Ct);
