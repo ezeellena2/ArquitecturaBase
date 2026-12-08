@@ -258,3 +258,12 @@ desde `4c70754f6d1c9e6c34b48d17e6ed85ee6b6c0b39`, el commit anterior a su retiro
 
 Los enlaces a G.0 pasaron al ADR 0036, a Soporte y al diseño del front. En el traspaso 20 al multitenant, que es una foto
 de un momento, apuntan a esta entrada.
+
+## Borrar un catálogo que nunca se usó, 2026-12-08
+
+Con BC1-A programado por Antigravity (AB-302: back `7b58b604` y `b0962a58`, front `cec90f28`, `ae41b15c` y `42befc8e`) y
+verificado contra el código, se retiró su sección de la [hoja de ruta de catálogos](../plans/2026-10-21-catalogos-con-origenes-externos.md),
+que sigue con los orígenes externos. La regla vive en [formularios](../features/formularios.md#borrar-un-catálogo-que-nunca-se-usó--bc1-a-2026-12-08),
+el tablero elegido en el [diseño del front](../../../ArquitecturaBaseFront/docs/design/catalogos-mejoras.md#borrar-un-catálogo-que-nunca-se-usó-bc1-a-2026-12-08)
+y la prueba a mano en [verificación y producción](../plans/verificacion-y-produccion.md#formularios-borrar-un-catálogo-que-nunca-se-usó).
+La sección se recupera con `git show b0962a58:docs/plans/2026-10-21-catalogos-con-origenes-externos.md`.

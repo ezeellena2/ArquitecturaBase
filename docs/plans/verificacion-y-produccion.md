@@ -521,6 +521,15 @@ documentación no acredita ejecución, aprobación externa ni despliegue.
 
 Las [reglas implementadas](../features/formularios.md#dar-de-baja-reactivar-y-eliminar--2026-10-21), su review y la integración local conservan su evidencia propia. La baja con un envío abierto, la deprecación confirmada, reactivar y eliminar se prueban una sola vez en el [piloto único posterior a E2](#formularios-piloto-único-con-meta-después-de-e2), junto con los otros recorridos pendientes. No se inició ese piloto durante el desarrollo.
 
+## Formularios: borrar un catálogo que nunca se usó
+
+Programado y verificado localmente el 2026-12-08 ([regla](../features/formularios.md#borrar-un-catálogo-que-nunca-se-usó--bc1-a-2026-12-08),
+AB-302). Falta una prueba a mano en dev, después de publicarlo:
+
+- [ ] Un catálogo Manual nuevo, sin usar: «Borrar» desde ⋮ y desde el tacho de la lista, con la confirmación y el aviso.
+- [ ] Un catálogo que usa un formulario: los dos apagados, con el motivo en el tooltip, también con el teclado y en el celular.
+- [ ] Un catálogo de filtros sin usar se borra; uno `External` no ofrece «Borrar».
+
 ## Formularios: catálogos E1
 
 La carga de una vez, el valor tipado y elegir varias están implementados según las [reglas de E1](../features/formularios.md#catálogos-base-de-la-etapa-e1--2026-10-21). El [cierre local conjunto](../features/formularios.md#verificación-local-de-catálogos-e1--2026-10-22) y el [code review cerrado el 2026-10-22](../reviews/2026-10-22-code-review-catalogos-e1.md#cierre-local) se conservan. La prueba física de importación, valores y casillas se reúne con [E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) en el [piloto único](#formularios-piloto-único-con-meta-después-de-e2), por decisión del usuario.
