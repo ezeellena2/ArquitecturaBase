@@ -19,7 +19,7 @@ I12: `AiAssistantTurnRunner` frena con `ApplicationStopping` y vacía `HostOptio
 MW2c (ADR 0039), sin carriles que pregunten: `AddTurn` publica `AiAssistantTurnPending` y programa `AiAssistantTurnDue` (el claim
 programa otro al plazo más la gracia). La cola `ai-assistant` corre `RunningCapacity` avisos a la vez; cada uno toma el siguiente
 pendiente por `IAiAssistantTurnService`, que lo repite enseguida si quedan y a los 30 s si no pudo tomar. `AiAssistantTurnDueHandler`
-cierra ese turno con `ExpireAsync` y su aviso al canal. La retención corre cada 60 min (purga, medición y conciliación de respaldo) hasta MW6.
+cierra ese turno con `ExpireAsync` y su aviso al canal. `AiAssistantRetentionJob` corre cada hora en Hangfire (purga, medición y conciliación de respaldo, MW6).
 
 Los schedulers usan TimeProvider y tokens de parada. Logs y métricas contienen estados, códigos,
 duraciones e IDs operativos; nunca preguntas, respuestas, resultados ni credenciales.

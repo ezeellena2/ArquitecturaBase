@@ -21,3 +21,5 @@ Los PDF privados se previsualizan en iframe con URL blob del mismo navegador; `f
 La vista oficial de un formulario en WhatsApp es la página de Meta en un iframe (VO1-A, 2026-11-06): `frame-src` suma sólo `https://business.facebook.com`, el host que valida `WhatsAppFlowClient`. Sin esa entrada el marco quedaba bloqueado en producción; en desarrollo Vite sirve la página sin esta política.
 
 Los audios privados se reproducen con una URL blob creada desde el GET autenticado; `media-src` permite sólo self y blob. No amplía `script-src`, y el GET conserva permiso y no-store. Con `FileStorage` prendido, `connect-src` suma únicamente el origen del Storage (`IPrivateFileUploadGrantIssuer.UploadOrigin`) para subidas directas con SAS de un solo uso.
+
+`HangfireDashboardExtensions` mapea `/hangfire` detrás de la cookie `IdentityConstants.ApplicationScheme` y el permiso `settings.manage` (`RequireAuthorization`, sin tokens en la URL ni caer en el límite anónimo, ADR 0039, MW6). `/hangfire` está en `BackendPrefixes` y en `vite.config.ts`, y `SecurityHeadersExtensions` abre `'unsafe-inline'` en `script-src` únicamente en ese prefijo.

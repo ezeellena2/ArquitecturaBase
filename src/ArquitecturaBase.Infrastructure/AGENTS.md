@@ -1,6 +1,6 @@
 # Infrastructure: adaptadores técnicos
 
-Implementa los puertos de Application. `Persistence` encapsula PostgreSQL; `Identity` y `Identity/OpenIddict`, cuentas y protocolo; `Caching`, Redis; `Emails`, entrega; `Phones`, interpretación; `Security`, criptografía; `Settings`, opciones iniciales del seed.
+Implementa los puertos de Application. `Persistence` encapsula PostgreSQL; `Messaging`, Wolverine y el outbox; `Jobs`, Hangfire para los procesos por reloj; `Identity` y `Identity/OpenIddict`, cuentas y protocolo; `Caching`, Redis; `Emails`, entrega; `Phones`, interpretación; `Security`, criptografía; `Settings`, opciones iniciales del seed.
 
 ## Al modificar
 
