@@ -60,6 +60,20 @@ public sealed class FormPublicationRoundServiceTests
         Assert.Equal(1, host.ProcessorCalls);
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var failing = new Host { Failure = new TimeoutException("Npgsql failed for ana@example.com") };
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.Service.ProcessNextAsync(null, Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new Host { Failure = new OperationCanceledException("canceled") };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.Service.ProcessNextAsync(null, Ct));
+    }
+
     private sealed class Host : IFormPublicationProcessor, IFormPublicationReader
     {
         public static readonly DateTimeOffset Now = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
@@ -69,12 +83,14 @@ public sealed class FormPublicationRoundServiceTests
         public Guid? LastOperationId { get; private set; }
         public bool LastChannelSignaled { get; private set; }
         public bool Progressed { get; set; } = true;
+        public Exception? Failure { get; init; }
         public DateTime? NextCheckAtUtc { get; set; }
         public FormPublicationRoundService Service => new(this, this, Clock);
 
         public Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false)
         {
             ProcessorCalls++;
+            if (Failure is not null) throw Failure;
             LastOperationId = operationId;
             LastChannelSignaled = channelSignaled;
             return Task.FromResult(Progressed);

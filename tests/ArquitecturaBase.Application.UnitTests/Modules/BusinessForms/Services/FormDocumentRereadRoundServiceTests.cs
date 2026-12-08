@@ -77,14 +77,35 @@ public sealed class FormDocumentRereadRoundServiceTests
         Assert.Equal(expected, outbox.Published.OfType<FormDocumentRereadsPending>().Count());
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero));
+        var fixture = new FormDocumentProposalFixture();
+        var failing = new FormDocumentRereadRoundService(
+            new FakeRereadProcessor { Failure = new TimeoutException("Npgsql failed for ana@example.com") }, fixture, clock);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.ProcessNextAsync(Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new FormDocumentRereadRoundService(
+            new FakeRereadProcessor { Failure = new OperationCanceledException("canceled") }, fixture, clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.ProcessNextAsync(Ct));
+    }
+
     private sealed class FakeRereadProcessor : IFormDocumentRereadProcessor
     {
         public bool Progressed { get; set; } = true;
+        public Exception? Failure { get; init; }
         public int Calls { get; private set; }
 
         public Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
         {
             Calls++;
+            if (Failure is not null) throw Failure;
             return Task.FromResult(Progressed);
         }
     }

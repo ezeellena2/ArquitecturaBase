@@ -14,9 +14,21 @@ internal sealed class FormDocumentRereadRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        var progressed = await processor.ProcessDueAsync(cancellationToken);
-        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        if (await reader.FindNextRereadAtAsync(nowUtc, cancellationToken) is not { } due)
+        bool progressed;
+        DateTime nowUtc;
+        DateTime? nextDue;
+        try
+        {
+            progressed = await processor.ProcessDueAsync(cancellationToken);
+            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            nextDue = await reader.FindNextRereadAtAsync(nowUtc, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"Form document reread round failed ({exception.GetType().Name}).");
+        }
+
+        if (nextDue is not { } due)
         {
             return null;
         }

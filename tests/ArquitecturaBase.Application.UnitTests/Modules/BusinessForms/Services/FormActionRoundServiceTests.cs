@@ -107,14 +107,35 @@ public sealed class FormActionRoundServiceTests
         Assert.Equal([new FormActionsPending()], outbox.Published.OfType<FormActionsPending>());
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero));
+        var runs = new MemoryFormActionRuns();
+        var failing = new FormActionRoundService(
+            new FakeFormActionProcessor { Failure = new TimeoutException("Npgsql failed for ana@example.com") }, runs, clock);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.ProcessNextAsync(Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new FormActionRoundService(
+            new FakeFormActionProcessor { Failure = new OperationCanceledException("canceled") }, runs, clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.ProcessNextAsync(Ct));
+    }
+
     private sealed class FakeFormActionProcessor : IFormActionProcessor
     {
         public bool Progressed { get; set; } = true;
+        public Exception? Failure { get; init; }
         public List<Guid?> Calls { get; } = [];
 
         public Task<bool> ProcessNextAsync(Guid? runId, CancellationToken cancellationToken)
         {
             Calls.Add(runId);
+            if (Failure is not null) throw Failure;
             return Task.FromResult(Progressed);
         }
     }

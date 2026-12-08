@@ -14,8 +14,19 @@ internal sealed class FormPublicationRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(Guid? readyOperationId, CancellationToken cancellationToken)
     {
-        var progressed = await processor.ProcessNextAsync(readyOperationId, cancellationToken, channelSignaled: readyOperationId.HasValue);
-        if (await reader.FindNextCheckAtAsync(cancellationToken) is not { } due)
+        bool progressed;
+        DateTime? nextDue;
+        try
+        {
+            progressed = await processor.ProcessNextAsync(readyOperationId, cancellationToken, channelSignaled: readyOperationId.HasValue);
+            nextDue = await reader.FindNextCheckAtAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"Form publication round failed ({exception.GetType().Name}).");
+        }
+
+        if (nextDue is not { } due)
         {
             return null;
         }

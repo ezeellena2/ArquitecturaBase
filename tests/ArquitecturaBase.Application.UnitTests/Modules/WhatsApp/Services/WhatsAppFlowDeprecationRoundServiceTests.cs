@@ -78,12 +78,27 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         Assert.Null(await host.Service.ProcessNextAsync(Ct));
     }
 
+    [Fact]
+    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    {
+        var failing = new Host { Failure = new TimeoutException("Meta API failed for ana@example.com") };
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.Service.ProcessNextAsync(Ct));
+
+        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+
+        var canceled = new Host { Failure = new OperationCanceledException("canceled") };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.Service.ProcessNextAsync(Ct));
+    }
+
     private sealed class Host : IWhatsAppFlowDeprecationProcessor, IWhatsAppFlowReader, IStructuredFormRetirementSource
     {
         public static readonly DateTimeOffset Now = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
 
         public FakeTimeProvider Clock { get; } = new(Now);
         public bool Progressed { get; set; } = true;
+        public Exception? Failure { get; init; }
         public int ProcessorCalls { get; private set; }
         public List<WhatsAppFlowDeprecationScheduleRow> Schedule { get; } = [];
         public HashSet<StructuredFormVersionReference> Unused { get; } = [];
@@ -93,6 +108,7 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         {
             Assert.Null(bindingId);
             ProcessorCalls++;
+            if (Failure is not null) throw Failure;
             return Task.FromResult(Progressed);
         }
 

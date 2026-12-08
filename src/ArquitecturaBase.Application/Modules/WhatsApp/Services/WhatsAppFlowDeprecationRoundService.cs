@@ -22,19 +22,31 @@ internal sealed class WhatsAppFlowDeprecationRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
-        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        var rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
-        if (rows.Count == 0)
+        bool progressed;
+        DateTime nowUtc;
+        IReadOnlyList<WhatsAppFlowDeprecationScheduleRow> rows;
+        HashSet<StructuredFormVersionReference> unused;
+        try
         {
-            return null;
+            progressed = await processor.ProcessNextAsync(null, cancellationToken);
+            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
+            if (rows.Count == 0)
+            {
+                return null;
+            }
+
+            var candidates = rows
+                .Select(row => new StructuredFormVersionReference(row.DefinitionId, row.VersionId))
+                .Distinct()
+                .ToArray();
+            unused = (await retirement.ListUnusedAsync(candidates, cancellationToken)).ToHashSet();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"WhatsApp Flow deprecation round failed ({exception.GetType().Name}).");
         }
 
-        var candidates = rows
-            .Select(row => new StructuredFormVersionReference(row.DefinitionId, row.VersionId))
-            .Distinct()
-            .ToArray();
-        var unused = (await retirement.ListUnusedAsync(candidates, cancellationToken)).ToHashSet();
         if (unused.Count == 0)
         {
             return null;
