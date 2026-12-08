@@ -3,6 +3,7 @@ using ArquitecturaBase.Infrastructure.Persistence;
 using JasperFx.CodeGeneration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Wolverine;
 using Wolverine.ErrorHandling;
@@ -55,6 +56,17 @@ internal static class MessagingRegistration
         // Una sola instancia por scope: la publica el caso de uso y la guarda, libera o descarta la unidad de trabajo.
         services.AddScoped<MessageOutbox>();
         services.AddScoped<IMessageOutbox>(serviceProvider => serviceProvider.GetRequiredService<MessageOutbox>());
+
+        // MW7 (ADR 0039, H14): avisa en /health si la cola de errores tiene algo o si la mensajería falla, sin tocar /alive.
+        services.AddSingleton(serviceProvider => new WolverineHealthCheck(
+            PersistenceRegistration.GetConnectionString(serviceProvider.GetRequiredService<IConfiguration>()),
+            serviceProvider.GetRequiredService<TimeProvider>()));
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            WolverineHealthCheck.Name,
+            serviceProvider => serviceProvider.GetRequiredService<WolverineHealthCheck>(),
+            HealthStatus.Degraded,
+            tags: null));
+
         return services;
     }
 }

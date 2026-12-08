@@ -1,11 +1,13 @@
 using ArquitecturaBase.Infrastructure.Persistence;
 using Hangfire;
 using Hangfire.Common;
+using Hangfire.Logging;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -23,8 +25,10 @@ internal static class JobsRegistration
     {
         var connectionString = PersistenceRegistration.GetConnectionString(configuration);
 
-        // Antes de AddHangfire: así TryAddSingletonChecked<JobStorage> conserva esta instancia por host y nunca lee ni escribe
-        // JobStorage.Current, que se pisaría entre dos ApiFactory en paralelo (H2).
+        // Antes de AddHangfire: así TryAddSingletonChecked<JobStorage> e ILogProvider conservan las instancias del contenedor y
+        // nunca tocan JobStorage.Current ni dejan un LoggerFactory dispuesto en el proveedor estático de Hangfire (H2).
+        services.AddSingleton<ILogProvider>(
+            provider => new ResilientHangfireLogProvider(provider.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<JobStorage>(_ =>
         {
             var storageOptions = new PostgreSqlStorageOptions
@@ -38,8 +42,13 @@ internal static class JobsRegistration
             return new PostgreSqlStorage(new NpgsqlConnectionFactory(connectionString, storageOptions), storageOptions);
         });
 
-        services.AddHangfire(_ => { });
-        services.Replace(ServiceDescriptor.Singleton<IJobFilterProvider>(_ => CreateFilterProvider()));
+        services.AddHangfire((provider, global) =>
+            global.UseLogProvider(provider.GetRequiredService<ILogProvider>()));
+        services.Replace(ServiceDescriptor.Singleton<IJobFilterProvider>(provider =>
+        {
+            LogProvider.SetCurrentLogProvider(provider.GetRequiredService<ILogProvider>());
+            return CreateFilterProvider();
+        }));
 
         services.AddSingleton<QueuedDeliveriesRetentionJob>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, QueuedDeliveriesRetentionJob>(

@@ -16,6 +16,18 @@ internal interface IModuleArchitectureContribution
 
     /// <summary>Lo que un lector del módulo devuelve sin el sufijo Row ni Response; el aporte dice por qué.</summary>
     IReadOnlyCollection<Type> ReaderOutputExceptions => [];
+
+    /// <summary>
+    /// Los BackgroundService del módulo que quedan vivos leyendo un Channel en memoria sin sondear PostgreSQL (ADR 0039, MW7).
+    /// Clave: FullName del tipo; valor: motivo explícito.
+    /// </summary>
+    IReadOnlyDictionary<string, string> InMemoryChannelWorkers => new Dictionary<string, string>();
+
+    /// <summary>
+    /// Los tipos de Application del módulo que llaman a Task.Delay sólo dentro de un pedido HTTP activo y nunca en reposo (MW7, H14).
+    /// Clave: FullName del tipo; valor: motivo explícito.
+    /// </summary>
+    IReadOnlyDictionary<string, string> RequestBoundWaitServices => new Dictionary<string, string>();
 }
 
 internal static class ModuleTestContributions

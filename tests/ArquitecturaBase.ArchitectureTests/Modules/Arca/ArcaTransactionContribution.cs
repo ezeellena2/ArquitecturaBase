@@ -19,4 +19,11 @@ internal sealed class ArcaTransactionContribution : IModuleArchitectureContribut
         "ArquitecturaBase.Application.Modules.Arca.Channels.Registry.ArcaRegistryServiceDefinition",
         "ArquitecturaBase.Application.Modules.Arca.Services.Invoicing.ArcaVoucherRoundService",
     ];
+
+    public IReadOnlyDictionary<string, string> InMemoryChannelWorkers { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot.ArcaCompanyRobotBackgroundService"] =
+                "Worker #18 (ADR 0026 y ADR 0039): lee el Channel en memoria del lado de la empresa, que lleva la clave fiscal sólo en RAM.",
+        };
 }

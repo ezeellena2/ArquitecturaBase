@@ -4,7 +4,11 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
+using Hangfire;
+using Hangfire.States;
+using Hangfire.Storage;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +35,8 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
     private const int RetentionDays = 90;
 
     private const string CategoryName = "ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppMessageRetentionService";
+
+    private const string JobCategoryName = "ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppMessageRetentionJob";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -215,8 +221,8 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
 
     /// <summary>
     /// Es una obligación de la política de privacidad: la tabla puede tener mensajes de antes de apagar WhatsApp, y su
-    /// texto se tiene que borrar igual. Con el ciclo en segundo plano prendido, como fuera de los tests: no alcanza con
-    /// que el servicio exista y funcione si alguien lo llama, tiene que correr solo aunque WhatsApp esté apagado.
+    /// texto se tiene que borrar igual. Con el servidor de Hangfire prendido (MW6, ADR 0039): el arranque registra el job
+    /// recurrente aunque WhatsApp esté apagado y el trabajador en segundo plano vacía el texto vencido.
     /// </summary>
     [Fact]
     public async Task With_whatsapp_off_the_retention_still_runs_in_the_background_and_clears_old_texts()
@@ -226,20 +232,30 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
         await AddAsync(old);
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("WhatsApp:PhoneNumberId", "")
-            .UseSetting("WhatsApp:ApplyMessageRetentionInBackground", "true"));
+            .UseSetting("Hangfire:RunServerInBackground", "true"));
 
         Assert.False(api.Services.GetRequiredService<IWhatsAppAvailability>().IsEnabled);
 
-        // Nadie llama a ClearExpiredTextsAsync: el texto lo vacía la corrida del arranque, la del host.
-        await WaitUntilAsync(async () => (await RowsAsync(old))[0].Body is null);
+        var retentionJob = api.Services.GetRequiredService<WhatsAppMessageRetentionJob>();
+        Assert.Contains(api.Services.GetServices<IHangfireRecurringJob>(), job => ReferenceEquals(job, retentionJob));
 
-        var retention = api.Services.GetRequiredService<WhatsAppMessageRetentionService>();
-        Assert.Contains(api.Services.GetServices<IHostedService>(), service => ReferenceEquals(service, retention));
+        var storage = api.Services.GetRequiredService<JobStorage>();
+        RecurringJobDto? registered = null;
+        await WaitUntilAsync(() =>
+        {
+            using var connection = storage.GetConnection();
+            registered = connection.GetRecurringJobs().SingleOrDefault(job => job.Id == WhatsAppMessageRetentionJob.Id);
+            return Task.FromResult(registered?.Job is not null);
+        });
+
+        // Nadie llama a ClearExpiredTextsAsync: el trabajador de Hangfire ejecuta el job registrado al arrancar.
+        _ = api.Services.GetRequiredService<IBackgroundJobClient>().Create(registered!.Job!, new EnqueuedState());
+        await WaitUntilAsync(async () => (await RowsAsync(old))[0].Body is null);
     }
 
     /// <summary>
-    /// Fuera de los tests corre sola: al arrancar y después una vez por día, ni antes ni después. Con un reloj propio, así
-    /// mover un día no mueve el de los demás tests.
+    /// Fuera de los tests corre desde Hangfire una vez por día en UTC (<c>30 2 * * *</c>, MW6). Con un reloj propio, así mover un
+    /// día no mueve el de los demás tests.
     /// </summary>
     [Fact]
     public async Task In_the_background_it_runs_at_startup_and_then_once_a_day()
@@ -251,31 +267,39 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
         await AddAsync(old, almost);
 
         await using var api = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("WhatsApp:ApplyMessageRetentionInBackground", "true")
             .ConfigureTestServices(services =>
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(clock);
             }));
-        _ = api.Services;
 
-        await WaitUntilAsync(async () => (await RowsAsync(old))[0].Body is null);
+        api.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAll();
+        using (var connection = api.Services.GetRequiredService<JobStorage>().GetConnection())
+        {
+            var stored = Assert.Single(connection.GetRecurringJobs(), candidate => candidate.Id == WhatsAppMessageRetentionJob.Id);
+            Assert.Equal("30 2 * * *", stored.Cron);
+            Assert.Equal("UTC", stored.TimeZoneId);
+        }
+
+        var job = api.Services.GetRequiredService<WhatsAppMessageRetentionJob>();
+        await job.RunAsync(Ct);
+
+        Assert.Null((await RowsAsync(old))[0].Body);
         Assert.Equal("Casi viejo", (await RowsAsync(almost))[0].Body);
 
-        // Un minuto antes del día no corre: "almost" vence una hora después del arranque, así que cualquier corrida de
-        // este lado del día (cada hora, cada minuto) ya lo vaciaría.
-        clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromMinutes(1));
-        await Task.Delay(100, Ct);
+        // Antes de cumplir su plazo de retención, aunque corra una vuelta extra no lo vacía; al día siguiente sí.
+        clock.Advance(TimeSpan.FromMinutes(59));
+        await job.RunAsync(Ct);
         Assert.Equal("Casi viejo", (await RowsAsync(almost))[0].Body);
 
-        clock.Advance(TimeSpan.FromMinutes(1));
-
-        await WaitUntilAsync(async () => (await RowsAsync(almost))[0].Body is null);
+        clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromMinutes(59));
+        await job.RunAsync(Ct);
+        Assert.Null((await RowsAsync(almost))[0].Body);
     }
 
     /// <summary>
-    /// Un error (acá, una base que no existe) se registra y la corrida del día siguiente lo intenta de nuevo: la
-    /// retención nunca apaga la Api.
+    /// Un error (acá, una base que no existe) se registra sanitizado y la corrida siguiente vuelve a intentarlo: una falla de
+    /// retención nunca apaga la Api (MW6, H10).
     /// </summary>
     [Fact]
     public async Task A_failed_run_is_logged_and_retried_the_next_day_without_stopping_the_api()
@@ -283,7 +307,6 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("retention"))
-            .UseSetting("WhatsApp:ApplyMessageRetentionInBackground", "true")
             .ConfigureLogging(logging => logging.AddFakeLogging())
             .ConfigureTestServices(services =>
             {
@@ -291,10 +314,14 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
                 services.AddSingleton<TimeProvider>(clock);
             }));
         var collector = api.Services.GetFakeLogCollector();
+        var job = api.Services.GetRequiredService<WhatsAppMessageRetentionJob>();
 
-        await WaitUntilAsync(() => Task.FromResult(Failures(collector) == 1));
+        _ = await Assert.ThrowsAsync<SanitizedJobException>(() => job.RunAsync(Ct));
+        Assert.Equal(1, Failures(collector));
+
         clock.Advance(TimeSpan.FromDays(1));
-        await WaitUntilAsync(() => Task.FromResult(Failures(collector) == 2));
+        _ = await Assert.ThrowsAsync<SanitizedJobException>(() => job.RunAsync(Ct));
+        Assert.Equal(2, Failures(collector));
 
         Assert.False(api.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
     }
@@ -331,7 +358,7 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
     }
 
     private static int Failures(FakeLogCollector collector) =>
-        collector.GetSnapshot().Count(record => record.Category == CategoryName && record.Level == LogLevel.Error);
+        collector.GetSnapshot().Count(record => record.Category == JobCategoryName && record.Level == LogLevel.Error);
 
     private Task<int> ClearExpiredTextsAsync() =>
         factory.Services.GetRequiredService<WhatsAppMessageRetentionService>().ClearExpiredTextsAsync(Ct);

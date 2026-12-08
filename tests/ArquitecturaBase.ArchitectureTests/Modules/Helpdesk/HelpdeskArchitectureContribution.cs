@@ -20,4 +20,18 @@ internal sealed class HelpdeskArchitectureContribution : IModuleArchitectureCont
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskClassificationService",
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskDispatchRoundService",
     ];
+
+    public IReadOnlyDictionary<string, string> InMemoryChannelWorkers { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.Helpdesk.HelpdeskFailureBackgroundService"] =
+                "Worker #15 (ADR 0039): vacía el Channel acotado en memoria de fallas de log sin sondear la base en reposo.",
+        };
+
+    public IReadOnlyDictionary<string, string> RequestBoundWaitServices { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskRequestService"] =
+                "WaitForTicketAsync espera hasta 5 s dentro del POST activo del alta y nunca corre en reposo (ADR 0039, H14).",
+        };
 }
