@@ -434,9 +434,9 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
 
     private sealed class ClockAdvancingFlowProcessor(WhatsAppFlowProcessor inner, TimeProvider clock) : IWhatsAppFlowProcessor
     {
-        public async Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
+        public async Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
         {
-            await inner.ProcessNextAsync(operationId, cancellationToken);
+            var progressed = await inner.ProcessNextAsync(operationId, cancellationToken);
             if (clock is FakeTimeProvider fake)
             {
                 fake.Advance(TimeSpan.FromSeconds(16));
@@ -446,6 +446,8 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
                 // On a real-clock host, clear the 15 s step cooldown between Create/Upload/Publish so publication finishes immediately.
                 await ClearStepCooldownAsync(inner, cancellationToken);
             }
+
+            return progressed;
         }
 
         private static async Task ClearStepCooldownAsync(WhatsAppFlowProcessor processor, CancellationToken cancellationToken)

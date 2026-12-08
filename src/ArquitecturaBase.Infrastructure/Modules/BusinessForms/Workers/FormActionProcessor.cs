@@ -12,7 +12,7 @@ internal sealed partial class FormActionProcessor(
     ILogger<FormActionProcessor> logger)
     : IFormActionProcessor
 {
-    public async Task ProcessNextAsync(Guid? runId, CancellationToken cancellationToken)
+    public async Task<bool> ProcessNextAsync(Guid? runId, CancellationToken cancellationToken)
     {
         IReadOnlyList<Guid> ids;
         if (runId is { } id)
@@ -25,6 +25,7 @@ internal sealed partial class FormActionProcessor(
             ids = await scope.ServiceProvider.GetRequiredService<IFormActionDispatchService>().ListDueIdsAsync(cancellationToken);
         }
 
+        var progressed = false;
         foreach (var candidate in ids)
         {
             try
@@ -46,6 +47,7 @@ internal sealed partial class FormActionProcessor(
                     }
 
                     work = result.Value;
+                    progressed = true;
                 }
 
                 // F18: the run's effect and its result happen inside the trace where the run was created.
@@ -77,6 +79,8 @@ internal sealed partial class FormActionProcessor(
                 LogUnknown(logger, candidate, exception.GetType().Name);
             }
         }
+
+        return progressed;
     }
 
     [LoggerMessage(

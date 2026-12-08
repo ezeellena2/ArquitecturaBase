@@ -34,11 +34,20 @@ public sealed class FormPublicationRoundServiceTests
     }
 
     [Fact]
-    public async Task Round_returns_zero_when_another_operation_is_due_now()
+    public async Task Round_returns_zero_when_another_operation_is_due_now_and_the_processor_progressed()
     {
-        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime };
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime, Progressed = true };
 
         Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(null, Ct));
+        Assert.Equal(1, host.ProcessorCalls);
+    }
+
+    [Fact]
+    public async Task Round_falls_back_to_thirty_seconds_instead_of_spinning_at_zero_when_a_due_operation_could_not_be_reserved()
+    {
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime, Progressed = false };
+
+        Assert.Equal(TimeSpan.FromSeconds(30), await host.Service.ProcessNextAsync(null, Ct));
         Assert.Equal(1, host.ProcessorCalls);
     }
 
@@ -59,15 +68,16 @@ public sealed class FormPublicationRoundServiceTests
         public int ProcessorCalls { get; private set; }
         public Guid? LastOperationId { get; private set; }
         public bool LastChannelSignaled { get; private set; }
+        public bool Progressed { get; set; } = true;
         public DateTime? NextCheckAtUtc { get; set; }
         public FormPublicationRoundService Service => new(this, this, Clock);
 
-        public Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false)
+        public Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false)
         {
             ProcessorCalls++;
             LastOperationId = operationId;
             LastChannelSignaled = channelSignaled;
-            return Task.CompletedTask;
+            return Task.FromResult(Progressed);
         }
 
         public Task<DateTime?> FindNextCheckAtAsync(CancellationToken cancellationToken) => Task.FromResult(NextCheckAtUtc);

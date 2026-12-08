@@ -23,15 +23,18 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unused_binding_due_now_without_open_work_asks_for_an_immediate_round()
+    public async Task An_unused_binding_due_now_without_open_work_asks_for_an_immediate_round_after_progress_and_backs_off_when_stalled()
     {
-        var host = new Host();
+        var host = new Host { Progressed = true };
         var definitionId = Guid.NewGuid();
         var versionId = Guid.NewGuid();
         host.Unused.Add(new(definitionId, versionId));
         host.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
 
         Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(Ct));
+
+        host.Progressed = false;
+        Assert.Equal(TimeSpan.FromSeconds(30), await host.Service.ProcessNextAsync(Ct));
     }
 
     [Fact]
@@ -80,16 +83,17 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         public static readonly DateTimeOffset Now = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
 
         public FakeTimeProvider Clock { get; } = new(Now);
+        public bool Progressed { get; set; } = true;
         public int ProcessorCalls { get; private set; }
         public List<WhatsAppFlowDeprecationScheduleRow> Schedule { get; } = [];
         public HashSet<StructuredFormVersionReference> Unused { get; } = [];
         public WhatsAppFlowDeprecationRoundService Service => new(this, this, this, Clock);
 
-        public Task ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
+        public Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
         {
             Assert.Null(bindingId);
             ProcessorCalls++;
-            return Task.CompletedTask;
+            return Task.FromResult(Progressed);
         }
 
         public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) =>

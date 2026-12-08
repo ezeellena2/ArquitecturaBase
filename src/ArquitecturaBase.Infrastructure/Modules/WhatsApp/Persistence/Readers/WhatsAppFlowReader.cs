@@ -16,9 +16,10 @@ internal sealed class WhatsAppFlowReader(ApplicationDbContext dbContext) : IWhat
     public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) =>
         dbContext.Set<WhatsAppFlowOperation>().AsNoTracking()
             .Where(x => !x.Completed)
-            .OrderBy(x => x.LeaseExpiresAtUtc ?? x.NextCheckAtUtc ?? x.CreatedAtUtc)
-            .Select(x => (DateTime?)(x.LeaseExpiresAtUtc ?? x.NextCheckAtUtc ?? x.CreatedAtUtc))
-            .FirstOrDefaultAsync(cancellationToken);
+            .Select(x => (DateTime?)(x.LeaseExpiresAtUtc != null && x.NextCheckAtUtc != null
+                ? (x.LeaseExpiresAtUtc > x.NextCheckAtUtc ? x.LeaseExpiresAtUtc : x.NextCheckAtUtc)
+                : (x.LeaseExpiresAtUtc ?? x.NextCheckAtUtc ?? x.CreatedAtUtc)))
+            .MinAsync(cancellationToken);
 
     public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) =>
         dbContext.Set<WhatsAppFlowOperation>().AsNoTracking().Where(x => x.NeutralOperationId == neutralOperationId)

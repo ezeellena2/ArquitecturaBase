@@ -18,9 +18,10 @@ internal sealed class FormPublicationReader(ApplicationDbContext dbContext) : IF
     public Task<DateTime?> FindNextCheckAtAsync(CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormPublicationOperation>().AsNoTracking()
             .Where(value => value.State != FormPublicationState.Published && value.State != FormPublicationState.Failed)
-            .OrderBy(value => value.LeaseExpiresAtUtc ?? value.NextCheckAtUtc ?? value.AcceptedAtUtc)
-            .Select(value => (DateTime?)(value.LeaseExpiresAtUtc ?? value.NextCheckAtUtc ?? value.AcceptedAtUtc))
-            .FirstOrDefaultAsync(cancellationToken);
+            .Select(value => (DateTime?)(value.LeaseExpiresAtUtc != null && value.NextCheckAtUtc != null
+                ? (value.LeaseExpiresAtUtc > value.NextCheckAtUtc ? value.LeaseExpiresAtUtc : value.NextCheckAtUtc)
+                : (value.LeaseExpiresAtUtc ?? value.NextCheckAtUtc ?? value.AcceptedAtUtc)))
+            .MinAsync(cancellationToken);
     private IQueryable<FormPublicationStoredRow> Stored(Expression<Func<BusinessFormPublicationOperation, bool>> predicate) =>
         from operation in dbContext.Set<BusinessFormPublicationOperation>().AsNoTracking().Where(predicate)
         join version in dbContext.Set<BusinessFormVersion>() on operation.VersionId equals version.Id

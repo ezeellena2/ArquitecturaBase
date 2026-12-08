@@ -32,15 +32,18 @@ public sealed class FormDocumentRereadRoundServiceTests
     }
 
     [Fact]
-    public async Task Round_returns_zero_when_another_batch_is_already_due_and_positive_delay_when_held()
+    public async Task Round_returns_zero_when_another_batch_is_already_due_after_progress_and_backs_off_when_stalled()
     {
         var now = new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
         var clock = new FakeTimeProvider(now);
         var fixture = new FormDocumentProposalFixture { NextRereadAtUtc = now.UtcDateTime };
-        var processor = new FakeRereadProcessor();
+        var processor = new FakeRereadProcessor { Progressed = true };
         var service = new FormDocumentRereadRoundService(processor, fixture, clock);
 
         Assert.Equal(TimeSpan.Zero, await service.ProcessNextAsync(Ct));
+
+        processor.Progressed = false;
+        Assert.Equal(TimeSpan.FromSeconds(30), await service.ProcessNextAsync(Ct));
 
         fixture.NextRereadAtUtc = now.UtcDateTime.AddMinutes(2);
         Assert.Equal(TimeSpan.FromMinutes(2), await service.ProcessNextAsync(Ct));
@@ -76,12 +79,13 @@ public sealed class FormDocumentRereadRoundServiceTests
 
     private sealed class FakeRereadProcessor : IFormDocumentRereadProcessor
     {
+        public bool Progressed { get; set; } = true;
         public int Calls { get; private set; }
 
-        public Task ProcessDueAsync(CancellationToken cancellationToken)
+        public Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.CompletedTask;
+            return Task.FromResult(Progressed);
         }
     }
 }

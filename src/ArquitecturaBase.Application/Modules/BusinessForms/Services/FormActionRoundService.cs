@@ -10,9 +10,11 @@ internal sealed class FormActionRoundService(
     TimeProvider timeProvider)
     : IFormActionRoundService
 {
+    private static readonly TimeSpan FallbackRetryDelay = TimeSpan.FromSeconds(30);
+
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        await processor.ProcessNextAsync(null, cancellationToken);
+        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         if (await reader.FindNextDueAtAsync(nowUtc, cancellationToken) is not { } due)
         {
@@ -20,6 +22,6 @@ internal sealed class FormActionRoundService(
         }
 
         var wait = due - nowUtc;
-        return wait <= TimeSpan.Zero ? TimeSpan.Zero : wait;
+        return wait <= TimeSpan.Zero ? (progressed ? TimeSpan.Zero : FallbackRetryDelay) : wait;
     }
 }

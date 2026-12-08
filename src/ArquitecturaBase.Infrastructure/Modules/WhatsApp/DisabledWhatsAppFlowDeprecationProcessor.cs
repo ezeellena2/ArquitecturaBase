@@ -4,5 +4,5 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
 internal sealed class DisabledWhatsAppFlowDeprecationProcessor : IWhatsAppFlowDeprecationProcessor
 {
-    public Task ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken) => Task.FromResult(false);
 }

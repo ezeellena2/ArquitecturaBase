@@ -11,7 +11,7 @@ internal sealed partial class FormPublicationProcessor(
     ILogger<FormPublicationProcessor> logger)
     : IFormPublicationProcessor
 {
-    public async Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false)
+    public async Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false)
     {
         FormPublicationWorkResponse? work = null;
         try
@@ -35,7 +35,7 @@ internal sealed partial class FormPublicationProcessor(
                     .ReserveAsync(candidateId, cancellationToken, channelSignaled: channelSignaled && operationId == candidateId);
                 if (result.IsFailure)
                 {
-                    return;
+                    return false;
                 }
 
                 if (result.Value is null)
@@ -50,12 +50,12 @@ internal sealed partial class FormPublicationProcessor(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogCycleFailed(logger, exception.GetType().Name);
-            return;
+            return false;
         }
 
         if (work is null)
         {
-            return;
+            return false;
         }
 
         // F18: the dispatch and its result happen inside the trace of the request that accepted the publication.
@@ -69,7 +69,7 @@ internal sealed partial class FormPublicationProcessor(
                     .DispatchAsync(work, cancellationToken);
                 if (dispatched.IsFailure)
                 {
-                    return;
+                    return true;
                 }
 
                 progress = dispatched.Value.Progress;
@@ -84,6 +84,8 @@ internal sealed partial class FormPublicationProcessor(
             // F18 & H10: the log names the operation and only the exception type; raw provider text never escapes.
             LogUnknown(logger, work.OperationId, exception.GetType().Name);
         }
+
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The outcome of form publication operation {OperationId} could not be confirmed after {ExceptionType}; durable recovery will inspect it.")]

@@ -18,9 +18,11 @@ internal sealed class WhatsAppFlowDeprecationRoundService(
     TimeProvider timeProvider)
     : IWhatsAppFlowDeprecationRoundService
 {
+    private static readonly TimeSpan FallbackRetryDelay = TimeSpan.FromSeconds(30);
+
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        await processor.ProcessNextAsync(null, cancellationToken);
+        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
         if (rows.Count == 0)
@@ -49,7 +51,12 @@ internal sealed class WhatsAppFlowDeprecationRoundService(
 
             if (eligibleAtUtc.Value <= nowUtc)
             {
-                return TimeSpan.Zero;
+                if (progressed)
+                {
+                    return TimeSpan.Zero;
+                }
+
+                eligibleAtUtc = nowUtc.Add(FallbackRetryDelay);
             }
 
             if (earliestFuture is null || eligibleAtUtc.Value < earliestFuture.Value)

@@ -5,5 +5,5 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 /// </summary>
 public interface IWhatsAppFlowProcessor
 {
-    Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken);
+    Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken);
 }

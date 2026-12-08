@@ -10,15 +10,17 @@ internal sealed class FormPublicationRoundService(
     TimeProvider timeProvider)
     : IFormPublicationRoundService
 {
+    private static readonly TimeSpan FallbackRetryDelay = TimeSpan.FromSeconds(30);
+
     public async Task<TimeSpan?> ProcessNextAsync(Guid? readyOperationId, CancellationToken cancellationToken)
     {
-        await processor.ProcessNextAsync(readyOperationId, cancellationToken, channelSignaled: readyOperationId.HasValue);
+        var progressed = await processor.ProcessNextAsync(readyOperationId, cancellationToken, channelSignaled: readyOperationId.HasValue);
         if (await reader.FindNextCheckAtAsync(cancellationToken) is not { } due)
         {
             return null;
         }
 
         var wait = due - timeProvider.GetUtcNow().UtcDateTime;
-        return wait <= TimeSpan.Zero ? TimeSpan.Zero : wait;
+        return wait <= TimeSpan.Zero ? (progressed ? TimeSpan.Zero : FallbackRetryDelay) : wait;
     }
 }

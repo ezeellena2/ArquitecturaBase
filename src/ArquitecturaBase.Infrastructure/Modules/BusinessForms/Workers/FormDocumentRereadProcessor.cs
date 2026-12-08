@@ -21,8 +21,9 @@ internal sealed partial class FormDocumentRereadProcessor(
 {
     public const int MaxThrows = 3;
 
-    public async Task ProcessDueAsync(CancellationToken cancellationToken)
+    public async Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
     {
+        var progressed = false;
         FormDocumentRereadDueResponse due;
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -31,9 +32,16 @@ internal sealed partial class FormDocumentRereadProcessor(
 
         foreach (var documentId in due.DocumentIds)
         {
-            await StepAsync(
-                services => services.GetRequiredService<IFormReceivedDocumentExtractionService>().ApplyAsync(documentId, cancellationToken),
-                cancellationToken);
+            await StepAsync(async services =>
+            {
+                var applied = await services.GetRequiredService<IFormReceivedDocumentExtractionService>().ApplyAsync(documentId, cancellationToken);
+                if (applied.IsSuccess && applied.Value.State != "pending")
+                {
+                    progressed = true;
+                }
+
+                return applied;
+            }, cancellationToken);
         }
 
         foreach (var proposalId in due.ProposalIds)
@@ -49,6 +57,8 @@ internal sealed partial class FormDocumentRereadProcessor(
             {
                 continue;
             }
+
+            progressed = true;
 
             foreach (var documentId in work.DocumentIds)
             {
@@ -103,6 +113,8 @@ internal sealed partial class FormDocumentRereadProcessor(
                 }
             }
         }
+
+        return progressed;
     }
 
     private async Task<int> PersistThrowAsync(

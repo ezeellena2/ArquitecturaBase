@@ -358,10 +358,11 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
     /// </summary>
     private sealed class ClockAdvancingFlowProcessor(WhatsAppFlowProcessor inner, FakeTimeProvider clock) : IWhatsAppFlowProcessor
     {
-        public async Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
+        public async Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
         {
-            await inner.ProcessNextAsync(operationId, cancellationToken);
+            var progressed = await inner.ProcessNextAsync(operationId, cancellationToken);
             clock.Advance(TimeSpan.FromSeconds(301));
+            return progressed;
         }
     }
 

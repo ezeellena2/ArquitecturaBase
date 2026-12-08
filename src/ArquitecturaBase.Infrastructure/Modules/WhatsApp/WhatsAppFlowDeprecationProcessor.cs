@@ -13,7 +13,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
     ILogger<WhatsAppFlowDeprecationProcessor> logger)
     : IWhatsAppFlowDeprecationProcessor
 {
-    public async Task ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
+    public async Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
     {
         WhatsAppFlowDeprecationWorkResponse? work = null;
         try
@@ -37,7 +37,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
                     .ReserveAsync(candidateId, cancellationToken);
                 if (result.IsFailure)
                 {
-                    return;
+                    return false;
                 }
 
                 if (result.Value is null)
@@ -52,18 +52,18 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogUnknown(logger, exception.GetType().Name);
-            return;
+            return false;
         }
 
         if (work is null)
         {
-            return;
+            return false;
         }
 
         var remaining = work.LeaseExpiresAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero)
         {
-            return;
+            return true;
         }
 
         using var deadline = new CancellationTokenSource(remaining, timeProvider);
@@ -89,7 +89,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
                 dispatchToken.ThrowIfCancellationRequested();
                 if (work.LeaseExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime)
                 {
-                    return;
+                    return true;
                 }
 
                 var provider = dispatch.ServiceProvider.GetRequiredService<IWhatsAppFlowProvider>();
@@ -99,7 +99,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
                         .MarkEffectStartedAsync(work, dispatchToken);
                     if (marked.IsFailure)
                     {
-                        return;
+                        return true;
                     }
 
                     dispatchToken.ThrowIfCancellationRequested();
@@ -162,6 +162,8 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
         {
             LogUnknown(logger, exception.GetType().Name);
         }
+
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The WhatsApp Flow retirement outcome could not be confirmed after {ExceptionType}; durable recovery will inspect its state before another effect.")]

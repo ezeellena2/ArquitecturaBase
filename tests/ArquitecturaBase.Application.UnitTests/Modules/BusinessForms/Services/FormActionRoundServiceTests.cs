@@ -32,17 +32,31 @@ public sealed class FormActionRoundServiceTests
     }
 
     [Fact]
-    public async Task Round_returns_zero_when_a_dependent_run_is_already_due_now()
+    public async Task Round_returns_zero_when_a_dependent_run_is_already_due_now_and_progress_was_made()
     {
         var now = new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
         var clock = new FakeTimeProvider(now);
         var runs = new MemoryFormActionRuns { NextDueAtUtc = now.UtcDateTime.AddSeconds(-1) };
-        var processor = new FakeFormActionProcessor();
+        var processor = new FakeFormActionProcessor { Progressed = true };
         var service = new FormActionRoundService(processor, runs, clock);
 
         var next = await service.ProcessNextAsync(Ct);
 
         Assert.Equal(TimeSpan.Zero, next);
+    }
+
+    [Fact]
+    public async Task Round_falls_back_to_thirty_seconds_instead_of_spinning_at_zero_when_a_due_run_could_not_be_reserved()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+        var runs = new MemoryFormActionRuns { NextDueAtUtc = now.UtcDateTime.AddSeconds(-1) };
+        var processor = new FakeFormActionProcessor { Progressed = false };
+        var service = new FormActionRoundService(processor, runs, clock);
+
+        var next = await service.ProcessNextAsync(Ct);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), next);
     }
 
     [Fact]
@@ -95,12 +109,13 @@ public sealed class FormActionRoundServiceTests
 
     private sealed class FakeFormActionProcessor : IFormActionProcessor
     {
+        public bool Progressed { get; set; } = true;
         public List<Guid?> Calls { get; } = [];
 
-        public Task ProcessNextAsync(Guid? runId, CancellationToken cancellationToken)
+        public Task<bool> ProcessNextAsync(Guid? runId, CancellationToken cancellationToken)
         {
             Calls.Add(runId);
-            return Task.CompletedTask;
+            return Task.FromResult(Progressed);
         }
     }
 }

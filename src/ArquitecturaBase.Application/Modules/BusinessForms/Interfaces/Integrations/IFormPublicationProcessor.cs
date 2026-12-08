@@ -5,5 +5,5 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrat
 /// </summary>
 public interface IFormPublicationProcessor
 {
-    Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false);
+    Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken, bool channelSignaled = false);
 }

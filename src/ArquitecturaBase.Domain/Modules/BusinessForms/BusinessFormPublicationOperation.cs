@@ -110,7 +110,7 @@ public sealed class BusinessFormPublicationOperation : Entity, IAuditable
     {
         if (fence != Fence || State != FormPublicationState.ActivationPending) return FormPublicationErrors.StateConflict;
         State = FormPublicationState.Uncertain; Stage = "ActivationConflict"; UpdatedAtUtc = nowUtc;
-        NextCheckAtUtc = nowUtc.AddMinutes(5); return Result.Success();
+        LeaseExpiresAtUtc = null; NextCheckAtUtc = nowUtc.AddMinutes(5); return Result.Success();
     }
     // A publication without channels (only in the app) has nothing outside the system to wait for: it is published as it is
     // accepted, in the same boundary, and the dispatcher never reserves it.

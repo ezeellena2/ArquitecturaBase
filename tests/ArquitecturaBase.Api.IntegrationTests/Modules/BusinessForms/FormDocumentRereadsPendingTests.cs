@@ -421,10 +421,11 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
 
     private sealed class HoldAdvancingRereadProcessor(FormDocumentRereadProcessor inner, ApiFactory factory) : IFormDocumentRereadProcessor
     {
-        public async Task ProcessDueAsync(CancellationToken cancellationToken)
+        public async Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
         {
-            await inner.ProcessDueAsync(cancellationToken);
+            var progressed = await inner.ProcessDueAsync(cancellationToken);
             factory.Clock.Advance(FormDocumentRereadService.Hold);
+            return progressed;
         }
     }
 

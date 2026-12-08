@@ -10,15 +10,17 @@ internal sealed class WhatsAppFlowRoundService(
     TimeProvider timeProvider)
     : IWhatsAppFlowRoundService
 {
+    private static readonly TimeSpan FallbackRetryDelay = TimeSpan.FromSeconds(30);
+
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        await processor.ProcessNextAsync(null, cancellationToken);
+        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
         if (await reader.FindNextPublicationCheckAtAsync(cancellationToken) is not { } due)
         {
             return null;
         }
 
         var wait = due - timeProvider.GetUtcNow().UtcDateTime;
-        return wait <= TimeSpan.Zero ? TimeSpan.Zero : wait;
+        return wait <= TimeSpan.Zero ? (progressed ? TimeSpan.Zero : FallbackRetryDelay) : wait;
     }
 }

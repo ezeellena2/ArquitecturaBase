@@ -6,5 +6,5 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrat
 /// </summary>
 public interface IFormDocumentRereadProcessor
 {
-    Task ProcessDueAsync(CancellationToken cancellationToken);
+    Task<bool> ProcessDueAsync(CancellationToken cancellationToken);
 }

@@ -20,11 +20,20 @@ public sealed class WhatsAppFlowRoundServiceTests
     }
 
     [Fact]
-    public async Task Round_returns_zero_when_another_flow_operation_is_due_now()
+    public async Task Round_returns_zero_when_another_flow_operation_is_due_now_and_progress_was_made()
     {
-        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime.AddSeconds(-1) };
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime.AddSeconds(-1), Progressed = true };
 
         Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(1, host.ProcessorCalls);
+    }
+
+    [Fact]
+    public async Task Round_falls_back_to_thirty_seconds_instead_of_spinning_at_zero_when_a_due_flow_operation_could_not_be_reserved()
+    {
+        var host = new Host { NextCheckAtUtc = Host.Now.UtcDateTime.AddSeconds(-1), Progressed = false };
+
+        Assert.Equal(TimeSpan.FromSeconds(30), await host.Service.ProcessNextAsync(Ct));
         Assert.Equal(1, host.ProcessorCalls);
     }
 
@@ -43,14 +52,15 @@ public sealed class WhatsAppFlowRoundServiceTests
 
         public FakeTimeProvider Clock { get; } = new(Now);
         public int ProcessorCalls { get; private set; }
+        public bool Progressed { get; set; } = true;
         public DateTime? NextCheckAtUtc { get; set; }
         public WhatsAppFlowRoundService Service => new(this, this, Clock);
 
-        public Task ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
+        public Task<bool> ProcessNextAsync(Guid? operationId, CancellationToken cancellationToken)
         {
             Assert.Null(operationId);
             ProcessorCalls++;
-            return Task.CompletedTask;
+            return Task.FromResult(Progressed);
         }
 
         public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => Task.FromResult(NextCheckAtUtc);

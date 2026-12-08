@@ -121,7 +121,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         }
 
         var probe = new RoundProbe();
-        await using var started = factory.WithWebHostBuilder(builder => builder
+        var started = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("BusinessForms:PublicationWorker:ProcessInBackground", "true")
             .ConfigureTestServices(services =>
@@ -130,15 +130,58 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
                 services.AddSingleton<IStructuredFormChannel>(new RetryingStructuredFormChannel { FailuresBeforeAccept = 0 });
                 services.Replace(ServiceDescriptor.Singleton<IFormPublicationRoundService>(probe));
             }));
+        await using var isolated = new IsolatedApi(started, connection);
+        _ = started.Server;
+        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+    }
+
+    [Fact]
+    public async Task Deferring_activation_after_reserving_a_lease_schedules_the_five_minute_recheck_instead_of_the_expired_lease()
+    {
+        var connection = factory.NewDatabaseConnectionString("form_pub_defer");
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(connection);
+        options.UseOpenIddict<Guid>();
+        await using var db = new TestFeatures.TestDbContext(options.Options);
+        await db.Database.EnsureCreatedAsync(Ct);
         try
         {
-            _ = started.Server;
-            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+            var acceptedAt = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
+            var definition = BusinessFormDefinition.Create();
+            definition.SetDraft(1, "F", "{\"es\":\"F\"}", "DF" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
+                "es", "{\"es\":\"Enviar\"}", "{\"format\":1,\"fields\":[]}", 0, creating: true, appOnly: false);
+            definition.LockPrefix();
+            var version = BusinessFormVersion.Create(definition.Id, 1, "hash");
+            version.SealSchema("{\"format\":1,\"questions\":[]}");
+            version.SealPresentation("{\"es\":\"F\"}", "{\"es\":\"Enviar\"}", "es", 0);
+            version.SealPublishedCultures(["es"]);
+
+            var operation = BusinessFormPublicationOperation.Accept(
+                definition.Id, version.Id, Guid.NewGuid(), Guid.NewGuid(), 1, 1, null, [1, 2, 3], acceptedAt);
+            var firstFence = operation.Reserve(acceptedAt, TimeSpan.FromMinutes(2)).Value;
+            Assert.True(operation.RecordChannelResult(firstFence, acceptedAt, "Published", "ChannelPublished").IsSuccess);
+            var activationFence = operation.Reserve(acceptedAt, TimeSpan.FromMinutes(2)).Value;
+            Assert.True(operation.DeferActivation(activationFence, acceptedAt).IsSuccess);
+
+            db.Set<BusinessFormDefinition>().Add(definition);
+            db.Set<BusinessFormVersion>().Add(version);
+            db.Set<BusinessFormPublicationOperation>().Add(operation);
+            await db.SaveChangesAsync(Ct);
+
+            var afterLease = acceptedAt.AddMinutes(2).AddSeconds(1);
+            var reader = new Infrastructure.Modules.BusinessForms.Persistence.Readers.FormPublicationReader(db);
+            Assert.Empty(await reader.ListDueIdsAsync(afterLease, Ct));
+            Assert.Equal(acceptedAt.AddMinutes(5), await reader.FindNextCheckAtAsync(Ct));
+
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""UPDATE "BusinessFormPublicationOperations" SET "LeaseExpiresAtUtc" = {acceptedAt.AddMinutes(2)}""",
+                Ct);
+            Assert.Empty(await reader.ListDueIdsAsync(afterLease, Ct));
+            Assert.Equal(acceptedAt.AddMinutes(5), await reader.FindNextCheckAtAsync(Ct));
         }
         finally
         {
-            await using var scope = started.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+            await db.Database.EnsureDeletedAsync(Ct);
         }
     }
 
@@ -158,7 +201,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         await api.Services.SeedDatabaseAsync(Ct);
         var startup = api.Services.GetServices<IHostedService>().OfType<FormPublicationStartup>().Single();
         await (startup.ExecuteTask ?? Task.CompletedTask).WaitAsync(Promptly, Ct);
-        return new IsolatedApi(api);
+        return new IsolatedApi(api, connection);
     }
 
     private static async Task<Guid> CreatePublisherAsync(IServiceProvider root)
@@ -257,7 +300,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         return rows.Single();
     }
 
-    private sealed class IsolatedApi(WebApplicationFactory<Program> api) : IAsyncDisposable
+    private sealed class IsolatedApi(WebApplicationFactory<Program> api, string connection) : IAsyncDisposable
     {
         public IServiceProvider Services => api.Services;
 
@@ -270,12 +313,17 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
 
         public async ValueTask DisposeAsync()
         {
-            await using (var scope = api.Services.CreateAsyncScope())
+            await api.DisposeAsync();
+            using (var pooled = new Npgsql.NpgsqlConnection(connection))
             {
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+                Npgsql.NpgsqlConnection.ClearPool(pooled);
             }
 
-            await api.DisposeAsync();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+            options.UseNpgsql(connection);
+            options.UseOpenIddict<Guid>();
+            await using var db = new TestFeatures.TestDbContext(options.Options);
+            await db.Database.EnsureDeletedAsync(Ct);
         }
     }
 

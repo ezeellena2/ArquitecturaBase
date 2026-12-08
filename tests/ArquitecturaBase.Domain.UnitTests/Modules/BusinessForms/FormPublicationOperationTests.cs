@@ -115,6 +115,26 @@ public sealed class FormPublicationOperationTests
         Assert.Equal(new byte[] { 1, 2, 3 }, operation.ProtectedManifest);
     }
 
+    [Fact]
+    public void Deferring_activation_clears_the_lease_and_schedules_the_five_minute_recheck()
+    {
+        var operation = NewOperation();
+        var firstFence = operation.Reserve(Now, TimeSpan.FromMinutes(2)).Value;
+        Assert.True(operation.RecordChannelResult(firstFence, Now, "Published", "Verify").IsSuccess);
+        Assert.Equal(FormPublicationState.ActivationPending, operation.State);
+
+        var activationAt = Now.AddMinutes(1);
+        var secondFence = operation.Reserve(activationAt, TimeSpan.FromMinutes(2)).Value;
+        Assert.Equal(activationAt.AddMinutes(2), operation.LeaseExpiresAtUtc);
+
+        Assert.True(operation.DeferActivation(secondFence, activationAt).IsSuccess);
+
+        Assert.Equal(FormPublicationState.Uncertain, operation.State);
+        Assert.Equal("ActivationConflict", operation.Stage);
+        Assert.Null(operation.LeaseExpiresAtUtc);
+        Assert.Equal(activationAt.AddMinutes(5), operation.NextCheckAtUtc);
+    }
+
     private static BusinessFormPublicationOperation NewOperation() => BusinessFormPublicationOperation.Accept(
         Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), 1, 1, null, new byte[] { 1, 2, 3 }, Now);
 }
