@@ -30,7 +30,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md), la [auditoría documental](../guides
 
 1. **En paralelo desde hoy:**
    - **Claude** revisa los 3 ADR propuestos y dibuja en el Artifact los **3 lienzos** especificados en las secciones 5, 6 y 7 (`Lienzo 1: Configuración › WhatsApp · Zona Conexión`, `Lienzo 2: Configuración › Bases externas`, `Lienzo 3: Configuración › Conexiones MCP`).
-   - **Antigravity** puede programar de inmediato la **Etapa 1** (interruptor `Modules:<Módulo>:Enabled` para los 5 módulos actuales), porque **no introduce ninguna pantalla ni control visual nuevo** — solo apaga limpiamente lo no instalado.
+   - **Antigravity** programa la **Etapa 1** recién con **MW7 terminado** (AB-300, el cierre; MW8 es el multitenant y no hace falta esperarlo) ([mensajería con Wolverine y Hangfire](2026-11-27-produccion-por-cliente.md#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07)): toca `Program.cs` y los registros de cada módulo, que MW está cambiando, y su «apagado no registra handlers ni jobs» depende de cómo cierre MW. No necesita lienzo: el interruptor `Modules:<Módulo>:Enabled` no introduce ninguna pantalla nueva, sólo apaga lo no instalado.
 2. Una vez elegidos y registrados los tableros en `ArquitecturaBaseFront/docs/design/`:
    - **Antigravity** programa la **Etapa 2** (zona «Conexión» de WhatsApp), la **Etapa 3** (`Modules/ExternalDatabases` + `src/features/external-databases` + soporte de sidecar en `provision-azure.sh`) y la **Etapa 4** (`Modules/Mcp` + `src/features/mcp` + arnés mock de calificación).
 
@@ -405,10 +405,10 @@ ArquitecturaBaseFront/
 | Etapa | Alcance | Bloqueante previo | Estado |
 |---|---|---|---|
 | **Etapa 0** | Aprobar ADR `0040`, `0041` y `0042` | Revisión del titular / Claude | Aceptados el 2026-12-07 |
-| **Etapa 1** | Interruptor `Modules:<Módulo>:Enabled` en los 5 módulos existentes + tests | ADR `0040` aceptado (sin lienzo) | Lista para programar |
-| **Etapa 2** | Zona «Conexión» en `Configuración › WhatsApp` | Lienzo 1 elegido (WC, 2026-12-07): [`whatsapp-conexion.md`](../../../ArquitecturaBaseFront/docs/design/whatsapp-conexion.md) | Lista para programar |
-| **Etapa 3** | Módulo `ExternalDatabases` + pantalla `Bases externas` + sidecar en `provision-azure.sh` | ADR `0041` aceptado; Lienzo 2 elegido (BE, 2026-12-07): [`bases-externas.md`](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) | Lista para programar |
-| **Etapa 4** | Módulo `Mcp` (`MCP-1` en `Inicio`) + pantalla `Conexiones MCP` + arnés mock | ADR `0042` aceptado; Lienzo 3 elegido (MC, ruta hija, 2026-12-07): [`conexiones-mcp.md`](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md) | Lista para programar |
+| **Etapa 1** | Interruptor `Modules:<Módulo>:Enabled` en los 5 módulos existentes + tests | ADR `0040` aceptado (sin lienzo) y **MW7 terminado** (AB-300) | Espera a MW7 |
+| **Etapa 2** | Zona «Conexión» en `Configuración › WhatsApp` | Lienzo 1 elegido (WC, 2026-12-07): [`whatsapp-conexion.md`](../../../ArquitecturaBaseFront/docs/design/whatsapp-conexion.md) | Sigue a la Etapa 1 |
+| **Etapa 3** | Módulo `ExternalDatabases` + pantalla `Bases externas` + sidecar en `provision-azure.sh` | ADR `0041` aceptado; Lienzo 2 elegido (BE, 2026-12-07): [`bases-externas.md`](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) | Sigue a la Etapa 1 |
+| **Etapa 4** | Módulo `Mcp` (`MCP-1` en `Inicio`) + pantalla `Conexiones MCP` + arnés mock | ADR `0042` aceptado; Lienzo 3 elegido (MC, ruta hija, 2026-12-07): [`conexiones-mcp.md`](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md) | Sigue a la Etapa 1 |
 
 **Tableros elegidos (2026-12-07).** Las especificaciones de las secciones 5.2, 6.3 y 7.3 quedan reemplazadas por los documentos de `ArquitecturaBaseFront/docs/design/` de la tabla; donde difieren, manda el diseño. Las diferencias que cambian el contrato:
 
