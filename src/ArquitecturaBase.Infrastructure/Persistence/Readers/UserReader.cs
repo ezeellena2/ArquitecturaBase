@@ -13,12 +13,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Persistence.Readers;
 
-internal sealed class UserReader(
-    UserManager<ApplicationUser> userManager,
-    RoleManager<ApplicationRole> roleManager,
-    ApplicationDbContext dbContext,
-    TimeProvider timeProvider) : IUserReader
+internal sealed class UserReader : IUserReader
 {
+    private readonly UserManager<ApplicationUser> userManager;
+    private readonly RoleManager<ApplicationRole> roleManager;
+    private readonly ApplicationDbContext dbContext;
+    private readonly TimeProvider timeProvider;
+    private readonly Dictionary<Guid, UserAccount?> _byId = [];
+
+    public UserReader(
+        UserManager<ApplicationUser> userManager,
+        RoleManager<ApplicationRole> roleManager,
+        ApplicationDbContext dbContext,
+        TimeProvider timeProvider)
+    {
+        this.userManager = userManager;
+        this.roleManager = roleManager;
+        this.dbContext = dbContext;
+        this.timeProvider = timeProvider;
+        this.dbContext.SavedChanges += (_, _) => _byId.Clear();
+    }
     public async Task<UserSummaryRow> FindSummaryAsync(CancellationToken cancellationToken)
     {
         var counts = await dbContext.Users.AsNoTracking().GroupBy(user => user.IsActive)
@@ -62,12 +76,76 @@ internal sealed class UserReader(
         user.IsActive,
         user.Revision);
 
-    public Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken) =>
+    public async Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.CurrentTransaction is not null)
+        {
+            return await QueryByIdAsync(userId, cancellationToken);
+        }
+
+        if (_byId.TryGetValue(userId, out var known))
+        {
+            return known;
+        }
+
+        var account = await QueryByIdAsync(userId, cancellationToken);
+        _byId[userId] = account;
+        return account;
+    }
+
+    private Task<UserAccount?> QueryByIdAsync(Guid userId, CancellationToken cancellationToken) =>
         userManager.Users
             .AsNoTracking()
             .Where(user => user.Id == userId)
             .Select(AccountProjection)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<UserProfileRow?> FindProfileProjectionAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var row = await dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new
+            {
+                user.Id,
+                user.Email,
+                user.EmailConfirmed,
+                user.PhoneNumber,
+                user.PhoneNumberConfirmed,
+                HasGoogleLogin = dbContext.UserLogins.Any(login =>
+                    login.UserId == user.Id && login.LoginProvider == ExternalLoginProviders.Google),
+                user.DisplayName,
+                user.Culture,
+                user.TimeZoneId,
+                Roles = dbContext.Roles
+                    .Where(role => dbContext.UserRoles.Any(userRole => userRole.UserId == user.Id && userRole.RoleId == role.Id))
+                    .Select(role => role.Name!)
+                    .ToList(),
+                LastSuccessfulLoginAtUtc = dbContext.LoginAudits
+                    .Where(audit => audit.UserId == user.Id && audit.Succeeded)
+                    .OrderByDescending(audit => audit.OccurredAtUtc)
+                    .Select(audit => (DateTime?)audit.OccurredAtUtc)
+                    .FirstOrDefault(),
+                user.Revision,
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return row is null
+            ? null
+            : new UserProfileRow(
+                row.Id,
+                row.Email,
+                row.EmailConfirmed,
+                row.PhoneNumber,
+                row.PhoneNumberConfirmed,
+                row.HasGoogleLogin,
+                row.DisplayName,
+                row.Culture,
+                row.TimeZoneId,
+                [.. row.Roles.Order(StringComparer.Ordinal)],
+                row.LastSuccessfulLoginAtUtc,
+                row.Revision);
+    }
 
     public Task<UserAccount?> FindByEmailAsync(Email email, CancellationToken cancellationToken)
     {

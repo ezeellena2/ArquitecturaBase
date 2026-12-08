@@ -7,8 +7,9 @@ namespace ArquitecturaBase.Application.Interfaces.Persistence;
 
 /// <summary>
 /// Lecturas de cuentas: proyecciones sin seguimiento, existencia y conteos. Respetan el filtro global de borrados, salvo
-/// las que dicen Deleted. Nunca devuelven la entidad de Identity y no exigen transacción. Van siempre a la base: una
-/// relectura después de tomar un lock ve lo que otro ya confirmó. Para escribir, <see cref="IUserRepository"/>; para el
+/// las que dicen Deleted. Nunca devuelven la entidad de Identity y no exigen transacción. <see cref="FindByIdAsync"/>
+/// memoriza por scope HTTP únicamente fuera de una transacción activa y se limpia al guardar; dentro de una transacción
+/// consulta siempre la base para ver lo confirmado bajo lock. Para escribir, <see cref="IUserRepository"/>; para el
 /// bloqueo y la sesión, <see cref="Integrations.Identity.ISignInService"/>.
 /// </summary>
 public interface IUserReader
@@ -16,6 +17,8 @@ public interface IUserReader
     Task<UserSummaryRow> FindSummaryAsync(CancellationToken cancellationToken);
 
     Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<UserProfileRow?> FindProfileProjectionAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<UserAccount?> FindByEmailAsync(Email email, CancellationToken cancellationToken);
 

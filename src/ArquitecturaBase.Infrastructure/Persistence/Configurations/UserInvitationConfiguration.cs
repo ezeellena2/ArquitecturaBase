@@ -21,5 +21,9 @@ internal sealed class UserInvitationConfiguration : IEntityTypeConfiguration<Use
             .HasMaxLength(UserInvitation.MaxProviderMessageIdLength);
 
         builder.HasIndex(invitation => new { invitation.UserId, invitation.SentAtUtc });
+        // EC-1: cuotas diarias globales y por administrador (EmailQuotaGuard) y retención de invitaciones vencidas (IdentityRetentionRepository).
+        builder.HasIndex(invitation => new { invitation.Channel, invitation.SentAtUtc });
+        builder.HasIndex(invitation => new { invitation.SentBy, invitation.Channel, invitation.SentAtUtc });
+        builder.HasIndex(invitation => invitation.SentAtUtc);
     }
 }

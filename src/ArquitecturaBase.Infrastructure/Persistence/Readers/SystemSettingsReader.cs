@@ -55,20 +55,20 @@ internal sealed partial class SystemSettingsReader(RedisCache cache, Application
         }
     }
 
-    // RC6-B: every email, invitation and PDF reads it, like the presentation.
+    // RC6-B y EC-1: every email, invitation, PDF and brand-image ETag check reads the cached branding snapshot.
     public async Task<SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            return await cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, SystemBrandingResponse>(
-                SystemSettingsCache.BrandingKey, 0, static (db, _, token) => ReadBrandingAsync(db, token),
-                Expiration, cancellationToken);
-        }
-        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
-        {
-            LogReadFromDatabase(exception);
-            return await ReadBrandingAsync(dbContext, cancellationToken);
-        }
+        var cached = await FindCachedBrandingAsync(cancellationToken);
+        return SystemBrandingResponse.Of(cached.AppName, cached.EmailSenderName, cached.LogoFileKey, cached.IconFileKey);
+    }
+
+    public async Task<BrandImageMetadataRow?> FindBrandImageAsync(BrandImageKind kind, CancellationToken cancellationToken)
+    {
+        var cached = await FindCachedBrandingAsync(cancellationToken);
+        var key = kind == BrandImageKind.Logo ? cached.LogoFileKey : cached.IconFileKey;
+        return BrandImage.IsKey(kind, key)
+            ? new BrandImageMetadataRow(key, BrandImage.ContentTypeOf(key), BrandImage.VersionOf(key))
+            : null;
     }
 
     // RC1-A: once per run, so without the cache; what the administrator saved counts from the next run.
@@ -78,12 +78,43 @@ internal sealed partial class SystemSettingsReader(RedisCache cache, Application
                 settings.InvitationRetentionDays))
             .FirstOrDefaultAsync(cancellationToken) ?? IdentityRetentionResponse.Defaults;
 
-    private static async Task<SystemBrandingResponse> ReadBrandingAsync(ApplicationDbContext db, CancellationToken cancellationToken) =>
+    private async Task<CachedSystemBranding> FindCachedBrandingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, CachedSystemBranding>(
+                SystemSettingsCache.BrandingKey, 0, static (db, _, token) => ReadCachedBrandingAsync(db, token),
+                Expiration, cancellationToken);
+        }
+        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+        {
+            LogReadFromDatabase(exception);
+            return await ReadCachedBrandingAsync(dbContext, cancellationToken);
+        }
+    }
+
+    private static async Task<CachedSystemBranding> ReadCachedBrandingAsync(ApplicationDbContext db, CancellationToken cancellationToken) =>
         await db.SystemSettings.AsNoTracking()
-            .Select(settings => new { settings.AppName, settings.EmailSenderName, settings.LogoFileKey, settings.IconFileKey })
-            .FirstOrDefaultAsync(cancellationToken) is { } row
-            ? SystemBrandingResponse.Of(row.AppName, row.EmailSenderName, row.LogoFileKey, row.IconFileKey)
-            : SystemBrandingResponse.Defaults;
+            .Select(settings => new CachedSystemBranding(
+                settings.AppName,
+                settings.EmailSenderName,
+                settings.LogoFileKey,
+                settings.IconFileKey))
+            .FirstOrDefaultAsync(cancellationToken)
+        ?? CachedSystemBranding.Defaults;
+
+    internal sealed record CachedSystemBranding(
+        string AppName,
+        string EmailSenderName,
+        string? LogoFileKey,
+        string? IconFileKey)
+    {
+        public static CachedSystemBranding Defaults { get; } = new(
+            SystemBrandingResponse.Defaults.AppName,
+            SystemBrandingResponse.Defaults.EmailSenderName,
+            null,
+            null);
+    }
 
     // ME7: the sign-in and the shell paint the name, the logo and the icon before the session, like the colors.
     private static async Task<SystemPresentationResponse> ReadPresentationAsync(ApplicationDbContext db, CancellationToken cancellationToken)

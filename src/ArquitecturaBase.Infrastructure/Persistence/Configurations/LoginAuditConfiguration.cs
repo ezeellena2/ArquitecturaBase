@@ -21,9 +21,12 @@ internal sealed class LoginAuditConfiguration : IEntityTypeConfiguration<LoginAu
         builder.Property(audit => audit.UserAgent).HasMaxLength(LoginAudit.MaxUserAgentLength);
 
         builder.HasIndex(audit => audit.OccurredAtUtc);
-        // El último ingreso de la sesión (GET /api/me) busca por persona y fecha. Sólo con la fecha, recorre los ingresos
-        // de todos desde el último de esa persona.
+        // El último ingreso de la sesión (GET /api/me) busca por persona y fecha entre los exitosos: el índice parcial evita
+        // recorrer una ráfaga de intentos fallidos sobre la cuenta (EC-1). El general se conserva de forma aditiva.
         builder.HasIndex(audit => new { audit.UserId, audit.OccurredAtUtc });
+        builder.HasIndex(audit => new { audit.UserId, audit.OccurredAtUtc }, "IX_LoginAudits_UserId_OccurredAtUtc_Succeeded")
+            .IsDescending(false, true)
+            .HasFilter("\"Succeeded\"");
 
         // N16: la retención busca los ingresos viejos que todavía guardan la IP, el navegador o, los fallidos, lo que la
         // persona escribió. Las filas que ya limpió salen del índice, así cada corrida no recorre todos los años anteriores.

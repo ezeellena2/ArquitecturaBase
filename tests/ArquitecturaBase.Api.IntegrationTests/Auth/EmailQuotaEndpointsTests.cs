@@ -238,6 +238,65 @@ public sealed class EmailQuotaEndpointsTests(ApiFactory factory)
         Assert.False(await factory.ExecuteDbContextAsync(db => db.UserInvitations.AnyAsync(row => row.UserId == withoutInvitationId, Ct)));
     }
 
+    [Fact]
+    public async Task Invitation_quota_queries_use_indexes_without_sequential_scans()
+    {
+        var nowUtc = factory.Clock.GetUtcNow().UtcDateTime;
+        var sinceUtc = nowUtc.AddDays(-1);
+        var auditedSender = Guid.NewGuid();
+        var seededIds = new List<Guid>(400);
+
+        await factory.InTransactionAsync(services =>
+        {
+            var invitations = services.GetRequiredService<IUserInvitationRepository>();
+            for (var index = 0; index < 400; index++)
+            {
+                var sender = index % 20 == 0 ? auditedSender : Guid.NewGuid();
+                var channel = index % 3 == 0 ? UserInvitationChannel.WhatsApp : UserInvitationChannel.Email;
+                var row = UserInvitation.Send(
+                    Guid.NewGuid(),
+                    channel,
+                    sender,
+                    nowUtc.AddDays(-30).AddHours(index),
+                    consentConfirmed: channel == UserInvitationChannel.WhatsApp);
+                invitations.Add(row);
+                seededIds.Add(row.Id);
+            }
+
+            return Task.FromResult(0);
+        });
+
+        try
+        {
+            await factory.ExecuteDbContextAsync(async db =>
+            {
+                var globalQuotaQuery = db.UserInvitations
+                    .Where(invitation => invitation.Channel == UserInvitationChannel.Email && invitation.SentAtUtc > sinceUtc)
+                    .OrderByDescending(invitation => invitation.SentAtUtc)
+                    .Select(invitation => invitation.SentAtUtc)
+                    .Take(50);
+
+                var senderQuotaQuery = db.UserInvitations
+                    .Where(invitation => invitation.Channel == UserInvitationChannel.Email
+                        && invitation.SentBy == auditedSender
+                        && invitation.SentAtUtc > sinceUtc)
+                    .OrderByDescending(invitation => invitation.SentAtUtc)
+                    .Select(invitation => invitation.SentAtUtc)
+                    .Take(50);
+
+                await ExplainPlanAssert.AssertNoSeqScanOnTableAsync(db, globalQuotaQuery, "UserInvitations", Ct);
+                await ExplainPlanAssert.AssertNoSeqScanOnTableAsync(db, senderQuotaQuery, "UserInvitations", Ct);
+            });
+        }
+        finally
+        {
+            await factory.ExecuteDbContextAsync(async db =>
+            {
+                await db.UserInvitations.Where(row => seededIds.Contains(row.Id)).ExecuteDeleteAsync(Ct);
+            });
+        }
+    }
+
     /// <summary>La Api con sus topes, el log a mano y la IP del cliente que diga cada pedido.</summary>
     private WebApplicationFactory<Program> Api(params (string Key, string Value)[] settings) =>
         factory.WithWebHostBuilder(builder =>

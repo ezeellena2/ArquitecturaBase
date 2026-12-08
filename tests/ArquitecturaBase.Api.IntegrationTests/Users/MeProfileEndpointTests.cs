@@ -30,6 +30,59 @@ public sealed class MeProfileEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Me_executes_at_most_three_sql_commands_and_user_reader_memoizes_by_scope_only_outside_transactions()
+    {
+        using var client = factory.CreateClient();
+        var email = TestEmails.Unique("me-sql-budget");
+        var tokens = await client.LoginAsync(factory, email);
+        var ct = TestContext.Current.CancellationToken;
+
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+            request.Headers.Authorization = new("Bearer", tokens.AccessToken);
+            request.Headers.AcceptLanguage.ParseAdd("es");
+            using var response = await client.SendAsync(request, ct);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.NotEmpty(sql.Commands);
+            sql.AssertMaxCommands(3);
+            sql.AssertNoSavepoints();
+        }
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            var users = services.GetRequiredService<IUserReader>();
+            var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+            var user = await users.FindByEmailAsync(Email.Create(email).Value, ct);
+            Assert.NotNull(user);
+
+            using (var outsideTransaction = factory.CaptureSqlCommands())
+            {
+                var first = await users.FindByIdAsync(user!.Id, ct);
+                var second = await users.FindByIdAsync(user.Id, ct);
+                var third = await users.FindByIdAsync(user.Id, ct);
+
+                Assert.NotNull(first);
+                Assert.Equal(first!.Id, second!.Id);
+                Assert.Equal(first.Id, third!.Id);
+                outsideTransaction.AssertMaxCommands(1);
+            }
+
+            await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
+            {
+                using var insideTransaction = factory.CaptureSqlCommands();
+                var transactional = await users.FindByIdAsync(user!.Id, innerCt);
+                Assert.NotNull(transactional);
+                Assert.Contains(
+                    insideTransaction.Commands,
+                    command => command.CommandText.Contains("\"AspNetUsers\"", StringComparison.Ordinal));
+                return ArquitecturaBase.Domain.Results.Result.Success();
+            }, CommitPolicy.OnSuccess, ct);
+        });
+    }
+
+    [Fact]
     public async Task Missing_profile_returns_a_not_found_problem()
     {
         using var client = factory.CreateClient();

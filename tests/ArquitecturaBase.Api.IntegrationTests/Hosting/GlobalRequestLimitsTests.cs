@@ -48,6 +48,40 @@ public sealed class GlobalRequestLimitsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Rejected_anonymous_requests_without_accept_language_execute_zero_sql_queries_and_keep_localized_errors()
+    {
+        await using var api = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("RequestLimits:AnonymousPermitLimit", "1"));
+        using var client = api.CreateClient();
+
+        using var first = await client.GetAsync("/health", Ct);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        await factory.ExecuteScopeAsync(services =>
+            services.GetRequiredService<ArquitecturaBase.Application.Interfaces.Integrations.Caching.ISystemSettingsCache>()
+                .InvalidateAsync(Ct));
+
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            using var rejectedEs = await client.GetAsync("/api/settings/presentation", Ct);
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejectedEs.StatusCode);
+            sql.AssertMaxCommands(0);
+        }
+
+        using var requestEn = new HttpRequestMessage(HttpMethod.Get, "/api/settings/presentation");
+        requestEn.Headers.AcceptLanguage.ParseAdd("en-US,en;q=0.9");
+        using var rejectedEn = await client.SendAsync(requestEn, Ct);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejectedEn.StatusCode);
+        Assert.Contains("Too many requests", (await rejectedEn.ReadJsonAsync()).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        using var unauthorizedEnRequest = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        unauthorizedEnRequest.Headers.AcceptLanguage.ParseAdd("en");
+        using var unauthorizedEn = await client.SendAsync(unauthorizedEnRequest, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorizedEn.StatusCode);
+        Assert.Contains("sign in", (await unauthorizedEn.ReadJsonAsync()).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Requests_in_flight_beyond_the_limit_are_rejected_but_the_probes_are_not()
     {
         await using var api = factory.WithWebHostBuilder(builder => builder

@@ -67,6 +67,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "OccurredAtUtc" }, "IX_LoginAudits_OccurredAtUtc_RequestInfo")
                         .HasFilter("\"IpAddress\" IS NOT NULL OR \"UserAgent\" IS NOT NULL OR (NOT \"Succeeded\" AND \"Identifier\" IS NOT NULL)");
 
+                    b.HasIndex(new[] { "UserId", "OccurredAtUtc" }, "IX_LoginAudits_UserId_OccurredAtUtc_Succeeded")
+                        .IsDescending(false, true)
+                        .HasFilter("\"Succeeded\"");
+
                     b.ToTable("LoginAudits");
                 });
 
@@ -5756,7 +5760,13 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SentAtUtc");
+
+                    b.HasIndex("Channel", "SentAtUtc");
+
                     b.HasIndex("UserId", "SentAtUtc");
+
+                    b.HasIndex("SentBy", "Channel", "SentAtUtc");
 
                     b.ToTable("UserInvitations");
                 });

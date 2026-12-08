@@ -85,6 +85,13 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     public CapturingEmailSender EmailSender { get; } = new();
     private readonly EphemeralDataProtectionProvider _testProtection = new();
 
+    /// <summary>Abre una sesión aislada por flujo asíncrono para contar y auditar comandos SQL de EF Core.</summary>
+    public SqlCaptureSession CaptureSqlCommands()
+    {
+        _ = Services;
+        return SqlCommandCounterInterceptor.StartCapture();
+    }
+
     public string ConnectionString => _postgres.GetConnectionString();
     public string RedisConnectionString => _redis.GetConnectionString();
 
@@ -283,6 +290,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
 
         builder.ConfigureTestServices(services =>
         {
+            // Permite que AsyncLocal (SqlCommandCounterInterceptor) cruce HttpClient -> TestServer en el mismo flujo async.
+            services.Configure<TestServerOptions>(options => options.PreserveExecutionContext = true);
+
             // Primero de todos: la base tiene que existir cuando arranca Wolverine (ADR 0039).
             services.Insert(0, ServiceDescriptor.Singleton<IHostedService, DatabaseBeforeWolverine>());
 

@@ -23,6 +23,16 @@ internal sealed class FixedBrandingReader(SystemBrandingResponse? branding) : IS
         return branding is null ? throw new InvalidOperationException("The settings could not be read.") : Task.FromResult(branding);
     }
 
+    public Task<BrandImageMetadataRow?> FindBrandImageAsync(BrandImageKind kind, CancellationToken cancellationToken)
+    {
+        Reads++;
+        if (branding is null) throw new InvalidOperationException("The settings could not be read.");
+        var version = kind == BrandImageKind.Logo ? branding.LogoVersion : branding.IconVersion;
+        if (version is null) return Task.FromResult<BrandImageMetadataRow?>(null);
+        var prefix = kind == BrandImageKind.Logo ? "branding/logo/" : "branding/icon/";
+        return Task.FromResult<BrandImageMetadataRow?>(new BrandImageMetadataRow($"{prefix}{version}.png", "image/png", version));
+    }
+
     public Task<RegistrationMode> FindRegistrationModeAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<SystemPresentationResponse> FindPresentationAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

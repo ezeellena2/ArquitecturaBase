@@ -22,6 +22,7 @@ namespace ArquitecturaBase.Application.Services.Settings;
 /// </summary>
 internal sealed class BrandImageService(
     ISystemSettingsRepository repository,
+    ISystemSettingsReader reader,
     ISystemSettingsCache cache,
     IUnitOfWork unitOfWork,
     IRequestValidator validator,
@@ -59,16 +60,24 @@ internal sealed class BrandImageService(
                 ? FieldErrors.Validation("expectedRevision", ValidationMessages.SettingsRevisionInvalid)
                 : await SaveAsync(kind, null, expectedRevision, cancellationToken));
 
+    public Task<Result<BrandImageMetadataResponse>> FindMetadataAsync(BrandImageKind kind, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<BrandImageMetadataResponse>>(logger, "FindBrandImageMetadata", async () =>
+        {
+            var image = await reader.FindBrandImageAsync(kind, cancellationToken);
+            return image is null || !files.IsAvailable
+                ? FileErrors.NotFound
+                : new BrandImageMetadataResponse(image.ContentType, image.Version);
+        });
+
     public Task<Result<BrandImageFileResponse>> OpenAsync(BrandImageKind kind, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<BrandImageFileResponse>>(logger, "OpenBrandImage", async () =>
         {
-            var settings = await repository.GetAsync(cancellationToken);
-            var key = kind == BrandImageKind.Logo ? settings?.LogoFileKey : settings?.IconFileKey;
-            if (!BrandImage.IsKey(kind, key) || !files.IsAvailable) return FileErrors.NotFound;
-            var content = await files.OpenReadAsync(key, cancellationToken);
+            var image = await reader.FindBrandImageAsync(kind, cancellationToken);
+            if (image is null || !files.IsAvailable) return FileErrors.NotFound;
+            var content = await files.OpenReadAsync(image.FileKey, cancellationToken);
             return content is null
                 ? FileErrors.Missing
-                : new BrandImageFileResponse(content, BrandImage.ContentTypeOf(key), BrandImage.VersionOf(key));
+                : new BrandImageFileResponse(content, image.ContentType, image.Version);
         });
 
     private async Task<Result<BrandImageResponse>> SaveAsync(BrandImageKind kind, string? key, long expectedRevision,

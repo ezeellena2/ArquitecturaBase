@@ -108,14 +108,25 @@ public sealed class SettingsController(ISystemSettingsService service, IBrandIma
 
     private async Task<IActionResult> OpenBrandImageAsync(BrandImageKind kind, string? version, CancellationToken cancellationToken)
     {
-        var result = await brandImages.OpenAsync(kind, cancellationToken);
-        if (result.IsFailure) return result.ToActionResult(this);
+        var metadata = await brandImages.FindMetadataAsync(kind, cancellationToken);
+        if (metadata.IsFailure) return metadata.ToActionResult(this);
+
+        var etag = new EntityTagHeaderValue($"\"{metadata.Value.Version}\"");
         Response.Headers.XContentTypeOptions = "nosniff";
-        Response.Headers.CacheControl = string.Equals(version, result.Value.Version, StringComparison.Ordinal)
+        Response.Headers.CacheControl = string.Equals(version, metadata.Value.Version, StringComparison.Ordinal)
             ? $"public, max-age={ImmutableSeconds}, immutable"
             : "no-cache";
-        return File(result.Value.Content, result.Value.ContentType, lastModified: null,
-            entityTag: new EntityTagHeaderValue($"\"{result.Value.Version}\""));
+
+        if (Request.GetTypedHeaders().IfNoneMatch.Any(candidate =>
+            candidate.Equals(EntityTagHeaderValue.Any) || candidate.Compare(etag, useStrongComparison: false)))
+        {
+            Response.Headers.ETag = etag.ToString();
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        var result = await brandImages.OpenAsync(kind, cancellationToken);
+        if (result.IsFailure) return result.ToActionResult(this);
+        return File(result.Value.Content, result.Value.ContentType, lastModified: null, entityTag: etag);
     }
 
     private async Task<IActionResult> UploadBrandImageAsync(BrandImageKind kind, UploadBrandImageHttpRequest request,

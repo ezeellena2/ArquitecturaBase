@@ -70,8 +70,19 @@ internal static class RateLimitingExtensions
     /// </summary>
     internal static async Task WriteRejectionAsync(HttpContext httpContext, RateLimitLease lease)
     {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        if (httpContext.Features.Get<Microsoft.AspNetCore.Localization.IRequestCultureFeature>() is null)
+        {
+            var culture = Localization.LocalizationExtensions.ResolveHeaderOrDefaultCulture(httpContext);
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = culture;
+        }
+
         var problem = ProblemDetailsMapper.Create(
             ErrorType.TooManyRequests, ApiErrorCodes.TooManyRequests, ErrorMessages.Get(ApiErrorCodes.TooManyRequests));
+        CultureInfo.CurrentCulture = previousCulture;
+        CultureInfo.CurrentUICulture = previousUiCulture;
 
         var seconds = lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
             ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)) : 1;

@@ -25,6 +25,12 @@ public interface ISystemSettingsReader
     Task<SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// EC-1: la clave privada, el tipo MIME y la versión de la imagen de marca actual desde el mismo caché de marca (o de la
+    /// base si Redis no responde), o <see langword="null"/> si no hay una cargada.
+    /// </summary>
+    Task<BrandImageMetadataRow?> FindBrandImageAsync(BrandImageKind kind, CancellationToken cancellationToken);
+
+    /// <summary>
     /// RC1-A: los plazos de los datos del ingreso, de la base y sin caché: la retención los lee en cada corrida. Sin la fila
     /// de ajustes, los iniciales.
     /// </summary>

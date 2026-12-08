@@ -24,6 +24,8 @@ internal sealed class InMemoryUserAccounts : IUserReader, IUserRepository
     private readonly Dictionary<(string Provider, string Key), Guid> _externalLogins = [];
     private readonly Dictionary<Guid, string[]> _roles = [];
 
+    public Dictionary<Guid, DateTime> LastSuccessfulLogins { get; } = [];
+
     public IReadOnlyList<UserAccount> Users => _users;
 
     public ListUsersRequest? LastListRequest { get; private set; }
@@ -121,6 +123,33 @@ internal sealed class InMemoryUserAccounts : IUserReader, IUserRepository
     public Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult(_users.SingleOrDefault(user => user.Id == userId)
             ?? (UnknownAccountsAreActive ? new UserAccount(userId, null, false, null, false, null, "es", DefaultTimeZoneId, true, 1) : null));
+
+    public Task<UserProfileRow?> FindProfileProjectionAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = _users.SingleOrDefault(candidate => candidate.Id == userId);
+        if (user is null)
+        {
+            return Task.FromResult<UserProfileRow?>(null);
+        }
+
+        var hasGoogle = _externalLogins.Any(login => login.Key.Provider == ExternalLoginProviders.Google && login.Value == userId);
+        var roles = _roles.GetValueOrDefault(userId) ?? [];
+        var lastLoginAtUtc = LastSuccessfulLogins.TryGetValue(userId, out var occurredAtUtc) ? (DateTime?)occurredAtUtc : null;
+
+        return Task.FromResult<UserProfileRow?>(new UserProfileRow(
+            user.Id,
+            user.Email,
+            user.EmailConfirmed,
+            user.PhoneNumber,
+            user.PhoneNumberConfirmed,
+            hasGoogle,
+            user.DisplayName,
+            user.Culture,
+            user.TimeZoneId,
+            [.. roles.Order(StringComparer.Ordinal)],
+            lastLoginAtUtc,
+            user.Revision));
+    }
 
     public Task<UserAccount?> FindByEmailAsync(Email email, CancellationToken cancellationToken) =>
         Task.FromResult(_users.SingleOrDefault(user => user.Email == email.Value));

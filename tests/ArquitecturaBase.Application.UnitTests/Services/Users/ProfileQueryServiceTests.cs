@@ -11,7 +11,6 @@ public sealed class ProfileQueryServiceTests
 {
     private readonly InMemoryUserAccounts _accounts = new();
     private readonly FakePermissionService _permissions = new();
-    private readonly InMemoryLoginAuditRepository _loginAudits = new();
     private readonly FakeLogger<ProfileQueryService> _logger = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -109,6 +108,6 @@ public sealed class ProfileQueryServiceTests
     }
 
     private ProfileQueryService Service(Guid? userId) =>
-        new(new FakeCurrentUser { UserId = userId }, _accounts, _permissions, _loginAudits, new FakePhoneNumberParser(),
+        new(new FakeCurrentUser { UserId = userId }, _accounts, _permissions, new FakePhoneNumberParser(),
             _logger);
 }

@@ -11,5 +11,7 @@ public interface IBrandImageService
 
     Task<Result<BrandImageResponse>> RemoveAsync(BrandImageKind kind, long expectedRevision, CancellationToken cancellationToken);
 
+    Task<Result<BrandImageMetadataResponse>> FindMetadataAsync(BrandImageKind kind, CancellationToken cancellationToken);
+
     Task<Result<BrandImageFileResponse>> OpenAsync(BrandImageKind kind, CancellationToken cancellationToken);
 }

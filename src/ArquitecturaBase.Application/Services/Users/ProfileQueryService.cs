@@ -4,7 +4,6 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Services;
-using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Models.Users;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
@@ -21,43 +20,41 @@ internal sealed class ProfileQueryService(
     ICurrentUser currentUser,
     IUserReader users,
     IPermissionService permissionService,
-    ILoginAuditRepository loginAudits,
     IPhoneNumberParser phoneNumbers,
     ILogger<ProfileQueryService> logger) : IProfileQueryService
 {
     public Task<Result<CurrentUserResponse>> GetAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<CurrentUserResponse>>(logger, "GetProfile", async () =>
         {
-            var user = currentUser.UserId is { } userId
-                ? await users.FindByIdAsync(userId, cancellationToken)
+            var profile = currentUser.UserId is { } userId
+                ? await users.FindProfileProjectionAsync(userId, cancellationToken)
                 : null;
 
-            if (user is null)
+            if (profile is null)
             {
                 return UserErrors.NotFound;
             }
 
-            var roles = await users.ListRoleNamesForUserAsync(user.Id, cancellationToken);
-            var permissions = await permissionService.GetPermissionsAsync(user.Id, cancellationToken);
+            var permissions = await permissionService.GetPermissionsAsync(profile.Id, cancellationToken);
 
             // Sin número, Create falla y los dos quedan en null, igual que el número.
-            var phone = PhoneNumber.Create(user.PhoneNumber);
+            var phone = PhoneNumber.Create(profile.PhoneNumber);
 
             return new CurrentUserResponse(
-                user.Id,
-                user.Email,
-                user.EmailConfirmed,
-                user.PhoneNumber,
+                profile.Id,
+                profile.Email,
+                profile.EmailConfirmed,
+                profile.PhoneNumber,
                 phone.IsSuccess ? phoneNumbers.FormatInternational(phone.Value) : null,
                 phone.IsSuccess ? phoneNumbers.Mask(phone.Value) : null,
-                user.PhoneNumberConfirmed,
-                await users.ExistsExternalLoginAsync(user.Id, ExternalLoginProviders.Google, cancellationToken),
-                user.DisplayName,
-                user.Culture,
-                user.TimeZoneId,
-                [.. roles.Order(StringComparer.Ordinal)],
+                profile.PhoneNumberConfirmed,
+                profile.HasGoogleLogin,
+                profile.DisplayName,
+                profile.Culture,
+                profile.TimeZoneId,
+                [.. profile.Roles.Order(StringComparer.Ordinal)],
                 [.. permissions.Order(StringComparer.Ordinal)],
-                await loginAudits.FindLastSuccessAtUtcAsync(user.Id, cancellationToken),
-                user.Revision);
+                profile.LastSuccessfulLoginAtUtc,
+                profile.Revision);
         });
 }

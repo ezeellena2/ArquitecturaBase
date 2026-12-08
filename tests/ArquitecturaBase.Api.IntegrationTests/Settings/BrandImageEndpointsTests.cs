@@ -50,10 +50,19 @@ public sealed class BrandImageEndpointsTests(ApiFactory factory)
             Assert.Equal($"\"{version}\"", cached.Headers.ETag?.Tag);
             using var unversioned = await anonymous.GetAsync("/api/settings/brand/logo", Ct);
             Assert.True(unversioned.Headers.CacheControl?.NoCache);
-            using var revalidated = new HttpRequestMessage(HttpMethod.Get, "/api/settings/brand/logo");
-            revalidated.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
-            using var notModified = await anonymous.SendAsync(revalidated, Ct);
-            Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+            files.ResetOpenReadCalls();
+            using (var sql = factory.CaptureSqlCommands())
+            {
+                using var revalidated = new HttpRequestMessage(HttpMethod.Get, "/api/settings/brand/logo");
+                revalidated.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+                revalidated.Headers.AcceptLanguage.ParseAdd("es");
+                using var notModified = await anonymous.SendAsync(revalidated, Ct);
+                Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+                Assert.Equal($"\"{version}\"", notModified.Headers.ETag?.Tag);
+                sql.AssertMaxCommands(0);
+            }
+
+            Assert.Equal(0, files.OpenReadCalls);
         }
         finally
         {

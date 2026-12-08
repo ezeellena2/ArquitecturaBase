@@ -87,15 +87,16 @@ app.UseExceptionHandler();
 // escribe un cuerpo: los archivos del SPA, el index.html y el JSON de la Api.
 app.UseResponseCompression();
 
-// Localiza los errores y usa la configuración general si no hay un idioma admitido en la petición.
-app.UseRequestLocalization();
-
 // Las respuestas de error sin cuerpo (ruta inexistente, 405, 401/403 de la autorización) salen como ProblemDetails.
 app.UseStatusCodePages();
 
-// Los límites de todos los pedidos (N6): una ventana por IP para lo anónimo sin política propia y un tope de pedidos a la
-// vez. Antes de la autenticación, que ya consulta la base, y después de UseStatusCodePages, para que el 429 sea el común.
+// Los límites de todos los pedidos (N6 y EC-1): una ventana por IP para lo anónimo sin política propia y un tope de pedidos
+// a la vez. Corre antes de UseRequestLocalization (cuyo fallback sin Accept-Language lee los ajustes de presentación) y
+// antes de la autenticación, y después de UseStatusCodePages para que el 429 sea el ProblemDetails común.
 app.UseGlobalRequestLimits();
+
+// Localiza los errores y usa la configuración general si no hay un idioma admitido en la petición.
+app.UseRequestLocalization();
 
 // Explícitos, y no los que WebApplication agrega solo al principio del pipeline: así quedan dentro de la
 // localización y de UseStatusCodePages, y el 401/403 también sale como ProblemDetails traducido.

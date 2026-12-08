@@ -132,13 +132,19 @@ public sealed class BrandImageServiceTests
     {
         var fixture = new Fixture { Image = new(BrandImageFormat.Png, 400, 112) };
         await fixture.Service.UploadAsync(new(BrandImageKind.Logo, Bytes, 1), Ct);
+        fixture.RepositoryGets = 0;
 
+        var metadata = await fixture.Service.FindMetadataAsync(BrandImageKind.Logo, Ct);
         var opened = await fixture.Service.OpenAsync(BrandImageKind.Logo, Ct);
         var icon = await fixture.Service.OpenAsync(BrandImageKind.Icon, Ct);
 
+        Assert.Equal("image/png", metadata.Value.ContentType);
+        Assert.Equal(BrandImage.VersionOf(fixture.Settings.LogoFileKey!), metadata.Value.Version);
         Assert.Equal("image/png", opened.Value.ContentType);
         Assert.Equal(BrandImage.VersionOf(fixture.Settings.LogoFileKey!), opened.Value.Version);
         Assert.Equal(FileErrors.NotFound, icon.Error);
+        // EC-1: GET de imágenes resuelve por el lector cacheado sin lecturas con seguimiento del repositorio.
+        Assert.Equal(0, fixture.RepositoryGets);
     }
 
     // ME2c: the cleanup keeps only what the settings point to.
@@ -165,7 +171,7 @@ public sealed class BrandImageServiceTests
             Files = new MemoryPrivateFileStore(available);
             UnitOfWork = new FakeUnitOfWork(Events);
             Repository = new FakeRepository(this);
-            Service = new BrandImageService(Repository, new FakeCache(Events), UnitOfWork,
+            Service = new BrandImageService(Repository, new FakeReader(this), new FakeCache(Events), UnitOfWork,
                 RequestValidators.For(new UploadBrandImageRequestValidator()), Files, new FakeInspector(this),
                 new FakeLogger<BrandImageService>());
         }
@@ -178,12 +184,32 @@ public sealed class BrandImageServiceTests
         public BrandImageService Service { get; }
         public InspectedImage? Image { get; init; }
         public int Inspections { get; set; }
+        public int RepositoryGets { get; set; }
 
         private sealed class FakeRepository(Fixture fixture) : ISystemSettingsRepository
         {
-            public Task<SystemSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<SystemSettings?>(fixture.Settings);
+            public Task<SystemSettings?> GetAsync(CancellationToken cancellationToken)
+            {
+                fixture.RepositoryGets++;
+                return Task.FromResult<SystemSettings?>(fixture.Settings);
+            }
             public Task LockAsync(CancellationToken cancellationToken) => Task.CompletedTask;
             public void Add(SystemSettings settings) => throw new NotSupportedException();
+        }
+
+        private sealed class FakeReader(Fixture fixture) : ISystemSettingsReader
+        {
+            public Task<RegistrationMode> FindRegistrationModeAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task<SystemPresentationResponse> FindPresentationAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task<SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task<IdentityRetentionResponse> FindIdentityRetentionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task<BrandImageMetadataRow?> FindBrandImageAsync(BrandImageKind kind, CancellationToken cancellationToken)
+            {
+                var key = kind == BrandImageKind.Logo ? fixture.Settings.LogoFileKey : fixture.Settings.IconFileKey;
+                return Task.FromResult(BrandImage.IsKey(kind, key)
+                    ? new BrandImageMetadataRow(key, BrandImage.ContentTypeOf(key), BrandImage.VersionOf(key))
+                    : null);
+            }
         }
 
         private sealed class FakeCache(List<string> events) : ISystemSettingsCache

@@ -466,6 +466,8 @@ public sealed class SystemSettingsServiceTests
             public Task<RegistrationMode> FindRegistrationModeAsync(CancellationToken cancellationToken) => Task.FromResult(RegistrationMode.InviteOnly);
             public Task<SystemPresentationResponse> FindPresentationAsync(CancellationToken cancellationToken) => Task.FromResult(SystemPresentationResponse.Defaults);
             public Task<SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken) => Task.FromResult(SystemBrandingResponse.Defaults);
+            public Task<BrandImageMetadataRow?> FindBrandImageAsync(BrandImageKind kind, CancellationToken cancellationToken) =>
+                Task.FromResult<BrandImageMetadataRow?>(null);
             public Task<IdentityRetentionResponse> FindIdentityRetentionAsync(CancellationToken cancellationToken) =>
                 Task.FromResult(IdentityRetentionResponse.Defaults);
         }

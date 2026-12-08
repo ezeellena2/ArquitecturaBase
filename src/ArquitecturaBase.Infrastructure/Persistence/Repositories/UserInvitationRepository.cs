@@ -23,8 +23,7 @@ internal sealed class UserInvitationRepository(ApplicationDbContext dbContext) :
             .ThenByDescending(invitation => invitation.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-    // N7: sin índice propio; las invitaciones son pocas (las manda un administrador, de a una) y se cuentan una vez por
-    // invitación o código por correo.
+    // N7 y EC-1: cubierto por IX_UserInvitations_Channel_SentAtUtc e IX_UserInvitations_SentBy_Channel_SentAtUtc.
     public async Task<IReadOnlyList<DateTime>> ListLatestSentTimesAsync(
         UserInvitationChannel channel, DateTime sinceUtc, int count, CancellationToken cancellationToken) =>
         await dbContext.UserInvitations

@@ -15,6 +15,7 @@ public sealed class TestDbContext(DbContextOptions<ApplicationDbContext> options
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
         optionsBuilder.ReplaceService<IRelationalDatabaseCreator, WolverineAwareDatabaseCreator>();
+        optionsBuilder.AddInterceptors(Support.SqlCommandCounterInterceptor.Instance);
         base.OnConfiguring(optionsBuilder);
     }
 

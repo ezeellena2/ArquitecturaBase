@@ -8,10 +8,15 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 internal sealed class MemoryBrandFiles : IPrivateFileStore
 {
     private readonly ConcurrentDictionary<string, byte[]> objects = new(StringComparer.Ordinal);
+    private int openReadCalls;
 
     public bool IsAvailable => true;
 
     public IReadOnlyDictionary<string, byte[]> Objects => objects;
+
+    public int OpenReadCalls => Volatile.Read(ref openReadCalls);
+
+    public void ResetOpenReadCalls() => Interlocked.Exchange(ref openReadCalls, 0);
 
     // Lists nothing, so the cleanup never deletes through it.
     public async IAsyncEnumerable<PrivateFileObjectRow> ListAsync(DateTime olderThanUtc,
@@ -31,8 +36,11 @@ internal sealed class MemoryBrandFiles : IPrivateFileStore
     public Task WriteAsync(string key, Stream content, string contentType, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken) =>
-        Task.FromResult<Stream?>(objects.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
+    public Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref openReadCalls);
+        return Task.FromResult<Stream?>(objects.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
+    }
 
     public Task<PrivateFileHeader?> ReadHeaderAsync(string key, int headerBytes, CancellationToken cancellationToken)
     {

@@ -53,7 +53,7 @@ internal sealed class IdentityRetentionRepository(ApplicationDbContext dbContext
     }
 
     // La última de cada cuenta es la que muestra «Editar usuario» (UserInvitationReader.FindLatestAsync): la subconsulta la
-    // busca con su mismo orden. Las invitaciones son pocas: sin índice por la fecha.
+    // busca con su mismo orden. EC-1: cubierto por IX_UserInvitations_SentAtUtc.
     public async Task<int> RemoveUserInvitationsAsync(DateTime sentBeforeUtc, int limit, CancellationToken cancellationToken)
     {
         var invitations = await dbContext.UserInvitations
