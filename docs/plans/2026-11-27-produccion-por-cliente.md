@@ -397,7 +397,11 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    - el retiro de Flows programa además una vuelta para el `MAX(ExpiresAtUtc)` de las sesiones abiertas de versiones ya no usadas, así retira por reloj cuando vencen sin respuesta (H8);
    - el tope de tres lanzamientos consecutivos por documento en la relectura (`MaxThrows = 3`) se persiste en `FormDocumentProposals.RereadThrowIds` (`AddFormDocumentProposalRereadThrows`, H12), sin diccionario en memoria;
    - se borraron `FormPublicationBackgroundService`, `FormActionBackgroundService`, `FormDocumentRereadBackgroundService`, `WhatsAppFlowBackgroundService` y `WhatsAppFlowDeprecationBackgroundService`.
-5. **MW5, Soporte y ARCA** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)): el despacho, los comprobantes y el robot de la plataforma.
+5. **MW5, Soporte y ARCA, hecho el 2026-12-08** ([AB-298](https://ezequielellena0003.atlassian.net/browse/AB-298)):
+   - tres colas locales secuenciales de Wolverine (`helpdesk-dispatches`, `arca-vouchers` y `arca-platform-robots`), con sus `*RoundService`, procesadores y barridos al arrancar (`*Startup`), respetando `Helpdesk:Worker:ProcessInBackground`, `Arca:Invoicing:Worker:ProcessInBackground` y `Arca:Robot:{Enabled,ProcessInBackground}`;
+   - el despacho de Soporte cubre pedidos y respuestas (`HelpdeskReplyDispatchService`, H12), despierta al cerrar la clasificación con IA por `IAssistantOperationCompletionSignal` (`helpdesk-classification`) o en su tope programado de un minuto sin bucle de 3 s, y no realimenta pedidos «Sistema» cuando Jira cae o vence;
+   - los comprobantes de ARCA mantienen la numeración secuencial estricta por punto de venta y tipo (ADR 0028), concilian antes de reenviar intentos inciertos, generan el PDF fiscal enseguida después del CAE en la misma ronda (H12) y avisan a formularios por `IStructuredRecordActionSignal`;
+   - se borraron `HelpdeskDispatchBackgroundService`, `HelpdeskDispatchSignal`, `IHelpdeskDispatchSignal`, `ArcaVoucherBackgroundService` y `ArcaPlatformRobotBackgroundService`; quedan en memoria, a propósito, `HelpdeskFailureBackgroundService` (#15) y `ArcaCompanyRobotBackgroundService` (#18).
 6. **MW6, los jobs** ([AB-299](https://ezequielellena0003.atlassian.net/browse/AB-299)): las limpiezas, la purga del asistente, los catálogos y el certificado pasan a Hangfire, con el panel
    detrás de un permiso.
 7. **MW7, el cierre** ([AB-300](https://ezequielellena0003.atlassian.net/browse/AB-300)):
@@ -433,7 +437,7 @@ El resto es de cada corte:
 - **MW4 (hecho el 2026-12-08):**
   - el retiro de un Flow se programa para cuando vence la última sesión abierta (H8);
   - los cruces entre módulos van por puertos neutrales (`IStructuredFormPublicationSignal`, `IStructuredFormRetirementSignal`, `IStructuredRecordActionSignal` e `IAssistantOperationCompletionSignal` múltiple), y el tope de la relectura (`MaxThrows = 3`) queda persistido en `FormDocumentProposals.RereadThrowIds` (H12).
-- **MW5:** el despacho cubre pedidos y respuestas, y ARCA va por secuencia fiscal (H12).
+- **MW5 (hecho el 2026-12-08):** el despacho cubre pedidos y respuestas sin bucle de 3 s en la clasificación, ARCA drena por secuencia fiscal con el PDF enseguida después del CAE (H12) y los lectores en memoria (#15 y #18) se conservan sin tablas de Wolverine ni Hangfire.
 - **MW6:**
   - el panel autentica la cookie de Identity con un permiso, abre `unsafe-inline` sólo en su ruta, pide autorización para
     no caer en el límite anónimo y suma su prefijo de backend (H9);

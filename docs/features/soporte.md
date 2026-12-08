@@ -157,15 +157,16 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)). La fila del pedido es su cola; no se usa
 `QueuedDeliveries`, que vence al día y no reintenta lo reservado.
 
-1. **El aviso y la espera.** El alta guarda en su único límite, despierta al worker del módulo con un aviso en memoria,
-   como el que tenía la entrada de WhatsApp antes de MW2, y espera hasta 5 segundos leyendo la fila. Responde 202 con el pedido
-   (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus capturas y su video ya llegaron, o «Enviando»
-   (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta la espera. El worker
-   (`HelpdeskDispatchBackgroundService`) despierta con el aviso o con su revisión periódica, cada 30 segundos (en el
-   código), que encuentra lo que el aviso no despertó (otro host, un reinicio); mientras un pedido espera a la IA (fase 5),
-   la vuelta siguiente llega a los 3 segundos. En cada vuelta intenta una vez cada pedido vencido, hasta que no quede uno
-   nuevo (el que Jira rechazó por la clasificación, dos: el segundo, sin ella), y
-   un pedido que falla no frena a los demás. Corta con el host y existe sólo con la conexión prendida.
+1. **El aviso y la espera.** El alta guarda el pedido y el aviso `HelpdeskDispatchesPending` en su único límite con el outbox
+   de Wolverine ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5), y espera hasta 5 segundos
+   leyendo la fila. Responde 202 con el pedido (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus
+   capturas y su video ya llegaron, o «Enviando» (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta
+   la espera. La cola secuencial `helpdesk-dispatches` (`HelpdeskDispatchesPendingHandler` y `HelpdeskDispatchStartup`) drena los
+   pedidos y las respuestas vencidos con `HelpdeskDispatchProcessor`, retoma lo pendiente al arrancar y, cuando un pedido espera a
+   la IA (fase 5), despierta apenas cierra la operación por `IAssistantOperationCompletionSignal` (`helpdesk-classification`) o en
+   su vencimiento programado de un minuto, sin sondeo cada 3 segundos. En cada vuelta intenta una vez cada pedido vencido, hasta
+   que no quede uno nuevo (el que Jira rechazó por la clasificación, dos: el segundo, sin ella), y un pedido que falla no frena a
+   los demás. Existe sólo con la conexión prendida.
 2. **La reserva, el efecto y la confirmación**, cada uno en un scope nuevo, como los workers de ARCA y Formularios. La
    reserva pone dueño y vencimiento en la fila; el HTTP corre sin transacción; la confirmación guarda el resultado sólo si
    la reserva sigue siendo suya. Dos hosts nunca envían el mismo pedido a la vez. Una reserva vencida es un intento que

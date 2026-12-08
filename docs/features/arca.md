@@ -293,8 +293,11 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   viejo por emitir (`arca.vouchers.pending`, `arca.vouchers.review` y `arca.vouchers.pending.oldest.age`); la actualiza el
   worker, como mucho una vez por `PollInterval`.
 - **Numeración:** `ArcaVoucherSequences` tiene una fila por ambiente, CUIT, punto de venta y tipo, con una reserva corta y
-  el comprobante pendiente. El worker (`Arca:Invoicing:Worker`) toma una secuencia por vez y su comprobante más viejo sin
-  resolver; nadie toma otro número mientras haya un pendiente. El número (último autorizado más 1) y la huella SHA-256 se
+  el comprobante pendiente. Al encolar o revisar un comprobante se publica `ArcaVouchersPending` en el outbox de Wolverine
+  ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5), y la cola secuencial `arca-vouchers`
+  (`ArcaVouchersPendingHandler`, `ArcaVoucherStartup` y `ArcaVoucherProcessor`, bajo `Arca:Invoicing:Worker:ProcessInBackground`)
+  drena una secuencia por vez con su comprobante más viejo sin resolver y genera el PDF enseguida después de confirmar el CAE;
+  nadie toma otro número mientras haya un pendiente. El número (último autorizado más 1) y la huella SHA-256 se
   guardan antes de `FECAESolicitar`. Antes de mandar otra vez el mismo número, la huella de lo que saldría se compara con la
   guardada: si no coincide, no se manda y va a revisión con su número, que frena la secuencia, con «El comprobante ya no
   coincide con lo que se guardó al darle el número»: «Emitir con el número siguiente» o «No emitir» (H2). Al numerar, si ARCA
@@ -387,10 +390,11 @@ registrados en el [diseño del front](../../../ArquitecturaBaseFront/docs/design
   interrumpida. La reserva acompaña al paso (H20): un latido la renueva cada `StepTimeout` mientras corre un paso, de
   cualquier lado, y la del cliente se renueva al salir de la cola; un paso más largo que la reserva no deja que otro host la
   tome.
-- **El lado de la plataforma es durable** y lo toma cualquier host con la reserva: crea el alias del certificado con el
-  pedido de la app y lo carga por la subida de siempre (RB5-A), autoriza las consultas para el alias y, cuando el cliente
-  terminó, acepta la delegación y la asigna al alias. Confirma con la prueba de la conexión (la detección de la etapa 5):
-  sólo con todos los servicios en verde termina bien.
+- **El lado de la plataforma es durable** y corre en la cola secuencial `arca-platform-robots` de Wolverine
+  (`ArcaPlatformRobotsPending`, con `ArcaPlatformRobotStartup`, MW5), que cualquier host toma con la reserva: crea el alias del
+  certificado con el pedido de la app y lo carga por la subida de siempre (RB5-A), autoriza las consultas para el alias y, cuando
+  el cliente terminó, acepta la delegación y la asigna al alias. Confirma con la prueba de la conexión (la detección de la etapa 5):
+  sólo con todos los servicios en verde termina bien. El lado del cliente sigue en memoria (`ArcaCompanyRobotBackgroundService`).
 - **Si el cliente se frena, sigue con la guía (RB3-A):** la pantalla abre la guía de la etapa 5 en el paso donde se frenó.
   Hechos sus pasos a mano, «Verificar la delegación» da por terminado su lado, frenado o interrumpido, y la plataforma
   acepta, asigna y confirma enseguida. Si el lado del cliente no estaba frenado, responde `RobotNotStopped`.
