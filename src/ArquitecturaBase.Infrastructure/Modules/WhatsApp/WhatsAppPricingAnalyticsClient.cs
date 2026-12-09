@@ -17,7 +17,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// body it cannot read is <c>WhatsApp.Usage.Unavailable</c>, and the screen offers to try again. The log carries neither the token nor the number.
 /// </summary>
 internal sealed partial class WhatsAppPricingAnalyticsClient(HttpClient httpClient, IOptions<WhatsAppOptions> options, WhatsAppHealth health,
-    TimeProvider timeProvider, ILogger<WhatsAppPricingAnalyticsClient> logger) : IWhatsAppPricingAnalyticsClient
+    TimeProvider timeProvider, WhatsAppPricingAnalyticsSlots slots, ILogger<WhatsAppPricingAnalyticsClient> logger) : IWhatsAppPricingAnalyticsClient
 {
     /// <summary>How long the usage screen waits for Meta.</summary>
     internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(15);
@@ -31,7 +31,7 @@ internal sealed partial class WhatsAppPricingAnalyticsClient(HttpClient httpClie
     {
         if (string.IsNullOrEmpty(phoneNumber) || !phoneNumber.All(char.IsAsciiDigit))
             throw new ArgumentException("The phone number goes as its digits only.", nameof(phoneNumber));
-        if (!IsConfigured) return WhatsAppUsageErrors.Unavailable;
+        if (!IsConfigured || !await slots.TryEnterAsync(cancellationToken)) return WhatsAppUsageErrors.Unavailable;
 
         using var deadline = new CancellationTokenSource(Deadline, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -67,6 +67,7 @@ internal sealed partial class WhatsAppPricingAnalyticsClient(HttpClient httpClie
             Failed(logger, exception.GetType().Name);
             return WhatsAppUsageErrors.Unavailable;
         }
+        finally { slots.Exit(); }
     }
 
     /// <summary>

@@ -215,6 +215,7 @@ public static class WhatsAppInfrastructureRegistration
             .AddStandardResilienceHandler(resilience => resilience.Retry.DisableForUnsafeHttpMethods());
 
         // Consumo (T7): one read when the screen opens, with its own deadline and no retries; if Meta does not answer, the screen says so.
+        services.AddSingleton<WhatsAppPricingAnalyticsSlots>();
         services.AddHttpClient<IWhatsAppPricingAnalyticsClient, WhatsAppPricingAnalyticsClient>(UsageHttpClientName,
                 client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })

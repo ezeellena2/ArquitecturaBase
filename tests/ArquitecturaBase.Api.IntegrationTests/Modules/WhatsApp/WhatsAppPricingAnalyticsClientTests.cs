@@ -154,6 +154,39 @@ public sealed class WhatsAppPricingAnalyticsClientTests
     }
 
     [Fact]
+    public async Task Concurrent_usage_of_different_months_has_a_capacity_limit()
+    {
+        using var handler = new ConcurrentUsageHandler();
+        var (client, _, _) = Create(handler);
+        var first = client.ReadAsync(Phone, StartUtc, EndUtc, Ct);
+        var second = client.ReadAsync(Phone, StartUtc.AddMonths(-1), EndUtc.AddMonths(-1), Ct);
+        try
+        {
+            await handler.Started.Task.WaitAsync(Ct);
+            var third = await client.ReadAsync(Phone, StartUtc.AddMonths(-2), EndUtc.AddMonths(-2), Ct);
+            Assert.Equal(WhatsAppUsageErrors.Unavailable, third.Error);
+            Assert.Equal(2, handler.Calls);
+        }
+        finally
+        {
+            handler.Release.TrySetResult();
+            await Task.WhenAll(first, second);
+        }
+    }
+
+    [Fact]
+    public async Task Usage_rate_limiting_keeps_messaging_health()
+    {
+        using var handler = new StubFlowHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+        var (client, _, health) = Create(handler);
+        var reply = await client.ReadAsync(Phone, StartUtc, EndUtc, Ct);
+
+        Assert.Equal(WhatsAppUsageErrors.Unavailable, reply.Error);
+        Assert.Null(health.TokenProblem);
+        Assert.Equal((false, false), health.MissingPermissions);
+    }
+
+    [Fact]
     public async Task A_network_failure_is_unavailable()
     {
         using var handler = new StubFlowHttpHandler(_ => throw new HttpRequestException("Connection refused", null, HttpStatusCode.ServiceUnavailable));
@@ -188,7 +221,7 @@ public sealed class WhatsAppPricingAnalyticsClientTests
         using var handler = new StubFlowHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
         using var http = new HttpClient(handler) { BaseAddress = WhatsAppCloudClient.GraphApiAddress };
         var client = new WhatsAppPricingAnalyticsClient(http, Options.Create(new WhatsAppOptions { PhoneNumberId = "100000000000001", WabaId = wabaId, AccessToken = token }),
-            new WhatsAppHealth(), TimeProvider.System, new FakeLogger<WhatsAppPricingAnalyticsClient>());
+            new WhatsAppHealth(), TimeProvider.System, new WhatsAppPricingAnalyticsSlots(), new FakeLogger<WhatsAppPricingAnalyticsClient>());
 
         Assert.Equal(configured, client.IsConfigured);
     }
@@ -203,11 +236,27 @@ public sealed class WhatsAppPricingAnalyticsClientTests
         {
             PhoneNumberId = "100000000000001", WabaId = "200000000000002", AccessToken = Token, GraphApiVersion = "v25.0",
         });
-        return (new WhatsAppPricingAnalyticsClient(http, options, health, time ?? TimeProvider.System, logger), logger, health);
+        return (new WhatsAppPricingAnalyticsClient(http, options, health, time ?? TimeProvider.System, new WhatsAppPricingAnalyticsSlots(), logger), logger, health);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    private sealed class ConcurrentUsageHandler : HttpMessageHandler
+    {
+        private int calls;
+        public int Calls => Volatile.Read(ref calls);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var call = Interlocked.Increment(ref calls);
+            if (call == 2) Started.TrySetResult();
+            if (call <= 2) await Release.Task.WaitAsync(cancellationToken);
+            return Json(HttpStatusCode.OK, """{"currency":"USD"}""");
+        }
+    }
 
     private sealed class SilentHandler : HttpMessageHandler
     {
