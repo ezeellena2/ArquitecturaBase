@@ -22,10 +22,12 @@ internal sealed class WhatsAppAssistantAgentReadPolicy(
     public async Task<bool> IsSupportInstalledAsync(CancellationToken cancellationToken) =>
         (await support.FindAccessAsync(Guid.Empty, cancellationToken)).IsEnabled;
 
-    public async Task<Result<WhatsAppAssistantAgentResponse>> ReadAsync(CancellationToken cancellationToken)
+    public async Task<Result<WhatsAppAssistantAgentResponse>> ReadAsync(CancellationToken cancellationToken) =>
+        await ReadAsync(await reader.FindMainAsync(cancellationToken), cancellationToken);
+
+    public async Task<Result<WhatsAppAssistantAgentResponse>> ReadAsync(WhatsAppAssistantAgentRow? row, CancellationToken cancellationToken)
     {
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
-        var row = await reader.FindMainAsync(cancellationToken);
         var defaults = WhatsAppAssistantAgent.Create(culture);
         var formRows = await forms.ListAssistantFormsAsync(culture, cancellationToken);
         var businessKnowledge = await knowledge.ReadAsync(culture, cancellationToken);

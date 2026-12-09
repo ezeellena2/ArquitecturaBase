@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -20,6 +21,7 @@ internal sealed class WhatsAppAssistantAgentService(
     IRequestValidator validator,
     IUnitOfWork unitOfWork,
     WhatsAppAssistantAgentReadPolicy readPolicy,
+    IWhatsAppAssistantAgentCache cache,
     ILogger<WhatsAppAssistantAgentService> logger) : IWhatsAppAssistantAgentService
 {
     public Task<Result<WhatsAppAssistantAgentResponse>> GetAsync(CancellationToken cancellationToken) =>
@@ -39,23 +41,28 @@ internal sealed class WhatsAppAssistantAgentService(
                 var agent = await agents.GetMainAsync(ct);
                 if (agent is null)
                 {
-                    if (request.ExpectedRevision != 0) return Result.Failure(WhatsAppAssistantAgentErrors.RevisionConflict);
+                    if (request.ExpectedRevision != 0) return Result.Failure<WhatsAppAssistantAgentRow>(WhatsAppAssistantAgentErrors.RevisionConflict);
                     agent = WhatsAppAssistantAgent.Create(request.OriginalCulture);
                     agents.Add(agent);
                 }
                 else if (agent.Revision != request.ExpectedRevision || agent.OriginalCulture != request.OriginalCulture)
                 {
-                    return Result.Failure(WhatsAppAssistantAgentErrors.RevisionConflict);
+                    return Result.Failure<WhatsAppAssistantAgentRow>(WhatsAppAssistantAgentErrors.RevisionConflict);
                 }
 
                 var supportCaseActive = request.SupportCaseActive ?? agent.SupportCaseActive;
                 var updated = agent.Update(request.Profile, request.Cases, request.Fallback, request.Limits, supportCaseActive);
-                if (updated.IsFailure) return Result.Failure(updated.Error);
+                if (updated.IsFailure) return Result.Failure<WhatsAppAssistantAgentRow>(updated.Error);
+                var row = new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases,
+                    agent.Fallback, agent.Limits, agent.SupportCaseActive);
                 // What the model reads of the agent has to fit one read of the engine: the save says so, never a conversation.
-                return WhatsAppAssistantAgentViewPolicy.Fits(new(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive), supportInstalled)
-                    ? Result.Success() : Result.Failure(FieldErrors.Validation("cases", WhatsAppAssistantAgentValidationMessages.TooLong));
+                return WhatsAppAssistantAgentViewPolicy.Fits(row, supportInstalled)
+                    ? Result.Success(row)
+                    : Result.Failure<WhatsAppAssistantAgentRow>(FieldErrors.Validation("cases", WhatsAppAssistantAgentValidationMessages.TooLong));
             }, CommitPolicy.OnSuccess, cancellationToken);
-            return saved.IsFailure ? saved.Error : await readPolicy.ReadAsync(cancellationToken);
+            if (saved.IsFailure) return saved.Error;
+            await cache.InvalidateAsync(CancellationToken.None);
+            return await readPolicy.ReadAsync(saved.Value, cancellationToken);
         });
     }
 

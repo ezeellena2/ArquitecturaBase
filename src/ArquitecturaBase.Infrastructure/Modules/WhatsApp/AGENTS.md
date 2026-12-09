@@ -6,6 +6,7 @@ Adaptadores del módulo opcional. Leé [WhatsApp](../../../../docs/features/what
 - Clientes de Graph: `WhatsAppCloudClient` (mensajes), `WhatsAppFlowClient` (Flows, preview y retiro), `WhatsAppMediaClient` (descarga), `WhatsAppMediaUploadClient` (documentos), `WhatsAppPricingAnalyticsClient` (consumo) y `WhatsAppFlowEnvironment` (cuenta WABA y número).
 - Webhook: firma, lectura del lote y reintento único. Cola de acceso cifrada: `WhatsAppSendQueue`, codec y `WhatsAppMessageSource`. Protectores de Flows, sesiones y respuestas.
 - Jobs, `Messaging/` y `LiveNotices/`: `WhatsAppMessageRetentionJob` (`WhatsAppMessageRetentionService`, Hangfire); Wolverine (acceso, chat y Flows); `WhatsAppChatLiveNoticeInterceptor` (`whatsapp.chat`, ADR 0043); `WhatsAppDispatchCoordinator` (lease en Redis).
+- [Caching](Caching/AGENTS.md): proyecciones compartidas de ajustes, agente principal y consumo de Meta.
 - Registro, opciones, salud y versiones `Disabled*` para el transporte apagado.
 
 ## Al modificar

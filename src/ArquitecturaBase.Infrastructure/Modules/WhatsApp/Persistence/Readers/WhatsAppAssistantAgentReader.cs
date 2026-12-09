@@ -1,16 +1,39 @@
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Infrastructure.Caching;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Caching;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 
-internal sealed class WhatsAppAssistantAgentReader(ApplicationDbContext db) : IWhatsAppAssistantAgentReader
+internal sealed class WhatsAppAssistantAgentReader(ApplicationDbContext db, RedisCache cache, ILogger<WhatsAppAssistantAgentReader> logger)
+    : IWhatsAppAssistantAgentReader
 {
-    public Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken) =>
-        db.Set<WhatsAppAssistantAgent>().AsNoTracking().Where(agent => agent.IsMain)
+    private static readonly TimeSpan Expiration = TimeSpan.FromMinutes(5);
+    private static long lastWarning;
+
+    public async Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction is not null) return await ReadMainAsync(db, cancellationToken);
+
+        try
+        {
+            return await cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, WhatsAppAssistantAgentRow?>(
+                WhatsAppAssistantAgentCache.Key, 0, static (context, _, token) => ReadMainAsync(context, token), Expiration, cancellationToken);
+        }
+        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+        {
+            WhatsAppCacheLog.Fallback(logger, ref lastWarning, "main assistant agent", exception);
+            return await ReadMainAsync(db, cancellationToken);
+        }
+    }
+
+    private static Task<WhatsAppAssistantAgentRow?> ReadMainAsync(ApplicationDbContext context, CancellationToken cancellationToken) =>
+        context.Set<WhatsAppAssistantAgent>().AsNoTracking().Where(agent => agent.IsMain)
             .Select(agent => new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive))
             .SingleOrDefaultAsync(cancellationToken);
 

@@ -12,7 +12,7 @@ internal sealed class DisabledWhatsAppFlowEnvironment(IWhatsAppSettingsReader se
 {
     public bool IsConfigured => false;
     public async Task<TimeSpan> FindSessionLifetimeAsync(CancellationToken cancellationToken) =>
-        TimeSpan.FromHours((await settings.FindAsync(cancellationToken)).FlowSessionLifetimeHours);
+        TimeSpan.FromHours((await settings.FindCachedAsync(cancellationToken)).FlowSessionLifetimeHours);
     public Result<WhatsAppFlowAccountContext> ConfiguredAccount() => FlowErrors.AccountUnavailable;
     public Task<Result<WhatsAppFlowAccountContext>> VerifyAccountAsync(CancellationToken cancellationToken) =>
         Task.FromResult<Result<WhatsAppFlowAccountContext>>(FlowErrors.AccountUnavailable);

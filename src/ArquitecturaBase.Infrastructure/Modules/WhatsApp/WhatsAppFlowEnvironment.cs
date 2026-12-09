@@ -14,7 +14,7 @@ internal sealed class WhatsAppFlowEnvironment(IOptions<WhatsAppOptions> options,
     : IWhatsAppFlowEnvironment
 {
     public async Task<TimeSpan> FindSessionLifetimeAsync(CancellationToken cancellationToken) =>
-        TimeSpan.FromHours((await settings.FindAsync(cancellationToken)).FlowSessionLifetimeHours);
+        TimeSpan.FromHours((await settings.FindCachedAsync(cancellationToken)).FlowSessionLifetimeHours);
     public bool IsConfigured => NumericId(options.Value.WabaId) && NumericId(options.Value.PhoneNumberId)
         && !string.IsNullOrWhiteSpace(options.Value.AccessToken) && options.Value.GraphApiVersion == WhatsAppFlowProfile.GraphApiVersion;
     public Result<WhatsAppFlowAccountContext> ConfiguredAccount()

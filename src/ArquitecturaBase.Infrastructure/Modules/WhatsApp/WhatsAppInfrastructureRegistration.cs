@@ -2,11 +2,13 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.LiveNotices;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
@@ -57,6 +59,9 @@ public static class WhatsAppInfrastructureRegistration
     {
         // H16: the protector of the chat content, fixed before any worker starts.
         services.AddHostedService<WhatsAppChatContentStartup>();
+        services.AddSingleton<IWhatsAppSettingsCache, WhatsAppSettingsCache>();
+        services.AddSingleton<IWhatsAppAssistantAgentCache, WhatsAppAssistantAgentCache>();
+        services.AddScoped<IWhatsAppUsageCache, WhatsAppUsageCache>();
 
         // Los repositorios y el lector del módulo, siempre: los usan la retención, los servicios del módulo y el estado de
         // entrega de las invitaciones aunque WhatsApp esté apagado. Solo este registro nombra sus clases concretas

@@ -4,9 +4,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 
 public interface IWhatsAppSettingsReader
 {
-    /// <summary>
-    /// Configuración › WhatsApp as saved, or the values of before the screen (revision 0) before the first save. Read on every use, never
-    /// kept: a save changes the next send, code or clearing, in any copy of the Api.
-    /// </summary>
+    /// <summary>The configuration snapshot, with the default values at revision zero until the first save.</summary>
+    Task<WhatsAppSettingsResponse> FindCachedAsync(CancellationToken cancellationToken);
+
+    /// <summary>The current settings for enforcing the country policy and content retention.</summary>
     Task<WhatsAppSettingsResponse> FindAsync(CancellationToken cancellationToken);
 }

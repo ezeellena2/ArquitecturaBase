@@ -25,6 +25,8 @@ internal sealed class FakeWhatsAppSettings : IWhatsAppSettingsReader, IWhatsAppS
         return new FakeWhatsAppSettings { Saved = settings };
     }
 
+    public Task<WhatsAppSettingsResponse> FindCachedAsync(CancellationToken cancellationToken) => FindAsync(cancellationToken);
+
     public Task<WhatsAppSettingsResponse> FindAsync(CancellationToken cancellationToken)
     {
         Reads++;

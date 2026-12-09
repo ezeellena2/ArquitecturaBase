@@ -25,7 +25,7 @@ internal sealed class WhatsAppPhoneChannel(
     public bool IsEnabled => availability.IsEnabled;
 
     public async Task<IReadOnlyList<string>> ListCountriesAsync(CancellationToken cancellationToken) =>
-        availability.IsEnabled ? (await settings.FindAsync(cancellationToken)).AllowedCountries : [];
+        availability.IsEnabled ? (await settings.FindCachedAsync(cancellationToken)).AllowedCountries : [];
 
     public string? DisplayNumber => availability.IsEnabled ? options.Value.DisplayPhoneNumber : null;
 

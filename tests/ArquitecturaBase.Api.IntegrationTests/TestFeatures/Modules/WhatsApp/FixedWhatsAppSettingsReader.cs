@@ -11,6 +11,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 internal sealed class FixedWhatsAppSettingsReader(int messageRetentionDays = WhatsAppSettings.DefaultMessageRetentionDays,
     int flowSessionLifetimeHours = WhatsAppSettings.DefaultFlowSessionLifetimeHours, IReadOnlyList<string>? allowedCountries = null) : IWhatsAppSettingsReader
 {
+    public Task<WhatsAppSettingsResponse> FindCachedAsync(CancellationToken cancellationToken) => FindAsync(cancellationToken);
+
     public Task<WhatsAppSettingsResponse> FindAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new WhatsAppSettingsResponse(0, flowSessionLifetimeHours, allowedCountries ?? WhatsAppSettings.DefaultAllowedCountries,
             messageRetentionDays));

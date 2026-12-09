@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Validation;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
@@ -105,6 +106,11 @@ public sealed class WhatsAppSettingsServiceTests
         public WhatsAppSettingsService Service { get; }
 
         public Host() => Service = new(Settings, Settings, RequestValidators.For(new UpdateWhatsAppSettingsRequestValidator()), UnitOfWork,
-            NullLogger<WhatsAppSettingsService>.Instance);
+            new Cache(), NullLogger<WhatsAppSettingsService>.Instance);
+    }
+
+    private sealed class Cache : IWhatsAppSettingsCache
+    {
+        public Task InvalidateAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

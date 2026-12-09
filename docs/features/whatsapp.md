@@ -140,9 +140,11 @@ de `WhatsAppClientCapabilitySource`):
   `WhatsApp.Settings.RevisionConflict` si otro guardó antes, y cada problema en su ruta (un país que no es un código, en
   `allowedCountries[1]`). Los países van por su código ISO 3166-1 alfa-2 en mayúsculas, hasta 250, y se guardan sin repetir y en
   orden; la entidad vuelve a revisar los rangos y tiene la última palabra (`WhatsApp.Settings.Invalid`).
-- **Lectura.** Cada uso lee la fila (`IWhatsAppSettingsReader`), sin caché: un cambio vale desde el pedido siguiente, sin
-  reiniciar. Un formulario ya enviado conserva el vencimiento con que salió; un contenido ya guardado se borra con el plazo
-  vigente en la corrida que lo encuentra.
+- **Lectura.** Redis comparte las proyecciones `whatsapp:settings:v1` y `whatsapp:assistant-agent:main:v1` durante 300 s.
+  Cada PUT confirmado descarta su proyección en todas las instancias, aun si se corta el pedido. Si Redis no responde, se
+  lee PostgreSQL. El guardado conserva su resultado y la entrada previa vence por TTL si falla el descarte. Dentro de una
+  transacción, los lectores consultan PostgreSQL. La validación del país y la retención del contenido también leen la base
+  para aplicar el valor vigente. Un formulario ya enviado conserva el vencimiento con que salió.
 
 ### Consumo (2026-11-27)
 
@@ -161,13 +163,16 @@ que informa Meta, que es lo que cobra. `GET /api/whatsapp/usage?month=yyyy-MM` (
   `volume` y `cost` se suman por `pricing_category` en todos los puntos (`WhatsAppUsagePolicy`), con la categoría tal como la manda
   Meta (también una que la app no conoce), de la más cara a la más barata y después por nombre; el costo va en la moneda de la
   cuenta (`currency`) y sin redondear. El número se muestra con el formato internacional (`+54 9 3406 40-1234`).
-- **Sin reintentos ni caché ni nada guardado** ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)): espera 15 s.
+- **Caché de consumo.** Redis comparte las respuestas válidas durante 10 minutos para el mes actual y 6 horas para un mes
+  cerrado. La clave distingue WABA, HMAC del número normalizado, mes, zona y si el mes está abierto o cerrado. Si Redis no
+  responde, se consulta Meta. Si la respuesta llegó antes de fallar su publicación, se devuelve esa misma respuesta.
+- **Plazo de Meta.** La consulta espera 15 s y no reintenta.
   Una respuesta que no es 2xx, el plazo vencido, una falla de red o un cuerpo que no se entiende (más de 1 MiB, sin `currency` o un
   punto sin categoría, `volume` entero o `cost`) son `WhatsApp.Usage.Unavailable`, que sale como 500 con su código, como los demás
   proveedores que no contestan (`Ai.Places.Unavailable`): la pantalla lo dice y ofrece reintentar. Un `pricing_analytics`, un
   `data` o un `data_points` que falta es un mes sin mensajes. Un 401 o un 403 también llegan a la salud (`whatsapp_business_management`).
   El log dice el status, el plazo o el tipo de falla, nunca el token ni el número.
-- **Cupo de Meta:** cada lectura gasta el cupo de `whatsapp_business_management` de la app en la WABA, el mismo de Flows, así que
+- **Cupo de Meta:** cada consulta que llega a Meta gasta el cupo de `whatsapp_business_management` de la app en la WABA, el mismo de Flows, así que
   la ruta tiene su rate limit por operador (`whatsapp-usage`, `RateLimiting:WhatsAppUsagePermitLimit`, 10 por minuto).
 - **Lo que no se verifica todavía:** Meta arma los días en su propia zona (su ejemplo empieza a las 07:00 UTC), así que el día
   del borde entre dos meses puede caer en el otro según cómo recorte; y si `DisplayPhoneNumber` no coincide con el número de Meta

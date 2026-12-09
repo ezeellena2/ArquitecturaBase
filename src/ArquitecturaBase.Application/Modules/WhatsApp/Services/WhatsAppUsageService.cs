@@ -4,7 +4,7 @@ using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Configuration;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -18,9 +18,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// Consumo de WhatsApp (T7, PR14 to PR16): the month is the business's (<see cref="BusinessMonth"/>, in the zone of Configuración › General),
 /// from the current one back to eleven before, because Meta keeps a year. Without the account or the installation's number
 /// (<c>WhatsApp:DisplayPhoneNumber</c>) it says so without asking Meta; otherwise it reads <c>pricing_analytics</c> from the start of the month
-/// up to its end or now, whichever comes first, and sums it. Nothing is saved or cached: it is an external figure to show (ADR 0018).
+/// up to its end or now, whichever comes first, and sums it. Successful analytics are cached for that business month.
 /// </summary>
-internal sealed class WhatsAppUsageService(IWhatsAppPricingAnalyticsClient analytics, ISystemSettingsReader settings, IOptions<WhatsAppLoginOptions> options,
+internal sealed class WhatsAppUsageService(IWhatsAppUsageCache analytics, ISystemSettingsReader settings, IOptions<WhatsAppLoginOptions> options,
     IPhoneNumberParser phoneNumbers, TimeProvider timeProvider, ILogger<WhatsAppUsageService> logger) : IWhatsAppUsageService
 {
     // Meta keeps the analytics of a year: the current month and the eleven before it.
@@ -43,7 +43,8 @@ internal sealed class WhatsAppUsageService(IWhatsAppPricingAnalyticsClient analy
             if (!analytics.IsConfigured || digits.Length == 0) return WhatsAppUsageResponse.NotConfigured(text);
 
             var (startUtc, endUtc) = BusinessMonth.Bounds(month, zone);
-            var read = await analytics.ReadAsync(digits, startUtc, endUtc < nowUtc ? endUtc : nowUtc, cancellationToken);
+            var read = await analytics.ReadAsync(new WhatsAppUsageRead(digits, text, zone.Id, startUtc,
+                endUtc < nowUtc ? endUtc : nowUtc, month == current), cancellationToken);
             if (read.IsFailure) return read.Error;
             var phone = phoneNumbers.Parse(null, "+" + digits);
             return WhatsAppUsagePolicy.Summarize(text, phone.IsSuccess ? phoneNumbers.FormatInternational(phone.Value) : "+" + digits, read.Value);

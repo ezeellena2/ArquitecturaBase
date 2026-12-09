@@ -1,5 +1,5 @@
 using ArquitecturaBase.Application.Modules.WhatsApp.Configuration;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
@@ -145,7 +145,7 @@ public sealed class WhatsAppUsageServiceTests
         public WhatsAppUsageService Service { get; }
     }
 
-    private sealed class FakePricingAnalytics(bool configured) : IWhatsAppPricingAnalyticsClient
+    private sealed class FakePricingAnalytics(bool configured) : IWhatsAppUsageCache
     {
         public List<(string PhoneNumber, DateTime StartUtc, DateTime EndUtc)> Reads { get; } = [];
 
@@ -153,9 +153,9 @@ public sealed class WhatsAppUsageServiceTests
 
         public bool IsConfigured => configured;
 
-        public Task<Result<WhatsAppPricingAnalytics>> ReadAsync(string phoneNumber, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken)
+        public Task<Result<WhatsAppPricingAnalytics>> ReadAsync(WhatsAppUsageRead request, CancellationToken cancellationToken)
         {
-            Reads.Add((phoneNumber, startUtc, endUtc));
+            Reads.Add((request.PhoneNumber, request.StartUtc, request.EndUtc));
             return Task.FromResult(Next);
         }
     }
