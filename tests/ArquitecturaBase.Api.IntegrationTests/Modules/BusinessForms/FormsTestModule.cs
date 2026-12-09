@@ -1,11 +1,17 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
+using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Migrations;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 internal sealed class FormsTestModule : IApiTestModule
 {
+    public async Task ConfigureSchemaAsync(ApplicationDbContext db, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlRawAsync(FormCatalogReferenceSql.Up, cancellationToken);
+
     public IReadOnlyCollection<string> Routes => [
         "GET /api/forms/recipient-samples", "POST /api/forms/definitions/{id:guid}/recipient-previews", "POST /api/forms/recipient-maximums",
         "GET /api/forms/person-attributes", "POST /api/forms/person-attributes", "PUT /api/forms/person-attributes/{id:guid}",

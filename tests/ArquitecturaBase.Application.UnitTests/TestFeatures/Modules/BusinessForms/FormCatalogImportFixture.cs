@@ -187,6 +187,8 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         return Task.CompletedTask;
     }
     public Task<BusinessFormCatalog?> GetAsync(Guid id, CancellationToken ct) => Task.FromResult(Exists && Catalog.Id == id ? Catalog : null);
+    public Task<BusinessFormCatalog?> GetForDeletionAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public Task<BusinessFormCatalog?> GetByCreationRequestAsync(Guid actorId, Guid requestId, CancellationToken ct) => Task.FromResult<BusinessFormCatalog?>(null);
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken ct)
@@ -197,7 +199,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
     }
     public void Add(BusinessFormCatalog catalog) => throw new NotSupportedException();
     public void Remove(BusinessFormCatalog catalog) => throw new NotSupportedException();
-    public Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public void AddItems(IEnumerable<BusinessFormCatalogItem> items) { Assert.True(Work.InTransaction); Items.AddRange(items); }
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)

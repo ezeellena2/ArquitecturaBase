@@ -19,7 +19,7 @@ public sealed class FormMissingRequestReaderTests(ApiFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         try
         {
-            await db.Database.EnsureCreatedAsync(Ct);
+            await ApiFactory.EnsureTestSchemaAsync(db, Ct);
             var discarded = BusinessFormMissingTopic.Create("Discarded topic", "Fictitious discarded request.", "en").Value;
             Assert.True(discarded.Discard(1, Guid.CreateVersion7(), factory.Clock.GetUtcNow().UtcDateTime).IsSuccess);
             var pending = BusinessFormMissingTopic.Create("Pending topic", "Fictitious pending request.", "en").Value;

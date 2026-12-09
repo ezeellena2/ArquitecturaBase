@@ -2023,6 +2023,58 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.ToTable("BusinessFormCatalogItems", (string)null);
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalogReference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CatalogFieldId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CatalogId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CountsAsActiveUsage")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReferenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SubTargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("TargetKind")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceId")
+                        .HasFilter("\"TargetKind\" = 0");
+
+                    b.HasIndex("CatalogId", "CatalogFieldId")
+                        .HasFilter("\"CatalogFieldId\" IS NOT NULL");
+
+                    b.HasIndex("CatalogId", "CountsAsActiveUsage");
+
+                    b.HasIndex("CatalogId", "ReferenceId");
+
+                    b.HasIndex("TargetKind", "TargetId");
+
+                    b.HasIndex(new[] { "CatalogId", "TargetKind", "TargetId", "ReferenceId", "SubjectId" }, "UX_BusinessFormCatalogReferences_Dedup")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "CatalogId", "TargetKind", "TargetId", "ReferenceId", "SubjectId" }, "UX_BusinessFormCatalogReferences_Dedup"), false);
+
+                    b.ToTable("BusinessFormCatalogReferences", (string)null);
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6386,6 +6438,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalogItem", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalog", null)
+                        .WithMany()
+                        .HasForeignKey("CatalogId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalogReference", b =>
                 {
                     b.HasOne("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalog", null)
                         .WithMany()

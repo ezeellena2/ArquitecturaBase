@@ -26,6 +26,15 @@ internal sealed class FormCatalogRepository(ApplicationDbContext dbContext) : IF
     public Task<BusinessFormCatalog?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCatalog>().SingleOrDefaultAsync(value => value.Id == id, cancellationToken);
 
+    public Task<BusinessFormCatalog?> GetForDeletionAsync(Guid id, CancellationToken cancellationToken)
+    {
+        dbContext.RequireTransaction();
+        // The reference recorder takes a shared key lock on each catalog it resolves. Wait for those writes before reading uses.
+        return dbContext.Set<BusinessFormCatalog>().FromSql($"""
+            SELECT * FROM "BusinessFormCatalogs" WHERE "Id" = {id} FOR UPDATE
+            """).SingleOrDefaultAsync(cancellationToken);
+    }
+
     public Task<BusinessFormCatalog?> GetByCreationRequestAsync(Guid actorId, Guid requestId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCatalog>().SingleOrDefaultAsync(value => value.CreatedBy == actorId && value.CreationRequestId == requestId, cancellationToken);
 
@@ -41,23 +50,21 @@ internal sealed class FormCatalogRepository(ApplicationDbContext dbContext) : IF
         dbContext.Set<BusinessFormCatalog>().Add(catalog);
     }
 
-    // Only a catalog nothing has ever used: the service checks it under the definitions, catalog and folders locks.
+    // Only a catalog nothing has ever used, checked under the catalog lock.
     public void Remove(BusinessFormCatalog catalog)
     {
         dbContext.RequireTransaction();
         dbContext.Set<BusinessFormCatalog>().Remove(catalog);
     }
 
-    public async Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken)
+    public async Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
-        var memberships = await dbContext.Set<BusinessFormFolderMembership>()
-            .Where(membership => membership.ItemKind == FormFolderItemKind.Catalog && membership.ItemId == catalogId)
-            .ToListAsync(cancellationToken);
-        if (memberships.Count > 0)
-        {
-            dbContext.Set<BusinessFormFolderMembership>().RemoveRange(memberships);
-        }
+        // Physical deletion under the owning locks. Audit metadata is set only on additions and updates.
+        await dbContext.Database.ExecuteSqlAsync($"""
+            DELETE FROM "BusinessFormCatalogItems" WHERE "CatalogId" = {catalogId};
+            DELETE FROM "FormFolderMemberships" WHERE "ItemKind" = 'Catalog' AND "ItemId" = {catalogId};
+            """, cancellationToken);
     }
 
     // Only an item nothing uses: the service checks it under the catalog lock. The deferred unique keys allow renumbering.

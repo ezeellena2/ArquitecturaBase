@@ -25,7 +25,7 @@ internal sealed record FormMissingRequestScenario(ApiFactory Factory,Guid Subjec
         var scenario=new FormMissingRequestScenario(factory,default,default,default,culture,suffix,host);
         if(host is not null)
         {
-            await scenario.ScopeAsync(services=>services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
+            await scenario.ScopeAsync(services=>ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
             await host.Services.SeedDatabaseAsync(ct);
         }
         var actors = await scenario.InTransactionAsync(async services =>

@@ -24,7 +24,7 @@ las capturas, aprobaciones, anulaciones o ediciones sobre formularios distintos 
 
 1. **Particionar la concurrencia de Formularios por agregado:** la autoría usa `"forms:definitions"` al crear, al cambiar el
    nombre visible o el prefijo y si la primera lectura observa una revisión distinta de la esperada. La purga global de
-   `FormDraftChanges`, el borrado de catálogos u opciones y las operaciones
+   `FormDraftChanges`, el borrado de opciones y las operaciones
    transversales de Datos de personas conservan el lock global. Toda escritura sobre un formulario existente adquiere su propio candado
    `"forms:definition:{definitionId:N}"`, serializando numeración (`AllocateRecordNumber`), captura, corrección, anulación,
    aprobaciones, acciones, reglas, diseño PDF, sugerencias, publicación y ciclo de vida de ese formulario sin bloquear a los
@@ -33,16 +33,18 @@ las capturas, aprobaciones, anulaciones o ediciones sobre formularios distintos 
    recibo → `forms:definitions` (cuando corresponde) →
    `forms:definition:{definitionId}` (ordenados cuando hay varios) → `forms:person-attributes` si hay filtros por persona → `forms:catalog-key:{key}` →
    `forms:catalog:{catalogId}` (ordenados) → `forms:folders`.
-   Un guardado de borrador sin lock global toma los locks de sus catálogos fuente y los de las opciones fijas de sus filtros.
-   Si el guardado se confirma primero, el borrado de catálogos u opciones y los cambios de atributos ven el nuevo uso. La
-   existencia y la actividad de la fuente se validan al publicar.
+   Cada guardado de borrador toma los locks de sus catálogos fuente y los de las opciones fijas de sus filtros.
+   El borrado de un catálogo toma su candado, bloquea su fila antes de consultar el índice y toma carpetas al borrar.
+   Si el guardado se confirma primero, el borrado ve el nuevo uso. La existencia y la actividad de la fuente se
+   validan al publicar.
 2. **Cachear la configuración del módulo (`BusinessFormsSettings`) en Redis:** `FormSettingsReader` carga `settings:forms:v1`
    con `RedisCache.GetOrCreateInOwnScopeAsync` y TTL de 60 s. `FormSettingsCache` invalida la clave después del commit de
    `FormSettingsService.UpdateAsync`. Si Redis no responde, el lector usa PostgreSQL ([ADR 0032](0032-sin-redis-la-app-sigue.md)).
 3. **Mantener transaccionalmente la tabla `BusinessFormCatalogReferences` (`EC-6`):** cada escritura que vincule o desvincule
-   un catálogo actualiza ese índice relacional dentro de su mismo `IUnitOfWork.ExecuteInTransactionAsync` (con backfill
-   idempotente al arrancar mediante `IDatabaseSeedParticipant`), resolviendo conteos de uso y bloqueos de borrado por índices
-   B-Tree sin abrir JSONB históricos en lecturas.
+   un catálogo actualiza ese índice relacional dentro de su mismo `IUnitOfWork.ExecuteInTransactionAsync`. Los triggers
+   de PostgreSQL registran las filas dueñas que cambian, también en operaciones por conjunto y desde la imagen anterior.
+   Comparten la extracción con el backfill idempotente al arrancar mediante `IDatabaseSeedParticipant`.
+   El índice conserva la identidad de cada versión y respuesta para los conteos de BC1-A.
 4. **Prohibir la carga completa de opciones (`ListAllItemsAsync`) fuera de exportación e importación masiva (`EC-7`):** toda
    página, desplegable, vista previa o validación resuelve en SQL únicamente los identificadores requeridos o delega en
    búsqueda paginada en servidor.

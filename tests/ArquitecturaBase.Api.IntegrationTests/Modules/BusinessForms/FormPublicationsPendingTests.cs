@@ -143,7 +143,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         options.UseNpgsql(connection);
         options.UseOpenIddict<Guid>();
         await using var db = new TestFeatures.TestDbContext(options.Options);
-        await db.Database.EnsureCreatedAsync(Ct);
+        await ApiFactory.EnsureTestSchemaAsync(db, Ct);
         try
         {
             var acceptedAt = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);

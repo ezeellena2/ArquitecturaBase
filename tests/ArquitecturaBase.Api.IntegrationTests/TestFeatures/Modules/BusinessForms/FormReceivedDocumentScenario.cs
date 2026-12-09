@@ -67,7 +67,7 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
         });
         if (isolated)
         {
-            await Scope(host, services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
+            await Scope(host, services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
             await host.Services.SeedDatabaseAsync(ct);
         }
         var publisher = await PersonAsync(host, "Publica Documentos", [BusinessFormsPermissions.Publish], "es", ct);

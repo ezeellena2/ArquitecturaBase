@@ -84,7 +84,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
     }
     private async Task InitializeAsync(IReadOnlyList<string> additionalPermissions, CancellationToken ct)
     {
-        await ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
+        await ScopeAsync(services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
         await Host.Services.SeedDatabaseAsync(ct);
         Forms.CanCompleteAsync = (recipient, token) => ScopeAsync(services => services.GetRequiredService<IPermissionService>().HasPermissionAsync(recipient, "formrecords.create", token));
         Forms.CanReadAsync = (actor, token) => ScopeAsync(services => services.GetRequiredService<IPermissionService>().HasPermissionAsync(actor, "formrecords.read", token));

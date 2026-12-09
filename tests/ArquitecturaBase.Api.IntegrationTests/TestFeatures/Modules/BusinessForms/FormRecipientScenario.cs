@@ -53,7 +53,7 @@ internal sealed class FormRecipientScenario(WebApplicationFactory<Program> host,
             builder.UseSetting("ConnectionStrings:appdb", connectionString);
             if (services is not null) builder.ConfigureTestServices(services);
         }), connectionString);
-        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
+        await scenario.ScopeAsync(services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
         await scenario.Host.Services.SeedDatabaseAsync(ct);
         await scenario.InTransactionAsync(async services =>
         {

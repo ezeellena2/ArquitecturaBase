@@ -124,7 +124,17 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         options.UseOpenIddict<Guid>();
 
         await using var schema = new TestDbContext(options.Options);
-        await schema.Database.EnsureCreatedAsync(cancellationToken);
+        await EnsureTestSchemaAsync(schema, cancellationToken);
+    }
+
+    internal static async Task<bool> EnsureTestSchemaAsync(ApplicationDbContext schema, CancellationToken cancellationToken)
+    {
+        var created = await schema.Database.EnsureCreatedAsync(cancellationToken);
+        if (created)
+        {
+            foreach (var module in ApiTestModules.All) await module.ConfigureSchemaAsync(schema, cancellationToken);
+        }
+        return created;
     }
 
     public override async ValueTask DisposeAsync()

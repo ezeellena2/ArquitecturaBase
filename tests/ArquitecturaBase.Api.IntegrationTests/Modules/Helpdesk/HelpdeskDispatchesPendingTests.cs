@@ -203,7 +203,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         builder.UseNpgsql(connection);
         builder.UseOpenIddict<Guid>();
         await using var db = new TestFeatures.TestDbContext(builder.Options);
-        await db.Database.EnsureCreatedAsync(Ct);
+        await ApiFactory.EnsureTestSchemaAsync(db, Ct);
         try
         {
             var t0 = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);

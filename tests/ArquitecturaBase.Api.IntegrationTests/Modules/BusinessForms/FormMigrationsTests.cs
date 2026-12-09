@@ -1,4 +1,6 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Seed;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -16,6 +18,52 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed class FormMigrationsTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Catalog_reference_backfill_preserves_a_legacy_draft_on_upgrade_and_downgrade()
+    {
+        const string previous = "20261209145426_AddBusinessFormRecordValueTypedIndexes";
+        await using var emptyDatabase = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("catalogreferences")));
+        await using var scope = emptyDatabase.Services.CreateAsyncScope();
+        await using var db = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        var migrator = db.GetService<IMigrator>();
+
+        try
+        {
+            await migrator.MigrateAsync(previous, Ct);
+            var catalog = BusinessFormCatalog.CreateManual("es", new Dictionary<string, string> { ["es"] = "Origen" },
+                new Dictionary<string, string>());
+            var definition = BusinessFormDefinition.Create();
+            var draft = $$$"""{"format":1,"fields":[{"type":"choice","source":{"catalog":"{{{catalog.Id:D}}}"}}]}""";
+            Assert.True(definition.SetDraft(1, "Formulario", """{"es":"Formulario"}""", "MIGCAR", "es",
+                """{"es":"Enviar"}""", draft, 1, creating: true).IsSuccess);
+            var now = factory.Clock.GetUtcNow().UtcDateTime;
+            db.Add(catalog).Property(nameof(BusinessFormCatalog.CreatedAtUtc)).CurrentValue = now;
+            db.Add(definition).Property(nameof(BusinessFormDefinition.CreatedAtUtc)).CurrentValue = now;
+            await db.SaveChangesAsync(Ct);
+
+            await db.Database.MigrateAsync(Ct);
+            var seeder = new FormCatalogReferenceBackfillSeeder(db);
+            await seeder.SeedAsync(Ct);
+            var indexed = await db.Set<BusinessFormCatalogReference>().SingleAsync(reference =>
+                reference.CatalogId == catalog.Id && reference.CountsAsActiveUsage, Ct);
+            Assert.Equal(definition.Id, indexed.TargetId);
+            await seeder.SeedAsync(Ct);
+            Assert.Equal(indexed.Id, await db.Set<BusinessFormCatalogReference>().Where(reference =>
+                reference.CatalogId == catalog.Id && reference.CountsAsActiveUsage).Select(reference => reference.Id).SingleAsync(Ct));
+
+            await migrator.MigrateAsync(previous, Ct);
+            db.ChangeTracker.Clear();
+            var preserved = await db.Set<BusinessFormDefinition>().SingleAsync(value => value.Id == definition.Id, Ct);
+            Assert.Contains(catalog.Id.ToString("D"), preserved.SchemaJson);
+            Assert.True(await db.Set<BusinessFormCatalog>().AnyAsync(value => value.Id == catalog.Id, Ct));
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(Ct);
+        }
+    }
 
     [Fact]
     public async Task Migrations_leave_the_catalog_position_key_deferred_and_drop_the_catalog_users_view()

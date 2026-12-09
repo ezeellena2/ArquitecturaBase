@@ -136,7 +136,7 @@ public sealed class WhatsAppSettingsEndpointsTests(ApiFactory factory)
         {
             var app = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", factory.NewDatabaseConnectionString("whatsapp_settings")));
             await using var scope = app.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct);
+            await ApiFactory.EnsureTestSchemaAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), ct);
             await app.Services.SeedDatabaseAsync(ct);
             return new Host(app);
         }

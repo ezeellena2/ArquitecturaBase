@@ -33,6 +33,7 @@ public static class BusinessFormsInfrastructureRegistration
         services.AddSingleton<IFormPublicationProcessor>(provider => provider.GetRequiredService<Workers.FormPublicationProcessor>());
         AddPublicationQueue(services, configuration);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IDatabaseSeedParticipant, FormVersionPresentationSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IDatabaseSeedParticipant, FormCatalogReferenceBackfillSeeder>());
         services.TryAddSingleton<IFormWorkbookWriter, Export.ClosedXmlFormWorkbookWriter>();
         services.TryAddSingleton<IFormSpreadsheetReader, Import.ClosedXmlFormSpreadsheetReader>();
         // The tests that build only this module read documents without a host, so without logging: they get the reader with no log.

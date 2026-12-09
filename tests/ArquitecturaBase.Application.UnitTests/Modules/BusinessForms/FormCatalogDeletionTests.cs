@@ -27,7 +27,7 @@ public sealed class FormCatalogDeletionTests
         var result = await CreateService(repository, reader, work).DeleteAsync(catalog.Id, new(1), Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(["definitions", "catalog:" + catalog.Id.ToString("N"), "folders"], repository.LockSteps);
+        Assert.Equal(["catalog:" + catalog.Id.ToString("N"), "folders"], repository.LockSteps);
         Assert.Null(repository.Catalog);
         Assert.Empty(repository.Items);
         Assert.DoesNotContain(catalog.Id, repository.CatalogsWithFolders);

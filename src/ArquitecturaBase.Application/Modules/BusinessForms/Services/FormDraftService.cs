@@ -98,16 +98,15 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
             && await repository.ExistsPrefixAsync(request.Prefix, definition!.Id, ct))
             return FieldErrors.On(FormDefinitionErrors.PrefixTaken, "prefix");
         var draft = resolved.Value.Draft;
-        // A save without the global lock shares the source locks with catalog deletion and changes to person attributes.
-        if (!locksGlobalDefinitions)
-        {
-            var sources = draft.Fields.Select(field => field.Source).OfType<FormQuestionSource>().ToArray();
-            var catalogIds = sources.Select(source => source.Catalog).OfType<Guid>().Distinct().ToArray();
-            var matches = sources.SelectMany(source => source.Match ?? []).ToArray();
-            var fixedItemIds = matches.Select(match => Guid.TryParse(match.Value, out var id) ? (Guid?)id : null)
-                .OfType<Guid>().Distinct().ToArray();
-            await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, matches.Any(match => match.PersonAttributeId.HasValue), ct);
-        }
+        // Source locks also protect creation and renaming now that catalog deletion no longer takes the global lock.
+        var sources = draft.Fields.Select(field => field.Source).OfType<FormQuestionSource>().ToArray();
+        var catalogIds = sources.Select(source => source.Catalog).OfType<Guid>().Distinct().ToArray();
+        var matches = sources.SelectMany(source => source.Match ?? []).ToArray();
+        var fixedItemIds = matches.Select(match => Guid.TryParse(match.Value, out var id) ? (Guid?)id : null)
+            .OfType<Guid>().Distinct().ToArray();
+        var usesPersonAttributes = matches.Any(match => match.PersonAttributeId.HasValue);
+        if (catalogIds.Length > 0 || fixedItemIds.Length > 0 || usesPersonAttributes)
+            await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, usesPersonAttributes, ct);
         var updated = definition!.SetDraft(request.ExpectedRevision ?? 1, request.Name[draft.Culture], FormDraftPolicy.Serialize(request.Name), request.Prefix, draft.Culture,
             FormDraftPolicy.Serialize(draft.SubmitLabel), FormDraftPolicy.Serialize(new FormQuestionSchema(1, draft.Fields, draft.Sections)), FormDraftPolicy.QuestionCount(draft.Fields), creating, request.OfferWhen,
             draft.AppOnly == true, draft.DocumentReading is { } reading ? FormDraftPolicy.Serialize(reading) : null);

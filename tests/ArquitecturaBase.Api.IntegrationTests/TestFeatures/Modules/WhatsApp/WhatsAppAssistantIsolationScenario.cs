@@ -77,7 +77,7 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
         try
         {
             using var author=scenario.setup.CreateClient();
-            await ScopeAsync(scenario.setup,services=>services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(Ct));
+            await ScopeAsync(scenario.setup,services=>ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), Ct));
             await scenario.setup.Services.SeedDatabaseAsync(Ct);
             scenario.ActorUserId=await ScopeAsync(scenario.setup,services=>WriteAsync(services,async token=>
             {

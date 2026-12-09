@@ -102,7 +102,7 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
         {
             using var setupClient = scenario.setup.CreateClient();
             await using (var scope = scenario.setup.Services.CreateAsyncScope())
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(Ct);
+                await ApiFactory.EnsureTestSchemaAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), Ct);
             await scenario.setup.Services.SeedDatabaseAsync(Ct);
             scenario.actor = await ScopeAsync(scenario.setup, services =>
                 WriteAsync(services, async token =>

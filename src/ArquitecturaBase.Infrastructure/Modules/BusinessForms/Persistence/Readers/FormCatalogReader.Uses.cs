@@ -5,8 +5,6 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 
 internal sealed partial class FormCatalogReader
 {
-    private const string UuidPattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
-
     // Every historical or active reference to each requested catalog, its options or its extra fields (BC1-A): forms (drafts,
     // all versions, deleted forms, filters, groupBy, conditions, document reading lookups and assistant proposal evidence),
     // responses (references, sealed catalog fields, typed values, JSON values and capture origins), all rule revisions, all
@@ -20,138 +18,44 @@ internal sealed partial class FormCatalogReader
             WITH requested("CatalogId", "Order") AS (
                 SELECT u."CatalogId", u."Order"
                 FROM UNNEST({0}::uuid[]) WITH ORDINALITY AS u("CatalogId", "Order")
-            ),
-            identities("CatalogId", "RefId") AS (
-                SELECT r."CatalogId", r."CatalogId"
-                FROM requested AS r
-                UNION
-                SELECT item."CatalogId", item."Id"
-                FROM "BusinessFormCatalogItems" AS item
-                WHERE item."CatalogId" = ANY({0}::uuid[])
-                UNION
-                SELECT cat."Id", (CASE WHEN (f.value ->> 'id') ~ {1} THEN (f.value ->> 'id')::uuid END)
-                FROM "BusinessFormCatalogs" AS cat
-                CROSS JOIN LATERAL jsonb_array_elements(COALESCE(cat."FieldsJson", jsonb_build_array())) AS f(value)
-                WHERE cat."Id" = ANY({0}::uuid[]) AND (f.value ->> 'id') ~ {1}
+            ), catalog_references AS MATERIALIZED (
+                SELECT ref.*
+                FROM "BusinessFormCatalogReferences" AS ref
+                JOIN requested AS r ON r."CatalogId" = ref."CatalogId"
+                WHERE ref."TargetKind" <> 0
             ),
             record_hits("CatalogId", "DefinitionId", "RecordId") AS (
-                SELECT ref."CatalogId", ref."DefinitionId", ref."RecordId"
-                FROM "BusinessFormRecordReferences" AS ref
-                WHERE ref."CatalogId" = ANY({0}::uuid[])
-                UNION
-                SELECT id."CatalogId", ref."DefinitionId", ref."RecordId"
-                FROM "BusinessFormRecordReferences" AS ref
-                JOIN identities AS id ON id."RefId" = ref."ItemId"
-                UNION
-                SELECT id."CatalogId", ref."DefinitionId", ref."RecordId"
-                FROM "BusinessFormRecordReferences" AS ref
-                CROSS JOIN LATERAL jsonb_path_query(ref."FieldValuesJson", '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE ref."FieldValuesJson" IS NOT NULL AND (s.value #>> ARRAY[]::text[]) ~ {1}
-                UNION
-                SELECT rcf."CatalogId", rcf."DefinitionId",
-                    COALESCE((
-                        SELECT r."Id"
-                        FROM "BusinessFormRecords" AS r
-                        WHERE r."DefinitionId" = rcf."DefinitionId" AND r."Number" = rcf."RecordNumber"
-                        ORDER BY r."CreatedAtUtc" ASC
-                        LIMIT 1
-                    ), rcf."Id")
-                FROM "BusinessFormRecordCatalogFields" AS rcf
-                WHERE rcf."CatalogId" = ANY({0}::uuid[])
-                UNION
-                SELECT id."CatalogId", rv."DefinitionId", rv."RecordId"
-                FROM "BusinessFormRecordValues" AS rv
-                JOIN identities AS id ON id."RefId" = rv."ChoiceId"
-                WHERE rv."ChoiceId" IS NOT NULL
-                UNION
-                SELECT id."CatalogId", rv."DefinitionId", rv."RecordId"
-                FROM "BusinessFormRecordValues" AS rv
-                JOIN identities AS id ON id."RefId" = (CASE WHEN rv."TextValue" ~ {1} THEN rv."TextValue"::uuid END)
-                WHERE rv."TextValue" IS NOT NULL AND rv."TextValue" ~ {1}
-                UNION
-                SELECT id."CatalogId", rec."DefinitionId", rec."Id"
-                FROM "BusinessFormRecords" AS rec
-                CROSS JOIN LATERAL jsonb_path_query(rec."ValuesJson", '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1}
-                UNION
-                SELECT id."CatalogId", rec."DefinitionId", rec."Id"
-                FROM "BusinessFormRecords" AS rec
-                CROSS JOIN LATERAL jsonb_path_query(rec."CaptureOriginJson", '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE rec."CaptureOriginJson" IS NOT NULL AND (s.value #>> ARRAY[]::text[]) ~ {1}
+                SELECT DISTINCT "CatalogId", "SubTargetId", "SubjectId" FROM catalog_references
+                WHERE "TargetKind" IN (9, 10, 11, 12)
             ),
             version_hits("CatalogId", "DefinitionId", "VersionId") AS (
-                SELECT id."CatalogId", v."DefinitionId", v."Id"
-                FROM "BusinessFormVersions" AS v
-                CROSS JOIN LATERAL jsonb_path_query(
-                    jsonb_build_array(v."SchemaJson", COALESCE(v."DocumentReadingJson", jsonb_build_array())),
-                    '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1}
-                GROUP BY id."CatalogId", v."DefinitionId", v."Id"
-            ),
-            draft_hits("CatalogId", "DefinitionId") AS (
-                SELECT id."CatalogId", d."Id"
-                FROM "FormDefinitions" AS d
-                CROSS JOIN LATERAL jsonb_path_query(
-                    jsonb_build_array(d."SchemaJson", COALESCE(d."DocumentReadingJson", jsonb_build_array()), COALESCE(d."ProposalEvidenceJson", jsonb_build_array())),
-                    '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1}
-                GROUP BY id."CatalogId", d."Id"
+                SELECT DISTINCT "CatalogId", "SubTargetId", "TargetId" FROM catalog_references
+                WHERE "TargetKind" = 2
             ),
             form_hits("CatalogId", "DefinitionId") AS (
-                SELECT "CatalogId", "DefinitionId" FROM draft_hits
+                SELECT "CatalogId", "TargetId" FROM catalog_references WHERE "TargetKind" = 1
                 UNION
                 SELECT "CatalogId", "DefinitionId" FROM version_hits
             ),
             rule_hits("CatalogId", "DefinitionId") AS (
-                SELECT id."CatalogId", rs."DefinitionId"
-                FROM "BusinessFormRuleSets" AS rs
-                CROSS JOIN LATERAL jsonb_path_query(
-                    jsonb_build_array(rs."RulesJson", rs."QuestionSchemaJson"),
-                    '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1}
-                GROUP BY id."CatalogId", rs."DefinitionId"
+                SELECT DISTINCT "CatalogId", "SubTargetId" FROM catalog_references WHERE "TargetKind" = 3
             ),
             suggestion_hits("CatalogId", "DefinitionId") AS (
-                SELECT id."CatalogId", ss."DefinitionId"
-                FROM "BusinessFormSuggestions" AS ss
-                CROSS JOIN LATERAL jsonb_path_query(ss."SuggestionsJson", '$.** ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1}
-                GROUP BY id."CatalogId", ss."DefinitionId"
+                SELECT DISTINCT "CatalogId", "SubTargetId" FROM catalog_references WHERE "TargetKind" = 4
             ),
             catalog_hits("CatalogId", "OtherCatalogId") AS (
-                SELECT r."CatalogId", other."Id"
-                FROM "BusinessFormCatalogs" AS other
-                CROSS JOIN LATERAL jsonb_array_elements(COALESCE(other."FieldsJson", jsonb_build_array())) AS f(value)
-                JOIN requested AS r ON r."CatalogId" = (CASE WHEN (f.value ->> 'sourceCatalogId') ~ {1} THEN (f.value ->> 'sourceCatalogId')::uuid END)
-                WHERE other."FieldsJson" IS NOT NULL AND (f.value ->> 'sourceCatalogId') ~ {1} AND other."Id" <> r."CatalogId"
+                SELECT "CatalogId", "TargetId" FROM catalog_references WHERE "TargetKind" = 5
                 UNION
-                SELECT id."CatalogId", other_item."CatalogId"
-                FROM "BusinessFormCatalogItems" AS other_item
-                CROSS JOIN LATERAL jsonb_path_query(other_item."FieldValuesJson", '$.* ? (@.type() == "string")') AS s(value)
-                JOIN identities AS id ON id."RefId" = (CASE WHEN (s.value #>> ARRAY[]::text[]) ~ {1} THEN (s.value #>> ARRAY[]::text[])::uuid END)
-                WHERE (s.value #>> ARRAY[]::text[]) ~ {1} AND other_item."CatalogId" <> id."CatalogId"
+                SELECT "CatalogId", "SubTargetId" FROM catalog_references WHERE "TargetKind" = 6 AND "SubTargetId" <> "CatalogId"
             ),
             people_hits("CatalogId", "HitId", "NameJson", "Priority", "Position") AS (
-                SELECT attr."SourceCatalogId", attr."Id", attr."NameJson"::text,
-                    CASE WHEN attr."IsActive" THEN 0 ELSE 1 END, attr."Position"
-                FROM "BusinessFormPersonAttributes" AS attr
-                WHERE attr."SourceCatalogId" = ANY({0}::uuid[])
-                UNION ALL
-                SELECT id."CatalogId", COALESCE(attr."Id", pd."Id"), attr."NameJson"::text,
+                SELECT DISTINCT ref."CatalogId", COALESCE(attr."Id", ref."TargetId"), attr."NameJson"::text,
                     CASE WHEN attr."Id" IS NULL THEN 2 WHEN attr."IsActive" THEN 0 ELSE 1 END,
                     COALESCE(attr."Position", 2147483647)
-                FROM "BusinessFormPersonData" AS pd
-                CROSS JOIN LATERAL jsonb_each_text(pd."ValuesJson") AS kv("AttrKey", "ValText")
-                JOIN identities AS id ON id."RefId" = (CASE WHEN kv."ValText" ~ {1} THEN kv."ValText"::uuid END)
-                LEFT JOIN "BusinessFormPersonAttributes" AS attr ON attr."Id" = (CASE WHEN kv."AttrKey" ~ {1} THEN kv."AttrKey"::uuid END)
-                WHERE kv."ValText" ~ {1}
+                FROM catalog_references AS ref
+                LEFT JOIN "BusinessFormPersonAttributes" AS attr
+                  ON attr."Id" = CASE WHEN ref."TargetKind" = 7 THEN ref."TargetId" ELSE ref."SubjectId" END
+                WHERE ref."TargetKind" IN (7, 8)
             )
             SELECT r."CatalogId" AS "CatalogId", u."Kind" AS "Kind", u."NameJson" AS "NameJson",
                 u."Count" AS "Count", u."VersionCount" AS "VersionCount", u."ResponseCount" AS "ResponseCount"
@@ -212,6 +116,6 @@ internal sealed partial class FormCatalogReader
                 HAVING COUNT(*) > 0
             ) AS u
             ORDER BY r."Order", u."Rank"
-            """, catalogIds.ToArray(), UuidPattern).ToListAsync(cancellationToken);
+            """, catalogIds.ToArray()).ToListAsync(cancellationToken);
     }
 }

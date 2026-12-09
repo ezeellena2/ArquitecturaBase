@@ -451,7 +451,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                 }));
             host = new Host(app);
             await using var scope = app.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct);
+            await ApiFactory.EnsureTestSchemaAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), ct);
             await app.Services.SeedDatabaseAsync(ct);
             return host;
         }

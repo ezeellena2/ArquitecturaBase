@@ -54,7 +54,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var row = await reader.FindAsync(id, cancellationToken);
         if (row is null) return FormCatalogErrors.NotFound;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
-        int? usageCount = canReadForms ? await reader.CountUsageAsync(id, cancellationToken) : null;
+        int? usageCount = canReadForms ? row.UsageCount : null;
         var deletion = await DescribeDeletionAsync(row.Id, row.Kind, row.ProposalState, row.Revision, row.ItemsCount,
             access.Value, canReadForms, cancellationToken);
         var detail = Map(row, usageCount, null) with
@@ -221,13 +221,12 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
 
     private async Task<Result> DeleteCoreAsync(Guid id, long expectedRevision, CancellationToken ct)
     {
-        // BC1-A: global definitions before the catalog. The catalog lock protects concurrent writes by individual definitions.
-        await repository.LockDefinitionsAsync(ct);
+        // BC1-A: hold the catalog across the reference check and deletion. Folders are locked last.
         await repository.LockAsync(id, ct);
+        var catalog = await repository.GetForDeletionAsync(id, ct);
         await repository.LockFoldersAsync(ct);
         var access = await accessGuard.CheckAsync(true, ct);
         if (access.IsFailure) return access.Error;
-        var catalog = await repository.GetAsync(id, ct);
         if (catalog is null) return FormCatalogErrors.NotFound;
         if (catalog.Kind == BusinessFormCatalogKind.External) return FormCatalogErrors.ReadOnly;
         if (catalog.ProposalState is BusinessFormCatalogProposalState.Pending or BusinessFormCatalogProposalState.Discarded
@@ -244,9 +243,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
             return FormCatalogDeletionPolicy.InUseError(
                 FormCatalogDeletionPolicy.MapUses(uses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes));
         }
-        var items = await repository.ListItemsAsync(id, ct);
-        if (items.Count > 0) repository.RemoveItems(items);
-        await repository.RemoveFolderMembershipsAsync(id, ct);
+        await repository.RemoveDependentsAsync(id, ct);
         repository.Remove(catalog);
         return Result.Success();
     }

@@ -11,29 +11,16 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 
 internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) : IFormCatalogReader
 {
-    private sealed record CatalogUsageCount(Guid CatalogId, int? UsageCount);
     private sealed class CatalogWithUsage
     {
         public BusinessFormCatalog Catalog { get; init; } = null!;
         public int UsageCount { get; init; }
     }
 
-    private IQueryable<CatalogUsageCount> FindUsageCounts() => dbContext.Database.SqlQueryRaw<CatalogUsageCount>("""
-        SELECT usage."CatalogId", COUNT(DISTINCT usage."DefinitionId")::integer AS "UsageCount"
-        FROM (
-            SELECT (field.value #>> ARRAY['source', 'catalog'])::uuid AS "CatalogId", definition."Id" AS "DefinitionId"
-            FROM "FormDefinitions" AS definition
-            CROSS JOIN LATERAL jsonb_array_elements(definition."SchemaJson" -> 'fields') AS field(value)
-            WHERE field.value #>> ARRAY['source', 'catalog'] IS NOT NULL AND NOT definition."IsDeleted"
-            UNION
-            SELECT (question.value #>> ARRAY['source', 'catalog'])::uuid AS "CatalogId", definition."Id" AS "DefinitionId"
-            FROM "FormDefinitions" AS definition
-            JOIN "BusinessFormVersions" AS version ON version."Id" = definition."ActiveVersionId" AND version."DefinitionId" = definition."Id"
-            CROSS JOIN LATERAL jsonb_array_elements(version."SchemaJson" -> 'questions') AS question(value)
-            WHERE question.value #>> ARRAY['source', 'catalog'] IS NOT NULL AND NOT definition."IsDeleted"
-        ) AS usage
-        GROUP BY 1
-        """);
+    private IQueryable<Guid> ActiveDefinitions(Guid catalogId) =>
+        dbContext.Set<BusinessFormCatalogReference>().AsNoTracking()
+            .Where(reference => reference.CatalogId == catalogId && reference.CountsAsActiveUsage)
+            .Select(reference => reference.SubTargetId ?? reference.TargetId).Distinct();
 
     public async Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms,
         CancellationToken cancellationToken, bool canReadRecords = false, bool canReadPersonAttributes = false)
@@ -60,19 +47,13 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
         var nameColumn = request.DisplayCulture == "en" ? "DisplayNameEn" : "DisplayNameEs";
         var descriptionColumn = request.DisplayCulture == "en" ? "DisplayDescriptionEn" : "DisplayDescriptionEs";
         var catalogs = FilterCatalogs(request, nameColumn, descriptionColumn);
-        IQueryable<CatalogWithUsage> query;
-        if (canReadForms)
+        var query = catalogs.Select(catalog => new CatalogWithUsage
         {
-            var usages = FindUsageCounts();
-            query = from catalog in catalogs
-                    join usage in usages on catalog.Id equals usage.CatalogId into usageRows
-                    from usage in usageRows.DefaultIfEmpty()
-                    select new CatalogWithUsage { Catalog = catalog, UsageCount = usage.UsageCount ?? 0 };
-        }
-        else
-        {
-            query = catalogs.Select(catalog => new CatalogWithUsage { Catalog = catalog, UsageCount = 0 });
-        }
+            Catalog = catalog,
+            UsageCount = canReadForms ? dbContext.Set<BusinessFormCatalogReference>()
+                .Where(reference => reference.CatalogId == catalog.Id && reference.CountsAsActiveUsage)
+                .Select(reference => reference.SubTargetId ?? reference.TargetId).Distinct().Count() : 0,
+        });
         // Every column with a datum sorts by what the row shows, with the id of its column in the front (OT1-C).
         var sortable = new Dictionary<string, Expression<Func<CatalogWithUsage, object?>>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -153,17 +134,19 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
             .Select(value => new FormCatalogStoredRow(value.Id, value.Key, value.NameJson, value.DescriptionJson, value.OriginalCulture, value.Kind.ToString(),
                 value.Revision, value.IsActive, value.CreatedAtUtc, value.CreatedBy, value.ModifiedAtUtc, value.ModifiedBy,
                 dbContext.Set<BusinessFormCatalogItem>().Count(item => item.CatalogId == value.Id), value.FiltersJson, value.ProposalEvidenceJson, value.ProposalState, value.ProposalDecidedByUserId, value.ProposalDecidedAtUtc, value.ValueType.ToString(), value.LastImportSha256, value.LastImportAtUtc, value.FieldsJson, value.PresentationJson, value.ProposalId)
-                { FeedRefreshedAtUtc = value.FeedRefreshedAtUtc, FeedFailedAtUtc = value.FeedFailedAtUtc, FeedFailureCode = value.FeedFailureCode })
+                {
+                    UsageCount = dbContext.Set<BusinessFormCatalogReference>()
+                        .Where(reference => reference.CatalogId == value.Id && reference.CountsAsActiveUsage)
+                        .Select(reference => reference.SubTargetId ?? reference.TargetId).Distinct().Count(),
+                    FeedRefreshedAtUtc = value.FeedRefreshedAtUtc, FeedFailedAtUtc = value.FeedFailedAtUtc, FeedFailureCode = value.FeedFailureCode })
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCatalogItem>().AsNoTracking()
             .CountAsync(item => item.CatalogId == catalogId && item.IsActive, cancellationToken);
 
-    public async Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken) =>
-        await FindUsageCounts().Where(value => value.CatalogId == catalogId)
-            .Select(value => value.UsageCount)
-            .SingleOrDefaultAsync(cancellationToken) ?? 0;
+    public Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken) =>
+        ActiveDefinitions(catalogId).CountAsync(cancellationToken);
 
     public async Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
     {

@@ -39,6 +39,8 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
     public Task<BusinessFormCatalog?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult<BusinessFormCatalog?>(Catalog?.Id == id ? Catalog : null);
 
+    public Task<BusinessFormCatalog?> GetForDeletionAsync(Guid id, CancellationToken cancellationToken) => GetAsync(id, cancellationToken);
+
     public Task<BusinessFormCatalog?> GetByCreationRequestAsync(Guid actorId, Guid requestId, CancellationToken ct) => Task.FromResult<BusinessFormCatalog?>(null);
 
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid proposalId, CancellationToken cancellationToken) =>
@@ -54,9 +56,10 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
         if (Catalog?.Id == value.Id) Catalog = null;
     }
 
-    public Task RemoveFolderMembershipsAsync(Guid catalogId, CancellationToken cancellationToken)
+    public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken)
     {
         CatalogsWithFolders.Remove(catalogId);
+        Items.RemoveAll(item => item.CatalogId == catalogId);
         return Task.CompletedTask;
     }
 

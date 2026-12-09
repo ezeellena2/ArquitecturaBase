@@ -1,3 +1,4 @@
+using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,6 +9,7 @@ internal interface IApiTestModule
     void ConfigureSettings(IWebHostBuilder builder);
     void EnableBackgroundProcessing(IWebHostBuilder builder) { }
     void ConfigureServices(ApiFactory factory, IServiceCollection services);
+    Task ConfigureSchemaAsync(ApplicationDbContext db, CancellationToken cancellationToken) => Task.CompletedTask;
     IReadOnlyCollection<string> Routes { get; }
 }
 

@@ -189,6 +189,7 @@ public sealed record FormCatalogStoredRow(
     string? LastImportSha256 = null, DateTime? LastImportAtUtc = null, string? FieldsJson = null, string? PresentationJson = null,
     Guid? ProposalId = null)
 {
+    public int UsageCount { get; init; }
     public DateTime? FeedRefreshedAtUtc { get; init; }
     public DateTime? FeedFailedAtUtc { get; init; }
     public string? FeedFailureCode { get; init; }

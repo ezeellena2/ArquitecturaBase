@@ -52,7 +52,7 @@ internal sealed class WhatsAppFormActionScenario : IAsyncDisposable
         IWhatsAppDispatchCoordinator? coordinator = null)
     {
         var scenario = new WhatsAppFormActionScenario(factory, clock, coordinator);
-        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
+        await scenario.ScopeAsync(services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
         await scenario.Services.SeedDatabaseAsync(ct);
         return scenario;
     }

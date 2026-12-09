@@ -23,6 +23,89 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task The_form_detail_only_shows_catalog_names_with_catalog_read_permission()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var manager = await OperatorWithRecordsReadAsync(scenario);
+        var (catalogId, _, _) = await CreateTargetCatalogAsync(manager, "Origen visible");
+        var created = await CreateFormAsync(manager, SimpleDraft("Formulario con origen", "FCN", catalogId));
+        var formId = created.GetProperty("definition").GetProperty("id").GetGuid();
+        var path = $"/api/forms/definitions/{formId}";
+        using var allowed = await manager.GetAsync(path, Ct);
+        var names = (await allowed.ReadJsonAsync()).GetProperty("catalogNames");
+        Assert.Equal("Origen visible", names.GetProperty(catalogId.ToString("D")).GetProperty("es").GetString());
+
+        var readerId = await scenario.AddPersonAsync("Lector de formularios", [BusinessFormsPermissions.Read], Ct);
+        using var reader = scenario.Client(actor: readerId);
+        using var restricted = await reader.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, restricted.StatusCode);
+        Assert.False((await restricted.ReadJsonAsync()).TryGetProperty("catalogNames", out _));
+    }
+
+    [Fact]
+    public async Task Catalog_reads_do_not_scan_response_sources_or_historical_json()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = await OperatorWithRecordsReadAsync(scenario);
+        var (catalogId, itemId, _) = await CreateTargetCatalogAsync(client, "Presupuesto", filterField: true);
+        await CreateFormAsync(client, SimpleDraft("Form presupuesto", "PRCT", catalogId));
+        await SeedTrafficAsync(scenario, catalogId, itemId);
+
+        foreach (var path in new[] { "/api/forms/catalogs?page=1&pageSize=20", $"/api/forms/catalogs/{catalogId}" })
+        {
+            using var sql = factory.CaptureSqlCommands();
+            using var response = await client.GetAsync(path, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            if (path.EndsWith(catalogId.ToString("D"), StringComparison.Ordinal))
+            {
+                var catalog = await response.ReadJsonAsync();
+                Assert.Equal(201, catalog.GetProperty("usageCount").GetInt32());
+                var records = catalog.GetProperty("deletion").GetProperty("uses").EnumerateArray()
+                    .Single(row => row.GetProperty("kind").GetString() == "records");
+                Assert.Equal(2000, records.GetProperty("count").GetInt32());
+            }
+            sql.AssertDoesNotTouchTable("BusinessFormRecords");
+            sql.AssertDoesNotTouchTable("BusinessFormRecordValues");
+            Assert.DoesNotContain(sql.Commands, command => command.CommandText.Contains("jsonb_path_query", StringComparison.OrdinalIgnoreCase));
+            var catalogCommands = sql.Commands.Where(command =>
+                command.CommandText.Contains("BusinessFormCatalog", StringComparison.Ordinal)).ToArray();
+            Assert.InRange(catalogCommands.Length, 1, 4);
+        }
+    }
+
+    private static Task<bool> SeedTrafficAsync(FormRecipientScenario scenario, Guid catalogId, Guid itemId) =>
+        scenario.ScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var prefix = "P" + Guid.CreateVersion7().ToString("N")[^5..].ToUpperInvariant();
+            const string names = """{"es":"Formulario de prueba","en":"Test form"}""";
+            const string submit = """{"es":"Enviar","en":"Submit"}""";
+            for (var form = 0; form < 200; form++)
+            {
+                var definition = BusinessFormDefinition.Create();
+                var questionId = Guid.CreateVersion7();
+                var questions = $$$"""
+                    [{"fieldId":"{{{questionId:D}}}","type":"choice","label":{"es":"Opción"},"source":{"catalog":"{{{catalogId:D}}}"}}]
+                    """;
+                var draft = $$"""{"format":1,"fields":{{questions}}}""";
+                Assert.True(definition.SetDraft(1, "Formulario de prueba", names, prefix + form, "es", submit, draft, 1, creating: true).IsSuccess);
+                var version = BusinessFormVersion.Create(definition.Id, 1, new string('0', 64));
+                version.SealSchema($$"""{"format":1,"questions":{{questions}}}""");
+                version.SealPresentation(names, submit, "es", 1);
+                version.SealPublishedCultures(["es"]);
+                db.Add(definition);
+                db.Add(version);
+                var values = $$"""[{"fieldId":"{{questionId:D}}","value":"{{itemId:D}}"}]""";
+                for (var response = 0; response < 10; response++)
+                    db.Add(BusinessFormRecord.Create(definition.Id, version.Id, definition.AllocateRecordNumber(),
+                        scenario.FirstId, Guid.CreateVersion7(), now, values));
+            }
+            await db.SaveChangesAsync(Ct);
+            return true;
+        });
+
+    [Fact]
     public async Task Each_usage_kind_blocks_deletion_with_conflict_and_uses()
     {
         await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
@@ -484,7 +567,7 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Deleting_a_catalog_waits_for_the_definitions_lock_in_capture_order()
+    public async Task Deleting_a_catalog_can_finish_while_an_unrelated_definitions_lock_is_held()
     {
         await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
         using var client = scenario.Client();
@@ -506,15 +589,17 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         });
         await held.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        var deleting = SendDeleteAsync(client, $"/api/forms/catalogs/{catalogId}", 1);
-        await Task.Delay(TimeSpan.FromSeconds(2), Ct);
-        var waited = !deleting.IsCompleted;
-        release.SetResult();
-        using var response = await deleting.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        await holder;
-
-        Assert.True(waited);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        try
+        {
+            using var response = await SendDeleteAsync(client, $"/api/forms/catalogs/{catalogId}", 1)
+                .WaitAsync(TimeSpan.FromSeconds(15), Ct);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+        finally
+        {
+            release.SetResult();
+            await holder;
+        }
     }
 
     [Fact]

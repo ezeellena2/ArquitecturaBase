@@ -19,8 +19,10 @@ internal sealed partial class FormCatalogReader
                     WHERE reference."CatalogId" = {0} AND reference."ItemId" = requested."ItemId")
                 UNION ALL
                 SELECT 'options', 2 WHERE EXISTS (
-                    SELECT 1 FROM "BusinessFormCatalogItems" AS other
-                    WHERE jsonb_path_exists(other."FieldValuesJson", '$.* ? (@ == $id)', item.vars))
+                    SELECT 1 FROM "BusinessFormCatalogReferences" AS hit
+                    JOIN "BusinessFormCatalogItems" AS other ON other."Id" = hit."TargetId"
+                    WHERE hit."CatalogId" = {0} AND hit."ReferenceId" = requested."ItemId" AND hit."TargetKind" = 6
+                      AND jsonb_path_exists(other."FieldValuesJson", '$.* ? (@ == $id)', item.vars))
                 UNION ALL
                 SELECT 'people', 3 WHERE EXISTS (
                     SELECT 1 FROM "BusinessFormPersonData" AS person
