@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -101,6 +102,29 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
         Assert.Equal(JsonValueKind.Null, audioRow.GetProperty("estimatedCostUsd").ValueKind);
         Assert.True(body.GetProperty("unpricedModels").GetInt32() >= 1);
         Assert.True(body.GetProperty("totalEstimatedCostUsd").GetDecimal() >= 4.75m);
+    }
+
+    [Fact]
+    public async Task A_selective_month_uses_the_usage_index_for_live_turns()
+    {
+        var start = new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var model = Model("indexed");
+        var oldTurns = Enumerable.Range(1, 2_000).Select(offset => Turn(model, start.AddMonths(-2).AddMinutes(offset), 10, 20));
+        await SeedAsync([.. oldTurns, Turn(model, start.AddDays(1), 30, 40)]);
+
+        CapturedSqlCommand aggregate;
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            var usage = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IAiUsageReader>()
+                .ListMonthAsync(DateOnly.FromDateTime(start), start, start.AddMonths(1), Ct));
+            Assert.Equal(1, Assert.Single(usage, item => item.Model == model).Requests);
+            aggregate = Assert.Single(sql.Commands, command => command.CommandText.Contains("AiAssistantTurns", StringComparison.Ordinal));
+        }
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            await ExplainPlanAssert.AssertNoSeqScanAsync(db, aggregate, "AiAssistantTurns", Ct);
+            return true;
+        });
     }
 
     [Fact]
