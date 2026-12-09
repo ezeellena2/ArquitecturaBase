@@ -12,27 +12,36 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 
 internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhatsAppChatReader
 {
-    private static readonly IReadOnlyDictionary<string, Expression<Func<WhatsAppChatRow, object?>>> SortMap =
-        new Dictionary<string, Expression<Func<WhatsAppChatRow, object?>>>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, Expression<Func<ChatContact, object?>>> SortMap =
+        new Dictionary<string, Expression<Func<ChatContact, object?>>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["lastInboundAtUtc"] = item => item.LastInboundAtUtc,
-            ["profileName"] = item => item.ProfileName,
+            ["lastInboundAtUtc"] = item => item.Contact.LastInboundAtUtc,
+            ["profileName"] = item => item.Contact.ProfileName,
         };
 
-    public Task<PagedResult<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
+    public async Task<PagedResult<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
     {
-        var query = Chats(request.Search, operatorUserId);
-        if (request.UnreadOnly) { query = query.Where(item => item.UnreadCount > 0); }
-        if (request.NeedsPersonOnly) { query = query.Where(item => item.HandoffAtUtc != null); }
-        return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, new SortDescriptor("lastInboundAtUtc", true), item => item.Id)
-            .ToPagedResultAsync(request, cancellationToken);
+        var query = ChatContacts(request.Search, operatorUserId);
+        if (request.UnreadOnly) { query = query.Where(item => item.Contact.LastInboundSequence > item.LastReadSequence); }
+        if (request.NeedsPersonOnly) { query = query.Where(item => item.Contact.HandoffAtUtc != null); }
+        var total = await query.CountAsync(cancellationToken);
+        var sort = SortDescriptor.Parse(request.Sort);
+        var ordered = sort is null
+            ? query.OrderByDescending(item => item.Contact.LastInboundAtUtc).ThenByDescending(item => item.Contact.Id)
+            : query.ApplySort(sort, SortMap, new SortDescriptor("lastInboundAtUtc", true), item => item.Contact.Id);
+        var page = ordered.Skip(checked((request.Page - 1) * request.PageSize)).Take(request.PageSize);
+        var rows = await WithPreview(page).ToListAsync(cancellationToken);
+        return new PagedResult<WhatsAppChatRow>(rows, request.Page, request.PageSize, total);
     }
 
     public async Task<WhatsAppChatCounts> CountChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
     {
-        var query = Chats(request.Search, operatorUserId);
-        return new(await query.CountAsync(cancellationToken), await query.CountAsync(item => item.UnreadCount > 0, cancellationToken),
-            await query.CountAsync(item => item.HandoffAtUtc != null, cancellationToken));
+        // The counts remain available to existing clients. One aggregate reads contacts once for all three.
+        return await ChatContacts(request.Search, operatorUserId).GroupBy(_ => 1)
+            .Select(group => new WhatsAppChatCounts(group.Count(),
+                group.Count(item => item.Contact.LastInboundSequence > item.LastReadSequence),
+                group.Count(item => item.Contact.HandoffAtUtc != null)))
+            .SingleOrDefaultAsync(cancellationToken) ?? new WhatsAppChatCounts(0, 0, 0);
     }
 
     public async Task<WhatsAppThreadRow?> FindThreadAsync(ListWhatsAppMessagesRequest request, Guid operatorUserId, CancellationToken cancellationToken)
@@ -231,7 +240,9 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
 
     private IQueryable<WhatsAppOutgoingMessage> Outgoing() => dbContext.Set<WhatsAppOutgoingMessage>().AsNoTracking();
 
-    private IQueryable<WhatsAppChatRow> Chats(string? search, Guid actor)
+    private IQueryable<WhatsAppChatRow> Chats(string? search, Guid actor) => WithPreview(ChatContacts(search, actor));
+
+    private IQueryable<ChatContact> ChatContacts(string? search, Guid actor)
     {
         var contacts = dbContext.Set<WhatsAppContact>().AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
@@ -242,36 +253,51 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
                 || (digits.Length > 0 && item.WaId != null && item.WaId.Contains(digits)));
         }
 
-        return contacts.Select(contact => new WhatsAppChatRow
+        return from contact in contacts
+               join state in dbContext.Set<WhatsAppReadState>().AsNoTracking().Where(item => item.OperatorUserId == actor)
+                   on contact.Id equals state.ContactId into states
+               from state in states.DefaultIfEmpty()
+               select new ChatContact { Contact = contact, LastReadSequence = (long?)state.LastReadSequence ?? 0 };
+    }
+
+    private IQueryable<WhatsAppChatRow> WithPreview(IQueryable<ChatContact> contacts) =>
+        from item in contacts
+        from latest in dbContext.Set<WhatsAppMessage>().AsNoTracking()
+            .Where(message => message.ContactId == item.Contact.Id)
+            .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
+            .Select(message => new
+            {
+                Body = message.Purpose == WhatsAppMessagePurpose.Access || message.Origin == WhatsAppMessageOrigin.FormAction
+                    || message.Origin == WhatsAppMessageOrigin.Assistant || message.Kind == WhatsAppMessageKind.Audio
+                    || message.Kind == WhatsAppMessageKind.Spreadsheet || message.Kind == WhatsAppMessageKind.ReceivedDocument
+                    ? null : message.Body,
+                Purpose = (WhatsAppMessagePurpose?)message.Purpose,
+                Origin = (WhatsAppMessageOrigin?)message.Origin,
+                Kind = (WhatsAppMessageKind?)message.Kind,
+                message.AccessEventKind,
+                // This count depends on the reader's sequence and belongs only to the selected contacts.
+                UnreadCount = (int?)dbContext.Set<WhatsAppMessage>().Count(unread => unread.ContactId == message.ContactId
+                    && unread.Direction == WhatsAppMessageDirection.Inbound && unread.InboundSequence > item.LastReadSequence),
+            }).Take(1).DefaultIfEmpty()
+        select new WhatsAppChatRow
         {
-            Id = contact.Id, ProfileName = contact.ProfileName, PhoneNumber = contact.WaId,
-            Mode = contact.Mode, ModeRevision = contact.ModeRevision, LastInboundAtUtc = contact.LastInboundAtUtc, LastInboundSequence = contact.LastInboundSequence,
-            HandoffReasonCode = contact.HandoffReasonCode, HandoffReason = contact.HandoffReason, HandoffAtUtc = contact.HandoffAtUtc,
-            UnreadCount =
-            dbContext.Set<WhatsAppMessage>().Count(message => message.ContactId == contact.Id
-                && message.Direction == WhatsAppMessageDirection.Inbound
-                && message.InboundSequence > (dbContext.Set<WhatsAppReadState>()
-                    .Where(read => read.ContactId == contact.Id && read.OperatorUserId == actor)
-                    .Select(read => (long?)read.LastReadSequence).FirstOrDefault() ?? 0)),
-            Preview =
-            dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => message.Purpose == WhatsAppMessagePurpose.Access || message.Origin == WhatsAppMessageOrigin.FormAction || message.Origin == WhatsAppMessageOrigin.Assistant || message.Kind == WhatsAppMessageKind.Audio || message.Kind == WhatsAppMessageKind.Spreadsheet || message.Kind == WhatsAppMessageKind.ReceivedDocument ? null : message.Body).FirstOrDefault(),
-            PreviewPurpose = dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => (WhatsAppMessagePurpose?)message.Purpose).FirstOrDefault() ?? WhatsAppMessagePurpose.Unclassified,
-            PreviewIsAssistant = dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => message.Origin == WhatsAppMessageOrigin.Assistant).FirstOrDefault(),
-            PreviewIsFormAction = dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => message.Origin == WhatsAppMessageOrigin.FormAction).FirstOrDefault(),
-            // The kind, read once: an audio, a spreadsheet, a received document or a form reply shows a generic preview.
-            PreviewKind = dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => (WhatsAppMessageKind?)message.Kind).FirstOrDefault(),
-            PreviewAccessEventKind = dbContext.Set<WhatsAppMessage>().Where(message => message.ContactId == contact.Id)
-                .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id)
-                .Select(message => message.AccessEventKind).FirstOrDefault() });
+            Id = item.Contact.Id, ProfileName = item.Contact.ProfileName, PhoneNumber = item.Contact.WaId,
+            Mode = item.Contact.Mode, ModeRevision = item.Contact.ModeRevision,
+            LastInboundAtUtc = item.Contact.LastInboundAtUtc, LastInboundSequence = item.Contact.LastInboundSequence,
+            HandoffReasonCode = item.Contact.HandoffReasonCode, HandoffReason = item.Contact.HandoffReason,
+            HandoffAtUtc = item.Contact.HandoffAtUtc,
+            UnreadCount = latest.UnreadCount ?? 0,
+            Preview = latest.Body,
+            PreviewPurpose = latest.Purpose ?? WhatsAppMessagePurpose.Unclassified,
+            PreviewIsAssistant = latest.Origin == WhatsAppMessageOrigin.Assistant,
+            PreviewIsFormAction = latest.Origin == WhatsAppMessageOrigin.FormAction,
+            PreviewKind = latest.Kind,
+            PreviewAccessEventKind = latest.AccessEventKind,
+        };
+
+    private sealed class ChatContact
+    {
+        public required WhatsAppContact Contact { get; init; }
+        public long LastReadSequence { get; init; }
     }
 }
