@@ -8,5 +8,6 @@ public interface IFormSuggestionReader
     Task<FormSuggestionSetStoredRow?> FindCurrentAsync(Guid definitionId,CancellationToken cancellationToken);
     Task<FormSuggestionSetStoredRow?> FindRevisionAsync(Guid definitionId,long revision,CancellationToken cancellationToken);
     Task<FormSuggestionOptionsResponse?> FindOptionsAsync(Guid definitionId,CancellationToken cancellationToken);
+    Task<FormSuggestionSourceRow?> FindSourceAsync(Guid definitionId, CancellationToken cancellationToken);
     Task<PagedResult<FormSuggestionRevisionStoredRow>> ListRevisionsAsync(Guid definitionId,ListFormSuggestionRevisionsRequest request,CancellationToken cancellationToken);
 }

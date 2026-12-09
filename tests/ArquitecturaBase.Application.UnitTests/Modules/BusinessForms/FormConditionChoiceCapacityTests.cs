@@ -11,7 +11,7 @@ public sealed class FormConditionChoiceCapacityTests
     [InlineData(250)]
     [InlineData(501)]
     [InlineData(10000)]
-    public async Task Conditions_read_every_manual_item_and_reuse_the_catalog_for_two_questions(int count)
+    public async Task Conditions_read_saved_labels_and_page_manual_options(int count)
     {
         var fixture = new FormRuleFixture();
         var catalogId = Guid.NewGuid();
@@ -34,18 +34,18 @@ public sealed class FormConditionChoiceCapacityTests
         var actor = fixture.User.UserId!.Value;
         var ct = TestContext.Current.CancellationToken;
 
-        var oneQuestion = await policy.ReadAsync(actor, [first], "en", ct);
-        var readsForOneQuestion = fixture.ManualAllItemReads;
-        var twoQuestions = await policy.ReadAsync(actor, [first, second], "en", ct);
+        var saved = await policy.ReadAsync(actor, [first, second],
+            [new(first.FieldId, "in", [items[^1].Id.ToString("D")]), new(second.FieldId, "in", [items[0].Id.ToString("D")])], "en", ct);
+        var page = await policy.ListOptionsAsync(actor, first.FieldId, [first, second],
+            new() { Page = 2, PageSize = 20, DisplayCulture = "en" }, ct);
 
-        Assert.Equal(count, Assert.Single(oneQuestion).Value.Count);
-        Assert.Equal(2, twoQuestions.Count);
-        Assert.Equal(items.Select(item => item.Id), twoQuestions[first.FieldId].Select(item => item.Id));
-        Assert.Equal(items.Select(item => item.Text["en"]), twoQuestions[first.FieldId].Select(item => item.Label));
-        Assert.Same(twoQuestions[first.FieldId], twoQuestions[second.FieldId]);
-        Assert.Equal(1, readsForOneQuestion);
-        Assert.Equal(readsForOneQuestion, fixture.ManualAllItemReads - readsForOneQuestion);
-        Assert.Equal(0, fixture.ManualPageReads);
+        Assert.Equal(items[^1].Text["en"], Assert.Single(saved[first.FieldId]).Label);
+        Assert.Equal(items[0].Text["en"], Assert.Single(saved[second.FieldId]).Label);
+        Assert.True(page.IsSuccess);
+        Assert.Equal(count, page.Value.TotalCount);
+        Assert.Equal(items.Skip(20).Take(20).Select(item => item.Id), page.Value.Items.Select(item => item.Id));
+        Assert.Equal(0, fixture.ManualAllItemReads);
+        Assert.Equal(1, fixture.ManualPageReads);
         Assert.Equal(0, fixture.UnitOfWork.Transactions);
     }
 }

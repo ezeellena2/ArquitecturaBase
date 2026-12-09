@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
@@ -17,6 +18,10 @@ internal sealed class FormSuggestionService(IFormDraftRepository drafts,IFormSug
     public Task<Result<PagedResult<FormSuggestionRevisionResponse>>> ListRevisionsAsync(Guid id,ListFormSuggestionRevisionsRequest request,CancellationToken ct) => OperationLog.RunAsync<Result<PagedResult<FormSuggestionRevisionResponse>>>(logger,"ListFormSuggestionRevisions",()=>ListRevisionsCoreAsync(id,request,ct));
     public Task<Result<FormSuggestionSetResponse>> GetRevisionAsync(Guid id,long revision,CancellationToken ct) => OperationLog.RunAsync<Result<FormSuggestionSetResponse>>(logger,"ReadFormSuggestionRevision",()=>GetRevisionCoreAsync(id,revision,ct));
     public Task<Result<FormSuggestionOptionsResponse>> GetOptionsAsync(Guid id,CancellationToken ct) => OperationLog.RunAsync<Result<FormSuggestionOptionsResponse>>(logger,"ReadFormSuggestionOptions",()=>GetOptionsCoreAsync(id,ct));
+    public Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListConditionOptionsAsync(Guid definitionId, Guid fieldId,
+        ListFormCatalogItemsRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<PagedResult<FormRuleConditionChoiceResponse>>>(logger, "ListFormSuggestionConditionOptions",
+            () => ListConditionOptionsCoreAsync(definitionId, fieldId, request, cancellationToken));
     private async Task<Result<FormSuggestionSetResponse>> GetCurrentCoreAsync(Guid id,CancellationToken ct)
     {
         var actor=await access.CheckAsync(ct);if(actor.IsFailure)return actor.Error;
@@ -78,10 +83,29 @@ internal sealed class FormSuggestionService(IFormDraftRepository drafts,IFormSug
         var options=await reader.FindOptionsAsync(id,ct);
         if(!await access.StillAllowedAsync(actor.Value,ct))return FormDefinitionErrors.Forbidden;
         if(options is null)return FormSuggestionErrors.SourceNotPublished;
-        var culture=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en"?"en":"es";
-        var choices=await choiceOptions.ReadAsync(actor.Value,options.Source.Questions,culture,ct);
+        var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var current = await reader.FindCurrentAsync(id, ct);
+        var saved = current is null ? [] : FormDraftPolicy.Read<FormSuggestion[]>(current.SuggestionsJson)
+            .SelectMany(suggestion => suggestion.Conditions).ToArray();
+        var choices = await choiceOptions.ReadAsync(actor.Value, options.Source.Questions, saved, culture, ct);
         if(!await access.StillAllowedAsync(actor.Value,ct))return FormDefinitionErrors.Forbidden;
-        return options with {ConditionChoices=choices};
+        return options with { ConditionChoices = choices, PagedConditionChoices = true };
+    }
+    private async Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListConditionOptionsCoreAsync(Guid definitionId, Guid fieldId,
+        ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
+    {
+        var actor = await access.CheckAsync(cancellationToken);
+        if (actor.IsFailure) return actor.Error;
+        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
+        if (!await reader.ExistsDefinitionAsync(definitionId, cancellationToken)) return FormDefinitionErrors.NotFound;
+        var source = await reader.FindSourceAsync(definitionId, cancellationToken);
+        if (source is null) return FormSuggestionErrors.SourceNotPublished;
+        var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var options = await choiceOptions.ListOptionsAsync(actor.Value, fieldId,
+            FormDraftPolicy.Read<FormVersionSchema>(source.SchemaJson).Questions,
+            request with { DisplayCulture = culture }, cancellationToken);
+        if (!await access.StillAllowedAsync(actor.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
+        return options;
     }
     private static FormSuggestionSetResponse Map(FormSuggestionSetStoredRow row)=>new(row.Id,row.DefinitionId,row.SourceVersionId,row.Revision,
         FormDraftPolicy.Read<FormSuggestion[]>(row.SuggestionsJson),row.CreatedAtUtc,row.Author);

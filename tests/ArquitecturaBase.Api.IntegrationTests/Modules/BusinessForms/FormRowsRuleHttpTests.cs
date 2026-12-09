@@ -14,12 +14,15 @@ public sealed partial class FormResponseEndpointsTests
     [Theory]
     [InlineData("es")]
     [InlineData("en")]
-    public async Task The_rule_options_bring_the_block_with_its_questions_behind_it_and_the_choices_of_their_catalog(string culture)
+    public async Task The_rule_options_bring_the_block_with_its_questions_and_page_the_catalog_choices(string culture)
     {
         using var reader = await RowsReaderAsync(culture);
         var rows = await SeedRowsReadAsync(reader);
+        using var manager = await OperatorAsync([BusinessFormsPermissions.RulesManage, BusinessFormsPermissions.SuggestionsManage]);
+        manager.DefaultRequestHeaders.AcceptLanguage.ParseAdd(culture);
 
-        using var options = await reader.GetAsync($"/api/forms/definitions/{rows.DefinitionId}/rules/options", Ct);
+        var route = $"/api/forms/definitions/{rows.DefinitionId}";
+        using var options = await manager.GetAsync($"{route}/rules/options", Ct);
 
         Assert.Equal(HttpStatusCode.OK, options.StatusCode);
         await FormRuleContractCapture.WriteAsync(options, "rows-options-" + culture, Ct);
@@ -30,8 +33,23 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal(3, questions[1].GetProperty("rows").GetProperty("maxRows").GetInt32());
         Assert.All(questions[2..], question => Assert.True(question.GetProperty("repeated").GetBoolean()));
         Assert.False(questions[0].TryGetProperty("repeated", out _));
-        Assert.Equal(culture == "en" ? ["Screws", "Paint"] : ["Tornillos", "Pintura"], body.GetProperty("conditionChoices")
-            .GetProperty(rows.Item.ToString("D")).EnumerateArray().Select(choice => choice.GetProperty("label").GetString()));
+        Assert.True(body.GetProperty("pagedConditionChoices").GetBoolean());
+        Assert.Equal(0, body.GetProperty("conditionChoices").GetProperty(rows.Item.ToString("D")).GetArrayLength());
+
+        foreach (var resource in new[] { "rules", "suggestions" })
+        {
+            using var page = await manager.GetAsync($"{route}/{resource}/options/{rows.Item}?page=1&pageSize=1", Ct);
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.True(page.Headers.CacheControl?.NoStore ?? false);
+            var result = await page.ReadJsonAsync();
+            Assert.Equal(2, result.GetProperty("totalCount").GetInt32());
+            var first = Assert.Single(result.GetProperty("items").EnumerateArray());
+            Assert.Equal(rows.Screws, first.GetProperty("id").GetGuid());
+            Assert.Equal(culture == "en" ? "Screws" : "Tornillos", first.GetProperty("label").GetString());
+
+            using var unavailable = await manager.GetAsync($"{route}/{resource}/options/{rows.Quantity}", Ct);
+            Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+        }
     }
 
     [Fact]
@@ -70,6 +88,10 @@ public sealed partial class FormResponseEndpointsTests
 
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
         await FormRuleContractCapture.WriteAsync(saved, "rows-saved-es", Ct);
+        using var options = await reader.GetAsync($"{route}/options", Ct);
+        Assert.Equal(HttpStatusCode.OK, options.StatusCode);
+        var choices = (await options.ReadJsonAsync()).GetProperty("conditionChoices").GetProperty(rows.Item.ToString("D"));
+        Assert.Equal(rows.Screws, Assert.Single(choices.EnumerateArray()).GetProperty("id").GetGuid());
         var records = (await CaptureRowsAsync(reader, rows, [new("screws", "200.5", "Sin daños"), new("screws", "100"), new("paint", "7")],
             [new("paint", "200.5"), new("screws", "5", "Con daños")])).ToArray();
         var runs = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormActionRun>().Where(run => records.Contains(run.RecordId))

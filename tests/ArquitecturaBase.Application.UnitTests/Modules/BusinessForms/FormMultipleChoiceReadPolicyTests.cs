@@ -106,7 +106,7 @@ public sealed class FormMultipleChoiceReadPolicyTests
     [Theory]
     [InlineData("es", "Histórica")]
     [InlineData("en", "Historical")]
-    public async Task Rule_options_include_multiple_catalog_questions_and_read_a_shared_catalog_once(string culture, string label)
+    public async Task Rule_options_include_saved_inactive_choices_for_multiple_catalog_questions(string culture, string label)
     {
         var fixture = new FormRuleFixture(); var catalog = Guid.NewGuid();
         var field = new CanonicalFormField(Guid.NewGuid(), "risks", "multiChoice", Text("Riesgos", "Risks"), null, false, null, null,
@@ -114,11 +114,14 @@ public sealed class FormMultipleChoiceReadPolicyTests
         fixture.Catalogs[catalog] = new(catalog, "risk", "{}", "{}", "es", "Manual", 1, true, default, null, null, null, 2);
         fixture.ManualItems[catalog] = [new(Guid.NewGuid(), "RISK", new Dictionary<string, string?> { ["es"] = "Histórica", ["en"] = "Historical" }, new Dictionary<string, string?>(), 0, false, null,
             new Dictionary<string, string>(), new Dictionary<string, IReadOnlyDictionary<string, string>>())];
+        var other = field with { FieldId = Guid.NewGuid(), Key = "other" };
+        var historical = fixture.ManualItems[catalog][0].Id.ToString("D");
         var result = await new FormConditionChoicePolicy(fixture, fixture).ReadAsync(fixture.User.UserId!.Value,
-            [field, field with { FieldId = Guid.NewGuid(), Key = "other" }], culture, TestContext.Current.CancellationToken);
+            [field, other], [new(field.FieldId, "in", [historical]), new(other.FieldId, "in", [historical])],
+            culture, TestContext.Current.CancellationToken);
         Assert.Equal(2, result.Count);
         Assert.All(result.Values, choices => Assert.Equal(label, Assert.Single(choices).Label));
-        Assert.Equal(1, fixture.ManualAllItemReads); Assert.Equal(0, fixture.ManualPageReads);
+        Assert.Equal(0, fixture.ManualAllItemReads); Assert.Equal(0, fixture.ManualPageReads);
         Assert.Equal(0, fixture.UnitOfWork.Transactions);
     }
     private static readonly Guid firstId = Guid.Parse("01990000-0000-7000-8000-000000000741");

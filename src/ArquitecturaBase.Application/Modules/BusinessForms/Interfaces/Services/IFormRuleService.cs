@@ -9,4 +9,6 @@ public interface IFormRuleService
     Task<Result<FormRuleSetResponse>> GetRevisionAsync(Guid definitionId, long revision, CancellationToken cancellationToken);
     Task<Result<FormRuleSetResponse>> SaveAsync(Guid definitionId, SaveFormRulesRequest request, CancellationToken cancellationToken);
     Task<Result<FormRuleOptionsResponse>> GetOptionsAsync(Guid definitionId, CancellationToken cancellationToken);
+    Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListConditionOptionsAsync(Guid definitionId, Guid fieldId,
+        ListFormCatalogItemsRequest request, CancellationToken cancellationToken);
 }

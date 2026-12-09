@@ -31,7 +31,8 @@ internal sealed class FormSuggestionFixture : IFormSuggestionRepository,IFormSug
         Options=new(new(Definition.Id,version,new Dictionary<string,string>{["es"]="Visita"},"es",questions),
             [new(DestinationId,Guid.NewGuid(),new Dictionary<string,string>{["es"]="Reclamo"},"es",[])]);
         Service=new(Drafts,this,this,new(Drafts.User,Drafts.Permissions),Drafts.UnitOfWork,
-            RequestValidators.For(new SaveFormSuggestionsRequestValidator(),new ListFormSuggestionRevisionsRequestValidator()),new(Drafts,Drafts),NullLogger<FormSuggestionService>.Instance);
+            RequestValidators.For(new SaveFormSuggestionsRequestValidator(),new ListFormSuggestionRevisionsRequestValidator(),
+                new ListFormCatalogItemsRequestValidator()),new(Drafts,Drafts),NullLogger<FormSuggestionService>.Instance);
     }
     // F16: the source form gains a question that chooses among the options of a catalog; returns its field id.
     public Guid AddCatalogQuestion(IReadOnlyList<Guid> itemIds)
@@ -45,6 +46,10 @@ internal sealed class FormSuggestionFixture : IFormSuggestionRepository,IFormSug
     public void Add(BusinessFormSuggestionSet set)=>Sets.Add(set);
     public Task<bool> ExistsDefinitionAsync(Guid id,CancellationToken ct)=>Task.FromResult(id==Definition.Id);
     public Task<FormSuggestionOptionsResponse?> FindOptionsAsync(Guid id,CancellationToken ct){BeforeOptionsReturn?.Invoke();return Task.FromResult(id==Definition.Id?Options:null);}
+    public Task<FormSuggestionSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(id == Definition.Id && Options?.Source is { } source
+            ? new FormSuggestionSourceRow(source.DefinitionId, source.VersionId, FormDraftPolicy.Serialize(source.Name), source.OriginalCulture,
+                FormDraftPolicy.Serialize(new FormVersionSchema(1, source.Questions))) : null);
     public Task<FormSuggestionSetStoredRow?> FindCurrentAsync(Guid id,CancellationToken ct){BeforeCurrentReturn?.Invoke();return Task.FromResult(Map(Sets.SingleOrDefault(set=>set.Id==Definition.ActiveSuggestionSetId&&set.DefinitionId==id)));}
     public Task<FormSuggestionSetStoredRow?> FindRevisionAsync(Guid id,long revision,CancellationToken ct){RevisionReads++;return Task.FromResult(Map(Sets.SingleOrDefault(set=>set.DefinitionId==id&&set.Revision==revision)));}
     public Task<PagedResult<FormSuggestionRevisionStoredRow>> ListRevisionsAsync(Guid id,ListFormSuggestionRevisionsRequest request,CancellationToken ct)

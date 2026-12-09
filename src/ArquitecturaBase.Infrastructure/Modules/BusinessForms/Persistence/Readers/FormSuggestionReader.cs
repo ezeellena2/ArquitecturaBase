@@ -17,13 +17,18 @@ internal sealed class FormSuggestionReader(ApplicationDbContext dbContext) : IFo
         .Where(value=>value.DefinitionId==id&&dbContext.Set<BusinessFormDefinition>().Any(definition=>definition.Id==id&&definition.ActiveSuggestionSetId==value.Id))).SingleOrDefaultAsync(ct);
     public Task<FormSuggestionSetStoredRow?> FindRevisionAsync(Guid id,long revision,CancellationToken ct)=>Stored(dbContext.Set<BusinessFormSuggestionSet>().AsNoTracking()
         .Where(value=>value.DefinitionId==id&&value.Revision==revision)).SingleOrDefaultAsync(ct);
-    public async Task<FormSuggestionOptionsResponse?> FindOptionsAsync(Guid id, CancellationToken ct)
+    public Task<FormSuggestionSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken)
     {
         var publishedVersions = FormOfferableVersionQuery.PublishedVersions(dbContext);
-        var source = await (from definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking()
-                            join version in publishedVersions on definition.ActiveVersionId equals version.Id
-                            where definition.Id == id
-                            select new { version.DefinitionId, version.Id, version.NameJson, version.Culture, version.SchemaJson }).SingleOrDefaultAsync(ct);
+        return (from definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking()
+                join version in publishedVersions on definition.ActiveVersionId equals version.Id
+                where definition.Id == id
+                select new FormSuggestionSourceRow(version.DefinitionId, version.Id, version.NameJson!, version.Culture!,
+                    version.SchemaJson)).SingleOrDefaultAsync(cancellationToken);
+    }
+    public async Task<FormSuggestionOptionsResponse?> FindOptionsAsync(Guid id, CancellationToken ct)
+    {
+        var source = await FindSourceAsync(id, ct);
         if (source is null) return null;
         var rows = await FormOfferableVersionQuery.ChannelVersions(dbContext).Where(version => version.DefinitionId != id)
             .OrderBy(version => version.DefinitionId)
@@ -40,8 +45,8 @@ internal sealed class FormSuggestionReader(ApplicationDbContext dbContext) : IFo
                 || dbContext.Set<BusinessFormVersion>().Any(version => version.Id == definition.ActiveVersionId && version.AppOnly)))
             .OrderBy(definition => definition.Id).Select(definition => new { definition.Id, definition.NameJson, definition.IsDeleted,
                 Deactivated = definition.DeactivatedAtUtc != null }).ToArrayAsync(ct);
-        return new FormSuggestionOptionsResponse(new(source.DefinitionId, source.Id, Read<Dictionary<string, string>>(source.NameJson!),
-            source.Culture!, Read<FormVersionSchema>(source.SchemaJson).Questions), destinations)
+        return new FormSuggestionOptionsResponse(new(source.DefinitionId, source.VersionId, Read<Dictionary<string, string>>(source.NameJson),
+            source.Culture, Read<FormVersionSchema>(source.SchemaJson).Questions), destinations)
         {
             UnavailableDestinations = unavailable.Select(row => new FormSuggestionUnavailableDestinationResponse(row.Id,
                 Read<Dictionary<string, string>>(row.NameJson), row.IsDeleted ? FormSuggestionDestinationState.Deleted

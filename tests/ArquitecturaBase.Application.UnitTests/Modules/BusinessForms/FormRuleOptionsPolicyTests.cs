@@ -6,7 +6,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 public sealed class FormRuleOptionsPolicyTests
 {
     [Fact]
-    public async Task Rule_management_gets_all_manual_choices_and_localized_filter_metadata_without_catalog_or_record_permissions()
+    public async Task Rule_management_can_page_manual_choices_and_keeps_localized_filters_without_catalog_read_permission()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es");
@@ -29,10 +29,16 @@ public sealed class FormRuleOptionsPolicyTests
                 FormDraftPolicy.Serialize(new FormQuestionSchema(1,[manualField,filtersField])),2,false).IsSuccess);
             var result = await fixture.Service.GetOptionsAsync(fixture.Definition.Id,TestContext.Current.CancellationToken);
             Assert.True(result.IsSuccess);
-            Assert.Equal(250,result.Value.ConditionChoices[manualField.FieldId].Count);
-            Assert.All(result.Value.ConditionChoices[manualField.FieldId],choice=>Assert.Equal("Local completo",choice.Label));
-            Assert.Equal(1,fixture.ManualAllItemReads);
-            Assert.Equal(0,fixture.ManualPageReads);
+            Assert.True(result.Value.PagedConditionChoices);
+            Assert.Empty(result.Value.ConditionChoices[manualField.FieldId]);
+            var page = await fixture.Service.ListConditionOptionsAsync(fixture.Definition.Id, manualField.FieldId,
+                new() { Page = 2, PageSize = 20 }, TestContext.Current.CancellationToken);
+            Assert.True(page.IsSuccess);
+            Assert.Equal(250, page.Value.TotalCount);
+            Assert.Equal(20, page.Value.Items.Count);
+            Assert.All(page.Value.Items, choice => Assert.Equal("Local completo", choice.Label));
+            Assert.Equal(0, fixture.ManualAllItemReads);
+            Assert.Equal(1, fixture.ManualPageReads);
             Assert.Equal(activeId,Assert.Single(result.Value.ConditionChoices[filtersField.FieldId]).Id);
             Assert.Equal("Activo",Assert.Single(result.Value.ConditionChoices[filtersField.FieldId]).Label);
             Assert.Equal(fixture.User.UserId,fixture.PreviewActor);
@@ -68,7 +74,9 @@ public sealed class FormRuleOptionsPolicyTests
             Assert.Equal([remito.FieldId, block.FieldId, article.FieldId, quantity.FieldId], result.Value.Questions.Select(question => question.FieldId));
             Assert.Equal(new FormRowSettings(1, 10), result.Value.Questions[1].Rows);
             Assert.All(result.Value.Questions.Skip(2), question => Assert.True(question.Repeated));
-            Assert.Equal(["Tornillos", "Pintura"], result.Value.ConditionChoices[article.FieldId].Select(choice => choice.Label));
+            var page = await fixture.Service.ListConditionOptionsAsync(fixture.Definition.Id, article.FieldId, new(), TestContext.Current.CancellationToken);
+            Assert.True(page.IsSuccess);
+            Assert.Equal(["Tornillos", "Pintura"], page.Value.Items.Select(choice => choice.Label));
         }
         finally { CultureInfo.CurrentUICulture = previousCulture; }
     }

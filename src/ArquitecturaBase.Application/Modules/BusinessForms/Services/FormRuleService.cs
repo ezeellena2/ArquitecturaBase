@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
 using Microsoft.Extensions.Logging;
 using ArquitecturaBase.Application.Common.Pagination;
@@ -16,6 +17,10 @@ internal sealed class FormRuleService(IFormDraftRepository drafts, IFormRuleRepo
     public Task<Result<PagedResult<FormRuleRevisionResponse>>> ListRevisionsAsync(Guid definitionId, ListFormRuleRevisionsRequest request, CancellationToken cancellationToken) => OperationLog.RunAsync<Result<PagedResult<FormRuleRevisionResponse>>>(logger, "ListFormRuleRevisions", () => ListRevisionsCoreAsync(definitionId,request,cancellationToken));
     public Task<Result<FormRuleSetResponse>> GetRevisionAsync(Guid definitionId, long revision, CancellationToken cancellationToken) => OperationLog.RunAsync<Result<FormRuleSetResponse>>(logger, "ReadFormRuleRevision", () => GetRevisionCoreAsync(definitionId,revision,cancellationToken));
     public Task<Result<FormRuleOptionsResponse>> GetOptionsAsync(Guid definitionId, CancellationToken cancellationToken) => OperationLog.RunAsync<Result<FormRuleOptionsResponse>>(logger, "ReadFormRuleOptions", () => GetOptionsCoreAsync(definitionId,cancellationToken));
+    public Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListConditionOptionsAsync(Guid definitionId, Guid fieldId,
+        ListFormCatalogItemsRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<PagedResult<FormRuleConditionChoiceResponse>>>(logger, "ListFormRuleConditionOptions",
+            () => ListConditionOptionsCoreAsync(definitionId, fieldId, request, cancellationToken));
     public Task<Result<FormRuleSetResponse>> SaveAsync(Guid definitionId, SaveFormRulesRequest request, CancellationToken cancellationToken) => OperationLog.RunAsync<Result<FormRuleSetResponse>>(logger, "SaveFormRules", () => SaveCoreAsync(definitionId,request,cancellationToken));
 
     private async Task<Result<FormRuleSetResponse>> GetCurrentCoreAsync(Guid definitionId, CancellationToken cancellationToken)
@@ -49,6 +54,18 @@ internal sealed class FormRuleService(IFormDraftRepository drafts, IFormRuleRepo
         var options = await optionsBuilder.ReadAsync(actor.Value, definitionId, cancellationToken);
         if (!await access.StillAllowedAsync(actor.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
         return options is null ? FormDefinitionErrors.NotFound : options;
+    }
+    private async Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListConditionOptionsCoreAsync(Guid definitionId, Guid fieldId,
+        ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
+    {
+        var actor = await access.CheckAsync(cancellationToken);
+        if (actor.IsFailure) return actor.Error;
+        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
+        var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var options = await optionsBuilder.ListConditionOptionsAsync(actor.Value, definitionId, fieldId,
+            request with { DisplayCulture = culture }, cancellationToken);
+        if (!await access.StillAllowedAsync(actor.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
+        return options;
     }
     private async Task<Result<FormRuleSetResponse>> SaveCoreAsync(Guid definitionId, SaveFormRulesRequest request, CancellationToken cancellationToken)
     {

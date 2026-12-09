@@ -50,6 +50,17 @@ public sealed class FormRulesController(IFormRuleService service) : ControllerBa
         Response.Headers.CacheControl = "no-store";
         return (await service.GetOptionsAsync(id,cancellationToken)).ToActionResult(this);
     }
+    [HttpGet("options/{fieldId:guid}")]
+    [ProducesResponseType<PagedResult<FormRuleConditionChoiceResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListConditionOptions([FromRoute] Guid id, [FromRoute] Guid fieldId,
+        [FromQuery] FormConditionOptionsQuery query, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return (await service.ListConditionOptionsAsync(id, fieldId,
+            new() { Page = query.Page, PageSize = query.PageSize, Search = query.Search }, cancellationToken)).ToActionResult(this);
+    }
     [HttpPost]
     [EnableRateLimiting(BusinessFormsApiRegistration.WritePolicy)]
     [ProducesResponseType<FormRuleSetResponse>(StatusCodes.Status201Created)]

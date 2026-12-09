@@ -25,6 +25,8 @@ public sealed record FormRuleRoleResponse(Guid Id, string Name);
 public sealed record FormRuleOptionsResponse(Guid DefinitionId, IReadOnlyDictionary<string,string> Name, string OriginalCulture, IReadOnlyList<CanonicalFormField> Questions, IReadOnlyList<FormRuleRoleResponse> Roles)
 {
     public IReadOnlyDictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>> ConditionChoices { get; init; } = new Dictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>>();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PagedConditionChoices { get; init; }
     /// <summary>The installed issuers whose standard this form was copied from; absent when there are none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FormRuleIssuerResponse>? Issuers { get; init; }

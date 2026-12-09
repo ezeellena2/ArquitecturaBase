@@ -1,23 +1,72 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFormCatalogFilterReader filters)
 {
-    public async Task<IReadOnlyDictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>>> ReadAsync(Guid actor,IReadOnlyList<CanonicalFormField> questions,string culture,CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<FormRuleConditionChoiceResponse>>> ReadAsync(Guid actor,
+        IReadOnlyList<CanonicalFormField> questions, IReadOnlyList<FormRecordCondition> saved, string culture, CancellationToken cancellationToken)
     {
-        var byCatalog=new Dictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>>();
-        var choices=new Dictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>>();
-        foreach(var field in questions.Where(field=>field.Type is ("choice" or "multiChoice")&&field.Source?.Catalog is not null))
+        var fields = questions.Where(field => field.Type is ("choice" or "multiChoice") && field.Source?.Catalog is not null).ToArray();
+        var catalogsById = new Dictionary<Guid, FormCatalogStoredRow?>();
+        foreach (var catalogId in fields.Select(field => field.Source!.Catalog!.Value).Distinct())
+            catalogsById.Add(catalogId, await catalogs.FindAsync(catalogId, cancellationToken));
+
+        var idsByField = saved.SelectMany(condition => (condition.Values ?? []).Select(value => (condition.FieldId,
+                Id: Guid.TryParse(value, out var id) ? (Guid?)id : null)))
+            .Where(value => value.Id is not null).ToLookup(value => value.FieldId, value => value.Id!.Value);
+        var storedCatalogIds = catalogsById.Where(pair => pair.Value is { } catalog && FormCatalogKindPolicy.HasItems(catalog.Kind))
+            .Select(pair => pair.Key).ToArray();
+        var savedIds = fields.SelectMany(field => idsByField[field.FieldId]).Distinct().ToArray();
+        var byId = (await catalogs.ListItemsByIdsAsync(savedIds, storedCatalogIds, cancellationToken)).ToDictionary(item => item.Id);
+        var filtersByCatalog = new Dictionary<Guid, IReadOnlyList<FormRuleConditionChoiceResponse>>();
+        var choices = new Dictionary<Guid, IReadOnlyList<FormRuleConditionChoiceResponse>>();
+        foreach (var field in fields)
         {
-            var catalogId=field.Source!.Catalog!.Value;
-            if(!byCatalog.TryGetValue(catalogId,out var options))
+            var catalogId = field.Source!.Catalog!.Value;
+            if (catalogsById[catalogId] is { Kind: "Filters" } found)
             {
-                options=await ReadCatalogAsync(actor,catalogId,culture,cancellationToken);
-                byCatalog.Add(catalogId,options);
+                if (!filtersByCatalog.TryGetValue(catalogId, out var options))
+                    filtersByCatalog.Add(catalogId, options = await ReadFiltersAsync(actor, found, culture, cancellationToken));
+                choices.Add(field.FieldId, options);
+                continue;
             }
-            choices.Add(field.FieldId,options);
+            choices.Add(field.FieldId, idsByField[field.FieldId].Distinct().Select(id => byId.GetValueOrDefault(id))
+                .OfType<FormCatalogStoredItemRow>().Where(item => item.CatalogId == catalogId)
+                .OrderBy(item => item.Position).ThenBy(item => item.Id)
+                .Select(item => new FormRuleConditionChoiceResponse(item.Id, item.TextFor(culture))).ToArray());
         }
         return choices;
+    }
+
+    public async Task<Result<PagedResult<FormRuleConditionChoiceResponse>>> ListOptionsAsync(Guid actor, Guid fieldId,
+        IReadOnlyList<CanonicalFormField> questions, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
+    {
+        var question = questions.FirstOrDefault(field => field.FieldId == fieldId && field.Type is ("choice" or "multiChoice"));
+        if (question?.Source?.Catalog is not { } catalogId || await catalogs.FindAsync(catalogId, cancellationToken) is not { } catalog)
+            return FormEntryErrors.QuestionNotFound;
+        if (catalog.Kind == "Filters")
+        {
+            var options = await ReadFiltersAsync(actor, catalog, request.DisplayCulture, cancellationToken);
+            var search = request.Search?.Trim();
+            var matching = string.IsNullOrEmpty(search) ? options
+                : options.Where(option => option.Label.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            return new PagedResult<FormRuleConditionChoiceResponse>(
+                matching.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToArray(),
+                request.Page, request.PageSize, matching.Count);
+        }
+        var page = await catalogs.ListItemsAsync(catalogId, request, cancellationToken);
+        return new PagedResult<FormRuleConditionChoiceResponse>(
+            page.Items.Select(item => Choice(item, request.DisplayCulture)).ToArray(), page.Page, page.PageSize, page.TotalCount);
+    }
+
+    private static FormRuleConditionChoiceResponse Choice(FormCatalogItemResponse item, string culture)
+    {
+        var label = item.Text.GetValueOrDefault(culture);
+        if (string.IsNullOrWhiteSpace(label)) label = item.Text.GetValueOrDefault(culture == "en" ? "es" : "en");
+        return new(item.Id, label ?? "");
     }
     public static Guid[] ReferencedCatalogIds(IReadOnlyList<CanonicalFormField> questions, IReadOnlyList<IReadOnlyList<FormRecordCondition>> groups)
     {
@@ -68,19 +117,13 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
         }
         return null;
     }
-    private async Task<IReadOnlyList<FormRuleConditionChoiceResponse>> ReadCatalogAsync(Guid actor, Guid catalogId, string culture, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<FormRuleConditionChoiceResponse>> ReadFiltersAsync(Guid actor, FormCatalogStoredRow catalog,
+        string culture, CancellationToken cancellationToken)
     {
-        var catalog = await catalogs.FindAsync(catalogId,cancellationToken);
-        if (catalog is null) return [];
-        if (catalog.Kind == "Filters")
-        {
-            if (catalog.FiltersJson is null) return [];
-            var definition = FormDraftPolicy.Read<FormCatalogFilterDefinition>(catalog.FiltersJson);
-            var preview = await filters.FindPreviewAsync(actor, definition,cancellationToken);
-            return preview.Items.Select(item => new FormRuleConditionChoiceResponse(item.Id,
-                definition.TextColumn == "active" ? FormCatalogOfferPolicy.LocalizeBoolean(item.Text,culture) : item.Text)).ToArray();
-        }
-        var items = await catalogs.ListAllItemsAsync(catalogId, cancellationToken);
-        return items.Select(item => new FormRuleConditionChoiceResponse(item.Id, item.TextFor(culture))).ToArray();
+        if (catalog.FiltersJson is null) return [];
+        var definition = FormDraftPolicy.Read<FormCatalogFilterDefinition>(catalog.FiltersJson);
+        var preview = await filters.FindPreviewAsync(actor, definition, cancellationToken);
+        return preview.Items.Select(item => new FormRuleConditionChoiceResponse(item.Id,
+            definition.TextColumn == "active" ? FormCatalogOfferPolicy.LocalizeBoolean(item.Text, culture) : item.Text)).ToArray();
     }
 }

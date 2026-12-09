@@ -37,7 +37,8 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
         Definition.SetDraft(1,originalCulture == "es" ? "Visitas" : "Visits",FormDraftPolicy.Serialize(new Dictionary<string,string> { ["es"] = "Visitas", ["en"] = "Visits" }),"VISIT",originalCulture,"{}",
             FormDraftPolicy.Serialize(new FormQuestionSchema(1,[new(FieldId,"visit","shortText",new Dictionary<string,string> { ["es"] = "Visita",["en"] = "Visit" },null,false,80,null)])),1,true);
         Service = new(this,this,this,new(User,Permissions,Issuers),UnitOfWork,
-            RequestValidators.For(new SaveFormRulesRequestValidator(),new ListFormRuleRevisionsRequestValidator()),new(this,new(this,this),Issuers),NullLogger<FormRuleService>.Instance);
+            RequestValidators.For(new SaveFormRulesRequestValidator(),new ListFormRuleRevisionsRequestValidator(),
+                new ListFormCatalogItemsRequestValidator()),new(this,new(this,this),Issuers),NullLogger<FormRuleService>.Instance);
     }
     // F16: a question that chooses among the options of a catalog the fixture keeps; returns its field id.
     public Guid AddCatalogQuestion(IReadOnlyList<Guid> itemIds, string kind = "Manual")

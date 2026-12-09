@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Common.Pagination;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
@@ -34,6 +35,8 @@ public sealed record FormSuggestionOptionsResponse(FormSuggestionPublishedForm S
 {
     public IReadOnlyList<FormSuggestionUnavailableDestinationResponse> UnavailableDestinations { get; init; } = [];
     public IReadOnlyDictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>> ConditionChoices { get; init; } = new Dictionary<Guid,IReadOnlyList<FormRuleConditionChoiceResponse>>();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PagedConditionChoices { get; init; }
     public override string ToString() => "FormSuggestionOptionsResponse { Content = [REDACTED] }";
 }
 public sealed record FormSuggestionSetResponse(Guid? Id, Guid DefinitionId, Guid? SourceVersionId, long Revision,
@@ -53,6 +56,10 @@ public sealed record FormSuggestionSetStoredRow(Guid Id,Guid DefinitionId,Guid S
     string SuggestionsJson,DateTime CreatedAtUtc,FormAuthorResponse? Author)
 {
     public override string ToString() => "FormSuggestionSetStoredRow { Content = [REDACTED] }";
+}
+public sealed record FormSuggestionSourceRow(Guid DefinitionId, Guid VersionId, string NameJson, string Culture, string SchemaJson)
+{
+    public override string ToString() => "FormSuggestionSourceRow { Content = [REDACTED] }";
 }
 public sealed record FormSuggestionRevisionStoredRow(Guid Id,long Revision,DateTime CreatedAtUtc,FormAuthorResponse? Author,
     string SuggestionsJson,string? PreviousSuggestionsJson)
