@@ -151,6 +151,8 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/BusinessFor
 
 ## Asistente y sugerencias
 
+- La lectura de candidatas toma un lote con las reglas vigentes y el diseño PDF de cada formulario. Reutiliza los datos de la persona y los catálogos durante ese turno. Las opciones se comparten cuando coinciden el catálogo, la contención de filtros, el idioma y la configuración de agrupación y presentación. Los permisos se vuelven a comprobar antes de entregar las candidatas.
+
 - Candidatos: activa publicada, OfferWhen/revisión vigentes y RecordsCreate.
 - Propuesta ligada a lectura/turno/persona; MultiChoice fuera del prellenado/mapeo, sin retirar formularios mixtos. Escalar mal formado se omite; identidad/tipo/GUID ajeno rechaza.
 - Preview/prellenado/aclaración no escriben ni bloquean; envío toma locks en UoW del canal. Aclaración con resx fijo; elección sin prellenado y opción inválida retira la pregunta.

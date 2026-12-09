@@ -179,6 +179,8 @@ Datos del catálogo (R4): FormCatalogFieldsPdfTests comprueba que cada dato de p
 
 ## Asistente y sugerencias
 
+`FormAssistantRecipientDataIntegrationTests` comprueba hasta 12 sentencias para 30 candidatas que comparten tres catálogos. Verifica que las opciones filtradas por los datos de la persona siguen siendo las mismas en todas las candidatas que usan esa oferta.
+
 OfferWhen se verifica por HTTP con guardado/recuperación/replay normalizado, limpieza, conflicto de revisión sin guardado parcial y rechazo del campo en publication-checks. PostgreSQL conserva el schema y no crea versiones por guardar las instrucciones.
 
 C2: FormAssistantSelectionTests comprueba con PostgreSQL la lectura de instrucciones/revisión actuales y preguntas publicadas aunque el borrador cambie, el descarte al deshabilitar OfferWhen y el prellenado sin crear una respuesta ni una versión nueva. Se ejecuta junto con el cierre integrado.

@@ -12,6 +12,20 @@ internal sealed class FormPresentationCulturePolicy(IFormRuleReader rules, IForm
         StructuredFormPreparationResponse prepared, CancellationToken ct)
     {
         var culture = await CultureAsync(definitionId, originalCulture, requestedCulture, nameJson, submitLabelJson, schema, ct);
+        return Localize(prepared, schema, originalCulture, culture);
+    }
+
+    public static StructuredFormPreparationResponse Prepare(FormAssistantCandidateRow row, FormAssistantPresentationRow source,
+        string requestedCulture, FormVersionSchema schema, StructuredFormPreparationResponse prepared)
+    {
+        var version = new FormEntryVersionRow(row.VersionId, row.VersionNumber, row.NameJson, row.SubmitLabelJson, row.Culture, row.SchemaJson);
+        var currentRules = source.RulesJson is { } json ? FormDraftPolicy.Read<FormRule[]>(json) : [];
+        return Localize(prepared, schema, row.Culture, Culture(version, requestedCulture, schema, currentRules, source.PdfDesignJson));
+    }
+
+    private static StructuredFormPreparationResponse Localize(StructuredFormPreparationResponse prepared, FormVersionSchema schema,
+        string originalCulture, string culture)
+    {
         var unavailable = prepared.Catalogs.Where(catalog => !CatalogComplete(catalog)).ToArray();
         if (unavailable.Length > 0)
             return new([], unavailable.Select(catalog => new StructuredFormPreparationIssue(catalog.FieldId,

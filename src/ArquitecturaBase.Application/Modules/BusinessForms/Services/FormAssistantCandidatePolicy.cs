@@ -25,11 +25,17 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         ct.ThrowIfCancellationRequested();
         if (!await IsEligibleAsync(recipientUserId, recipientCulture, ct)) return new FormPreparedAssistantCandidates([], true);
         var rows = await reader.ListAssistantAsync(ct);
+        var candidates = rows.Take(100).Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen))
+            .Select(row => (Row: row, Schema: FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson))).ToArray();
+        var questions = candidates.SelectMany(candidate => candidate.Schema.Questions).Where(question => question.Source?.Catalog is not null).ToArray();
+        var catalogIds = questions.Select(question => question.Source!.Catalog!.Value).Distinct().ToArray();
+        var catalogs = catalogIds.Length == 0 ? [] : await reader.ListAssistantCatalogsAsync(catalogIds, ct);
+        var batch = await options.PrepareBatchAsync(recipientUserId, questions, catalogs, ct);
         // A bounded discovery snapshot may authorize only its included references; absence requires completeness.
         var result = new List<FormPreparedAssistantCandidate>();
-        foreach (var row in rows.Take(100).Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen)))
+        foreach (var (row, schema) in candidates)
         {
-            var prepared = await PrepareAsync(row, recipientUserId, recipientCulture, ct);
+            var prepared = await PrepareAsync(row, schema, recipientUserId, recipientCulture, ct, batch);
             if (prepared.IsFailure) continue;
             result.Add(prepared.Value);
         }
@@ -37,21 +43,29 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
             ? new FormPreparedAssistantCandidates(result, rows.Count <= 100) : new FormPreparedAssistantCandidates([], true);
     }
 
-    public async Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, Guid recipient, string culture, CancellationToken ct)
+    public Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, Guid recipient, string culture, CancellationToken ct) =>
+        PrepareAsync(row, FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson), recipient, culture, ct);
+
+    private async Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, FormVersionSchema schema,
+        Guid recipient, string culture, CancellationToken ct, FormAssistantCatalogBatch? batch = null)
     {
-        var schema = FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson);
-        var prepared = await options.PrepareAsync(recipient, culture, schema, row.Culture, ct, inspectOnly: true);
+        var prepared = await options.PrepareAsync(recipient, culture, schema, row.Culture, ct, inspectOnly: true, batch: batch);
         if (!prepared.CanSend) return FormRecordErrors.InvalidResponse;
-        prepared = await presentation.PrepareAsync(row.DefinitionId, row.Culture, culture, row.NameJson, row.SubmitLabelJson, schema, prepared, ct);
+        prepared = row.Presentation is { } source
+            ? FormPresentationCulturePolicy.Prepare(row, source, culture, schema, prepared)
+            : await presentation.PrepareAsync(row.DefinitionId, row.Culture, culture, row.NameJson, row.SubmitLabelJson, schema, prepared, ct);
         if (prepared.CanSend && prepared.Culture is { } effective && effective != culture)
-            prepared = await options.PrepareAsync(recipient, effective, schema, row.Culture, ct);
-        return Project(row, FormCatalogOptionsPolicy.ValidatePrepared(prepared, schema));
+            prepared = await options.PrepareAsync(recipient, effective, schema, row.Culture, ct, batch: batch);
+        return Project(row, schema, FormCatalogOptionsPolicy.ValidatePrepared(prepared, schema));
     }
 
-    internal static Result<FormPreparedAssistantCandidate> Project(FormAssistantCandidateRow row, StructuredFormPreparationResponse prepared)
+    internal static Result<FormPreparedAssistantCandidate> Project(FormAssistantCandidateRow row, StructuredFormPreparationResponse prepared) =>
+        prepared.CanSend ? Project(row, FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson), prepared) : FormRecordErrors.InvalidResponse;
+
+    private static Result<FormPreparedAssistantCandidate> Project(FormAssistantCandidateRow row, FormVersionSchema schema,
+        StructuredFormPreparationResponse prepared)
     {
         if (!prepared.CanSend) return FormRecordErrors.InvalidResponse;
-        var schema = FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson);
         // The questions of a block of rows are never prefilled: which row would get the value? Nor one that chooses first by a field
         // (LD2-A): its list is empty until the value is chosen. Nor a calculation (CA1-A), which the server computes, or a question
         // with a condition (CO1-A), which may be hidden. Nor a location (W1-A): its send asks for it before the Flow, also the

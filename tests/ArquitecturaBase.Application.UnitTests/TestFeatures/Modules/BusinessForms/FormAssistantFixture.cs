@@ -60,6 +60,10 @@ internal sealed class FormAssistantFixture : IFormSelectionReader, IFormMissingR
     { Reads++; OnRead?.Invoke(); return Task.FromResult<IReadOnlyList<FormAssistantCandidateRow>>(Rows.Where(row => definitionIds.Contains(row.DefinitionId)).ToArray()); }
     public Task<IReadOnlyList<FormAssistantCandidateRow>> ListAssistantAsync(CancellationToken ct)
     { Reads++; OnRead?.Invoke(); return Task.FromResult<IReadOnlyList<FormAssistantCandidateRow>>(Rows.ToArray()); }
+
+    public async Task<IReadOnlyList<FormCatalogSourceRow>> ListAssistantCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) =>
+        catalogIds.Contains(Catalog.Catalog.Id) && await Catalog.FindAsync(Catalog.Catalog.Id, ct) is { } row
+            ? [FormCatalogSourceRow.From(row)] : [];
     public List<FormAssistantCandidateRow> ChannelOnlyRows { get; } = [];
     public Task<IReadOnlyList<FormAssistantCandidateRow>> ListChannelFormsAsync(string culture, CancellationToken ct)
     { Reads++; OnRead?.Invoke(); return Task.FromResult<IReadOnlyList<FormAssistantCandidateRow>>([.. Rows, .. ChannelOnlyRows]); }

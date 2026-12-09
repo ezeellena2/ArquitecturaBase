@@ -15,8 +15,28 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
 {
     public async Task<IReadOnlyList<FormAssistantCandidateRow>> ListSuggestionTargetsAsync(IReadOnlyCollection<Guid> definitionIds, CancellationToken cancellationToken) =>
         await PublishedCandidates(Active().Where(version => definitionIds.Contains(version.DefinitionId))).ToListAsync(cancellationToken);
-    public async Task<IReadOnlyList<FormAssistantCandidateRow>> ListAssistantAsync(CancellationToken cancellationToken) =>
-        await PublishedCandidates(Assistant()).Take(101).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<FormAssistantCandidateRow>> ListAssistantAsync(CancellationToken cancellationToken)
+    {
+        var forms = await PublishedCandidates(Assistant()).Take(101).ToArrayAsync(cancellationToken);
+        if (forms.Length == 0) return forms;
+        var ids = forms.Take(100).Select(form => form.DefinitionId).ToArray();
+        var presentation = await dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => ids.Contains(definition.Id))
+            .Select(definition => new
+            {
+                definition.Id,
+                RulesJson = dbContext.Set<BusinessFormRuleSet>().Where(rules => rules.DefinitionId == definition.Id && rules.Id == definition.ActiveRuleSetId)
+                    .Select(rules => rules.RulesJson).FirstOrDefault(),
+                PdfDesignJson = dbContext.Set<BusinessFormPdfDesign>().Where(design => design.DefinitionId == definition.Id && design.Id == definition.ActivePdfDesignId)
+                    .Select(design => design.DesignJson).FirstOrDefault(),
+            })
+            .ToDictionaryAsync(row => row.Id, row => new FormAssistantPresentationRow(row.RulesJson, row.PdfDesignJson), cancellationToken);
+        return forms.Select(form => form with { Presentation = presentation.GetValueOrDefault(form.DefinitionId) ?? new(null, null) }).ToArray();
+    }
+
+    public async Task<IReadOnlyList<FormCatalogSourceRow>> ListAssistantCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        await dbContext.Set<BusinessFormCatalog>().AsNoTracking().Where(catalog => catalogIds.Contains(catalog.Id))
+            .Select(catalog => new FormCatalogSourceRow(catalog.Id, catalog.NameJson, catalog.Kind.ToString(), catalog.Revision, catalog.IsActive,
+                catalog.FiltersJson, catalog.ValueType.ToString(), catalog.FieldsJson, catalog.PresentationJson)).ToListAsync(cancellationToken);
     // The most forms the assistant's settings list; the first ones by name in the asker's language (F48), so the cut leaves out the
     // last names and not the newest forms.
     public const int ChannelFormsLimit = 100;

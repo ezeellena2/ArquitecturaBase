@@ -17,16 +17,18 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
 
     public async Task<StructuredFormPreparationResponse> PrepareAsync(Guid recipient, string culture,
         FormVersionSchema schema, string? originalCulture, CancellationToken ct, bool inspectOnly = false,
-        FormPersonRecipientDataRow? recipientData = null)
+        FormPersonRecipientDataRow? recipientData = null, FormAssistantCatalogBatch? batch = null)
     {
         var questions = schema.Questions.Where(question => question.Source?.Catalog is not null).ToArray();
         var offers = new List<StructuredFormCatalogOffer>();
         var issues = new List<StructuredFormPreparationIssue>();
-        var personData = recipientData;
+        var personData = batch?.PersonData ?? recipientData;
         foreach (var question in questions)
         {
             var label = FormRecordPresentationPolicy.Text(question.Label, culture);
-            var source = await ResolveAsync(recipient, question, personData, ct);
+            var source = batch is null
+                ? await ResolveAsync(recipient, question, personData, ct)
+                : await ResolveAsync(recipient, question, batch.Catalogs.GetValueOrDefault(question.Source!.Catalog!.Value), personData, ct);
             personData = source.PersonData;
             if (source.Issue is { } code)
             {
@@ -35,32 +37,20 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
             }
             var catalog = source.Catalog!;
             var valueType = ValueType(catalog);
-            IReadOnlyList<StructuredFormCatalogOption> options;
-            StructuredFormCatalogGrouping? grouping = null;
-            if (FormCatalogKindPolicy.HasItems(catalog.Kind))
+            // A question that chooses by a field gets the corresponding grouping only while its field is active.
+            var hasItems = FormCatalogKindPolicy.HasItems(catalog.Kind);
+            var groupBy = hasItems ? GroupByField(question, source.Fields) : null;
+            if (hasItems && question.Source!.GroupBy is not null && groupBy is null)
             {
-                // LD2-A: a question that chooses first by a field needs that field, and all its options, which are limited per value.
-                var groupBy = GroupByField(question, source.Fields);
-                if (question.Source!.GroupBy is not null && groupBy is null)
-                {
-                    issues.Add(new(question.FieldId, label, FormRecordErrors.CatalogFilterUnavailable.Code));
-                    continue;
-                }
-                var items = await catalogs.ListOfferItemsAsync(catalog.Id, ct, source.Containment, groupBy is null ? OfferReadLimit : BusinessFormCatalog.MaxItems);
-                options = await ManualOptionsAsync(source, items, culture, ct);
-                if (groupBy is not null) (options, grouping) = await GroupAsync(groupBy, items, options, culture, ct);
+                issues.Add(new(question.FieldId, label, FormRecordErrors.CatalogFilterUnavailable.Code));
+                continue;
             }
-            else
+            var (options, grouping, exceedsLimit) = await ReadOfferAsync(source, recipient, culture, groupBy, batch, ct);
+            if (exceedsLimit)
             {
-                var definition = FormDraftPolicy.Read<FormCatalogFilterDefinition>(catalog.FiltersJson!);
-                var preview = await filters.FindPreviewAsync(recipient, definition, ct);
-                if (preview.ExceedsLimit)
-                {
-                    issues.Add(new(question.FieldId, label, question.Selection is null
-                        ? FormRecordErrors.CatalogTooLarge.Code : FormRecordErrors.CatalogTooLargeForMultiple.Code));
-                    continue;
-                }
-                options = FilterOptions(preview.Items, definition, culture);
+                issues.Add(new(question.FieldId, label, question.Selection is null
+                    ? FormRecordErrors.CatalogTooLarge.Code : FormRecordErrors.CatalogTooLargeForMultiple.Code));
+                continue;
             }
             var offer = new StructuredFormCatalogOffer(question.FieldId, question.Key, label, catalog.Id, catalog.Revision, catalog.Kind,
                 Name(catalog.NameJson, culture, originalCulture), options,
@@ -73,6 +63,43 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
             else offers.Add(offer);
         }
         return new(offers, issues) { Culture = culture };
+    }
+
+    internal async Task<FormAssistantCatalogBatch> PrepareBatchAsync(Guid recipient, CanonicalFormField[] questions,
+        IReadOnlyList<FormCatalogSourceRow> catalogRows, CancellationToken cancellationToken)
+    {
+        var personData = questions.Any(question => question.Source?.Match?.Any(match => match.PersonAttributeId is not null) == true)
+            ? await people.FindRecipientDataAsync(recipient, cancellationToken) : null;
+        return new(catalogRows.ToDictionary(catalog => catalog.Id), personData);
+    }
+
+    private async Task<FormAssistantCatalogOffer> ReadOfferAsync(FormCatalogQuestionSource source, Guid recipient, string culture,
+        BusinessFormCatalogField? groupBy, FormAssistantCatalogBatch? batch, CancellationToken ct)
+    {
+        if (batch is null) return await ReadOfferAsync(source, recipient, culture, groupBy, ct);
+        var key = new FormAssistantCatalogOfferKey(source.Catalog!.Id, source.Containment, culture, groupBy?.Id,
+            source.Presentation is { } presentation ? FormDraftPolicy.Serialize(presentation) : null);
+        if (batch.Offers.TryGetValue(key, out var existing)) return existing;
+        var offer = await ReadOfferAsync(source, recipient, culture, groupBy, ct);
+        batch.Offers.Add(key, offer);
+        return offer;
+    }
+
+    private async Task<FormAssistantCatalogOffer> ReadOfferAsync(FormCatalogQuestionSource source, Guid recipient, string culture,
+        BusinessFormCatalogField? groupBy, CancellationToken ct)
+    {
+        var catalog = source.Catalog!;
+        if (!FormCatalogKindPolicy.HasItems(catalog.Kind))
+        {
+            var definition = FormDraftPolicy.Read<FormCatalogFilterDefinition>(catalog.FiltersJson!);
+            var preview = await filters.FindPreviewAsync(recipient, definition, ct);
+            return new(preview.ExceedsLimit ? [] : FilterOptions(preview.Items, definition, culture), null, preview.ExceedsLimit);
+        }
+        var items = await catalogs.ListOfferItemsAsync(catalog.Id, ct, source.Containment, groupBy is null ? OfferReadLimit : BusinessFormCatalog.MaxItems);
+        var options = await ManualOptionsAsync(source, items, culture, ct);
+        if (groupBy is null) return new(options, null, false);
+        var (grouped, grouping) = await GroupAsync(groupBy, items, options, culture, ct);
+        return new(grouped, grouping, false);
     }
     /// <summary>
     /// VO1-A (2026-11-06): sample options for the official preview of a published version, so it can be gone through like on the
@@ -278,6 +305,24 @@ internal sealed record FormCatalogQuestionSource(FormCatalogSourceRow? Catalog, 
     public static FormCatalogQuestionSource Blocked(string issue, FormPersonRecipientDataRow? personData, string? missingData = null) =>
         new(null, [], null, null, personData, issue, missingData);
     public override string ToString() => "FormCatalogQuestionSource { Content = [REDACTED] }";
+}
+
+// Local to one discovery for one recipient. Reuse options only when every input that affects their content agrees.
+internal sealed record FormAssistantCatalogBatch(IReadOnlyDictionary<Guid, FormCatalogSourceRow> Catalogs, FormPersonRecipientDataRow? PersonData)
+{
+    internal Dictionary<FormAssistantCatalogOfferKey, FormAssistantCatalogOffer> Offers { get; } = [];
+    public override string ToString() => "FormAssistantCatalogBatch { Content = [REDACTED] }";
+}
+
+internal sealed record FormAssistantCatalogOfferKey(Guid CatalogId, string? Containment, string Culture, Guid? GroupBy, string? Presentation)
+{
+    public override string ToString() => "FormAssistantCatalogOfferKey { Content = [REDACTED] }";
+}
+
+internal sealed record FormAssistantCatalogOffer(IReadOnlyList<StructuredFormCatalogOption> Options,
+    StructuredFormCatalogGrouping? Grouping, bool ExceedsLimit)
+{
+    public override string ToString() => "FormAssistantCatalogOffer { Content = [REDACTED] }";
 }
 
 internal sealed record FormEntryRecipientFilterData(IReadOnlyList<FormPersonAttributeStoredRow> Attributes, IReadOnlyDictionary<string, string> Values)

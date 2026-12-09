@@ -7,7 +7,14 @@ public sealed record FormAssistantCandidateRow(Guid DefinitionId, Guid VersionId
     string NameJson, string SubmitLabelJson, string Culture, int QuestionCount, long DefinitionRevision,
     string OfferWhen, string SchemaJson)
 {
+    public FormAssistantPresentationRow? Presentation { get; init; }
+
     public override string ToString() => "FormAssistantCandidateRow { Content = [REDACTED] }";
+}
+
+public sealed record FormAssistantPresentationRow(string? RulesJson, string? PdfDesignJson)
+{
+    public override string ToString() => "FormAssistantPresentationRow { Content = [REDACTED] }";
 }
 
 /// <summary>O55: an active form completed only in the app, with the sealed name of its active version and the version's culture.</summary>
