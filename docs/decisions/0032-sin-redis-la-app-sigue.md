@@ -56,6 +56,9 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
 - **Descarte de ajustes después del commit (RD6, D2a, 2026-12-09).** Un cambio confirmado de ajustes o de una imagen de
   marca devuelve su éxito habitual (204 o 200). El descarte de `settings:snapshot:v1` continúa aunque se cancele el pedido.
   Si falla por indisponibilidad de Redis, registra un Warning y la entrada previa vence con su TTL de 300 segundos.
+- **Configuración y catálogos de los módulos (RD7, 2026-12-09).** Una lectura que usa Redis vuelve a su fuente cuando
+  Redis falla. Las escrituras de ajustes conservan el resultado confirmado en PostgreSQL y los proveedores sólo publican
+  respuestas exitosas. Las [reglas de caché](../guides/agregar-cache.md) detallan el respaldo y las pruebas.
 - **Convivencia entre revisiones.** La revisión anterior usa las claves de 60 segundos y la nueva, la instantánea de
   300 segundos. Cada una descarta su formato. Un cambio confirmado en una revisión puede tardar en aparecer en la otra
   hasta que venza la entrada de esa revisión. Una fábrica que ya leyó el estado anterior puede publicarlo durante lo que

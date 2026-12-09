@@ -270,10 +270,10 @@ Los valores respetan los límites de Container Apps: `failureThreshold` admite h
 - **Startup** tolera unos 100 s de arranque antes de reiniciar el contenedor.
 - **Readiness** espera 5 s cada respuesta, porque un comando de Redis puede tardar hasta 3 s. Con tres fallos
   seguidos (30 s) la réplica sale del tráfico; con una sola réplica, la app deja de atender hasta que la base
-  vuelve. Redis caído no la saca ([ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)): siguen la app, los
-  permisos, la configuración y los webhooks de Meta, y el ingreso sigue por correo y Google; el código por WhatsApp no
-  sale hasta que vuelve Redis, como todo envío de WhatsApp, que espera su lease. La app muestra un texto propio para un
-  502 o un 504 del ingress.
+  vuelve. Si Redis cae, la réplica sigue en el tráfico con `/health` en Degraded. La configuración y los permisos se leen
+  de PostgreSQL. En modo Solo, los códigos de acceso y los envíos de WhatsApp mantienen en memoria los turnos por
+  destinatario durante la caída y la reconexión. La app muestra un texto propio para un 502 o un 504 del ingress.
+  [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md).
 - **Liveness** reinicia después de tres fallos seguidos (90 s).
 - **Apagado:** la Api se toma hasta 25 s para terminar lo que tiene en curso, y la plataforma le da 60 antes de matarla.
   Con los 30 por defecto de los dos no quedaba margen.

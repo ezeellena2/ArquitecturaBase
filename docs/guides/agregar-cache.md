@@ -26,7 +26,9 @@ El contexto del ejemplo lee una configuración singleton. Las consultas de negoc
 
 ## Configuración y fallas
 
-AppHost entrega `ConnectionStrings:cache`. Fuera de Aspire configurá `ConnectionStrings__cache` como secreto y provisioná Redis por separado, con TLS y red privada en producción.
+AppHost entrega `ConnectionStrings:cache`. Fuera de Aspire configurá `ConnectionStrings__cache` como secreto. En Azure se usa el ingress TCP interno del entorno dedicado. Cualquier Redis externo a ese entorno usa red privada y `ssl=true`. El presupuesto de memoria y la política de expulsión están en la [guía de despliegue](despliegue.md#redis).
+
+Cifrá en la aplicación las credenciales y los datos personales que formen parte del valor. Derivá de un secreto de la instalación las claves HMAC para identificadores personales. Probá la conducta de respaldo de cada consumidor con Redis real y una falla del proveedor para las lecturas que usan `keep`.
 
 `Caching:KeyPrefix` coincide entre réplicas y difiere entre instalaciones y ambientes. Fuera de Development y Testing es obligatorio: sin él la Api no arranca. En esos dos se deriva de aplicación, ambiente y nombre de la base, y las pruebas derivan el suyo de la base de prueba.
 
