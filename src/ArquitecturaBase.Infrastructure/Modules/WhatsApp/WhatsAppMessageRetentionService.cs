@@ -13,14 +13,30 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// procesó el bot; los contactos no se tocan. Corre todos los días desde Hangfire (<see cref="WhatsAppMessageRetentionJob"/>,
 /// ADR 0039, MW6), esté WhatsApp prendido o no.
 /// </summary>
-internal sealed partial class WhatsAppMessageRetentionService(
-    IServiceScopeFactory scopeFactory,
-    IOptions<WhatsAppMessageRetentionOptions> options,
-    TimeProvider timeProvider,
-    ILogger<WhatsAppMessageRetentionService> logger)
-    : IDisposable
+internal sealed partial class WhatsAppMessageRetentionService : IDisposable
 {
-    private readonly IOptions<WhatsAppMessageRetentionOptions> _options = options;
+    private readonly IServiceScopeFactory scopeFactory;
+    private readonly TimeProvider timeProvider;
+    private readonly ILogger<WhatsAppMessageRetentionService> logger;
+
+    public WhatsAppMessageRetentionService(
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        ILogger<WhatsAppMessageRetentionService> logger)
+    {
+        this.scopeFactory = scopeFactory;
+        this.timeProvider = timeProvider;
+        this.logger = logger;
+    }
+
+    internal WhatsAppMessageRetentionService(
+        IServiceScopeFactory scopeFactory,
+        IOptions<WhatsAppMessageRetentionOptions> _,
+        TimeProvider timeProvider,
+        ILogger<WhatsAppMessageRetentionService> logger)
+        : this(scopeFactory, timeProvider, logger)
+    {
+    }
 
     /// <summary>
     /// Una corrida: vacía el texto de los mensajes vencidos y devuelve cuántos vació. Deja afuera los que ya no tienen
@@ -28,7 +44,6 @@ internal sealed partial class WhatsAppMessageRetentionService(
     /// </summary>
     public async Task<int> ClearExpiredTextsAsync(CancellationToken cancellationToken = default)
     {
-        _ = _options;
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
         int cleared;

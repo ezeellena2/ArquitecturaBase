@@ -45,8 +45,7 @@ public static class BusinessFormsInfrastructureRegistration
         services.AddSingleton<Workers.FormActionProcessor>();
         services.AddSingleton<IFormActionProcessor>(provider => provider.GetRequiredService<Workers.FormActionProcessor>());
         AddActionQueue(services, configuration);
-        services.AddOptions<Workers.FormCatalogFeedWorkerOptions>().BindConfiguration("BusinessForms:CatalogFeedWorker")
-            .Validate(value => value.PollInterval > TimeSpan.Zero, "BusinessForms:CatalogFeedWorker:PollInterval must be positive.").ValidateOnStart();
+        services.AddOptions<Workers.FormCatalogFeedWorkerOptions>().BindConfiguration("BusinessForms:CatalogFeedWorker");
         services.AddSingleton<Workers.FormCatalogFeedProcessor>();
         services.AddSingleton<Workers.FormCatalogFeedJob>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormCatalogFeedJob>(
@@ -111,8 +110,7 @@ public static class BusinessFormsInfrastructureRegistration
         // Task 14 (DOC6): the requests of «Armar formulario con la IA» and the re-reading of their documents after publishing.
         services.TryAddScoped<IFormDocumentProposalRepository, FormDocumentProposalRepository>();
         services.TryAddScoped<IFormDocumentProposalReader, FormDocumentProposalReader>();
-        services.AddOptions<Workers.FormDocumentRereadWorkerOptions>().BindConfiguration("BusinessForms:DocumentRereadWorker")
-            .Validate(value => value.PollInterval > TimeSpan.Zero, "BusinessForms:DocumentRereadWorker:PollInterval must be positive.").ValidateOnStart();
+        services.AddOptions<Workers.FormDocumentRereadWorkerOptions>().BindConfiguration("BusinessForms:DocumentRereadWorker");
         services.AddSingleton<Workers.FormDocumentRereadProcessor>();
         services.AddSingleton<IFormDocumentRereadProcessor>(provider => provider.GetRequiredService<Workers.FormDocumentRereadProcessor>());
         AddDocumentRereadQueue(services, configuration);

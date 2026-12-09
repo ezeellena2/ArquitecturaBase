@@ -3,6 +3,7 @@ using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -18,8 +19,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Messaging;
 /// consulta 60 s (H14). Además, en reposo con <c>Information</c> prendido (incluidos los cuatro despachadores del parche de
 /// Azure), una vuelta ociosa emite cero líneas de log.
 /// </summary>
-[Collection(ApiTestGroup.Name)]
-public sealed class WolverineHealthTests(ApiFactory factory)
+[Collection(AloneTestGroup.Name)]
+public sealed class WolverineHealthTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -80,10 +81,40 @@ public sealed class WolverineHealthTests(ApiFactory factory)
         var liveReport = await healthService.CheckHealthAsync(registration => registration.Tags.Contains("live"), Ct);
         Assert.DoesNotContain(WolverineHealthCheck.Name, liveReport.Entries.Keys);
 
-        // 3. Si el almacenamiento de mensajería falla, el check devuelve Degraded y nunca lanza ni tumba /health.
-        var broken = new WolverineHealthCheck("Host=127.0.0.1;Port=1;Database=missing;Username=none;Password=none;Timeout=1", clock);
+        // 3. Si el almacenamiento de mensajería falla, el check devuelve Degraded sin tumbar /health, registra un Warning
+        //    sanitizado sólo con el tipo de excepción (sin cadena de conexión ni secretos) y usa ventana corta de fallo (5 s)
+        //    para recuperarse rápido sin esperar los 60 s de resultados sanos.
+        var warningCapture = new WarningLogCapture();
+        var brokenConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:appdb"] = "Host=127.0.0.1;Port=1;Database=missing;Username=none;Password=secret-db-pass-777;Timeout=1",
+            })
+            .Build();
+        var brokenServices = new ServiceCollection();
+        brokenServices.AddSingleton<IConfiguration>(brokenConfig);
+        brokenServices.AddSingleton<TimeProvider>(clock);
+        brokenServices.AddLogging(logging => logging.AddProvider(warningCapture));
+        brokenServices.AddMessaging(brokenConfig);
+        await using var brokenProvider = brokenServices.BuildServiceProvider();
+        var broken = brokenProvider.GetRequiredService<WolverineHealthCheck>();
+
         var brokenResult = await broken.CheckHealthAsync(new HealthCheckContext(), Ct);
         Assert.Equal(HealthStatus.Degraded, brokenResult.Status);
+        Assert.Equal(1, broken.Queries);
+
+        var warning = Assert.Single(warningCapture.Entries);
+        Assert.DoesNotContain("secret-db-pass-777", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("127.0.0.1", warning, StringComparison.Ordinal);
+
+        // Dentro de los 5 s del cacheo negativo no repite consulta; pasados 6 s vuelve a consultar.
+        clock.Advance(TimeSpan.FromSeconds(2));
+        _ = await broken.CheckHealthAsync(new HealthCheckContext(), Ct);
+        Assert.Equal(1, broken.Queries);
+
+        clock.Advance(TimeSpan.FromSeconds(4));
+        _ = await broken.CheckHealthAsync(new HealthCheckContext(), Ct);
+        Assert.Equal(2, broken.Queries);
     }
 
     [Fact]
@@ -116,8 +147,9 @@ public sealed class WolverineHealthTests(ApiFactory factory)
         await Task.Delay(TimeSpan.FromSeconds(3), Ct);
         capture.StartRecording();
 
-        // Más de los 30 s de ScheduledJobPollingTime de Wolverine, en completo reposo: cero líneas Information o superiores.
-        await Task.Delay(TimeSpan.FromSeconds(33), Ct);
+        // Más de los 30 s de ScheduledJobPollingTime de Wolverine y de los 60 s de QueuePollInterval/SchedulePollingInterval
+        // de Hangfire, en completo reposo: cero líneas Information o superiores.
+        await Task.Delay(TimeSpan.FromSeconds(65), Ct);
 
         Assert.Empty(capture.Entries);
     }
@@ -159,8 +191,11 @@ public sealed class WolverineHealthTests(ApiFactory factory)
         }
 
         private static bool IsTrackedCategory(string category) =>
-            category.StartsWith("ArquitecturaBase.", StringComparison.Ordinal)
+            category == "ArquitecturaBase"
+            || category.StartsWith("ArquitecturaBase.", StringComparison.Ordinal)
+            || category == "Wolverine"
             || category.StartsWith("Wolverine.", StringComparison.Ordinal)
+            || category == "Hangfire"
             || category.StartsWith("Hangfire.", StringComparison.Ordinal);
 
         private sealed class CategoryLogger(IdleLogCapture owner, string category) : ILogger
@@ -183,6 +218,39 @@ public sealed class WolverineHealthTests(ApiFactory factory)
                 }
 
                 owner.Entries.Enqueue($"{logLevel} {category}: {formatter(state, exception)}");
+            }
+        }
+    }
+
+    private sealed class WarningLogCapture : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(WarningLogCapture owner, string categoryName) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) =>
+                logLevel >= LogLevel.Warning
+                && categoryName == typeof(WolverineHealthCheck).FullName;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (IsEnabled(logLevel))
+                {
+                    owner.Entries.Enqueue(formatter(state, exception));
+                }
             }
         }
     }

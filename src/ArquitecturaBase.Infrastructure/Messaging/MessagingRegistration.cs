@@ -60,7 +60,8 @@ internal static class MessagingRegistration
         // MW7 (ADR 0039, H14): avisa en /health si la cola de errores tiene algo o si la mensajería falla, sin tocar /alive.
         services.AddSingleton(serviceProvider => new WolverineHealthCheck(
             PersistenceRegistration.GetConnectionString(serviceProvider.GetRequiredService<IConfiguration>()),
-            serviceProvider.GetRequiredService<TimeProvider>()));
+            serviceProvider.GetRequiredService<TimeProvider>(),
+            serviceProvider.GetRequiredService<ILogger<WolverineHealthCheck>>()));
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             WolverineHealthCheck.Name,
             serviceProvider => serviceProvider.GetRequiredService<WolverineHealthCheck>(),
