@@ -143,6 +143,93 @@ public sealed class ArcaVouchersPendingTests(ApiFactory factory) : IDisposable
         Assert.Equal((ArcaVoucherState.Authorized, (long?)1), (issued.State, issued.Number));
     }
 
+    [Fact]
+    public async Task A_sequence_blocked_in_NeedsReview_does_not_starve_other_sequences_and_DateRefused_reconciliation_drains_the_next_voucher_in_one_round()
+    {
+        var connection = factory.NewDatabaseConnectionString("arca_vouchers_v7");
+        await ApiFactory.CreateSchemaAsync(connection, Ct);
+
+        var arca = new FakeArca(factory.Clock);
+        var files = new ArcaMemoryFiles();
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:appdb", connection)
+            .UseSetting("Arca:Invoicing:Worker:ProcessInBackground", "false")
+            .UseSetting("Arca:Invoicing:Worker:BatchSize", "1")
+            .ConfigureTestServices(services =>
+            {
+                services.RemoveAll<FakeArca>();
+                services.AddSingleton(arca);
+                services.RemoveAll<IPrivateFileStore>();
+                services.AddSingleton<IPrivateFileStore>(files);
+            }));
+        await host.Services.SeedDatabaseAsync(Ct);
+        await ConnectAsync(host);
+
+        Task<TimeSpan?> RunRoundAsync() => host.Services.ExecuteScopeAsync(services =>
+            services.GetRequiredService<IArcaVoucherRoundService>().RunAsync(Ct));
+
+        var today = ArcaIssueDateWindow.Today(factory.Clock.GetUtcNow().UtcDateTime);
+
+        // 1) Otro sistema ya emitió el #1 con fecha de hoy. Encolamos un pedido con today-2 y otro con today:
+        // al reconciliar el #2 perdido, DateRefused libera la secuencia y la misma ronda debe drenar enseguida validFollowUp (#2).
+        arca.Vouchers.IssueElsewhere(
+            ArcaVoucherScenario.PointOfSale,
+            11,
+            1,
+            20111111112,
+            1000m,
+            today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+        var olderDateOrder = ArcaVoucherScenario.Order(today.AddDays(-2));
+        var validFollowUp = ArcaVoucherScenario.Order(today);
+        arca.Vouchers.Enqueue(FakeArcaVoucherFault.LoseRequest);
+        await EnqueueAsync(host, olderDateOrder);
+        await EnqueueAsync(host, validFollowUp);
+        _ = await RunRoundAsync();
+
+        factory.Clock.Advance(TimeSpan.FromSeconds(35));
+        Assert.Null(await RunRoundAsync());
+        Assert.Equal(
+            (ArcaVoucherState.NeedsReview, (ArcaVoucherReviewReason?)ArcaVoucherReviewReason.DateBeforeLastVoucher, (long?)null),
+            ((await VoucherAsync(host, olderDateOrder.RequestKey)).State,
+             (await VoucherAsync(host, olderDateOrder.RequestKey)).ReviewReason,
+             (await VoucherAsync(host, olderDateOrder.RequestKey)).Number));
+        Assert.Equal(
+            (ArcaVoucherState.Authorized, (long?)2),
+            ((await VoucherAsync(host, validFollowUp.RequestKey)).State, (await VoucherAsync(host, validFollowUp.RequestKey)).Number));
+        Assert.NotNull((await VoucherAsync(host, validFollowUp.RequestKey)).PdfStorageKey);
+
+        // 2) Ahora bloqueamos la secuencia tipo 11 con NumberTaken (mantiene PendingVoucherId retenido en NeedsReview) y otro comprobante en cola detrás,
+        // con BatchSize = 1: una nota de crédito nueva en la secuencia tipo 13 no debe quedar en inanición.
+        var takenOrder = ArcaVoucherScenario.Order(today);
+        var queuedBehindReview = ArcaVoucherScenario.Order(today);
+        arca.Vouchers.Enqueue(FakeArcaVoucherFault.LoseRequest);
+        await EnqueueAsync(host, takenOrder);
+        await EnqueueAsync(host, queuedBehindReview);
+        _ = await RunRoundAsync();
+        arca.Vouchers.IssueElsewhere(
+            ArcaVoucherScenario.PointOfSale,
+            11,
+            3,
+            20111111112,
+            1000m,
+            today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+        factory.Clock.Advance(TimeSpan.FromSeconds(35));
+        Assert.Null(await RunRoundAsync());
+        Assert.Equal(ArcaVoucherState.NeedsReview, (await VoucherAsync(host, takenOrder.RequestKey)).State);
+        Assert.Equal(ArcaVoucherState.Queued, (await VoucherAsync(host, queuedBehindReview.RequestKey)).State);
+
+        factory.Clock.Advance(TimeSpan.FromSeconds(5));
+        var creditNoteKey = Guid.CreateVersion7();
+        var creditNote = await host.Services.ExecuteScopeAsync(services =>
+            services.GetRequiredService<IArcaVoucherService>().EnqueueCreditNoteAsync(creditNoteKey, validFollowUp.RequestKey, Ct));
+        Assert.True(creditNote.IsSuccess);
+
+        Assert.Null(await RunRoundAsync());
+        var issuedCreditNote = await VoucherAsync(host, creditNoteKey);
+        Assert.Equal((ArcaVoucherState.Authorized, 13, (long?)1), (issuedCreditNote.State, issuedCreditNote.VoucherType, issuedCreditNote.Number));
+        Assert.NotNull(issuedCreditNote.PdfStorageKey);
+    }
+
     public void Dispose() => authority.Dispose();
 
     private WebApplicationFactory<Program> Host(string connection, FakeArca arca, ArcaMemoryFiles files, bool background) =>

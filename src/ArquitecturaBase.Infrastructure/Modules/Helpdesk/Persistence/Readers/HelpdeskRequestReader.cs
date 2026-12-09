@@ -123,7 +123,6 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 && !(request.LeaseOwner == null
                     && request.TicketKey == null
                     && request.ClassificationState == HelpdeskClassificationState.Requested
-                    && request.Attempts == 0
                     && request.ClassificationRequestedAtUtc != null))
             .MinAsync(request => request.LeaseOwner == null ? request.NextAttemptAtUtc : request.LeaseExpiresAtUtc, cancellationToken);
 
@@ -132,7 +131,6 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 && request.LeaseOwner == null
                 && request.TicketKey == null
                 && request.ClassificationState == HelpdeskClassificationState.Requested
-                && request.Attempts == 0
                 && request.ClassificationRequestedAtUtc != null)
             .MinAsync(request => (DateTime?)request.ClassificationRequestedAtUtc, cancellationToken);
 

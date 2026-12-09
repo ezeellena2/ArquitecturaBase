@@ -211,6 +211,60 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         }
     }
 
+    [Fact]
+    public async Task FindNextDueAt_schedules_the_one_minute_classification_timeout_even_when_prior_attempts_failed_reading_options()
+    {
+        var connection = factory.NewDatabaseConnectionString("helpdesk_due_attempts");
+        var builder = new DbContextOptionsBuilder<ApplicationDbContext>();
+        builder.UseNpgsql(connection);
+        builder.UseOpenIddict<Guid>();
+        await using var db = new TestFeatures.TestDbContext(builder.Options);
+        await db.Database.EnsureCreatedAsync(Ct);
+        try
+        {
+            var t0 = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+            var request = HelpdeskRequest.Create(
+                HelpdeskRequestType.Problem,
+                "Error al guardar",
+                "No guarda el borrador.",
+                Guid.CreateVersion7(),
+                "Ana Autora",
+                "ana@example.test",
+                "Formularios",
+                "/forms",
+                null,
+                "1.0.0",
+                [],
+                t0).Value;
+
+            // Intento 1: falla transitoria leyendo opciones en Jira (Attempts pasa a 1).
+            var firstOwner = Guid.CreateVersion7();
+            Assert.True(request.Reserve(firstOwner, t0.AddMinutes(5), t0).IsSuccess);
+            request.RecordFailure(t0);
+            Assert.Equal(1, request.Attempts);
+
+            // Intento 2: Jira devuelve opciones, se pide clasificación a la IA y AwaitClassification suelta el lease.
+            var t1 = request.NextAttemptAtUtc!.Value;
+            var secondOwner = Guid.CreateVersion7();
+            Assert.True(request.Reserve(secondOwner, t1.AddMinutes(5), t1).IsSuccess);
+            var options = new HelpdeskClassificationOptions([new("1", "Formularios", "")], [new("2", "Alta", "")]);
+            Assert.True(request.RequestClassification(Guid.CreateVersion7(), options, t1).IsSuccess);
+            Assert.True(request.AwaitClassification(t1).IsSuccess);
+            Assert.Equal((1, HelpdeskClassificationState.Requested, (Guid?)null), (request.Attempts, request.ClassificationState, request.LeaseOwner));
+
+            db.Set<HelpdeskRequest>().Add(request);
+            await db.SaveChangesAsync(Ct);
+
+            var reader = new Infrastructure.Modules.Helpdesk.Persistence.Readers.HelpdeskRequestReader(db);
+            var nextDue = await reader.FindNextDueAtAsync(HelpdeskClassificationRequestPolicy.Wait, Ct);
+            Assert.Equal(t1.Add(HelpdeskClassificationRequestPolicy.Wait), nextDue);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(Ct);
+        }
+    }
+
     private WebApplicationFactory<Program> Host(string connection, SimulatedJira jira, SimulatedAssistant assistant) =>
         factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)

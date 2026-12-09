@@ -20,9 +20,15 @@ internal sealed class ArcaVoucherReader(ApplicationDbContext dbContext) : IArcaV
 
     public async Task<IReadOnlyList<ArcaVoucherSequenceRow>> ListDueSequencesAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken)
     {
-        var due = await dbContext.Set<ArcaVoucher>().AsNoTracking()
+        var sequences = dbContext.Set<ArcaVoucherSequence>().AsNoTracking();
+        var vouchers = dbContext.Set<ArcaVoucher>().AsNoTracking();
+
+        var due = await vouchers
             .Where(x => (x.State == ArcaVoucherState.Queued || x.State == ArcaVoucherState.Uncertain || x.State == ArcaVoucherState.Sending)
-                && x.NextAttemptAtUtc <= nowUtc)
+                && x.NextAttemptAtUtc <= nowUtc
+                && !sequences.Any(s => s.Environment == x.Environment && s.Cuit == x.Cuit && s.PointOfSale == x.PointOfSale && s.VoucherType == x.VoucherType
+                    && ((s.LeaseUntilUtc != null && s.LeaseUntilUtc > nowUtc)
+                        || (s.PendingVoucherId != null && vouchers.Any(p => p.Id == s.PendingVoucherId && p.State == ArcaVoucherState.NeedsReview)))))
             .GroupBy(x => new { x.Environment, x.Cuit, x.PointOfSale, x.VoucherType })
             .Select(group => new { group.Key.Environment, group.Key.Cuit, group.Key.PointOfSale, group.Key.VoucherType, Oldest = group.Min(x => x.NextAttemptAtUtc) })
             .OrderBy(x => x.Oldest)

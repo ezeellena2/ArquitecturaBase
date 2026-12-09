@@ -26,7 +26,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
     public async Task<ArcaVoucherWorkResponse?> AssignNumberAsync(ArcaVoucherWorkResponse work, long lastAuthorized, CancellationToken cancellationToken) =>
         (await unitOfWork.ExecuteInTransactionAsync(token => AssignNumberCoreAsync(work, lastAuthorized, token), CommitPolicy.OnSuccess, cancellationToken)).Value;
 
-    public async Task<ArcaVoucherWorkResponse?> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized,
+    public async Task<ArcaVoucherReconciliationResponse> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized,
         DateOnly? lastIssuedOn, CancellationToken cancellationToken) =>
         (await unitOfWork.ExecuteInTransactionAsync(token => ReconcileCoreAsync(work, found, lastAuthorized, lastIssuedOn, token), CommitPolicy.OnSuccess,
             cancellationToken)).Value;
@@ -142,11 +142,12 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
         return Result.Success<ArcaVoucherWorkResponse?>(work with { Request = request, HasNumber = true });
     }
 
-    private async Task<Result<ArcaVoucherWorkResponse?>> ReconcileCoreAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized,
+    private async Task<Result<ArcaVoucherReconciliationResponse>> ReconcileCoreAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized,
         DateOnly? lastIssuedOn, CancellationToken cancellationToken)
     {
-        if (await OwnedAsync(work, cancellationToken) is not (var voucher, var sequence, var nowUtc)) return Result.Success<ArcaVoucherWorkResponse?>(null);
+        if (await OwnedAsync(work, cancellationToken) is not (var voucher, var sequence, var nowUtc)) return new ArcaVoucherReconciliationResponse(null);
         var today = ArcaIssueDateWindow.Today(nowUtc);
+        var releasedSequence = false;
         switch (ArcaReconciliationPolicy.Decide(work.Request, found, lastAuthorized, lastIssuedOn, today))
         {
             case ArcaReconciliation.NotIssued when ArcaVoucherRequestPolicy.Fingerprint(work.Request) != voucher.DataHash:
@@ -156,17 +157,19 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
                 break;
             case ArcaReconciliation.NotIssued:
                 voucher.Resend(sequence.LeaseUntilUtc ?? nowUtc);
-                return Result.Success<ArcaVoucherWorkResponse?>(work);
+                return new ArcaVoucherReconciliationResponse(work);
             case ArcaReconciliation.DateRefused:
                 // ADR 0031: a revisión sin el número, que queda libre para el siguiente; el motivo dice si salió de la ventana.
                 voucher.RequireReview(ArcaIssueDateWindow.Admits(voucher.Concept, voucher.RequestedOn, today)
                     ? ArcaVoucherReviewReason.DateBeforeLastVoucher : ArcaVoucherReviewReason.DateOutOfRange, nowUtc);
                 sequence.ReleasePending(voucher.Id);
+                releasedSequence = true;
                 vouchers.AddActionNotice(voucher.RequestKey);
                 break;
             case ArcaReconciliation.Issued when found!.AuthorizationDueOn is { } due:
                 voucher.Authorize(found.AuthorizationCode!, due, null, nowUtc);
                 sequence.ReleasePending(voucher.Id);
+                releasedSequence = true;
                 break;
             case ArcaReconciliation.Issued:
                 voucher.MarkUncertain(ArcaInvoicingErrors.AnswerIncomplete.Code, nowUtc);
@@ -183,7 +186,7 @@ internal sealed class ArcaVoucherStore(IArcaConnectionRepository connections, IA
         }
 
         sequence.Release(work.Owner, work.Fence);
-        return Result.Success<ArcaVoucherWorkResponse?>(null);
+        return new ArcaVoucherReconciliationResponse(null, releasedSequence);
     }
 
     private async Task<Result<bool>> ChangeCoreAsync(ArcaVoucherWorkResponse work, Action<ArcaVoucher, ArcaVoucherSequence, DateTime> change,

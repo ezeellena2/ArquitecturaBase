@@ -146,8 +146,10 @@ internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, 
             return false;
         }
 
-        var toSend = work.HasNumber ? await ReconcileAsync(work, ready, cancellationToken) : await NumberAsync(work, ready, cancellationToken);
-        if (toSend is null) return false;
+        var (toSend, releasedSequence) = work.HasNumber
+            ? await ReconcileAsync(work, ready, cancellationToken)
+            : new ArcaVoucherReconciliationResponse(await NumberAsync(work, ready, cancellationToken));
+        if (toSend is null) return releasedSequence;
 
         var reply = await client.RequestAuthorizationAsync(toSend.Certificate, ready, toSend.Request, cancellationToken);
         if (reply is { Status: ArcaServiceCheckStatus.Ready, Value: { } authorization })
@@ -181,7 +183,7 @@ internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, 
     /// Lo que ARCA tiene con ese número y, si no lo tiene, el último autorizado y, si el número sigue siendo el siguiente, la
     /// fecha de ese último, que dice si ARCA puede aceptar la nuestra (ADR 0031); sin respuesta, sigue incierto.
     /// </summary>
-    private async Task<ArcaVoucherWorkResponse?> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaTicketOutcome.Ready ticket,
+    private async Task<ArcaVoucherReconciliationResponse> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaTicketOutcome.Ready ticket,
         CancellationToken cancellationToken)
     {
         var request = work.Request;
@@ -189,7 +191,7 @@ internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, 
         if (found.Status != ArcaServiceCheckStatus.Ready)
         {
             await PostponeAsync(work, Failure(found.Status, found.FailureCode), cancellationToken);
-            return null;
+            return new(null);
         }
 
         var lastAuthorized = 0L;
@@ -200,7 +202,7 @@ internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, 
             if (last.Status != ArcaServiceCheckStatus.Ready)
             {
                 await PostponeAsync(work, Failure(last.Status, last.FailureCode), cancellationToken);
-                return null;
+                return new(null);
             }
 
             lastAuthorized = last.Value;
@@ -210,7 +212,7 @@ internal sealed partial class ArcaVoucherProcessor(IServiceScopeFactory scopes, 
                 if (latest.Status != ArcaServiceCheckStatus.Ready)
                 {
                     await PostponeAsync(work, Failure(latest.Status, latest.FailureCode), cancellationToken);
-                    return null;
+                    return new(null);
                 }
 
                 lastIssuedOn = latest.Value?.IssuedOn;

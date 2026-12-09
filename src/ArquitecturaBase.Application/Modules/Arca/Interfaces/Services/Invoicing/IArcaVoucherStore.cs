@@ -24,7 +24,7 @@ public interface IArcaVoucherStore
     /// se emitió, lo vuelve a poner en envío y devuelve el trabajo para mandarlo otra vez con el mismo número, salvo que ARCA no
     /// pueda aceptar su fecha (<paramref name="lastIssuedOn"/> es la del último autorizado): entonces va a revisión sin el número.
     /// </summary>
-    Task<ArcaVoucherWorkResponse?> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized, DateOnly? lastIssuedOn,
+    Task<ArcaVoucherReconciliationResponse> ReconcileAsync(ArcaVoucherWorkResponse work, ArcaIssuedVoucher? found, long lastAuthorized, DateOnly? lastIssuedOn,
         CancellationToken cancellationToken);
 
     /// <summary>Guarda lo que respondió <c>FECAESolicitar</c> y suelta la reserva.</summary>
