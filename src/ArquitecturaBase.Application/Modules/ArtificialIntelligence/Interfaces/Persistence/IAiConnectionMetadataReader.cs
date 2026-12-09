@@ -4,5 +4,5 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces
 
 public interface IAiConnectionMetadataReader
 {
-    Task<AiConnectionMetadata> FindMetadataAsync(CancellationToken cancellationToken);
+    Task<AiConnectionMetadataRow> FindMetadataAsync(CancellationToken cancellationToken);
 }

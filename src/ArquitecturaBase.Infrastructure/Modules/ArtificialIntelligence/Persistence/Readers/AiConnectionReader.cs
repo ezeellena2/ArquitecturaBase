@@ -15,12 +15,12 @@ internal sealed class AiConnectionReader(ApplicationDbContext dbContext, TimePro
             .SingleOrDefaultAsync(cancellationToken) is { } row ? AiProviders.IsSupported(row.Provider) ? row : row with { Enabled = false }
             : new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0);
 
-    public async Task<AiConnectionMetadata> FindMetadataAsync(CancellationToken cancellationToken) =>
+    public async Task<AiConnectionMetadataRow> FindMetadataAsync(CancellationToken cancellationToken) =>
         await dbContext.Set<AiConnection>().AsNoTracking()
-            .Select(x => new AiConnectionMetadata(x.Provider, x.Model, x.ProtectedApiKey != null, x.Enabled,
+            .Select(x => new AiConnectionMetadataRow(x.Provider, x.Model, x.ProtectedApiKey != null, x.Enabled,
                 x.Revision, x.ConversationRetentionDays))
             .SingleOrDefaultAsync(cancellationToken)
-        ?? new AiConnectionMetadata(AiProvider.OpenAI, "", false, false, 0, AiConnection.InitialConversationRetentionDays);
+        ?? new AiConnectionMetadataRow(AiProvider.OpenAI, "", false, false, 0, AiConnection.InitialConversationRetentionDays);
 
     public Task<AiConnectionChangeResponse?> FindChangeAsync(Guid operatorId, Guid requestId, CancellationToken cancellationToken)
     {

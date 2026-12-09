@@ -27,11 +27,11 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
             metadata.Revision, metadata.ConversationRetentionDays, limits.RetentionDays);
     }
 
-    private async Task<AiConnectionMetadata> ReadMetadataAsync(CancellationToken cancellationToken)
+    private async Task<AiConnectionMetadataRow> ReadMetadataAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await cache.GetOrCreateInOwnScopeAsync<IAiConnectionMetadataReader, int, AiConnectionMetadata>(
+            return await cache.GetOrCreateInOwnScopeAsync<IAiConnectionMetadataReader, int, AiConnectionMetadataRow>(
                 MetadataKey, 0, static (reader, _, ct) => reader.FindMetadataAsync(ct), MetadataLifetime, cancellationToken);
         }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
