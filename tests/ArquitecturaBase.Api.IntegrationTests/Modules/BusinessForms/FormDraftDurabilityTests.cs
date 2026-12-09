@@ -61,7 +61,17 @@ public sealed partial class FormDraftEndpointsTests
         clock.Advance(TimeSpan.FromDays(31));
         using var expired = await client.GetAsync("/api/forms/draft-changes/" + requestId, Ct); Assert.Equal(HttpStatusCode.Gone, expired.StatusCode);
         Assert.Equal("Resultado vencido", (await expired.ReadJsonAsync()).GetProperty("title").GetString());
-        await using (var scope = host.Services.CreateAsyncScope()) Assert.True((await scope.ServiceProvider.GetRequiredService<IFormDraftRetentionService>().PurgeExpiredResultsAsync(Ct)).IsSuccess);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var eligible = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormDraftChange>()
+            .CountAsync(change => change.ProtectedResult != null && change.ResultExpiresAtUtc <= now, Ct));
+        // The retention job purges up to 100 rows per run, including older drafts in the shared test database.
+        const int batchSize = 100;
+        var batches = (eligible + batchSize - 1) / batchSize;
+        for (var batch = 0; batch < batches; batch++)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.True((await scope.ServiceProvider.GetRequiredService<IFormDraftRetentionService>().PurgeExpiredResultsAsync(Ct)).IsSuccess);
+        }
         var row = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormDraftChange>().SingleAsync(x => x.RequestId == requestId, Ct));
         Assert.Null(row.ProtectedResult); Assert.NotNull(row.ModifiedAtUtc);
         using var repeated = await client.PostAsJsonAsync("/api/forms/definitions", payload, Ct); Assert.Equal(HttpStatusCode.Gone, repeated.StatusCode);
