@@ -14,6 +14,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
 {
     public List<string> Events { get; } = [];
+    public int WorkloadReads { get; private set; }
     public bool AllowPost { get; set; } = true;
     public Queue<WhatsAppDispatchReservationResponse>? Reservations { get; set; }
     public bool ThrowNextReservation { get; set; }
@@ -37,7 +38,7 @@ internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
     {
         _services=new ServiceCollection().AddSingleton<IWhatsAppChatDispatchService>(new Dispatch(this))
             .AddSingleton<IWhatsAppCloudClient>(new Cloud(this)).AddSingleton<IWhatsAppFormMessageDispatchService>(new Forms(this))
-            .AddSingleton<IWhatsAppOutgoingWorkloadReader>(new Workload()).BuildServiceProvider();
+            .AddSingleton<IWhatsAppOutgoingWorkloadReader>(new Workload(this)).BuildServiceProvider();
         Worker=new(_services.GetRequiredService<IServiceScopeFactory>(),new Coordinator(this),Clock,new WhatsAppHealth(),NullLogger<WhatsAppOutgoingProcessor>.Instance);
     }
     public async ValueTask DisposeAsync(){Shutdown.Dispose();await _services.DisposeAsync();}
@@ -95,10 +96,13 @@ internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
         {host.Events.Add("post");host.SentMessage=message;if(host.CancelAfterProvider)host.Shutdown.Cancel();return Task.FromResult(host.NextResult??(host.Uncertain?WhatsAppSendResult.Uncertain():WhatsAppSendResult.Sent("wamid.assistant-known")));}
     }
     public sealed class OutgoingClock() : FakeTimeProvider(new DateTimeOffset(2026, 10, 17, 15, 0, 0, TimeSpan.Zero));
-    /// <summary>H9: the gauges read after each round; nothing waits in this fixture.</summary>
-    private sealed class Workload : IWhatsAppOutgoingWorkloadReader
+    private sealed class Workload(WhatsAppAssistantWorkerFixture host) : IWhatsAppOutgoingWorkloadReader
     {
-        public Task<WhatsAppOutgoingWorkloadRow> FindAsync(CancellationToken cancellationToken) => Task.FromResult(new WhatsAppOutgoingWorkloadRow(0, 0, null));
+        public Task<WhatsAppOutgoingWorkloadRow> FindAsync(CancellationToken cancellationToken)
+        {
+            host.WorkloadReads++;
+            return Task.FromResult(new WhatsAppOutgoingWorkloadRow(0, 0, null));
+        }
     }
     private sealed class Forms(WhatsAppAssistantWorkerFixture host):IWhatsAppFormMessageDispatchService
     {

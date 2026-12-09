@@ -15,12 +15,15 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// Manda el próximo envío de un contacto cuando llega su aviso (ADR 0039, MW2d), en lugar del worker que buscaba el envío más viejo
 /// de todos cada 2 s: recupera el que quedó a medias, reserva la cabeza del chat, toma el turno de escribirle a esa persona en Redis
 /// y llama a Meta, cada paso en su scope. Cuándo vuelve el contacto lo decide la vuelta de Application. Después de cada vuelta, lo que
-/// espera en la salida alimenta los medidores (H9, H12), sin un reloj en reposo.
+/// espera en la salida alimenta los medidores (H9, H12) como máximo cada 30 s, sin un reloj en reposo.
 /// </summary>
 internal sealed partial class WhatsAppOutgoingProcessor(
     IServiceScopeFactory scopes, IWhatsAppDispatchCoordinator coordinator, TimeProvider timeProvider, WhatsAppHealth health,
     ILogger<WhatsAppOutgoingProcessor> logger) : IWhatsAppOutgoingProcessor
 {
+    private static readonly TimeSpan WorkloadInterval = TimeSpan.FromSeconds(30);
+    private long lastWorkloadTimestamp = long.MinValue;
+
     public async Task<bool> RunContactAsync(Guid contactId, CancellationToken cancellationToken)
     {
         var progressed = await SendNextAsync(contactId, cancellationToken);
@@ -203,6 +206,14 @@ internal sealed partial class WhatsAppOutgoingProcessor(
 
     private async Task ObserveWorkloadAsync(CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetTimestamp();
+        var previous = Volatile.Read(ref lastWorkloadTimestamp);
+        if ((previous != long.MinValue && timeProvider.GetElapsedTime(previous, now) < WorkloadInterval)
+            || Interlocked.CompareExchange(ref lastWorkloadTimestamp, now, previous) != previous)
+        {
+            return;
+        }
+
         try
         {
             await using var scope = scopes.CreateAsyncScope();

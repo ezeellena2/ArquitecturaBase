@@ -9,6 +9,21 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 public sealed class WhatsAppAssistantOutgoingWorkerTests
 {
     private static CancellationToken Ct=>TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Active_rounds_sample_the_outgoing_workload_once_per_thirty_seconds()
+    {
+        await using var host = new WhatsAppAssistantWorkerFixture { Reservations = new() };
+        await host.Worker.RunContactAsync(Guid.NewGuid(), Ct);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        await host.Worker.RunContactAsync(Guid.NewGuid(), Ct);
+        Assert.Equal(1, host.WorkloadReads);
+
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        await host.Worker.RunContactAsync(Guid.NewGuid(), Ct);
+        Assert.Equal(2, host.WorkloadReads);
+    }
+
     [Fact]
     public async Task The_assistant_marks_the_effect_after_the_lease_and_before_the_provider()
     {
