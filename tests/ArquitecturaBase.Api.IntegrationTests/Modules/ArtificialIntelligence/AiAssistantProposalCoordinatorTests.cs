@@ -64,6 +64,7 @@ public sealed class AiAssistantProposalCoordinatorTests
         Assert.Equal(0, fixture.FailCalls);
         Assert.Equal(1, fixture.CompleteCalls);
         Assert.Equal(fixture.Proposal.Id, fixture.CompletedProposal!.Id);
+        Assert.Equal(0, fixture.FullTurnReads);
     }
 
     // I5: ProviderUnavailable is only for what came out of the provider call. An exception of the engine before it (or after a

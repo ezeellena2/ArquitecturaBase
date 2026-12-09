@@ -19,6 +19,7 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
     private readonly bool read;
     private readonly TimeProvider clock;
     private int monitorReads;
+    public int FullTurnReads { get; private set; }
     public AssistantNormalizedAudio? CompletedAudio { get; private set; }
     public StructuredDocumentReading? CompletedReading { get; private set; }
     public LlmConversationUsage? CompletedUsage { get; private set; }
@@ -154,10 +155,17 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
     }
     private AiAssistantTurnRow Row => CompleteCalls > 0 ? context.Turn with { State = AiAssistantTurnState.Completed }
         : ReleaseCalls > 0 ? context.Turn with { State = ReleaseClosesTheTurn ? AiAssistantTurnState.Canceled : AiAssistantTurnState.Pending } : context.Turn;
-    public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken cancellationToken) =>
-        FailFirstMonitorRead && Interlocked.Increment(ref monitorReads) == 1
+    public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken cancellationToken)
+    {
+        FullTurnReads++;
+        return Task.FromResult<AiAssistantTurnRow?>(Row);
+    }
+    public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken)
+    {
+        return FailFirstMonitorRead && Interlocked.Increment(ref monitorReads) == 1
             ? throw new TimeoutException("Fictional brief database outage.")
-            : Task.FromResult<AiAssistantTurnRow?>(Row);
+            : Task.FromResult<AiAssistantCancellationState?>(new(Row.State, Row.Fence, Row.CancelRequestedAtUtc));
+    }
     public Task<AiAssistantTurnRow?> FindTurnByRequestAsync(Guid actor, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<AiAssistantTurnRow?>(Row);
     public Task<PagedResult<AiAssistantTurnRow>> ListTurnsAsync(Guid actor, Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListRetainedAudioRequestIdsAsync(IReadOnlyCollection<Guid> audioRequestIds, CancellationToken cancellationToken) => throw new NotSupportedException();

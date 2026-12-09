@@ -179,7 +179,7 @@ internal sealed partial class AiAssistantCoordinator(
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), timeProvider, cancellationToken);
                 await using var scope = scopes.CreateAsyncScope();
-                var turn = await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>().FindTurnAsync(claim.TurnId, cancellationToken);
+                var turn = await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>().FindCancellationStateAsync(claim.TurnId, cancellationToken);
                 if (turn is null || turn.CancelRequestedAtUtc is not null || turn.Fence != claim.Fence || turn.State != AiAssistantTurnState.Running)
                 {
                     await execution.CancelAsync();

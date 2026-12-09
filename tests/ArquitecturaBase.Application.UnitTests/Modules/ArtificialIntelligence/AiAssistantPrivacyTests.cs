@@ -86,6 +86,7 @@ public sealed class AiAssistantPrivacyTests
             return Task.FromResult<AiAssistantTurnRow?>(ownerUserId == Row.OwnerUserId && requestId == Row.RequestId ? Row : null);
         }
         public Task<AiConversationRow?> FindConversationAsync(Guid ownerUserId, Guid conversationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
         public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<PagedResult<AiConversationRow>> ListConversationsAsync(Guid ownerUserId, ListAiConversationsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<PagedResult<AiAssistantTurnRow>> ListTurnsAsync(Guid ownerUserId, Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

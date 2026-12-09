@@ -89,7 +89,6 @@ public static class ArtificialIntelligenceInfrastructureRegistration
             client => { client.BaseAddress = new Uri("https://api.openai.com/"); client.Timeout = Timeout.InfiniteTimeSpan; }));
         ConfigureClient(services.AddHttpClient<ILlmProviderClient, AnthropicMessagesClient>(AnthropicHttpClientName,
             client => { client.BaseAddress = new Uri("https://api.anthropic.com/"); client.Timeout = Timeout.InfiniteTimeSpan; }));
-        services.AddAiAssistantProvidersAndProtection();
         return services;
     }
     /// <summary>

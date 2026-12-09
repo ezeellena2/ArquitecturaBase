@@ -12,13 +12,16 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers
 /// segundo: la cola corre tantos a la vez como lugares tiene el asistente. I12: cuando el host se detiene
 /// (<see cref="IHostApplicationLifetime.ApplicationStopping"/>) no toma otro turno y devuelve el que no reservó un paso; el que lo
 /// reservó drena hasta el plazo de apagado del host menos el margen para cerrarlo (<see cref="DrainTime"/>), y recién ahí se corta.
-/// Después de cada vuelta, la carga del asistente alimenta sus medidores (H12), sin un reloj en reposo.
+/// Las vueltas alimentan los medidores de carga (H12), como máximo una vez cada 30 segundos por host.
 /// </summary>
 internal sealed partial class AiAssistantTurnRunner(
     AiAssistantCoordinator coordinator, IServiceScopeFactory scopes, AiAssistantTelemetry telemetry, TimeProvider timeProvider,
     IOptions<AiAssistantOptions> options, IOptions<HostOptions> hostOptions, IHostApplicationLifetime lifetime,
     ILogger<AiAssistantTurnRunner> logger) : IAiAssistantTurnRunner
 {
+    private static readonly TimeSpan WorkloadInterval = TimeSpan.FromSeconds(30);
+    private long lastWorkloadTimestamp = long.MinValue;
+
     /// <summary>
     /// The drain: the host's shutdown timeout less the margin to close a turn after the cut, its persistence
     /// (<see cref="AiAssistantOptions.CompletionPersistenceSeconds"/>) plus a second to observe it and another to unwind; never below zero.
@@ -56,6 +59,14 @@ internal sealed partial class AiAssistantTurnRunner(
 
     private async Task ObserveWorkloadAsync(CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetTimestamp();
+        var previous = Volatile.Read(ref lastWorkloadTimestamp);
+        if ((previous != long.MinValue && timeProvider.GetElapsedTime(previous, now) < WorkloadInterval)
+            || Interlocked.CompareExchange(ref lastWorkloadTimestamp, now, previous) != previous)
+        {
+            return;
+        }
+
         try
         {
             await using var scope = scopes.CreateAsyncScope();
