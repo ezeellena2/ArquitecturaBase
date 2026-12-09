@@ -56,9 +56,12 @@ internal static class FormCatalogFieldPresentation
         json is null ? null : JsonSerializer.Deserialize<FormCatalogPresentation>(json, JsonSerializerOptions.Web);
 
     public static FormCatalogSummaryReadRequest SummaryRequest(FormCatalogDetailResponse detail, IReadOnlyList<BusinessFormCatalogField> fields,
-        FormCatalogPresentation? presentation)
+        FormCatalogPresentation? presentation) => SummaryRequest(detail.ValueType, fields, presentation, Cultures(detail.Name), includeFieldCounts: true);
+
+    public static FormCatalogSummaryReadRequest SummaryRequest(string valueType, IReadOnlyList<BusinessFormCatalogField> fields,
+        FormCatalogPresentation? presentation, IReadOnlyList<string> cultures, bool includeFieldCounts = false)
     {
-        var cultures = Cultures(detail.Name).Select(culture =>
+        var languages = cultures.Select(culture =>
         {
             var format = DisplayNumbers.Culture(culture).NumberFormat;
             return new FormCatalogSummaryCulture(culture, format.NumberGroupSeparator, format.NumberDecimalSeparator,
@@ -67,12 +70,13 @@ internal static class FormCatalogFieldPresentation
         var activeFields = fields.Where(field => field.IsActive).ToDictionary(field => field.Id.ToString("D"), StringComparer.Ordinal);
         var parts = presentation is null ? null :
             Parts("title", presentation.Title).Concat(Parts("description", presentation.Description)).OfType<FormCatalogSummaryPart>().ToArray();
-        return new(fields.Select(field => field.Id).ToArray(), cultures, parts, FormCatalogPresentationPolicy.Separator);
+        var fieldIds = includeFieldCounts ? fields.Select(field => field.Id).ToArray() : [];
+        return new(fieldIds, languages, parts, FormCatalogPresentationPolicy.Separator);
 
         IEnumerable<FormCatalogSummaryPart?> Parts(string kind, IReadOnlyList<string> keys) => keys.Select((key, position) => key switch
         {
             "text" or "detail" or "code" => new FormCatalogSummaryPart(kind, position, key, key),
-            "value" => new FormCatalogSummaryPart(kind, position, key, detail.ValueType.ToLowerInvariant()),
+            "value" => new FormCatalogSummaryPart(kind, position, key, valueType.ToLowerInvariant()),
             _ => activeFields.TryGetValue(key, out var field)
                 ? new FormCatalogSummaryPart(kind, position, key, field.Type, field.SourceCatalogId) : null,
         });

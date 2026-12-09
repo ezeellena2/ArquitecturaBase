@@ -122,13 +122,10 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var fields = FormCatalogFieldPolicy.ReadFields(row.FieldsJson);
         if (row.Kind != "Manual" || !FormCatalogPresentationPolicy.ValidConfiguration(request.Presentation, fields, row.ValueType))
             return FieldErrors.On(FormCatalogErrors.PresentationInvalid, "presentation");
-        var items = await reader.ListAllItemsAsync(id, cancellationToken);
-        var active = items.Where(item => item.IsActive).ToArray();
-        var values = active.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
-        var selectedFields = FormCatalogFieldPresentation.FieldsForPresentation(request.Presentation, fields);
-        var choices = await FormCatalogFieldPresentation.ReferencedChoicesAsync(selectedFields, values, reader, cancellationToken);
-        return FormCatalogFieldPresentation.Check(request.Presentation, selectedFields, active, choices, row.ValueType,
-            FormCatalogFieldPresentation.Cultures(ReadTexts(row.NameJson)), values);
+        var cultures = FormCatalogFieldPresentation.Cultures(ReadTexts(row.NameJson));
+        var summary = await reader.FindDetailSummaryAsync(id,
+            FormCatalogFieldPresentation.SummaryRequest(row.ValueType, fields, request.Presentation, cultures), cancellationToken);
+        return summary.PresentationCheck;
     }
 
     private async Task<Result<FormCatalogSaveResponse>> CreateCoreAsync(CreateManualCatalogRequest request, CancellationToken ct)

@@ -33,6 +33,8 @@ public sealed class FormCatalogPresentationCheckTests
             new(new FormCatalogPresentation(["code", "text"], [])), Ct);
 
         Assert.True(result.IsSuccess);
+        Assert.Equal(0, reader.FullItemReads);
+        Assert.Equal(1, reader.SummaryReads);
         Assert.Equal(["es", "en"], result.Value.Cultures.Select(check => check.Culture));
         var spanish = result.Value.Cultures[0];
         Assert.Equal(25, spanish.TitleTooLongCount);

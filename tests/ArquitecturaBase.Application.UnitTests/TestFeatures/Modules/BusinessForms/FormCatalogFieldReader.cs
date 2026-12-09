@@ -50,7 +50,7 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         SummaryReads++;
         var catalog = Catalogs[catalogId];
         var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
-        var presentation = FormCatalogFieldPresentation.Read(catalog.PresentationJson);
+        var presentation = request.Parts is null ? null : new FormCatalogPresentation(Parts("title"), Parts("description"));
         var items = Items.GetValueOrDefault(catalogId) ?? [];
         var values = items.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
         var counts = request.FieldIds.ToDictionary(id => id, id => values.Count(value => value.ContainsKey(id.ToString("D"))));
@@ -58,6 +58,8 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         var check = FormCatalogFieldPresentation.Check(presentation, fields, items, sources, catalog.ValueType,
             request.Cultures.Select(language => language.Culture).ToArray(), values);
         return new(counts, check);
+
+        string[] Parts(string kind) => request.Parts!.Where(part => part.Kind == kind).OrderBy(part => part.Position).Select(part => part.Key).ToArray();
     }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
