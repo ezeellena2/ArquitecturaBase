@@ -209,11 +209,12 @@ internal sealed partial class WhatsAppWebhookPersistence(
             return (0, 0, []);
         }
 
-        var outbound = (await messages.ListOutboundAsync(
-                Distinct(statuses.Select(status => status.WaMessageId)), cancellationToken))
+        var ids = Distinct(statuses.Select(status => status.WaMessageId));
+        var outbound = (await messages.ListOutboundAsync(ids, cancellationToken))
             .ToDictionary(message => message.WaMessageId, StringComparer.Ordinal);
         var applied = 0;
-        var receipts = new Dictionary<string, WhatsAppDeliveryReceipt>(StringComparer.Ordinal);
+        var receipts = (await messages.ListReceiptsAsync(ids, cancellationToken))
+            .ToDictionary(receipt => receipt.WaMessageId, StringComparer.Ordinal);
         var lost = new List<WhatsAppWebhookStatus>();
 
         // El orden no importa: cada mensaje se queda con el estado más nuevo, lleguen como lleguen.
@@ -221,19 +222,15 @@ internal sealed partial class WhatsAppWebhookPersistence(
         {
             if (!receipts.TryGetValue(status.WaMessageId, out var receipt))
             {
-                receipt = await messages.GetReceiptAsync(status.WaMessageId, cancellationToken);
-                if (receipt is null)
-                {
-                    receipt = WhatsAppDeliveryReceipt.Create(status.WaMessageId, status.Status, status.OccurredAtUtc, status.ErrorCode);
-                    messages.Add(receipt);
-
-                    // O49: sólo cuando se guarda su recibo, así un reintento de Meta no reenvía los formularios otra vez.
-                    if (WhatsAppFlowLostReplyPolicy.IsLost(status) && !outbound.ContainsKey(status.WaMessageId))
-                    {
-                        lost.Add(status);
-                    }
-                }
+                receipt = WhatsAppDeliveryReceipt.Create(status.WaMessageId, status.Status, status.OccurredAtUtc, status.ErrorCode);
+                messages.Add(receipt);
                 receipts.Add(status.WaMessageId, receipt);
+
+                // O49: sólo cuando se guarda su recibo, así un reintento de Meta no reenvía los formularios otra vez.
+                if (WhatsAppFlowLostReplyPolicy.IsLost(status) && !outbound.ContainsKey(status.WaMessageId))
+                {
+                    lost.Add(status);
+                }
             }
             receipt.Apply(status.Status, status.OccurredAtUtc, status.ErrorCode);
             if (outbound.TryGetValue(status.WaMessageId, out var message)

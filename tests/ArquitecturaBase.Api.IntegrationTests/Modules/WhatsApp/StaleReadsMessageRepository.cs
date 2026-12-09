@@ -28,6 +28,8 @@ internal sealed class StaleReadsMessageRepository(IWhatsAppMessageRepository inn
     public Task<IReadOnlyList<WhatsAppMessage>> ListLocationAnswersAsync(Guid contactId, DateTime sinceUtc, CancellationToken cancellationToken) => inner.ListLocationAnswersAsync(contactId, sinceUtc, cancellationToken);
     public Task<WhatsAppDeliveryReceipt?> GetReceiptAsync(string waMessageId, CancellationToken cancellationToken) =>
         inner.GetReceiptAsync(waMessageId, cancellationToken);
+    public Task<IReadOnlyList<WhatsAppDeliveryReceipt>> ListReceiptsAsync(IReadOnlyCollection<string> waMessageIds, CancellationToken cancellationToken) =>
+        inner.ListReceiptsAsync(waMessageIds, cancellationToken);
     public void Add(WhatsAppDeliveryReceipt receipt) => inner.Add(receipt);
     /// <summary>Cambia el repositorio de la Api por este, con el real adentro.</summary>
     public static void Replace(IServiceCollection services, StaleReads staleReads)

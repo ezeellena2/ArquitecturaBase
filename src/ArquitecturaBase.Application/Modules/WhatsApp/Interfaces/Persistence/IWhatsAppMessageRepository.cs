@@ -43,5 +43,6 @@ public interface IWhatsAppMessageRepository
 
     void Add(WhatsAppMessage message);
     Task<WhatsAppDeliveryReceipt?> GetReceiptAsync(string waMessageId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WhatsAppDeliveryReceipt>> ListReceiptsAsync(IReadOnlyCollection<string> waMessageIds, CancellationToken cancellationToken);
     void Add(WhatsAppDeliveryReceipt receipt);
 }

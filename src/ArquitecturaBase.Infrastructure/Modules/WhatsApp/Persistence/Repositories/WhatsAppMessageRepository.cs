@@ -76,6 +76,10 @@ internal sealed class WhatsAppMessageRepository(ApplicationDbContext dbContext) 
     public void Add(WhatsAppMessage message) => dbContext.Set<WhatsAppMessage>().Add(message);
     public Task<WhatsAppDeliveryReceipt?> GetReceiptAsync(string waMessageId, CancellationToken cancellationToken) =>
         dbContext.Set<WhatsAppDeliveryReceipt>().SingleOrDefaultAsync(item => item.WaMessageId == waMessageId, cancellationToken);
+
+    public async Task<IReadOnlyList<WhatsAppDeliveryReceipt>> ListReceiptsAsync(IReadOnlyCollection<string> waMessageIds, CancellationToken cancellationToken) =>
+        await dbContext.Set<WhatsAppDeliveryReceipt>().Where(item => waMessageIds.Contains(item.WaMessageId)).ToListAsync(cancellationToken);
+
     public void Add(WhatsAppDeliveryReceipt receipt) => dbContext.Set<WhatsAppDeliveryReceipt>().Add(receipt);
 
     // H25: an inbound of a kind this version does not know (it reads as Other) is left for a copy that knows it.

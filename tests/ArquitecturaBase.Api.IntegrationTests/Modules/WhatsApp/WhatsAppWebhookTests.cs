@@ -309,6 +309,24 @@ public sealed class WhatsAppWebhookTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Fifty_statuses_read_delivery_receipts_in_one_query()
+    {
+        var ids = Enumerable.Range(0, 50).Select(_ => MetaWebhook.UniqueWaMessageId()).ToArray();
+        using var warmup = await PostSignedAsync(MetaWebhook.Build(statuses:
+            [MetaWebhook.Status(ids[0], "sent", Now)]));
+        Assert.Equal(HttpStatusCode.OK, warmup.StatusCode);
+
+        using var sql = factory.CaptureSqlCommands();
+        using var response = await PostSignedAsync(MetaWebhook.Build(statuses:
+            ids.Select(id => MetaWebhook.Status(id, "delivered", Now.AddSeconds(1)))));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(sql.Commands, command =>
+            command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+            && command.CommandText.Contains("\"WhatsAppDeliveryReceipts\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_failure_keeps_the_error_code_of_meta()
     {
         var waMessageId = await AddOutboundAsync();

@@ -305,6 +305,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<WhatsAppMessage?> GetInboundAsync(string id,CancellationToken ct)=>throw new NotSupportedException();
         public void Add(WhatsAppMessage row)=>throw new NotSupportedException();
         public Task<WhatsAppDeliveryReceipt?> GetReceiptAsync(string id,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<WhatsAppDeliveryReceipt>> ListReceiptsAsync(IReadOnlyCollection<string> ids, CancellationToken ct) => throw new NotSupportedException();
         public void Add(WhatsAppDeliveryReceipt row)=>throw new NotSupportedException();
     }
 }

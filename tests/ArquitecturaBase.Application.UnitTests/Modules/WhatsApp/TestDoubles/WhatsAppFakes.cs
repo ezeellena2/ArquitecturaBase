@@ -119,6 +119,8 @@ internal sealed class InMemoryWhatsAppMessageRepository(LockLog locks) : IWhatsA
     private readonly List<WhatsAppDeliveryReceipt> receipts = [];
     public Task<WhatsAppDeliveryReceipt?> GetReceiptAsync(string waMessageId, CancellationToken cancellationToken) =>
         Task.FromResult(receipts.SingleOrDefault(item => item.WaMessageId == waMessageId));
+    public Task<IReadOnlyList<WhatsAppDeliveryReceipt>> ListReceiptsAsync(IReadOnlyCollection<string> waMessageIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WhatsAppDeliveryReceipt>>([.. receipts.Where(item => waMessageIds.Contains(item.WaMessageId))]);
     public void Add(WhatsAppDeliveryReceipt receipt) => receipts.Add(receipt);
     /// <summary>Los que ya estaban guardados.</summary>
     public List<WhatsAppMessage> Messages { get; } = [];
