@@ -42,4 +42,18 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
         "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppAssistantSpreadsheetPolicy",
         "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppReceivedDocumentPreparationPolicy",
     ];
+
+    public IReadOnlyDictionary<string, string> OneShotStartupHostedServices { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppWebhookOffNotice"] =
+                "Aviso único al arrancar cuando el webhook de WhatsApp está apagado, sin bucle ni temporizador.",
+        };
+
+    public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppDispatchCoordinator"] =
+                "Espera corta acotada durante un despacho activo o en el drenaje de apagado del host, nunca en reposo.",
+        };
 }

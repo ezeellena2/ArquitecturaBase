@@ -26,4 +26,22 @@ internal sealed class ArcaTransactionContribution : IModuleArchitectureContribut
             ["ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot.ArcaCompanyRobotBackgroundService"] =
                 "Worker #18 (ADR 0026 y ADR 0039): lee el Channel en memoria del lado de la empresa, que lleva la clave fiscal sólo en RAM.",
         };
+
+    public IReadOnlyDictionary<string, string> OneShotStartupHostedServices { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot.ArcaRobotBrowserCheck"] =
+                "Comprobación única al arrancar del navegador Playwright del robot de delegación, sin bucle ni temporizador.",
+            ["ArquitecturaBase.Infrastructure.Modules.Arca.Invoicing.ArcaInvoicingStorageCheck"] =
+                "Comprobación única al arrancar del almacén privado de comprobantes fiscales, sin bucle ni temporizador.",
+        };
+
+    public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.Arca.Connection.ArcaAccessTicketProvider"] =
+                "Espera corta acotada dentro de un pedido activo mientras otra petición concurrente renueva el ticket WSAA compartido.",
+            ["ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Robot.PlaywrightArcaDelegationRobot"] =
+                "Latido de renovación del lease con PeriodicTimer sólo durante una corrida activa de Playwright, nunca en reposo.",
+        };
 }

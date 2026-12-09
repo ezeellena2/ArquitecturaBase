@@ -10,4 +10,11 @@ internal sealed class AiTransactionContribution : IModuleArchitectureContributio
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
     public IReadOnlyCollection<string> AdditionalUseCaseEntryPoints =>
         ["ArquitecturaBase.Application.Modules.ArtificialIntelligence.Channels.AiAssistantOperations"];
+
+    public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers.AiAssistantCoordinator"] =
+                "Espera corta acotada durante un turno activo (renovación de lease o cancelación) y drenaje de apagado, nunca en reposo.",
+        };
 }

@@ -28,6 +28,18 @@ internal interface IModuleArchitectureContribution
     /// Clave: FullName del tipo; valor: motivo explícito.
     /// </summary>
     IReadOnlyDictionary<string, string> RequestBoundWaitServices => new Dictionary<string, string>();
+
+    /// <summary>
+    /// Los IHostedService directos del módulo (sin BackgroundService ni sufijo *Startup) que ejecutan una sola comprobación o aviso
+    /// al arrancar y nunca dejan trabajo corriendo en segundo plano (ADR 0039, MW7). Clave: FullName del tipo; valor: motivo explícito.
+    /// </summary>
+    IReadOnlyDictionary<string, string> OneShotStartupHostedServices => new Dictionary<string, string>();
+
+    /// <summary>
+    /// Los tipos técnicos no-IHostedService del módulo (Infrastructure/Api) con una espera acotada dentro de una operación activa o
+    /// durante el drenaje de apagado, nunca un bucle de sondeo en reposo (MW7). Clave: FullName del tipo; valor: motivo explícito.
+    /// </summary>
+    IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes => new Dictionary<string, string>();
 }
 
 internal static class ModuleTestContributions

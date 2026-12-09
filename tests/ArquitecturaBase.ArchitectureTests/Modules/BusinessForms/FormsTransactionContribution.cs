@@ -27,4 +27,11 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
         "ArquitecturaBase.Application.Modules.BusinessForms.Services.FormLibraryService",
         "ArquitecturaBase.Application.Modules.BusinessForms.Channels.BusinessFormAuthoringProposalChannel",
     ];
+
+    public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Documents.FormDocumentReader"] =
+                "Plazo máximo de apertura de PDF con Task.WhenAny dentro de una lectura activa, nunca un sondeo en segundo plano.",
+        };
 }
