@@ -1,5 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using Microsoft.AspNetCore.Localization;
-using ArquitecturaBase.Application.Interfaces.Services;
 
 namespace ArquitecturaBase.Api.Localization;
 
@@ -51,9 +51,9 @@ internal static class LocalizationExtensions
                         return null;
                     }
 
-                    var settings = await context.RequestServices.GetRequiredService<ISystemSettingsService>()
-                        .GetPresentationAsync(context.RequestAborted);
-                    return new ProviderCultureResult(settings.Value.DefaultCulture);
+                    var settings = await context.RequestServices.GetRequiredService<ISystemSettingsReader>()
+                        .FindPresentationAsync(context.RequestAborted);
+                    return new ProviderCultureResult(settings.DefaultCulture);
                 }),
             ];
             options.ApplyCurrentCultureToResponseHeaders = true;
