@@ -434,13 +434,20 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
 
     private sealed partial class Host : IAsyncDisposable
     {
-        private Host(WebApplicationFactory<Program> app) => App = app;
+        private readonly string connection;
+
+        private Host(WebApplicationFactory<Program> app, string connection)
+        {
+            App = app;
+            this.connection = connection;
+        }
         public WebApplicationFactory<Program> App { get; }
         public Operations Operations { get; } = new();
 
         public static async Task<Host> CreateAsync(ApiFactory factory, CancellationToken ct, FakeMetaHandler? meta = null, ISupportRequestChannel? support = null)
         {
             var connection = factory.NewDatabaseConnectionString("assistant_agent");
+            await ApiFactory.CreateSchemaAsync(connection, ct);
             Host? host = null;
             var app = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", connection)
                 .ConfigureTestServices(services =>
@@ -449,9 +456,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                     if (support is not null) services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(support));
                     if (meta is not null) Dispatching(services, meta);
                 }));
-            host = new Host(app);
-            await using var scope = app.Services.CreateAsyncScope();
-            await ApiFactory.EnsureTestSchemaAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), ct);
+            host = new Host(app, connection);
             await app.Services.SeedDatabaseAsync(ct);
             return host;
         }
@@ -551,9 +556,12 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
 
         public async ValueTask DisposeAsync()
         {
-            await using (var scope = App.Services.CreateAsyncScope())
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync();
             await App.DisposeAsync();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+            options.UseNpgsql(connection);
+            options.UseOpenIddict<Guid>();
+            await using var database = new ApplicationDbContext(options.Options);
+            await database.Database.EnsureDeletedAsync();
         }
     }
 
