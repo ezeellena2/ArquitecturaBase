@@ -8,8 +8,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
 
 /// <summary>
 /// El alta antes del límite: lo obligatorio, los largos de la entidad, la pantalla como ruta de la app, el último error con
-/// la forma del traceId de ProblemDetails y las capturas, PNG o JPG por los bytes, hasta 5 de 5 MiB y sin repetir. Sin
-/// almacenamiento privado el tope es 0, pero eso depende de la instalación y lo prueba el servicio.
+/// la forma del traceId de ProblemDetails y el tope de 5 capturas de 5 MiB. El servicio valida su contenido.
 /// </summary>
 public sealed class CreateHelpdeskRequestRequestValidatorTests
 {
@@ -20,7 +19,7 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
     [Fact]
     public async Task A_complete_request_with_a_png_and_a_jpg_is_valid()
     {
-        var result = await ValidateAsync(Request() with { Captures = [Png, Jpeg] });
+        var result = await ValidateAsync(Request() with { Captures = [Capture(Png), Capture(Jpeg)] });
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
     }
@@ -165,14 +164,6 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
     }
 
     [Fact]
-    public async Task A_screenshot_that_is_not_a_png_or_a_jpg_by_its_bytes_is_rejected()
-    {
-        byte[] gif = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 2];
-
-        AssertSingle(await ValidateAsync(Request() with { Captures = [Png, gif] }), "files", "Helpdesk.Request.AttachmentTypeInvalid");
-    }
-
-    [Fact]
     public async Task An_empty_screenshot_or_one_over_five_mebibytes_is_rejected()
     {
         var large = new byte[HelpdeskRequest.MaxAttachmentBytes + 1];
@@ -180,24 +171,18 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
         var exact = new byte[HelpdeskRequest.MaxAttachmentBytes];
         Png.CopyTo(exact, 0);
 
-        Assert.True((await ValidateAsync(Request() with { Captures = [exact] })).IsValid);
-        AssertSingle(await ValidateAsync(Request() with { Captures = [large] }), "files", "Helpdesk.Request.AttachmentTooLarge");
-        AssertSingle(await ValidateAsync(Request() with { Captures = [[]] }), "files", "Helpdesk.Request.AttachmentTooLarge");
+        Assert.True((await ValidateAsync(Request() with { Captures = [Capture(exact)] })).IsValid);
+        AssertSingle(await ValidateAsync(Request() with { Captures = [Capture(large)] }), "files", "Helpdesk.Request.AttachmentTooLarge");
+        AssertSingle(await ValidateAsync(Request() with { Captures = [Capture([])] }), "files", "Helpdesk.Request.AttachmentTooLarge");
     }
 
     [Fact]
     public async Task More_screenshots_than_the_limit_are_rejected()
     {
-        var captures = Enumerable.Range(0, HelpdeskRequest.MaxAttachments + 1).Select(Distinct).ToArray();
+        var captures = Enumerable.Range(0, HelpdeskRequest.MaxAttachments + 1).Select(index => Capture([.. Png, (byte)index])).ToArray();
 
         Assert.True((await ValidateAsync(Request() with { Captures = captures[..^1] })).IsValid);
         AssertSingle(await ValidateAsync(Request() with { Captures = captures }), "files", "Helpdesk.Request.TooManyAttachments");
-    }
-
-    [Fact]
-    public async Task The_same_screenshot_twice_is_rejected()
-    {
-        AssertSingle(await ValidateAsync(Request() with { Captures = [Png, [.. Png]] }), "files", "Helpdesk.Request.AttachmentRepeated");
     }
 
     [Fact]
@@ -223,7 +208,7 @@ public sealed class CreateHelpdeskRequestRequestValidatorTests
     internal static CreateHelpdeskRequestRequest Request() =>
         new("problem", "No guarda el formulario", "Al tocar Guardar no pasa nada.", "Formularios", "/forms/123", TraceId, []);
 
-    private static byte[] Distinct(int index) => [.. Png, (byte)index];
+    private static HelpdeskCaptureUpload Capture(byte[] bytes) => new(bytes.LongLength, () => new MemoryStream(bytes, writable: false));
 
     private static Task<ValidationResult> ValidateAsync(CreateHelpdeskRequestRequest request) =>
         new CreateHelpdeskRequestRequestValidator().ValidateAsync(request, TestContext.Current.CancellationToken);

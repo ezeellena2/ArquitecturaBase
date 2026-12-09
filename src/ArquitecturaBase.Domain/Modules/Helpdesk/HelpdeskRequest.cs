@@ -62,6 +62,8 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     public const int MaxSearchTerms = 8;
     public const int MaxAttachments = 5;
     public const int MaxAttachmentBytes = 5 * 1024 * 1024;
+
+    public const int AttachmentHeaderBytes = 8;
     public const int MaxRequesterNameLength = AccountRules.DisplayNameMaxLength;
     public const int MaxRequesterEmailLength = Email.MaxLength;
     public const int MaxScreenNameLength = 120;

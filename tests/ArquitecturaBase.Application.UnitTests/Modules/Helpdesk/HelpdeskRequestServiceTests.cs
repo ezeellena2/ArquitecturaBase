@@ -45,7 +45,7 @@ public sealed class HelpdeskRequestServiceTests
         var request = CreateHelpdeskRequestRequestValidatorTests.Request() with
         {
             Type = "improvement",
-            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png, CreateHelpdeskRequestRequestValidatorTests.Jpeg],
+            Captures = [Capture(CreateHelpdeskRequestRequestValidatorTests.Png), Capture(CreateHelpdeskRequestRequestValidatorTests.Jpeg)],
         };
 
         var result = await fixture.CreateAsync(request);
@@ -75,7 +75,7 @@ public sealed class HelpdeskRequestServiceTests
         var request = CreateHelpdeskRequestRequestValidatorTests.Request() with
         {
             Title = null,
-            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png],
+            Captures = [Capture(CreateHelpdeskRequestRequestValidatorTests.Png)],
         };
 
         var result = await fixture.CreateAsync(request);
@@ -84,11 +84,34 @@ public sealed class HelpdeskRequestServiceTests
         Assert.Equal((0, 0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions, fixture.Outbox.Notices));
     }
 
+    [Theory]
+    [InlineData(false, "Helpdesk.Request.AttachmentTypeInvalid")]
+    [InlineData(true, "Helpdesk.Request.AttachmentRepeated")]
+    public async Task All_capture_streams_are_validated_before_the_first_upload(bool duplicate, string expectedCode)
+    {
+        var fixture = await Fixture.CreateAsync();
+        var png = CreateHelpdeskRequestRequestValidatorTests.Png;
+        var second = duplicate ? png.ToArray() : new byte[] { 1, 2, 3, 4 };
+        var request = CreateHelpdeskRequestRequestValidatorTests.Request() with
+        {
+            Captures = [Capture(png), Capture(second)],
+        };
+
+        var result = await fixture.CreateAsync(request);
+
+        var error = Assert.IsType<ValidationError>(result.Error);
+        Assert.Equal(expectedCode, error.Code);
+        Assert.Equal(["files"], error.Errors.Keys);
+        Assert.Equal((0, 0), (fixture.Store.WriteCount, fixture.UnitOfWork.Transactions));
+    }
+
+    private static HelpdeskCaptureUpload Capture(byte[] bytes) => new(bytes.LongLength, () => new MemoryStream(bytes, writable: false));
+
     [Fact]
     public async Task Without_private_storage_the_limit_is_zero_screenshots_and_one_is_rejected_on_files()
     {
         var fixture = await Fixture.CreateAsync(new MemoryPrivateFileStore(available: false));
-        var withScreenshot = CreateHelpdeskRequestRequestValidatorTests.Request() with { Captures = [CreateHelpdeskRequestRequestValidatorTests.Png] };
+        var withScreenshot = CreateHelpdeskRequestRequestValidatorTests.Request() with { Captures = [Capture(CreateHelpdeskRequestRequestValidatorTests.Png)] };
 
         var rejected = await fixture.CreateAsync(withScreenshot);
         var withoutScreenshots = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
@@ -120,7 +143,7 @@ public sealed class HelpdeskRequestServiceTests
             await fixture.Store.WriteOnceAsync(foreignKey, foreignStream, "application/octet-stream", Ct);
         var foreignResult = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with
         {
-            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png],
+            Captures = [Capture(CreateHelpdeskRequestRequestValidatorTests.Png)],
             VideoKey = foreignKey,
         });
         var foreignError = Assert.IsType<ValidationError>(foreignResult.Error);
@@ -171,7 +194,7 @@ public sealed class HelpdeskRequestServiceTests
 
         var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request() with
         {
-            Captures = [CreateHelpdeskRequestRequestValidatorTests.Png],
+            Captures = [Capture(CreateHelpdeskRequestRequestValidatorTests.Png)],
             VideoKey = videoKey,
         });
 

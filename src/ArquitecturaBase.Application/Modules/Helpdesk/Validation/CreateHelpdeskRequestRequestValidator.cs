@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Resources;
@@ -13,7 +12,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Validation;
 /// Antes de subir nada: el tipo, el título y la descripción (recortados) con los largos de la entidad, la pantalla como una
 /// ruta de la app sin consulta, fragmento ni caracteres de control, los cuatro textos sólo con lo que Postgres guarda
 /// (<see cref="StorableText"/>), el título en una sola línea (<see cref="HelpdeskRequest.IsTitleText"/>), el último error con la forma del traceId de ProblemDetails (W3C) y las capturas: hasta 5 de
-/// 5 MiB, PNG o JPG por sus bytes y sin repetir. Si la instalación puede guardarlas lo decide el servicio.
+/// 5 MiB. El contenido y la disponibilidad del almacenamiento los verifica el servicio.
 /// </summary>
 internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractValidator<CreateHelpdeskRequestRequest>
 {
@@ -48,10 +47,6 @@ internal sealed partial class CreateHelpdeskRequestRequestValidator : AbstractVa
             .Must(captures => captures.Count <= HelpdeskRequest.MaxAttachments).WithMessage(_ => Message(HelpdeskRequestErrors.TooManyAttachments))
             .Must(captures => captures.All(capture => capture is { Length: > 0 and <= HelpdeskRequest.MaxAttachmentBytes }))
             .WithMessage(_ => Message(HelpdeskRequestErrors.AttachmentTooLarge))
-            .Must(captures => captures.All(capture => HelpdeskRequest.AttachmentContentTypeOf(capture) is not null))
-            .WithMessage(_ => Message(HelpdeskRequestErrors.AttachmentTypeInvalid))
-            .Must(captures => captures.Select(capture => Convert.ToHexString(SHA256.HashData(capture))).Distinct(StringComparer.Ordinal).Count() == captures.Count)
-            .WithMessage(_ => Message(HelpdeskRequestErrors.AttachmentRepeated))
             .OverridePropertyName("files");
 
         RuleFor(request => request.VideoKey)

@@ -31,10 +31,13 @@ internal sealed class HelpdeskRequestRecorder(
     TimeProvider timeProvider)
 {
 
-    public async Task<Result<PreparedHelpdeskRequest>> PrepareAsync(Guid userId, IReadOnlyList<byte[]> captures,
+    public async Task<Result<PreparedHelpdeskRequest>> PrepareAsync(Guid userId, IReadOnlyList<HelpdeskCaptureUpload> captures,
         string? videoKey, CancellationToken cancellationToken)
     {
         if (captures.Count > MaxCaptures) return FieldErrors.On(HelpdeskRequestErrors.AttachmentsUnavailable, "files");
+
+        var inspected = await InspectCapturesAsync(captures, cancellationToken);
+        if (inspected.IsFailure) return inspected.Error;
 
         StoredFile? video = null;
         if (videoKey is not null)
@@ -68,21 +71,46 @@ internal sealed class HelpdeskRequestRecorder(
         var uploaded = new List<StoredFile>(captures.Count);
         for (var position = 0; position < captures.Count; position++)
         {
-            var content = captures[position];
-            var contentType = HelpdeskRequest.AttachmentContentTypeOf(content)
-                ?? throw new InvalidOperationException("The validator lets through only PNG or JPG screenshots.");
+            var capture = captures[position];
+            var (contentType, hash) = inspected.Value[position];
             var extension = contentType == "image/png" ? ".png" : ".jpg";
             var key = "helpdesk/" + Guid.CreateVersion7().ToString("N") + extension;
-            await using (var stream = new MemoryStream(content, writable: false))
+            await using (var stream = capture.OpenRead())
             {
                 await files.WriteOnceAsync(key, stream, contentType, cancellationToken);
             }
 
             var name = "captura-" + (position + 1).ToString(CultureInfo.InvariantCulture) + extension;
-            uploaded.Add(StoredFile.Create(userId, name, contentType, content.LongLength, Convert.ToHexStringLower(SHA256.HashData(content)), key, null));
+            uploaded.Add(StoredFile.Create(userId, name, contentType, capture.Length, hash, key, null));
         }
 
         return new PreparedHelpdeskRequest(account, uploaded, video);
+    }
+
+    // Inspect every capture before uploading any. The form already owns the buffered content and opens it on demand.
+    private static async Task<Result<(string ContentType, string Hash)[]>> InspectCapturesAsync(
+        IReadOnlyList<HelpdeskCaptureUpload> captures, CancellationToken cancellationToken)
+    {
+        var inspected = new (string ContentType, string Hash)[captures.Count];
+        var hashes = new HashSet<string>(StringComparer.Ordinal);
+        var header = new byte[HelpdeskRequest.AttachmentHeaderBytes];
+        for (var position = 0; position < captures.Count; position++)
+        {
+            await using var content = captures[position].OpenRead();
+            var read = await content.ReadAtLeastAsync(header, header.Length, false, cancellationToken);
+            if (HelpdeskRequest.AttachmentContentTypeOf(header.AsSpan(0, read)) is not { } contentType)
+            {
+                return FieldErrors.On(HelpdeskRequestErrors.AttachmentTypeInvalid, "files");
+            }
+
+            content.Position = 0;
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken));
+            if (!hashes.Add(hash)) return FieldErrors.On(HelpdeskRequestErrors.AttachmentRepeated, "files");
+
+            inspected[position] = (contentType, hash);
+        }
+
+        return inspected;
     }
 
     /// <summary>Agrega los archivos y el pedido, con el nombre y el correo de la cuenta y la fecha del reloj.</summary>

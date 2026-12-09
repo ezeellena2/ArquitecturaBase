@@ -67,7 +67,7 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
     [ProducesProblem(StatusCodes.Status400BadRequest)]
     [ProducesProblem(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Create([FromForm] CreateHelpdeskRequestHttpRequest request, CancellationToken cancellationToken) =>
-        (await service.CreateAsync(await MapAsync(request, cancellationToken), cancellationToken)).ToAcceptedResult(this);
+        (await service.CreateAsync(Map(request), cancellationToken)).ToAcceptedResult(this);
 
     [HttpPost("requests/{id:guid}/replies")]
     [ProducesResponseType<HelpdeskMessageResponse>(StatusCodes.Status202Accepted)]
@@ -132,16 +132,7 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
         Scope = query.Scope,
     };
 
-    private static async Task<CreateHelpdeskRequestRequest> MapAsync(CreateHelpdeskRequestHttpRequest request, CancellationToken cancellationToken)
-    {
-        var captures = new List<byte[]>(request.Files.Count);
-        foreach (var file in request.Files)
-        {
-            await using var content = new MemoryStream();
-            await file.CopyToAsync(content, cancellationToken);
-            captures.Add(content.ToArray());
-        }
-
-        return new(request.Type, request.Title, request.Description, request.ScreenName, request.ScreenPath, request.LastTraceId, captures, request.VideoKey);
-    }
+    private static CreateHelpdeskRequestRequest Map(CreateHelpdeskRequestHttpRequest request) =>
+        new(request.Type, request.Title, request.Description, request.ScreenName, request.ScreenPath, request.LastTraceId,
+            [.. request.Files.Select(file => new HelpdeskCaptureUpload(file.Length, file.OpenReadStream))], request.VideoKey);
 }
