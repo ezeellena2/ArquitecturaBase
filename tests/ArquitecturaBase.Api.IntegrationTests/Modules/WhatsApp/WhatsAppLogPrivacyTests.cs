@@ -164,6 +164,9 @@ public sealed class WhatsAppLogPrivacyTests
         public Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber to, CancellationToken cancellationToken) =>
             Task.FromResult<IWhatsAppDispatchLease>(new Lease());
 
+        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+            await AcquireAsync(recipient, cancellationToken);
+
         private sealed class Lease : IWhatsAppDispatchLease
         {
             public CancellationToken LostOwnership => CancellationToken.None;

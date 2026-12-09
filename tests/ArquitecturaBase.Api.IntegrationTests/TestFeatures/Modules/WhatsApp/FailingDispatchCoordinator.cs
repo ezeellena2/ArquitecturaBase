@@ -22,6 +22,9 @@ internal sealed class FailingDispatchCoordinator(int failures, bool failRelease 
         return Task.FromResult<IWhatsAppDispatchLease>(new Lease(failRelease));
     }
 
+    public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+        await AcquireAsync(recipient, cancellationToken);
+
     // With failRelease, Redis goes down between taking the turn and releasing it.
     private sealed class Lease(bool failRelease) : IWhatsAppDispatchLease
     {

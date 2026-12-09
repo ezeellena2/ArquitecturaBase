@@ -78,6 +78,10 @@ internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
     {
         public Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber recipient,CancellationToken ct)
         {host.Events.Add("lease");return Task.FromResult<IWhatsAppDispatchLease>(new Lease());}
+
+        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+            await AcquireAsync(recipient, cancellationToken);
+
         private sealed class Lease:IWhatsAppDispatchLease
         {public CancellationToken LostOwnership=>CancellationToken.None;public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
     }

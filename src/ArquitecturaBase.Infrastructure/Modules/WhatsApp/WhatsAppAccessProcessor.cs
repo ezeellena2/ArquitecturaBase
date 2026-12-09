@@ -14,8 +14,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// Manda el próximo mensaje listo de la cola de acceso de WhatsApp cuando llega su aviso de Wolverine (ADR 0039, MW3), un intento por
 /// reserva en lugar del worker que revisaba cada 0,5 s y esperaba 6 s en memoria:
 /// <list type="bullet">
-/// <item>toma la lease de Redis del destinatario (<see cref="IWhatsAppDispatchCoordinator"/>), compartida con la salida del chat para no
-/// chocar con el límite de 6 s de Meta (131056); si Redis no responde, vuelve a la cola sin gastar un intento, hasta vencer;</item>
+/// <item>intenta tomar el turno del destinatario (<see cref="IWhatsAppDispatchCoordinator"/>), compartido con la salida del chat.
+/// Si está ocupado, difiere ese envío sin gastar un intento y deja avanzar la cola;</item>
 /// <item>si la Api se apaga antes del POST a Meta (esperando la fila o la lease de Redis), devuelve la entrega a pendiente para el próximo
 /// arranque y devuelve <c>false</c>; una vez tomada la lease, el POST usa <see cref="IWhatsAppDispatchLease.LostOwnership"/>;</item>
 /// <item>una falla transitoria de Meta vuelve a la cola con <c>WhatsApp:RetryDelaySeconds</c> hasta <see cref="MaxAttempts"/> intentos en
@@ -90,11 +90,11 @@ internal sealed partial class WhatsAppAccessProcessor(
             return true;
         }
 
-        IWhatsAppDispatchLease lease;
+        IWhatsAppDispatchLease? lease;
         try
         {
             stoppingToken.ThrowIfCancellationRequested();
-            lease = await coordinator.AcquireAsync(message.To, stoppingToken);
+            lease = await coordinator.TryAcquireAsync(message.To, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -103,18 +103,16 @@ internal sealed partial class WhatsAppAccessProcessor(
         }
         catch (Exception exception)
         {
-            // H3: no se pudo tomar el turno en Redis antes de llamar a Meta: vuelve a la cola sin gastar un intento, salvo que venza.
             LogTurnUnavailable(logger, messageType, recipient, exception.GetType().Name);
             WhatsAppMetrics.RecordAccess("turnUnavailable");
             var turnWait = TimeSpan.FromSeconds(options.Value.RetryDelaySeconds);
-            using var deferSettle = new CancellationTokenSource(RecordTimeout);
-            if (await source.DeferAsync(claimed.Id, turnWait, deferSettle.Token) == DeliveryRetry.Expired)
-            {
-                LogExpiredWaitingForTurn(logger, messageType, recipient);
-                WhatsAppMetrics.RecordAccess("expired");
-                await RecordUnsentAsync(message, messageType, recipient, deferSettle.Token);
-            }
+            await DeferTurnAsync(claimed, messageType, recipient, turnWait);
+            return true;
+        }
 
+        if (lease is null)
+        {
+            await DeferTurnAsync(claimed, messageType, recipient, WhatsAppDispatchPacing.RecipientWait);
             return true;
         }
 
@@ -214,6 +212,17 @@ internal sealed partial class WhatsAppAccessProcessor(
             default:
                 LogNotReturned(logger, messageType, recipient, failure, result.MetaErrorCode);
                 return true;
+        }
+    }
+
+    private async Task DeferTurnAsync(ClaimedDelivery<WhatsAppOutboundMessage> claimed, string messageType, string recipient, TimeSpan delay)
+    {
+        using var timeout = new CancellationTokenSource(RecordTimeout);
+        if (await source.DeferAsync(claimed.Id, delay, timeout.Token) == DeliveryRetry.Expired)
+        {
+            LogExpiredWaitingForTurn(logger, messageType, recipient);
+            WhatsAppMetrics.RecordAccess("expired");
+            await RecordUnsentAsync(claimed.Message, messageType, recipient, timeout.Token);
         }
     }
 

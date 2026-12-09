@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -78,6 +79,31 @@ public sealed class WhatsAppAccessProcessorTests
         Assert.Equal(0, client.AttemptsFor(Ana));
         Assert.Empty(recorder.Unsent);
         Assert.True(harness.Source.HasUnclaimedPending(Ana));
+    }
+
+    [Fact]
+    public async Task A_held_recipient_is_deferred_and_the_next_ready_recipient_is_sent_immediately()
+    {
+        var clock = new FakeTimeProvider();
+        var client = new ScriptedCloudClient().Script(Ana, Sent()).Script(Beto, Sent());
+        await using var harness = CreateHarness(client, clock, coordinator: new HeldRecipientCoordinator(Ana));
+        harness.Enqueue(Text(Ana));
+        harness.Enqueue(Text(Beto));
+        using var attempts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        try
+        {
+            Assert.True(await harness.Processor.RunNextAsync(attempts.Token).WaitAsync(TimeSpan.FromSeconds(1), Ct));
+            Assert.True(await harness.Processor.RunNextAsync(attempts.Token).WaitAsync(TimeSpan.FromSeconds(1), Ct));
+        }
+        finally
+        {
+            await attempts.CancelAsync();
+        }
+
+        Assert.Equal(0, client.AttemptsFor(Ana));
+        Assert.Equal(1, client.AttemptsFor(Beto));
+        Assert.Equal(Beto, Assert.Single(client.Delivered).To);
     }
 
     [Fact]
@@ -450,7 +476,7 @@ public sealed class WhatsAppAccessProcessorTests
             lifetime,
             logger ?? NullLogger<WhatsAppAccessProcessor>.Instance);
         var round = new WhatsAppAccessRoundService(processor, source, clock);
-        return new Harness(provider, source, lifetime, round);
+        return new Harness(provider, source, lifetime, processor, round);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -474,11 +500,13 @@ public sealed class WhatsAppAccessProcessorTests
         ServiceProvider provider,
         InMemorySource source,
         ControllableLifetime lifetime,
+        IWhatsAppAccessProcessor processor,
         IWhatsAppAccessRoundService round)
         : IAsyncDisposable
     {
         public InMemorySource Source => source;
         public ControllableLifetime Lifetime => lifetime;
+        public IWhatsAppAccessProcessor Processor => processor;
         public IWhatsAppAccessRoundService Round => round;
 
         public void Enqueue(WhatsAppOutboundMessage message) => source.Enqueue(message);
@@ -507,6 +535,9 @@ public sealed class WhatsAppAccessProcessorTests
         public Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
             Task.FromResult<IWhatsAppDispatchLease>(new ImmediateLease());
 
+        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+            await AcquireAsync(recipient, cancellationToken);
+
         private sealed class ImmediateLease : IWhatsAppDispatchLease
         {
             public CancellationToken LostOwnership => CancellationToken.None;
@@ -522,6 +553,25 @@ public sealed class WhatsAppAccessProcessorTests
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             throw new InvalidOperationException("Unreachable.");
         }
+
+        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+            await AcquireAsync(recipient, cancellationToken);
+    }
+
+    private sealed class HeldRecipientCoordinator(PhoneNumber heldRecipient) : IWhatsAppDispatchCoordinator
+    {
+        private readonly ImmediateCoordinator available = new();
+
+        public async Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken)
+        {
+            if (recipient != heldRecipient) return await available.AcquireAsync(recipient, cancellationToken);
+
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("The held turn did not become available.");
+        }
+
+        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+            recipient == heldRecipient ? null : await available.AcquireAsync(recipient, cancellationToken);
     }
 
     private sealed class InMemorySource(TimeProvider clock)

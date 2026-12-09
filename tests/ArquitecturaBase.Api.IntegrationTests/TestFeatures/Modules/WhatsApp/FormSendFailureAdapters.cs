@@ -19,6 +19,9 @@ internal sealed class FormSendFailureAdapters(string phase) : IWhatsAppCloudClie
             ? Task.FromException<IWhatsAppDispatchLease>(new InvalidOperationException("Lease acquisition failed."))
             : Task.FromResult<IWhatsAppDispatchLease>(new Lease());
 
+    public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
+        await AcquireAsync(recipient, cancellationToken);
+
     public Task<WhatsAppSendResult> SendAsync(WhatsAppOutboundMessage message, CancellationToken cancellationToken)
     {
         ProviderCalls++;
