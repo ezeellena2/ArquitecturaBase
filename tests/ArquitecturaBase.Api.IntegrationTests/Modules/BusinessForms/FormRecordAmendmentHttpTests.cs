@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -82,7 +83,10 @@ public sealed class FormRecordAmendmentHttpTests(ApiFactory factory)
         Assert.Equal(original.RecordId, body.GetProperty("correction").GetProperty("previousRecordId").GetGuid());
         Assert.Equal("Era otro proveedor.", body.GetProperty("correction").GetProperty("reason").GetString());
         Assert.Equal("Juan Gómez", body.GetProperty("correction").GetProperty("by").GetProperty("displayName").GetString());
-        Assert.Equal("app", body.GetProperty("origin").GetProperty("channelId").GetString());
+        var origin = body.GetProperty("origin");
+        Assert.Equal((FormEntryChannel.Id, replacedRecord.SourceReceiptId, scenario.FirstId, replacedRecord.SubmittedAtUtc),
+            (origin.GetProperty("channelId").GetString(), origin.GetProperty("sourceReceiptId").GetGuid(),
+                origin.GetProperty("senderUserId").GetGuid(), origin.GetProperty("sentAtUtc").GetDateTime()));
         Assert.False(body.TryGetProperty("canAmend", out _));
 
         using var previous = await first.GetAsync($"/api/forms/records/{original.RecordId}", Ct);

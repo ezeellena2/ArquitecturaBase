@@ -9,7 +9,7 @@ internal sealed partial class FormResponseReader
 {
     public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
     {
-        var header = await FindRecordHeaderAsync(id, ownerUserId, cancellationToken);
+        var header = await FindRecordHeaderAsync(id, ownerUserId, forDetail: true, cancellationToken);
         if (header is null) return null;
 
         var record = await FormRecordQuery.ByCompletedReceipt(dbContext, [header.SourceReceiptId]).SingleAsync(cancellationToken);
@@ -18,10 +18,12 @@ internal sealed partial class FormResponseReader
         var collections = await FindDetailCollectionsAsync(record.RecordId, cancellationToken);
         var stored = record.WithCollections(version, ReadCollection<FormRecordReferenceRow>(collections.References),
             ReadCollection<FormRecordFileRow>(collections.Files));
-        return new(header.WithRecord(stored, version), ReadCollection<FormRecordResultRow>(collections.Results));
+        return new(header.WithRecord(stored, version), ReadCollection<FormRecordResultRow>(collections.Results),
+            header.EnteredInApp, header.HasSuggestionChain);
     }
 
-    private async Task<FormResponseRecordHeaderRow?> FindRecordHeaderAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
+    private async Task<FormResponseRecordHeaderRow?> FindRecordHeaderAsync(Guid id, Guid? ownerUserId, bool forDetail,
+        CancellationToken cancellationToken)
     {
         var header = await dbContext.Set<BusinessFormRecord>().AsNoTracking()
             .Where(value => value.Id == id && (ownerUserId == null || value.ActorUserId == ownerUserId))
@@ -31,7 +33,9 @@ internal sealed partial class FormResponseReader
                 // An issuance that applied, also its reversal: the zone «Comprobante» keeps its place while the flow is read.
                 dbContext.Set<BusinessFormActionRun>().Any(run => run.RecordId == value.Id && run.Kind == "IssueDocument"
                     && run.State != FormActionRunState.NotApplicable),
-                dbContext.Users.Where(user => user.Id == value.ActorUserId).Select(user => user.DisplayName).FirstOrDefault()))
+                dbContext.Users.Where(user => user.Id == value.ActorUserId).Select(user => user.DisplayName).FirstOrDefault(),
+                forDetail && value.EnteredInApp,
+                forDetail && (value.OriginRecordId != null || dbContext.Set<BusinessFormRecord>().Any(child => child.OriginRecordId == value.Id))))
             .SingleOrDefaultAsync(cancellationToken);
 
         if (header?.CaptureOriginJson is not { } originJson
@@ -84,7 +88,7 @@ internal sealed partial class FormResponseReader
 
     private sealed record FormResponseRecordHeaderRow(Guid SourceReceiptId, DateTime SubmittedAtUtc, DateTime CreatedAtUtc,
         Guid ActorUserId, FormRecordState State, string? CaptureOriginJson, Guid? OriginalReceiptId, Guid? ReplacesRecordId,
-        Guid? ReplacedByRecordId, bool HasPdf, bool HasIssuance, string? DisplayName)
+        Guid? ReplacedByRecordId, bool HasPdf, bool HasIssuance, string? DisplayName, bool EnteredInApp, bool HasSuggestionChain)
     {
         internal FormAuthorResponse? CaptureOperator { get; init; }
 

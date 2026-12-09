@@ -63,7 +63,7 @@ internal sealed partial class FormResponseReader(ApplicationDbContext dbContext,
     }
     public async Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {
-        var header = await FindRecordHeaderAsync(id, null, cancellationToken);
+        var header = await FindRecordHeaderAsync(id, null, forDetail: false, cancellationToken);
         if (header is null) return null;
         var batch = await records.FindBatchAsync([header.SourceReceiptId], null, cancellationToken);
         var stored = batch.Rows.Single();

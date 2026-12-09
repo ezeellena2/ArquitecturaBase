@@ -6,6 +6,7 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -93,6 +94,12 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         var body = await detail.ReadJsonAsync();
+        Assert.Empty(body.GetProperty("chain").EnumerateArray());
+        var origin = body.GetProperty("origin");
+        Assert.Equal((FormEntryChannel.Id, scenario.FirstId, "Juan Gómez"),
+            (origin.GetProperty("channelId").GetString(), origin.GetProperty("senderUserId").GetGuid(),
+                origin.GetProperty("senderName").GetString()));
+        Assert.Equal(body.GetProperty("submittedAtUtc").GetDateTime(), origin.GetProperty("sentAtUtc").GetDateTime());
         Assert.Equal(7, body.GetProperty("values").GetArrayLength());
         var entry = body.GetProperty("entry");
         var form = entry.GetProperty("entry");
@@ -140,7 +147,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
             && ids.SequenceEqual([scenario.SouthId])));
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(30);
+        sql.AssertMaxCommands(25);
         var detailCollections = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);

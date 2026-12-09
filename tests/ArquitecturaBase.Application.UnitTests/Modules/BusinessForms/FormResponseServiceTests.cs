@@ -99,7 +99,7 @@ public sealed class FormResponseServiceTests
 
         Assert.True((await service.GetAsync(reader.ExportRows[0].Record.RecordId, CancellationToken.None)).IsSuccess);
         Assert.Equal(FormRecordErrors.NotFound, (await service.GetAsync(reader.ExportRows[1].Record.RecordId, CancellationToken.None)).Error);
-        Assert.Equal(1, reader.ChainReads);
+        Assert.Equal(0, reader.ChainReads);
     }
     [Fact]
     public async Task Without_reading_or_loading_responses_the_sheet_is_forbidden()

@@ -84,7 +84,7 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
             var read = await access.CheckReadAsync(cancellationToken); if (read.IsFailure) return read.Error;
             var detail = await reader.FindDetailAsync(id, read.Value.OwnOnly ? read.Value.Actor : null, cancellationToken);
             if (detail is null) return FormRecordErrors.NotFound;
-            var (row, results) = detail;
+            var (row, results, enteredInApp, hasSuggestionChain) = detail;
             FormResponseSuggestionResponse? suggestion = null;
             if (row.CaptureOriginJson is { } captureJson
                 && FormDraftPolicy.Read<FormRecordCaptureOriginSnapshot>(captureJson).Origin.Suggestion is { } lineage)
@@ -94,16 +94,18 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
                 var historical = FormDraftPolicy.Read<FormSuggestion[]>(set.SuggestionsJson).Single(value => value.Id == lineage.OriginSuggestionId);
                 suggestion = new(lineage.OriginRecordId, historical.Id, historical.Mode);
             }
-            var chain = await reader.ListChainAsync(id, cancellationToken);
+            IReadOnlyList<FormRecordChainStoredRow> chain = hasSuggestionChain
+                ? await reader.ListChainAsync(id, cancellationToken) : [];
             var amendment = await reader.FindAmendmentAsync(id, cancellationToken);
-            var channels = await origins.ListAsync(read.Value.Actor, [row.OriginReceiptId], cancellationToken);
+            var origin = enteredInApp
+                ? FormRecordOriginPolicy.FromApp(row.OriginReceiptId, row.Actor.UserId, row.Actor.DisplayName, row.SubmittedAtUtc)
+                : (await origins.ListAsync(read.Value.Actor, [row.OriginReceiptId], cancellationToken)).GetValueOrDefault(row.OriginReceiptId);
             var canAmend = await entries.CanAmendAsync(row, cancellationToken);
             var schema = FormDraftPolicy.Read<FormVersionSchema>(row.Record.SchemaJson);
             var entry = await entries.DescribeAsync(row, schema, cancellationToken);
             if (!await access.StillAllowedAsync(read.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
             var contentCulture = (row.Version ?? throw new InvalidOperationException("The response version presentation is missing.")).DisplayCulture(Culture());
             var reply = FormRecordPresentationPolicy.Project(row.Record, contentCulture, schema);
-            var origin = channels.GetValueOrDefault(row.OriginReceiptId);
             var history = new List<FormResponseHistoryResponse>();
             // W1-A and W3: what the channel did before the response (the location asked before the form, what was shared while it was open).
             if (origin is not null && origin.ChannelId != FormEntryChannel.Id) history.AddRange(FormResponseHistoryPolicy.Channel(origin, schema, contentCulture));

@@ -72,6 +72,11 @@ public sealed partial class FormResponseEndpointsTests
             new { id = suggestionId, destinationDefinitionId = target.Id, mode = "Assistant", when = "Cuando pida seguimiento", isActive = true,
                 conditions = Array.Empty<object>(), mappings = new[] { new { source = new { kind = "RecordNumber" }, destinationFieldId = targetFieldId } } } } }, Ct);
         Assert.Equal(HttpStatusCode.Created, changed.StatusCode);
+        Guid[] expectedChain = [sourceRecordId, firstChild, secondChild];
+        using var rootDetail = await recipient.GetAsync($"/api/forms/records/{sourceRecordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, rootDetail.StatusCode);
+        Assert.Equal(expectedChain, (await rootDetail.ReadJsonAsync()).GetProperty("chain").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()));
+
         foreach (var culture in new[] { "es", "en" })
         {
             recipient.DefaultRequestHeaders.AcceptLanguage.Clear(); recipient.DefaultRequestHeaders.AcceptLanguage.ParseAdd(culture);
@@ -84,7 +89,7 @@ public sealed partial class FormResponseEndpointsTests
             Assert.Equal("Always", assistance.GetProperty("suggestion").GetProperty("mode").GetString());
             Assert.Equal(sourceRecordId, assistance.GetProperty("suggestion").GetProperty("originRecordId").GetGuid());
             Assert.True(value.GetProperty("included").GetBoolean()); Assert.True(value.GetProperty("changed").GetBoolean()); Assert.True(value.GetProperty("mapped").GetBoolean());
-            Assert.Equal(new[] { sourceRecordId, firstChild, secondChild }, body.GetProperty("chain").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()));
+            Assert.Equal(expectedChain, body.GetProperty("chain").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()));
             Assert.DoesNotContain("proposalId", body.GetRawText(), StringComparison.Ordinal); Assert.DoesNotContain("suggestionSetId", body.GetRawText(), StringComparison.Ordinal);
             await FormSuggestionDetailContractCapture.WriteAsync(detail, "detail-" + culture, Ct);
         }

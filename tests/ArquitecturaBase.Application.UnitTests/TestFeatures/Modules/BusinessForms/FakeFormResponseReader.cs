@@ -78,7 +78,8 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
     public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
     {
         var row = await FindRecordAsync(id, cancellationToken);
-        return row is not null && (ownerUserId is null || row.Actor.UserId == ownerUserId) ? new(row, []) : null;
+        return row is not null && (ownerUserId is null || row.Actor.UserId == ownerUserId)
+            ? new(row, [], EnteredInApp: false, HasSuggestionChain: Chain.Count > 1) : null;
     }
     public Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {

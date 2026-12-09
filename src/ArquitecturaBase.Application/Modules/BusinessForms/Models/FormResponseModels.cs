@@ -126,7 +126,8 @@ public sealed record FormResponseStoredRow(FormRecordStoredRow Record, DateTime 
     public override string ToString() => "FormResponseStoredRow { Content = [REDACTED] }";
 }
 
-public sealed record FormResponseDetailRow(FormResponseStoredRow Response, IReadOnlyList<FormRecordResultRow> Results)
+public sealed record FormResponseDetailRow(FormResponseStoredRow Response, IReadOnlyList<FormRecordResultRow> Results,
+    bool EnteredInApp, bool HasSuggestionChain)
 {
     public override string ToString() => "FormResponseDetailRow { Content = [REDACTED] }";
 }

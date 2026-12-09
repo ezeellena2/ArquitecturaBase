@@ -16,8 +16,7 @@ public sealed class FormResponseChainTests
     public async Task Detail_returns_the_real_chain_in_order_with_one_batch_read()
     {
         var f = new Fixture(); var first = f.Reader.ExportRows[0]; var second = f.Reader.ExportRows[1];
-        f.Reader.Chain = [new(second.Record.RecordId, second.Record.DefinitionId, first.Record.RecordId, "NEXT", 1, second.Record.NameJson, first.SubmittedAtUtc.AddMinutes(1)) { Version = second.Version },
-            new(first.Record.RecordId, first.Record.DefinitionId, null, "VISIT", 12, first.Record.NameJson, first.SubmittedAtUtc) { Version = first.Version }];
+        f.LinkResponses();
         var result = await f.Service.GetAsync(second.Record.RecordId, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
         Assert.Equal([first.Record.RecordId, second.Record.RecordId], result.Value.Chain.Select(record => record.Id));
@@ -26,12 +25,13 @@ public sealed class FormResponseChainTests
     }
 
     [Fact]
-    public async Task A_single_unlinked_capture_does_not_claim_a_suggestion_chain()
+    public async Task A_single_unlinked_capture_returns_an_empty_chain_without_a_batch_read()
     {
         var f = new Fixture(); var row = f.Reader.ExportRows[0];
         f.Reader.Chain = [new(row.Record.RecordId, row.Record.DefinitionId, null, "VISIT", 1, row.Record.NameJson, row.SubmittedAtUtc)];
         var result = await f.Service.GetAsync(row.Record.RecordId, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess); Assert.Empty(result.Value.Chain);
+        Assert.Equal(0, f.Reader.ChainReads);
     }
 
     [Fact]
@@ -45,7 +45,8 @@ public sealed class FormResponseChainTests
     [Fact]
     public async Task Revocation_while_reading_the_chain_discards_the_whole_detail()
     {
-        var f = new Fixture(); f.Reader.BeforeChainReturn = () => f.Permissions.Permissions.Clear();
+        var f = new Fixture(); f.LinkResponses();
+        f.Reader.BeforeChainReturn = () => f.Permissions.Permissions.Clear();
         var result = await f.Service.GetAsync(f.Reader.ExportRows[0].Record.RecordId, TestContext.Current.CancellationToken);
         Assert.True(result.IsFailure); Assert.Equal(FormDefinitionErrors.Forbidden, result.Error);
     }
@@ -97,6 +98,20 @@ public sealed class FormResponseChainTests
         public FakePermissionService Permissions { get; } = new();
         public FormSuggestionFixture Suggestions { get; } = new();
         public FormResponseService Service { get; }
+
+        public void LinkResponses()
+        {
+            var first = Reader.ExportRows[0];
+            var second = Reader.ExportRows[1];
+            Reader.Chain =
+            [
+                new(second.Record.RecordId, second.Record.DefinitionId, first.Record.RecordId, "NEXT", 1,
+                    second.Record.NameJson, first.SubmittedAtUtc.AddMinutes(1)) { Version = second.Version },
+                new(first.Record.RecordId, first.Record.DefinitionId, null, "VISIT", 12,
+                    first.Record.NameJson, first.SubmittedAtUtc) { Version = first.Version },
+            ];
+        }
+
         public Fixture()
         {
             Reader.ArrangeExport(2); Permissions.Permissions[User.UserId!.Value] = [BusinessFormsPermissions.RecordsRead];
