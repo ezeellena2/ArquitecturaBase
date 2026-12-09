@@ -1,7 +1,9 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
@@ -36,6 +38,43 @@ internal sealed class FormFolderReader(ApplicationDbContext dbContext) : IFormFo
     public async Task<IReadOnlyList<Guid>> ListFolderFormIdsAsync(Guid folderId, CancellationToken cancellationToken) =>
         await Holding(FormFolderItemKind.Form, Definitions()).Where(membership => membership.FolderId == folderId)
             .OrderBy(membership => membership.ItemId).Select(membership => membership.ItemId).ToListAsync(cancellationToken);
+
+    public async Task<FormFolderFormsResponse> FindFormsWithChoicesAsync(Guid folderId, string culture, CancellationToken cancellationToken)
+    {
+        var nameColumn = DesignNameColumn(culture);
+        var rows = await (from membership in dbContext.Set<BusinessFormFolderMembership>().AsNoTracking()
+                          where membership.FolderId == folderId && membership.ItemKind == FormFolderItemKind.Form
+                          join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on membership.ItemId equals definition.Id
+                          orderby definition.Id
+                          select new
+                          {
+                              definition.Id,
+                              Name = definition.DeactivatedAtUtc == null ? EF.Property<string>(definition, nameColumn) : null,
+                              IsDraft = definition.ActiveVersionId == null,
+                          }).ToListAsync(cancellationToken);
+        return new(rows.Select(row => row.Id).ToArray())
+        {
+            Choices = rows.Where(row => row.Name != null).Select(row => new FormFolderFormChoiceResponse(row.Id, row.Name!, row.IsDraft)).ToArray(),
+        };
+    }
+
+    public Task<PagedResult<FormFolderFormChoiceResponse>> ListFormChoicesAsync(ListFormFolderChoicesRequest request, string culture,
+        CancellationToken cancellationToken)
+    {
+        var nameColumn = DesignNameColumn(culture);
+        var active = dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definition.DeactivatedAtUtc == null);
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var pattern = LikePatterns.Contains(request.Search.Trim());
+            active = active.Where(definition => EF.Functions.ILike(EF.Property<string>(definition, nameColumn), pattern, LikePatterns.EscapeCharacter)
+                || EF.Functions.ILike(definition.Prefix, pattern, LikePatterns.EscapeCharacter));
+        }
+        return active.OrderBy(definition => EF.Property<string>(definition, nameColumn)).ThenBy(definition => definition.Id)
+            .Select(definition => new FormFolderFormChoiceResponse(definition.Id, EF.Property<string>(definition, nameColumn), definition.ActiveVersionId == null))
+            .ToPagedResultAsync(request, cancellationToken);
+    }
+
+    private static string DesignNameColumn(string culture) => culture == "en" ? "DisplayNameEn" : "DisplayNameEs";
 
     // Every folder counts, also one the tree does not read below the second level: the limit is the one «Carpetas…» saves.
     public async Task<IReadOnlyList<FormFolderCountRow>> ListFormFolderCountsAsync(IReadOnlyCollection<Guid> formIds, CancellationToken cancellationToken)

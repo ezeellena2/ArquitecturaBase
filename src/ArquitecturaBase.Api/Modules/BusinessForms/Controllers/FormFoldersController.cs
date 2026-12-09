@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 using ArquitecturaBase.Api.OpenApi;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -61,8 +62,16 @@ public sealed class FormFoldersController(IFormFolderService service) : Controll
     [EnableRateLimiting(BusinessFormsApiRegistration.ReadPolicy)]
     [ProducesResponseType<FormFolderFormsResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetForms([FromRoute] Guid id, CancellationToken cancellationToken) =>
-        (await service.GetFormsAsync(id, cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> GetForms([FromRoute] Guid id, [FromQuery] bool includeChoices, CancellationToken cancellationToken) =>
+        (await service.GetFormsAsync(id, cancellationToken, includeChoices)).ToActionResult(this);
+
+    [HttpGet("form-choices")]
+    [HasPermission(BusinessFormsPermissions.Manage)]
+    [EnableRateLimiting(BusinessFormsApiRegistration.ReadPolicy)]
+    [ProducesResponseType<PagedResult<FormFolderFormChoiceResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ListFormChoices([FromQuery] FormFolderChoicesQuery query, CancellationToken cancellationToken) =>
+        (await service.ListFormChoicesAsync(new() { Page = query.Page, PageSize = query.PageSize, Search = query.Search }, cancellationToken)).ToActionResult(this);
 
     // Up to 1000 forms, twice with the ones that were read: more than the 64 KiB of the other bodies.
     [HttpPut("{id:guid}/forms")]

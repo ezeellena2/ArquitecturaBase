@@ -1,5 +1,6 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
@@ -131,13 +132,28 @@ internal sealed class FormFolderService(ICurrentUser currentUser, IPermissionSer
             }, CommitPolicy.OnSuccess, cancellationToken);
         });
 
-    public Task<Result<FormFolderFormsResponse>> GetFormsAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Result<FormFolderFormsResponse>> GetFormsAsync(Guid id, CancellationToken cancellationToken, bool includeChoices = false) =>
         OperationLog.RunAsync<Result<FormFolderFormsResponse>>(logger, "GetFormFolderForms", async () =>
         {
             if (currentUser.UserId is not { } actor) return FormDefinitionErrors.Unauthorized;
             if (!await CanManageAsync(actor, cancellationToken)) return FormDefinitionErrors.Forbidden;
             if (!(await reader.ListAsync(cancellationToken)).Any(folder => folder.Id == id)) return FormFolderErrors.NotFound;
+            if (includeChoices)
+            {
+                var membership = await reader.FindFormsWithChoicesAsync(id, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, cancellationToken);
+                return membership with { Choices = Alphabetical(membership.Choices!, choice => choice.Name, choice => choice.Id).ToArray() };
+            }
             return new FormFolderFormsResponse(await reader.ListFolderFormIdsAsync(id, cancellationToken));
+        });
+
+    public Task<Result<PagedResult<FormFolderFormChoiceResponse>>> ListFormChoicesAsync(ListFormFolderChoicesRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<PagedResult<FormFolderFormChoiceResponse>>>(logger, "ListFormFolderChoices", async () =>
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            if (currentUser.UserId is not { } actor) return FormDefinitionErrors.Unauthorized;
+            if (!await CanManageAsync(actor, cancellationToken)) return FormDefinitionErrors.Forbidden;
+            if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
+            return await reader.ListFormChoicesAsync(request, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, cancellationToken);
         });
 
     // «Agregar formularios» (CM2) mirrors «Carpetas…» of a form: the same 404s, the same 409 and, for a form that would be in more

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ArquitecturaBase.Application.Common.Pagination;
 
 namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 
@@ -31,3 +32,8 @@ public sealed record SetFormItemFoldersHttpRequest(IReadOnlyList<Guid>? Expected
 /// <summary>The whole set of forms directly in a folder, with the one that was read (CM2).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SetFormFolderFormsHttpRequest(IReadOnlyList<Guid>? ExpectedFormIds, IReadOnlyList<Guid>? FormIds);
+
+public sealed record FormFolderChoicesQuery(int Page = PagedRequest.DefaultPage, int PageSize = 50, string? Search = null)
+{
+    public override string ToString() => "FormFolderChoicesQuery { Search = [REDACTED] }";
+}

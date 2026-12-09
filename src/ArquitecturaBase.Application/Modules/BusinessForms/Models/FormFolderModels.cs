@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using ArquitecturaBase.Application.Common.Pagination;
+
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
 /// <summary>The three listings that show the folder tree (CP1-A): «Formularios», «Diseñar formularios» and «Catálogos».</summary>
@@ -40,7 +43,20 @@ public sealed record FormItemFoldersResponse(IReadOnlyList<Guid> FolderIds);
 public sealed record SetFormFolderFormsRequest(IReadOnlyList<Guid>? ExpectedFormIds, IReadOnlyList<Guid>? FormIds);
 
 /// <summary>The forms (not deleted) directly in a folder, not in its subfolders: drafts and deactivated ones too.</summary>
-public sealed record FormFolderFormsResponse(IReadOnlyList<Guid> FormIds);
+public sealed record FormFolderFormsResponse(IReadOnlyList<Guid> FormIds)
+{
+    /// <summary>The names of the selectable members, when requested by whoever administers forms.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FormFolderFormChoiceResponse>? Choices { get; init; }
+}
+
+public sealed record ListFormFolderChoicesRequest : PagedRequest
+{
+    public static readonly IReadOnlyCollection<string> SortableFields = [];
+    public override string ToString() => "ListFormFolderChoicesRequest { Search = [REDACTED] }";
+}
+
+public sealed record FormFolderFormChoiceResponse(Guid Id, string Name, bool IsDraft);
 
 /// <summary>A form that exists (not deleted) and how many folders it is in.</summary>
 public sealed record FormFolderCountRow(Guid FormId, int FolderCount);

@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
@@ -127,6 +128,12 @@ internal sealed class FormFolderFixture : IFormFolderRepository, IFormFolderRead
     public Task<IReadOnlyList<Guid>> ListFolderFormIdsAsync(Guid folderId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>(Memberships.Where(value => value.FolderId == folderId && value.ItemKind == FormFolderItemKind.Form
             && Items.Contains((FormFolderItemKind.Form, value.ItemId))).Select(value => value.ItemId).ToArray());
+
+    public Task<FormFolderFormsResponse> FindFormsWithChoicesAsync(Guid folderId, string culture, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<PagedResult<FormFolderFormChoiceResponse>> ListFormChoicesAsync(ListFormFolderChoicesRequest request, string culture,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<IReadOnlyList<FormFolderCountRow>> ListFormFolderCountsAsync(IReadOnlyCollection<Guid> formIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormFolderCountRow>>(formIds.Where(id => Items.Contains((FormFolderItemKind.Form, id)))

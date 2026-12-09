@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 
@@ -25,6 +26,12 @@ public interface IFormFolderReader
 
     /// <summary>The forms (not deleted) directly in that folder, not in its subfolders: drafts and deactivated ones too.</summary>
     Task<IReadOnlyList<Guid>> ListFolderFormIdsAsync(Guid folderId, CancellationToken cancellationToken);
+
+    /// <summary>Read the membership and the choices named for it in the same statement.</summary>
+    Task<FormFolderFormsResponse> FindFormsWithChoicesAsync(Guid folderId, string culture, CancellationToken cancellationToken);
+
+    Task<PagedResult<FormFolderFormChoiceResponse>> ListFormChoicesAsync(ListFormFolderChoicesRequest request, string culture,
+        CancellationToken cancellationToken);
 
     /// <summary>For each of these forms that exists and is not deleted, how many folders it is in; the rest do not come.</summary>
     Task<IReadOnlyList<FormFolderCountRow>> ListFormFolderCountsAsync(IReadOnlyCollection<Guid> formIds, CancellationToken cancellationToken);

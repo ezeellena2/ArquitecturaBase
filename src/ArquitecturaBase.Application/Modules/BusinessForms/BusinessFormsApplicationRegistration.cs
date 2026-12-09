@@ -162,6 +162,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<FormStandardRuleRecorder>();
         services.TryAddScoped<FormStandardCopyRecorder>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListFormFoldersRequest>, ListFormFoldersRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListFormFolderChoicesRequest>, ListFormFolderChoicesRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateFormFolderRequest>, CreateFormFolderRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<UpdateFormFolderRequest>, UpdateFormFolderRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<DeleteFormFolderRequest>, DeleteFormFolderRequestValidator>());

@@ -40,3 +40,10 @@ H7: GET /api/forms/missing-requests, POST /{id}/review (F7) y POST /{id}/discard
 Datos de personas: siete rutas bajo person-attributes/person-data consumen IFormPersonDataService, no-store. Atributos/opciones: leer con PersonDataManage o UsersManage o Manage; crear/editar sólo PersonDataManage. Opciones entrega id/text paginados sin CatalogsRead. Tabla requiere PersonDataManage+UsersRead y responde `FormPersonDataPageResponse` (página más `missing` por dato activo); GET/PUT por persona, UsersManage. PUT cerrado con revisión propia y delta: ausencia conserva, null limpia; nunca recibe actor/userId en cuerpo.
 
 IA2: `POST api/forms/definitions/assistant-proposals` y `GET …/{proposalId}` consumen IFormDraftProposalService (Read, y Manage al crear); `POST api/forms/catalogs/assistant-proposals` y `GET …/{proposalId}`, IFormCatalogAssistantProposalService (CatalogsRead, y CatalogsManage al crear). El cuerpo cerrado lleva sólo el `requestId` del turno y el `proposalId`. Crear responde 201 con Location al estado, también al repetirse; el estado (no-store) da `definitionId` o `catalogId`, o null si esa persona no lo creó. Aprobar un Manual recibe sólo `expectedRevision`.
+
+## Carpetas
+
+En CM2, `FormFoldersController` sirve `GET /api/forms/folders/form-choices` con permiso de administrar
+formularios, `forms-read` y `no-store`. `FormFolderChoicesQuery` recibe `search`, `page` y `pageSize` (50 si se omite). Los
+ítems llevan `id`, `name` e `isDraft`. `GET /api/forms/folders/{id}/forms?includeChoices=true` agrega `choices` por pedido
+del diálogo. El cuerpo sin ese parámetro y el recibo del `PUT` conservan `formIds` como la única propiedad.

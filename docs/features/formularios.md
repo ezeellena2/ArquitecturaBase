@@ -1625,7 +1625,10 @@ Lo de abajo es lo programado.
   siendo el que se leyó (`expectedFolderIds`); si no, 409 `Forms.Folder.SetChanged`.
 - **Los formularios de una carpeta** (CM2, «Agregar formularios»). `GET api/forms/folders/{id}/forms` devuelve `{ formIds }`:
   los formularios que están directamente en esa carpeta, no en sus subcarpetas, con los borradores y los dados de baja y sin
-  los borrados. `PUT` con `{ expectedFormIds, formIds }` reemplaza ese conjunto si sigue siendo el que se leyó, sin importar
+  los borrados. Con `includeChoices=true` devuelve además `choices`, los nombres y la marca de borrador de los integrantes que
+  se pueden elegir. El desplegable lee una primera página de 50 en `GET api/forms/folders/form-choices` y busca o trae más a
+  pedido. La búsqueda usa el nombre del diseño en el idioma de la interfaz o su prefijo. La ruta pide `formtemplates.manage`.
+  `PUT` con `{ expectedFormIds, formIds }` reemplaza ese conjunto si sigue siendo el que se leyó, sin importar
   el orden; si no, 409 `Forms.Folder.SetChanged`. Las dos piden `formtemplates.manage` y el `PUT` va en una transacción con
   el lock `forms:folders`. `formIds` lleva hasta 1000 formularios sin repetir (el cuerpo admite 128 KiB), cada uno uno que
   existe y no está borrado (si no, 404 `Forms.Definition.NotFound`, después de comparar el conjunto: uno que cambió porque se

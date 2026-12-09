@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Results;
 
@@ -19,7 +20,9 @@ public interface IFormFolderService
 
     Task<Result> DeleteAsync(Guid id, DeleteFormFolderRequest request, CancellationToken cancellationToken);
 
-    Task<Result<FormFolderFormsResponse>> GetFormsAsync(Guid id, CancellationToken cancellationToken);
+    Task<Result<FormFolderFormsResponse>> GetFormsAsync(Guid id, CancellationToken cancellationToken, bool includeChoices = false);
+
+    Task<Result<PagedResult<FormFolderFormChoiceResponse>>> ListFormChoicesAsync(ListFormFolderChoicesRequest request, CancellationToken cancellationToken);
 
     Task<Result<FormFolderFormsResponse>> SetFormsAsync(Guid id, SetFormFolderFormsRequest request, CancellationToken cancellationToken);
 }

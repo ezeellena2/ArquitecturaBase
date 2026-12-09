@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Resources;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -26,6 +27,9 @@ internal sealed class ListFormFoldersRequestValidator : AbstractValidator<ListFo
         RuleFor(request => request.Kind).Must(kind => kind is not null && FormFolderRequestValidation.Kinds.Contains(kind))
             .WithMessage(_ => FormFolderRequestValidation.Invalid());
 }
+
+internal sealed class ListFormFolderChoicesRequestValidator()
+    : PagedRequestValidator<ListFormFolderChoicesRequest>(ListFormFolderChoicesRequest.SortableFields);
 
 // The icon is checked by the folder itself against its level, so its error keeps its own code (Forms.Folder.IconInvalid) on «icon».
 internal sealed class CreateFormFolderRequestValidator : AbstractValidator<CreateFormFolderRequest>
