@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
 using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Registry;
@@ -134,8 +135,11 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         Task<StructuredPartyLookupResponse> LookupAsync(string cuit) => FindInAsync(host.Services, cuit, ct);
     }
 
-    [Fact]
-    public async Task A_redis_outage_uses_the_registry_once_per_lookup_and_warns_once()
+    [Theory]
+    [InlineData("stopped")]
+    [InlineData("paused")]
+    [InlineData("out of memory")]
+    public async Task A_redis_outage_uses_the_registry_once_per_lookup_and_warns_once(string outage)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var redis = new RedisBuilder("redis:8.6").Build();
@@ -147,21 +151,46 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         var arca = host.Services.GetRequiredService<FakeArca>();
         arca.Person = FakeArca.Company with { BusinessName = "Padrón directo SA" };
         await ArcaVoucherScenario.ConnectAsync(factory, authority);
+        var paused = false;
         try
         {
             Assert.Null((await FindInAsync(host.Services, "20123456786", ct)).FailureCode);
-            await redis.StopAsync(ct);
+            switch (outage)
+            {
+                case "stopped":
+                    await redis.StopAsync(ct);
+                    break;
+                case "paused":
+                    await redis.PauseAsync(ct);
+                    paused = true;
+                    break;
+                case "out of memory":
+                    var database = host.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+                    Assert.True(await database.StringSetAsync("oom-test:memory", new string('x', 3 * 1024 * 1024)));
+                    var limit = await redis.ExecAsync(["redis-cli", "CONFIG", "SET", "maxmemory", "2mb", "maxmemory-policy", "noeviction"], ct);
+                    Assert.Equal(0L, limit.ExitCode);
+                    Assert.Equal("OK", limit.Stdout.Trim());
+                    var failure = await Assert.ThrowsAsync<RedisServerException>(() => database.StringSetAsync("oom-test:probe", "probe"));
+                    Assert.Contains("OOM", failure.Message, StringComparison.Ordinal);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(outage));
+            }
+
             var before = arca.Calls("getPersona_v2", FakeArca.RegistryService);
 
             Assert.Equal(("Padrón directo SA", null), Read(await FindInAsync(host.Services, "30500010912", ct)));
             Assert.Equal(before + 1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
             Assert.Equal(("Padrón directo SA", null), Read(await FindInAsync(host.Services, "30712345671", ct)));
             Assert.Equal(before + 2, arca.Calls("getPersona_v2", FakeArca.RegistryService));
-            Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), log =>
+            var warning = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), log =>
                 log.Category == typeof(ArcaRegistryCache).FullName && log.Level == LogLevel.Warning);
+            if (outage == "out of memory")
+                Assert.Contains("OOM", Assert.IsType<RedisServerException>(warning.Exception).Message, StringComparison.Ordinal);
         }
         finally
         {
+            if (paused) await redis.UnpauseAsync(CancellationToken.None);
             await ArcaVoucherScenario.RemoveAsync(factory);
         }
     }
