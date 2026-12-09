@@ -88,6 +88,9 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
         var statements = many.Where(command => command.Sql.Contains("WITH matching", StringComparison.Ordinal)).ToArray();
         Assert.Equal(6, statements.Length);
         Assert.Equal(6, few.Count(command => command.Sql.Contains("WITH matching", StringComparison.Ordinal)));
+        var distributions = Assert.Single(statements, command => command.Sql.Contains("labeled AS (", StringComparison.Ordinal));
+        Assert.Matches("""WHERE reference\."DefinitionId" = @dashboard_definition\s+AND record\."DefinitionId" = @dashboard_definition""", distributions.Sql);
+        Assert.Equal(large, Assert.Single(distributions.Parameters, parameter => parameter.ParameterName == "dashboard_definition").Value);
         await ExplainAsync(statements.MaxBy(command => command.Sql.Length)!);
     }
 

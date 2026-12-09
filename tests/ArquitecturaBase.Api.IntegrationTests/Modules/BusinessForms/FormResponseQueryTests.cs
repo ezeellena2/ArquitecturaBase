@@ -115,6 +115,8 @@ public sealed class FormResponseQueryTests
             Assert.Contains("RecordId",statement,StringComparison.Ordinal);Assert.Contains("FieldId",statement,StringComparison.Ordinal);Assert.Contains("ItemId",statement,StringComparison.Ordinal);
             Assert.Contains("@p0",statement,StringComparison.Ordinal);Assert.Contains(culture,sql,StringComparison.Ordinal);
             Assert.DoesNotContain("BusinessFormCatalogItems",statement,StringComparison.Ordinal);
+            Assert.Matches("""WHERE reference\."DefinitionId" = (@\w+)\s+AND record\."DefinitionId" = \1""", statement);
+            Assert.Contains(definition.Id.ToString("D"), sql, StringComparison.Ordinal);
         }
     }
     // OT1-C: the fixed columns of the sheet sort in SQL before its usual order, the newest number (unique, so EF does not repeat it as
@@ -164,26 +166,35 @@ public sealed class FormResponseQueryTests
             .Select(record => record.Id).ToQueryString();
         var byResult = Ordered(db, definition, new ListFormRecordsRequest { Sort = "-result", SortResultId = "arca.invoice.total" })
             .Select(record => record.Id).ToQueryString();
+        var fieldStatement = Statement(byField);
+        var resultStatement = Statement(byResult);
         var fieldTerms = OrderTerms(byField);
         var resultTerms = OrderTerms(byResult);
 
-        Assert.EndsWith("IS NULL", fieldTerms[0], StringComparison.Ordinal);
-        Assert.Contains("\"FieldValuesJson\"", fieldTerms[1], StringComparison.Ordinal);
-        Assert.Contains("to_jsonb", fieldTerms[1], StringComparison.Ordinal);
-        Assert.Contains("::numeric", fieldTerms[1], StringComparison.Ordinal);
-        Assert.Contains("CASE presentation.value->>'culture' WHEN 'en' THEN 'es' ELSE 'en' END", fieldTerms[1], StringComparison.Ordinal);
-        Assert.EndsWith("DESC", fieldTerms[1], StringComparison.Ordinal);
-        Assert.DoesNotContain(catalogField.ToString("D"), Statement(byField), StringComparison.Ordinal);
+        Assert.Contains("\"FieldValuesJson\"", fieldStatement, StringComparison.Ordinal);
+        Assert.Contains("to_jsonb", fieldStatement, StringComparison.Ordinal);
+        Assert.Contains("::numeric", fieldStatement, StringComparison.Ordinal);
+        Assert.Contains("CASE presentation.value->>'culture' WHEN 'en' THEN 'es' ELSE 'en' END", fieldStatement, StringComparison.Ordinal);
+        Assert.Equal(1, fieldStatement.Split("FROM \"BusinessFormRecordReferences\"", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain(catalogField.ToString("D"), fieldStatement, StringComparison.Ordinal);
         Assert.Contains(catalogField.ToString("D"), byField, StringComparison.Ordinal);
-        Assert.EndsWith("IS NULL", resultTerms[0], StringComparison.Ordinal);
-        Assert.Contains("FROM \"BusinessFormRecordResults\"", resultTerms[1], StringComparison.Ordinal);
-        Assert.Contains("\"RecordedAtUtc\" DESC", resultTerms[1], StringComparison.Ordinal);
-        Assert.Contains("::numeric", resultTerms[1], StringComparison.Ordinal);
-        Assert.EndsWith("DESC", resultTerms[1], StringComparison.Ordinal);
-        Assert.DoesNotContain("arca.invoice", Statement(byResult), StringComparison.Ordinal);
+        Assert.Equal(1, resultStatement.Split("FROM \"BusinessFormRecordResults\"", StringSplitOptions.None).Length - 1);
+        Assert.Contains("\"RecordedAtUtc\" DESC", resultStatement, StringComparison.Ordinal);
+        Assert.Contains("::numeric", resultStatement, StringComparison.Ordinal);
+        Assert.DoesNotContain("arca.invoice", resultStatement, StringComparison.Ordinal);
         Assert.Contains("arca.invoice", byResult, StringComparison.Ordinal);
-        foreach (var terms in new[] { fieldTerms, resultTerms })
+
+        // The single-row lookup supplies the same value for null placement and descending order.
+        foreach (var (statement, terms) in new[] { (fieldStatement, fieldTerms), (resultStatement, resultTerms) })
+        {
+            Assert.Equal(1, statement.Split("CROSS JOIN LATERAL", StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, statement.Split("LEFT JOIN (", StringSplitOptions.None).Length - 1);
+            Assert.Contains("ROW_NUMBER() OVER(PARTITION BY", statement, StringComparison.Ordinal);
+            Assert.Contains(".row <= 1", statement, StringComparison.Ordinal);
+            Assert.EndsWith(".\"Value\" DESC", terms[1], StringComparison.Ordinal);
+            Assert.Equal(terms[1].Replace(" DESC", " IS NULL", StringComparison.Ordinal), terms[0]);
             Assert.Equal("b.\"Number\" DESC", terms[^1]);
+        }
     }
 
     private static ApplicationDbContext Database() => new(new DbContextOptionsBuilder<ApplicationDbContext>()

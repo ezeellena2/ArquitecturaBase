@@ -58,7 +58,7 @@ internal static class FormResponseQuery
                 case "answered": query = query.Where(record => values.Any(value => value.RecordId == record.Id) || files.Any(value => value.RecordId == record.Id)); continue;
             }
             if (field.Repeated == true) continue;
-            var matching = Matching(dbContext, field, condition);
+            var matching = Matching(dbContext, definition.Id, field, condition);
             query = query.Where(record => matching.Any(value => value.RecordId == record.Id));
         }
         if (SameItem(ItemConditions(dbContext, definition, request, ignoredField)) is { } item) query = query.Where(record => item.Any(value => value.RecordId == record.Id));
@@ -77,7 +77,7 @@ internal static class FormResponseQuery
         ListFormRecordsRequest request, Guid? ignoredField) =>
         request.Conditions.Where(condition => condition.FieldId != ignoredField && condition.Operator is not ("answered" or "unanswered" or "notAsked"))
             .Select(condition => (Condition: condition, Field: Questions(definition).First(question => question.FieldId == condition.FieldId)))
-            .Where(item => item.Field.Repeated == true).Select(item => Matching(dbContext, item.Field, item.Condition)).ToArray();
+            .Where(item => item.Field.Repeated == true).Select(item => Matching(dbContext, definition.Id, item.Field, item.Condition)).ToArray();
 
     /// <summary>The values of the first condition whose item, by its row, also has values for every other one; null without conditions.</summary>
     public static IQueryable<BusinessFormRecordValue>? SameItem(IQueryable<BusinessFormRecordValue>[] conditions)
@@ -96,14 +96,15 @@ internal static class FormResponseQuery
     public static IEnumerable<CanonicalFormField> Questions(FormResponseDefinitionRow definition) => QuestionVersions(definition).Select(item => item.Question);
 
     public static IQueryable<ReferenceLabelRow> ReferenceLabels(ApplicationDbContext dbContext, FormResponseDefinitionRow definition, string culture) =>
-        dbContext.Database.SqlQueryRaw<ReferenceLabelRow>(ReferenceLabelSql("{0}"), Presentations(definition, culture));
+        dbContext.Database.SqlQueryRaw<ReferenceLabelRow>(ReferenceLabelSql("{0}", "{1}"), Presentations(definition, culture), definition.Id);
 
     /// <summary>
     /// The label of a captured option in the version's culture, then in the other one (a captured option lacks a translation only in
     /// its catalog's original language, as FormRecordReferencePolicy.Text reads it), then the offered text of legacy references; the
-    /// dashboard (DOC7-A) embeds it to break ties by label. <paramref name="presentations"/> is where <see cref="Presentations"/> goes.
+    /// dashboard (DOC7-A) embeds it to break ties by label. <paramref name="presentations"/> supplies the version cultures, and
+    /// <paramref name="definitionId"/> scopes both tables to the form.
     /// </summary>
-    public static string ReferenceLabelSql(string presentations) => $"""
+    public static string ReferenceLabelSql(string presentations, string definitionId) => $"""
         SELECT reference."Id", reference."DefinitionId", reference."RecordId", reference."FieldId", reference."CatalogId", reference."ItemId",
             COALESCE(reference."TranslationsJson" -> (presentation.value->>'culture') ->> 'text',
                 reference."TranslationsJson" -> (CASE presentation.value->>'culture' WHEN 'en' THEN 'es' ELSE 'en' END) ->> 'text',
@@ -111,6 +112,8 @@ internal static class FormResponseQuery
         FROM "BusinessFormRecordReferences" reference
         JOIN "BusinessFormRecords" record ON record."Id" = reference."RecordId"
         JOIN jsonb_array_elements({presentations}::jsonb) presentation(value) ON (presentation.value->>'versionId')::uuid = record."VersionId"
+        WHERE reference."DefinitionId" = {definitionId}
+            AND record."DefinitionId" = {definitionId}
         """;
 
     /// <summary>The culture each version of the form shows for the request's one, as <see cref="ReferenceLabelSql"/> reads it.</summary>
@@ -119,10 +122,11 @@ internal static class FormResponseQuery
             JsonSerializerOptions.Web);
 
     /// <summary>The values of a question that meet a condition with a value, by the operator of its type.</summary>
-    private static IQueryable<BusinessFormRecordValue> Matching(ApplicationDbContext dbContext, CanonicalFormField field, FormRecordCondition condition)
+    private static IQueryable<BusinessFormRecordValue> Matching(ApplicationDbContext dbContext, Guid definitionId, CanonicalFormField field,
+        FormRecordCondition condition)
     {
         var fieldId = field.FieldId;
-        var values = dbContext.Set<BusinessFormRecordValue>().Where(value => value.FieldId == fieldId);
+        var values = dbContext.Set<BusinessFormRecordValue>().Where(value => value.DefinitionId == definitionId && value.FieldId == fieldId);
         var text = condition.Values![0];
         switch (field.Type)
         {

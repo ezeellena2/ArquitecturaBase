@@ -142,8 +142,8 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
                     FROM jsonb_array_elements(@dashboard_labels) AS fixed(value)
                     UNION ALL
                     (SELECT DISTINCT ON (reference."FieldId", reference."ItemId") reference."FieldId", reference."ItemId"::text, reference."Label"
-                    FROM ({FormResponseQuery.ReferenceLabelSql("@dashboard_presentations")}) AS reference
-                    WHERE reference."DefinitionId" = @dashboard_definition AND reference."FieldId" = ANY(@dashboard_fields)
+                    FROM ({FormResponseQuery.ReferenceLabelSql("@dashboard_presentations", "@dashboard_definition")}) AS reference
+                    WHERE reference."FieldId" = ANY(@dashboard_fields)
                         AND (@dashboard_owner IS NULL OR EXISTS (SELECT 1 FROM "BusinessFormRecords" AS owned
                             WHERE owned."Id" = reference."RecordId" AND owned."ActorUserId" = @dashboard_owner))
                     ORDER BY reference."FieldId", reference."ItemId", reference."Id" DESC)) AS named

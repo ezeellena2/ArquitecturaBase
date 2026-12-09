@@ -21,12 +21,17 @@ public sealed class FormRowsQueryTests
             Conditions = [new(item.FieldId, "in", [Guid.CreateVersion7().ToString("D")]), new(quantity.FieldId, "gte", ["200"])],
         };
 
-        var statement = Statement(Filter(Reader(db), definition, request).Select(record => record.Id).ToQueryString());
+        var sql = Filter(Reader(db), definition, request).Select(record => record.Id).ToQueryString();
+        var statement = Statement(sql);
 
         // The second condition is looked up in the row of the first, inside one EXISTS on the response.
         Assert.Equal(2, Occurrences(statement, "FROM \"BusinessFormRecordValues\""));
         Assert.Equal(1, Occurrences(statement, "\"Row\" = "));
         Assert.DoesNotContain("JOIN", statement, StringComparison.Ordinal);
+
+        // The response and both value lookups are scoped to the form.
+        Assert.Equal(3, Occurrences(statement, "\"DefinitionId\" = @"));
+        Assert.Contains(definition.Id.ToString("D"), sql, StringComparison.Ordinal);
     }
 
     private static ApplicationDbContext Db() => new(new DbContextOptionsBuilder<ApplicationDbContext>()
