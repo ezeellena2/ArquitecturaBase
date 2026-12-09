@@ -1,7 +1,7 @@
 # Plan maestro y épica `EC`: escalabilidad, consultas, locks, caché y carga bajo volumen
 
 - **Fecha:** 2026-12-08
-- **Estado:** EC-1 a EC-4 verificados localmente. El trabajo pendiente empieza en EC-5 y conserva las dependencias de EC-6 a EC-10.
+- **Estado:** EC-1 a EC-4 verificados localmente. EC-5 a EC-10 integrados en `main` local con verificación del conjunto en curso.
 - **Origen:** [Revisión independiente de consultas, carga, async y caché](../reviews/2026-12-08-antigravity-consultas-y-carga.md).
 - **Diseño técnico de referencia (archivos, esquemas SQL, índices, locks, claves Redis y tests):** [`docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`](../specs/2026-12-08-escalabilidad-consultas-y-carga-design.md).
 - **Repositorios alcanzados:** `ArquitecturaBase` (backend .NET 10 + EF Core 10 + PostgreSQL + Redis + Wolverine + Hangfire) y `ArquitecturaBaseFront` (SPA React 19 + TanStack Query 5).
@@ -113,9 +113,9 @@ Siguiendo [`docs/guides/bot-de-desarrollo.md`](../guides/bot-de-desarrollo.md#qu
   3. Prohibir la carga completa de opciones (`ListAllItemsAsync`) fuera de exportación e importación masiva: toda página, combo, vista previa o validación resuelve únicamente los identificadores requeridos o delega en búsqueda paginada en servidor.
 - **Consecuencias:** las lecturas de catálogos, editores y carga de respuestas pasan a tiempo y memoria `O(página)`; las capturas concurrentes en distintos formularios escalan en paralelo; cada nuevo consumidor que guarde una referencia a un catálogo debe actualizar `BusinessFormCatalogReferences` a través de `FormCatalogReferenceRecorder` (verificado por tests de paridad de usos).
 
-#### ADR 0045 (propuesto, rige desde `EC-8`) — Sincronización de Jira en segundo plano y streaming HTTP 206 de videos en Soporte
+#### ADR 0045 (aceptada, rige desde `EC-8`) — Sincronización de Jira en segundo plano y streaming HTTP 206 de videos en Soporte
 
-- **Estado:** Propuesta, 2026-12-08 (enmienda la fase 2 y la fase 3 del [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md) y aplica el [ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md)).
+- **Estado:** Aceptada, 2026-12-09 ([ADR 0045](../decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md)). Enmienda la fase 2 y la fase 3 del [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md) y aplica el [ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).
 - **Contexto:** La fase 2 del ADR 0036 ejecutaba la sincronización con Jira (búsqueda JQL más N+1 lecturas de comentarios) de forma sincrónica dentro de `POST /api/helpdesk/refresh` en cada apertura de `/soporte` y en cada clic de fila, y el alta retenía el POST HTTP durante 5 s sondeando PostgreSQL. A su vez, el visor del front descargaba videos de hasta 100 MiB completos a un `Blob` en memoria porque `<video>` no envía `Authorization: Bearer`, anulando el soporte `206 Partial Content` del backend.
 - **Decisión:**
   1. Mover toda llamada de sincronización con Jira a la cola secuencial `helpdesk-sync` de Wolverine (despertada a pedido por `POST /api/helpdesk/refresh` respetando la ventana mínima de 1 minuto) más un job recurrente de Hangfire (`helpdesk-jira-sync`), devolviendo al cliente `syncRevision` para refrescar queries únicamente cuando cambiaron datos persistidos, y retirar la espera activa `WaitForTicketAsync` del alta.
@@ -152,12 +152,20 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
 | **EC-4** | Verificado localmente (2026-12-09) | Facetas al abrir, opciones sin conteo, etiquetas por definición, índices parciales por valor, selector de carpetas paginado y aviso del listado. El detalle VF1-A pasa el máximo de seis sentencias en Redis caliente. |
-| **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
-| **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
-| **EC-7** | Pendiente | Catálogos 2 y Datos de Personas: fin de `ListAllItemsAsync` en páginas/combos y editores perezosos |
-| **EC-8** | Pendiente | Soporte y Documentos: Jira en segundo plano, índices y video en streaming 206. RD7 aporta los cachés. |
-| **EC-9** | Pendiente | Chat y Asistente de WhatsApp: paginación con `needsPerson`, índices, recibos por lote, no leídos y miniaturas. LV1 aporta los avisos SSE y RD7 los cachés. |
-| **EC-10** | Pendiente | IA, Consumo y ARCA: índices `AiAssistantTurns`/`ArcaVouchers`, lotes, puntos de venta y estabilidad de foco. RD6 y RD7 aportan los cachés existentes. |
+| **EC-5** | Verificado localmente | Exportación paginada `63e943f9`, ZIP incremental `a28955f7` y multipart `b803de7f`. La exportación de 2.000 respuestas pasó el tope de 20 SQL y omitió las tablas de archivos para esa variante. El escritor emite bytes antes de consumir todas las filas. Las pruebas de multipart confirman el reintento idempotente y la validación previa de obligatorios. Queda sin medir el pico de memoria del proceso. |
+| **EC-6** | Verificado localmente | Índice de referencias `beb746db` y nombres en el detalle `76d7a6a2` / `b35a5871`, con el mapeo HTTP en `e8b5869a5`. PostgreSQL verificó backfill repetido y reversión conservando los datos. El listado y detalle pasaron el tope de 4 SQL con 200 formularios y 2.000 respuestas en el fixture integrado. `45c07795` conserva el seguimiento de EF para borrar entidades auditables bajo el lock del catálogo. |
+| **EC-7** | Verificado localmente | Opciones paginadas por pregunta, historiales al abrir, apertura paralela por revisión y diseño PDF en una lectura. `950e4b518` y `af0e0fcdd` aplican el resumen SQL al chequeo de presentación y a la publicación. La consulta nativa de un catálogo de 5.000 filas y dos fuentes de 5.000 devolvió dos filas agregadas. Datos de Personas conserva los totales de faltantes al paginar. |
+| **EC-8** | Verificado localmente | Confirmación local `aed5a46f`, capturas por stream `35081c22`, Jira en cola, `syncRevision` y video 206 `1993a0d6` / `53225980`. Pasaron 127 integraciones de Soporte y Documentos recibidos. `de66b34a` verificó el índice de relecturas. El refresco medido con Jira demorado en TestServer, PostgreSQL y Redis quedó por debajo de 50 ms en 240 solicitudes autenticadas calientes. La más lenta tardó 40,34 ms. |
+| **EC-9** | Verificado localmente | `0abd3201` ejecuta un SELECT de recibos por lote de 50. `a9139da1` unifica el resumen de la bandeja. Pasaron la prueba de hasta seis SQL para el hilo de texto caliente, los planes de los índices, la lectura caliente de métodos de ingreso sin SQL y las 102 integraciones de WhatsApp. `dc14f211` ordena el arranque y cierre de la base del asistente en el arnés. Front `727b15e6` verifica el filtro paginado y `0ea06e6b` comparte miniaturas del alcance autorizado. |
+| **EC-10** | Verificado localmente | Candidatas `b9a9bf4e`, de 124 SQL a un máximo de 12 en PostgreSQL para 30 formularios y tres catálogos. IA agrupa borrado y retención (`33091e3b`) y sondea cancelación con tres columnas (`98587766`). ARCA reutiliza puntos de venta (`4b20a42f`) y verificó planes reales. Meta acota concurrencia (`5737cb6d`). Front conserva datos y compositor al recuperar el foco. Pasaron 102 integraciones de IA y ARCA. |
+
+La verificación conjunta de EC-5 a EC-10 compiló el backend con cero advertencias. Pasaron 276 pruebas de arquitectura,
+8.837 unitarias y 768 integraciones seleccionadas, incluidas las de migraciones y de inventario de rutas. La pasada de
+Formularios, Soporte e IA/ARCA se hizo en `af0e0fcd`, y la de WhatsApp con el arnés corregido en `dc14f211`. En el front,
+`4ba74ed8` pasó TypeScript, lint, 65 pruebas de arquitectura, 804 pruebas funcionales y 19 escenas de navegador.
+
+La medición de 5.000 filas de EC-7 cubre el resumen del catálogo. El paginado de opciones y el alta de valores de Personas
+tienen pruebas de integración por separado. Queda pendiente medir el tope de filas de todos esos recorridos con el mismo volumen.
 
 ---
 
