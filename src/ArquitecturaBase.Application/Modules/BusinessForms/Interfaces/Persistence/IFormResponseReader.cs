@@ -13,6 +13,7 @@ public interface IFormResponseReader
     Task<IReadOnlyList<FormRecordChainStoredRow>> ListChainAsync(Guid recordId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> ListAncestorDefinitionIdsAsync(Guid recordId, CancellationToken cancellationToken);
     Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken);
+    Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken);
     /// <summary>Who corrected or voided a response, when it was replaced and how the version it replaced ended, for its detail.</summary>
     Task<FormResponseAmendmentRow> FindAmendmentAsync(Guid recordId, CancellationToken cancellationToken);
     Task<bool> ExistsByActorAsync(Guid recordId, Guid actorUserId, CancellationToken cancellationToken);

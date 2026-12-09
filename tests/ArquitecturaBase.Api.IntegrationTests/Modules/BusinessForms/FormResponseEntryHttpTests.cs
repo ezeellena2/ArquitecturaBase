@@ -74,10 +74,15 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         var content = Send(versionId, [new { fieldId = scenario.QuestionId, value = scenario.FirstItemId.ToString("D") },
             new { fieldId = byZoneId, value = scenario.SecondItemId.ToString("D") }, new { fieldId = shippingId, value = no.ToString("D") },
             new { fieldId = groupId, rows = new[] { Item("2"), Item("3") } }]);
-        var photo = new ByteArrayContent(new FormPdfRendererFixture().PhotoContent);
-        photo.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        content.Add(photo, "files", "sucursal.jpg");
-        content.Add(new StringContent(photosId.ToString("D")), "fileFieldIds");
+        var photoContent = new FormPdfRendererFixture().PhotoContent;
+        string[] photoNames = ["sucursal.jpg", "entrada.jpg"];
+        foreach (var name in photoNames)
+        {
+            var photo = new ByteArrayContent(photoContent);
+            photo.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            content.Add(photo, "files", name);
+            content.Add(new StringContent(photosId.ToString("D")), "fileFieldIds");
+        }
         using var sent = await first.PostAsync($"/api/forms/entries/{scenario.DefinitionId}", content, Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
@@ -119,9 +124,11 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Equal(["2", "3"], rows.Select(row => row[1].GetProperty("value").GetString()));
         Assert.All(rows, row => Assert.Equal((productId, "Proveedor Centro"), (row[0].GetProperty("fieldId").GetGuid(),
             row[0].GetProperty("options")[0].GetProperty("title").GetString())));
-        var file = Assert.Single(entry.GetProperty("files").EnumerateArray());
-        Assert.Equal((photosId, "sucursal.jpg", "image/jpeg"), (file.GetProperty("fieldId").GetGuid(), file.GetProperty("name").GetString(),
-            file.GetProperty("contentType").GetString()));
+        var savedFiles = entry.GetProperty("files").EnumerateArray().ToArray();
+        Assert.Equal(photoNames, savedFiles.Select(file => file.GetProperty("name").GetString()));
+        Assert.Equal(2, savedFiles.Select(file => file.GetProperty("fileId").GetGuid()).Distinct().Count());
+        Assert.All(savedFiles, file => Assert.Equal((photosId, "image/jpeg", photoContent.LongLength),
+            (file.GetProperty("fieldId").GetGuid(), file.GetProperty("contentType").GetString(), file.GetProperty("size").GetInt64())));
         var catalogReads = sql.Commands.Where(command => command.CommandText.Contains("FROM \"BusinessFormCatalogItems\"", StringComparison.Ordinal)
             && command.CommandText.Contains("ORDER BY", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(catalogReads);
@@ -133,7 +140,11 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
             && ids.SequenceEqual([scenario.SouthId])));
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(32);
+        sql.AssertMaxCommands(30);
+        var detailCollections = Assert.Single(sql.Commands, command =>
+            command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
+        Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);
+        Assert.Contains("\"BusinessFormRecordResults\"", detailCollections.CommandText, StringComparison.Ordinal);
     }
 
     [Fact]

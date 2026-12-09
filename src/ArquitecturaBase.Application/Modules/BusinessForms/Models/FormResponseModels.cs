@@ -126,6 +126,11 @@ public sealed record FormResponseStoredRow(FormRecordStoredRow Record, DateTime 
     public override string ToString() => "FormResponseStoredRow { Content = [REDACTED] }";
 }
 
+public sealed record FormResponseDetailRow(FormResponseStoredRow Response, IReadOnlyList<FormRecordResultRow> Results)
+{
+    public override string ToString() => "FormResponseDetailRow { Content = [REDACTED] }";
+}
+
 public sealed record FormRecordFacetRequest : PagedRequest
 {
     public static readonly IReadOnlyCollection<string> SortableFields = ["label"];

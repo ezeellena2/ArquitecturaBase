@@ -16,7 +16,7 @@ internal sealed partial class FormRecordReader(ApplicationDbContext dbContext) :
     public async Task<FormRecordReadBatch> FindBatchAsync(IReadOnlyCollection<Guid> sourceReceiptIds, IReadOnlyDictionary<Guid, FormResponseVersionRow>? versions, CancellationToken cancellationToken)
     {
         if (sourceReceiptIds.Count == 0) return new([], versions ?? new Dictionary<Guid, FormResponseVersionRow>());
-        var rows = await QueryRows(sourceReceiptIds).ToListAsync(cancellationToken);
+        var rows = await FormRecordQuery.ByCompletedReceipt(dbContext, sourceReceiptIds).ToListAsync(cancellationToken);
         if(rows.Count==0)return new([], versions ?? new Dictionary<Guid, FormResponseVersionRow>());
         if(versions is null)
         {
@@ -36,19 +36,7 @@ internal sealed partial class FormRecordReader(ApplicationDbContext dbContext) :
             select new FormRecordFileRow(reference.RecordId, reference.FieldId, file.Id, reference.Position,
                 file.Name, file.ContentType, file.Size, file.ThumbnailKey != null)).ToListAsync(cancellationToken);
         var filesByRecord = files.ToLookup(file => file.RecordId);
-        return new(rows.Select(row=>
-        {
-            var version=versions[row.VersionId];
-            return new FormRecordStoredRow(row.SourceReceiptId,row.RecordId,row.Number,row.DefinitionId,row.Prefix,
-                version.Id,version.Number,version.NameJson,version.SchemaJson,row.ValuesJson,byRecord[row.RecordId].ToArray(),filesByRecord[row.RecordId].ToArray());
-        }).ToArray(), versions);
+        return new(rows.Select(row => row.WithCollections(versions[row.VersionId], byRecord[row.RecordId].ToArray(),
+            filesByRecord[row.RecordId].ToArray())).ToArray(), versions);
     }
-    private IQueryable<FormRecordLightRow> QueryRows(IReadOnlyCollection<Guid> sourceReceiptIds) =>
-        from receipt in dbContext.Set<BusinessFormCaptureReceipt>().AsNoTracking()
-        where sourceReceiptIds.Contains(receipt.SourceReceiptId)&&receipt.State=="Completed"&&receipt.RecordId!=null
-        join record in dbContext.Set<BusinessFormRecord>().AsNoTracking() on receipt.RecordId equals (Guid?)record.Id
-        join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on record.DefinitionId equals definition.Id
-        select new FormRecordLightRow(receipt.SourceReceiptId,record.Id,record.Number,definition.Id,definition.Prefix,record.VersionId,record.ValuesJson);
-    private sealed record FormRecordLightRow(Guid SourceReceiptId,Guid RecordId,long Number,Guid DefinitionId,string Prefix,Guid VersionId,string ValuesJson)
-    { public override string ToString()=>"FormRecordLightRow { Content = [REDACTED] }"; }
 }

@@ -82,8 +82,9 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
         OperationLog.RunAsync<Result<FormResponseDetailResponse>>(logger, "GetFormResponse", async () =>
         {
             var read = await access.CheckReadAsync(cancellationToken); if (read.IsFailure) return read.Error;
-            var row = await reader.FindRecordAsync(id, cancellationToken);
-            if (row is null || read.Value.OwnOnly && row.Actor.UserId != read.Value.Actor) return FormRecordErrors.NotFound;
+            var detail = await reader.FindDetailAsync(id, read.Value.OwnOnly ? read.Value.Actor : null, cancellationToken);
+            if (detail is null) return FormRecordErrors.NotFound;
+            var (row, results) = detail;
             FormResponseSuggestionResponse? suggestion = null;
             if (row.CaptureOriginJson is { } captureJson
                 && FormDraftPolicy.Read<FormRecordCaptureOriginSnapshot>(captureJson).Origin.Suggestion is { } lineage)
@@ -97,7 +98,6 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
             var amendment = await reader.FindAmendmentAsync(id, cancellationToken);
             var channels = await origins.ListAsync(read.Value.Actor, [row.OriginReceiptId], cancellationToken);
             var canAmend = await entries.CanAmendAsync(row, cancellationToken);
-            var results = await resultReader.ListAsync([id], cancellationToken);
             var schema = FormDraftPolicy.Read<FormVersionSchema>(row.Record.SchemaJson);
             var entry = await entries.DescribeAsync(row, schema, cancellationToken);
             if (!await access.StillAllowedAsync(read.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;

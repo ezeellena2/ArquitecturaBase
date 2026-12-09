@@ -75,6 +75,11 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
     public Task<int?> CountUnresolvedActionsAsync(FormResponseDefinitionRow definition, CancellationToken cancellationToken) => Task.FromResult(UnresolvedActionCount);
     public FormResponseAmendmentRow Amendment { get; set; } = new(null, null, null);
     public Task<FormResponseAmendmentRow> FindAmendmentAsync(Guid recordId, CancellationToken cancellationToken) => Task.FromResult(Amendment);
+    public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
+    {
+        var row = await FindRecordAsync(id, cancellationToken);
+        return row is not null && (ownerUserId is null || row.Actor.UserId == ownerUserId) ? new(row, []) : null;
+    }
     public Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {
         Reads++; BeforeReturn?.Invoke();

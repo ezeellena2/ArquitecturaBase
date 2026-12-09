@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -64,27 +63,11 @@ internal sealed partial class FormResponseReader(ApplicationDbContext dbContext,
     }
     public async Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {
-        var record = await dbContext.Set<BusinessFormRecord>().AsNoTracking().Where(value => value.Id == id)
-            .Select(value => new { value.SourceReceiptId, value.SubmittedAtUtc, value.CreatedAtUtc, value.ActorUserId, value.State, value.CaptureOriginJson,
-                value.OriginalReceiptId, value.ReplacesRecordId, value.ReplacedByRecordId,
-                HasPdf = dbContext.Set<BusinessFormDocument>().Any(document => document.RecordId == value.Id),
-                // An issuance that applied, also its reversal: the zone «Comprobante» keeps its place while the flow is read.
-                HasIssuance = dbContext.Set<BusinessFormActionRun>().Any(run => run.RecordId == value.Id && run.Kind == "IssueDocument"
-                    && run.State != FormActionRunState.NotApplicable),
-                DisplayName = dbContext.Users.Where(user => user.Id == value.ActorUserId).Select(user => user.DisplayName).FirstOrDefault() }).SingleOrDefaultAsync(cancellationToken);
-        if (record is null) return null;
-        FormAuthorResponse? captureOperator = null;
-        if (record.CaptureOriginJson is { } originJson
-            && JsonSerializer.Deserialize<FormRecordCaptureOriginSnapshot>(originJson, JsonSerializerOptions.Web)?.Origin.OperatorUserId is { } operatorId)
-        {
-            var displayName = await dbContext.Users.AsNoTracking().Where(user => user.Id == operatorId)
-                .Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken);
-            captureOperator = new(operatorId, displayName);
-        }
-        var batch = await records.FindBatchAsync([record.SourceReceiptId], null, cancellationToken);
+        var header = await FindRecordHeaderAsync(id, null, cancellationToken);
+        if (header is null) return null;
+        var batch = await records.FindBatchAsync([header.SourceReceiptId], null, cancellationToken);
         var stored = batch.Rows.Single();
-        return new(stored, record.SubmittedAtUtc, new(record.ActorUserId, record.DisplayName), record.CreatedAtUtc, record.State.ToString(), record.HasPdf) { Version = batch.Versions[stored.VersionId], HasIssuance = record.HasIssuance, CaptureOriginJson = record.CaptureOriginJson, CaptureOperator = captureOperator,
-            OriginalReceiptId = record.OriginalReceiptId, ReplacesRecordId = record.ReplacesRecordId, ReplacedByRecordId = record.ReplacedByRecordId };
+        return header.WithRecord(stored, batch.Versions[stored.VersionId]);
     }
     public Task<bool> ExistsByActorAsync(Guid recordId, Guid actorUserId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormRecord>().AsNoTracking().AnyAsync(record => record.Id == recordId && record.ActorUserId == actorUserId, cancellationToken);
