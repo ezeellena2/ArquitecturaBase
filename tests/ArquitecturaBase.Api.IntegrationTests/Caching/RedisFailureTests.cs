@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Caching;
-using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Settings;
@@ -241,7 +240,7 @@ public sealed class RedisFailureTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Failed_post_commit_invalidation_returns_a_generic_error_but_the_database_change_is_committed()
+    public async Task When_redis_drops_the_invalidation_settings_remain_committed_and_the_response_is_successful()
     {
         using var loginClient = factory.CreateClient();
         await loginClient.LoginAsync(factory, ApiFactory.AdminEmail);
@@ -251,7 +250,15 @@ public sealed class RedisFailureTests(ApiFactory factory)
         var revision = await factory.ExecuteDbContextAsync(db => db.SystemSettings.AsNoTracking()
             .Select(settings => settings.Revision).SingleAsync(Ct));
         await using var api = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.Replace(ServiceDescriptor.Singleton<ISystemSettingsCache, FailingSystemSettingsCache>())));
+        {
+            services.AddLogging(logging => logging.AddFakeLogging());
+            services.Replace(ServiceDescriptor.Singleton<RedisCache>(provider => new RedisCache(
+                DroppedSocketRedis.Create(),
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                provider.GetRequiredService<IOptions<RedisCacheOptions>>(),
+                provider.GetRequiredService<ILogger<RedisCache>>(),
+                provider.GetRequiredService<TimeProvider>())));
+        }));
         using var client = api.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri("/api/settings", UriKind.Relative))
         {
@@ -262,11 +269,12 @@ public sealed class RedisFailureTests(ApiFactory factory)
 
         using var response = await client.SendAsync(request, Ct);
 
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        var problem = await response.ReadJsonAsync();
-        Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("traceId").GetString()));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(RegistrationMode.Open, await factory.ExecuteDbContextAsync(db => db.SystemSettings
             .AsNoTracking().Select(settings => settings.RegistrationMode).SingleAsync(Ct)));
+        var warning = Assert.Single(api.Services.GetFakeLogCollector().GetSnapshot(),
+            log => log.Category == typeof(SystemSettingsCache).FullName && log.Level == LogLevel.Warning);
+        Assert.IsType<RedisConnectionException>(warning.Exception);
     }
 
     /// <summary>Una cuenta nueva con un rol que sólo da «Ver roles»; devuelve su correo.</summary>

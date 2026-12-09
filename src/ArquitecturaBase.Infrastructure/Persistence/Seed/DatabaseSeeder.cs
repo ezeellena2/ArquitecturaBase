@@ -1,9 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Persistence.Seed;
 
@@ -22,10 +20,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Seed;
 /// no abren transacción propia (FindBy*, CreateAsync y UpdateAsync; verificado en OpenIddict.EntityFrameworkCore 7.7.1);
 /// SystemSettingsSeeder solo agrega la fila, que baja con el guardado siguiente del mismo contexto o con el final del
 /// límite.
-/// Después del commit descarta en Redis sólo los ajustes: los permisos no tienen caché (N9 y N33, 2026-11-16). Sin Redis el
-/// arranque sigue: lo que Redis conserve de antes vence con su TTL de 60 segundos.
+/// Después del commit descarta en Redis la instantánea de ajustes. Si Redis no responde, vence con su TTL (RD6).
 /// </remarks>
-internal sealed partial class DatabaseSeeder(
+internal sealed class DatabaseSeeder(
     IUnitOfWork unitOfWork,
     ApplicationDbContext dbContext,
     RoleSeeder roleSeeder,
@@ -33,8 +30,7 @@ internal sealed partial class DatabaseSeeder(
     OpenIddictSeeder openIddictSeeder,
     DataProtectionKeySeeder dataProtectionKeySeeder,
     ISystemSettingsCache settingsCache,
-    IEnumerable<IDatabaseSeedParticipant> participants,
-    ILogger<DatabaseSeeder> logger)
+    IEnumerable<IDatabaseSeedParticipant> participants)
 {
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
@@ -55,17 +51,6 @@ internal sealed partial class DatabaseSeeder(
             cancellationToken);
 
         // Redis may survive the process. Discard only after the complete seed has committed.
-        try
-        {
-            await settingsCache.InvalidateAsync(cancellationToken);
-        }
-        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
-        {
-            SettingsCacheNotDiscarded(logger, exception);
-        }
+        await settingsCache.InvalidateAsync(cancellationToken);
     }
-
-    [LoggerMessage(Level = LogLevel.Warning,
-        Message = "Redis did not respond after the seed: the settings it kept, if any, expire with their TTL.")]
-    private static partial void SettingsCacheNotDiscarded(ILogger logger, Exception exception);
 }

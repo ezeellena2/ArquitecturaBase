@@ -28,8 +28,8 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
    se memoriza en ese scope. Adentro de un límite corre en su conexión y su transacción. Se retiran
    `IPermissionCacheInvalidator`, la clave `permissions:role:<id>:<revisión>` y su lease.
 2. **Sin Redis la app sigue:** su chequeo deja `/health` en Degraded, que responde 200, y la copia sigue en el tráfico; los
-   ajustes (modo de registro y presentación) se leen de la base, sin cachear, si Redis no responde; y el seed termina aunque
-   no pueda descartar los ajustes en Redis. «No responde» es no tener conexión, un comando vencido, un error del servidor o
+   ajustes (modo de registro, presentación y marca) se leen de la base, sin cachear, si Redis no responde. El seed termina
+   aunque no pueda descartar los ajustes en Redis. «No responde» es no tener conexión, un comando vencido, un error del servidor o
    un comando que el cliente cancela al soltar un socket colgado: toda cancelación que no pidió quien llama.
 
 ## Consecuencias
@@ -45,9 +45,15 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
 - **Con Redis caído o colgado** anda todo lo que no lo necesita para su efecto: el arranque, el ingreso por correo y con
   Google, los permisos, la configuración, la app y los webhooks. Lo que sigue necesitándolo falla como antes: el envío de
   WhatsApp, que coordina las copias con una lease de Redis, y la consulta de ARCA que se cachea. Por eso el código de
-  ingreso por WhatsApp no sale hasta que vuelve Redis: espera esa lease. Guardar los ajustes confirma y, si no puede
-  descartar el caché, responde 500 genérico como hasta ahora; al volver Redis, lo que conservaba de antes vence a los 60
-  segundos.
+  ingreso por WhatsApp no sale hasta que vuelve Redis porque espera esa lease.
+- **Descarte de ajustes después del commit (RD6, D2a, 2026-12-09).** Un cambio confirmado de ajustes o de una imagen de
+  marca devuelve su éxito habitual (204 o 200). El descarte de `settings:snapshot:v1` continúa aunque se cancele el pedido.
+  Si falla por indisponibilidad de Redis, registra un Warning y la entrada previa vence con su TTL de 300 segundos.
+- **Convivencia entre revisiones.** La revisión anterior usa las claves de 60 segundos y la nueva, la instantánea de
+  300 segundos. Cada una descarta su formato. Un cambio confirmado en una revisión puede tardar en aparecer en la otra
+  hasta que venza la entrada de esa revisión. Una fábrica que ya leyó el estado anterior puede publicarlo durante lo que
+  quede de su lease (15 segundos por defecto). Los aciertos conservan el vencimiento y una fábrica que consulta después
+  del commit lee el estado confirmado.
 - **La lectura de los ajustes sin Redis** pega a la base en cada pedido mientras dura el corte. El log lleva un Warning por
   proceso y por minuto, con la excepción; las demás lecturas van a Debug, sin ella.
 - **El front** muestra un texto propio para un 5xx sin referencia (el 502 o el 504 del ingress, o una respuesta que no es

@@ -13,17 +13,16 @@ Redis es el único caché de datos compartidos ([ADR 0009](../decisions/0009-red
 
 ## Ejemplo existente
 
-`SystemSettingsReader` lee un enum durante 60 segundos sin capturar el contexto del request:
+`SystemSettingsReader` comparte la instantánea de ajustes durante 300 segundos y usa una fábrica con su propio contexto.
 
 ```csharp
-cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, RegistrationMode>(
-    SystemSettingsCache.CacheKey, 0,
-    static (db, _, ct) => db.SystemSettings.AsNoTracking()
-        .Select(settings => settings.RegistrationMode).FirstOrDefaultAsync(ct),
-    TimeSpan.FromSeconds(60), cancellationToken);
+cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, SystemSettingsSnapshot>(
+    SystemSettingsCache.SnapshotKey, 0, static (db, _, ct) => ReadSnapshotAsync(db, ct),
+    TimeSpan.FromSeconds(300), cancellationToken);
 ```
 
-`SystemSettingsService.UpdateAsync` confirma primero y después llama a `ISystemSettingsCache.InvalidateAsync`. El contexto directo del ejemplo es la lectura técnica de una configuración singleton; las consultas de negocio de otra área siguen detrás de sus lectores especializados.
+`SystemSettingsService.UpdateSectionAsync` confirma primero y después llama a `ISystemSettingsCache.InvalidateAsync`.
+El contexto del ejemplo lee una configuración singleton. Las consultas de negocio de cada área siguen detrás de sus lectores especializados.
 
 ## Configuración y fallas
 
@@ -42,6 +41,14 @@ cancelación al perder propiedad y cooldown. WhatsApp usa una clave por HMAC del
 está en [WhatsApp](../features/whatsapp.md#chat-de-atención--2026-10-02); no reemplaza los locks ni
 la persistencia de PostgreSQL.
 
-Durante una caída la app sigue (N9, [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)): el chequeo de Redis deja `/health` en Degraded, que responde 200, y `/alive` continúa sano. Los ajustes se leen de la base sin cachear; una lectura sin ese respaldo (la consulta de ARCA, la lease del envío de WhatsApp) falla. Si la invalidación falla después del commit, responde 500 con `traceId`, pero la escritura ya ocurrió. No reintentes todo el caso de uso suponiendo un rollback. Los ajustes pueden conservar el valor viejo hasta su TTL. El seed no frena el arranque si no puede descartar los ajustes.
+Durante una caída la app sigue (N9, [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)): el chequeo de Redis deja
+`/health` en Degraded, que responde 200, y `/alive` continúa sano. Los ajustes se leen de la base sin cachear. Las
+operaciones que necesitan Redis para su efecto conservan su manejo de fallas.
+
+El descarte post-commit de ajustes y marca es incancelable. Si Redis falla, registra un Warning, devuelve el éxito de la
+operación confirmada y el seed termina normalmente. La misma regla de expiración aplica mientras conviven las revisiones
+que usan formatos distintos. Las claves anteriores duran hasta 60 segundos y `settings:snapshot:v1` hasta 300 segundos. Un
+llenado en curso puede publicar lo que ya leyó durante el resto de su lease. Cada revisión descarta su propio formato y
+los aciertos conservan el vencimiento.
 
 Aspire agrega trazas del cliente y el meter `ArquitecturaBase.Caching`: `cache.hits`, `cache.misses`, `cache.factory.duration`, `cache.lease.wait.duration` y `cache.payload.size`. No llevan claves ni datos personales como etiquetas. Un miss que espera a otra instancia puede terminar como hit: los contadores describen ambas etapas.

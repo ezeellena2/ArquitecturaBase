@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Caching;
 
@@ -6,16 +7,24 @@ namespace ArquitecturaBase.Infrastructure.Caching;
 /// Dueño de la clave de los ajustes en Redis: <see cref="Persistence.Readers.SystemSettingsReader"/> la llena con
 /// ella y este tipo la descarta.
 /// </summary>
-internal sealed class SystemSettingsCache(RedisCache cache) : ISystemSettingsCache
+internal sealed partial class SystemSettingsCache(RedisCache cache, ILogger<SystemSettingsCache> logger) : ISystemSettingsCache
 {
-    public static readonly RedisCacheKey CacheKey = new("settings:system:v1");
-    public static readonly RedisCacheKey PresentationKey = new("settings:presentation:v4");
-    public static readonly RedisCacheKey BrandingKey = new("settings:branding:v3");
+    public static readonly RedisCacheKey SnapshotKey = new("settings:snapshot:v1");
 
-    public async Task InvalidateAsync(CancellationToken cancellationToken)
+    public async Task InvalidateAsync(CancellationToken _)
     {
-        await cache.RemoveAsync(CacheKey, cancellationToken);
-        await cache.RemoveAsync(PresentationKey, cancellationToken);
-        await cache.RemoveAsync(BrandingKey, cancellationToken);
+        // A committed change must invalidate even when its request has ended.
+        try
+        {
+            await cache.RemoveAsync(SnapshotKey, CancellationToken.None);
+        }
+        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+        {
+            SnapshotNotDiscarded(logger, exception);
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Redis did not respond after the settings commit. The previous snapshot expires with its TTL.")]
+    private static partial void SnapshotNotDiscarded(ILogger logger, Exception exception);
 }

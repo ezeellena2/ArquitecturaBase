@@ -43,14 +43,7 @@ public sealed class BrandImageEndpointsTests(ApiFactory factory)
             Assert.Equal(version, brand.GetProperty("logoVersion").GetString());
             Assert.Equal(JsonValueKind.Null, brand.GetProperty("iconVersion").ValueKind);
 
-            using var cached = await anonymous.GetAsync($"/api/settings/brand/logo?v={version}", Ct);
-            Assert.Equal(HttpStatusCode.OK, cached.StatusCode);
-            Assert.Equal("image/png", cached.Content.Headers.ContentType?.MediaType);
-            Assert.True(cached.Headers.CacheControl is { Public: true, MaxAge.TotalDays: 365 });
-            Assert.Equal($"\"{version}\"", cached.Headers.ETag?.Tag);
-            using var unversioned = await anonymous.GetAsync("/api/settings/brand/logo", Ct);
-            Assert.True(unversioned.Headers.CacheControl?.NoCache);
-            files.ResetOpenReadCalls();
+            // The presentation request warms the shared metadata before any request for the logo itself.
             using (var sql = factory.CaptureSqlCommands())
             {
                 using var revalidated = new HttpRequestMessage(HttpMethod.Get, "/api/settings/brand/logo");
@@ -63,6 +56,13 @@ public sealed class BrandImageEndpointsTests(ApiFactory factory)
             }
 
             Assert.Equal(0, files.OpenReadCalls);
+            using var cached = await anonymous.GetAsync($"/api/settings/brand/logo?v={version}", Ct);
+            Assert.Equal(HttpStatusCode.OK, cached.StatusCode);
+            Assert.Equal("image/png", cached.Content.Headers.ContentType?.MediaType);
+            Assert.True(cached.Headers.CacheControl is { Public: true, MaxAge.TotalDays: 365 });
+            Assert.Equal($"\"{version}\"", cached.Headers.ETag?.Tag);
+            using var unversioned = await anonymous.GetAsync("/api/settings/brand/logo", Ct);
+            Assert.True(unversioned.Headers.CacheControl?.NoCache);
         }
         finally
         {

@@ -1,10 +1,18 @@
+using System.Data.Common;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Interfaces.Services;
+using ArquitecturaBase.Application.Models.Settings;
 using ArquitecturaBase.Domain.Settings;
+using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Settings;
 
@@ -12,6 +20,64 @@ namespace ArquitecturaBase.Api.IntegrationTests.Settings;
 public sealed class SystemSettingsReaderTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static readonly RedisCacheKey SnapshotKey = new("settings:snapshot:v1");
+
+    [Fact]
+    public async Task Registration_presentation_and_branding_share_one_redis_snapshot()
+    {
+        await using var mode = await RegistrationModeScope.SetAsync(factory, RegistrationMode.InviteOnly);
+        await using var branding = await SystemSettingsScope.ChangeAsync(factory, new SystemBranding("Snapshot RD6", "Avisos RD6"));
+
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            Assert.Equal(RegistrationMode.InviteOnly, await ReadModeAsync());
+            await factory.ExecuteScopeAsync(async services =>
+            {
+                var reader = services.GetRequiredService<ISystemSettingsReader>();
+                Assert.Equal("Snapshot RD6", (await reader.FindPresentationAsync(Ct)).Brand.AppName);
+                var brand = await reader.FindBrandingAsync(Ct);
+                Assert.Equal("Snapshot RD6", brand.AppName);
+                Assert.Equal("Avisos RD6", brand.EmailSenderName);
+            });
+            Assert.Single(sql.Commands);
+        }
+
+        var (redis, key) = SnapshotEntry(factory.Services);
+        Assert.False((await redis.StringGetAsync(key)).IsNull);
+        var ttl = Assert.IsType<TimeSpan>(await redis.KeyTimeToLiveAsync(key));
+        Assert.InRange(ttl, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task A_committed_update_discards_the_shared_snapshot_even_if_the_caller_is_cancelled()
+    {
+        await using var mode = await RegistrationModeScope.SetAsync(factory, RegistrationMode.InviteOnly);
+        Assert.Equal(RegistrationMode.InviteOnly, await ReadModeAsync());
+        var (redis, key) = SnapshotEntry(factory.Services);
+        var before = await redis.StringGetAsync(key);
+        var expectedRevision = await factory.ExecuteDbContextAsync(db => db.SystemSettings.AsNoTracking()
+            .Select(settings => settings.Revision).SingleAsync(Ct));
+
+        using var cancelledAfterCommit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var cancelOnCommit = new CancelOnCommit(cancelledAfterCommit);
+        await using var writer = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddDbContext<ApplicationDbContext>((_, options) => options.AddInterceptors(cancelOnCommit))));
+        await using var scope = writer.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISystemSettingsService>();
+
+        var conflict = await service.UpdateSectionAsync(
+            new UpdateSystemSettingsSectionRequest(expectedRevision + 1, RegistrationMode: RegistrationMode.Open), Ct);
+        Assert.Equal(SettingsErrors.RevisionConflict, conflict.Error);
+        Assert.Equal(before, await redis.StringGetAsync(key));
+
+        var updated = await service.UpdateSectionAsync(
+            new UpdateSystemSettingsSectionRequest(expectedRevision, RegistrationMode: RegistrationMode.Open), cancelledAfterCommit.Token);
+        Assert.True(cancelledAfterCommit.IsCancellationRequested);
+        Assert.True(updated.IsSuccess);
+        Assert.False(before.IsNull);
+        Assert.False(await redis.KeyExistsAsync(key));
+        Assert.Equal(RegistrationMode.Open, await ReadModeAsync());
+    }
 
     [Fact]
     public async Task The_registration_mode_is_cached_until_it_is_invalidated()
@@ -67,6 +133,20 @@ public sealed class SystemSettingsReaderTests(ApiFactory factory)
             settings.SetRegistrationMode(mode);
             await dbContext.SaveChangesAsync(Ct);
         });
+
+    private static (IDatabase Redis, RedisKey Key) SnapshotEntry(IServiceProvider services) =>
+        (services.GetRequiredService<IConnectionMultiplexer>().GetDatabase(),
+            SnapshotKey.DataKey(services.GetRequiredService<IOptions<RedisCacheOptions>>().Value.KeyPrefix));
+
+    private sealed class CancelOnCommit(CancellationTokenSource caller) : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (cancellationToken == caller.Token) caller.Cancel();
+            return Task.CompletedTask;
+        }
+    }
 
     private Task InvalidateAsync() =>
         factory.ExecuteScopeAsync(services => services.GetRequiredService<ISystemSettingsCache>().InvalidateAsync(Ct));

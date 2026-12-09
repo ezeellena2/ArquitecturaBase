@@ -6,7 +6,16 @@ Leelo antes de tocar la administración: los ajustes del sistema (`SystemSetting
 
 Las invitaciones de WhatsApp conservan consentimiento y plantilla con WANT_TO_ENTER, que desde el 2026-11-13 lleva el idioma de la invitación (`WANT_TO_ENTER:es` o `:en`). Su respuesta orienta a `/login` y continúa con un código explícito; no emite enlaces secretos ni confirma el teléfono desde el webhook. Los botones históricos conservan sus IDs. Véase [separación de recorridos](whatsapp.md#propósito-migración-y-recorridos--2026-10-02).
 
-- **Ajustes del sistema:** `SystemSettings` es una entidad de **una sola fila**, auditable. El modo usado por ingreso y registro se lee desde Redis (TTL de 60 segundos); el panel lee la base. Si Redis no responde, el modo y la presentación se leen de la base sin cachear, y sin la fila valen los de siempre (`InviteOnly` y la presentación por defecto), así el ingreso sigue (N9, 2026-11-16). El caché se descarta después del commit del cambio y del seed; si Redis no responde, el seed sigue igual. Una fábrica anterior al descarte no puede volver a publicar su valor viejo. Si el descarte de un cambio falla después del commit, la escritura queda confirmada y la respuesta es 500; el TTL acota el atraso tras recuperar Redis ([reglas de caché](../architecture/backend.md#caché-compartido-en-redis)). El seed la crea con `Registration:Mode`: la plantilla configura `Open` en `appsettings.json` desde 2026-09-30; sin configuración conserva `InviteOnly` como respaldo restrictivo. **Si la fila ya existe, manda la base**: un despliegue nunca pisa lo que se configuró desde el panel.
+- **Ajustes del sistema.** `SystemSettings` es una entidad de **una sola fila**, auditable. El panel y la retención de
+  datos de ingreso leen la base. El modo de registro, la presentación y la marca leen la misma instantánea
+  `settings:snapshot:v1` de Redis por 300 segundos. Si Redis falla, esas lecturas van a la base sin cachear. Si falta
+  la fila, se aplican los valores iniciales, incluido `InviteOnly` (N9, 2026-11-16).
+- **Descarte de la instantánea.** Después del commit de Ajustes, de un cambio de imagen o del seed, el descarte elimina
+  el valor y su lease aunque termine el pedido. Si Redis no responde, el sistema registra un Warning, la operación
+  confirmada conserva su éxito y la entrada vence con su TTL (RD6 D2a).
+  [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md).
+- **Modo inicial.** El seed crea la fila con `Registration:Mode`. Tanto el `appsettings.json` de la plantilla como el
+  respaldo sin configuración usan `InviteOnly`. Cada instalación ya configurada conserva su fila.
 - **El modo de registro** decide quién puede *crear* una cuenta, no quién puede entrar. `POST /account/login-code` responde `403 Auth.Account.Disabled` si la cuenta está deshabilitada, sin emitir ni enviar el código; para los demás destinos conserva el `202`, y en `InviteOnly` un correo sin cuenta **igual emite y guarda su fila de `LoginCode`**: lo único que no pasa es que se mande el email. La fila se emite a propósito y no hay que "optimizarla": los límites por dirección se apoyan en ella, y sin ella una dirección desconocida respondería `202` para siempre mientras una registrada empieza a responder `429`, que es todo lo que hace falta para enumerar cuentas. Vence sola a los 10 minutos sin que nadie la use. Con Google, al intentar crear una cuenta no admitida por la política, la persona ya probó ser dueña de la dirección y vuelve al acceso con `Auth.Account.NotInvited`. Lo mismo pasa si alguien llega a verificar un código válido para un correo sin cuenta (por ejemplo, porque el modo cambió con el código en vuelo): el verify que intenta crear la cuenta responde `403 Auth.Account.NotInvited`; el ingreso explícito sin cuenta usa `NotRegistered` según el caso descrito abajo. La única excepción es el administrador inicial (`Seed:AdminEmail`), que crea su cuenta en cualquier modo, por código o con Google, porque se crea en su primer ingreso y sin esto una base nueva en `InviteOnly` no deja entrar a nadie; la regla vive solo en `AccountCreationPolicy`, y el pedido le responde igual que a cualquier otro correo (lo único distinto es que el código le llega).
 - **La intención de acceso también cuenta.** Con `register=false`, una identidad sin cuenta responde `Auth.Account.NotRegistered` después de probarla, salvo el administrador inicial y salvo Google con el registro cerrado, que responde `Auth.Account.NotInvited` porque mira la política antes que la intención (no hay «Crear cuenta» que ofrecer). Con `register=true`, una cuenta activa existente responde `Auth.Account.AlreadyRegistered`; una nueva se crea solo si la política lo permite. Omitir `register` conserva el comportamiento anterior de crear durante el ingreso cuando está permitido. Las reglas y el consumo del código están en [identidad](identidad.md#ingreso-y-registro-explícitos-2026-09-30); `Auth.Account.NotInvited` corresponde al rechazo de creación por la política, no reemplaza todos los rechazos de intención.
 - **Desactivar o eliminar tiene que cortar el acceso en el momento:** además de marcar la fila, se revocan las autorizaciones y los tokens de OpenIddict y se actualiza el `SecurityStamp` para invalidar la cookie. Sin eso, "desactivar" es una etiqueta que no impide nada durante los 15 minutos que vale el access token.
@@ -96,10 +105,8 @@ Ante un conflicto o resultado incierto se conserva el borrador y se comparan los
 Conservar las ediciones adopta cambios concurrentes en campos que la persona no había tocado;
 no sobrescribe esos cambios al repetir el guardado.
 
-GET /api/settings/presentation es anónimo: publica cultura, zona, tamaño inicial y apariencia,
-sin registro, revisión ni auditoría. Su caché settings:presentation:v2 tiene TTL de 60 segundos y
-fábrica en scope propio; `settings:system:v1` conserva el modo de registro. Servicio y seed descartan
-ambas claves después del commit. Un 500 posterior al commit exige releer, no repetir la escritura.
+`GET /api/settings/presentation` es anónimo. Publica cultura, zona, tamaño inicial, apariencia y marca pública
+desde la instantánea de Ajustes.
 
 Las altas administrativas copian cultura y zona generales; código y Google usan la
 cultura de la petición localizada y la zona general. Toda creación productiva pasa ambas
@@ -151,10 +158,8 @@ completo, junto a `appearance` y con la misma revisión (`SystemBranding` valida
 `Settings.System.BrandingInvalid`). La pantalla guarda colores y nombres con un solo Guardar y muestra «Así llega», el correo
 de un código con el borrador.
 
-Se leen en cada uso, de la base y por `settings:branding:v1` (caché propio, descartado después del commit): el texto de los
-correos al armarlos (`EmailTemplateRenderer`, `IAppName` para invitaciones y PDF) y el remitente al mandarlos (los dos
-`IEmailSender`). Un correo encolado antes de un cambio sale con el remitente nuevo. Una instalación nueva arranca «sólo por
-invitación»: `appsettings.json` pone `Registration:Mode` en `InviteOnly`, que sólo lee el seeder; las existentes conservan el suyo.
+Los correos, las invitaciones y el PDF leen la marca desde la instantánea de Ajustes al generarse. Las implementaciones de
+`IEmailSender` consultan el nombre del remitente al enviar. El correo encolado antes de un cambio usa el nombre vigente al salir.
 
 ### Marca por empresa (ME, 2026-11-27)
 
@@ -172,7 +177,7 @@ Cada empresa tiene su instalación y le pone su marca desde Apariencia, sin cód
   pieza desconocida, un color mal formado o un par que no se lee responden 400 en `appearance.overrides.<pieza>`. El servidor
   revisa un par sólo si conoce sus dos colores sin derivarlos (otra propia, un color básico o la página blanca); la pantalla
   revisa todos con lo que pinta. Se guardan en mayúsculas en la columna jsonb `AppearanceOverrides` (`'{}'` por defecto, así
-  que la migración no cambia ninguna instalación) y la presentación cacheada pasó a `settings:presentation:v4`.
+  que la migración no cambia ninguna instalación).
 - **Letra (ME4).** `appearance.font` es un código de una lista cerrada (`AppearanceFont`: `public-sans`, la inicial, `inter`,
   `ibm-plex-sans`, `source-sans-3`, `hanken-grotesk` y `nunito-sans`); otro responde 400 en `appearance.font`. El front
   trae las familias y carga sólo la elegida. Los correos y el PDF siguen con la suya.
@@ -194,8 +199,8 @@ Cada empresa tiene su instalación y le pone su marca desde Apariencia, sin cód
   `If-None-Match`, sin tocar PostgreSQL ni abrir `IPrivateFileStore.OpenReadAsync`). Sin imagen, 404.
 - **Presentación (ME7).** `GET api/settings/presentation` suma `brand`: `appName`, `logoVersion` e `iconVersion` (nulos sin
   imagen), para el ingreso y el caparazón. `branding` del panel suma las mismas dos versiones; nunca se publica la clave.
-  Los cachés usan `settings:presentation:v4` y `settings:branding:v3` (que conserva internamente clave y tipo de imagen para
-  resolver el `304`).
+  La instantánea `settings:snapshot:v1` guarda las claves privadas para resolver el tipo y la versión. El almacén de
+  archivos sirve los bytes cuando corresponde un 200.
 - **Correos (ME2e).** El encabezado lleva `<origen público>api/settings/brand/logo?v=<versión>` o, sin logo, el nombre.
   `EmailLogoUrl` salió del dominio, del contrato y de los textos; su columna se borra en el despliegue siguiente, porque la
   imagen anterior todavía la lee mientras corre el bundle ([migración](../guides/migracion.md#convivencia-de-versiones)).

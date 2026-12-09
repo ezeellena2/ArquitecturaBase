@@ -16,8 +16,6 @@ internal sealed class MemoryBrandFiles : IPrivateFileStore
 
     public int OpenReadCalls => Volatile.Read(ref openReadCalls);
 
-    public void ResetOpenReadCalls() => Interlocked.Exchange(ref openReadCalls, 0);
-
     // Lists nothing, so the cleanup never deletes through it.
     public async IAsyncEnumerable<PrivateFileObjectRow> ListAsync(DateTime olderThanUtc,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)

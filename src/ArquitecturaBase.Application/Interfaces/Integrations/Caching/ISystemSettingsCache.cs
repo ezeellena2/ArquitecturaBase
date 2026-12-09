@@ -6,6 +6,6 @@ namespace ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 /// </summary>
 public interface ISystemSettingsCache
 {
-    /// <summary>Descarta lo cacheado: lo que se cambia desde el panel vale al instante, sin reiniciar nada.</summary>
+    /// <summary>Descarta la instantánea aunque el pedido termine. Si Redis no responde, la entrada vence con su TTL.</summary>
     Task InvalidateAsync(CancellationToken cancellationToken);
 }
