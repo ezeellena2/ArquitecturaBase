@@ -153,7 +153,7 @@ El modo 3 se puede quitar sin tocar la delegación guiada ni las familias ([ADR 
    `ArcaPointOfSaleRobotStep`.
 2. En Application, borrá los servicios, puertos, modelos y opciones del robot (`ArcaRobot*`, `IArcaRobot*`,
    `IArcaDelegationRobot`, `IArcaCompanyRobotQueue`, `ArcaFiscalKey`), sus líneas del registro y `Resources/Robot*.resx`;
-   en `ArcaAccessModePolicy`, el modo `PlatformDelegationAutomated` deja de ofrecerse.
+   en `ArcaConnectionPolicy`, el modo `PlatformDelegationAutomated` deja de ofrecerse.
 3. En Domain, `ArcaRobotRun` y `ArcaRobotSteps`, y los errores `Robot*` de `ArcaConnectionErrors` con sus claves de
    `Errors.resx` y `Errors.en.resx`.
 4. En la Api, `ArcaRobotController` y `StartArcaRobotRunHttpRequest`; en las pruebas, `FakeArcaWeb`, `FakeArcaLogCapture`,
