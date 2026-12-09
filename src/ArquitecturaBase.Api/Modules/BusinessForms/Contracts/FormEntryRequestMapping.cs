@@ -12,12 +12,11 @@ internal static class FormEntryRequestMapping
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
-    public static async Task<SubmitFormEntryRequest> MapAsync(SubmitFormEntryHttpRequest request, CancellationToken cancellationToken) =>
-        new(request.RequestId, request.VersionId, Answers(request.Answers),
-            await FilesAsync(request.Files, request.FileFieldIds, cancellationToken));
+    public static SubmitFormEntryRequest Map(SubmitFormEntryHttpRequest request) =>
+        new(request.RequestId, request.VersionId, Answers(request.Answers), Files(request.Files, request.FileFieldIds));
 
-    public static async Task<CorrectFormEntryRequest> MapAsync(CorrectFormEntryHttpRequest request, CancellationToken cancellationToken) =>
-        new(request.RequestId, request.VersionId, Answers(request.Answers), await FilesAsync(request.Files, request.FileFieldIds, cancellationToken),
+    public static CorrectFormEntryRequest Map(CorrectFormEntryHttpRequest request) =>
+        new(request.RequestId, request.VersionId, Answers(request.Answers), Files(request.Files, request.FileFieldIds),
             request.Reason, request.KeptFileIds);
 
     public static PreviewFormIssueRequest Map(PreviewFormIssueHttpRequest request) =>
@@ -40,17 +39,15 @@ internal static class FormEntryRequestMapping
     internal static FormEntryAnswer Answer(FormEntryAnswerHttpItem? answer) => answer is null ? null! : new(answer.FieldId, answer.Value, answer.ChoiceIds,
         answer.Rows?.Select(item => item is null ? null! : (IReadOnlyList<FormEntryAnswer>)item.Select(Answer).ToArray()).ToArray());
 
-    private static async Task<List<FormEntryFileInput>?> FilesAsync(List<IFormFile> uploaded, List<Guid> fieldIds,
-        CancellationToken cancellationToken)
+    private static List<FormEntryFileInput>? Files(List<IFormFile> uploaded, List<Guid> fieldIds)
     {
         if (uploaded.Count != fieldIds.Count) return null;
         var files = new List<FormEntryFileInput>(uploaded.Count);
         for (var index = 0; index < uploaded.Count; index++)
         {
             var file = uploaded[index];
-            await using var content = new MemoryStream();
-            await file.CopyToAsync(content, cancellationToken);
-            files.Add(new(fieldIds[index], Path.GetFileName(file.FileName), file.ContentType, content.ToArray()));
+            var sha256 = file is FormEntryBufferedFile buffered ? buffered.Sha256 : "";
+            files.Add(new(fieldIds[index], Path.GetFileName(file.FileName), file.ContentType, file.Length, sha256, file.OpenReadStream));
         }
         return files;
     }

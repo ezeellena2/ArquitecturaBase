@@ -70,6 +70,7 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         }
 
         var prepared = request.Catalogs?.Any(FormCatalogOfferPolicy.InvalidValues) == true
+            || HasMultipart(request) && !await PreflightMultipartAsync(request, correction, cancellationToken)
             ? Result.Failure<IReadOnlyList<PreparedFormFile>>(FormRecordErrors.InvalidResponse)
             : await fileRecorder.PrepareAsync(request, cancellationToken);
         var result = (await unitOfWork.ExecuteInTransactionAsync(
@@ -85,8 +86,48 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         if (request.SourceReceiptId == Guid.Empty || request.ActorUserId == Guid.Empty
             || request.SubmittedAtUtc.Kind != DateTimeKind.Utc) return null;
 
-        return await guard.FindExistingAsync(request, Fingerprint(request, mode, correction), cancellationToken);
+        return await guard.FindExistingAsync(request, Fingerprint(request, mode, correction), cancellationToken, rejectDifferent: HasMultipart(request));
     }
+
+    private static bool HasMultipart(StructuredRecordCaptureRequest request) =>
+        request.Files?.Any(file => file.OpenReadStream is not null) == true;
+
+    private async Task<bool> PreflightMultipartAsync(StructuredRecordCaptureRequest request, FormRecordCorrection? correction, CancellationToken ct)
+    {
+        // The upload happens outside the transaction. Check the submitted content first and recheck under the normal locks.
+        var version = await records.GetVersionAsync(request.VersionId, ct);
+        if (version is null || version.DefinitionId != request.DefinitionId) return false;
+        var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
+        FormRecordFileRow[] kept = [];
+        if (correction is not null)
+        {
+            kept = (await records.ListFilesAsync(correction.RecordId, ct)).Where(file => correction.KeptFileIds.Contains(file.FileId)).ToArray();
+            if (kept.Length != correction.KeptFileIds.Count) return false;
+        }
+        var offers = request.Catalogs ?? [];
+        return FilesFit(schema, request, kept) && OffersFit(schema, offers)
+            && FormRecordAnswerPolicy.Normalize(schema, request.Answers, offers) is { } answers
+            && FormRecordAnswerPolicy.FindInvalid(schema, answers) is null;
+    }
+
+    private static bool FilesFit(FormVersionSchema schema, StructuredRecordCaptureRequest request, FormRecordFileRow[] kept)
+    {
+        var files = request.Files ?? [];
+        int Count(Guid fieldId) => files.Count(file => file.FieldId == fieldId) + kept.Count(file => file.FieldId == fieldId);
+        return files.Count + kept.Length <= 10
+            && files.All(file => schema.Questions.Any(question => question.FieldId == file.FieldId && question.Type == file.Type))
+            && kept.All(file => schema.Questions.Any(question => question.FieldId == file.FieldId && question.Files is not null))
+            && schema.Questions.Where(question => question.Files is not null).All(question =>
+                !request.Answers.ContainsKey(question.Key) && Count(question.FieldId) >= question.Files!.MinFiles
+                && Count(question.FieldId) <= question.Files!.MaxFiles);
+    }
+
+    private static bool OffersFit(FormVersionSchema schema, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        offers.Select(offer => offer.FieldId).Distinct().Count() == offers.Count
+        && offers.All(offer => offer.Revision > 0 && offer.Kind is ("Manual" or "Filters" or FormCatalogKindPolicy.External)
+            && schema.Questions.Any(question => question.FieldId == offer.FieldId && question.Key == offer.Key && question.Source?.Catalog == offer.CatalogId)
+            && FormCatalogOfferPolicy.Validate(false, offer.Options, grouping: offer.Grouping) is null
+            && !FormCatalogOfferPolicy.InvalidNames(offer.CatalogNames) && !FormCatalogOfferPolicy.InvalidValues(offer));
 
     // A correction is not a new response of whoever corrects: they correct with «Corregir y anular respuestas», or their own
     // response while nobody decided it. The response it replaces is checked under the lock. A received document is the response of whoever
@@ -143,22 +184,10 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         }
 
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
-        if (prepared.IsFailure) return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
-        var files = prepared.Value;
-        int Count(Guid fieldId) => files.Count(file => file.FieldId == fieldId) + kept.Count(file => file.FieldId == fieldId);
-        if (files.Any(file => !schema.Questions.Any(question => question.FieldId == file.FieldId && question.Type == file.Type))
-            || kept.Any(file => !schema.Questions.Any(question => question.FieldId == file.FieldId && question.Files is not null))
-            || files.Count + kept.Length > 10
-            || schema.Questions.Where(question => question.Files is not null).Any(question =>
-                request.Answers.ContainsKey(question.Key) || Count(question.FieldId) < question.Files!.MinFiles
-                || Count(question.FieldId) > question.Files!.MaxFiles))
-            return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
+        if (prepared.IsFailure && !HasMultipart(request))
+            return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
         var offers = request.Catalogs ?? [];
-        if (offers.Select(offer => offer.FieldId).Distinct().Count() != offers.Count
-            || offers.Any(offer => offer.Revision <= 0 || offer.Kind is not ("Manual" or "Filters" or FormCatalogKindPolicy.External)
-                || !schema.Questions.Any(question => question.FieldId == offer.FieldId && question.Key == offer.Key && question.Source?.Catalog == offer.CatalogId)
-                || FormCatalogOfferPolicy.Validate(false, offer.Options, grouping: offer.Grouping) is not null
-                || FormCatalogOfferPolicy.InvalidNames(offer.CatalogNames) || FormCatalogOfferPolicy.InvalidValues(offer)))
+        if (!FilesFit(schema, request, kept) || !OffersFit(schema, offers))
             return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
         var answers = FormRecordAnswerPolicy.Normalize(schema, request.Answers, offers);
         if (answers is null)
@@ -166,6 +195,8 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         // DOC1: the fixed validations of the bound questions, at the question (and item) that does not pass them.
         if (FormRecordAnswerPolicy.FindInvalid(schema, answers) is { } invalid)
             return Reject(request, fingerprint, invalid.Error.Code, invalid.FieldId, invalid.Row, fixedValidation: true);
+        if (prepared.IsFailure) return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
+        var files = prepared.Value;
 
         // Each answer with its item of the block, and the options chosen as «¿La emito?» reads them (FormIssuePreviewPolicy).
         var placed = FormRecordReferencePolicy.Placed(answers).ToArray();

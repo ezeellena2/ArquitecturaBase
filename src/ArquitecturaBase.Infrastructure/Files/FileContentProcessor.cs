@@ -14,17 +14,31 @@ internal sealed class FileContentProcessor : IFileContentProcessor
     public Result<ProcessedPrivateFile> Process(byte[] content, string contentType, string expectedSha256, long maximumBytes, bool imageOnly)
     {
         if (content.Length == 0 || content.LongLength > maximumBytes) return FileErrors.TooLarge;
+        using var stream = new MemoryStream(content, false);
+        return Inspect(stream, contentType, expectedSha256, SHA256.HashData(content), imageOnly);
+    }
+
+    public async Task<Result<ProcessedPrivateFile>> ProcessAsync(Stream content, string contentType, string expectedSha256, long maximumBytes,
+        bool imageOnly, CancellationToken cancellationToken)
+    {
+        if (content.Length == 0 || content.Length > maximumBytes) return FileErrors.TooLarge;
+        var hash = await SHA256.HashDataAsync(content, cancellationToken);
+        content.Position = 0;
+        return Inspect(content, contentType, expectedSha256, hash, imageOnly);
+    }
+
+    private static Result<ProcessedPrivateFile> Inspect(Stream content, string contentType, string expectedSha256, byte[] hash, bool imageOnly)
+    {
         byte[] expected;
         try { expected = expectedSha256.Length == 64 ? Convert.FromHexString(expectedSha256) : Convert.FromBase64String(expectedSha256); }
         catch (FormatException) { return FileErrors.HashMismatch; }
-        var hash = SHA256.HashData(content);
         if (expected.Length != 32 || !CryptographicOperations.FixedTimeEquals(hash, expected)) return FileErrors.HashMismatch;
         try
         {
             byte[]? thumbnail = null;
             if (contentType is "image/jpeg" or "image/png")
             {
-                using var stream = new SKMemoryStream(content);
+                using var stream = new SKManagedStream(content, false);
                 using var codec = SKCodec.Create(stream);
                 if (codec is null || (contentType == "image/jpeg" ? codec.EncodedFormat != SKEncodedImageFormat.Jpeg : codec.EncodedFormat != SKEncodedImageFormat.Png))
                     return FileErrors.InvalidType;
@@ -53,7 +67,7 @@ internal sealed class FileContentProcessor : IFileContentProcessor
         }
     }
 
-    private static bool IsDocument(byte[] content, string type) => type switch
+    private static bool IsDocument(Stream content, string type) => type switch
     {
         "application/pdf" => DocumentSignature.IsPdf(content),
         "application/msword" => CompoundDocument.HasStream(content, "WordDocument"),

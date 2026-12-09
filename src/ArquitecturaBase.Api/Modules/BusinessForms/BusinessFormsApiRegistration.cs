@@ -14,6 +14,7 @@ public static class BusinessFormsApiRegistration
     public const int GlobalExportLimit = 2;
     public static IServiceCollection AddBusinessFormsApi(this IServiceCollection services)
     {
+        services.AddSingleton<FormEntryUploadLimiter>();
         services.Configure<RateLimiterOptions>(options =>
         {
             // Chained with the endpoint policy by the middleware: the per-person slot stays, and the whole copy shares a small cap.

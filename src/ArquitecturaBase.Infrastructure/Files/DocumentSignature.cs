@@ -14,10 +14,27 @@ internal static class DocumentSignature
     public static bool IsPdf(ReadOnlySpan<byte> content) =>
         content.StartsWith("%PDF-"u8) && content[Math.Max(0, content.Length - 1024)..].IndexOf("%%EOF"u8) >= 0;
 
+    public static bool IsPdf(Stream content)
+    {
+        Span<byte> header = stackalloc byte[5];
+        if (content.Length < header.Length) return false;
+        content.ReadExactly(header);
+        if (!header.SequenceEqual("%PDF-"u8)) return false;
+        Span<byte> tail = stackalloc byte[(int)Math.Min(content.Length, 1024)];
+        content.Seek(-tail.Length, SeekOrigin.End);
+        content.ReadExactly(tail);
+        return tail.IndexOf("%%EOF"u8) >= 0;
+    }
+
     public static bool IsOpenXml(byte[] content, string mainPart, string contentType)
     {
         using var stream = new MemoryStream(content, false);
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        return IsOpenXml(stream, mainPart, contentType);
+    }
+
+    public static bool IsOpenXml(Stream content, string mainPart, string contentType)
+    {
+        using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
         var manifest = archive.GetEntry("[Content_Types].xml");
         if (manifest is null || manifest.Length > MaximumManifestBytes || archive.GetEntry(mainPart) is null) return false;
         using var xml = manifest.Open();

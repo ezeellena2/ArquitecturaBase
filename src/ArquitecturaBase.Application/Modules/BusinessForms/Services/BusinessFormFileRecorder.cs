@@ -20,21 +20,28 @@ internal sealed class BusinessFormFileRecorder(IPrivateFileStore store, IFileCon
         var files = request.Files ?? [];
         if (files.Count == 0) return Array.Empty<PreparedFormFile>();
         if (!store.IsAvailable) return FileErrors.StorageUnavailable;
-        if (files.Count > 10 || files.Sum(file => file.Content?.LongLength ?? 0) > 100L * 1024 * 1024) return FileErrors.TooLarge;
+        if (files.Count > 10 || files.Sum(Length) > 100L * 1024 * 1024) return FileErrors.TooLarge;
         if (files.GroupBy(file => file.FieldId).Any(group => !group.Select(file => file.Position).Order().SequenceEqual(Enumerable.Range(0, group.Count()))))
             return FileErrors.InvalidMetadata;
-        var verified = new List<(StructuredRecordFileInput Input, ProcessedPrivateFile Content, string Name)>();
+        var metadata = new List<(StructuredRecordFileInput Input, string Name)>();
         // RC4-A: «Tamaño máximo por archivo» of Configuración › Formularios, as it is when the response arrives.
         var maxBytes = (await settings.FindAsync(cancellationToken)).MaxFileSizeMiB * 1024L * 1024;
         foreach (var input in files)
         {
-            if (input.FieldId == Guid.Empty || input.Type is not ("photo" or "document") || input.Content is null
+            if (input.FieldId == Guid.Empty || input.Type is not ("photo" or "document") || input.Content is null && input.OpenReadStream is null
                 || string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 255 || input.Name.Any(char.IsControl)
                 || input.Name.Contains('/') || input.Name.Contains('\\') || !StorableText.IsStorable(input.Name.AsSpan())) return FileErrors.AtField(FileErrors.InvalidMetadata, input.FieldId);
-            var result = processor.Process(input.Content, input.ContentType, input.Sha256, maxBytes, input.Type == "photo");
-            if (result.IsFailure) return FileErrors.AtField(result.Error, input.FieldId);
+            if (Length(input) <= 0 || Length(input) > maxBytes) return FileErrors.AtField(FileErrors.TooLarge, input.FieldId);
             var name = DownloadName(input.Name, input.ContentType);
-            if (name.Length is 0 or > 255) return FileErrors.AtField(FileErrors.InvalidMetadata, input.FieldId);
+            if (name.Length == 0) return FileErrors.AtField(FileErrors.InvalidType, input.FieldId);
+            if (name.Length > 255) return FileErrors.AtField(FileErrors.InvalidMetadata, input.FieldId);
+            metadata.Add((input, name));
+        }
+        var verified = new List<(StructuredRecordFileInput Input, ProcessedPrivateFile Content, string Name)>();
+        foreach (var (input, name) in metadata)
+        {
+            var result = await VerifyAsync(input, maxBytes, cancellationToken);
+            if (result.IsFailure) return FileErrors.AtField(result.Error, input.FieldId);
             verified.Add((input, result.Value, name));
         }
         var prepared = new List<PreparedFormFile>();
@@ -43,7 +50,7 @@ internal sealed class BusinessFormFileRecorder(IPrivateFileStore store, IFileCon
             // A changed replay has a different hash/key and cannot overwrite an already confirmed original.
             var key = "responses/" + request.SourceReceiptId.ToString("N") + "/" + input.FieldId.ToString("N") + "/"
                 + input.Position.ToString(CultureInfo.InvariantCulture) + "-" + content.Sha256;
-            await using var original = new MemoryStream(input.Content!, false);
+            await using var original = Open(input);
             await store.WriteAsync(key, original, input.ContentType, cancellationToken);
             string? thumbnailKey = null;
             if (content.Thumbnail is { } bytes)
@@ -53,10 +60,24 @@ internal sealed class BusinessFormFileRecorder(IPrivateFileStore store, IFileCon
                 await store.WriteAsync(thumbnailKey, thumbnail, "image/jpeg", cancellationToken);
             }
             prepared.Add(new(input.FieldId, input.Position, input.Type, StoredFile.Create(request.ActorUserId, name,
-                input.ContentType, input.Content!.LongLength, content.Sha256, key, thumbnailKey)));
+                input.ContentType, Length(input), content.Sha256, key, thumbnailKey)));
         }
         return prepared;
     }
+
+    private async Task<Result<ProcessedPrivateFile>> VerifyAsync(StructuredRecordFileInput input, long maximumBytes, CancellationToken cancellationToken)
+    {
+        if (input.OpenReadStream is null)
+            return processor.Process(input.Content!, input.ContentType, input.Sha256, maximumBytes, input.Type == "photo");
+        await using var stream = Open(input);
+        if (stream.Length != input.Length) return FileErrors.InvalidMetadata;
+        return await processor.ProcessAsync(stream, input.ContentType, input.Sha256, maximumBytes, input.Type == "photo", cancellationToken);
+    }
+
+    private static long Length(StructuredRecordFileInput input) => input.Content?.LongLength ?? input.Length;
+
+    private static Stream Open(StructuredRecordFileInput input) =>
+        input.OpenReadStream?.Invoke() ?? new MemoryStream(input.Content!, false);
     /// <summary>
     /// Attaches the uploaded files to the record. A correction also keeps files of the response it replaces: they point to the
     /// same stored file and go first in their question, in their order, followed by the new ones.

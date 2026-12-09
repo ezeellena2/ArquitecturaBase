@@ -95,7 +95,7 @@ internal static class FormEntrySendRules
 
     public static bool ValidFiles(IReadOnlyList<FormEntryFileInput>? files) =>
         files is null || files.Count <= 10 && files.All(file => file is not null
-            && file.FieldId != Guid.Empty && file.Content is { Length: > 0 } && !string.IsNullOrWhiteSpace(file.Name)
+            && file.FieldId != Guid.Empty && file.Length > 0 && !string.IsNullOrWhiteSpace(file.Name)
             && !string.IsNullOrWhiteSpace(file.ContentType));
 
     public static void Reason<T>(IRuleBuilderInitial<T, string?> rule) => rule

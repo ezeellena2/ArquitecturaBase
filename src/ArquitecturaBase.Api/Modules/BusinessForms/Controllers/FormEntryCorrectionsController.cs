@@ -22,9 +22,6 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class FormEntryCorrectionsController(IFormEntryService service) : ControllerBase
 {
-    // Up to ten files of a response, 100 MiB in total, plus the answers and the multipart envelope.
-    private const long MaximumRequestBytes = 101L * 1024 * 1024;
-
     [HttpGet]
     [EnableRateLimiting(BusinessFormsApiRegistration.ReadPolicy)]
     [ProducesResponseType<FormEntryCorrectionResponse>(StatusCodes.Status200OK)]
@@ -63,8 +60,9 @@ public sealed class FormEntryCorrectionsController(IFormEntryService service) : 
     [HttpPost]
     [EnableRateLimiting(BusinessFormsApiRegistration.WritePolicy)]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaximumRequestBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequestBytes)]
+    [RequestSizeLimit(FormEntryUploadSlotAttribute.MaximumRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = FormEntryUploadSlotAttribute.MaximumRequestBytes)]
+    [FormEntryUploadSlot]
     [ProducesResponseType<FormEntrySubmitResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status400BadRequest)]
     [ProducesProblem(StatusCodes.Status403Forbidden)]
@@ -72,6 +70,6 @@ public sealed class FormEntryCorrectionsController(IFormEntryService service) : 
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Correct([FromRoute] Guid definitionId, [FromRoute] Guid recordId, [FromForm] CorrectFormEntryHttpRequest request,
         CancellationToken cancellationToken) =>
-        (await service.CorrectAsync(definitionId, recordId, await FormEntryRequestMapping.MapAsync(request, cancellationToken), cancellationToken))
+        (await service.CorrectAsync(definitionId, recordId, FormEntryRequestMapping.Map(request), cancellationToken))
             .ToActionResult(this);
 }

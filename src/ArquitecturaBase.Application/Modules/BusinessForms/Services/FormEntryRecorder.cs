@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Models.StructuredData;
@@ -64,8 +63,11 @@ internal sealed class FormEntryRecorder(IBusinessFormRecordCaptureService captur
             if (question is null) return FormRecordErrors.InvalidResponse;
             var position = 0;
             foreach (var file in group)
-                files.Add(new(question.FieldId, position++, FormEntryChannel.Id, question.Type, file.Name, file.ContentType,
-                    Convert.ToHexStringLower(SHA256.HashData(file.Content)), file.Content));
+                files.Add(new(question.FieldId, position++, FormEntryChannel.Id, question.Type, file.Name, file.ContentType, file.Sha256)
+                {
+                    Length = file.Length,
+                    OpenReadStream = file.OpenReadStream,
+                });
         }
         return new FormEntryCapture(new(request.RequestId, definitionId, version.VersionId, actor, timeProvider.GetUtcNow().UtcDateTime,
             answers, Files: files), chosen, items);

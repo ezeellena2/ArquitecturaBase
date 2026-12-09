@@ -12,4 +12,7 @@ internal sealed class FakeFileContentProcessor : IFileContentProcessor
         LastMaximumBytes = maximumBytes;
         return expectedSha256 == "bad" ? FileErrors.HashMismatch : new ProcessedPrivateFile(expectedSha256, imageOnly ? [4, 5] : null);
     }
+
+    public Task<Result<ProcessedPrivateFile>> ProcessAsync(Stream content, string contentType, string expectedSha256, long maximumBytes,
+        bool imageOnly, CancellationToken cancellationToken) => Task.FromResult(Process([], contentType, expectedSha256, maximumBytes, imageOnly));
 }

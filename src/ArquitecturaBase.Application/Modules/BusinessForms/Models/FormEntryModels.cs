@@ -159,7 +159,7 @@ public sealed record FormEntryAnswer(Guid FieldId, string? Value, IReadOnlyList<
     public override string ToString() => "FormEntryAnswer { Content = [REDACTED] }";
 }
 
-public sealed record FormEntryFileInput(Guid FieldId, string Name, string ContentType, byte[] Content)
+public sealed record FormEntryFileInput(Guid FieldId, string Name, string ContentType, long Length, string Sha256, Func<Stream> OpenReadStream)
 {
     public override string ToString() => "FormEntryFileInput { Content = [REDACTED] }";
 }

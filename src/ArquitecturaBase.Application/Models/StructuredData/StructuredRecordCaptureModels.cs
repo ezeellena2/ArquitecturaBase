@@ -30,5 +30,11 @@ public sealed record StructuredRecordFileInput(Guid FieldId, int Position, strin
     string ContentType, string Sha256,
     [property: System.Text.Json.Serialization.JsonIgnore] byte[]? Content = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<Stream>? OpenReadStream { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long Length { get; init; }
+
     public override string ToString() => "StructuredRecordFileInput { Content = [REDACTED] }";
 }

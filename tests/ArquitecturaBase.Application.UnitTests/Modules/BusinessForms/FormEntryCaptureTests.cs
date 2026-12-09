@@ -7,6 +7,49 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 public sealed class FormEntryCaptureTests
 {
     [Fact]
+    public async Task Missing_required_answers_are_rejected_without_opening_or_storing_multipart_uploads()
+    {
+        var fixture = new BusinessFormCaptureFixture("shortText", true, withPhoto: true);
+        var request = fixture.Request(new Dictionary<string, string>()) with
+        {
+            Files = [UploadedPhoto(fixture, () => throw new InvalidOperationException("Opened rejected upload."))],
+        };
+
+        var rejected = await fixture.Sink.CaptureEntryAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FormRecordErrors.InvalidResponse.Code, rejected.ErrorCode);
+        Assert.Equal(0, fixture.FileStore.WriteCount);
+    }
+
+    [Fact]
+    public async Task Multipart_replay_preserves_the_legacy_digest_and_never_opens_or_rewrites_the_upload()
+    {
+        var fixture = new BusinessFormCaptureFixture("shortText", true, withPhoto: true);
+        var ct = TestContext.Current.CancellationToken;
+        var photo = UploadedPhoto(fixture, () => throw new InvalidOperationException("Opened replayed upload."));
+        var request = fixture.Request(new Dictionary<string, string> { [fixture.Key] = "Checked" });
+        var old = request with { Files = [photo with { Content = [1, 2, 3], OpenReadStream = null, Length = 0 }] };
+        var first = await fixture.Sink.CaptureEntryAsync(old, ct);
+        Assert.Equal("Completed", first.State);
+        var writes = fixture.FileStore.WriteCount;
+
+        var replay = await fixture.Sink.CaptureEntryAsync(request with { Files = [photo] }, ct);
+        var changed = await fixture.Sink.CaptureEntryAsync(request with { Files = [photo with { Sha256 = new string('b', 64) }] }, ct);
+
+        Assert.Equal(first, replay);
+        Assert.Equal(FormRecordErrors.ReplayConflict.Code, changed.ErrorCode);
+        Assert.Equal(writes, fixture.FileStore.WriteCount);
+        Assert.Single(fixture.Repository.Records);
+    }
+
+    private static StructuredRecordFileInput UploadedPhoto(BusinessFormCaptureFixture fixture, Func<Stream> open) =>
+        new(fixture.PhotoFieldId!.Value, 0, "app", "photo", "example.jpg", "image/jpeg", new string('a', 64))
+        {
+            Length = 3,
+            OpenReadStream = open,
+        };
+
+    [Fact]
     public async Task A_capture_entered_in_the_app_is_marked_and_its_replay_compares_what_the_person_sent()
     {
         var catalog = Guid.NewGuid();

@@ -6,6 +6,7 @@ Controllers MVC y contratos de entrada del módulo, bajo `api/forms`. Los casos 
 
 - `Controllers/`: un controller por familia, con sus rutas, permisos, políticas y respuestas ([guía](Controllers/AGENTS.md): borrador, publicación, vista previa, baja, eliminación, catálogos y el flujo de una respuesta).
 - `Contracts/`: cuerpos `*HttpRequest`, queries `*Query`, respuestas HTTP y los mapeos que comparten varias rutas ([guía](Contracts/AGENTS.md), con la vista previa de destinatarios y la carga desde la app).
+- `FormEntryUploadSlotAttribute` toma los slots de carga y corrección antes del binding. `FormEntryMultipart` conserva el SHA-256 al recibir cada parte para el replay; devuelve los mismos valores y archivos que consume MVC.
 - Las demás familias están en el [detalle por tema](../../../../docs/features/formularios-borde-http.md): respuestas, archivos y corrección; reglas, efectos, aprobaciones y PDF; sugerencias, pedidos faltantes, datos de personas y el asistente.
 
 ## Al modificar

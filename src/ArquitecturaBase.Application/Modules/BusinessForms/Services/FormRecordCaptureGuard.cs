@@ -31,11 +31,13 @@ internal sealed class FormRecordCaptureGuard(IFormCaptureReceiptReader receipts,
         permissions.HasPermissionAsync(actorUserId, BusinessFormsPermissions.RecordsCreate, ct);
 
     public async Task<StructuredRecordCaptureResponse?> FindExistingAsync(StructuredRecordCaptureRequest request,
-        string fingerprint, CancellationToken ct)
+        string fingerprint, CancellationToken ct, bool rejectDifferent = false)
     {
         var prior = await receipts.FindAsync(request.SourceReceiptId, ct);
-        if (prior is null || prior.SourceReceiptId != request.SourceReceiptId || prior.DefinitionId != request.DefinitionId
-            || prior.VersionId != request.VersionId || prior.Fingerprint != fingerprint) return null;
+        if (prior is null) return null;
+        if (prior.SourceReceiptId != request.SourceReceiptId || prior.DefinitionId != request.DefinitionId
+            || prior.VersionId != request.VersionId || prior.Fingerprint != fingerprint)
+            return rejectDifferent ? new StructuredRecordCaptureResponse("Rejected", null, null, FormRecordErrors.ReplayConflict.Code) : null;
         // Task 9c of the documents: a replay says the fixed validation or the repetition its receipt kept, as the capture that found it.
         return new(prior.State, prior.RecordId, prior.Number, prior.ErrorCode, prior.RejectedFieldId, prior.RejectedRow)
         {

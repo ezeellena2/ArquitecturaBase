@@ -302,9 +302,11 @@ public sealed class FormEntryHttpTests(ApiFactory factory)
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, userId.ToString("D"));
         var image = new FormPdfRendererFixture().PhotoContent;
+        var path = $"/api/forms/entries/{definitionId}";
+        var requestId = Guid.NewGuid();
+        var attachment = (photoId, "sucursal.jpg", "image/jpeg", image);
 
-        using var sent = await client.PostAsync($"/api/forms/entries/{definitionId}",
-            Send(Guid.NewGuid(), versionId, Text(textId, "Sucursal 7"), (photoId, "sucursal.jpg", "image/jpeg", image)), Ct);
+        using var sent = await client.PostAsync(path, Send(requestId, versionId, Text(textId, "Sucursal 7"), attachment), Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
         var files = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecordFile>().Where(file => file.RecordId == recordId)
@@ -313,6 +315,22 @@ public sealed class FormEntryHttpTests(ApiFactory factory)
         Assert.Equal(photoId, saved.FieldId);
         Assert.Equal("sucursal.jpg", saved.Name);
         Assert.Equal(image.LongLength, saved.Size);
+
+        using var replay = await client.PostAsync(path, Send(requestId, versionId, Text(textId, "Sucursal 7"), attachment), Ct);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(recordId, (await replay.ReadJsonAsync()).GetProperty("recordId").GetGuid());
+        var changedImage = image.ToArray();
+        changedImage[0] ^= 1;
+        using var changed = await client.PostAsync(path,
+            Send(requestId, versionId, Text(textId, "Sucursal 7"), (photoId, "sucursal.jpg", "image/jpeg", changedImage)), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        Assert.Equal(FormRecordErrors.ReplayConflict.Code, (await changed.ReadJsonAsync()).GetProperty("code").GetString());
+        using var missing = await client.PostAsync(path, Send(Guid.NewGuid(), versionId, [], [attachment]), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal(FormRecordErrors.InvalidResponse.Code, (await missing.ReadJsonAsync()).GetProperty("code").GetString());
+        var keys = new List<string>();
+        await foreach (var item in store.ListAsync(DateTime.MaxValue, Ct)) keys.Add(item.Key);
+        Assert.Equal(2, keys.Count); // Only the original and its thumbnail.
 
         using var rejected = await client.PostAsync($"/api/forms/entries/{definitionId}",
             Send(Guid.NewGuid(), versionId, Text(textId, "Sucursal 8"), (photoId, "sucursal.jpg", "image/jpeg", "not a photo"u8.ToArray())), Ct);

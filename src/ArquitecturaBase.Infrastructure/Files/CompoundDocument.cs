@@ -13,9 +13,18 @@ internal static class CompoundDocument
     // Whether the container has a non-empty stream with one of those names at its root.
     public static bool HasStream(byte[] content, params string[] names)
     {
-        if (!IsCompound(content)) return false;
         using var stream = new MemoryStream(content, false);
-        using var root = RootStorage.Open(stream);
+        return HasStream(stream, names);
+    }
+
+    public static bool HasStream(Stream content, params string[] names)
+    {
+        Span<byte> signature = stackalloc byte[Signature.Length];
+        if (content.Length < signature.Length) return false;
+        content.ReadExactly(signature);
+        if (!IsCompound(signature)) return false;
+        content.Position = 0;
+        using var root = RootStorage.Open(content, StorageModeFlags.LeaveOpen);
         foreach (var name in names)
         {
             if (!root.TryOpenStream(name, out var document)) continue;
