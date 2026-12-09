@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry;
-using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Services.Connection;

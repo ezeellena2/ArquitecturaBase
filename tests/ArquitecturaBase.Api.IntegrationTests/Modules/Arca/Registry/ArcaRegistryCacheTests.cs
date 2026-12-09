@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Arca;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry;
-using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Registry;
 using ArquitecturaBase.Domain.Modules.Arca.Connection;
