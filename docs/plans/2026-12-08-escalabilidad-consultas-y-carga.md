@@ -1,7 +1,7 @@
 # Plan maestro y épica `EC`: escalabilidad, consultas, locks, caché y carga bajo volumen
 
 - **Fecha:** 2026-12-08
-- **Estado:** EC-1 a EC-3 tienen implementación local. EC-4 está en verificación y EC-5 a EC-10 conservan sus dependencias.
+- **Estado:** EC-1 a EC-4 verificados localmente. El trabajo pendiente empieza en EC-5 y conserva las dependencias de EC-6 a EC-10.
 - **Origen:** [Revisión independiente de consultas, carga, async y caché](../reviews/2026-12-08-antigravity-consultas-y-carga.md).
 - **Diseño técnico de referencia (archivos, esquemas SQL, índices, locks, claves Redis y tests):** [`docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`](../specs/2026-12-08-escalabilidad-consultas-y-carga-design.md).
 - **Repositorios alcanzados:** `ArquitecturaBase` (backend .NET 10 + EF Core 10 + PostgreSQL + Redis + Wolverine + Hangfire) y `ArquitecturaBaseFront` (SPA React 19 + TanStack Query 5).
@@ -151,7 +151,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-1** | Programado (2026-12-08) | Núcleo async, colas durables, `/api/me`, cuotas, orden de límites, `304` de marca y caché de sesión en front |
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
-| **EC-4** | En ejecución (2026-12-09) | En main: facetas al abrir y opciones sin conteo, etiquetas y filtros por definición, índices parciales por valor, selector de carpetas paginado, aviso optativo del listado y grupos del detalle leídos por ID. Sigue el presupuesto total del detalle. |
+| **EC-4** | Verificado localmente (2026-12-09) | Facetas al abrir, opciones sin conteo, etiquetas por definición, índices parciales por valor, selector de carpetas paginado y aviso del listado. El detalle VF1-A pasa el máximo de seis sentencias en Redis caliente. |
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
 | **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
 | **EC-7** | Pendiente | Catálogos 2 y Datos de Personas: fin de `ListAllItemsAsync` en páginas/combos y editores perezosos |
@@ -298,7 +298,9 @@ Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** 
 
 La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Con 72 respuestas del formulario y 4.000 de otro, el plan del tablero confirma que distribuciones y etiquetas acotan los recorridos a las tablas necesarias e indexadas. La consulta de opciones está separada de los conteos publicados. Con la misma distribución, el plan del total y el de la página de opciones acotan las etiquetas históricas al formulario y al propietario, sin recorrido secuencial de respuestas o referencias y sin abrir la tabla de valores.
 
-El detalle conserva `entry` y filtra las respuestas propias antes de cargar el cuerpo. Con Ajustes precalentado, los cortes aislados verificaron la reducción de 35 a 32 por contexto, de 32 a 30 por colecciones, de 30 a 25 por origen App y cadena y de 25 a 23 por cabecera, recibo y versión. Otra copia verificó una consulta para los metadatos de catálogos y una para las opciones y etiquetas. El máximo combinado se comprueba sobre los commits de main. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
+El detalle conserva `entry` y filtra las respuestas propias antes de cargar el cuerpo. El caso agrupado Manual de origen App pasó de 35 a un máximo de seis sentencias con Ajustes en Redis caliente. El presupuesto cubre permisos, la cabecera con contexto de presentación, las colecciones del registro, los metadatos de catálogos, los datos de quien respondió y las opciones y etiquetas guardadas. Se conservan el detalle histórico, los permisos, el origen y la información de las correcciones y anulaciones. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
+
+La validación del 09/12/2026 pasó build sin advertencias, 1.604 pruebas de dominio, 7.230 de aplicación y 275 de arquitectura en un clon limpio de `d6183653`. En un clon limpio de `eca92527` pasaron las cinco pruebas de detalle y catálogo Manual y 234 integraciones de Formularios. Ese commit ajusta la prueba de purga al procesamiento por lotes. El inventario OpenAPI incluye las 129 operaciones de Formularios, con las dos rutas que agregó EC-4.
 
 El listado de definiciones devuelve por pedido el contador de formularios dados de baja con decisiones para la persona, así la pantalla de diseño evita consultar Overview. Se conserva el filtro de búsqueda y la validación de permisos. El conteo de EC-3 quedó verificado en PostgreSQL de prueba dedicado con 256 respuestas vigentes del formulario, 4.096 de otro y una anulada por cada uno. Con páginas visibles, el `Index Only Scan` usa el índice cubriente con cero lecturas del heap. Esa prueba verifica la elegibilidad del índice con secuencial y bitmap desactivados para la transacción de prueba.
 
