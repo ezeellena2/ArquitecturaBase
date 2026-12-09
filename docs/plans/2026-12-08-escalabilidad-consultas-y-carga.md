@@ -151,7 +151,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-1** | Programado (2026-12-08) | Núcleo async, colas durables, `/api/me`, cuotas, orden de límites, `304` de marca y caché de sesión en front |
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
-| **EC-4** | En ejecución (2026-12-09) | En main: facetas al abrir y opciones sin conteo, etiquetas y filtros por definición, índices parciales por valor, selector de carpetas paginado y grupos del detalle leídos por ID. Siguen el aviso y el presupuesto total del detalle. |
+| **EC-4** | En ejecución (2026-12-09) | En main: facetas al abrir y opciones sin conteo, etiquetas y filtros por definición, índices parciales por valor, selector de carpetas paginado, aviso optativo del listado y grupos del detalle leídos por ID. Sigue el presupuesto total del detalle. |
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
 | **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
 | **EC-7** | Pendiente | Catálogos 2 y Datos de Personas: fin de `ListAllItemsAsync` en páginas/combos y editores perezosos |
@@ -299,6 +299,8 @@ Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** 
 La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Con 72 respuestas del formulario y 4.000 de otro, el plan del tablero confirma que distribuciones y etiquetas acotan los recorridos a las tablas necesarias e indexadas. La consulta de opciones está separada de los conteos publicados. Queda su plan representativo.
 
 El detalle conserva `entry` y lee por ID las opciones y las etiquetas de grupo utilizadas. El caso de integración con agrupación aún ejecuta 35 comandos SQL, de modo que el presupuesto total de 6 queda pendiente. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
+
+El listado de definiciones devuelve por pedido el contador de formularios dados de baja con decisiones para la persona, sin una consulta a Overview desde la pantalla de diseño. Se conserva el filtro de búsqueda y la validación de permisos. Pasaron las pruebas del aviso. En la corrida amplia, un EXPLAIN de EC-3 armado con tres filas en la base de prueba compartida eligió un `Index Scan`; queda estabilizar esa verificación de elegibilidad.
 
 - **Hallazgos del informe que cierra:** Top 4 (Tablero, índices de valores y `records/counts`), Top 10 (`FolderFormsDialog`), Sección 3.4 (#1, #2) y Sección 3.6 (#1, #2).
 - **Problema:**

@@ -35,7 +35,6 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
     private IQueryable<OverviewRow> Query(Guid actorUserId, ListFormOverviewRequest request, string culture,
         bool canReadRecords, bool canDecide, bool canCreate)
     {
-        var nameColumn = culture == "en" ? "DisplayNameEn" : "DisplayNameEs";
         // Whoever only loads counts their own responses and sees their last one (CW6-C).
         var own = !canReadRecords && canCreate;
         // Only current responses that were not voided count. A correction keeps its number, so the count is no longer
@@ -46,17 +45,7 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
             .Where(record => record.ReplacedByRecordId == null && record.State != FormRecordState.Voided);
         var visible = canReadRecords ? counted : counted.Where(record => record.ActorUserId == actorUserId);
         var awaiting = FormPendingDecisionQuery.AwaitingDecisionOf(db, actorUserId);
-        var published = from definition in Definitions()
-                        join version in db.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.PublishedCultures != null)
-                            on definition.ActiveVersionId equals version.Id
-                        select new
-                        {
-                            definition.Id,
-                            Name = version.PublishedCultures!.Contains(culture) ? EF.Property<string>(version, nameColumn)
-                                : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs"),
-                            definition.Prefix,
-                            definition.DeactivatedAtUtc,
-                        };
+        var published = FormOverviewDefinitionQuery.SearchPublished(db, culture, request.Search);
         var query = canReadRecords || own
             ? from form in published
               from last in visible.Where(record => record.DefinitionId == form.Id)
@@ -91,12 +80,6 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
                   LastSubmittedAtUtc = null,
                   LastState = null,
               };
-        if (!string.IsNullOrWhiteSpace(request.Search))
-        {
-            var pattern = LikePatterns.Contains(request.Search.Trim());
-            query = query.Where(row => EF.Functions.ILike(row.Name, pattern, LikePatterns.EscapeCharacter)
-                || EF.Functions.ILike(row.Prefix, pattern, LikePatterns.EscapeCharacter));
-        }
         if (!canReadRecords && !canCreate || request.PendingOnly) query = query.Where(row => row.PendingApprovalCount > 0);
         // Every column sorts (OT1-C); the usual order also breaks ties: what awaits approval first, then the last response
         // received (a form without one goes last) and the name.
@@ -119,8 +102,6 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
 
     private static readonly SortKey<OverviewRow>[] UsualOrder =
         [new(row => row.PendingApprovalCount > 0, true), new(row => row.LastSubmittedAtUtc, true), new(row => row.Name, false)];
-
-    private IQueryable<BusinessFormDefinition> Definitions() => FormOverviewDefinitionQuery.Published(db);
 
     private sealed class OverviewRow
     {

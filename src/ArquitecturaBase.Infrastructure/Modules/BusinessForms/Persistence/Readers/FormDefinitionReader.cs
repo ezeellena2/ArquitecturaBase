@@ -74,6 +74,13 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
     public Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
         ListQuery(request).ToPagedResultAsync(request, cancellationToken);
 
+    public Task<int> CountDeactivatedPendingAsync(Guid decider, string culture, string? search, CancellationToken cancellationToken)
+    {
+        var awaiting = FormPendingDecisionQuery.AwaitingDecisionOf(dbContext, decider);
+        return FormOverviewDefinitionQuery.SearchPublished(dbContext, culture, search)
+            .CountAsync(form => form.DeactivatedAtUtc != null && awaiting.Any(task => task.DefinitionId == form.Id), cancellationToken);
+    }
+
     private IQueryable<FormDefinitionListStoredRow> ListQuery(ListFormDefinitionsRequest request)
     {
         var nameColumn = request.DisplayCulture == "en" ? "DisplayNameEn" : "DisplayNameEs";

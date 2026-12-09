@@ -2,7 +2,6 @@ using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 using ArquitecturaBase.Api.OpenApi;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -18,7 +17,7 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Controllers;
 public sealed class FormDefinitionsController(IFormDraftService service) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType<PagedResult<FormDefinitionListResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<FormDefinitionsPageResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] ListFormDefinitionsQuery query, CancellationToken cancellationToken) =>
         (await service.ListAsync(Map(query), cancellationToken)).ToActionResult(this);
     [HttpGet("facets")]
@@ -71,5 +70,6 @@ public sealed class FormDefinitionsController(IFormDraftService service) : Contr
         new { id, requestId }) ?? throw new InvalidOperationException("The publication status route could not be generated.");
     private static ListFormDefinitionsRequest Map(ListFormDefinitionsQuery query) => new()
         { Page = query.Page, PageSize = query.PageSize, Search = query.Search, Sort = query.Sort, PublicationFilter = query.PublicationFilter,
-            FolderId = query.FolderId, WithoutFolder = query.WithoutFolder };
+            FolderId = query.FolderId, WithoutFolder = query.WithoutFolder,
+            IncludeDeactivatedPendingCount = query.IncludeDeactivatedPendingCount };
 }

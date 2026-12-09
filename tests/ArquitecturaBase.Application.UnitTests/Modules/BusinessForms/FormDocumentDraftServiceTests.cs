@@ -1,5 +1,4 @@
 using System.Text.Json;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -235,7 +234,7 @@ public sealed class FormDocumentDraftServiceTests
         public Task<Result<FormDraftCommitResponse>> UpdateAsync(Guid id, SaveFormDraftRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result<FormDefinitionDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result<FormRecoveredChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<Result<PagedResult<FormDefinitionListResponse>>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result<FormDefinitionFacetsResponse>> GetFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

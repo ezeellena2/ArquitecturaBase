@@ -1,6 +1,5 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
@@ -149,8 +148,8 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         var result = protector.Unprotect(change.Context, change.ProtectedResult).Result;
         return new FormRecoveredChangeResponse(requestId, change.Context.Kind, "Committed", change.CommittedAtUtc, change.CurrentRevision, result);
     });
-    public Task<Result<PagedResult<FormDefinitionListResponse>>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<PagedResult<FormDefinitionListResponse>>>(logger, "ListFormDefinitions", async () =>
+    public Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<FormDefinitionsPageResponse>>(logger, "ListFormDefinitions", async () =>
     {
         var access = await accessGuard.CheckAsync(false, cancellationToken); if (access.IsFailure) return access.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;

@@ -166,6 +166,13 @@ public sealed record FormDefinitionListResponse(Guid Id, IReadOnlyDictionary<str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PendingDecisionCount = null);
 public sealed record FormDefinitionListStoredRow(Guid Id, IReadOnlyDictionary<string, string> Name, string Prefix, int QuestionCount, long? ActiveVersionNumber,
     string DisplayState, DateTime LastChangedAtUtc, FormAuthorResponse? LastChangedBy, bool AppOnly = false, int? PendingDecisionCount = null);
+public sealed record FormDefinitionsPageResponse(IReadOnlyList<FormDefinitionListResponse> Items, int Page, int PageSize, int TotalCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeactivatedPendingCount)
+{
+    public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+    public bool HasPrevious => Page > 1;
+    public bool HasNext => Page < TotalPages;
+}
 public sealed record FormDefinitionCounts(int Active, int Published, int Drafts, int Deactivated);
 public sealed record ListFormDefinitionsRequest : PagedRequest
 {
@@ -180,6 +187,7 @@ public sealed record ListFormDefinitionsRequest : PagedRequest
     // CP1-A: a folder with its subfolders, or the items without a folder (WithoutFolder).
     public Guid? FolderId { get; init; }
     public bool WithoutFolder { get; init; }
+    public bool IncludeDeactivatedPendingCount { get; init; }
     // FU2-A: who decides, set by the policy (never by the client) only for whoever can decide approvals; null otherwise.
     public Guid? DeciderUserId { get; init; }
 }

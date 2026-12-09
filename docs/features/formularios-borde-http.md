@@ -43,6 +43,10 @@ Datos de personas: siete rutas bajo person-attributes/person-data consumen IForm
 
 IA2: `POST api/forms/definitions/assistant-proposals` y `GET …/{proposalId}` consumen IFormDraftProposalService (Read, y Manage al crear); `POST api/forms/catalogs/assistant-proposals` y `GET …/{proposalId}`, IFormCatalogAssistantProposalService (CatalogsRead, y CatalogsManage al crear). El cuerpo cerrado lleva sólo el `requestId` del turno y el `proposalId`. Crear responde 201 con Location al estado, también al repetirse; el estado (no-store) da `definitionId` o `catalogId`, o null si esa persona no lo creó. Aprobar un Manual recibe sólo `expectedRevision`.
 
+## Listado de definiciones
+
+`GET /api/forms/definitions?includeDeactivatedPendingCount=true` agrega `deactivatedPendingCount` para quien puede decidir aprobaciones. Cuenta formularios publicados dados de baja con al menos una tarea que la persona puede decidir, aplica la búsqueda sobre nombre publicado o prefijo y abarca todas las carpetas. Se omite cuando el cliente no lo pide o se pierde el permiso.
+
 ## Carpetas
 
 En CM2, `FormFoldersController` sirve `GET /api/forms/folders/form-choices` con permiso de administrar

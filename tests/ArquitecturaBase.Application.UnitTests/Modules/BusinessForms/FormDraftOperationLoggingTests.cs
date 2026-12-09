@@ -74,6 +74,7 @@ public sealed class FormDraftOperationLoggingTests
 
     private sealed class StubFormDefinitionReader : IFormDefinitionReader
     {
+        public Task<int> CountDeactivatedPendingAsync(Guid decider, string culture, string? search, CancellationToken ct) => throw new NotSupportedException();
         public Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
             Task.FromResult(new FormDefinitionCounts(4, 1, 3, 0));
 

@@ -30,7 +30,7 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
             new(row.CreatedAtUtc, row.ModifiedAtUtc, row.LastChangedAtUtc, row.Author), publication,
             FormDefinitionLifecyclePolicy.View(facts, state, nowUtc, canSave, canPublish, canReadRecords));
     }
-    public async Task<Result<PagedResult<FormDefinitionListResponse>>> ListAsync(ListFormDefinitionsRequest request, Guid actor, CancellationToken ct)
+    public async Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, Guid actor, CancellationToken ct)
     {
         // OT1-C: «Respuestas» sorts only for whoever sees the counts, so the order reveals none.
         var sortsByResponses = SortsBy(request, "responseCount") && await access.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, ct);
@@ -47,15 +47,18 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
         var canSave = await access.HasPermissionAsync(actor, BusinessFormsPermissions.Manage, ct);
         var canPublish = await access.HasPermissionAsync(actor, BusinessFormsPermissions.Publish, ct);
         var canReadRecords = await access.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, ct);
+        var deactivatedPending = canDecide && request.IncludeDeactivatedPendingCount
+            ? await reader.CountDeactivatedPendingAsync(actor, request.DisplayCulture, request.Search, ct) : (int?)null;
         var decides = canDecide && await access.HasPermissionAsync(actor, BusinessFormsPermissions.ApprovalsDecide, ct);
         var current = await access.CheckAsync(false, ct);
         // The order or the filter already followed the counts: without the permission now, hiding them would not be enough.
         if (current.IsFailure || current.Value != actor || sortsByResponses && !canReadRecords || (filtersByDecisions || sortsByDecisions) && !decides)
             return FormDefinitionErrors.Forbidden;
-        return new PagedResult<FormDefinitionListResponse>(page.Items.Where(row => facts.ContainsKey(row.Id)).Select(row => new FormDefinitionListResponse(row.Id, row.Name, row.Prefix,
+        return new FormDefinitionsPageResponse(page.Items.Where(row => facts.ContainsKey(row.Id)).Select(row => new FormDefinitionListResponse(row.Id, row.Name, row.Prefix,
             row.QuestionCount, row.ActiveVersionNumber, row.DisplayState, row.LastChangedAtUtc, row.LastChangedBy, canSave,
             FormDefinitionLifecyclePolicy.View(facts[row.Id], states.GetValueOrDefault(row.Id), nowUtc, canSave, canPublish, canReadRecords),
-            row.AppOnly ? true : null, decides ? row.PendingDecisionCount : null)).ToArray(), page.Page, page.PageSize, page.TotalCount);
+            row.AppOnly ? true : null, decides ? row.PendingDecisionCount : null)).ToArray(), page.Page, page.PageSize, page.TotalCount,
+            decides ? deactivatedPending : null);
     }
     // The list sorts in SQL by what each column shows. Three columns show no datum it can sort by, and keep the usual order:
     // «Respuestas» for whoever cannot read the counts and «Por decidir» for whoever cannot decide (empty in every row), and «Estado»
