@@ -165,17 +165,6 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
 
     public async Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
     {
-        var query = dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(value => value.CatalogId == id);
-        if (request.IsActive.HasValue) query = query.Where(value => value.IsActive == request.IsActive.Value);
-        if (request.Ids.Count > 0) query = query.Where(value => request.Ids.Contains(value.Id));
-        if (!string.IsNullOrWhiteSpace(request.Search))
-        {
-            var pattern = LikePatterns.Contains(request.Search.Trim());
-            query = query.Where(value => EF.Functions.ILike(value.Code, pattern, LikePatterns.EscapeCharacter)
-                || EF.Functions.ILike(request.DisplayCulture == "en"
-                    ? value.TextEn == null || value.TextEn.Trim() == "" ? value.TextEs! : value.TextEn
-                    : value.TextEs == null || value.TextEs.Trim() == "" ? value.TextEn! : value.TextEs, pattern, LikePatterns.EscapeCharacter));
-        }
         var sortable = new Dictionary<string, Expression<Func<BusinessFormCatalogItem, object?>>>(StringComparer.OrdinalIgnoreCase)
         {
             ["position"] = value => value.Position,
@@ -186,10 +175,33 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
                 : value.TextEs == null || value.TextEs.Trim() == "" ? value.TextEn : value.TextEs,
             ["isActive"] = value => value.IsActive,
         };
-        var rows = await query.ApplySort(SortDescriptor.Parse(request.Sort), sortable, new("position", false), value => value.Id)
+        var rows = await FilterItems(id, request).ApplySort(SortDescriptor.Parse(request.Sort), sortable, new("position", false), value => value.Id)
             .Select(value => new FormCatalogStoredItemRow(value.Id, value.CatalogId, value.Code, value.TextEs, value.TextEn,
                 value.DetailEs, value.DetailEn, value.Position, value.IsActive, value.Value, value.FieldValuesJson)).ToPagedResultAsync(request, cancellationToken);
         var items = await PresentItemsAsync(id, rows.Items, cancellationToken);
         return new(items, rows.Page, rows.PageSize, rows.TotalCount);
+    }
+
+    public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken) => FilterItems(catalogId, request).OrderBy(value => value.Position).ThenBy(value => value.Id)
+        .Select(value => new FormRuleConditionChoiceResponse(value.Id, (request.DisplayCulture == "en"
+            ? value.TextEn == null || value.TextEn.Trim() == "" ? value.TextEs : value.TextEn
+            : value.TextEs == null || value.TextEs.Trim() == "" ? value.TextEn : value.TextEs) ?? ""))
+        .ToPagedResultAsync(request, cancellationToken);
+
+    private IQueryable<BusinessFormCatalogItem> FilterItems(Guid catalogId, ListFormCatalogItemsRequest request)
+    {
+        var query = dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(value => value.CatalogId == catalogId);
+        if (request.IsActive.HasValue) query = query.Where(value => value.IsActive == request.IsActive.Value);
+        if (request.Ids.Count > 0) query = query.Where(value => request.Ids.Contains(value.Id));
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var pattern = LikePatterns.Contains(request.Search.Trim());
+            query = query.Where(value => EF.Functions.ILike(value.Code, pattern, LikePatterns.EscapeCharacter)
+                || EF.Functions.ILike(request.DisplayCulture == "en"
+                    ? value.TextEn == null || value.TextEn.Trim() == "" ? value.TextEs! : value.TextEn
+                    : value.TextEs == null || value.TextEs.Trim() == "" ? value.TextEn! : value.TextEs, pattern, LikePatterns.EscapeCharacter));
+        }
+        return query;
     }
 }

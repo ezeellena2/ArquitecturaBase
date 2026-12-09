@@ -237,6 +237,10 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
     public Task<int> CountUsageAsync(Guid id, CancellationToken ct) { UsageReads++; return Task.FromResult(UsageCount); }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
+    public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
+        IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public static FormSpreadsheetRow Row(int number, params string[] cells) => new(number, cells.Select(value => new FormSpreadsheetCell(value)).ToArray());
     private static Dictionary<string, string> Texts() => new() { ["es"] = "Propio", ["en"] = "Own" };

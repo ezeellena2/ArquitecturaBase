@@ -121,11 +121,19 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
     public Task<FormCatalogStoredRow?> FindAsync(Guid id,CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid id,CancellationToken ct) => throw new NotSupportedException();
-    public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id,ListFormCatalogItemsRequest request,CancellationToken ct)
+    public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
+        IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken)
     {
         ManualPageReads++;
-        var items = ManualItems.GetValueOrDefault(id) ?? [];
-        return Task.FromResult(new PagedResult<FormCatalogItemResponse>(items.Skip((request.Page-1)*request.PageSize).Take(request.PageSize).ToArray(),request.Page,request.PageSize,items.Count));
+        var items = ManualItems.GetValueOrDefault(catalogId) ?? [];
+        var choices = items.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)
+            .Select(item => new FormRuleConditionChoiceResponse(item.Id, Row(catalogId, item).TextFor(request.DisplayCulture)))
+            .ToArray();
+        return Task.FromResult(new PagedResult<FormRuleConditionChoiceResponse>(choices, request.Page, request.PageSize, items.Count));
     }
     Task<IReadOnlyList<FormCatalogFilterChoiceResponse>> IFormCatalogFilterReader.ListRolesAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogFilterSampleUserResponse>> ListSampleUsersAsync(FormCatalogFilterOptionsRequest request,CancellationToken ct) => throw new NotSupportedException();

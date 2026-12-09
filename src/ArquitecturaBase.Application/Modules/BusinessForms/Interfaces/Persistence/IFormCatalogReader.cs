@@ -26,4 +26,8 @@ public interface IFormCatalogReader
         CancellationToken cancellationToken, Guid? groupByFieldId = null);
     Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken);
     Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken);
+    Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken);
+    Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
+        IReadOnlyList<string> cultures, CancellationToken cancellationToken);
 }

@@ -1,12 +1,15 @@
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 
 internal sealed class FormCatalogFieldReader : IFormCatalogReader
 {
     public int UsageReads { get; private set; }
+    public int FullItemReads { get; private set; }
+    public int DefaultSummaryReads { get; private set; }
     public bool SourceInUse { get; set; }
     public List<FormCatalogFieldUsageRow> Uses { get; } = [];
     public Dictionary<Guid, FormCatalogStoredRow> Catalogs { get; } = [];
@@ -36,12 +39,28 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(pair => catalogIds.Contains(pair.Key)).SelectMany(pair => pair.Value).Where(item => itemIds.Contains(item.Id)).ToArray());
     public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
         Task.FromResult(Items.GetValueOrDefault(catalogId)?.Any(item => item.Id == itemId && item.IsActive) == true);
-    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(Items.GetValueOrDefault(catalogId) ?? (IReadOnlyList<FormCatalogStoredItemRow>)[]);
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct)
+    {
+        FullItemReads++;
+        return Task.FromResult(Items.GetValueOrDefault(catalogId) ?? (IReadOnlyList<FormCatalogStoredItemRow>)[]);
+    }
+    public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
+        IReadOnlyList<string> cultures, CancellationToken cancellationToken)
+    {
+        DefaultSummaryReads++;
+        var items = Items.GetValueOrDefault(catalogId) ?? [];
+        var values = items.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
+        var counts = fieldIds.ToDictionary(id => id, id => values.Count(value => value.ContainsKey(id.ToString("D"))));
+        var check = FormCatalogFieldPresentation.Check(null, [], items, new Dictionary<Guid, FormCatalogStoredItemRow>(), "Text", cultures, values);
+        return Task.FromResult(new FormCatalogDetailSummary(counts, check));
+    }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(0);
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson,
         IReadOnlyCollection<Guid> personFieldIds, CancellationToken cancellationToken, Guid? groupByFieldId = null) => throw new NotSupportedException();

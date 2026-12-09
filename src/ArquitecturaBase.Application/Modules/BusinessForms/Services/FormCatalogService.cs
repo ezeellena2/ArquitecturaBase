@@ -63,8 +63,16 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
                 row.ProposalEvidenceJson, row.ProposalState, row.ProposalDecidedByUserId, row.ProposalDecidedAtUtc, users, cancellationToken),
             Deletion = deletion,
         };
-        var items = row.FieldsJson is null && row.PresentationJson is null ? [] : await reader.ListAllItemsAsync(id, cancellationToken);
-        return await FormCatalogFieldPresentation.DescribeAsync(detail, row.FieldsJson, row.PresentationJson, items, reader, canReadForms, cancellationToken);
+        if (row.PresentationJson is not null)
+        {
+            var items = await reader.ListAllItemsAsync(id, cancellationToken);
+            return await FormCatalogFieldPresentation.DescribeAsync(detail, row.FieldsJson, row.PresentationJson, items,
+                reader, canReadForms, cancellationToken);
+        }
+        var fields = FormCatalogFieldPolicy.ReadFields(row.FieldsJson);
+        var summary = row.FieldsJson is null ? null : await reader.FindDefaultDetailSummaryAsync(id,
+            fields.Select(field => field.Id).ToArray(), FormCatalogFieldPresentation.Cultures(detail.Name), cancellationToken);
+        return await FormCatalogFieldPresentation.DescribeAsync(detail, fields, null, [], reader, canReadForms, cancellationToken, summary: summary);
     }
 
     public async Task<Result<FormCatalogsPageResponse>> ListAsync(ListFormCatalogsRequest request, CancellationToken cancellationToken)

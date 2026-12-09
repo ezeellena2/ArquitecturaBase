@@ -17,11 +17,15 @@ internal static class FormCatalogFieldPresentation
         new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn, item.DetailEs, item.DetailEn,
             item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray();
 
-    public static async Task<FormCatalogDetailResponse> DescribeAsync(FormCatalogDetailResponse detail, string? fieldsJson,
+    public static Task<FormCatalogDetailResponse> DescribeAsync(FormCatalogDetailResponse detail, string? fieldsJson,
         string? presentationJson, IReadOnlyList<FormCatalogStoredItemRow> items, IFormCatalogReader reader, bool canReadForms, CancellationToken ct,
-        IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null)
+        IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null) =>
+        DescribeAsync(detail, FormCatalogFieldPolicy.ReadFields(fieldsJson), presentationJson, items, reader, canReadForms, ct, sourceItems);
+
+    public static async Task<FormCatalogDetailResponse> DescribeAsync(FormCatalogDetailResponse detail, IReadOnlyList<BusinessFormCatalogField> fields,
+        string? presentationJson, IReadOnlyList<FormCatalogStoredItemRow> items, IFormCatalogReader reader, bool canReadForms, CancellationToken ct,
+        IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null, FormCatalogDetailSummary? summary = null)
     {
-        var fields = FormCatalogFieldPolicy.ReadFields(fieldsJson);
         var presentation = presentationJson is null ? null : JsonSerializer.Deserialize<FormCatalogPresentation>(presentationJson, JsonSerializerOptions.Web);
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
         var values = items.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
@@ -36,7 +40,7 @@ internal static class FormCatalogFieldPresentation
                 usedBy.Add(new(null, FormRecordPresentationPolicy.Text(detail.Name, culture), null, null, "Catalog"));
             responses.Add(new(field.Id, field.Key, field.Name, field.Type, field.SourceCatalogId, field.Required, field.Unique,
                 field.Min, field.Max, field.MaxLength, field.Role, field.Position, field.IsActive,
-                values.Count(value => value.ContainsKey(field.Id.ToString("D"))),
+                summary?.FieldValues.GetValueOrDefault(field.Id) ?? values.Count(value => value.ContainsKey(field.Id.ToString("D"))),
                 usedBy));
         }
         var choices = sourceItems is null
@@ -45,7 +49,7 @@ internal static class FormCatalogFieldPresentation
         return detail with
         {
             Fields = responses, Presentation = presentation,
-            PresentationCheck = Check(presentation, fields, items, choices, detail.ValueType, Cultures(detail.Name), values),
+            PresentationCheck = summary?.PresentationCheck ?? Check(presentation, fields, items, choices, detail.ValueType, Cultures(detail.Name), values),
         };
     }
 

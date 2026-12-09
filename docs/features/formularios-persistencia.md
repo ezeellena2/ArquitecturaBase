@@ -18,6 +18,8 @@ Es el detalle de las guías de persistencia de Formularios en Infrastructure: [P
 
 ## Catálogos
 
+El detalle de un catálogo con campos y presentación predeterminada agrega los conteos de claves JSONB y los diagnósticos de texto en PostgreSQL. Incluye valores de opciones inactivas en los conteos de campos y examina sólo las activas para el título y la descripción. El detalle recibe los totales y hasta tres ejemplos por idioma y tipo de exceso.
+
 - El conteo de uso une preguntas del borrador y de la versión activa; excluye definiciones eliminadas, cuenta una sola vez cada definición aunque tenga varias preguntas del catálogo e incluye las dadas de baja. Los usos de un campo miran Match y Presentation en ambos esquemas, marcan con `ByMatch` los de Match y proyectan el `fieldId` de la pregunta, que también desempata el orden.
 - Campos y presentación Manual viven en `FieldsJson`/`PresentationJson` nullable. Los valores de ítems usan `FieldValuesJson` jsonb obligatorio, default `{}` y GIN `jsonb_path_ops`: contención canónica antes del orden y del tope 201. Las referencias futuras sellan un snapshot nullable; `ListCatalogFieldValuesAsync` lee los ítems elegidos por lote bajo los locks de captura, sin seguimiento de entidades ni metadata extra en sesiones.
 - `FormEntryReader.ListGroupsAsync` (LD1-A) es SQL fija parametrizada: `->>` del campo (vacío como null), activos y contención, `GROUP BY` con el conteo, sin orden; el orden y los textos los pone Application. `WithoutField` deja las opciones sin la clave, con null o con texto vacío.

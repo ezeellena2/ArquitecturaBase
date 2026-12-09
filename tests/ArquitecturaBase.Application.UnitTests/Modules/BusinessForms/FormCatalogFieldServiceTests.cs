@@ -98,6 +98,8 @@ public sealed class FormCatalogFieldServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal([2, 1], result.Value.Fields!.Select(field => field.ValuesCount));
+        Assert.Equal(0, reader.FullItemReads);
+        Assert.Equal(1, reader.DefaultSummaryReads);
     }
 
     [Fact]

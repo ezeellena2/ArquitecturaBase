@@ -57,16 +57,7 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
                 matching.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToArray(),
                 request.Page, request.PageSize, matching.Count);
         }
-        var page = await catalogs.ListItemsAsync(catalogId, request, cancellationToken);
-        return new PagedResult<FormRuleConditionChoiceResponse>(
-            page.Items.Select(item => Choice(item, request.DisplayCulture)).ToArray(), page.Page, page.PageSize, page.TotalCount);
-    }
-
-    private static FormRuleConditionChoiceResponse Choice(FormCatalogItemResponse item, string culture)
-    {
-        var label = item.Text.GetValueOrDefault(culture);
-        if (string.IsNullOrWhiteSpace(label)) label = item.Text.GetValueOrDefault(culture == "en" ? "es" : "en");
-        return new(item.Id, label ?? "");
+        return await catalogs.ListConditionChoicesAsync(catalogId, request, cancellationToken);
     }
     public static Guid[] ReferencedCatalogIds(IReadOnlyList<CanonicalFormField> questions, IReadOnlyList<IReadOnlyList<FormRecordCondition>> groups)
     {
