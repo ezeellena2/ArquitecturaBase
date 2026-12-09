@@ -224,8 +224,16 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
                 await renewal;
                 if (owner is not null)
                 {
-                    var cooldown = providerInvoked ? WhatsAppDispatchPacing.RecipientWait : TimeSpan.Zero;
-                    await cache.ReleaseExclusiveLeaseAsync(key, owner, cooldown, CancellationToken.None);
+                    try
+                    {
+                        var cooldown = providerInvoked ? WhatsAppDispatchPacing.RecipientWait : TimeSpan.Zero;
+                        await cache.ReleaseExclusiveLeaseAsync(key, owner, cooldown, CancellationToken.None);
+                    }
+                    catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+                    {
+                        // The remote lease keeps its expiry while the local turn is released below.
+                        coordinator.WarnAboutLocalFallback();
+                    }
                 }
             }
             finally

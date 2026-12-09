@@ -4,7 +4,9 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using StackExchange.Redis;
 using Testcontainers.Redis;
@@ -74,6 +76,37 @@ public sealed class WhatsAppDispatchCoordinatorTests(ApiFactory factory)
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         await using var recovered = await coordinator.AcquireAsync(Ana, timeout.Token);
         Assert.False(recovered.LostOwnership.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Releasing_a_redis_turn_during_an_outage_finishes_and_preserves_the_local_cooldown()
+    {
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(Ct);
+        var logCategory = typeof(WhatsAppDispatchCoordinator).FullName;
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", $"dispatch-tests:{Guid.CreateVersion7():N}")
+            .UseSetting("Logging:LogLevel:" + logCategory, "Warning")
+            .ConfigureTestServices(services => services.AddLogging(logging => logging.AddFakeLogging())));
+        var clock = new DispatchClock();
+        var coordinator = ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(host.Services, clock);
+
+        await using (var remoteTurn = await coordinator.AcquireAsync(Ana, Ct))
+        {
+            remoteTurn.MarkProviderInvoked();
+            await redis.StopAsync(Ct);
+        }
+
+        var logs = host.Services.GetFakeLogCollector();
+        var warning = Assert.Single(logs.GetSnapshot(), log => log.Category == logCategory && log.Level == LogLevel.Warning);
+        Assert.DoesNotContain(Ana.Value, warning.Message, StringComparison.Ordinal);
+
+        await AssertBusyAsync(coordinator, clock, Ana);
+        clock.Advance(TimeSpan.FromSeconds(6));
+        await using var localTurn = await coordinator.AcquireAsync(Ana, Ct);
+        Assert.False(localTurn.LostOwnership.IsCancellationRequested);
+        Assert.Single(logs.GetSnapshot(), log => log.Category == logCategory && log.Level == LogLevel.Warning);
     }
 
     [Fact]

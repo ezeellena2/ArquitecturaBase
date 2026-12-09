@@ -40,7 +40,7 @@ cancelación al perder propiedad y cooldown. WhatsApp usa una clave por HMAC del
 60 s de TTL y renovación cada 10 s. Si un fallo transitorio impide renovarla, vuelve a intentar cada 3 s mientras queden
 más de 12 s del plazo confirmado. La espera de 6 s compartida entre acceso y salida se aplica al liberar un turno usado
 para llamar a Meta. En modo Solo se conserva la coordinación del destinatario en memoria durante una caída y la
-recuperación de Redis. Los locks y la persistencia de PostgreSQL conservan la reserva de cada envío.
+recuperación de Redis. Si Redis falla al liberar, el turno remoto vence por su TTL y se mantiene la espera local. Los locks y la persistencia de PostgreSQL conservan la reserva de cada envío.
 
 Durante una caída la app sigue (N9, [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)): el chequeo de Redis deja
 `/health` en Degraded, que responde 200, y `/alive` continúa sano. Los ajustes se leen de la base sin cachear. Las
