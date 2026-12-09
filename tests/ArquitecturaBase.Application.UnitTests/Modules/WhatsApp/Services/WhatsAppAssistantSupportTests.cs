@@ -550,6 +550,7 @@ public sealed class WhatsAppAssistantSupportTests
                 RequestValidators.For(new UpdateWhatsAppAssistantAgentRequestValidator()),
                 UnitOfWork,
                 readPolicy,
+                new FakeWhatsAppAssistantAgentCache(),
                 NullLogger<WhatsAppAssistantAgentService>.Instance);
         }
 

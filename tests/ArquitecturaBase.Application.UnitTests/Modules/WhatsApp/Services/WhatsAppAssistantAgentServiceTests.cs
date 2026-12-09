@@ -1,7 +1,6 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -275,7 +274,7 @@ public sealed class WhatsAppAssistantAgentServiceTests
             ISupportRequestChannel support = supportInstalled ? new EnabledSupport() : new ArquitecturaBase.Application.Channels.UnavailableSupportRequestChannel();
             var readPolicy = new WhatsAppAssistantAgentReadPolicy(Agents, Forms, Knowledge, operations, support);
             Service = new(Agents, RequestValidators.For(new UpdateWhatsAppAssistantAgentRequestValidator()), UnitOfWork,
-                readPolicy, new Cache(), NullLogger<WhatsAppAssistantAgentService>.Instance);
+                readPolicy, new FakeWhatsAppAssistantAgentCache(), NullLogger<WhatsAppAssistantAgentService>.Instance);
         }
 
         private sealed class EnabledSupport : ISupportRequestChannel
@@ -316,10 +315,5 @@ public sealed class WhatsAppAssistantAgentServiceTests
         private readonly CultureInfo previous = CultureInfo.CurrentUICulture;
         public UiCulture(string name) => CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(name);
         public void Dispose() => CultureInfo.CurrentUICulture = previous;
-    }
-
-    private sealed class Cache : IWhatsAppAssistantAgentCache
-    {
-        public Task InvalidateAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
