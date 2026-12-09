@@ -32,6 +32,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<IAiAssistantTurnService, AiAssistantTurnService>();
         services.TryAddScoped<IAiAssistantExecutionService, AiAssistantExecutionService>();
         services.TryAddScoped<IAiAssistantRetentionService, AiAssistantRetentionService>();
+        services.TryAddScoped<AiAssistantRetentionPolicy>();
         services.TryAddScoped<AiAssistantCapabilityCatalogPolicy>();
         services.TryAddScoped<AiAssistantAccessGuard>();
         services.TryAddScoped<AiAssistantTechnicalProfilePolicy>();

@@ -118,7 +118,7 @@ namespace ArquitecturaBase.ArchitectureTests.BackgroundPolling.ApplicationContro
     }
 }
 
-namespace ArquitecturaBase.ArchitectureTests.BackgroundPolling.Messaging
+namespace ArquitecturaBase.ArchitectureTests.BackgroundPolling.HandlerControls
 {
     using ArquitecturaBase.ArchitectureTests.BackgroundPolling.ApplicationControls;
 

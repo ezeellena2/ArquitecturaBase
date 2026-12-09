@@ -125,7 +125,8 @@ public sealed class BackgroundPollingTests
             typeof(BackgroundPollingTests).Assembly,
             typeof(BackgroundPollingTests).Assembly,
             "ArquitecturaBase.ArchitectureTests.BackgroundPolling.ApplicationControls.",
-            controlAllowed);
+            controlAllowed,
+            handlerNamespaceSuffix: ".HandlerControls");
         Assert.Equal(
             [
                 typeof(ControlPollingApplicationService).FullName!,
@@ -239,9 +240,10 @@ public sealed class BackgroundPollingTests
         Assembly applicationAssembly,
         Assembly handlerAssembly,
         string namespacePrefix,
-        Dictionary<string, string> allowedRequestWaits)
+        Dictionary<string, string> allowedRequestWaits,
+        string handlerNamespaceSuffix = ".Messaging")
     {
-        var boundRounds = BoundRoundServices(applicationAssembly, handlerAssembly);
+        var boundRounds = BoundRoundServices(applicationAssembly, handlerAssembly, handlerNamespaceSuffix);
         var waitUsages = FindWaitUsages(applicationAssembly, namespacePrefix);
 
         return
@@ -337,12 +339,12 @@ public sealed class BackgroundPollingTests
         return usages;
     }
 
-    private static HashSet<string> BoundRoundServices(Assembly applicationAssembly, Assembly handlerAssembly)
+    private static HashSet<string> BoundRoundServices(Assembly applicationAssembly, Assembly handlerAssembly, string handlerNamespaceSuffix)
     {
         var handlerContracts = handlerAssembly.GetTypes()
             .Where(type => type.IsClass
                 && type.Name.EndsWith("Handler", StringComparison.Ordinal)
-                && (type.Namespace?.EndsWith(".Messaging", StringComparison.Ordinal) ?? false))
+                && (type.Namespace?.EndsWith(handlerNamespaceSuffix, StringComparison.Ordinal) ?? false))
             .SelectMany(handler => handler.GetConstructors().SelectMany(constructor => constructor.GetParameters()))
             .Select(parameter => parameter.ParameterType)
             .Where(contract => contract.IsInterface && contract.Name.EndsWith("RoundService", StringComparison.Ordinal))

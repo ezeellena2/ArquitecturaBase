@@ -195,6 +195,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUserReader>(new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts());
         services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiConnectionReader>(host.Store);
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.ISystemSettingsReader>(new FakeSystemSettingsReader());
+        services.AddSingleton<AiAssistantRetentionPolicy>();
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IAssistantOperationCompletionSignal>(host.CompletionSignal);
         await using var provider = services.BuildServiceProvider();
 
@@ -236,6 +237,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUserReader>(new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts());
         services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiConnectionReader>(host.Store);
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.ISystemSettingsReader>(new FakeSystemSettingsReader());
+        services.AddSingleton<AiAssistantRetentionPolicy>();
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IAssistantOperationCompletionSignal>(host.CompletionSignal);
         await using var provider = services.BuildServiceProvider();
 

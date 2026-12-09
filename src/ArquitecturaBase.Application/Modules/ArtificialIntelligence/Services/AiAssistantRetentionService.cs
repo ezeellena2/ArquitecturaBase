@@ -1,7 +1,6 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Time;
 using ArquitecturaBase.Application.Interfaces.Channels;
-using Microsoft.Extensions.Logging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
@@ -9,6 +8,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Ser
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
@@ -22,14 +22,18 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
     private readonly AiAssistantLimits limits;
     private readonly TimeProvider timeProvider;
     private readonly ILogger<AiAssistantRetentionService> logger;
-    private readonly IUserReader users;
     private readonly IAiConnectionReader connections;
-    private readonly ISystemSettingsReader settings;
+    private readonly AiAssistantRetentionPolicy policy;
     private readonly IReadOnlyList<IAssistantOperationCompletionSignal> completionSignals;
 
-    public AiAssistantRetentionService(IAiAssistantRepository repository, IUnitOfWork unitOfWork,
-        AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantRetentionService> logger,
-        IUserReader users, IAiConnectionReader connections, ISystemSettingsReader settings,
+    public AiAssistantRetentionService(
+        IAiAssistantRepository repository,
+        IUnitOfWork unitOfWork,
+        AiAssistantLimits limits,
+        TimeProvider timeProvider,
+        ILogger<AiAssistantRetentionService> logger,
+        IAiConnectionReader connections,
+        AiAssistantRetentionPolicy policy,
         IEnumerable<IAssistantOperationCompletionSignal> completionSignals)
     {
         this.repository = repository;
@@ -37,16 +41,21 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
         this.limits = limits;
         this.timeProvider = timeProvider;
         this.logger = logger;
-        this.users = users;
         this.connections = connections;
-        this.settings = settings;
+        this.policy = policy;
         this.completionSignals = [.. completionSignals];
     }
 
-    internal AiAssistantRetentionService(IAiAssistantRepository repository, IUnitOfWork unitOfWork,
-        AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantRetentionService> logger,
-        IUserReader users, IAiConnectionReader connections, ISystemSettingsReader settings)
-        : this(repository, unitOfWork, limits, timeProvider, logger, users, connections, settings, [])
+    internal AiAssistantRetentionService(
+        IAiAssistantRepository repository,
+        IUnitOfWork unitOfWork,
+        AiAssistantLimits limits,
+        TimeProvider timeProvider,
+        ILogger<AiAssistantRetentionService> logger,
+        IUserReader users,
+        IAiConnectionReader connections,
+        ISystemSettingsReader settings)
+        : this(repository, unitOfWork, limits, timeProvider, logger, connections, new AiAssistantRetentionPolicy(users, settings), [])
     {
     }
 
@@ -93,9 +102,7 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
             // I3: a deleted account retires its conversations even once they have no content left. An active turn always keeps its
             // question, so the content purge below cancels it, in this batch or the next one.
             foreach (var conversation in retiring) conversation.Remove(now);
-            var deletedOwners = new HashSet<Guid>();
-            foreach (var owner in turns.Select(t => t.OwnerUserId).Distinct())
-                if (await users.FindByIdAsync(owner, ct) is null) deletedOwners.Add(owner);
+            var deletedOwners = await policy.FindDeletedOwnersAsync(turns.Select(t => t.OwnerUserId), ct);
             foreach (var turn in turns)
             {
                 if (deletedOwners.Contains(turn.OwnerUserId))
@@ -114,7 +121,7 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
                 else turn.PurgeContent();
                 foreach (var tool in await repository.ListToolsAsync(turn.Id, ct)) repository.RemoveTool(tool);
             }
-            var zone = BusinessDay.Zone((await settings.FindPresentationAsync(ct)).DefaultTimeZoneId);
+            var zone = await policy.FindDefaultZoneAsync(ct);
             // PR12: their turns go with them, so what they sent is added first to its month, in this same unit and under the budget lock.
             if (conversations.Count > 0) await KeepUsageAsync([.. conversations.Select(c => c.Id)], zone, ct);
             foreach (var conversation in conversations) repository.RemoveConversation(conversation);
