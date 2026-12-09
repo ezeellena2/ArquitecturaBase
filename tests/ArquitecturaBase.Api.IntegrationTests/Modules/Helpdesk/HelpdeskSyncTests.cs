@@ -330,7 +330,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var pending = await factory.ExecuteScopeAsync(
             services => services.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(Ct));
         var messageId = Assert.IsType<Guid>(pending.PendingRequestId);
-        await host.Services.GetRequiredService<IHelpdeskSyncRoundService>()
+        await using var scope = host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IHelpdeskSyncRoundService>()
             .RunAsync(new HelpdeskSyncPending(messageId, requestId, actorId), Ct);
     }
 

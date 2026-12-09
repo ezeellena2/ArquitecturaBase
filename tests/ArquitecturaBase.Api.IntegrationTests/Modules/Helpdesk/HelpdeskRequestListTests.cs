@@ -156,7 +156,8 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         var pending = await factory.ExecuteScopeAsync(
             services => services.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(Ct));
         var messageId = Assert.IsType<Guid>(pending.PendingRequestId);
-        await host.Services.GetRequiredService<IHelpdeskSyncRoundService>()
+        await using var roundScope = host.Services.CreateAsyncScope();
+        await roundScope.ServiceProvider.GetRequiredService<IHelpdeskSyncRoundService>()
             .RunAsync(new HelpdeskSyncPending(messageId, requestId, followerId), Ct);
 
         using var followerAfterSync = await follower.GetAsync($"{Requests}?search={marker}", Ct);

@@ -17,6 +17,7 @@ internal sealed class HelpdeskArchitectureContribution : IModuleArchitectureCont
     public IReadOnlyCollection<string> StepCoordinators =>
     [
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskSyncService",
+        "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskSyncRoundService",
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskClassificationService",
         "ArquitecturaBase.Application.Modules.Helpdesk.Services.HelpdeskDispatchRoundService",
     ];

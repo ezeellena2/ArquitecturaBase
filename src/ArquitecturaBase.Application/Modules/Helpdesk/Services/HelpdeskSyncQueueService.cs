@@ -29,13 +29,14 @@ internal sealed class HelpdeskSyncQueueService(
             return new HelpdeskRefreshResponse(status.SyncRevision, pending, status.LastQueryFailed);
         }
 
-        if (requestId is not { } targetId)
-            return await QueueAsync(null, null, cancellationToken);
-
-        var actor = await targets.FindActorAsync(targetId, cancellationToken);
-        if (actor.IsFailure) return actor.Error;
-
-        return await QueueAsync(actor.Value is not null ? requestId : null, actor.Value, cancellationToken);
+        Guid? actorUserId = null;
+        if (requestId is { } targetId)
+        {
+            var actor = await targets.FindActorAsync(targetId, cancellationToken);
+            if (actor.IsFailure) return actor.Error;
+            actorUserId = actor.Value;
+        }
+        return await QueueAsync(actorUserId is null ? null : requestId, actorUserId, cancellationToken);
     }
 
     public async Task RequestScheduledAsync(CancellationToken cancellationToken)

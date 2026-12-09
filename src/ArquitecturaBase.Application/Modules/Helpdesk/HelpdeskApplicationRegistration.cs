@@ -56,6 +56,7 @@ public static class HelpdeskApplicationRegistration
         services.TryAddScoped<IHelpdeskSyncSteps, HelpdeskSyncSteps>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILiveNoticeTypeSource, HelpdeskLiveNoticeTypeSource>());
         services.TryAddScoped<IHelpdeskSyncQueueService, HelpdeskSyncQueueService>();
+        services.TryAddScoped<IHelpdeskSyncRoundService, HelpdeskSyncRoundService>();
         services.TryAddScoped<HelpdeskSyncTargetPolicy>();
         services.TryAddScoped<IHelpdeskSyncService, HelpdeskSyncService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<UpdateHelpdeskSettingsRequest>, UpdateHelpdeskSettingsRequestValidator>());

@@ -73,7 +73,6 @@ public static class HelpdeskInfrastructureRegistration
     {
         services.AddOptions<HelpdeskDispatchWorkerOptions>().BindConfiguration(HelpdeskDispatchWorkerOptions.SectionName);
         services.AddSingleton<HelpdeskDispatchProcessor>();
-        services.AddSingleton<IHelpdeskSyncRoundService, HelpdeskSyncProcessor>();
         services.AddSingleton<IHelpdeskDispatchProcessor>(provider => provider.GetRequiredService<HelpdeskDispatchProcessor>());
         AddDispatchQueue(services, configuration);
         services.AddSingleton<HelpdeskClosedRequestRetentionJob>();
@@ -106,6 +105,7 @@ public static class HelpdeskInfrastructureRegistration
             wolverine.LocalQueue(SyncQueue).Sequential();
             wolverine.PublishMessage<HelpdeskSyncPending>().ToLocalQueue(SyncQueue);
             wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IHelpdeskDispatchRoundService>();
+            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IHelpdeskSyncRoundService>();
             wolverine.LocalQueue(DispatchQueue).Sequential();
             wolverine.PublishMessage<HelpdeskDispatchesPending>().ToLocalQueue(DispatchQueue);
         });
