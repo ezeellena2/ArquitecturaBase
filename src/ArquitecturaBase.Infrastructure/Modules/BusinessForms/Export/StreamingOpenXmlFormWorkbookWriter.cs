@@ -1,10 +1,11 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
@@ -22,16 +23,8 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         var transferred = false;
         try
         {
-            using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook))
-            {
-                var workbook = document.AddWorkbookPart();
-                var worksheet = workbook.AddNewPart<WorksheetPart>();
-                workbook.Workbook = new Workbook(new Sheets(new Sheet { Id = workbook.GetIdOfPart(worksheet), SheetId = 1, Name = sheet.Name }));
-                var styles = new WorkbookStyles();
-                var written = await WriteSheetAsync(worksheet, sheet, styles, cancellationToken);
-                if (written.IsFailure) return written.Error;
-                workbook.AddNewPart<WorkbookStylesPart>().Stylesheet = styles.Sheet;
-            }
+            var written = await WriteArchiveAsync(stream, sheet, cancellationToken);
+            if (written.IsFailure) return written.Error;
             cancellationToken.ThrowIfCancellationRequested();
             stream.Position = 0;
             transferred = true;
@@ -43,7 +36,58 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         }
     }
 
-    private static async Task<Result> WriteSheetAsync(WorksheetPart worksheet, FormWorkbookStreamSheet sheet, WorkbookStyles styles,
+    internal static async Task<Result> WriteArchiveAsync(Stream output, FormWorkbookStreamSheet sheet, CancellationToken cancellationToken)
+    {
+        // Opening a SpreadsheetDocument for editing uses ZIP Update mode, which retains each whole uncompressed part.
+        // This workbook has fixed parts and relationships, so creation mode compresses the sheet directly into the output.
+        using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var styles = new WorkbookStyles();
+        using (var worksheet = archive.CreateEntry("xl/worksheets/sheet1.xml").Open())
+        {
+            var written = await WriteSheetAsync(worksheet, sheet, styles, cancellationToken);
+            if (written.IsFailure) return written.Error;
+        }
+
+        WritePart(archive, "xl/workbook.xml", new Workbook(new BookViews(new WorkbookView()),
+            new Sheets(new Sheet { Id = "rId1", SheetId = 1, Name = sheet.Name })));
+        WritePart(archive, "xl/styles.xml", styles.Sheet);
+        WritePart(archive, "_rels/.rels", """
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>
+            """);
+        WritePart(archive, "xl/_rels/workbook.xml.rels", """
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+              <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+            </Relationships>
+            """);
+        WritePart(archive, "[Content_Types].xml", """
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+              <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+              <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+              <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+            </Types>
+            """);
+        return Result.Success();
+    }
+
+    private static void WritePart(ZipArchive archive, string path, OpenXmlElement element)
+    {
+        using var part = archive.CreateEntry(path).Open();
+        using var writer = OpenXmlWriter.Create(part);
+        writer.WriteElement(element);
+    }
+
+    private static void WritePart(ZipArchive archive, string path, string xml)
+    {
+        using var part = archive.CreateEntry(path).Open();
+        using var writer = new StreamWriter(part, Encoding.UTF8);
+        writer.Write(xml);
+    }
+
+    private static async Task<Result> WriteSheetAsync(Stream worksheet, FormWorkbookStreamSheet sheet, WorkbookStyles styles,
         CancellationToken cancellationToken)
     {
         // Columns precede sheetData in XLSX. Retain the same first 200 rows used to measure widths, then consume the rest once.
@@ -86,7 +130,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
 
     private static void WriteHeader(OpenXmlWriter writer, IReadOnlyList<string> headers)
     {
-        writer.WriteStartElement(new Row { RowIndex = 1, StyleIndex = WorkbookStyles.Header, CustomFormat = true });
+        writer.WriteStartElement(new Row { RowIndex = 1, StyleIndex = WorkbookStyles.HeaderRow, CustomFormat = true });
         for (var column = 0; column < headers.Count; column++)
             writer.WriteElement(TextCell(CellReference(column, 1), WorkbookStyles.Header, headers[column]));
         writer.WriteEndElement();
@@ -172,11 +216,13 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
 
     private sealed class WorkbookStyles
     {
-        internal const uint Header = 1;
+        internal const uint HeaderRow = 1;
+        internal const uint Header = 2;
         private readonly Dictionary<string, uint> formats = new(StringComparer.Ordinal);
         private readonly Dictionary<(uint Format, bool Border), uint> indices = new() { [(0, false)] = 0 };
         private readonly NumberingFormats numbers = new();
-        private readonly CellFormats cells = new(new CellFormat(), new CellFormat { FontId = 1, FillId = 2, ApplyFont = true, ApplyFill = true });
+        private readonly CellFormats cells = new(new CellFormat(), new CellFormat { FontId = 1, ApplyFont = true },
+            new CellFormat { FontId = 1, FillId = 2, ApplyFont = true, ApplyFill = true });
 
         internal Stylesheet Sheet => new(numbers,
             new Fonts(DefaultFont(), new Font(new Bold(), new FontSize { Val = 11 }, new FontName { Val = "Calibri" })),

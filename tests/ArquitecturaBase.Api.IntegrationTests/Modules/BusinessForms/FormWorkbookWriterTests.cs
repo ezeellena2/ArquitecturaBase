@@ -7,6 +7,32 @@ using ClosedXML.Excel;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task The_zip_receives_compressed_worksheet_data_before_all_rows_are_read()
+    {
+        using var archiveStream = new MemoryStream();
+        var ct = TestContext.Current.CancellationToken;
+        var result = await StreamingOpenXmlFormWorkbookWriter.WriteArchiveAsync(archiveStream,
+            new(["Text"], ManyRows(archiveStream, ct), "Responses", "dd/mm/yyyy", "dd/mm/yyyy h:mm"), ct);
+
+        Assert.True(result.IsSuccess);
+        archiveStream.Position = 0;
+        using var workbook = new XLWorkbook(archiveStream);
+        Assert.Equal(3_001, workbook.Worksheet(1).LastRowUsed()!.RowNumber());
+    }
+
+    private static async IAsyncEnumerable<Result<FormWorkbookRow>> ManyRows(MemoryStream archiveStream,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        for (var index = 0; index < 3_000; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (index == 2_500) Assert.True(archiveStream.Length > 4096, "Worksheet bytes must reach the output before the last row.");
+            yield return new FormWorkbookRow([new("text", Guid.NewGuid().ToString("N"))], false);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
