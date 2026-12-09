@@ -83,7 +83,8 @@ internal sealed class AiAssistantService(IAiAssistantRepository repository, IUni
                 // Another conversation that took the same reading or transcript keeps the copy sealed in its turn.
                 var turnIds = sources.Where(source => conversations.GetValueOrDefault(source.ConversationId)?.ChannelId == source.ChannelId)
                     .Select(source => source.TurnId).Distinct().ToArray();
-                foreach (var named in await repository.ListNamedTurnsAsync(userId, turnIds, ct)) named.PurgeContent();
+                if (turnIds.Length > 0)
+                    foreach (var named in await repository.ListNamedTurnsAsync(userId, turnIds, ct)) named.PurgeContent();
                 return Result.Success();
             }, CommitPolicy.OnSuccess, cancellationToken);
         });
@@ -100,6 +101,7 @@ internal sealed class AiAssistantService(IAiAssistantRepository repository, IUni
             if (AiAssistantHomeDocumentPolicy.TryParseKey(row.AttachmentKey, out var document))
                 named.Add((document, AiAssistantChannelPolicy.HomeDocumentChannelId));
         }
+        if (named.Count == 0) return [];
         var receipts = (await repository.ListNamedReceiptsAsync(userId, [.. named.Select(source => source.RequestId).Distinct()], ct))
             .ToDictionary(receipt => receipt.RequestId);
         var sources = new List<(Guid, Guid, string)>(named.Count);
