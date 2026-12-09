@@ -10,7 +10,10 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 internal sealed class FormsTestModule : IApiTestModule
 {
     public async Task ConfigureSchemaAsync(ApplicationDbContext db, CancellationToken cancellationToken) =>
-        await db.Database.ExecuteSqlRawAsync(FormCatalogReferenceSql.Up, cancellationToken);
+        // ExecuteSqlRaw treats PostgreSQL JSON paths such as {0} as composite-format placeholders.
+        await db.Database.ExecuteSqlRawAsync(
+            FormCatalogReferenceSql.Up.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal),
+            cancellationToken);
 
     public IReadOnlyCollection<string> Routes => [
         "GET /api/forms/recipient-samples", "POST /api/forms/definitions/{id:guid}/recipient-previews", "POST /api/forms/recipient-maximums",
