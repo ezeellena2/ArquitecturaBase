@@ -55,8 +55,12 @@ internal sealed partial class FormCatalogReader
                 ('title', title, {3}::integer),
                 ('description', description, {4}::integer)
             ) AS too_long(kind, text, limit_length)
-            WHERE length(too_long.text) + length(regexp_replace(too_long.text COLLATE "C", U&'[^\+010000-\+10FFFF]', '', 'g'))
-                > too_long.limit_length
+            WHERE CASE
+                WHEN length(too_long.text) > too_long.limit_length THEN true
+                WHEN octet_length(too_long.text) <= too_long.limit_length THEN false
+                ELSE 2 * length(too_long.text) - length(regexp_replace(too_long.text COLLATE "C", U&'[\+010000-\+10FFFF]', '', 'g'))
+                    > too_long.limit_length
+            END
         )
         SELECT cultures.culture AS "Culture",
             count(failures.kind) FILTER (WHERE kind = 'title')::integer AS "TitleCount",
