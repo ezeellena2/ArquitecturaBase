@@ -2,10 +2,8 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
-using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Services.Connection;
 using ArquitecturaBase.Domain.Modules.Arca;
-using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Domain.Modules.Arca.Invoicing;
 
 namespace ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
@@ -17,25 +15,21 @@ namespace ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
 internal sealed class ArcaStructuredCatalogFeed(
     IArcaConnectionReader connections,
     ArcaServiceSessionIssuer access,
-    IArcaInvoicingClient client,
+    IArcaCatalogFeedCache cache,
     TimeProvider timeProvider) : IStructuredCatalogFeed
 {
-    private static readonly ArcaServiceCode Wsfe = ArcaServiceCode.Create("wsfe")!.Value;
-
     public IReadOnlyList<StructuredFeedCatalog> Catalogs => ArcaCatalogFeedPolicy.Catalogs;
 
     public Task<bool> IsReadyAsync(CancellationToken cancellationToken) =>
-        connections.ExistsActiveServiceAsync(Wsfe, cancellationToken);
+        connections.ExistsActiveServiceAsync(ArcaCatalogFeedPolicy.Service, cancellationToken);
 
     public async Task<StructuredFeedReadResponse> ReadAsync(string catalogKey, CancellationToken cancellationToken)
     {
-        if (ArcaCatalogFeedPolicy.Table(catalogKey) is not { } table) return StructuredFeedReadResponse.Failed(ArcaInvoicingErrors.CatalogUnknown.Code);
-        // H4: only with Facturación chosen and the connection active; otherwise why, without asking ARCA for a ticket.
-        var session = await access.OpenChosenAsync(Wsfe, cancellationToken);
+        if (ArcaCatalogFeedPolicy.Table(catalogKey) is null) return StructuredFeedReadResponse.Failed(ArcaInvoicingErrors.CatalogUnknown.Code);
+        // A cached table still requires an active, authorized connection and a ticket that represents the company.
+        var session = await access.OpenChosenAsync(ArcaCatalogFeedPolicy.Service, cancellationToken);
         if (session.IsFailure) return StructuredFeedReadResponse.Failed(session.Error.Code);
-        var reply = await client.ListParametersAsync(session.Value.Certificate, session.Value.Ticket, table, cancellationToken);
-        return reply is { Status: ArcaServiceCheckStatus.Ready, Value: { } rows }
-            ? new StructuredFeedReadResponse(ArcaCatalogFeedPolicy.Items(catalogKey, rows, ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime)))
-            : StructuredFeedReadResponse.Failed(ArcaServiceSessionIssuer.Failure(reply.Status).Code);
+        var today = ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime);
+        return await cache.ReadAsync(session.Value.Certificate.ConnectionId, catalogKey, today, cancellationToken);
     }
 }

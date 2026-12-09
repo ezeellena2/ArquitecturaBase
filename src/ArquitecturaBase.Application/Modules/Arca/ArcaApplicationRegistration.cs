@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Channels.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Configuration;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Channels.Connection;
+using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Invoicing;
@@ -77,6 +78,7 @@ public static class ArcaApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordIssuer, ArcaStructuredRecordIssuer>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredPartyLookup, ArcaStructuredPartyLookup>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredCatalogFeed, ArcaStructuredCatalogFeed>());
+        services.TryAddScoped<IArcaCatalogFeedSource, ArcaCatalogFeedSource>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStructuredFormStandardSource, ArcaInvoiceStandardSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IArcaServiceDefinition, ArcaInvoicingServiceDefinition>());
     }

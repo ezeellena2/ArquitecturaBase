@@ -47,12 +47,14 @@ internal sealed class ArcaServiceSessionIssuer(IArcaConnectionReader reader, IAr
     /// otherwise it answers why without asking ARCA for a ticket that would not serve. A service just added waits for a passing
     /// test (B4).
     /// </summary>
-    public async Task<Result<ArcaServiceSession>> OpenChosenAsync(ArcaServiceCode service, CancellationToken cancellationToken)
+    public async Task<Result<ArcaServiceSession>> OpenChosenAsync(ArcaServiceCode service, CancellationToken cancellationToken,
+        Guid? expectedConnectionId = null)
     {
         if (await reader.FindAsync(cancellationToken) is not { } connection) return ArcaConnectionErrors.NotConnected;
+        if (expectedConnectionId is { } expected && expected != connection.Id) return ArcaConnectionErrors.RevisionConflict;
         if (!connection.EnabledServices.Contains(service.Value, StringComparer.Ordinal)) return ArcaConnectionErrors.ServiceNotChosen;
         if (connection.Status != ArcaConnectionStatus.Active) return ArcaConnectionErrors.NotActive;
-        return await OpenAsync(service, cancellationToken);
+        return await OpenAsync(service, onBehalfOfCompany: true, cancellationToken, connection.Id);
     }
 
     private async Task<Result<ArcaServiceSession>> OpenAsync(ArcaServiceCode service, bool onBehalfOfCompany,

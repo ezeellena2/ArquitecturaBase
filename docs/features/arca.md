@@ -186,7 +186,9 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   Facturación elegida o con la conexión que no está activa (también la que espera una prueba después de sumar un servicio),
   devuelven `Arca.Connection.ServiceNotChosen` o `Arca.Connection.NotActive` sin pedir un ticket a ARCA (H4). Una
   descripción de más de 30 caracteres, lo que admite una opción, se corta con «…»; una clave que ARCA no mantiene devuelve
-  `Arca.Invoicing.CatalogUnknown`.
+  `Arca.Invoicing.CatalogUnknown`. Las tablas respondidas con éxito se comparten en Redis durante seis horas por conexión,
+  catálogo y día de negocio. Cada lectura valida la sesión de la conexión, incluso si la tabla está cacheada. Cuando Redis
+  no responde, se lee WSFEv1 con una sesión del scope de respaldo.
 - **El emisor de formularios** (`ArcaStructuredRecordIssuer`): la fuente y la clave del estándar son `arca.invoice`. Lee los
   datos atados de la «Factura» (el cliente de «Clientes» con `tax_id`, `legal_name`, `vat_condition` y `address`, o consumidor
   final sin CUIT; el nombre del receptor es `legal_name` cuando viene y no está vacío y, si no, el texto de la opción, así que un

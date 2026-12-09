@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Resources;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
+using ArquitecturaBase.Domain.Modules.Arca.Connection;
 
 namespace ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
 
@@ -14,6 +15,7 @@ namespace ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
 internal static class ArcaCatalogFeedPolicy
 {
     public const string Exempt = "exempt", NotTaxed = "not-taxed";
+    public static readonly ArcaServiceCode Service = ArcaServiceCode.Create("wsfe")!.Value;
     private static readonly string[] Cultures = ["es", "en"];
     private static readonly ResourceManager Texts = new("ArquitecturaBase.Application.Modules.Arca.Resources.Invoicing", typeof(ArcaCatalogFeedPolicy).Assembly);
     private static readonly StructuredFormStandardFolder Folder = new("arca", new Dictionary<string, string> { ["es"] = "ARCA", ["en"] = "ARCA" });

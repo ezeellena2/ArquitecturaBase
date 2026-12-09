@@ -10,4 +10,7 @@ se devuelve la respuesta que ya llegó. Si se agota la espera por otro llenado, 
 respaldo usa `IArcaConnectionReader` en un scope propio. El proveedor reserva en PostgreSQL cuando tiene que renovar y el
 almacén invalida la proyección después del commit.
 
+`Invoicing/ArcaCatalogFeedCache` comparte las tablas de WSFEv1 por conexión, catálogo y día. El feed valida la sesión
+antes de consultar Redis. El llenado y el respaldo obtienen su ticket en el scope de la fuente.
+
 Hereda las instrucciones del proyecto. Sus decisiones son el [ADR 0023](../../../../docs/decisions/0023-arca-como-modulo-opcional.md), el [ADR 0025](../../../../docs/decisions/0025-familias-de-servicios-arca.md) y el [ADR 0027](../../../../docs/decisions/0027-delegacion-guiada-arca.md); la configuración, [configurar ARCA](../../../../docs/guides/configurar-arca.md). No importar otros módulos. Actualizar mapa y fuentes con un cambio de responsabilidad.
