@@ -9,23 +9,29 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessFo
 /// What the detail of a response describes with the app's form (VF1-A), over the responses of a <see cref="FakeFormResponseReader"/>:
 /// the version of each one, published, without rules, issuers or person data and with catalogs that are no longer there.
 /// </summary>
-internal sealed class FormResponseEntryDouble : IFormEntryReader
+internal sealed class FormResponseEntryDouble : IFormEntryReader, IFormEntryManualCatalogReader
 {
     private const string SubmitLabel = "{\"es\":\"Enviar\",\"en\":\"Submit\"}";
     private readonly FakeFormResponseReader responses;
-    private readonly FormEntryCatalogPolicy catalogs;
+    private readonly FormResponseEntryCatalogPolicy catalogs;
     private readonly FormEntryVersionPolicy describer;
 
     public FormResponseEntryDouble(FakeFormResponseReader responses)
     {
         this.responses = responses;
         var sources = new FormCatalogPreparationFixture { CatalogMissing = true };
-        catalogs = new(new FormCatalogOptionsPolicy(sources, sources, new FormCatalogPersonReader()), this, sources);
-        describer = new(this, catalogs, new(sources.Rules, sources), new FakeFormSettingsReader(), new([], sources.Rules));
+        var options = new FormCatalogOptionsPolicy(sources, sources, new FormCatalogPersonReader());
+        var entryCatalogs = new FormEntryCatalogPolicy(options, this, sources);
+        catalogs = new(entryCatalogs, options, this);
+        describer = new(this, entryCatalogs, new(sources.Rules, sources), new FakeFormSettingsReader(), new([], sources.Rules));
     }
 
     /// <summary>The detail's form over these responses, with whether the person reading may correct them.</summary>
-    public FormResponseEntryPolicy Policy(FormRecordAmendmentGuard amendments) => new(describer, catalogs, amendments);
+    public FormResponseEntryPolicy Policy(FormRecordAmendmentGuard amendments) => new(this, describer, catalogs, amendments);
+
+    public Task<FormEntryManualCatalogBatchRow> FindAsync(IReadOnlyList<FormEntryManualOptionProbe> probes,
+        IReadOnlyList<FormEntrySavedGroupProbe> saved, CancellationToken cancellationToken) =>
+        Task.FromResult(new FormEntryManualCatalogBatchRow([], []));
 
     public Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken)
     {

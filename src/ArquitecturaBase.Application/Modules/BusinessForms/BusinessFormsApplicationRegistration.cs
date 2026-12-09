@@ -107,6 +107,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<FormEntryVersionPolicy>();
         services.TryAddScoped<IFormRecordVoidService, FormRecordVoidService>();
         services.TryAddScoped<FormEntryCatalogPolicy>();
+        services.TryAddScoped<FormResponseEntryCatalogPolicy>();
         services.TryAddScoped<FormResponseEntryPolicy>();
         services.TryAddScoped<FormEntryRecorder>();
         services.TryAddScoped<IFormEntryService, FormEntryService>();

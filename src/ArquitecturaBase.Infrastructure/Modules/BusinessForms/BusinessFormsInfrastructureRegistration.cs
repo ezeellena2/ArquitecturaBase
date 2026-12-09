@@ -71,6 +71,7 @@ public static class BusinessFormsInfrastructureRegistration
         services.TryAddScoped<IFormPublicationReader, FormPublicationReader>();
         services.TryAddScoped<IFormSelectionReader, FormSelectionReader>();
         services.TryAddScoped<IFormEntryReader, FormEntryReader>();
+        services.TryAddScoped<IFormEntryManualCatalogReader, FormEntryManualCatalogReader>();
         services.TryAddScoped<IFormRecordRepository, FormRecordRepository>();
         services.TryAddScoped<IFormRecordReader, FormRecordReader>();
         services.TryAddScoped<IFormResponseReader, FormResponseReader>();

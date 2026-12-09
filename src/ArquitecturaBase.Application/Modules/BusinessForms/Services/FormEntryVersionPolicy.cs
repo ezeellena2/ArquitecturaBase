@@ -21,39 +21,32 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
         if (definition.Deactivated) return FormEntryErrors.Unavailable;
         if (definition.Version is not { } version) return FormDefinitionErrors.NotFound;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
-        return (await DescribeAsync(definition, version, schema, person, cancellationToken), schema);
-    }
-
-    /// <summary>The published version a response was answered with, also once the form is deactivated: an old response is still read.</summary>
-    public async Task<Result<(FormEntryResponse Entry, IReadOnlyDictionary<Guid, FormCatalogSourceRow> CatalogSources)>> DescribeVersionAsync(
-        Guid definitionId, Guid versionId, Guid person, FormVersionSchema savedSchema, CancellationToken cancellationToken)
-    {
-        var definition = await reader.FindDefinitionAsync(definitionId, versionId, cancellationToken);
-        if (definition is null || definition.Version is not { } version) return FormDefinitionErrors.NotFound;
-        var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
-        var sources = await catalogs.LoadSourcesAsync(schema, savedSchema, cancellationToken);
-        var entry = await DescribeAsync(definition, version, schema, person, cancellationToken, sources);
-        return (entry, sources);
-    }
-
-    private async Task<FormEntryResponse> DescribeAsync(FormEntryDefinitionRow definition, FormEntryVersionRow version, FormVersionSchema schema,
-        Guid person, CancellationToken cancellationToken, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
-    {
-        var definitionId = definition.DefinitionId;
         var culture = await CultureAsync(definitionId, version, schema, cancellationToken);
         FormPersonRecipientDataRow? personData = null;
+        var descriptions = new Dictionary<Guid, FormEntryCatalogResponse>();
+        foreach (var question in schema.Questions)
+        {
+            if (question.Source?.Catalog is null) continue;
+            var described = await catalogs.DescribeAsync(person, question, culture, personData, cancellationToken);
+            descriptions.Add(question.FieldId, described.Catalog);
+            personData = described.PersonData;
+        }
+        return (await EntryAsync(definition, version, schema, culture, descriptions, cancellationToken), schema);
+    }
+
+    public async Task<FormEntryResponse> EntryAsync(FormEntryDefinitionRow definition, FormEntryVersionRow version, FormVersionSchema schema,
+        string culture, IReadOnlyDictionary<Guid, FormEntryCatalogResponse> descriptions, CancellationToken cancellationToken)
+    {
+        var definitionId = definition.DefinitionId;
         var questions = new List<FormEntryQuestionResponse>(schema.Questions.Count);
         // A published section has questions below it: its title goes on the first one.
         var sections = (schema.Sections ?? []).GroupBy(section => section.Start).ToDictionary(group => group.Key, group => group.Last().Title);
         foreach (var question in schema.Questions)
         {
-            FormEntryCatalogResponse? catalog = null;
-            if (question.Source?.Catalog is not null)
-                (catalog, personData) = await catalogs.DescribeAsync(person, question, culture, personData, cancellationToken, catalogSources);
             questions.Add(new(question.FieldId, question.Type, FormRecordPresentationPolicy.Text(question.Label, culture),
                 Help(question, culture), question.Required, question.MaxLength,
                 question.Options?.Select(option => new FormEntryChoiceResponse(option.ChoiceId, FormRecordPresentationPolicy.Text(option.Label, culture))).ToArray(),
-                question.Selection, question.Files, catalog)
+                question.Selection, question.Files, descriptions.GetValueOrDefault(question.FieldId))
             {
                 Section = sections.TryGetValue(questions.Count, out var title) ? FormRecordPresentationPolicy.Text(title, culture) : null,
                 Rows = question.Rows, Repeated = question.Repeated,

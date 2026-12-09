@@ -86,6 +86,17 @@ public sealed class FormEntryDependentListHttpTests(ApiFactory factory)
         using var sent = await first.PostAsync($"/api/forms/entries/{scenario.DefinitionId}",
             Send(versionId, Choice(zoneId, scenario.CentralId), Choice(supplierId, scenario.FirstItemId)), Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
+        using var detail = await first.GetAsync($"/api/forms/records/{recordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var responseEntry = (await detail.ReadJsonAsync()).GetProperty("entry");
+        var detailQuestions = responseEntry.GetProperty("entry").GetProperty("questions");
+        var detailCatalog = detailQuestions[1].GetProperty("catalog");
+        Assert.Equal([zoneId], detailCatalog.GetProperty("dependsOn").EnumerateArray().Select(id => id.GetGuid()));
+        Assert.Equal(JsonValueKind.Null, detailCatalog.GetProperty("onlyOption").ValueKind);
+        var savedSupplier = Assert.Single(responseEntry.GetProperty("answers").EnumerateArray(),
+            answer => answer.GetProperty("fieldId").GetGuid() == supplierId);
+        Assert.Equal(scenario.FirstItemId, savedSupplier.GetProperty("options")[0].GetProperty("id").GetGuid());
 
         var forms = await scenario.ScopeAsync(services => services.GetRequiredService<IFormSelectionReader>()
             .ListAsync("es", new ListStructuredFormsRequest { PageSize = 100 }, Ct));

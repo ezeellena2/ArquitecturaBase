@@ -182,20 +182,27 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     public async Task<IReadOnlyList<StructuredFormCatalogOption>> ManualOptionsAsync(FormCatalogQuestionSource source,
         IReadOnlyList<FormCatalogStoredItemRow> items, string culture, CancellationToken ct)
     {
-        var catalog = source.Catalog!;
-        var presentation = source.Presentation;
-        var valueType = ValueType(catalog);
-        HashSet<string> selected = presentation is null ? new(StringComparer.Ordinal) : presentation.Title.Concat(presentation.Description).ToHashSet(StringComparer.Ordinal);
-        var sources = await FormCatalogFieldPresentation.SourcesAsync(source.Fields.Where(field => selected.Contains(field.Id.ToString("D"))).ToArray(), catalogs, ct);
+        var sources = await FormCatalogFieldPresentation.SourcesAsync(PresentationFields(source), catalogs, ct);
         var sourceItems = sources.Values.SelectMany(values => values).ToDictionary(item => item.Id);
         return items.Where(item => item.IsActive).OrderBy(item => item.Position).ThenBy(item => item.Id)
-            .Select(item =>
-            {
-                var shown = presentation is null ? null : FormCatalogPresentationPolicy.Compose(presentation,
-                    FormCatalogFieldPresentation.Values(item, source.Fields, sourceItems, culture, catalog.ValueType));
-                return new StructuredFormCatalogOption(item.Id, item.TextFor(culture), item.DetailFor(culture), ManualTexts(item),
-                    valueType is null ? null : item.Value, shown is null ? null : new(shown.Title, shown.Description));
-            }).ToArray();
+            .Select(item => ManualOption(source, item, sourceItems, culture)).ToArray();
+    }
+
+    internal static BusinessFormCatalogField[] PresentationFields(FormCatalogQuestionSource source)
+    {
+        if (source.Presentation is not { } presentation) return [];
+        var selected = presentation.Title.Concat(presentation.Description).ToHashSet(StringComparer.Ordinal);
+        return source.Fields.Where(field => selected.Contains(field.Id.ToString("D"))).ToArray();
+    }
+
+    internal static StructuredFormCatalogOption ManualOption(FormCatalogQuestionSource source, FormCatalogStoredItemRow item,
+        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> sourceItems, string culture)
+    {
+        var catalog = source.Catalog!;
+        var shown = source.Presentation is null ? null : FormCatalogPresentationPolicy.Compose(source.Presentation,
+            FormCatalogFieldPresentation.Values(item, source.Fields, sourceItems, culture, catalog.ValueType));
+        return new StructuredFormCatalogOption(item.Id, item.TextFor(culture), item.DetailFor(culture), ManualTexts(item),
+            ValueType(catalog) is null ? null : item.Value, shown is null ? null : new(shown.Title, shown.Description));
     }
 
     public static IReadOnlyList<StructuredFormCatalogOption> FilterOptions(IReadOnlyList<FormCatalogFilterOptionResponse> items,

@@ -26,30 +26,47 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     }
 
     public async Task<(FormEntryCatalogResponse Catalog, FormPersonRecipientDataRow? PersonData)> DescribeAsync(Guid recipient,
-        CanonicalFormField question, string culture, FormPersonRecipientDataRow? personData, CancellationToken ct,
-        IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
+        CanonicalFormField question, string culture, FormPersonRecipientDataRow? personData, CancellationToken ct)
     {
         var questionSource = question.Source!;
         var catalogId = questionSource.Catalog!.Value;
-        var source = catalogSources is null
-            ? await options.ResolveAsync(recipient, question, personData, ct)
-            : await options.ResolveAsync(recipient, question, catalogSources.GetValueOrDefault(catalogId), personData, ct);
-        var groupBy = questionSource.GroupBy is { } fieldId
-            ? GroupBy(fieldId, await FindSourceAsync(catalogId, catalogSources, ct), culture) : null;
-        // A list that depends on other answers waits for them: what it can offer is known only once they are chosen.
-        if (source.Issue == FormRecordErrors.CatalogDependsOnAnswer.Code)
-            return (new(null, null, null) { DependsOn = questionSource.Match!.Where(match => match.QuestionId is not null)
-                .Select(match => match.QuestionId!.Value).Distinct().ToArray(), GroupBy = groupBy }, source.PersonData);
-        if (source.Issue is { } issue) return (new(null, issue, source.MissingData), source.PersonData);
+        var source = await options.ResolveAsync(recipient, question, personData, ct);
+        var groupBy = questionSource.GroupBy is null ? null
+            : DescribeGroup(GroupField(questionSource.GroupBy, await FindSourceAsync(catalogId, ct)), culture);
+        return (await DescribeResolvedAsync(recipient, question, source, groupBy, culture, ct), source.PersonData);
+    }
+
+    internal async Task<FormEntryCatalogResponse> DescribeResolvedAsync(Guid recipient, CanonicalFormField question,
+        FormCatalogQuestionSource source, FormEntryGroupByResponse? groupBy, string culture, CancellationToken ct)
+    {
+        if (DescribeIssue(question, source, groupBy) is { } issue) return issue;
         var page = await PageAsync(recipient, source, new(source.Catalog!.Id, source.Containment, null, null, 1, 2, culture), culture, ct);
-        if (page.TotalCount == 0 && question.Required) return (new(null, FormRecordErrors.CatalogEmpty.Code, null), source.PersonData);
-        if (question.Selection is { } selection && page.TotalCount < selection.MinSelected)
-            return (new(null, FormRecordErrors.CatalogInsufficientOptions.Code, null), source.PersonData);
+        if (DescribeAvailability(question, page.TotalCount) is { } unavailable) return unavailable;
         // IV1-A: the option a new answer starts with, while the filters offer it; the only option the filters leave is chosen anyway.
-        var starts = page.TotalCount > 1 && questionSource.Default is { } option
+        var starts = page.TotalCount > 1 && question.Source!.Default is { } option
             ? (await PageAsync(recipient, source, new(source.Catalog!.Id, source.Containment, null, [option], 1, 1, culture), culture, ct)).Items.SingleOrDefault()
             : null;
-        return (new(page.TotalCount == 1 ? page.Items[0] : null, null, null) { GroupBy = groupBy, Default = starts }, source.PersonData);
+        return new(page.TotalCount == 1 ? page.Items[0] : null, null, null) { GroupBy = groupBy, Default = starts };
+    }
+
+    private static FormEntryCatalogResponse? DescribeIssue(CanonicalFormField question, FormCatalogQuestionSource source,
+        FormEntryGroupByResponse? groupBy)
+    {
+        // For a list that depends on other answers, the options are known only when those answers are chosen.
+        if (source.Issue == FormRecordErrors.CatalogDependsOnAnswer.Code)
+            return new(null, null, null)
+            {
+                DependsOn = question.Source!.Match!.Select(match => match.QuestionId).OfType<Guid>().Distinct().ToArray(),
+                GroupBy = groupBy,
+            };
+        return source.Issue is { } issue ? new(null, issue, source.MissingData) : null;
+    }
+
+    internal static FormEntryCatalogResponse? DescribeAvailability(CanonicalFormField question, int count)
+    {
+        if (count == 0 && question.Required) return new(null, FormRecordErrors.CatalogEmpty.Code, null);
+        return question.Selection is { } selection && count < selection.MinSelected
+            ? new(null, FormRecordErrors.CatalogInsufficientOptions.Code, null) : null;
     }
 
     public async Task<Result<PagedResult<FormEntryOptionResponse>>> ListAsync(Guid recipient, CanonicalFormField question, string culture,
@@ -87,20 +104,19 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     }
 
     // The field a question chooses first by, named in the content language; none if its catalog no longer has it.
-    private static FormEntryGroupByResponse? GroupBy(Guid groupBy, FormCatalogSourceRow? catalog, string culture)
-    {
-        if (catalog is not { Kind: "Manual" })
-            return null;
-        var field = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(value => value.Id == groupBy);
-        return field is null ? null : new(field.Id, FormRecordPresentationPolicy.Text(field.Name, culture));
-    }
+    internal static BusinessFormCatalogField? GroupField(Guid? groupBy, FormCatalogSourceRow? catalog) =>
+        groupBy is not null && catalog is { Kind: "Manual" }
+            ? FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(field => field.Id == groupBy) : null;
+
+    internal static FormEntryGroupByResponse? DescribeGroup(BusinessFormCatalogField? field, string culture) =>
+        field is null ? null : new(field.Id, FormRecordPresentationPolicy.Text(field.Name, culture));
 
     /// <summary>
     /// LD1-A: a correction starts the first list with the value the saved option has now in the field to choose first, presented
     /// like the values of the list, in the items of the block too. An option the catalog no longer has gets no value.
     /// </summary>
     public async Task<IReadOnlyList<FormEntryCorrectionAnswer>> WithGroupsAsync(FormVersionSchema schema, IReadOnlyList<FormEntryCorrectionAnswer> answers,
-        string culture, CancellationToken ct, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
+        string culture, CancellationToken ct)
     {
         var questions = schema.Questions.Where(question => question.Source is { Catalog: not null, GroupBy: not null }).ToDictionary(question => question.FieldId);
         if (questions.Count == 0) return answers;
@@ -123,8 +139,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
             }
             if (!questions.TryGetValue(answer.FieldId, out var question) || answer.Options is not [var option]) return answer;
             if (!values.TryGetValue(question.FieldId, out var group))
-                values[question.FieldId] = group = await GroupValuesAsync(question, selected[question.FieldId].Distinct().ToArray(),
-                    culture, catalogSources, ct);
+                values[question.FieldId] = group = await GroupValuesAsync(question, selected[question.FieldId].Distinct().ToArray(), culture, ct);
             return group?.Invoke(option.Id) is { } value ? answer with { Group = value } : answer;
         }
         var grouped = new List<FormEntryCorrectionAnswer>();
@@ -134,13 +149,13 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
 
     // The group value of each saved option, or null without the field the question chooses first by.
     private async Task<Func<Guid, FormEntryGroupResponse?>?> GroupValuesAsync(CanonicalFormField question, IReadOnlyCollection<Guid> optionIds,
-        string culture, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources, CancellationToken ct)
+        string culture, CancellationToken ct)
     {
-        if (await FindSourceAsync(question.Source!.Catalog!.Value, catalogSources, ct) is not { Kind: "Manual" } catalog) return null;
-        var field = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(value => value.Id == question.Source.GroupBy);
+        var catalog = await FindSourceAsync(question.Source!.Catalog!.Value, ct);
+        var field = GroupField(question.Source.GroupBy, catalog);
         if (field is null) return null;
         var key = field.Id.ToString("D");
-        var items = (await reader.ListSavedCatalogOptionsAsync(catalog.Id, optionIds, ct))
+        var items = (await reader.ListSavedCatalogOptionsAsync(catalog!.Id, optionIds, ct))
             .ToDictionary(item => item.Id, item => FormCatalogGroupPolicy.Value(item.FieldValuesJson, key));
         IReadOnlyList<FormCatalogStoredItemRow> sourceItems = [];
         if (field.Type == "catalog" && field.SourceCatalogId is { } sourceId)
@@ -154,12 +169,8 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
             ? FormCatalogGroupPolicy.Present(field, [new FormEntryGroupRow(value, 1)], sourceItems, culture).Single() : null;
     }
 
-    private async Task<FormCatalogSourceRow?> FindSourceAsync(Guid catalogId, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources,
-        CancellationToken ct)
-    {
-        if (catalogSources is not null) return catalogSources.GetValueOrDefault(catalogId);
-        return await catalogs.FindAsync(catalogId, ct) is { } catalog ? FormCatalogSourceRow.From(catalog) : null;
-    }
+    private async Task<FormCatalogSourceRow?> FindSourceAsync(Guid catalogId, CancellationToken ct) =>
+        await catalogs.FindAsync(catalogId, ct) is { } catalog ? FormCatalogSourceRow.From(catalog) : null;
 
     /// <summary>The offer of each answered catalog question with only the chosen options, still active and within the filters.</summary>
     public async Task<Result<IReadOnlyList<StructuredFormCatalogOffer>>> OffersAsync(Guid recipient, FormVersionSchema schema,
@@ -259,7 +270,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
 
     // The question's presentation decides title and description, as in WhatsApp: an empty description stays empty. The value goes
     // as the offer has it, for a calculation that uses it.
-    private static FormEntryOptionResponse Present(StructuredFormCatalogOption option) =>
+    internal static FormEntryOptionResponse Present(StructuredFormCatalogOption option) =>
         new(option.Id, option.Shown?.Title ?? option.Text, option.Shown is null ? option.Detail : option.Shown.Description) { Value = option.Value };
 
     private static Error Blocking(string issue) => issue == FormRecordErrors.RecipientDataMissing.Code ? FormRecordErrors.RecipientDataMissing

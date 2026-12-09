@@ -136,22 +136,17 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Equal(2, savedFiles.Select(file => file.GetProperty("fileId").GetGuid()).Distinct().Count());
         Assert.All(savedFiles, file => Assert.Equal((photosId, "image/jpeg", photoContent.LongLength),
             (file.GetProperty("fieldId").GetGuid(), file.GetProperty("contentType").GetString(), file.GetProperty("size").GetInt64())));
-        var catalogReads = sql.Commands.Where(command => command.CommandText.Contains("FROM \"BusinessFormCatalogItems\"", StringComparison.Ordinal)
-            && command.CommandText.Contains("ORDER BY", StringComparison.Ordinal)).ToArray();
-        Assert.NotEmpty(catalogReads);
-        Assert.All(catalogReads, command => Assert.True(
-            command.CommandText.Contains("LIMIT", StringComparison.Ordinal) || command.CommandText.Contains("\"Id\" = ANY", StringComparison.Ordinal),
-            command.CommandText));
-        Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
-            && ids.SequenceEqual([scenario.SecondItemId])));
-        Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
-            && ids.SequenceEqual([scenario.SouthId])));
+        var catalogReads = Assert.Single(sql.Commands, command => command.CommandText.Contains("\"BusinessFormCatalogItems\"", StringComparison.Ordinal)
+            && command.CommandText.Contains("ORDER BY", StringComparison.Ordinal));
+        Assert.Contains("LIMIT greatest(2,", catalogReads.CommandText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(catalogReads.Parameters, parameter => parameter.Value is string savedOptions
+            && savedOptions.Contains(scenario.SecondItemId.ToString("D"), StringComparison.Ordinal));
         var metadataRead = Assert.Single(sql.Commands, command => command.CommandText.Contains(
             "FROM \"BusinessFormCatalogs\"", StringComparison.Ordinal));
         Assert.Contains(metadataRead.Parameters, parameter => parameter.Value is Guid[] ids && ids.SequenceEqual([scenario.CatalogId]));
         Assert.DoesNotContain("count(", metadataRead.CommandText, StringComparison.OrdinalIgnoreCase);
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(21);
+        sql.AssertMaxCommands(14);
         var detailCollections = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);
