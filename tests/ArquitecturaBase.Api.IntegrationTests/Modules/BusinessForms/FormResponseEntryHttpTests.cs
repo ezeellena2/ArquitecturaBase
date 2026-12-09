@@ -87,6 +87,8 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         using var sent = await first.PostAsync($"/api/forms/entries/{scenario.DefinitionId}", content, Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
+        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""UPDATE "BusinessFormCatalogItems" SET "IsActive" = FALSE WHERE "Id" = {scenario.CentralId}""", Ct));
         await scenario.ScopeAsync(services => services.GetRequiredService<IFormSettingsReader>().FindAsync(Ct));
 
         using var sql = factory.CaptureSqlCommands();
@@ -145,8 +147,14 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             "FROM \"BusinessFormCatalogs\"", StringComparison.Ordinal));
         Assert.Contains(metadataRead.Parameters, parameter => parameter.Value is Guid[] ids && ids.SequenceEqual([scenario.CatalogId]));
         Assert.DoesNotContain("count(", metadataRead.CommandText, StringComparison.OrdinalIgnoreCase);
+        var personRead = Assert.Single(sql.Commands, command =>
+            command.CommandText.Contains("\"BusinessFormPersonAttributes\"", StringComparison.Ordinal)
+            || command.CommandText.Contains("\"BusinessFormPersonData\"", StringComparison.Ordinal));
+        Assert.Contains("\"BusinessFormCatalogItems\"", personRead.CommandText, StringComparison.Ordinal);
+        Assert.Contains(personRead.Parameters, parameter => parameter.Value is Guid[] ids && ids.SequenceEqual([scenario.AttributeId]));
+        Assert.Contains(personRead.Parameters, parameter => parameter.Value is Guid id && id == scenario.FirstId);
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(12);
+        sql.AssertMaxCommands(10);
         var detailHeader = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormCaptureReceipts\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecords\"", detailHeader.CommandText, StringComparison.Ordinal);
@@ -156,12 +164,38 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);
         Assert.Contains("\"BusinessFormRecordResults\"", detailCollections.CommandText, StringComparison.Ordinal);
+
+        // A saved UUID from another catalog cannot satisfy the person's filter.
+        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""
+            UPDATE "BusinessFormPersonData"
+            SET "ValuesJson" = jsonb_build_object({scenario.AttributeId.ToString("D")}, {scenario.SecondItemId.ToString("D")})
+            WHERE "UserId" = {scenario.FirstId}
+            """, Ct));
+        using var wrongSource = await first.GetAsync($"/api/forms/records/{recordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, wrongSource.StatusCode);
+        var wrongSourceEntry = (await wrongSource.ReadJsonAsync()).GetProperty("entry");
+        Assert.Equal(FormRecordErrors.RecipientDataMissing.Code, wrongSourceEntry.GetProperty("entry").GetProperty("questions")[0]
+            .GetProperty("catalog").GetProperty("issue").GetString());
+        Assert.Equal("Proveedor Centro", wrongSourceEntry.GetProperty("answers")[0].GetProperty("options")[0].GetProperty("title").GetString());
+
+        // An attribute that is no longer available is a configuration issue, even with a missing value.
+        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""UPDATE "BusinessFormPersonAttributes" SET "IsActive" = FALSE WHERE "Id" = {scenario.AttributeId}""", Ct));
+        using var inactiveAttribute = await first.GetAsync($"/api/forms/records/{recordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, inactiveAttribute.StatusCode);
+        var inactiveCatalog = (await inactiveAttribute.ReadJsonAsync()).GetProperty("entry").GetProperty("entry")
+            .GetProperty("questions")[0].GetProperty("catalog");
+        Assert.Equal(FormRecordErrors.CatalogFilterUnavailable.Code, inactiveCatalog.GetProperty("issue").GetString());
     }
 
-    [Fact]
-    public async Task A_response_is_read_with_its_own_version_after_a_new_one_and_once_the_form_is_deactivated()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_response_is_read_with_its_own_version_after_a_new_one_and_once_the_form_is_deactivated(bool personFilter)
     {
         await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        if (!personFilter) await scenario.SaveDraftAsync(payload => FormRecipientScenario.DropMatch(payload, scenario.ZoneFieldId), Ct);
         var versionId = await scenario.PublishForPreparationAsync(factory, Ct);
         var readerId = await scenario.AddPersonAsync("Laura Ríos", [BusinessFormsPermissions.RecordsRead], Ct);
         using var first = scenario.Client("es", scenario.FirstId);
@@ -177,6 +211,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         foreach (var deactivated in new[] { false, true })
         {
             if (deactivated) await DeactivateAsync(scenario);
+            using var reads = factory.CaptureSqlCommands();
             using var detail = await reader.GetAsync($"/api/forms/records/{recordId}", Ct);
 
             Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
@@ -185,8 +220,16 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             Assert.Equal((versionId, 1L), (form.GetProperty("versionId").GetGuid(), form.GetProperty("versionNumber").GetInt64()));
             var question = Assert.Single(form.GetProperty("questions").EnumerateArray());
             Assert.Equal("Proveedor", question.GetProperty("label").GetString());
-            // Described for Juan, who answered, and not for Laura, who reads without a zone: his filters leave only his supplier.
-            Assert.Equal(scenario.FirstItemId, question.GetProperty("catalog").GetProperty("onlyOption").GetProperty("id").GetGuid());
+            if (personFilter)
+            {
+                // The author is the one whose zone filters the list.
+                Assert.Equal(scenario.FirstItemId, question.GetProperty("catalog").GetProperty("onlyOption").GetProperty("id").GetGuid());
+            }
+            else
+            {
+                reads.AssertDoesNotTouchTable("BusinessFormPersonAttributes");
+                reads.AssertDoesNotTouchTable("BusinessFormPersonData");
+            }
             Assert.Equal(scenario.FirstItemId.ToString("D"), Assert.Single(entry.GetProperty("answers").EnumerateArray()).GetProperty("value").GetString());
             Assert.Empty(entry.GetProperty("files").EnumerateArray());
         }

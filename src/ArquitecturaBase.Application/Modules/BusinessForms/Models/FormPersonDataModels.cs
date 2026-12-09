@@ -41,6 +41,10 @@ public sealed record FormPersonAttributeStoredRow(Guid Id, string Key, string Na
     int Position, bool IsActive, long Revision, string? SourceCatalogNameJson = null);
 public sealed record FormPersonAttributeUseRow(Guid AttributeId, Guid DefinitionId, string NameJson);
 public sealed record FormPersonOptionTextRow(Guid CatalogId, string Text);
+public sealed record FormEntryRecipientFilterRow(FormPersonAttributeStoredRow Attribute, string? Value, bool OptionBelongs)
+{
+    public override string ToString() => "FormEntryRecipientFilterRow { Content = [REDACTED] }";
+}
 public sealed record FormPersonRecipientDataRow(Guid UserId, long? Revision, string ValuesJson, IReadOnlyList<FormPersonAttributeStoredRow> Attributes,
     IReadOnlyDictionary<Guid, FormPersonOptionTextRow> OptionTexts)
 { public override string ToString() => "FormPersonRecipientDataRow { Content = [REDACTED] }"; }

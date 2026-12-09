@@ -157,20 +157,22 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     }
 
     public async Task<FormCatalogQuestionSource> ResolveAsync(Guid recipient, CanonicalFormField question, FormCatalogSourceRow? catalog,
-        FormPersonRecipientDataRow? personData, CancellationToken ct, IReadOnlyDictionary<Guid, Guid>? answers = null)
+        FormPersonRecipientDataRow? personData, CancellationToken ct, IReadOnlyDictionary<Guid, Guid>? answers = null,
+        FormEntryRecipientFilterData? recipientFilters = null)
     {
         if (catalog is not { IsActive: true }) return FormCatalogQuestionSource.Blocked(FormRecordErrors.CatalogUnavailable.Code, personData);
         var questionSource = question.Source!;
         if (catalog.Kind != "Manual" && (questionSource.Match is { Count: > 0 } || questionSource.Presentation is not null))
             return FormCatalogQuestionSource.Blocked(FormRecordErrors.CatalogFilterUnavailable.Code, personData);
         var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
-        if (questionSource.Match?.Any(match => match.PersonAttributeId is not null) == true)
+        if (recipientFilters is null && questionSource.Match?.Any(match => match.PersonAttributeId is not null) == true)
             personData ??= await people.FindRecipientDataAsync(recipient, ct);
-        var personValues = personData is null ? null : FormCatalogMatchPolicy.RecipientValues(personData);
-        var containment = FormCatalogMatchPolicy.Containment(questionSource.Match, fields, personData?.Attributes ?? [], personValues, answers);
+        var personValues = recipientFilters?.Values ?? (personData is null ? null : FormCatalogMatchPolicy.RecipientValues(personData));
+        var attributes = recipientFilters?.Attributes ?? personData?.Attributes ?? [];
+        var containment = FormCatalogMatchPolicy.Containment(questionSource.Match, fields, attributes, personValues, answers);
         if (containment.IsFailure)
             return FormCatalogQuestionSource.Blocked(containment.Error.Code, personData, containment.Error.Code == FormRecordErrors.RecipientDataMissing.Code
-                ? MissingData(personData!, FormCatalogMatchPolicy.MissingPersonAttribute(questionSource.Match, personValues)!.Value) : null);
+                ? MissingData(attributes, FormCatalogMatchPolicy.MissingPersonAttribute(questionSource.Match, personValues)!.Value) : null);
         var presentation = questionSource.Presentation ?? (catalog.PresentationJson is null ? null
             : FormDraftPolicy.Read<FormCatalogPresentation>(catalog.PresentationJson));
         if (!FormCatalogPresentationPolicy.ValidConfiguration(presentation, fields, catalog.ValueType))
@@ -237,8 +239,8 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     public static string? ValueType(FormCatalogSourceRow catalog) => FormCatalogKindPolicy.HasItems(catalog.Kind) && catalog.ValueType != "Text" ? catalog.ValueType : null;
 
     // The datum's name is for the operator, so it follows the menu language rather than the form's.
-    private static string MissingData(FormPersonRecipientDataRow personData, Guid attributeId) => FormRecordPresentationPolicy.Text(
-        FormDraftPolicy.Read<Dictionary<string, string>>(personData.Attributes.Single(attribute => attribute.Id == attributeId).NameJson),
+    private static string MissingData(IReadOnlyList<FormPersonAttributeStoredRow> attributes, Guid attributeId) => FormRecordPresentationPolicy.Text(
+        FormDraftPolicy.Read<Dictionary<string, string>>(attributes.Single(attribute => attribute.Id == attributeId).NameJson),
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es");
 
     public static string Name(string json, string culture, string? originalCulture)
@@ -274,4 +276,14 @@ internal sealed record FormCatalogQuestionSource(FormCatalogSourceRow? Catalog, 
     public static FormCatalogQuestionSource Blocked(string issue, FormPersonRecipientDataRow? personData, string? missingData = null) =>
         new(null, [], null, null, personData, issue, missingData);
     public override string ToString() => "FormCatalogQuestionSource { Content = [REDACTED] }";
+}
+
+internal sealed record FormEntryRecipientFilterData(IReadOnlyList<FormPersonAttributeStoredRow> Attributes, IReadOnlyDictionary<string, string> Values)
+{
+    public static FormEntryRecipientFilterData From(IReadOnlyList<FormEntryRecipientFilterRow> rows) =>
+        new(rows.Select(row => row.Attribute).ToArray(), rows.Where(row => row.Value is not null
+            && (row.Attribute.Type != "Catalog" || row.OptionBelongs && Guid.TryParseExact(row.Value, "D", out _)))
+            .ToDictionary(row => row.Attribute.Id.ToString("D"), row => row.Value!, StringComparer.Ordinal));
+
+    public override string ToString() => "FormEntryRecipientFilterData { Content = [REDACTED] }";
 }

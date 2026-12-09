@@ -13,15 +13,14 @@ internal sealed class FormResponseEntryCatalogPolicy(FormEntryCatalogPolicy entr
         string culture, CancellationToken ct)
     {
         var sources = await entries.LoadSourcesAsync(version, recorded, ct);
+        var recipientFilters = await entries.LoadRecipientFiltersAsync(version, person, sources, ct);
         List<CatalogQuestion> questions = [];
         List<FormEntryManualOptionProbe> probes = [];
-        FormPersonRecipientDataRow? personData = null;
         foreach (var question in version.Questions)
         {
             if (question.Source?.Catalog is not { } catalogId) continue;
             var catalog = sources.GetValueOrDefault(catalogId);
-            var source = await options.ResolveAsync(person, question, catalog, personData, ct);
-            personData = source.PersonData;
+            var source = await options.ResolveAsync(person, question, catalog, null, ct, recipientFilters: recipientFilters);
             var group = FormEntryCatalogPolicy.DescribeGroup(FormEntryCatalogPolicy.GroupField(question.Source.GroupBy, catalog), culture);
             questions.Add(new(question, source, group));
             if (source.Catalog is { Kind: "Manual" } manual)

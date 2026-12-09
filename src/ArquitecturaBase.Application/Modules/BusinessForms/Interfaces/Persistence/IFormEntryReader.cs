@@ -12,6 +12,10 @@ public interface IFormEntryReader
     /// <summary>The metadata of the named catalogs, including inactive catalogs used in historical response groups.</summary>
     Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>The named attributes, the person's value for each and whether an option belongs to its current source.</summary>
+    Task<IReadOnlyList<FormEntryRecipientFilterRow>> ListRecipientFilterValuesAsync(Guid userId, IReadOnlyCollection<Guid> attributeIds,
+        CancellationToken cancellationToken);
+
     /// <summary>Active options of a Manual catalog that pass the containment, searched by texts, details and code, in their order.</summary>
     Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken);
 

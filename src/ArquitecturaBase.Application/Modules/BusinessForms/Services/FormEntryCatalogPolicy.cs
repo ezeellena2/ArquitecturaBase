@@ -25,6 +25,17 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         return (await reader.ListCatalogSourcesAsync(ids, ct)).ToDictionary(catalog => catalog.Id);
     }
 
+    public async Task<FormEntryRecipientFilterData?> LoadRecipientFiltersAsync(FormVersionSchema schema, Guid person,
+        IReadOnlyDictionary<Guid, FormCatalogSourceRow> sources, CancellationToken cancellationToken)
+    {
+        var ids = schema.Questions.Where(question => question.Source?.Catalog is { } id
+                && sources.GetValueOrDefault(id) is { IsActive: true, Kind: "Manual" })
+            .SelectMany(question => question.Source!.Match ?? [])
+            .Select(match => match.PersonAttributeId).OfType<Guid>().Distinct().ToArray();
+        if (ids.Length == 0) return null;
+        return FormEntryRecipientFilterData.From(await reader.ListRecipientFilterValuesAsync(person, ids, cancellationToken));
+    }
+
     public async Task<(FormEntryCatalogResponse Catalog, FormPersonRecipientDataRow? PersonData)> DescribeAsync(Guid recipient,
         CanonicalFormField question, string culture, FormPersonRecipientDataRow? personData, CancellationToken ct)
     {

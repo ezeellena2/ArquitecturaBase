@@ -32,6 +32,32 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
                 catalog.IsActive, catalog.FiltersJson, catalog.ValueType.ToString(), catalog.FieldsJson, catalog.PresentationJson))
             .ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FormEntryRecipientFilterRow>> ListRecipientFilterValuesAsync(Guid userId,
+        IReadOnlyCollection<Guid> attributeIds, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Database.SqlQueryRaw<RecipientFilterSqlRow>("""
+            WITH person AS MATERIALIZED (
+                SELECT "ValuesJson" FROM "BusinessFormPersonData" WHERE "UserId" = {0}
+            )
+            SELECT attribute."Id", attribute."Key", attribute."NameJson"::text AS "NameJson",
+                attribute."OriginalCulture", attribute."Type", attribute."SourceCatalogId", attribute."Position",
+                attribute."IsActive", attribute."Revision", captured."Value", item."Id" IS NOT NULL AS "OptionBelongs"
+            FROM "BusinessFormPersonAttributes" AS attribute
+            LEFT JOIN person ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT CASE WHEN jsonb_typeof(person."ValuesJson" -> attribute."Id"::text) = 'string'
+                    THEN person."ValuesJson" ->> attribute."Id"::text END AS "Value"
+            ) AS captured ON TRUE
+            LEFT JOIN "BusinessFormCatalogItems" AS item ON item."CatalogId" = attribute."SourceCatalogId"
+                AND item."Id" = CASE WHEN pg_input_is_valid(btrim(captured."Value"), 'uuid')
+                    THEN btrim(captured."Value")::uuid END
+            WHERE attribute."Id" = ANY ({1})
+            """.ReplaceLineEndings("\n"), userId, attributeIds.ToArray()).ToArrayAsync(cancellationToken);
+
+        return rows.Select(row => new FormEntryRecipientFilterRow(new(row.Id, row.Key, row.NameJson, row.OriginalCulture, row.Type,
+            row.SourceCatalogId, row.Position, row.IsActive, row.Revision), row.Value, row.OptionBelongs)).ToArray();
+    }
+
     public async Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken)
     {
         var items = dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => item.CatalogId == query.CatalogId && item.IsActive);
@@ -139,5 +165,20 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
     {
         public string? Value { get; init; }
         public int Count { get; init; }
+    }
+
+    private sealed class RecipientFilterSqlRow
+    {
+        public Guid Id { get; init; }
+        public string Key { get; init; } = "";
+        public string NameJson { get; init; } = "";
+        public string OriginalCulture { get; init; } = "";
+        public string Type { get; init; } = "";
+        public Guid? SourceCatalogId { get; init; }
+        public int Position { get; init; }
+        public bool IsActive { get; init; }
+        public long Revision { get; init; }
+        public string? Value { get; init; }
+        public bool OptionBelongs { get; init; }
     }
 }

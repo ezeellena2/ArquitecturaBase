@@ -143,6 +143,16 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
         return [FormCatalogSourceRow.From(catalog)];
     }
 
+    public Task<IReadOnlyList<FormEntryRecipientFilterRow>> ListRecipientFilterValuesAsync(Guid userId, IReadOnlyCollection<Guid> attributeIds,
+        CancellationToken ct) => Task.FromResult<IReadOnlyList<FormEntryRecipientFilterRow>>(People.Attributes
+        .Where(attribute => attributeIds.Contains(attribute.Id)).Select(attribute =>
+        {
+            var value = People.Values.GetValueOrDefault(attribute.Id.ToString("D"));
+            var belongs = Guid.TryParseExact(value, "D", out var optionId) && People.OptionTexts.TryGetValue(optionId, out var option)
+                && option.CatalogId == attribute.SourceCatalogId;
+            return new FormEntryRecipientFilterRow(attribute, value, belongs);
+        }).ToArray());
+
     public Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken ct)
     {
         ItemQueries.Add(query);
