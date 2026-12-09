@@ -6,7 +6,7 @@ using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Domain.Results;
 
-namespace ArquitecturaBase.Application.Modules.Arca.Services.Registry;
+namespace ArquitecturaBase.Application.Modules.Arca.Channels.Registry;
 
 internal sealed class ArcaRegistryLookup(ArcaServiceSessionIssuer access, IArcaRegistryClient client, IArcaRegistryQuota quota) : IArcaRegistryLookup
 {
