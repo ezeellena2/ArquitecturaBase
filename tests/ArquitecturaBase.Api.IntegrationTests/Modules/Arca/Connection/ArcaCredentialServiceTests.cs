@@ -154,6 +154,21 @@ public sealed class ArcaCredentialServiceTests : IDisposable
         Assert.Null(service.UnprotectTicket(connectionId, certificateId, Invoicing, protectedTicket[..^3] + "abc"));
     }
 
+    [Fact]
+    public void Tickets_already_stored_with_the_existing_envelope_remain_readable()
+    {
+        var aad = Encoding.UTF8.GetBytes($"ArquitecturaBase.Arca|1|test-installation|one|access-ticket:wsfe|{connectionId:N}|{certificateId:N}");
+        var plain = "[\"legacy-token\",\"legacy-sign\"]"u8;
+        var nonce = new byte[12];
+        var tag = new byte[16];
+        var cipher = new byte[plain.Length];
+        using var aes = new AesGcm(new byte[32], tag.Length);
+        aes.Encrypt(nonce, plain, cipher, tag, aad);
+        var stored = string.Join('.', "1", "one", Convert.ToBase64String(nonce), Convert.ToBase64String(tag), Convert.ToBase64String(cipher));
+
+        Assert.Equal(("legacy-token", "legacy-sign"), service.UnprotectTicket(connectionId, certificateId, Invoicing, stored));
+    }
+
     public void Dispose() => authority.Dispose();
 
     private Result<ArcaInspectedCertificate> Inspect(string protectedPrivateKey, string certificatePem) =>

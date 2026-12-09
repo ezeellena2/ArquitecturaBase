@@ -14,7 +14,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Files;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.AspNetCore.TestHost;
@@ -84,8 +83,7 @@ public sealed partial class WhatsAppFormSendingTests
                 PhoneNumberId = ApiFactory.WhatsAppPhoneNumberId, AccessToken = "synthetic-media-token", GraphApiVersion = "v25.0",
             }), TimeProvider.System, new WhatsAppHealth(), NullLogger<WhatsAppMediaClient>.Instance));
             services.RemoveAll<IWhatsAppDispatchCoordinator>();
-            services.AddSingleton<IWhatsAppDispatchCoordinator>(sp => new WhatsAppDispatchCoordinator(
-                sp.GetRequiredService<RedisCache>(), TimeProvider.System));
+            services.AddSingleton<IWhatsAppDispatchCoordinator>(sp => ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(sp, TimeProvider.System));
         }));
         using var author = await OperatorAsync(host, "formtemplates.read", "formtemplates.manage", "formtemplates.publish",
             "formcatalogs.read", "formcatalogs.manage", "formrecords.read", "whatsapp.read", "whatsapp.send");

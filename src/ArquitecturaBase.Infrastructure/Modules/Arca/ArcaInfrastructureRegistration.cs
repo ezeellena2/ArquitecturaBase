@@ -116,6 +116,7 @@ public static class ArcaInfrastructureRegistration
         services.AddScoped<IArcaRegistryReader, ArcaRegistryReader>();
         services.AddSingleton<IArcaRegistryClient, ArcaRegistryClient>();
         services.AddSingleton<IArcaRegistryCache, ArcaRegistryCache>();
+        services.AddScoped<ArcaRegistryCache.EncryptedReader>();
         services.AddOptions<ArcaRegistryOptions>().BindConfiguration("Arca:Registry").ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<IArcaRegistryQuota, ArcaRegistryQuota>();
         ConfigureClient(services.AddHttpClient(RegistryHttpClientName));

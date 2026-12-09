@@ -11,7 +11,6 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +48,7 @@ public sealed partial class WhatsAppFormSendingTests
                     // Redis measures its cooldown in real time; a stopped fake timer would never retry acquisition.
                     services.RemoveAll<IWhatsAppDispatchCoordinator>();
                     services.AddSingleton<IWhatsAppDispatchCoordinator>(provider =>
-                        new WhatsAppDispatchCoordinator(provider.GetRequiredService<RedisCache>(), TimeProvider.System));
+                        ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(provider, TimeProvider.System));
                     services.RemoveAll<IStructuredRecordSink>(); services.AddSingleton<IStructuredRecordSink>(records);
                     services.RemoveAll<IStructuredRecordSource>();
                     services.AddScoped<IStructuredRecordSource>(provider => records.Source(provider.GetRequiredService<IPermissionService>()));

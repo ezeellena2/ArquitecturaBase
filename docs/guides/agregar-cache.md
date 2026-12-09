@@ -37,7 +37,7 @@ AppHost entrega `ConnectionStrings:cache`. Fuera de Aspire configurá `Connectio
 
 El mismo adaptador ofrece leases exclusivas para coordinación técnica entre hosts. No almacenan
 una proyección ni usan los plazos de llenado anteriores: el consumidor define duración, renovación,
-cancelación al perder propiedad y cooldown. WhatsApp usa una clave por hash del destinatario,
+cancelación al perder propiedad y cooldown. WhatsApp usa una clave por HMAC del destinatario,
 60 segundos de TTL, renovación cada diez y seis de cooldown para ambos transports. Su contrato
 está en [WhatsApp](../features/whatsapp.md#chat-de-atención--2026-10-02); no reemplaza los locks ni
 la persistencia de PostgreSQL.

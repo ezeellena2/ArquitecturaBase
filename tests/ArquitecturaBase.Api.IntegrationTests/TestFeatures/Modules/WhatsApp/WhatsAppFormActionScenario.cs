@@ -9,7 +9,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -45,7 +44,7 @@ internal sealed class WhatsAppFormActionScenario : IAsyncDisposable
                 // Redis expires leases and cooldowns in real time; keep only these waits on the same clock. H3: a scenario can
                 // bring its own turn, as when Redis is down.
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(provider =>
-                    coordinator ?? new WhatsAppDispatchCoordinator(provider.GetRequiredService<RedisCache>(), TimeProvider.System)));
+                    coordinator ?? ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(provider, TimeProvider.System)));
             });
         });
     }

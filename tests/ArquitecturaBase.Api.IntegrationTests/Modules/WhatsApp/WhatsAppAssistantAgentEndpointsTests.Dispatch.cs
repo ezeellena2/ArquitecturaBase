@@ -8,7 +8,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -112,7 +111,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         {
             services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
             services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(provider =>
-                new WhatsAppDispatchCoordinator(provider.GetRequiredService<RedisCache>(), TimeProvider.System)));
+                ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(provider, TimeProvider.System)));
         }
 
         // A linked account in Assistant mode whose last message, a minute ago and out of a burst, is the one the agent answers.

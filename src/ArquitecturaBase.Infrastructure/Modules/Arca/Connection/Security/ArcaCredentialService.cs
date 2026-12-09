@@ -1,7 +1,6 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Text.Json;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
@@ -31,7 +30,11 @@ internal sealed class ArcaCredentialService(ArcaKeyRing ring, IOptions<ArcaOptio
         subject.Add(SerialNumberOid, CuitSubject(cuit), UniversalTagNumber.PrintableString);
         var request = new CertificateRequest(subject.Build(), rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var pkcs8 = rsa.ExportPkcs8PrivateKey();
-        try { return new ArcaCertificateRequest(request.CreateSigningRequestPem(), Protect(CertificateKeyPurpose, connectionId, certificateId, pkcs8)); }
+        try
+        {
+            return new ArcaCertificateRequest(request.CreateSigningRequestPem(),
+                ring.Protect(ProtectionContext(CertificateKeyPurpose, connectionId, certificateId), pkcs8));
+        }
         finally { CryptographicOperations.ZeroMemory(pkcs8); }
     }
 
@@ -61,13 +64,13 @@ internal sealed class ArcaCredentialService(ArcaKeyRing ring, IOptions<ArcaOptio
     public string ProtectTicket(Guid connectionId, Guid certificateId, ArcaServiceCode service, string token, string sign)
     {
         var plain = JsonSerializer.SerializeToUtf8Bytes(new[] { token, sign });
-        try { return Protect(TicketPurpose(service), connectionId, certificateId, plain); }
+        try { return ring.Protect(ProtectionContext(TicketPurpose(service), connectionId, certificateId), plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
     public (string Token, string Sign)? UnprotectTicket(Guid connectionId, Guid certificateId, ArcaServiceCode service, string protectedCredentials)
     {
-        var plain = Unprotect(TicketPurpose(service), connectionId, certificateId, protectedCredentials);
+        var plain = ring.Unprotect(ProtectionContext(TicketPurpose(service), connectionId, certificateId), protectedCredentials);
         if (plain is null) return null;
         try { return JsonSerializer.Deserialize<string[]>(plain) is [var token, var sign] ? (token, sign) : null; }
         catch (JsonException) { return null; }
@@ -77,6 +80,8 @@ internal sealed class ArcaCredentialService(ArcaKeyRing ring, IOptions<ArcaOptio
     private static string CuitSubject(string cuit) => "CUIT " + cuit;
 
     private static string TicketPurpose(ArcaServiceCode service) => "access-ticket:" + service.Value;
+
+    private static string ProtectionContext(string purpose, Guid connectionId, Guid certificateId) => $"{purpose}|{connectionId:N}|{certificateId:N}";
 
     private static X509Certificate2? Read(string certificatePem)
     {
@@ -97,7 +102,7 @@ internal sealed class ArcaCredentialService(ArcaKeyRing ring, IOptions<ArcaOptio
 
     private RSA ImportPrivateKey(Guid connectionId, Guid certificateId, string protectedPrivateKey)
     {
-        var pkcs8 = Unprotect(CertificateKeyPurpose, connectionId, certificateId, protectedPrivateKey)
+        var pkcs8 = ring.Unprotect(ProtectionContext(CertificateKeyPurpose, connectionId, certificateId), protectedPrivateKey)
             ?? throw new InvalidOperationException("The ARCA certificate private key cannot be decrypted with the configured ring.");
         var rsa = RSA.Create();
         try
@@ -115,50 +120,4 @@ internal sealed class ArcaCredentialService(ArcaKeyRing ring, IOptions<ArcaOptio
 
     private ArcaEnvironmentOptions Environment(ArcaEnvironment environment) =>
         environment == ArcaEnvironment.Production ? options.Value.Production : options.Value.Testing;
-
-    private string Protect(string purpose, Guid connectionId, Guid certificateId, byte[] plain)
-    {
-        var keyId = ring.ActiveKeyId;
-        var key = ring.Find(keyId) ?? throw new InvalidOperationException("The active ARCA encryption key is unavailable.");
-        try
-        {
-            var nonce = RandomNumberGenerator.GetBytes(12);
-            var tag = new byte[16];
-            var cipher = new byte[plain.Length];
-            using var aes = new AesGcm(key, 16);
-            aes.Encrypt(nonce, plain, cipher, tag, AssociatedData(keyId, purpose, connectionId, certificateId));
-            return string.Join('.', "1", keyId, Convert.ToBase64String(nonce), Convert.ToBase64String(tag), Convert.ToBase64String(cipher));
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
-    private byte[]? Unprotect(string purpose, Guid connectionId, Guid certificateId, string protectedValue)
-    {
-        byte[]? key = null;
-        byte[]? plain = null;
-        try
-        {
-            var parts = protectedValue.Split('.');
-            if (parts.Length != 5 || parts[0] != "1") return null;
-            key = ring.Find(parts[1]);
-            if (key is null) return null;
-            var cipher = Convert.FromBase64String(parts[4]);
-            plain = new byte[cipher.Length];
-            using var aes = new AesGcm(key, 16);
-            aes.Decrypt(Convert.FromBase64String(parts[2]), cipher, Convert.FromBase64String(parts[3]), plain,
-                AssociatedData(parts[1], purpose, connectionId, certificateId));
-            var result = plain;
-            plain = null;
-            return result;
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { return null; }
-        finally
-        {
-            if (key is not null) CryptographicOperations.ZeroMemory(key);
-            if (plain is not null) CryptographicOperations.ZeroMemory(plain);
-        }
-    }
-
-    private byte[] AssociatedData(string keyId, string purpose, Guid connectionId, Guid certificateId) =>
-        Encoding.UTF8.GetBytes($"ArquitecturaBase.Arca|1|{ring.InstallationId}|{keyId}|{purpose}|{connectionId:N}|{certificateId:N}");
 }

@@ -11,7 +11,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -167,7 +166,7 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
                 {
                     services.Replace(ServiceDescriptor.Singleton<IWhatsAppCloudClient>(cloud));
                     services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(sp =>
-                        new WhatsAppDispatchCoordinator(sp.GetRequiredService<RedisCache>(), clock)));
+                        ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(sp, clock)));
                 }
 
                 if (fastScheduledPolling)

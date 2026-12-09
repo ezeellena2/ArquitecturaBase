@@ -1,30 +1,39 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Registry;
 using ArquitecturaBase.Infrastructure.Caching;
+using ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Security;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 
 /// <summary>
-/// La constancia de un tercero en Redis, diez minutos, con la conexión y el SHA-256 de la CUIT como clave: la CUIT no queda
-/// escrita en la clave y una conexión nueva empieza de cero. No tiene descarte, porque nada de la app cambia el padrón. La lectura
-/// corre en su propio scope con el cliente de la constancia; el estado lleva la sesión (el certificado, con la clave cifrada, y el
-/// ticket), que son valores. Sólo se guarda una respuesta lista con datos.
+/// El padrón guarda durante diez minutos un sobre autenticado para la instalación, conexión y CUIT consultada.
+/// La clave lógica identifica la conexión y lleva el HMAC de la CUIT. La fábrica consulta y cifra en su propio scope.
 /// </summary>
-internal sealed class ArcaRegistryCache(RedisCache cache) : IArcaRegistryCache
+internal sealed class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ring, IArcaRegistryClient client) : IArcaRegistryCache
 {
     private static readonly TimeSpan Expiration = TimeSpan.FromMinutes(10);
+    private readonly byte[] identifierKey = ring.DeriveKey("arca-registry-key-v1");
 
     public async Task<ArcaServiceReply<ArcaRegistryPerson>> FindPersonAsync(ArcaServiceSession session, string cuit, CancellationToken cancellationToken)
     {
         try
         {
-            return await cache.GetOrCreateInOwnScopeAsync<IArcaRegistryClient, (ArcaServiceSession Session, string Cuit), ArcaServiceReply<ArcaRegistryPerson>>(
-                Key(session.Certificate.ConnectionId, cuit), (session, cuit),
-                static (client, state, ct) => client.FindPersonAsync(state.Session.Certificate, state.Session.Ticket, state.Cuit, ct),
-                Expiration, static reply => reply is { Status: ArcaServiceCheckStatus.Ready, Value: not null }, cancellationToken);
+            var connectionId = session.Certificate.ConnectionId;
+            var reply = await cache.GetOrCreateInOwnScopeAsync<EncryptedReader, (ArcaServiceSession Session, string Cuit), ArcaServiceReply<ProtectedArcaRegistryPerson>>(
+                RegistryKey(connectionId, cuit), (session, cuit),
+                static (reader, state, ct) => reader.FindPersonAsync(state.Session, state.Cuit, ct),
+                Expiration, static stored => stored is { Status: ArcaServiceCheckStatus.Ready, Value: not null }, cancellationToken);
+
+            if (reply.Value is null) return new ArcaServiceReply<ArcaRegistryPerson>(reply.Status, null, reply.FailureCode);
+
+            var person = UnprotectPerson(connectionId, cuit, reply.Value);
+            return person is null
+                ? await client.FindPersonAsync(session.Certificate, session.Ticket, cuit, cancellationToken)
+                : new ArcaServiceReply<ArcaRegistryPerson>(ArcaServiceCheckStatus.Ready, person, null);
         }
         catch (TimeoutException)
         {
@@ -33,6 +42,40 @@ internal sealed class ArcaRegistryCache(RedisCache cache) : IArcaRegistryCache
         }
     }
 
-    private static RedisCacheKey Key(Guid connectionId, string cuit) =>
-        new($"arca:registry:person:{connectionId:N}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(cuit)))}:v1");
+    private RedisCacheKey RegistryKey(Guid connectionId, string cuit)
+    {
+        var hash = Convert.ToHexStringLower(HMACSHA256.HashData(identifierKey, Encoding.UTF8.GetBytes(cuit)));
+        return new RedisCacheKey($"arca:registry:person:{connectionId:N}:{hash}:v2");
+    }
+
+    private static string ProtectionContext(Guid connectionId, string cuit) => $"registry-person|{connectionId:N}|{cuit}";
+
+    private ArcaRegistryPerson? UnprotectPerson(Guid connectionId, string cuit, ProtectedArcaRegistryPerson protectedPerson)
+    {
+        var plain = ring.Unprotect(ProtectionContext(connectionId, cuit), protectedPerson.Ciphertext);
+        if (plain is null) return null;
+        try { return JsonSerializer.Deserialize<ArcaRegistryPerson>(plain); }
+        catch (JsonException) { return null; }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+    }
+
+    internal sealed class EncryptedReader(IArcaRegistryClient client, ArcaKeyRing ring)
+    {
+        public async Task<ArcaServiceReply<ProtectedArcaRegistryPerson>> FindPersonAsync(ArcaServiceSession session, string cuit,
+            CancellationToken cancellationToken)
+        {
+            var reply = await client.FindPersonAsync(session.Certificate, session.Ticket, cuit, cancellationToken);
+            if (reply.Value is null) return new ArcaServiceReply<ProtectedArcaRegistryPerson>(reply.Status, null, reply.FailureCode);
+
+            var plain = JsonSerializer.SerializeToUtf8Bytes(reply.Value);
+            try
+            {
+                var ciphertext = ring.Protect(ProtectionContext(session.Certificate.ConnectionId, cuit), plain);
+                return new ArcaServiceReply<ProtectedArcaRegistryPerson>(reply.Status, new(ciphertext), reply.FailureCode);
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+    }
+
+    internal sealed record ProtectedArcaRegistryPerson(string Ciphertext);
 }

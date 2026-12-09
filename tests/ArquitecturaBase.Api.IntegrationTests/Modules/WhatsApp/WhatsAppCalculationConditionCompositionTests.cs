@@ -12,7 +12,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +41,7 @@ public sealed partial class WhatsAppFormSendingTests
         await using var host = FormsHost(new CapturingFlowProvider(clock), cloud, null, clock).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IWhatsAppDispatchCoordinator>();
-            services.AddSingleton<IWhatsAppDispatchCoordinator>(sp => new WhatsAppDispatchCoordinator(sp.GetRequiredService<RedisCache>(), TimeProvider.System));
+            services.AddSingleton<IWhatsAppDispatchCoordinator>(sp => ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(sp, TimeProvider.System));
         }));
         using var author = await OperatorAsync(host, "formtemplates.read", "formtemplates.manage", "formtemplates.publish",
             "formrecords.read", "whatsapp.read", "whatsapp.send");

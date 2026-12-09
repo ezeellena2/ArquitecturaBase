@@ -248,9 +248,10 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   `Arca.Registry.VatConditionUnclear` y pide revisarla en ARCA (B3). Consulta en nombre de quien firma: en delegación, la plataforma con su CUIT, sin que la
   empresa delegue la constancia. Los cupos de formularios no cuidan a ARCA, así que el padrón cuida lo suyo: cada persona
   consulta hasta 6 CUIT distintas por minuto (`Arca:Registry:LookupsPerMinute`; repetir una no cuenta y la emisión de fondo no
-  tiene cupo) y al pasarse recibe `Arca.Registry.TooManyLookups`; una constancia que respondió con datos queda diez minutos en
-  Redis por conexión y CUIT, así la vista previa de «¿La emito?», que se pide con cada cambio, «Completar con ARCA» y la emisión
-  no vuelven a ARCA. Una falla no se guarda.
+  tiene cupo) y al pasarse recibe `Arca.Registry.TooManyLookups`. Una constancia con datos queda diez minutos en Redis como
+  un sobre cifrado con el anillo de ARCA, autenticado para su instalación, conexión y CUIT. La clave combina la conexión y el HMAC
+  de la CUIT. La vista previa de «¿La emito?», «Completar con ARCA» y la emisión reutilizan la constancia que se pudo autenticar.
+  Si el sobre no se puede abrir, se vuelve a consultar ARCA. Una falla no se guarda.
 - **Encolar** (`IArcaVoucherService`) valida el receptor (CUIT con su dígito, DNI, o consumidor final sin identificar),
   el concepto, el período y el vencimiento del pago de un servicio, la fecha que ARCA acepta hoy y los renglones, y
   recalcula cada importe con half-even. Cada cantidad, precio, renglón y el total, con el IVA de la A o la B, llegan hasta

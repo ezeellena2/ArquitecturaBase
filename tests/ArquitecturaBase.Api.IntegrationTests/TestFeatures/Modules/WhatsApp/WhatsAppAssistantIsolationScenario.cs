@@ -11,7 +11,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -65,7 +64,7 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
                 services.PostConfigure<WhatsAppOptions>(options=>options.ProcessFlowsInBackground=true);
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppCloudClient>(Cloud));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(provider=>
-                    new WhatsAppDispatchCoordinator(provider.GetRequiredService<RedisCache>(),TimeProvider.System)));
+                    ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(provider, TimeProvider.System)));
                 services.AddHttpClient("AiAssistantOpenAI").ConfigurePrimaryHttpMessageHandler(()=>new WhatsAppAssistantIsolationHttpHandler(Probe));
             }));
     }

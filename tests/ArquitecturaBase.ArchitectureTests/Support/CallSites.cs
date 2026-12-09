@@ -52,11 +52,19 @@ internal static class CallSites
             : []);
 
     public static IReadOnlyList<string> GenericFirstArguments(Assembly assembly, string declaringType, string method) =>
-        Read<string>(assembly, (_, instruction) => instruction.Operand is GenericInstanceMethod called
-            && called.DeclaringType.FullName == declaringType && called.Name == method
-            && called.GenericArguments[0] is { IsGenericParameter: false } argument
-                ? [argument.FullName]
-                : []);
+        Read<string>(assembly, (_, instruction) => GenericArgumentOf(instruction, declaringType, method, 0) is { } argument
+            ? [argument.FullName]
+            : []);
+
+    public static IReadOnlyList<string> GenericArgumentTypes(Assembly assembly, string declaringType, string method, int index) =>
+        Read<string>(assembly, (_, instruction) => GenericArgumentOf(instruction, declaringType, method, index) is { } argument
+            ? Expand(argument)
+            : []);
+
+    private static TypeReference? GenericArgumentOf(Instruction instruction, string declaringType, string method, int index) =>
+        instruction.Operand is GenericInstanceMethod called && called.DeclaringType.FullName == declaringType
+        && called.Name == method && called.GenericArguments.Count > index
+        && called.GenericArguments[index] is { IsGenericParameter: false } argument ? argument : null;
 
     public static IReadOnlyList<StaticFieldRead> StaticFieldsReadInMethodsCalling(
         Assembly assembly, string declaringType, params string[] methods) =>

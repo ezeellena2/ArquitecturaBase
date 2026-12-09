@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
@@ -17,6 +18,8 @@ public sealed partial class CacheBoundaryTests
         [Assembly.Load("ArquitecturaBase.Application"), Assembly.Load("ArquitecturaBase.Infrastructure"), Assembly.Load("ArquitecturaBase.Api")];
     private static readonly Type[] RequestDependencies =
         [typeof(ICurrentUser), typeof(IRequestInfo), typeof(IPermissionService), typeof(IHttpContextAccessor)];
+    private static readonly HashSet<string> SensitivePropertyNames = new(StringComparer.OrdinalIgnoreCase)
+        { "FirstName", "LastName", "Street", "FiscalAddress", "Email", "Phone", "Password", "ApiKey", "PrivateKey", "Token", "Sign" };
 
     [Fact]
     public void Only_the_cache_adapter_and_its_registration_use_the_Redis_client()
@@ -79,6 +82,59 @@ public sealed partial class CacheBoundaryTests
         var control = typeof(CacheReaderControls);
         Assert.Equal([typeof(CacheReaderWithRequest).FullName],
             ReadersUsingRequestContext([control.Assembly], control.FullName!, nameof(CacheReaderControls.Register)));
+    }
+
+    [Fact]
+    public void Cache_key_owners_do_not_hash_identifiers_without_a_secret()
+    {
+        Assert.Empty(PlainHashKeyOwners(Scanned.SelectMany(CallSites.Calls), KeyType));
+
+        var controls = CallSites.Calls(typeof(CacheBoundaryTests).Assembly);
+        Assert.Equal([typeof(PlainIdentifierHashControl).FullName], PlainHashKeyOwners(controls, typeof(IdentifierKeyControl).FullName!));
+    }
+
+    [Fact]
+    public void Cache_payloads_do_not_expose_personal_data_or_credentials_in_the_clear()
+    {
+        Assert.Empty(SensitiveCacheProperties(Scanned, Adapter, "GetOrCreateInOwnScopeAsync"));
+
+        var control = typeof(CachePayloadControls);
+        var forbidden = SensitiveCacheProperties([control.Assembly], control.FullName!, nameof(CachePayloadControls.Store));
+        Assert.Equal([typeof(PlainPersonControl).FullName + ".FirstName", typeof(PlainTicketControl).FullName + ".Token"], forbidden);
+    }
+
+    private static string[] PlainHashKeyOwners(IEnumerable<CallSites.Call> calls, string keyType)
+    {
+        var source = calls.ToArray();
+        var keyOwners = source.Where(call => call.DeclaringType == keyType && call.Method == ".ctor")
+            .Select(call => call.Owner).ToHashSet(StringComparer.Ordinal);
+        return [.. source.Where(call => call.DeclaringType == typeof(SHA256).FullName && call.Method == nameof(SHA256.HashData)
+                && keyOwners.Contains(call.Owner)).Select(call => call.Owner).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    private static string[] SensitiveCacheProperties(Assembly[] assemblies, string declaringType, string method)
+    {
+        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).ToLookup(IlName, StringComparer.Ordinal);
+        var arguments = assemblies.SelectMany(assembly => CallSites.GenericArgumentTypes(assembly, declaringType, method, 2));
+        var pending = new Queue<Type>(arguments.SelectMany(argument => types[argument]));
+        var inspected = new HashSet<Type>();
+        var violations = new HashSet<string>(StringComparer.Ordinal);
+
+        while (pending.TryDequeue(out var type))
+        {
+            if (!inspected.Add(type)) continue;
+            if (type.HasElementType) pending.Enqueue(type.GetElementType()!);
+            foreach (var argument in type.GetGenericArguments()) pending.Enqueue(argument);
+            if (!assemblies.Contains(type.Assembly)) continue;
+
+            foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
+            {
+                if (SensitivePropertyNames.Contains(property.Name)) violations.Add(type.FullName + "." + property.Name);
+                pending.Enqueue(property.PropertyType);
+            }
+        }
+
+        return [.. violations.Order(StringComparer.Ordinal)];
     }
 
     private static string[] ReadersUsingRequestContext(Assembly[] assemblies, string declaringType, string method)
@@ -163,3 +219,32 @@ file sealed class CacheReaderWithoutRequest
 {
     public static int Read() => 0;
 }
+
+file sealed record IdentifierKeyControl(string Value);
+
+file static class PlainIdentifierHashControl
+{
+    public static IdentifierKeyControl Create(byte[] identifier) => new(Convert.ToHexString(SHA256.HashData(identifier)));
+}
+
+file static class SecretIdentifierHashControl
+{
+    public static IdentifierKeyControl Create(byte[] secret, byte[] identifier) => new(Convert.ToHexString(HMACSHA256.HashData(secret, identifier)));
+}
+
+file static class CachePayloadControls
+{
+    public static void Examples()
+    {
+        Store<int, int, PayloadControl<PlainPersonControl>>();
+        Store<int, int, PayloadControl<PlainTicketControl>>();
+        Store<int, int, PayloadControl<EncryptedPayloadControl>>();
+    }
+
+    internal static void Store<TReader, TState, TValue>() { }
+}
+
+file sealed record PayloadControl<T>(T Value);
+file sealed record PlainPersonControl(string FirstName);
+file sealed record PlainTicketControl(string Token);
+file sealed record EncryptedPayloadControl(string Ciphertext);
