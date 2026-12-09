@@ -85,8 +85,8 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         var offers = new List<StructuredFormCatalogOffer>();
         foreach (var question in schema.Questions.Where(question => question.Source?.Catalog is not null))
         {
-            var catalog = await catalogs.FindAsync(question.Source!.Catalog!.Value, ct);
-            if (catalog is not { IsActive: true }) continue;
+            if (await catalogs.FindAsync(question.Source!.Catalog!.Value, ct) is not { IsActive: true } stored) continue;
+            var catalog = FormCatalogSourceRow.From(stored);
             IReadOnlyList<StructuredFormCatalogOption> options;
             if (FormCatalogKindPolicy.HasItems(catalog.Kind))
             {
@@ -153,18 +153,25 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         FormPersonRecipientDataRow? personData, CancellationToken ct, IReadOnlyDictionary<Guid, Guid>? answers = null)
     {
         var catalog = await catalogs.FindAsync(question.Source!.Catalog!.Value, ct);
+        return await ResolveAsync(recipient, question, catalog is null ? null : FormCatalogSourceRow.From(catalog), personData, ct, answers);
+    }
+
+    public async Task<FormCatalogQuestionSource> ResolveAsync(Guid recipient, CanonicalFormField question, FormCatalogSourceRow? catalog,
+        FormPersonRecipientDataRow? personData, CancellationToken ct, IReadOnlyDictionary<Guid, Guid>? answers = null)
+    {
         if (catalog is not { IsActive: true }) return FormCatalogQuestionSource.Blocked(FormRecordErrors.CatalogUnavailable.Code, personData);
-        if (catalog.Kind != "Manual" && (question.Source.Match is { Count: > 0 } || question.Source.Presentation is not null))
+        var questionSource = question.Source!;
+        if (catalog.Kind != "Manual" && (questionSource.Match is { Count: > 0 } || questionSource.Presentation is not null))
             return FormCatalogQuestionSource.Blocked(FormRecordErrors.CatalogFilterUnavailable.Code, personData);
         var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
-        if (question.Source.Match?.Any(match => match.PersonAttributeId is not null) == true)
+        if (questionSource.Match?.Any(match => match.PersonAttributeId is not null) == true)
             personData ??= await people.FindRecipientDataAsync(recipient, ct);
         var personValues = personData is null ? null : FormCatalogMatchPolicy.RecipientValues(personData);
-        var containment = FormCatalogMatchPolicy.Containment(question.Source.Match, fields, personData?.Attributes ?? [], personValues, answers);
+        var containment = FormCatalogMatchPolicy.Containment(questionSource.Match, fields, personData?.Attributes ?? [], personValues, answers);
         if (containment.IsFailure)
             return FormCatalogQuestionSource.Blocked(containment.Error.Code, personData, containment.Error.Code == FormRecordErrors.RecipientDataMissing.Code
-                ? MissingData(personData!, FormCatalogMatchPolicy.MissingPersonAttribute(question.Source.Match, personValues)!.Value) : null);
-        var presentation = question.Source.Presentation ?? (catalog.PresentationJson is null ? null
+                ? MissingData(personData!, FormCatalogMatchPolicy.MissingPersonAttribute(questionSource.Match, personValues)!.Value) : null);
+        var presentation = questionSource.Presentation ?? (catalog.PresentationJson is null ? null
             : FormDraftPolicy.Read<FormCatalogPresentation>(catalog.PresentationJson));
         if (!FormCatalogPresentationPolicy.ValidConfiguration(presentation, fields, catalog.ValueType))
             return FormCatalogQuestionSource.Blocked(FormRecordErrors.CatalogFilterUnavailable.Code, personData);
@@ -220,7 +227,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     }
 
     /// <summary>The typed value of a Manual catalog's options; a text catalog and Filters offer none.</summary>
-    public static string? ValueType(FormCatalogStoredRow catalog) => FormCatalogKindPolicy.HasItems(catalog.Kind) && catalog.ValueType != "Text" ? catalog.ValueType : null;
+    public static string? ValueType(FormCatalogSourceRow catalog) => FormCatalogKindPolicy.HasItems(catalog.Kind) && catalog.ValueType != "Text" ? catalog.ValueType : null;
 
     // The datum's name is for the operator, so it follows the menu language rather than the form's.
     private static string MissingData(FormPersonRecipientDataRow personData, Guid attributeId) => FormRecordPresentationPolicy.Text(
@@ -254,7 +261,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
 }
 
 /// <summary>A question's catalog ready to offer, or the issue that blocks it (<see cref="Issue"/>).</summary>
-internal sealed record FormCatalogQuestionSource(FormCatalogStoredRow? Catalog, IReadOnlyList<BusinessFormCatalogField> Fields,
+internal sealed record FormCatalogQuestionSource(FormCatalogSourceRow? Catalog, IReadOnlyList<BusinessFormCatalogField> Fields,
     FormCatalogPresentation? Presentation, string? Containment, FormPersonRecipientDataRow? PersonData, string? Issue, string? MissingData)
 {
     public static FormCatalogQuestionSource Blocked(string issue, FormPersonRecipientDataRow? personData, string? missingData = null) =>

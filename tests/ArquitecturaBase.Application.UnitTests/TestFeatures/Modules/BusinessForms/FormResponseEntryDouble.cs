@@ -34,6 +34,9 @@ internal sealed class FormResponseEntryDouble : IFormEntryReader
             new(row.Record.VersionId, row.Record.VersionNumber, row.Record.NameJson, SubmitLabel, row.Version!.OriginalCulture, row.Record.SchemaJson)));
     }
 
+    public Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogSourceRow>>([]);
+
     public Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,

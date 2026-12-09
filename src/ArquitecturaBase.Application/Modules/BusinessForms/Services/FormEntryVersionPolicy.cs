@@ -19,21 +19,27 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
         var definition = await reader.FindDefinitionAsync(definitionId, null, cancellationToken);
         if (definition is null) return FormDefinitionErrors.NotFound;
         if (definition.Deactivated) return FormEntryErrors.Unavailable;
-        return await DescribeAsync(definition, person, cancellationToken);
+        if (definition.Version is not { } version) return FormDefinitionErrors.NotFound;
+        var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
+        return (await DescribeAsync(definition, version, schema, person, cancellationToken), schema);
     }
 
     /// <summary>The published version a response was answered with, also once the form is deactivated: an old response is still read.</summary>
-    public async Task<Result<(FormEntryResponse Entry, FormVersionSchema Schema)>> DescribeVersionAsync(Guid definitionId, Guid versionId,
-        Guid person, CancellationToken cancellationToken) =>
-        await reader.FindDefinitionAsync(definitionId, versionId, cancellationToken) is { } definition
-            ? await DescribeAsync(definition, person, cancellationToken) : FormDefinitionErrors.NotFound;
-
-    private async Task<Result<(FormEntryResponse Entry, FormVersionSchema Schema)>> DescribeAsync(FormEntryDefinitionRow definition, Guid person,
-        CancellationToken cancellationToken)
+    public async Task<Result<(FormEntryResponse Entry, IReadOnlyDictionary<Guid, FormCatalogSourceRow> CatalogSources)>> DescribeVersionAsync(
+        Guid definitionId, Guid versionId, Guid person, FormVersionSchema savedSchema, CancellationToken cancellationToken)
     {
-        if (definition.Version is not { } version) return FormDefinitionErrors.NotFound;
-        var definitionId = definition.DefinitionId;
+        var definition = await reader.FindDefinitionAsync(definitionId, versionId, cancellationToken);
+        if (definition is null || definition.Version is not { } version) return FormDefinitionErrors.NotFound;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
+        var sources = await catalogs.LoadSourcesAsync(schema, savedSchema, cancellationToken);
+        var entry = await DescribeAsync(definition, version, schema, person, cancellationToken, sources);
+        return (entry, sources);
+    }
+
+    private async Task<FormEntryResponse> DescribeAsync(FormEntryDefinitionRow definition, FormEntryVersionRow version, FormVersionSchema schema,
+        Guid person, CancellationToken cancellationToken, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
+    {
+        var definitionId = definition.DefinitionId;
         var culture = await CultureAsync(definitionId, version, schema, cancellationToken);
         FormPersonRecipientDataRow? personData = null;
         var questions = new List<FormEntryQuestionResponse>(schema.Questions.Count);
@@ -43,7 +49,7 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
         {
             FormEntryCatalogResponse? catalog = null;
             if (question.Source?.Catalog is not null)
-                (catalog, personData) = await catalogs.DescribeAsync(person, question, culture, personData, cancellationToken);
+                (catalog, personData) = await catalogs.DescribeAsync(person, question, culture, personData, cancellationToken, catalogSources);
             questions.Add(new(question.FieldId, question.Type, FormRecordPresentationPolicy.Text(question.Label, culture),
                 Help(question, culture), question.Required, question.MaxLength,
                 question.Options?.Select(option => new FormEntryChoiceResponse(option.ChoiceId, FormRecordPresentationPolicy.Text(option.Label, culture))).ToArray(),
@@ -54,13 +60,13 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
                 Calculation = question.Calculation, ShowWhen = question.ShowWhen,
             });
         }
-        return (new FormEntryResponse(definitionId, version.VersionId, version.Number, definition.Prefix,
+        return new FormEntryResponse(definitionId, version.VersionId, version.Number, definition.Prefix,
             FormRecordPresentationPolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson), culture), culture,
             FormRecordPresentationPolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(version.SubmitLabelJson), culture),
             (await settings.FindAsync(cancellationToken)).MaxFileSizeMiB, questions)
         {
             IssuePreview = await issues.FindAsync(definition, cancellationToken) is not null,
-        }, schema);
+        };
     }
 
     // The (i) of a question: its own help and, after it, what each toggle of a bound question means with the value the form chose

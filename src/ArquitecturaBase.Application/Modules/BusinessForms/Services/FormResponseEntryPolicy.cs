@@ -15,12 +15,12 @@ internal sealed class FormResponseEntryPolicy(FormEntryVersionPolicy describer, 
     /// </summary>
     public async Task<FormResponseEntryResponse> DescribeAsync(FormResponseStoredRow row, FormVersionSchema schema, CancellationToken cancellationToken)
     {
-        var described = await describer.DescribeVersionAsync(row.Record.DefinitionId, row.Record.VersionId, row.Actor.UserId, cancellationToken);
+        var described = await describer.DescribeVersionAsync(row.Record.DefinitionId, row.Record.VersionId, row.Actor.UserId, schema, cancellationToken);
         if (described.IsFailure) throw new InvalidOperationException("The response version is missing.");
         var entry = described.Value.Entry;
         var values = FormRecordPresentationPolicy.Project(row.Record, entry.Culture, schema).Values;
         var answers = await catalogs.WithGroupsAsync(schema, FormEntryAnswerPolicy.Answers(schema, schema, row.Record, values, entry.Culture),
-            entry.Culture, cancellationToken);
+            entry.Culture, cancellationToken, described.Value.CatalogSources);
         return new(entry, answers, FormEntryAnswerPolicy.Files(schema, row.Record));
     }
 

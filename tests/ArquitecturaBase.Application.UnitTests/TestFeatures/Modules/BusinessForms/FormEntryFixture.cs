@@ -137,6 +137,12 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
         return Task.FromResult<FormEntryDefinitionRow?>(new(definitionId, "VIS", ActiveVersionId, Deactivated, row));
     }
 
+    public async Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (!ids.Contains(Catalogs.Catalog.Id) || await Catalogs.FindAsync(Catalogs.Catalog.Id, ct) is not { } catalog) return [];
+        return [FormCatalogSourceRow.From(catalog)];
+    }
+
     public Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken ct)
     {
         ItemQueries.Add(query);

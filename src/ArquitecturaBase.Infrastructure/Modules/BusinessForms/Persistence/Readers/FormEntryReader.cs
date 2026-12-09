@@ -26,6 +26,12 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
             }).SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await dbContext.Set<BusinessFormCatalog>().AsNoTracking().Where(catalog => ids.Contains(catalog.Id))
+            .Select(catalog => new FormCatalogSourceRow(catalog.Id, catalog.NameJson, catalog.Kind.ToString(), catalog.Revision,
+                catalog.IsActive, catalog.FiltersJson, catalog.ValueType.ToString(), catalog.FieldsJson, catalog.PresentationJson))
+            .ToArrayAsync(cancellationToken);
+
     public async Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken)
     {
         var items = dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => item.CatalogId == query.CatalogId && item.IsActive);

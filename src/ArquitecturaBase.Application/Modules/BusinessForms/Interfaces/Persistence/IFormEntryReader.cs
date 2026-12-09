@@ -9,6 +9,9 @@ public interface IFormEntryReader
     /// <summary>A form that is not deleted, with the requested published version or, without one, the active one; null if the form does not exist.</summary>
     Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken);
 
+    /// <summary>The metadata of the named catalogs, including inactive catalogs used in historical response groups.</summary>
+    Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>Active options of a Manual catalog that pass the containment, searched by texts, details and code, in their order.</summary>
     Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken);
 

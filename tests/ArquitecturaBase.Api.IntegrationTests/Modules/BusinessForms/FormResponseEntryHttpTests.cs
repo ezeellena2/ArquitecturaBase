@@ -146,8 +146,12 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             && ids.SequenceEqual([scenario.SecondItemId])));
         Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
             && ids.SequenceEqual([scenario.SouthId])));
+        var metadataRead = Assert.Single(sql.Commands, command => command.CommandText.Contains(
+            "FROM \"BusinessFormCatalogs\"", StringComparison.Ordinal));
+        Assert.Contains(metadataRead.Parameters, parameter => parameter.Value is Guid[] ids && ids.SequenceEqual([scenario.CatalogId]));
+        Assert.DoesNotContain("count(", metadataRead.CommandText, StringComparison.OrdinalIgnoreCase);
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(25);
+        sql.AssertMaxCommands(21);
         var detailCollections = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);

@@ -16,14 +16,29 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 /// </summary>
 internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, IFormEntryReader reader, IFormCatalogReader catalogs)
 {
-    public async Task<(FormEntryCatalogResponse Catalog, FormPersonRecipientDataRow? PersonData)> DescribeAsync(Guid recipient,
-        CanonicalFormField question, string culture, FormPersonRecipientDataRow? personData, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, FormCatalogSourceRow>> LoadSourcesAsync(FormVersionSchema version, FormVersionSchema saved,
+        CancellationToken ct)
     {
-        var source = await options.ResolveAsync(recipient, question, personData, ct);
-        var groupBy = await GroupByAsync(question, culture, ct);
+        var ids = version.Questions.Concat(saved.Questions.Where(question => question.Source?.GroupBy is not null))
+            .Select(question => question.Source?.Catalog).OfType<Guid>().Distinct().ToArray();
+        if (ids.Length == 0) return new Dictionary<Guid, FormCatalogSourceRow>();
+        return (await reader.ListCatalogSourcesAsync(ids, ct)).ToDictionary(catalog => catalog.Id);
+    }
+
+    public async Task<(FormEntryCatalogResponse Catalog, FormPersonRecipientDataRow? PersonData)> DescribeAsync(Guid recipient,
+        CanonicalFormField question, string culture, FormPersonRecipientDataRow? personData, CancellationToken ct,
+        IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
+    {
+        var questionSource = question.Source!;
+        var catalogId = questionSource.Catalog!.Value;
+        var source = catalogSources is null
+            ? await options.ResolveAsync(recipient, question, personData, ct)
+            : await options.ResolveAsync(recipient, question, catalogSources.GetValueOrDefault(catalogId), personData, ct);
+        var groupBy = questionSource.GroupBy is { } fieldId
+            ? GroupBy(fieldId, await FindSourceAsync(catalogId, catalogSources, ct), culture) : null;
         // A list that depends on other answers waits for them: what it can offer is known only once they are chosen.
         if (source.Issue == FormRecordErrors.CatalogDependsOnAnswer.Code)
-            return (new(null, null, null) { DependsOn = question.Source!.Match!.Where(match => match.QuestionId is not null)
+            return (new(null, null, null) { DependsOn = questionSource.Match!.Where(match => match.QuestionId is not null)
                 .Select(match => match.QuestionId!.Value).Distinct().ToArray(), GroupBy = groupBy }, source.PersonData);
         if (source.Issue is { } issue) return (new(null, issue, source.MissingData), source.PersonData);
         var page = await PageAsync(recipient, source, new(source.Catalog!.Id, source.Containment, null, null, 1, 2, culture), culture, ct);
@@ -31,7 +46,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         if (question.Selection is { } selection && page.TotalCount < selection.MinSelected)
             return (new(null, FormRecordErrors.CatalogInsufficientOptions.Code, null), source.PersonData);
         // IV1-A: the option a new answer starts with, while the filters offer it; the only option the filters leave is chosen anyway.
-        var starts = page.TotalCount > 1 && question.Source!.Default is { } option
+        var starts = page.TotalCount > 1 && questionSource.Default is { } option
             ? (await PageAsync(recipient, source, new(source.Catalog!.Id, source.Containment, null, [option], 1, 1, culture), culture, ct)).Items.SingleOrDefault()
             : null;
         return (new(page.TotalCount == 1 ? page.Items[0] : null, null, null) { GroupBy = groupBy, Default = starts }, source.PersonData);
@@ -72,9 +87,9 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     }
 
     // The field a question chooses first by, named in the content language; none if its catalog no longer has it.
-    private async Task<FormEntryGroupByResponse?> GroupByAsync(CanonicalFormField question, string culture, CancellationToken ct)
+    private static FormEntryGroupByResponse? GroupBy(Guid groupBy, FormCatalogSourceRow? catalog, string culture)
     {
-        if (question.Source?.GroupBy is not { } groupBy || await catalogs.FindAsync(question.Source.Catalog!.Value, ct) is not { Kind: "Manual" } catalog)
+        if (catalog is not { Kind: "Manual" })
             return null;
         var field = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(value => value.Id == groupBy);
         return field is null ? null : new(field.Id, FormRecordPresentationPolicy.Text(field.Name, culture));
@@ -85,7 +100,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     /// like the values of the list, in the items of the block too. An option the catalog no longer has gets no value.
     /// </summary>
     public async Task<IReadOnlyList<FormEntryCorrectionAnswer>> WithGroupsAsync(FormVersionSchema schema, IReadOnlyList<FormEntryCorrectionAnswer> answers,
-        string culture, CancellationToken ct)
+        string culture, CancellationToken ct, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources = null)
     {
         var questions = schema.Questions.Where(question => question.Source is { Catalog: not null, GroupBy: not null }).ToDictionary(question => question.FieldId);
         if (questions.Count == 0) return answers;
@@ -108,7 +123,8 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
             }
             if (!questions.TryGetValue(answer.FieldId, out var question) || answer.Options is not [var option]) return answer;
             if (!values.TryGetValue(question.FieldId, out var group))
-                values[question.FieldId] = group = await GroupValuesAsync(question, selected[question.FieldId].Distinct().ToArray(), culture, ct);
+                values[question.FieldId] = group = await GroupValuesAsync(question, selected[question.FieldId].Distinct().ToArray(),
+                    culture, catalogSources, ct);
             return group?.Invoke(option.Id) is { } value ? answer with { Group = value } : answer;
         }
         var grouped = new List<FormEntryCorrectionAnswer>();
@@ -118,9 +134,9 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
 
     // The group value of each saved option, or null without the field the question chooses first by.
     private async Task<Func<Guid, FormEntryGroupResponse?>?> GroupValuesAsync(CanonicalFormField question, IReadOnlyCollection<Guid> optionIds,
-        string culture, CancellationToken ct)
+        string culture, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources, CancellationToken ct)
     {
-        if (await catalogs.FindAsync(question.Source!.Catalog!.Value, ct) is not { Kind: "Manual" } catalog) return null;
+        if (await FindSourceAsync(question.Source!.Catalog!.Value, catalogSources, ct) is not { Kind: "Manual" } catalog) return null;
         var field = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(value => value.Id == question.Source.GroupBy);
         if (field is null) return null;
         var key = field.Id.ToString("D");
@@ -136,6 +152,13 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         }
         return itemId => items.TryGetValue(itemId, out var value)
             ? FormCatalogGroupPolicy.Present(field, [new FormEntryGroupRow(value, 1)], sourceItems, culture).Single() : null;
+    }
+
+    private async Task<FormCatalogSourceRow?> FindSourceAsync(Guid catalogId, IReadOnlyDictionary<Guid, FormCatalogSourceRow>? catalogSources,
+        CancellationToken ct)
+    {
+        if (catalogSources is not null) return catalogSources.GetValueOrDefault(catalogId);
+        return await catalogs.FindAsync(catalogId, ct) is { } catalog ? FormCatalogSourceRow.From(catalog) : null;
     }
 
     /// <summary>The offer of each answered catalog question with only the chosen options, still active and within the filters.</summary>
