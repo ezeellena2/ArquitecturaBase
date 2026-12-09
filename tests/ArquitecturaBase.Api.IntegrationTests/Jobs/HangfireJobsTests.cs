@@ -218,60 +218,6 @@ public sealed class HangfireJobsTests(ApiFactory factory)
         }
     }
 
-    [Fact]
-    public async Task Disposing_a_temporary_host_does_not_silence_Hangfire_logs_on_surviving_hosts()
-    {
-        var captureA = new HangfireLogCapture();
-        await using var hostA = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("Logging:LogLevel:Hangfire", "Information")
-            .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(captureA)));
-        _ = hostA.Services.GetRequiredService<IJobFilterProvider>();
-
-        await using (var hostB = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("Logging:LogLevel:Hangfire", "Information")))
-        {
-            _ = hostB.Services.GetRequiredService<IJobFilterProvider>();
-        }
-
-        var marker = "surviving-host-probe-" + Guid.NewGuid().ToString("N");
-        LogProvider.GetLogger("Hangfire.SurvivingHostProbe").Info(marker);
-
-        Assert.Contains(captureA.Messages, message => message.Contains(marker, StringComparison.Ordinal));
-    }
-
-    private sealed class HangfireLogCapture : ILoggerProvider
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Logger(HangfireLogCapture owner, string categoryName) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) =>
-                logLevel >= Microsoft.Extensions.Logging.LogLevel.Information
-                && (categoryName == "Hangfire" || categoryName.StartsWith("Hangfire.", StringComparison.Ordinal));
-
-            public void Log<TState>(
-                Microsoft.Extensions.Logging.LogLevel logLevel,
-                EventId eventId,
-                TState state,
-                Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (IsEnabled(logLevel))
-                {
-                    owner.Messages.Enqueue(formatter(state, exception));
-                }
-            }
-        }
-    }
-
     private static async Task<string> WaitForStateDataAsync(string connectionString, string jobId, string stateName)
     {
         var id = long.Parse(jobId, System.Globalization.CultureInfo.InvariantCulture);
@@ -353,6 +299,68 @@ public sealed class HangfireJobsTests(ApiFactory factory)
         {
             _ = cancellationToken;
             return Task.CompletedTask;
+        }
+    }
+}
+
+/// <summary>
+/// Prueba el <see cref="LogProvider"/> estático de proceso de Hangfire: corre en <see cref="AloneTestGroup"/> para que ningún otro
+/// host paralelo empuje su fábrica encima durante la aserción.
+/// </summary>
+[Collection(AloneTestGroup.Name)]
+public sealed class HangfireLogSurvivalTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task Disposing_a_temporary_host_does_not_silence_Hangfire_logs_on_surviving_hosts()
+    {
+        var captureA = new HangfireLogCapture();
+        await using var hostA = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Logging:LogLevel:Hangfire", "Information")
+            .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(captureA)));
+        _ = hostA.Services.GetRequiredService<IJobFilterProvider>();
+
+        await using (var hostB = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Logging:LogLevel:Hangfire", "Information")))
+        {
+            _ = hostB.Services.GetRequiredService<IJobFilterProvider>();
+        }
+
+        var marker = "surviving-host-probe-" + Guid.NewGuid().ToString("N");
+        LogProvider.GetLogger("Hangfire.SurvivingHostProbe").Info(marker);
+
+        Assert.Contains(captureA.Messages, message => message.Contains(marker, StringComparison.Ordinal));
+    }
+
+    private sealed class HangfireLogCapture : ILoggerProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(HangfireLogCapture owner, string categoryName) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) =>
+                logLevel >= Microsoft.Extensions.Logging.LogLevel.Information
+                && (categoryName == "Hangfire" || categoryName.StartsWith("Hangfire.", StringComparison.Ordinal));
+
+            public void Log<TState>(
+                Microsoft.Extensions.Logging.LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (IsEnabled(logLevel))
+                {
+                    owner.Messages.Enqueue(formatter(state, exception));
+                }
+            }
         }
     }
 }
