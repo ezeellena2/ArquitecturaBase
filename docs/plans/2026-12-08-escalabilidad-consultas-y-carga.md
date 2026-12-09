@@ -555,7 +555,7 @@ Implementá con TDD lo pendiente de **EC-9** (validación de `needsPerson=true` 
 
 ### Ticket EC-10 · Asistente de IA, Consumo y ARCA: índices, loteo N+1, caché Redis y estabilidad de foco
 
-RD6 ya incorporó la lectura rápida del ticket WSAA con respaldo en PostgreSQL. RD7 incorporó caché de consumo de Meta, metadatos de IA, información del negocio, modelos con credencial guardada y tablas WSFEv1. Quedan el control de concurrencia de consumo entre consultas distintas, su independencia de la salud del transporte, el catálogo de puntos de venta, los índices y los cambios de lotes y front.
+RD6 ya incorporó la lectura rápida del ticket WSAA con respaldo en PostgreSQL. RD7 incorporó caché de consumo de Meta, metadatos de IA, información del negocio, modelos con credencial guardada y tablas WSFEv1. Quedan el control de concurrencia de consumo entre consultas distintas, la prueba de salud del transporte ante un `429` de consumo, el catálogo de puntos de venta, los índices y los cambios de lotes y front.
 
 - **Hallazgos del informe que cierra:** Top 9 completo, Top 10 (ticket WSAA de ARCA), Sección 3.2 (#1, #2, #3), Sección 3.11 (#1, #2) y Sección 3.12 (#1, #2, #3).
 - **Problema:**
@@ -567,7 +567,7 @@ RD6 ya incorporó la lectura rápida del ticket WSAA con respaldo en PostgreSQL.
 - **Solución y alcance:**
   - **Back (IA y Consumo):**
     - Migración EF aditiva: en `AiAssistantTurns`, índice parcial `(SubmittedAtUtc, Provider, Model) WHERE "ProviderSteps" > 0` (con `IncludeProperties` para `UsageUnknown, InputTokens, OutputTokens, AudioSeconds`) e índice parcial `(OwnerUserId, ContentExpiresAtUtc, Id) WHERE "ProtectedQuestion" IS NOT NULL`; en `ArcaVouchers`, índice parcial `(Environment, Cuit, PointOfSale, VoucherType, IssuedOn DESC) WHERE "State" = 'Authorized'` e índice parcial `(Environment, Cuit, PointOfSale, VoucherType, CreatedAtUtc, Id) WHERE "State" IN ('Queued', 'Uncertain')`.
-    - Conservar la coordinación por clave de `WhatsAppUsageCache` y acotar las llamadas simultáneas de consumo con claves distintas. Distinguir un `429` de analytics de la salud del transporte de mensajería.
+    - Conservar la coordinación por clave de `WhatsAppUsageCache` y acotar las llamadas simultáneas de consumo con claves distintas. Verificar que un `429` de analytics preserve la salud del transporte de mensajería.
     - En `FormAssistantCandidatePolicy`, precargar una sola vez por turno `FindRecipientDataAsync`, reglas activas, diseños PDF y catálogos/opciones compartidos por `CatalogId` (bajando de 150–400 consultas a `<= 10` consultas por lote).
     - En `AiAssistantCoordinator.ObserveCancellationAsync`, usar una proyección escalar liviana `FindCancellationStateAsync(turnId)` (`State, Fence, CancelRequestedAtUtc`, 1 consulta escalar sin ciphertexts ni tools); muestrear `ObserveWorkloadAsync` por intervalo (30 s); cargar recibos/conversaciones/tools por lote en `RemoveConversationAsync` y `PurgeBatchAsync`; eliminar el doble `AddAiAssistantProvidersAndProtection()` y evitar doble descifrado de títulos con adjunto.
   - **Back (ARCA):**
