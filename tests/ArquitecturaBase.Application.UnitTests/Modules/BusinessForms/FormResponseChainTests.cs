@@ -115,7 +115,7 @@ public sealed class FormResponseChainTests
         public Fixture()
         {
             Reader.ArrangeExport(2); Permissions.Permissions[User.UserId!.Value] = [BusinessFormsPermissions.RecordsRead];
-            var entry = new FormResponseEntryDouble(Reader);
+            var entry = new FormResponseEntryDouble();
             Service = new(Reader, new(User, Permissions, Reader), RequestValidators.For(new ListFormRecordsRequestValidator()),
                 NullLogger<FormResponseService>.Instance, new([]), Suggestions,
                 entry.Policy(new(User, Permissions, new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts())),

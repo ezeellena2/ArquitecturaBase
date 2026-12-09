@@ -26,7 +26,7 @@ public sealed class FormHistoricalReadCultureTests
         var current = new FakeCurrentUser { UserId = Guid.NewGuid() };
         var permissions = new FakePermissionService();
         permissions.Permissions[current.UserId.Value] = [BusinessFormsPermissions.RecordsRead];
-        var entry = new FormResponseEntryDouble(reader);
+        var entry = new FormResponseEntryDouble();
         var service = new FormResponseService(reader, new(current, permissions, reader),
             RequestValidators.For(new ListFormRecordsRequestValidator()),
             NullLogger<FormResponseService>.Instance, new([]), new FormSuggestionFixture(),

@@ -7,15 +7,40 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 
 internal sealed partial class FormResponseReader
 {
-    public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
+    public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid readerUserId, Guid? ownerUserId, CancellationToken cancellationToken)
     {
         var detail = await (from storedHeader in RecordHeaders(id, ownerUserId, forDetail: true)
             join completed in FormRecordQuery.ByCompletedReceipt(dbContext) on storedHeader.SourceReceiptId equals completed.SourceReceiptId into receipts
             from receiptRecord in receipts.DefaultIfEmpty()
             join published in FormRecordQuery.WithPublication(dbContext) on receiptRecord!.VersionId equals published.Id into versions
             from sealedVersion in versions.DefaultIfEmpty()
-            select new { Header = storedHeader, Record = receiptRecord, Version = sealedVersion,
-                RecordId = (Guid?)receiptRecord!.RecordId, VersionId = (Guid?)sealedVersion!.Id })
+            join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on receiptRecord!.DefinitionId equals definition.Id into definitions
+            from form in definitions.DefaultIfEmpty()
+            join publishedEntry in FormOfferableVersionQuery.PublishedVersions(dbContext)
+                on new { Id = receiptRecord!.VersionId, DefinitionId = receiptRecord!.DefinitionId }
+                equals new { publishedEntry.Id, publishedEntry.DefinitionId } into entryVersions
+            from entryVersion in entryVersions.DefaultIfEmpty()
+            select new
+            {
+                Header = storedHeader,
+                Record = receiptRecord,
+                Version = sealedVersion,
+                RecordId = (Guid?)receiptRecord!.RecordId,
+                VersionId = (Guid?)sealedVersion!.Id,
+                ReaderIsActive = dbContext.Users.Any(user => user.Id == readerUserId && user.IsActive),
+                EntryDefinition = form == null ? null : new FormEntryDefinitionRow(form.Id, form.Prefix, form.ActiveVersionId,
+                    form.DeactivatedAtUtc != null, entryVersion == null ? null : new FormEntryVersionRow(entryVersion.Id,
+                        entryVersion.Number, entryVersion.NameJson!, entryVersion.SubmitLabelJson!, entryVersion.Culture!, entryVersion.SchemaJson))
+                {
+                    OriginalCulture = form.Culture,
+                    StandardKey = form.StandardKey,
+                    StandardBindingsJson = form.StandardBindingsJson,
+                },
+                CurrentRulesJson = dbContext.Set<BusinessFormRuleSet>().Where(rules => rules.DefinitionId == form!.Id
+                    && rules.Id == form!.ActiveRuleSetId).Select(rules => rules.RulesJson).FirstOrDefault(),
+                CurrentPdfDesignJson = dbContext.Set<BusinessFormPdfDesign>().Where(design => design.Id == form!.ActivePdfDesignId)
+                    .Select(design => design.DesignJson).FirstOrDefault(),
+            })
             .SingleOrDefaultAsync(cancellationToken);
         if (detail is null) return null;
         if (detail.RecordId is null) throw new InvalidOperationException("The completed form response receipt is missing.");
@@ -23,11 +48,13 @@ internal sealed partial class FormResponseReader
         var header = await WithCaptureOperatorAsync(detail.Header, cancellationToken);
         var record = detail.Record!;
         var version = detail.Version!.ToVersion();
+        var entryDefinition = detail.EntryDefinition ?? throw new InvalidOperationException("The response form is missing.");
         var collections = await FindDetailCollectionsAsync(record.RecordId, cancellationToken);
         var stored = record.WithCollections(version, ReadCollection<FormRecordReferenceRow>(collections.References),
             ReadCollection<FormRecordFileRow>(collections.Files));
         return new(header.WithRecord(stored, version), ReadCollection<FormRecordResultRow>(collections.Results),
-            header.EnteredInApp, header.HasSuggestionChain);
+            header.EnteredInApp, header.HasSuggestionChain, detail.ReaderIsActive,
+            new(entryDefinition, detail.CurrentRulesJson, detail.CurrentPdfDesignJson));
     }
 
     private async Task<FormResponseRecordHeaderRow?> FindRecordHeaderAsync(Guid id, Guid? ownerUserId, bool forDetail,

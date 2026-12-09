@@ -44,8 +44,12 @@ public sealed partial class FormRuleEndpointsTests
 
         Assert.Single(issuer.Requests);
         Assert.Equal(FormActionRunState.Completed, (await RunAsync(runId)).State);
-        using var detail = await manager.GetAsync($"/api/forms/records/{recordId}", Ct);
-        var stored = Assert.Single((await detail.ReadJsonAsync()).GetProperty("results").EnumerateArray());
+        using var detailClient = InHost(host, manager);
+        using var detail = await detailClient.GetAsync($"/api/forms/records/{recordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var detailBody = await detail.ReadJsonAsync();
+        Assert.True(detailBody.GetProperty("entry").GetProperty("entry").GetProperty("issuePreview").GetBoolean());
+        var stored = Assert.Single(detailBody.GetProperty("results").EnumerateArray());
         Assert.Equal((TestRecordIssuer.Key, "00004-00000012"), (stored.GetProperty("source").GetString(), stored.GetProperty("values")[0].GetProperty("value").GetString()));
         using var workflow = await manager.GetAsync($"/api/forms/records/{recordId}/workflow", Ct);
         var document = Assert.Single((await workflow.ReadJsonAsync()).GetProperty("documents").EnumerateArray());

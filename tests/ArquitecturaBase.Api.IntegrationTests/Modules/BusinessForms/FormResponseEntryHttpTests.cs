@@ -154,12 +154,15 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Contains(personRead.Parameters, parameter => parameter.Value is Guid[] ids && ids.SequenceEqual([scenario.AttributeId]));
         Assert.Contains(personRead.Parameters, parameter => parameter.Value is Guid id && id == scenario.FirstId);
         sql.AssertDoesNotTouchTable("BusinessFormsSettings");
-        sql.AssertMaxCommands(10);
+        sql.AssertMaxCommands(6);
         var detailHeader = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormCaptureReceipts\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecords\"", detailHeader.CommandText, StringComparison.Ordinal);
         Assert.Contains("\"BusinessFormVersions\"", detailHeader.CommandText, StringComparison.Ordinal);
         Assert.Contains("\"BusinessFormPublicationOperations\"", detailHeader.CommandText, StringComparison.Ordinal);
+        Assert.Contains("\"BusinessFormRuleSets\"", detailHeader.CommandText, StringComparison.Ordinal);
+        Assert.Contains("\"BusinessFormPdfDesigns\"", detailHeader.CommandText, StringComparison.Ordinal);
+        Assert.Contains("\"IsActive\"", detailHeader.CommandText, StringComparison.Ordinal);
         var detailCollections = Assert.Single(sql.Commands, command =>
             command.CommandText.Contains("\"BusinessFormRecordReferences\"", StringComparison.Ordinal));
         Assert.Contains("\"BusinessFormRecordFiles\"", detailCollections.CommandText, StringComparison.Ordinal);

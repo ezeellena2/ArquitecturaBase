@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 internal sealed class FakeFormResponseReader : IFormResponseReader
 {
+    private const string SubmitLabel = "{\"es\":\"Enviar\",\"en\":\"Submit\"}";
     public IReadOnlyList<FormRecordChainStoredRow> Chain { get; set; } = [];
     public IReadOnlyList<Guid> AncestorDefinitionIds { get; set; } = [];
     public Action? BeforeChainReturn { get; set; }
@@ -75,13 +76,23 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
     public int? UnresolvedActionCount { get; set; }
     public Task<int?> CountUnresolvedActionsAsync(FormResponseDefinitionRow definition, CancellationToken cancellationToken) => Task.FromResult(UnresolvedActionCount);
     public FormResponseAmendmentRow Amendment { get; set; } = new(null, null, null);
-    public Task<FormResponseAmendmentRow> FindAmendmentAsync(Guid recordId, CancellationToken cancellationToken) => Task.FromResult(Amendment);
-    public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid? ownerUserId, CancellationToken cancellationToken)
+    public int AmendmentReads { get; private set; }
+    public Task<FormResponseAmendmentRow> FindAmendmentAsync(Guid recordId, CancellationToken cancellationToken)
+    {
+        AmendmentReads++;
+        return Task.FromResult(Amendment);
+    }
+    public async Task<FormResponseDetailRow?> FindDetailAsync(Guid id, Guid readerUserId, Guid? ownerUserId, CancellationToken cancellationToken)
     {
         var row = await FindRecordAsync(id, cancellationToken);
-        return row is not null && (ownerUserId is null || row.Actor.UserId == ownerUserId)
-            ? new(row, DetailResults.Where(result => result.RecordId == id).ToArray(), EnteredInApp: false, HasSuggestionChain: Chain.Count > 1)
-            : null;
+        if (row is null || ownerUserId is not null && row.Actor.UserId != ownerUserId) return null;
+        var record = row.Record;
+        var version = new FormEntryVersionRow(record.VersionId, record.VersionNumber, record.NameJson, SubmitLabel,
+            row.Version!.OriginalCulture, record.SchemaJson);
+        var definition = new FormEntryDefinitionRow(record.DefinitionId, record.Prefix, Definition?.ActiveVersionId, false, version)
+            { OriginalCulture = version.Culture };
+        return new(row, DetailResults.Where(result => result.RecordId == id).ToArray(), EnteredInApp: false, HasSuggestionChain: Chain.Count > 1,
+            ReaderIsActive: false, EntryContext: new(definition, CurrentRulesJson: null, CurrentPdfDesignJson: null));
     }
     public Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {

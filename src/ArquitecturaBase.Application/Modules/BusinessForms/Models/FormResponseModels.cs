@@ -127,9 +127,14 @@ public sealed record FormResponseStoredRow(FormRecordStoredRow Record, DateTime 
 }
 
 public sealed record FormResponseDetailRow(FormResponseStoredRow Response, IReadOnlyList<FormRecordResultRow> Results,
-    bool EnteredInApp, bool HasSuggestionChain)
+    bool EnteredInApp, bool HasSuggestionChain, bool ReaderIsActive, FormResponseEntryContextRow EntryContext)
 {
     public override string ToString() => "FormResponseDetailRow { Content = [REDACTED] }";
+}
+
+public sealed record FormResponseEntryContextRow(FormEntryDefinitionRow Definition, string? CurrentRulesJson, string? CurrentPdfDesignJson)
+{
+    public override string ToString() => "FormResponseEntryContextRow { Content = [REDACTED] }";
 }
 
 public sealed record FormRecordFacetRequest : PagedRequest

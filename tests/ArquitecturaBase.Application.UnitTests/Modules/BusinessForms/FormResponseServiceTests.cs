@@ -87,6 +87,25 @@ public sealed class FormResponseServiceTests
         Assert.Null(reader.ListRequest.OwnerUserId);
     }
     [Fact]
+    public async Task An_unamended_response_skips_the_amendment_read()
+    {
+        var user = new FakeCurrentUser { UserId = Guid.NewGuid() };
+        var permissions = new FakePermissionService();
+        permissions.Permissions[user.UserId.Value] = [BusinessFormsPermissions.RecordsRead];
+        var reader = new FakeFormResponseReader();
+        reader.ArrangeExport(1);
+        var service = Create(reader, user, permissions);
+
+        var result = await service.GetAsync(reader.ExportRows[0].Record.RecordId, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.Correction);
+        Assert.Null(result.Value.ReplacedBy);
+        Assert.Null(result.Value.Void);
+        Assert.Equal(0, reader.AmendmentReads);
+    }
+
+    [Fact]
     public async Task Someone_elses_response_is_not_found_for_whoever_only_loads()
     {
         var user = new FakeCurrentUser { UserId = Guid.NewGuid() };
@@ -231,7 +250,7 @@ public sealed class FormResponseServiceTests
 
     private static FormResponseService Create(FakeFormResponseReader reader, FakeCurrentUser user, FakePermissionService permissions)
     {
-        var entry = new FormResponseEntryDouble(reader);
+        var entry = new FormResponseEntryDouble();
         return new(reader, new(user, permissions, reader), RequestValidators.For(new ListFormRecordsRequestValidator()), NullLogger<FormResponseService>.Instance, new([]), new FormSuggestionFixture(),
             entry.Policy(new(user, permissions, new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts())),
             new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms.FormRecordResultReaderDouble());

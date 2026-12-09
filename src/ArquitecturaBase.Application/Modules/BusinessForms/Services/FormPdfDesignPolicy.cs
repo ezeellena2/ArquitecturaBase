@@ -38,10 +38,13 @@ internal static class FormPdfDesignPolicy
         Resolve(current, record.NameJson, schema);
     // The design chooses a block of rows whole: its questions go in its table, never apart (RG4-A).
     public static FormPdfDesign Resolve(FormPdfDesignStoredRow? current, string nameJson, FormVersionSchema schema) =>
-        current is null
+        ResolveJson(current?.DesignJson, nameJson, schema);
+
+    public static FormPdfDesign ResolveJson(string? designJson, string nameJson, FormVersionSchema schema) =>
+        designJson is null
             ? new(FormDraftPolicy.Read<Dictionary<string,string>>(nameJson),
                 schema.Questions.Where(question => question.Repeated != true).Select(question => question.FieldId).ToArray(), true, null, true)
-            : FormDraftPolicy.Read<FormPdfDesign>(current.DesignJson);
+            : FormDraftPolicy.Read<FormPdfDesign>(designJson);
     public static FormPdfDesign Default(FormRuleDefinitionRow definition) => new(FormDraftPolicy.Read<Dictionary<string,string>>(definition.NameJson),
         FormDraftPolicy.Read<FormQuestionSchema>(definition.SchemaJson).Fields.Where(field => field.Repeated != true).Select(field => field.FieldId).ToArray(), true, null, true);
     public static IReadOnlyList<Guid> KnownQuestions(FormRuleDefinitionRow definition) => FormDraftPolicy.Read<FormQuestionSchema>(definition.SchemaJson).Fields

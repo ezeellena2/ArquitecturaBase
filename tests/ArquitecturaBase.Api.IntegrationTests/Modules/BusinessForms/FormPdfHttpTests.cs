@@ -137,6 +137,10 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal("es", document.GetProperty("culture").GetString()); Assert.Contains("Constancia original", document.GetProperty("name").GetString()!, StringComparison.Ordinal);
         await FormPdfContractCapture.WriteAsync(workflow, "issued-es", Ct); await FormWorkflowContractCapture.WriteAsync(workflow, "pdf-completed-es", Ct);
         downloader.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        using var detail = await downloader.GetAsync($"/api/forms/records/{recordId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var entry = (await detail.ReadJsonAsync()).GetProperty("entry").GetProperty("entry");
+        Assert.Equal("es", entry.GetProperty("culture").GetString());
         var contentRoute = "/api/forms/records/" + recordId + "/documents/" + documentId + "/content?download=true";
         using var downloaded = await downloader.GetAsync(contentRoute, Ct); Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode); Assert.Equal("application/pdf", downloaded.Content.Headers.ContentType!.MediaType);
         Assert.Equal(new[] { "es" }, downloaded.Content.Headers.ContentLanguage); Assert.Equal("attachment", downloaded.Content.Headers.ContentDisposition!.DispositionType);

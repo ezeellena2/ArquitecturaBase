@@ -25,6 +25,10 @@ internal sealed class FormRecordAmendmentGuard(ICurrentUser currentUser, IPermis
     public async Task<FormRecordAmendAccess?> FindAsync(CancellationToken cancellationToken) =>
         currentUser.UserId is { } actor ? await AccessAsync(actor, cancellationToken) : null;
 
+    public Task<FormRecordAmendAccess?> FindForDetailAsync(Guid actor, bool readerIsActive, CancellationToken cancellationToken) =>
+        currentUser.UserId == actor && readerIsActive ? AccessWithPermissionsAsync(actor, cancellationToken)
+            : Task.FromResult<FormRecordAmendAccess?>(null);
+
     /// <summary>
     /// How a named person could change responses now, if at all: for a decision that arrives from a channel, with no current user,
     /// and to revalidate under the lock the person of a request.
@@ -53,6 +57,11 @@ internal sealed class FormRecordAmendmentGuard(ICurrentUser currentUser, IPermis
     private async Task<FormRecordAmendAccess?> AccessAsync(Guid actor, CancellationToken cancellationToken)
     {
         if (await users.FindByIdAsync(actor, cancellationToken) is not { IsActive: true }) return null;
+        return await AccessWithPermissionsAsync(actor, cancellationToken);
+    }
+
+    private async Task<FormRecordAmendAccess?> AccessWithPermissionsAsync(Guid actor, CancellationToken cancellationToken)
+    {
         var read = await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, cancellationToken);
         if (read && await permissions.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsAmend, cancellationToken))
             return new(actor, true, true);

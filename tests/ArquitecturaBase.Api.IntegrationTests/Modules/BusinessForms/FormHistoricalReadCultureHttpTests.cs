@@ -45,7 +45,9 @@ public sealed partial class FormPublicationEndpointsTests
         Assert.Equal("Zulu", body.GetProperty("records").GetProperty("items")[0].GetProperty("cells")[4].GetProperty("value").GetProperty("label").GetString());
         using var detail = await reader.GetAsync("/api/forms/records/" + seeded.RecordIds[0], Ct);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
-        Assert.Equal(name, (await detail.ReadJsonAsync()).GetProperty("name").GetString());
+        var detailBody = await detail.ReadJsonAsync();
+        Assert.Equal(name, detailBody.GetProperty("name").GetString());
+        Assert.Equal(original, detailBody.GetProperty("entry").GetProperty("entry").GetProperty("culture").GetString());
     }
 
     [Fact]

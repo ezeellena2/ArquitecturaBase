@@ -35,7 +35,8 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
     }
 
     public async Task<FormEntryResponse> EntryAsync(FormEntryDefinitionRow definition, FormEntryVersionRow version, FormVersionSchema schema,
-        string culture, IReadOnlyDictionary<Guid, FormEntryCatalogResponse> descriptions, CancellationToken cancellationToken)
+        string culture, IReadOnlyDictionary<Guid, FormEntryCatalogResponse> descriptions, CancellationToken cancellationToken,
+        bool? issuePreview = null)
     {
         var definitionId = definition.DefinitionId;
         var questions = new List<FormEntryQuestionResponse>(schema.Questions.Count);
@@ -58,7 +59,7 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
             FormRecordPresentationPolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(version.SubmitLabelJson), culture),
             (await settings.FindAsync(cancellationToken)).MaxFileSizeMiB, questions)
         {
-            IssuePreview = await issues.FindAsync(definition, cancellationToken) is not null,
+            IssuePreview = issuePreview ?? (await issues.FindAsync(definition, cancellationToken) is not null),
         };
     }
 
@@ -71,6 +72,15 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
         foreach (var toggle in question.Toggles ?? [])
             if ((toggle.Value ? toggle.WhenOn : toggle.WhenOff) is { Count: > 0 } said) texts.Add(FormRecordPresentationPolicy.Text(said, culture));
         return texts.Count == 0 ? null : string.Join(" ", texts);
+    }
+
+    public (string Culture, bool IssuePreview) DescribeContext(FormResponseEntryContextRow context, FormEntryVersionRow version,
+        FormVersionSchema schema)
+    {
+        var rules = context.CurrentRulesJson is { } json ? FormDraftPolicy.Read<FormRule[]>(json) : [];
+        var requestedCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var culture = FormPresentationCulturePolicy.Culture(version, requestedCulture, schema, rules, context.CurrentPdfDesignJson);
+        return (culture, issues.FromCurrentRules(context.Definition, rules) is not null);
     }
 
     // The menu language when the version is complete in it; the original otherwise.

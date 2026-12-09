@@ -36,8 +36,15 @@ internal sealed class FormPresentationCulturePolicy(IFormRuleReader rules, IForm
         var ruleSet = await rules.FindCurrentAsync(definitionId, ct);
         var revisionRules = ruleSet is null ? [] : FormDraftPolicy.Read<FormRule[]>(ruleSet.RulesJson);
         var (complete, _) = await CompleteAsync(definitionId, originalCulture, nameJson, schema, revisionRules, ct);
-        var submit = FormDraftPolicy.Read<Dictionary<string, string>>(submitLabelJson);
-        return complete.Contains(requestedCulture) && Has(submit, requestedCulture) ? requestedCulture : originalCulture;
+        return ChooseCulture(originalCulture, requestedCulture, submitLabelJson, complete);
+    }
+
+    public static string Culture(FormEntryVersionRow version, string requestedCulture, FormVersionSchema schema,
+        IReadOnlyList<FormRule> currentRules, string? currentPdfDesignJson)
+    {
+        var design = GeneratesPdf(currentRules) ? FormPdfDesignPolicy.ResolveJson(currentPdfDesignJson, version.NameJson, schema) : null;
+        var complete = Complete(version.Culture, version.NameJson, schema, currentRules, design);
+        return ChooseCulture(version.Culture, requestedCulture, version.SubmitLabelJson, complete);
     }
 
     public async Task<IReadOnlyList<string>> CompleteForRecordAsync(FormActionRecordRow snapshot,
@@ -55,15 +62,31 @@ internal sealed class FormPresentationCulturePolicy(IFormRuleReader rules, IForm
     private async Task<(IReadOnlyList<string> Cultures, FormPdfDesign? Pdf)> CompleteAsync(Guid definitionId, string originalCulture, string nameJson,
         FormVersionSchema schema, IReadOnlyList<FormRule> revisionRules, CancellationToken ct)
     {
+        var design = GeneratesPdf(revisionRules)
+            ? FormPdfDesignPolicy.Resolve(await pdfDesigns.FindCurrentAsync(definitionId, ct), nameJson, schema) : null;
+        return (Complete(originalCulture, nameJson, schema, revisionRules, design), design);
+    }
+
+    private static string ChooseCulture(string originalCulture, string requestedCulture, string submitLabelJson,
+        IReadOnlyList<string> complete)
+    {
+        var submit = FormDraftPolicy.Read<Dictionary<string, string>>(submitLabelJson);
+        return complete.Contains(requestedCulture) && Has(submit, requestedCulture) ? requestedCulture : originalCulture;
+    }
+
+    private static bool GeneratesPdf(IReadOnlyList<FormRule> revisionRules) =>
+        revisionRules.SelectMany(rule => rule.Actions).Any(action => action.Kind == "GeneratePdf");
+
+    private static string[] Complete(string originalCulture, string nameJson, FormVersionSchema schema,
+        IReadOnlyList<FormRule> revisionRules, FormPdfDesign? design)
+    {
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(nameJson);
         var complete = FormActionMessagePolicy.CompleteCultures(revisionRules, originalCulture)
             .Where(culture => Has(name, culture) && schema.Questions.All(question => Has(question.Label, culture)
                 && (question.Help is null || !Has(question.Help, originalCulture) || Has(question.Help, culture))
                 && (question.Options?.All(option => Has(option.Label, culture)) ?? true))).ToArray();
-        if (!revisionRules.SelectMany(rule => rule.Actions).Any(action => action.Kind == "GeneratePdf")) return (complete, null);
-        var current = await pdfDesigns.FindCurrentAsync(definitionId, ct);
-        var design = FormPdfDesignPolicy.Resolve(current, nameJson, schema);
-        return (complete.Intersect(FormPdfDesignPolicy.CompleteCultures(design, originalCulture, schema, nameJson)).ToArray(), design);
+        return design is null ? complete
+            : complete.Intersect(FormPdfDesignPolicy.CompleteCultures(design, originalCulture, schema, nameJson)).ToArray();
     }
 
     // A catalog keeps its own original language: its name, texts and details show in the form's culture and, without a

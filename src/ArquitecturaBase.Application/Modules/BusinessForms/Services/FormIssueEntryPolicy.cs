@@ -21,14 +21,25 @@ internal sealed class FormIssueEntryPolicy(IEnumerable<IStructuredRecordIssuer> 
     public Task<FormIssueEntry?> FindAsync(FormEntryDefinitionRow definition, CancellationToken cancellationToken) =>
         FindAsync(definition.DefinitionId, definition.StandardKey, definition.StandardBindingsJson, definition.OriginalCulture, cancellationToken);
 
+    public FormIssueEntry? FromCurrentRules(FormEntryDefinitionRow definition, IReadOnlyList<FormRule> currentRules) =>
+        FindIssuer(definition.StandardKey, definition.StandardBindingsJson) is { } issuer
+            ? FromRules(issuer, definition.StandardBindingsJson!, definition.OriginalCulture, currentRules) : null;
+
     private async Task<FormIssueEntry?> FindAsync(Guid definitionId, string? standardKey, string? bindings, string originalCulture,
         CancellationToken cancellationToken)
     {
-        if (standardKey is null || bindings is null) return null;
-        if (issuers.FirstOrDefault(value => value.StandardKey == standardKey) is not { } issuer) return null;
+        if (FindIssuer(standardKey, bindings) is not { } issuer) return null;
         var current = await rules.FindCurrentAsync(definitionId, cancellationToken);
-        if (current is null || !FormDraftPolicy.Read<FormRule[]>(current.RulesJson)
-                .Any(rule => rule.Actions.Any(action => action.Kind == "IssueDocument" && action.IssuerId == issuer.IssuerId))) return null;
+        return current is null ? null : FromRules(issuer, bindings!, originalCulture, FormDraftPolicy.Read<FormRule[]>(current.RulesJson));
+    }
+
+    private IStructuredRecordIssuer? FindIssuer(string? standardKey, string? bindings) =>
+        standardKey is null || bindings is null ? null : issuers.FirstOrDefault(value => value.StandardKey == standardKey);
+
+    private static FormIssueEntry? FromRules(IStructuredRecordIssuer issuer, string bindings, string originalCulture,
+        IReadOnlyList<FormRule> currentRules)
+    {
+        if (!currentRules.Any(rule => rule.Actions.Any(action => action.Kind == "IssueDocument" && action.IssuerId == issuer.IssuerId))) return null;
         return new(issuer, FormDraftPolicy.Read<Dictionary<string, Guid>>(bindings), originalCulture);
     }
 }

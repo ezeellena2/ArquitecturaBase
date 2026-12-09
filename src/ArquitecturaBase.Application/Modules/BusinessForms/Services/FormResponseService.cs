@@ -82,9 +82,10 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
         OperationLog.RunAsync<Result<FormResponseDetailResponse>>(logger, "GetFormResponse", async () =>
         {
             var read = await access.CheckReadAsync(cancellationToken); if (read.IsFailure) return read.Error;
-            var detail = await reader.FindDetailAsync(id, read.Value.OwnOnly ? read.Value.Actor : null, cancellationToken);
+            var detail = await reader.FindDetailAsync(id, read.Value.Actor, read.Value.OwnOnly ? read.Value.Actor : null, cancellationToken);
             if (detail is null) return FormRecordErrors.NotFound;
-            var (row, results, enteredInApp, hasSuggestionChain) = detail;
+            var row = detail.Response;
+            var results = detail.Results;
             FormResponseSuggestionResponse? suggestion = null;
             if (row.CaptureOriginJson is { } captureJson
                 && FormDraftPolicy.Read<FormRecordCaptureOriginSnapshot>(captureJson).Origin.Suggestion is { } lineage)
@@ -94,15 +95,17 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
                 var historical = FormDraftPolicy.Read<FormSuggestion[]>(set.SuggestionsJson).Single(value => value.Id == lineage.OriginSuggestionId);
                 suggestion = new(lineage.OriginRecordId, historical.Id, historical.Mode);
             }
-            IReadOnlyList<FormRecordChainStoredRow> chain = hasSuggestionChain
+            IReadOnlyList<FormRecordChainStoredRow> chain = detail.HasSuggestionChain
                 ? await reader.ListChainAsync(id, cancellationToken) : [];
-            var amendment = await reader.FindAmendmentAsync(id, cancellationToken);
-            var origin = enteredInApp
+            var amendment = row is { ReplacesRecordId: null, ReplacedByRecordId: null, State: not nameof(FormRecordState.Voided) }
+                ? new FormResponseAmendmentRow(null, null, null)
+                : await reader.FindAmendmentAsync(id, cancellationToken);
+            var origin = detail.EnteredInApp
                 ? FormRecordOriginPolicy.FromApp(row.OriginReceiptId, row.Actor.UserId, row.Actor.DisplayName, row.SubmittedAtUtc)
                 : (await origins.ListAsync(read.Value.Actor, [row.OriginReceiptId], cancellationToken)).GetValueOrDefault(row.OriginReceiptId);
-            var canAmend = await entries.CanAmendAsync(row, cancellationToken);
+            var canAmend = await entries.CanAmendAsync(detail, read.Value.Actor, cancellationToken);
             var schema = FormDraftPolicy.Read<FormVersionSchema>(row.Record.SchemaJson);
-            var entry = await entries.DescribeAsync(row, schema, cancellationToken);
+            var entry = await entries.DescribeAsync(detail, schema, cancellationToken);
             if (!await access.StillAllowedAsync(read.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
             var contentCulture = (row.Version ?? throw new InvalidOperationException("The response version presentation is missing.")).DisplayCulture(Culture());
             var reply = FormRecordPresentationPolicy.Project(row.Record, contentCulture, schema);

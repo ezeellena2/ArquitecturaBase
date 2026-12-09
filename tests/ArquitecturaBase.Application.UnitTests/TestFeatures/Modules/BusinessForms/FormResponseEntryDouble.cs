@@ -11,14 +11,11 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessFo
 /// </summary>
 internal sealed class FormResponseEntryDouble : IFormEntryReader, IFormEntryManualCatalogReader
 {
-    private const string SubmitLabel = "{\"es\":\"Enviar\",\"en\":\"Submit\"}";
-    private readonly FakeFormResponseReader responses;
     private readonly FormResponseEntryCatalogPolicy catalogs;
     private readonly FormEntryVersionPolicy describer;
 
-    public FormResponseEntryDouble(FakeFormResponseReader responses)
+    public FormResponseEntryDouble()
     {
-        this.responses = responses;
         var sources = new FormCatalogPreparationFixture { CatalogMissing = true };
         var options = new FormCatalogOptionsPolicy(sources, sources, new FormCatalogPersonReader());
         var entryCatalogs = new FormEntryCatalogPolicy(options, this, sources);
@@ -27,18 +24,14 @@ internal sealed class FormResponseEntryDouble : IFormEntryReader, IFormEntryManu
     }
 
     /// <summary>The detail's form over these responses, with whether the person reading may correct them.</summary>
-    public FormResponseEntryPolicy Policy(FormRecordAmendmentGuard amendments) => new(this, describer, catalogs, amendments);
+    public FormResponseEntryPolicy Policy(FormRecordAmendmentGuard amendments) => new(describer, catalogs, amendments);
 
     public Task<FormEntryManualCatalogBatchRow> FindAsync(IReadOnlyList<FormEntryManualOptionProbe> probes,
         IReadOnlyList<FormEntrySavedGroupProbe> saved, CancellationToken cancellationToken) =>
         Task.FromResult(new FormEntryManualCatalogBatchRow([], []));
 
-    public Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken)
-    {
-        var row = responses.ExportRows.FirstOrDefault(value => value.Record.DefinitionId == definitionId && value.Record.VersionId == versionId);
-        return Task.FromResult(row is null ? null : new FormEntryDefinitionRow(definitionId, row.Record.Prefix, versionId, false,
-            new(row.Record.VersionId, row.Record.VersionNumber, row.Record.NameJson, SubmitLabel, row.Version!.OriginalCulture, row.Record.SchemaJson)));
-    }
+    public Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 
     public Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogSourceRow>>([]);
