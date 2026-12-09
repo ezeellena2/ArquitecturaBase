@@ -121,6 +121,12 @@ internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnection
     public Task<ArcaInvoicingSettingsRow?> FindSettingsAsync(Guid connectionId, CancellationToken cancellationToken) =>
         Task.FromResult(Settings?.ConnectionId == connectionId ? new ArcaInvoicingSettingsRow(Settings.PointOfSale, Settings.GrossIncomeNumber, Settings.ActivityStartOn, Settings.Revision) : null);
 
+    public Task<ArcaVoucherPreviewSetupRow?> FindPreviewSetupAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Connection is { } connection
+            ? new ArcaVoucherPreviewSetupRow(connection.Id, connection.Environment, connection.Cuit,
+                Settings?.ConnectionId == connection.Id ? Settings.PointOfSale : null)
+            : null);
+
     private Task Locked()
     {
         Assert.True(InTransaction(), "ARCA locks are taken inside the unit of work.");

@@ -5,4 +5,5 @@ namespace ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Invoi
 public interface IArcaInvoicingReader
 {
     Task<ArcaInvoicingSettingsRow?> FindSettingsAsync(Guid connectionId, CancellationToken cancellationToken);
+    Task<ArcaVoucherPreviewSetupRow?> FindPreviewSetupAsync(CancellationToken cancellationToken);
 }

@@ -22,7 +22,7 @@ namespace ArquitecturaBase.Application.Modules.Arca.Services.Invoicing;
 /// clase, el total y el IVA sin guardar nada.
 /// </summary>
 internal sealed class ArcaVoucherService(IArcaConnectionRepository connections, IArcaInvoicingRepository settings, IArcaVoucherRepository vouchers,
-    IArcaConnectionReader connectionReader, IArcaInvoicingReader invoicingReader, IArcaCompanyProfileSource profiles, IUnitOfWork unitOfWork, TimeProvider timeProvider, ILogger<ArcaVoucherService> logger) : IArcaVoucherService
+    IArcaInvoicingReader invoicingReader, IArcaCompanyProfileSource profiles, IUnitOfWork unitOfWork, TimeProvider timeProvider, ILogger<ArcaVoucherService> logger) : IArcaVoucherService
 {
     public Task<Result<ArcaVoucherResponse>> EnqueueAsync(ArcaVoucherOrder order, CancellationToken cancellationToken) =>
         OperationLog.RunAsync(logger, "EnqueueArcaVoucher", async () =>
@@ -42,14 +42,14 @@ internal sealed class ArcaVoucherService(IArcaConnectionRepository connections, 
             var lines = ArcaVoucherOrderPolicy.Lines(order, Today());
             if (lines.IsFailure) return Result.Failure<ArcaVoucherPreviewResponse>(lines.Error);
             // Sólo lee, sin transacción: no guarda nada.
-            if (await connectionReader.FindIdentityAsync(cancellationToken) is not { } connection) return ArcaConnectionErrors.NotConnected;
-            if (await invoicingReader.FindSettingsAsync(connection.Id, cancellationToken) is not { PointOfSale: { } pointOfSale }) return ArcaInvoicingErrors.PointOfSaleMissing;
-            if (await profiles.FindAsync(connection.Id, cancellationToken) is not { } profile) return ArcaInvoicingErrors.IssuerDataMissing;
+            if (await invoicingReader.FindPreviewSetupAsync(cancellationToken) is not { } setup) return ArcaConnectionErrors.NotConnected;
+            if (setup.PointOfSale is not { } pointOfSale) return ArcaInvoicingErrors.PointOfSaleMissing;
+            if (await profiles.FindAsync(setup.ConnectionId, cancellationToken) is not { } profile) return ArcaInvoicingErrors.IssuerDataMissing;
             var decided = ArcaVoucherClassPolicy.Decide(profile.TaxStatus, order.Receiver.VatConditionId);
             if (decided.IsFailure) return decided.Error;
             var priced = ArcaVoucherOrderPolicy.ForClass(decided.Value, order, lines.Value);
             if (priced.IsFailure) return priced.Error;
-            if (await DateBeforeLastAsync(connection.Environment, connection.Cuit, pointOfSale, decided.Value, order.IssueOn, cancellationToken)) return ArcaInvoicingErrors.IssueDateBeforeLast;
+            if (await DateBeforeLastAsync(setup.Environment, setup.Cuit, pointOfSale, decided.Value, order.IssueOn, cancellationToken)) return ArcaInvoicingErrors.IssueDateBeforeLast;
             return new ArcaVoucherPreviewResponse(decided.Value, ArcaVoucherTypes.Code(decided.Value, ArcaVoucherKind.Invoice), priced.Value.Amounts.Total,
                 priced.Value.Amounts.Vat) { Amounts = priced.Value.Amounts, CompanyTaxStatus = profile.TaxStatus };
         });
