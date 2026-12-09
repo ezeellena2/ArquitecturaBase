@@ -99,14 +99,20 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         };
     }
 
-    public async Task<Result<PagedResult<FormCatalogItemResponse>>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
+    public async Task<Result<FormCatalogItemsPageResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
     {
         var access = await accessGuard.CheckAsync(false, cancellationToken);
         if (access.IsFailure) return access.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-        if (await reader.FindAsync(id, cancellationToken) is null) return FormCatalogErrors.NotFound;
+        if (await reader.FindItemsRevisionAsync(id, cancellationToken) is not { } revision) return FormCatalogErrors.NotFound;
         var localized = request with { DisplayCulture = Culture() };
-        return await reader.ListItemsAsync(id, localized, cancellationToken);
+        var page = await reader.ListItemsAsync(id, localized, cancellationToken);
+        // An editor can adopt a page fetched in parallel with its detail only if no catalog edit committed while the page was read.
+        var matchingRevision = request.IncludeRevision && await reader.FindItemsRevisionAsync(id, cancellationToken) == revision;
+        return new FormCatalogItemsPageResponse(page.Items, page.Page, page.PageSize, page.TotalCount, page.TotalPages, page.HasPrevious, page.HasNext)
+        {
+            CatalogRevision = matchingRevision ? revision : null,
+        };
     }
 
     // A question's own presentation: the same check as the catalog's, over every active option and in each catalog language.

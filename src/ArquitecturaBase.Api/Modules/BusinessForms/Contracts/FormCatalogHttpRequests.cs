@@ -46,7 +46,7 @@ public sealed record FormCatalogsQuery(int Page = 1, int PageSize = 20, string? 
     string? Kind = null, string? State = null, Guid? FolderId = null, bool WithoutFolder = false);
 
 public sealed record FormCatalogItemsQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null, bool? IsActive = null,
-    IReadOnlyList<Guid>? Ids = null);
+    IReadOnlyList<Guid>? Ids = null, bool IncludeRevision = false);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FormCatalogFieldHttpRequest(string? LocalId, Guid? Id, string? Key,

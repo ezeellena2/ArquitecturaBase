@@ -160,6 +160,10 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
         dbContext.Set<BusinessFormCatalogItem>().AsNoTracking()
             .CountAsync(item => item.CatalogId == catalogId && item.IsActive, cancellationToken);
 
+    public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Set<BusinessFormCatalog>().AsNoTracking().Where(catalog => catalog.Id == id)
+            .Select(catalog => (long?)catalog.Revision).SingleOrDefaultAsync(cancellationToken);
+
     public Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken) =>
         ActiveDefinitions(catalogId).CountAsync(cancellationToken);
 

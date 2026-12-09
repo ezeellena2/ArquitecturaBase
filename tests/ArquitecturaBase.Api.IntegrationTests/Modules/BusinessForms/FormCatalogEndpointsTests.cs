@@ -46,6 +46,14 @@ public sealed partial class FormCatalogEndpointsTests(ApiFactory factory)
         var detail = await reload.ReadJsonAsync();
         Assert.Equal(2, detail.GetProperty("revision").GetInt64());
         Assert.False(detail.GetProperty("isActive").GetBoolean());
+        if (!filters)
+        {
+            using var openingPage = await reader.GetAsync($"/api/forms/catalogs/{id}/items?page=1&pageSize=20&includeRevision=true", Ct);
+            Assert.Equal(HttpStatusCode.OK, openingPage.StatusCode);
+            var opening = await openingPage.ReadJsonAsync();
+            Assert.Equal(detail.GetProperty("revision").GetInt64(), opening.GetProperty("catalogRevision").GetInt64());
+            Assert.Single(opening.GetProperty("items").EnumerateArray());
+        }
         using var list = await client.GetAsync("/api/forms/catalogs?state=Inactive&search=" + name, Ct);
         var row = Assert.Single((await list.ReadJsonAsync()).GetProperty("items").EnumerateArray());
         Assert.Equal("Inactive", row.GetProperty("state").GetString());

@@ -94,6 +94,7 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>([]);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool edit, bool read, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
+    public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
         IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();

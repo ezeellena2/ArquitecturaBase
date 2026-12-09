@@ -241,6 +241,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
         CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public static FormSpreadsheetRow Row(int number, params string[] cells) => new(number, cells.Select(value => new FormSpreadsheetCell(value)).ToArray());
     private static Dictionary<string, string> Texts() => new() { ["es"] = "Propio", ["en"] = "Own" };

@@ -25,6 +25,7 @@ public interface IFormCatalogReader
     Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson, IReadOnlyCollection<Guid> personFieldIds,
         CancellationToken cancellationToken, Guid? groupByFieldId = null);
     Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken);
+    Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken cancellationToken);
     Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken);
     Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
         CancellationToken cancellationToken);

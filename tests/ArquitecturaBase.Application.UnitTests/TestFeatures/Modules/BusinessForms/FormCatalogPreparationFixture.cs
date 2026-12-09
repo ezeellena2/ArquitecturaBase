@@ -115,6 +115,7 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
         IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
         CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken ct) => throw new NotSupportedException();
 
     public Task<BusinessFormVersion?> GetVersionAsync(Guid id, CancellationToken ct) => Task.FromResult(id == Version.Id ? Version : null);

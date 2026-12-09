@@ -2,7 +2,6 @@ using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 using ArquitecturaBase.Api.OpenApi;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -33,7 +32,7 @@ public sealed class FormCatalogsController(IFormCatalogService service, IFormCat
         (await service.GetAsync(id, cancellationToken)).ToActionResult(this);
 
     [HttpGet("{id:guid}/items")]
-    [ProducesResponseType<PagedResult<FormCatalogItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<FormCatalogItemsPageResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ListItems([FromRoute] Guid id, [FromQuery] FormCatalogItemsQuery query, CancellationToken cancellationToken) =>
         (await service.ListItemsAsync(id, Map(query), cancellationToken)).ToActionResult(this);
@@ -135,7 +134,8 @@ public sealed class FormCatalogsController(IFormCatalogService service, IFormCat
             FolderId = query.FolderId, WithoutFolder = query.WithoutFolder };
 
     private static ListFormCatalogItemsRequest Map(FormCatalogItemsQuery query) => new()
-        { Page = query.Page, PageSize = query.PageSize, Sort = query.Sort, Search = query.Search, IsActive = query.IsActive, Ids = query.Ids ?? [] };
+        { Page = query.Page, PageSize = query.PageSize, Sort = query.Sort, Search = query.Search, IsActive = query.IsActive, Ids = query.Ids ?? [],
+            IncludeRevision = query.IncludeRevision };
 
     private static UpdateManualCatalogRequest Map(UpdateManualCatalogHttpRequest request) => new(request.ExpectedRevision,
         request.Name, request.Description, request.Items?.Select(Map).ToArray(),

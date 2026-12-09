@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using System.Text.Json.Serialization;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
@@ -23,7 +24,15 @@ public sealed record ListFormCatalogItemsRequest : PagedRequest
 
     public bool? IsActive { get; init; }
     public IReadOnlyList<Guid> Ids { get; init; } = [];
+    public bool IncludeRevision { get; init; }
     public string DisplayCulture { get; init; } = "es";
+}
+
+public sealed record FormCatalogItemsPageResponse(IReadOnlyList<FormCatalogItemResponse> Items, int Page, int PageSize, int TotalCount,
+    int TotalPages, bool HasPrevious, bool HasNext)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CatalogRevision { get; init; }
 }
 
 /// <summary>
