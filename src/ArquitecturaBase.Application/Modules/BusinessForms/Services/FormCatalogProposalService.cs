@@ -148,14 +148,18 @@ internal sealed class FormCatalogProposalService(IFormCatalogRepository reposito
         };
     }
 
-    // The detail of a Manual catalog, with its options and fields, as its own page reads it.
+    // Activation leaves options and fields in place, so the approved detail uses the stored summary.
     private async Task<FormCatalogSaveResponse> ManualAsync(BusinessFormCatalog catalog, Guid actor, CancellationToken ct)
     {
-        var items = await catalogReader.ListAllItemsAsync(catalog.Id, ct);
-        var detail = await MapAsync(catalog, actor, ct, items.Count) with { ItemsCount = items.Count, ValueType = catalog.ValueType.ToString() };
+        var count = (await catalogReader.FindAsync(catalog.Id, ct))?.ItemsCount
+            ?? throw new InvalidOperationException("The approved Manual catalog has no stored item count.");
+        var detail = await MapAsync(catalog, actor, ct, count) with { ItemsCount = count, ValueType = catalog.ValueType.ToString() };
         var canReadForms = detail.UsageCount is not null;
-        return new FormCatalogSaveResponse(await FormCatalogFieldPresentation.DescribeAsync(detail, catalog.FieldsJson, catalog.PresentationJson,
-            items, catalogReader, canReadForms, ct), new Dictionary<string, Guid>(), new Dictionary<string, Guid>());
+        var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
+        var presentation = FormCatalogFieldPresentation.Read(catalog.PresentationJson);
+        var summary = await catalogReader.FindDetailSummaryAsync(catalog.Id, FormCatalogFieldPresentation.SummaryRequest(detail, fields, presentation), ct);
+        var described = await FormCatalogFieldPresentation.DescribeAsync(detail, fields, presentation, [], catalogReader, canReadForms, ct, summary: summary);
+        return new FormCatalogSaveResponse(described, new Dictionary<string, Guid>(), new Dictionary<string, Guid>());
     }
 
     private static Result<FormCatalogProposalPayload> ValidateProposal(StructuredCatalogProposalAcceptanceRequest request)
