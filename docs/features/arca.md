@@ -116,8 +116,12 @@ cambiaron), y el estado se recalcula en el mismo guardado.
 ## Ticket de acceso (WSAA)
 
 - El pedido (TRA) lleva las horas con el huso explícito y un `uniqueId` al azar, y se firma en CMS (`SignedCms`).
-- El ticket se guarda en PostgreSQL, uno por certificado y servicio, y se reutiliza mientras le quede margen
-  (`TicketMargin`).
+- El ticket confirmado se guarda en PostgreSQL, uno por certificado y servicio. Redis conserva el sobre cifrado y los
+  vencimientos con la clave `arca:ticket:{certificateId:N}:{service}:v1`. La entrada dura hasta el margen de renovación
+  (`TicketMargin`) o hasta el fin de un bloqueo activo, con un máximo de 30 minutos. Si Redis no responde, la lectura en
+  PostgreSQL usa `AsNoTracking`. Un ticket que sirve o un bloqueo vigente se resuelven antes de tomar la reserva.
+- Guardar, bloquear o soltar la reserva descarta la entrada después del commit, con un plazo independiente del pedido.
+  Si Redis no responde, se conserva el resultado confirmado y se registra hasta un Warning por minuto.
 - **Renovar, un host por vez:** una transacción corta toma la reserva de la fila con dueño y vencimiento
   (`TicketLease`); el pedido al WSAA va fuera de la transacción, y otra transacción guarda el ticket sólo si la reserva
   sigue siendo propia. Quien encuentra la reserva de otro espera de a medio segundo y vuelve a leer. El pedido al WSAA

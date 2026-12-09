@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Arca;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
@@ -6,6 +7,8 @@ using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Infrastructure.Modules.Arca;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
+using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Connection;
 
@@ -38,6 +41,91 @@ public sealed class ArcaAccessTicketProviderTests(ApiFactory factory) : IDisposa
             Assert.NotNull(row?.ProtectedCredentials);
             Assert.DoesNotContain(first.Token, row.ProtectedCredentials, StringComparison.Ordinal);
             Assert.Equal(first.ExpiresAtUtc, row.ExpiresAtUtc);
+        }
+        finally
+        {
+            await ArcaPersistenceScenario.RemoveConnectionAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task Ten_warm_ticket_reads_share_redis_without_sql_or_plain_credentials()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var prefix = $"wsaa-tests:{Guid.CreateVersion7():N}";
+        await using var firstHost = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        await using var secondHost = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        var firstProvider = firstHost.Services.GetRequiredService<IArcaAccessTicketProvider>();
+        var secondProvider = secondHost.Services.GetRequiredService<IArcaAccessTicketProvider>();
+        var service = ArcaPersistenceScenario.Invoicing;
+        var certificate = await ArcaPersistenceScenario.AddActiveCertificateAsync(factory, authority);
+        try
+        {
+            var ready = Assert.IsType<ArcaTicketOutcome.Ready>(await firstProvider.GetAsync(certificate, service, ct));
+            Assert.Equal(ready, await secondProvider.GetAsync(certificate, service, ct));
+
+            using (var sql = factory.CaptureSqlCommands())
+            {
+                for (var request = 0; request < 10; request++)
+                {
+                    var provider = request % 2 == 0 ? firstProvider : secondProvider;
+                    Assert.Equal(ready, await provider.GetAsync(certificate, service, ct));
+                }
+                sql.AssertMaxCommands(0);
+            }
+
+            Assert.Equal(1, firstHost.Services.GetRequiredService<FakeArca>().Calls("loginCms", Wsfe));
+            Assert.Equal(0, secondHost.Services.GetRequiredService<FakeArca>().Calls("loginCms", Wsfe));
+
+            var connection = secondHost.Services.GetRequiredService<IConnectionMultiplexer>();
+            var database = connection.GetDatabase();
+            var server = connection.GetServer(connection.GetEndPoints().Single());
+            List<RedisKey> keys = [];
+            await foreach (var key in server.KeysAsync(database.Database, $"{prefix}:v1:{{arca:ticket:*}}:data").WithCancellation(ct))
+            {
+                keys.Add(key);
+            }
+            var raw = (string?)await database.StringGetAsync(Assert.Single(keys));
+            Assert.NotNull(raw);
+            Assert.DoesNotContain(ready.Token, raw, StringComparison.Ordinal);
+            Assert.DoesNotContain(ready.Sign, raw, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"Token\"", raw, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"Sign\"", raw, StringComparison.Ordinal);
+            using var document = JsonDocument.Parse(raw);
+            var stored = await FindTicketAsync(certificate);
+            Assert.NotNull(stored?.ProtectedCredentials);
+            Assert.Equal(stored.ProtectedCredentials, document.RootElement.GetProperty("Value").GetProperty("ProtectedCredentials").GetString());
+        }
+        finally
+        {
+            await ArcaPersistenceScenario.RemoveConnectionAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task With_redis_stopped_a_valid_ticket_comes_from_one_read_without_advisory_locks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(ct);
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", $"wsaa-tests:{Guid.CreateVersion7():N}"));
+        var provider = host.Services.GetRequiredService<IArcaAccessTicketProvider>();
+        var service = ArcaPersistenceScenario.Invoicing;
+        var certificate = await ArcaPersistenceScenario.AddActiveCertificateAsync(factory, authority);
+        try
+        {
+            var ready = Assert.IsType<ArcaTicketOutcome.Ready>(await provider.GetAsync(certificate, service, ct));
+            await redis.StopAsync(ct);
+
+            using var sql = factory.CaptureSqlCommands();
+            Assert.Equal(ready, await provider.GetAsync(certificate, service, ct));
+
+            Assert.DoesNotContain(sql.Commands, command => command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase));
+            var read = Assert.Single(sql.Commands);
+            Assert.Contains("ArcaAccessTickets", read.CommandText, StringComparison.Ordinal);
+            Assert.Equal(1, host.Services.GetRequiredService<FakeArca>().Calls("loginCms", Wsfe));
         }
         finally
         {

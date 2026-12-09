@@ -29,14 +29,22 @@ public sealed class ArcaAccessTicket : Entity
     /// </summary>
     public ArcaTicketLease TryLease(Guid owner, DateTime nowUtc, TimeSpan margin, TimeSpan leaseDuration, DateTime? staleExpiresAtUtc = null)
     {
-        var usable = ExpiresAtUtc is { } expires && expires > nowUtc && expires != staleExpiresAtUtc;
-        if (usable && ExpiresAtUtc!.Value - nowUtc > margin) return ArcaTicketLease.AlreadyValid;
-        // H8: while ARCA blocks a renewal, the stored ticket is still handed out until it expires.
-        if (BlockedUntilUtc is { } blocked && blocked > nowUtc) return usable ? ArcaTicketLease.AlreadyValid : ArcaTicketLease.Blocked;
+        if (ReadLease(ExpiresAtUtc, BlockedUntilUtc, nowUtc, margin, staleExpiresAtUtc) is { } stored) return stored;
         if (LeaseOwner is { } current && current != owner && LeaseUntilUtc > nowUtc) return ArcaTicketLease.Busy;
         LeaseOwner = owner;
         LeaseUntilUtc = nowUtc + leaseDuration;
         return ArcaTicketLease.Acquired;
+    }
+
+    /// <summary>Evalúa el ticket guardado sin tomar ni consultar una reserva de renovación.</summary>
+    public static ArcaTicketLease? ReadLease(DateTime? expiresAtUtc, DateTime? blockedUntilUtc, DateTime nowUtc, TimeSpan margin,
+        DateTime? staleExpiresAtUtc = null)
+    {
+        var usable = expiresAtUtc > nowUtc && expiresAtUtc != staleExpiresAtUtc;
+        if (usable && expiresAtUtc!.Value - nowUtc > margin) return ArcaTicketLease.AlreadyValid;
+        // H8: a WSAA block does not prevent delivery of a stored ticket until it expires.
+        if (blockedUntilUtc > nowUtc) return usable ? ArcaTicketLease.AlreadyValid : ArcaTicketLease.Blocked;
+        return null;
     }
 
     public bool Store(Guid owner, string protectedCredentials, DateTime expiresAtUtc)

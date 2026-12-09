@@ -41,8 +41,9 @@ IA que protege el ADR 0014, porque además del costo hay efecto legal.
    - lo renueva un solo host por vez, con una reserva corta en la fila del ticket (dueño y vencimiento) que se toma y se
      confirma en transacciones cortas. El pedido a ARCA va fuera de la transacción, como pide la regla de locks.
 
-   No va en Redis: es una credencial, no un dato cacheado del [ADR 0009](0009-redis-como-unico-cache-de-datos.md). Si se
-   perdiera, ARCA rechazaría otro pedido durante unos minutos.
+   El ticket confirmado permanece en PostgreSQL. Redis conserva una copia del mismo sobre cifrado y los vencimientos
+   para evitar la transacción de renovación cuando el ticket sirve. Si Redis no responde, una lectura de PostgreSQL sin
+   seguimiento resuelve ese mismo caso. El token y la firma sólo se abren al entregar el ticket.
 5. **Los clientes SOAP son propios:**
    - `HttpClient` con XML y firma con `SignedCms`;
    - sin bibliotecas de terceros ni intermediarios que reciban la clave;

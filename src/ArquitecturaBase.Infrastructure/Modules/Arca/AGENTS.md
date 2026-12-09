@@ -6,4 +6,8 @@ El padrón comprueba la vigencia del certificado con una proyección de metadata
 WSAA. El llenado y el respaldo cuando cae Redis resuelven `IArcaRegistryLookup` en un scope propio. Si falla la publicación
 se devuelve la respuesta que ya llegó. Si se agota la espera por otro llenado, se devuelve el resultado de indisponibilidad.
 
+`Connection/ArcaAccessTicketCache` lee en Redis la proyección cifrada del ticket WSAA por certificado y servicio. Su
+respaldo usa `IArcaConnectionReader` en un scope propio. El proveedor reserva en PostgreSQL cuando tiene que renovar y el
+almacén invalida la proyección después del commit.
+
 Hereda las instrucciones del proyecto. Sus decisiones son el [ADR 0023](../../../../docs/decisions/0023-arca-como-modulo-opcional.md), el [ADR 0025](../../../../docs/decisions/0025-familias-de-servicios-arca.md) y el [ADR 0027](../../../../docs/decisions/0027-delegacion-guiada-arca.md); la configuración, [configurar ARCA](../../../../docs/guides/configurar-arca.md). No importar otros módulos. Actualizar mapa y fuentes con un cambio de responsabilidad.

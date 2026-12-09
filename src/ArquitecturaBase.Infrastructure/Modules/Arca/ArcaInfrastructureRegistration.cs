@@ -60,6 +60,7 @@ public static class ArcaInfrastructureRegistration
         services.AddSingleton<ArcaKeyRing>();
         services.AddSingleton<IArcaCredentialService, ArcaCredentialService>();
         services.AddSingleton<ArcaAuthClient>();
+        services.AddSingleton<IArcaAccessTicketCache, ArcaAccessTicketCache>();
         services.AddSingleton<IArcaAccessTicketProvider, ArcaAccessTicketProvider>();
         services.AddScoped<IArcaConnectionRepository, ArcaConnectionRepository>();
         services.AddScoped<IArcaConnectionReader, ArcaConnectionReader>();

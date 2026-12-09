@@ -49,6 +49,10 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
 - **Padrón de terceros de ARCA (RD5).** Si Redis falla, se usa la consulta SOAP directa. Si el fallo ocurre al guardar una
   respuesta ya obtenida, se devuelve esa misma respuesta. El adaptador registra hasta un Warning por minuto. El presupuesto
   de espera por otro llenado conserva el resultado `Arca.Connection.Unavailable`.
+- **Tickets WSAA de ARCA (RD6).** Un ticket que sirve o un bloqueo vigente se resuelve desde Redis o con una lectura
+  sin seguimiento de PostgreSQL cuando Redis falla. Guardar, bloquear o liberar confirma primero en PostgreSQL. Si la
+  invalidación posterior falla por indisponibilidad, el caso conserva el resultado confirmado y registra hasta un Warning
+  por minuto.
 - **Descarte de ajustes después del commit (RD6, D2a, 2026-12-09).** Un cambio confirmado de ajustes o de una imagen de
   marca devuelve su éxito habitual (204 o 200). El descarte de `settings:snapshot:v1` continúa aunque se cancele el pedido.
   Si falla por indisponibilidad de Redis, registra un Warning y la entrada previa vence con su TTL de 300 segundos.

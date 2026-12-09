@@ -102,7 +102,7 @@ internal sealed partial class RedisCache(
     /// The same read, but only a value <paramref name="keep"/> accepts is stored: one it rejects (a failure of an external
     /// provider) is returned without storing it, like an oversized one, and the next miss reads again.
     /// </summary>
-    public async Task<TValue> GetOrCreateInOwnScopeAsync<TReader, TState, TValue>(
+    public Task<TValue> GetOrCreateInOwnScopeAsync<TReader, TState, TValue>(
         RedisCacheKey key,
         TState state,
         Func<TReader, TState, CancellationToken, Task<TValue>> read,
@@ -112,13 +112,28 @@ internal sealed partial class RedisCache(
         int? maxBytes = null)
         where TReader : notnull
     {
-        key.ValidateDataKey();
-        ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(keep);
         if (expiration <= TimeSpan.Zero || expiration.TotalMilliseconds > long.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(expiration));
         }
+
+        return GetOrCreateInOwnScopeAsync(key, state, read, value => keep(value) ? expiration : null, cancellationToken, maxBytes);
+    }
+
+    /// <summary>Computes the lifetime after the factory reads the value. Null or a nonpositive lifetime skips publication.</summary>
+    public async Task<TValue> GetOrCreateInOwnScopeAsync<TReader, TState, TValue>(
+        RedisCacheKey key,
+        TState state,
+        Func<TReader, TState, CancellationToken, Task<TValue>> read,
+        Func<TValue, TimeSpan?> lifetime,
+        CancellationToken cancellationToken,
+        int? maxBytes = null)
+        where TReader : notnull
+    {
+        key.ValidateDataKey();
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(lifetime);
         if (maxBytes is <= 0 or > RedisCacheOptions.MaximumPayloadBytesLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(maxBytes));
@@ -170,7 +185,7 @@ internal sealed partial class RedisCache(
                     {
                         WaitDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
                         var value = await ReadInOwnScopeAsync(state, read, token);
-                        if (!keep(value))
+                        if (lifetime(value) is not { } expiration || expiration <= TimeSpan.Zero)
                         {
                             return value;
                         }
