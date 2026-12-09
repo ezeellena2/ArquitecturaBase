@@ -26,6 +26,7 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
     public int ExportSnapshotReads { get; private set; }
     public List<int> ExportBatchSizes { get; } = [];
     public IReadOnlyList<FormResponseStoredRow> ExportRows { get; set; } = [];
+    public IReadOnlyList<FormRecordResultRow> DetailResults { get; set; } = [];
     public void ArrangeExport(int count)
     {
         var version = new FormResponseVersionRow(Guid.NewGuid(), 1, "{\"es\":\"Formulario\",\"en\":\"Form\"}", "{\"format\":1,\"questions\":[]}", "es", ["es", "en"]);
@@ -79,7 +80,8 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
     {
         var row = await FindRecordAsync(id, cancellationToken);
         return row is not null && (ownerUserId is null || row.Actor.UserId == ownerUserId)
-            ? new(row, [], EnteredInApp: false, HasSuggestionChain: Chain.Count > 1) : null;
+            ? new(row, DetailResults.Where(result => result.RecordId == id).ToArray(), EnteredInApp: false, HasSuggestionChain: Chain.Count > 1)
+            : null;
     }
     public Task<FormResponseStoredRow?> FindRecordAsync(Guid id, CancellationToken cancellationToken)
     {

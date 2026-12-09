@@ -31,6 +31,7 @@ public sealed class FormRecordResultSheetTests
         var reader = new FakeFormResponseReader(); reader.ArrangeExport(2);
         var results = new FormRecordResultReaderDouble();
         results.Rows.Add(Result(reader.ExportRows[0].Record.RecordId, "Factura C 0004-00000012", "2026-11-19"));
+        reader.DetailResults = results.Rows;
         var user = new FakeCurrentUser { UserId = Guid.NewGuid() };
         var permissions = new FakePermissionService();
         permissions.Permissions[user.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
