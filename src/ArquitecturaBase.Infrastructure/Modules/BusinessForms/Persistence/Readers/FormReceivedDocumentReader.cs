@@ -136,7 +136,7 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
         if (keys.Count > 0)
         {
             var byKeys = current;
-            foreach (var key in keys) byKeys = byKeys.Where(Matches(key));
+            foreach (var key in keys) byKeys = byKeys.Where(Matches(definitionId, key));
             var match = await byKeys.OrderBy(record => record.SubmittedAtUtc).ThenBy(record => record.Id)
                 .Select(record => new FormDocumentRepetitionRow(record.SubmittedAtUtc, record.Id, record.Number, null)).FirstOrDefaultAsync(cancellationToken);
             if (match is not null) found.Add(match);
@@ -393,21 +393,21 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
     }
 
     // A duplicate key compares the typed value its question keeps.
-    private Expression<Func<BusinessFormRecord, bool>> Matches(FormDocumentRepetitionKey key)
+    private Expression<Func<BusinessFormRecord, bool>> Matches(Guid definitionId, FormDocumentRepetitionKey key)
     {
-        var values = dbContext.Set<BusinessFormRecordValue>();
         var fieldId = key.FieldId;
+        var values = dbContext.Set<BusinessFormRecordValue>().Where(value => value.DefinitionId == definitionId && value.FieldId == fieldId);
         switch (key.Type)
         {
             case "decimal":
                 var number = decimal.Parse(key.Value, NumberStyles.Number, CultureInfo.InvariantCulture);
-                return record => values.Any(value => value.RecordId == record.Id && value.FieldId == fieldId && value.DecimalValue == number);
+                return record => values.Any(value => value.RecordId == record.Id && value.DecimalValue == number);
             case "date":
                 var date = DateOnly.ParseExact(key.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                return record => values.Any(value => value.RecordId == record.Id && value.FieldId == fieldId && value.DateValue == date);
+                return record => values.Any(value => value.RecordId == record.Id && value.DateValue == date);
             default:
                 var text = key.Value;
-                return record => values.Any(value => value.RecordId == record.Id && value.FieldId == fieldId && value.TextValue == text);
+                return record => values.Any(value => value.RecordId == record.Id && value.TextValue == text);
         }
     }
 }

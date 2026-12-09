@@ -65,6 +65,16 @@ internal sealed class BusinessFormRecordValueConfiguration : IEntityTypeConfigur
         builder.HasKey(value => value.Id);
         // One row per answered question of each item of a block (Row 0 outside it); it also serves the per-item EXISTS.
         builder.HasIndex(value => new { value.RecordId, value.FieldId, value.Row, value.Position }).IsUnique();
+        // The foreign key and queries without a typed value need the full index.
+        builder.HasIndex(value => new { value.DefinitionId, value.FieldId });
+        builder.HasIndex(value => new { value.DefinitionId, value.FieldId, value.ChoiceId }, "IX_BusinessFormRecordValues_Choice")
+            .HasFilter("\"ChoiceId\" IS NOT NULL");
+        builder.HasIndex(value => new { value.DefinitionId, value.FieldId, value.DecimalValue }, "IX_BusinessFormRecordValues_Decimal")
+            .HasFilter("\"DecimalValue\" IS NOT NULL");
+        builder.HasIndex(value => new { value.DefinitionId, value.FieldId, value.DateValue }, "IX_BusinessFormRecordValues_Date")
+            .HasFilter("\"DateValue\" IS NOT NULL");
+        builder.HasIndex(value => new { value.DefinitionId, value.FieldId, value.BooleanValue }, "IX_BusinessFormRecordValues_Boolean")
+            .HasFilter("\"BooleanValue\" IS NOT NULL");
         builder.Property(value => value.Position).HasDefaultValue(0);
         builder.Property(value => value.Row).HasDefaultValue(0);
         builder.Property(value => value.Type).HasMaxLength(32);

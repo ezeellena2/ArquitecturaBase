@@ -29,7 +29,16 @@ public sealed class FormDocumentRowRepetitionTests(ApiFactory factory)
         var (repeated, other, document) = await scenario.ScopeAsync(async services =>
         {
             var reader = services.GetRequiredService<IFormReceivedDocumentReader>();
-            return (await reader.ListRepetitionsAsync(transfer.DefinitionId, null, Keys(transfer, "00112233"), null, Ct),
+            IReadOnlyList<FormDocumentRepetitionRow> matches;
+            using (var capture = factory.CaptureSqlCommands())
+            {
+                matches = await reader.ListRepetitionsAsync(transfer.DefinitionId, null, Keys(transfer, "00112233"), null, Ct);
+                var command = Assert.Single(capture.Commands);
+                var definitionPredicates = command.CommandText.Split("\"DefinitionId\" = @", StringSplitOptions.None).Length - 1;
+                Assert.Equal(4, definitionPredicates);
+                Assert.Contains(command.Parameters, parameter => Equals(transfer.DefinitionId, parameter.Value));
+            }
+            return (matches,
                 await reader.ListRepetitionsAsync(transfer.DefinitionId, null, Keys(transfer, "44556677"), null, Ct),
                 await reader.ListRepetitionsAsync(transfer.DefinitionId, Convert.ToHexStringLower(SHA256.HashData(sent.Content)), Keys(transfer, "44556677"), null, Ct));
         });

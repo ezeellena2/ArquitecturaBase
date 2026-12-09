@@ -151,7 +151,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-1** | Programado (2026-12-08) | Núcleo async, colas durables, `/api/me`, cuotas, orden de límites, `304` de marca y caché de sesión en front |
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
-| **EC-4** | Pendiente | Formularios: Tablero y Facetas sin `Seq Scan` global, índices por valor, detalle liviano y `FolderFormsDialog` paginado |
+| **EC-4** | En ejecución (2026-12-09) | En main: facetas al abrir, etiquetas y filtros por definición, índices parciales por valor y selector de carpetas paginado. Siguen opciones sin conteo, aviso, detalle y verificación de planes. |
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
 | **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
 | **EC-7** | Pendiente | Catálogos 2 y Datos de Personas: fin de `ListAllItemsAsync` en páginas/combos y editores perezosos |
@@ -295,6 +295,8 @@ Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** 
 ---
 
 ### Ticket EC-4 · Formularios: Tablero y Facetas sin `Seq Scan` global, índices por valor, detalle liviano y `FolderFormsDialog` paginado
+
+La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Queda la comprobación representativa del tablero y de las opciones de filtro.
 
 - **Hallazgos del informe que cierra:** Top 4 (Tablero, índices de valores y `records/counts`), Top 10 (`FolderFormsDialog`), Sección 3.4 (#1, #2) y Sección 3.6 (#1, #2).
 - **Problema:**

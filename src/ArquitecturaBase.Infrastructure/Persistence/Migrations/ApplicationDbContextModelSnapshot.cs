@@ -3156,6 +3156,18 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordId", "FieldId", "Row", "Position")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "DefinitionId", "FieldId", "BooleanValue" }, "IX_BusinessFormRecordValues_Boolean")
+                        .HasFilter("\"BooleanValue\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "DefinitionId", "FieldId", "ChoiceId" }, "IX_BusinessFormRecordValues_Choice")
+                        .HasFilter("\"ChoiceId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "DefinitionId", "FieldId", "DateValue" }, "IX_BusinessFormRecordValues_Date")
+                        .HasFilter("\"DateValue\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "DefinitionId", "FieldId", "DecimalValue" }, "IX_BusinessFormRecordValues_Decimal")
+                        .HasFilter("\"DecimalValue\" IS NOT NULL");
+
                     b.ToTable("BusinessFormRecordValues", null, t =>
                         {
                             t.HasCheckConstraint("CK_BusinessFormRecordValues_ExactlyOneValue", "(CASE WHEN \"TextValue\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"DecimalValue\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"DateValue\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"BooleanValue\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ChoiceId\" IS NULL THEN 0 ELSE 1 END) = 1");
