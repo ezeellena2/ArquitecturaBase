@@ -61,13 +61,14 @@ public sealed partial class FormDraftEndpointsTests
         // Discarding a stuck publication (F3) adds one, and reviewing a topic of «Formularios que faltan» (F7) another. The folders
         // of the side menu (CM1 to CM6) leave one more, and Configuración › Formularios (RC4-A) adds two: reading and saving it.
         // BC1-A adds catalog deletion. EC-4 adds paginated form choices for folders and filter options without counts.
-        // EC-7 adds per-question condition choice pages for rules and suggestions.
-        Assert.Equal(131, paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
+        // EC-7 adds per-question condition choice pages and the separate total of missing person data.
+        Assert.Equal(132, paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
             .Sum(path => path.Value.EnumerateObject().Count(operation => operation.Name is "get" or "post" or "put" or "delete")));
         foreach (var (path, method) in new[] { ("/api/forms/folders/form-choices", "get"),
             ("/api/forms/definitions/{id}/records/filter-options/search", "post"),
             ("/api/forms/definitions/{id}/rules/options/{fieldId}", "get"),
-            ("/api/forms/definitions/{id}/suggestions/options/{fieldId}", "get") })
+            ("/api/forms/definitions/{id}/suggestions/options/{fieldId}", "get"),
+            ("/api/forms/person-data/missing", "get") })
         {
             var body = paths.GetProperty(path).GetProperty(method).GetProperty("responses").GetProperty("200");
             Assert.True(body.GetProperty("content").GetProperty("application/json").TryGetProperty("schema", out _));

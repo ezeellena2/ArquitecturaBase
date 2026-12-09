@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
 namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
@@ -12,4 +13,8 @@ public sealed record FormCurrentPublicationHttpResponse(Guid VersionId, long Ver
 public sealed record FormPublicationOverviewHttpResponse(FormActiveVersionResponse? ActiveVersion,
     FormCurrentPublicationHttpResponse? CurrentOperation, string DisplayState);
 public sealed record FormDefinitionDetailHttpResponse(FormDefinitionResponse Definition, FormCapabilitiesResponse Capabilities,
-    FormAuditResponse Audit, FormPublicationOverviewHttpResponse Publication, FormDefinitionLifecycleResponse Lifecycle);
+    FormAuditResponse Audit, FormPublicationOverviewHttpResponse Publication, FormDefinitionLifecycleResponse Lifecycle)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>? CatalogNames { get; init; }
+}

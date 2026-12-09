@@ -32,6 +32,7 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         var formId = created.GetProperty("definition").GetProperty("id").GetGuid();
         var path = $"/api/forms/definitions/{formId}";
         using var allowed = await manager.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         var names = (await allowed.ReadJsonAsync()).GetProperty("catalogNames");
         Assert.Equal("Origen visible", names.GetProperty(catalogId.ToString("D")).GetProperty("es").GetString());
 
