@@ -11,5 +11,5 @@ namespace ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Regi
 /// </summary>
 public interface IArcaRegistryCache
 {
-    Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindPersonAsync(Guid connectionId, string cuit, CancellationToken cancellationToken);
+    Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindPersonAsync(Guid connectionId, string cuit, bool isBackground, CancellationToken cancellationToken);
 }

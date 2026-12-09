@@ -7,5 +7,5 @@ namespace ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Registry
 /// <summary>The live registry lookup used when a cached response cannot be served.</summary>
 public interface IArcaRegistryLookup
 {
-    Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindAsync(Guid connectionId, string cuit, CancellationToken cancellationToken);
+    Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindAsync(Guid connectionId, string cuit, bool isBackground, CancellationToken cancellationToken);
 }

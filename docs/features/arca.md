@@ -246,9 +246,11 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   `Arca.Connection.Unavailable` (H13 y H14). Una constancia con errores en lo que decide la condición frente al IVA (el régimen
   general o el monotributo) no la infiere, porque sería una B en vez de una A guardada en «Clientes»: responde
   `Arca.Registry.VatConditionUnclear` y pide revisarla en ARCA (B3). Consulta en nombre de quien firma: en delegación, la plataforma con su CUIT, sin que la
-  empresa delegue la constancia. Los cupos de formularios no cuidan a ARCA, así que el padrón cuida lo suyo: cada persona
-  consulta hasta 6 CUIT distintas por minuto (`Arca:Registry:LookupsPerMinute`; repetir una no cuenta y la emisión de fondo no
-  tiene cupo) y al pasarse recibe `Arca.Registry.TooManyLookups`. Una constancia con datos queda diez minutos en Redis como
+  empresa delegue la constancia. Cada persona consulta hasta 6 CUIT distintas por minuto de forma predeterminada
+  (`Arca:Registry:LookupsPerMinute`). Repetir una CUIT conserva su lugar. Al pasar el cupo, recibe
+  `Arca.Registry.TooManyLookups`. Cada host usa el mismo valor para un cupo independiente de llamadas SOAP de fondo.
+  Un acierto de Redis conserva el cupo. Si una emisión de fondo necesita consultar y no queda turno, queda pendiente
+  hasta la hora del próximo turno (`nextCheckAtUtc`). Una constancia con datos queda diez minutos en Redis como
   un sobre cifrado con el anillo de ARCA, autenticado para su instalación, conexión y CUIT. La clave combina la conexión y el HMAC
   de la CUIT. La vista previa de «¿La emito?», «Completar con ARCA» y la emisión reutilizan la constancia que se pudo autenticar.
   Una lectura de la conexión y de la vigencia del certificado activo habilita la consulta al caché. Un acierto evita pedir

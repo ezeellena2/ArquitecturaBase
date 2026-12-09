@@ -3,8 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 
 /// <summary>
-/// El padrón de un tercero (<c>Arca:Registry</c>): cuántas CUIT distintas puede consultar cada persona por minuto. Son 6 por
-/// defecto, como lo que llama a ARCA desde sus rutas (<c>Arca:RateLimiting:RemotePermitLimit</c>).
+/// El padrón de un tercero (<c>Arca:Registry</c>) aplica cupos independientes por minuto para las CUIT distintas de cada
+/// persona y las llamadas SOAP de fondo de este host.
 /// </summary>
 public sealed class ArcaRegistryOptions
 {

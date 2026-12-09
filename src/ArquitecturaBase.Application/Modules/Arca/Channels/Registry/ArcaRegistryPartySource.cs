@@ -21,10 +21,11 @@ internal sealed class ArcaRegistryPartySource(ArcaServiceSessionIssuer access, I
     public async Task<Result<ArcaParty>> FindAsync(string taxId, CancellationToken cancellationToken)
     {
         if (CuitNumber.Normalize(taxId) is not { } cuit) return ArcaRegistryErrors.CuitInvalid;
-        if (!quota.Admit(currentUser.UserId, cuit)) return ArcaRegistryErrors.TooManyLookups;
+        var operatorId = currentUser.UserId;
+        if (!quota.Admit(operatorId, cuit)) return ArcaRegistryErrors.TooManyLookups;
         var connection = await access.FindSignerConnectionAsync(cancellationToken);
         if (connection.IsFailure) return connection.Error;
-        var lookup = await registry.FindPersonAsync(connection.Value, cuit, cancellationToken);
+        var lookup = await registry.FindPersonAsync(connection.Value, cuit, isBackground: operatorId is null, cancellationToken);
         if (lookup.IsFailure) return lookup.Error;
         var reply = lookup.Value;
         // El padrón contesta con una falla una CUIT que no conoce; otra falla es ARCA que rechazó el pedido (H14).

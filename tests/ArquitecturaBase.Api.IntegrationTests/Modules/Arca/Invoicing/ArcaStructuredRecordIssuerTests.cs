@@ -186,6 +186,53 @@ public sealed class ArcaStructuredRecordIssuerTests(ApiFactory factory) : IDispo
         }
     }
 
+    [Fact]
+    public async Task A_cached_customer_uses_no_background_permit_and_a_new_invoice_waits_until_one_is_available()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Arca:Registry:LookupsPerMinute", "1")
+            .UseSetting("Caching:KeyPrefix", $"arca-registry-background:{Guid.CreateVersion7():N}"));
+        var arca = host.Services.GetRequiredService<FakeArca>();
+        await ArcaVoucherScenario.ConnectAsync(factory, authority);
+        try
+        {
+            var received = await LookupAsync("20123456786");
+            Assert.Null(received.FailureCode);
+            Assert.Equal(1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            Assert.Equal(received.Name, (await LookupAsync("20-12345678-6")).Name);
+            Assert.Equal(1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+
+            var request = Request(Guid.CreateVersion7());
+            StructuredIssueDatum[] data = [new("customer", "other", "Otro: escribir la CUIT"), new("customerTaxId", "30500010912"), .. request.Data.Skip(1)];
+            request = request with { Data = data };
+
+            var waiting = await IssuerAsync(host, issuer => issuer.EnqueueAsync(request, ct));
+            Assert.Equal(StructuredIssueState.Pending, waiting.State);
+            Assert.Equal(1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            var resumeAt = Assert.IsType<DateTime>(waiting.NextCheckAtUtc);
+            var now = factory.Clock.GetUtcNow().UtcDateTime;
+            Assert.InRange(resumeAt, now.AddSeconds(1), now.AddMinutes(1));
+            Assert.Equal(StructuredIssueState.NotFound, (await IssuerAsync(host, issuer => issuer.GetAsync(request.RunId, ct))).State);
+
+            factory.Clock.Advance(resumeAt - now);
+            Assert.Equal(StructuredIssueState.Pending, (await IssuerAsync(host, issuer => issuer.EnqueueAsync(request, ct))).State);
+            Assert.Equal(StructuredIssueState.Pending, (await IssuerAsync(host, issuer => issuer.GetAsync(request.RunId, ct))).State);
+            Assert.Equal(2, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+        }
+        finally
+        {
+            await ArcaVoucherScenario.RemoveAsync(factory);
+        }
+
+        async Task<StructuredPartyLookupResponse> LookupAsync(string cuit)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            var lookup = scope.ServiceProvider.GetServices<IStructuredPartyLookup>().Single(item => item.CatalogKey == "arca.customers");
+            return await lookup.FindAsync(cuit, ct);
+        }
+    }
+
     // H10: with the registry not answering at «Emitir», nothing was queued, so the action can be retried.
     [Fact]
     public async Task A_registry_that_does_not_answer_at_issuing_leaves_a_rejection_that_can_be_retried()

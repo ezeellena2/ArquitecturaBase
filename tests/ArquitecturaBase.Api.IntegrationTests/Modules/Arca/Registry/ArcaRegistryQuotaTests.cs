@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -38,7 +40,7 @@ public sealed class ArcaRegistryQuotaTests
     }
 
     [Fact]
-    public void Each_person_has_their_own_quota_and_what_runs_without_one_has_none()
+    public void Interactive_quotas_are_independent_and_skip_calls_without_an_operator()
     {
         var quota = Quota(1);
         var person = Guid.NewGuid();
@@ -48,6 +50,25 @@ public sealed class ArcaRegistryQuotaTests
         Assert.True(quota.Admit(Guid.NewGuid(), "20000000036"));
         Assert.True(quota.Admit(null, "20000000036"));
         Assert.True(quota.Admit(null, "20000000044"));
+    }
+
+    [Fact]
+    public void Activity_prunes_operators_that_have_no_remaining_lookups_in_the_window()
+    {
+        var quota = Quota(1);
+        for (var index = 0; index < 1_000; index++)
+            Assert.True(quota.Admit(Guid.NewGuid(), "20000000028"));
+
+        var recent = typeof(ArcaRegistryQuota).GetField("recent", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(recent);
+        var operators = Assert.IsAssignableFrom<ICollection>(recent.GetValue(quota));
+        Assert.Equal(1_000, operators.Count);
+
+        var current = Guid.NewGuid();
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.True(quota.Admit(current, "20000000036"));
+        Assert.Single(operators);
+        Assert.False(quota.Admit(current, "20000000044"));
     }
 
     private ArcaRegistryQuota Quota(int lookupsPerMinute) =>

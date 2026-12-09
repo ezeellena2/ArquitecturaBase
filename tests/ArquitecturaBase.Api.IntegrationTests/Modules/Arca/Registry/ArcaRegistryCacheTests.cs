@@ -34,8 +34,8 @@ public sealed class ArcaRegistryCacheTests(ApiFactory factory)
         firstArca.Person = new FakeArcaPerson(null, "Juana", "Pérez", "San Martín 10", "Rosario", "SANTA FE", [], true, []);
         var connectionId = Guid.CreateVersion7();
 
-        var first = (await firstHost.Services.GetRequiredService<IArcaRegistryCache>().FindPersonAsync(connectionId, Cuit, Ct)).Value;
-        var second = (await secondHost.Services.GetRequiredService<IArcaRegistryCache>().FindPersonAsync(connectionId, Cuit, Ct)).Value;
+        var first = (await firstHost.Services.GetRequiredService<IArcaRegistryCache>().FindPersonAsync(connectionId, Cuit, isBackground: false, Ct)).Value;
+        var second = (await secondHost.Services.GetRequiredService<IArcaRegistryCache>().FindPersonAsync(connectionId, Cuit, isBackground: false, Ct)).Value;
         Assert.Equal(ArcaServiceCheckStatus.Ready, second.Status);
         Assert.Equal("Juana", second.Value?.FirstName);
         Assert.Equal("Pérez", second.Value?.LastName);
@@ -70,7 +70,7 @@ public sealed class ArcaRegistryCacheTests(ApiFactory factory)
         var database = connection.GetDatabase();
         var original = Guid.CreateVersion7();
         arca.Person = FakeArca.Company with { BusinessName = "Original SA" };
-        Assert.Equal("Original SA", (await cache.FindPersonAsync(original, Cuit, Ct)).Value.Value?.LegalName);
+        Assert.Equal("Original SA", (await cache.FindPersonAsync(original, Cuit, isBackground: false, Ct)).Value.Value?.LegalName);
         var originalKey = Assert.Single(await CacheKeysAsync(connection, prefix));
         var payload = (string)(await database.StringGetAsync(originalKey))!;
 
@@ -78,7 +78,7 @@ public sealed class ArcaRegistryCacheTests(ApiFactory factory)
         var targetKey = originalKey;
         if (transplant)
         {
-            Assert.Equal("Original SA", (await cache.FindPersonAsync(target, Cuit, Ct)).Value.Value?.LegalName);
+            Assert.Equal("Original SA", (await cache.FindPersonAsync(target, Cuit, isBackground: false, Ct)).Value.Value?.LegalName);
             targetKey = Assert.Single(await CacheKeysAsync(connection, prefix), key => key != originalKey);
         }
         else
@@ -98,7 +98,7 @@ public sealed class ArcaRegistryCacheTests(ApiFactory factory)
 
         var sourceCalls = arca.Calls("getPersona_v2", FakeArca.RegistryService);
         arca.Person = FakeArca.Company with { BusinessName = "Vigente SA" };
-        var observed = (await cache.FindPersonAsync(target, Cuit, Ct)).Value;
+        var observed = (await cache.FindPersonAsync(target, Cuit, isBackground: false, Ct)).Value;
 
         Assert.Equal(ArcaServiceCheckStatus.Ready, observed.Status);
         Assert.Equal("Vigente SA", observed.Value?.LegalName);
@@ -112,7 +112,8 @@ public sealed class ArcaRegistryCacheTests(ApiFactory factory)
 
     private sealed class TestRegistryLookup(IArcaRegistryClient client) : IArcaRegistryLookup
     {
-        public async Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindAsync(Guid connectionId, string cuit, CancellationToken cancellationToken)
+        public async Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindAsync(Guid connectionId, string cuit, bool isBackground,
+            CancellationToken cancellationToken)
         {
             var certificate = new ArcaCertificateRef(connectionId, Guid.CreateVersion7(), "20000000060", ArcaEnvironment.Testing, "", "");
             var ticket = new ArcaTicketOutcome.Ready("test-token", "test-sign", DateTime.MaxValue);

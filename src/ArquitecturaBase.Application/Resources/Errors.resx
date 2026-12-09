@@ -234,6 +234,7 @@
   <data name="Arca.Registry.PersonNotFound" xml:space="preserve"><value>ARCA no tiene datos de esa CUIT en el padrón.</value></data>
   <data name="Arca.Registry.VatConditionUnclear" xml:space="preserve"><value>La constancia de ARCA trae errores en lo que decide la condición frente al IVA: revisala en ARCA.</value></data>
   <data name="Arca.Registry.TooManyLookups" xml:space="preserve"><value>Buscaste muchas CUIT nuevas en ARCA en el último minuto. Esperá un momento y volvé a intentar.</value></data>
+  <data name="Arca.Registry.BackgroundQuotaReached" xml:space="preserve"><value>Se alcanzó el cupo de consultas de fondo al padrón de ARCA. La emisión sigue pendiente hasta el próximo turno.</value></data>
   <data name="Forms.Catalog.LookupUnavailable" xml:space="preserve"><value>Ningún padrón instalado completa este catálogo.</value></data>
   <data name="Forms.Entry.NoIssuance" xml:space="preserve"><value>Este formulario no emite un comprobante al enviarlo.</value></data>
   <data name="Forms.Action.AwaitingConfirmation" xml:space="preserve"><value>La emisión espera que la confirme quien cargó la respuesta.</value></data>

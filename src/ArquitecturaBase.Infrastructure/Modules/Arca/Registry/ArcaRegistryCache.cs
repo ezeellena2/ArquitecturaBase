@@ -26,9 +26,10 @@ internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ri
     private long lastRedisWarning;
     private readonly byte[] identifierKey = ring.DeriveKey("arca-registry-key-v1");
 
-    public async Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindPersonAsync(Guid connectionId, string cuit, CancellationToken cancellationToken)
+    public async Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindPersonAsync(Guid connectionId, string cuit, bool isBackground,
+        CancellationToken cancellationToken)
     {
-        var attempt = new LookupAttempt(connectionId, cuit);
+        var attempt = new LookupAttempt(connectionId, cuit, isBackground);
         ArcaServiceReply<ProtectedArcaRegistryPerson>? stored = null;
         try
         {
@@ -56,7 +57,7 @@ internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ri
             return ArcaServiceReply.Ready(person);
 
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IArcaRegistryLookup>().FindAsync(connectionId, cuit, cancellationToken);
+        return await scope.ServiceProvider.GetRequiredService<IArcaRegistryLookup>().FindAsync(connectionId, cuit, isBackground, cancellationToken);
     }
 
     private void WarnRedisUnavailable(Exception exception)
@@ -93,7 +94,7 @@ internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ri
         public async Task<ArcaServiceReply<ProtectedArcaRegistryPerson>?> FindPersonAsync(LookupAttempt attempt, CancellationToken cancellationToken)
         {
             attempt.Started = true;
-            var result = await lookup.FindAsync(attempt.ConnectionId, attempt.Cuit, cancellationToken);
+            var result = await lookup.FindAsync(attempt.ConnectionId, attempt.Cuit, attempt.IsBackground, cancellationToken);
             attempt.Response = result;
             if (result.IsFailure || result.Value is not { Status: ArcaServiceCheckStatus.Ready, Value: { } person }) return null;
 
@@ -108,10 +109,11 @@ internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ri
     }
 
     // Request-local result survives transport errors after the factory ran. Redis receives only the protected reply.
-    internal sealed class LookupAttempt(Guid connectionId, string cuit)
+    internal sealed class LookupAttempt(Guid connectionId, string cuit, bool isBackground)
     {
         public Guid ConnectionId { get; } = connectionId;
         public string Cuit { get; } = cuit;
+        public bool IsBackground { get; } = isBackground;
         public bool Started { get; set; }
         public Result<ArcaServiceReply<ArcaRegistryPerson>>? Response { get; set; }
     }

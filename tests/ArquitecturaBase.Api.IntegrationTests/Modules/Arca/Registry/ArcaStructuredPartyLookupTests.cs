@@ -89,47 +89,49 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
     [Fact]
     public async Task A_cuit_that_answered_comes_from_the_cache_and_a_failure_is_asked_again()
     {
-        var arca = factory.Services.GetRequiredService<FakeArca>();
-        arca.Reset();
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Caching:KeyPrefix", $"arca-registry-hit:{Guid.CreateVersion7():N}"));
+        var arca = host.Services.GetRequiredService<FakeArca>();
         var certificate = await ArcaVoucherScenario.ConnectAsync(factory, authority);
         try
         {
             // Another CUIT first, so the ticket of the constancia is ready and the failure falls on the registry.
             arca.Person = new FakeArcaPerson("Comercial del Sur SA", null, null, "Ruta 9 km 400", "Marcos Juárez", "CORDOBA", [30], false, []);
-            Assert.Null((await FindAsync("20-12345678-6")).FailureCode);
+            Assert.Null((await LookupAsync("20-12345678-6")).FailureCode);
             arca.Fail(FakeArca.RegistryService, FakeArcaFailure.ServiceUnavailable);
-            Assert.Equal("Arca.Connection.Unavailable", (await FindAsync("30-50001091-2")).FailureCode);
+            Assert.Equal("Arca.Connection.Unavailable", (await LookupAsync("30-50001091-2")).FailureCode);
 
-            Assert.Equal("Comercial del Sur SA", (await FindAsync("30500010912")).Name);
+            Assert.Equal("Comercial del Sur SA", (await LookupAsync("30500010912")).Name);
             var calls = arca.Calls("getPersona_v2", FakeArca.RegistryService);
             var tickets = arca.Calls("loginCms", FakeArca.RegistryService);
             arca.Person = new FakeArcaPerson("Otra razón social SA", null, null, null, null, null, [30], false, []);
 
             using (var sql = factory.CaptureSqlCommands())
             {
-                Assert.Equal("Comercial del Sur SA", (await FindAsync("30-50001091-2")).Name);
+                Assert.Equal("Comercial del Sur SA", (await LookupAsync("30-50001091-2")).Name);
                 var command = Assert.Single(sql.Commands).CommandText;
                 Assert.DoesNotContain("pg_advisory_xact_lock", command, StringComparison.Ordinal);
                 Assert.DoesNotContain("\"ArcaAccessTickets\"", command, StringComparison.Ordinal);
                 Assert.DoesNotContain("\"ProtectedPrivateKey\"", command, StringComparison.Ordinal);
             }
 
-            var ct = TestContext.Current.CancellationToken;
             await factory.ExecuteDbContextAsync(async db =>
             {
                 var active = await db.Set<ArcaCertificate>().SingleAsync(row => row.Id == certificate.Id, ct);
                 active.Load(active.CertificatePem!, active.NotBeforeUtc!.Value, factory.Clock.GetUtcNow().UtcDateTime.AddSeconds(-1), active.Thumbprint!);
                 await db.SaveChangesAsync(ct);
             });
-            Assert.Equal("Arca.Connection.CertificateExpired", (await FindAsync("30500010912")).FailureCode);
+            Assert.Equal("Arca.Connection.CertificateExpired", (await LookupAsync("30500010912")).FailureCode);
             Assert.Equal(calls, arca.Calls("getPersona_v2", FakeArca.RegistryService));
             Assert.Equal(tickets, arca.Calls("loginCms", FakeArca.RegistryService));
         }
         finally
         {
-            arca.Person = FakeArca.Company;
             await ArcaVoucherScenario.RemoveAsync(factory);
         }
+
+        Task<StructuredPartyLookupResponse> LookupAsync(string cuit) => FindInAsync(host.Services, cuit, ct);
     }
 
     [Fact]

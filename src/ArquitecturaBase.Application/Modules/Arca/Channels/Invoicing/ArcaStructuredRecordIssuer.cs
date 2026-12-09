@@ -4,13 +4,14 @@ using ArquitecturaBase.Application.Modules.Arca.Interfaces.Channels.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Invoicing;
 using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Domain.Modules.Arca.Invoicing;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing;
 
 /// <summary>
 /// ARCA as the issuer of the «IssueDocument» rule action (ADR 0028): the run is the key of the request, so enqueueing again
-/// returns the same voucher. It never calls ARCA: the queue's worker does. A request the queue does not take comes back rejected
-/// with its code and nothing queued.
+/// returns the same voucher. Completing a customer may need a registry lookup before enqueueing. The voucher worker
+/// handles issuance.
 /// </summary>
 internal sealed class ArcaStructuredRecordIssuer(IArcaVoucherService vouchers, IArcaVoucherReviewService reviews, TimeProvider timeProvider,
     IArcaPartySource parties) : IStructuredRecordIssuer
@@ -26,8 +27,8 @@ internal sealed class ArcaStructuredRecordIssuer(IArcaVoucherService vouchers, I
     public async Task<StructuredIssuePreview> PreviewAsync(IReadOnlyList<StructuredIssueDatum> data, CancellationToken cancellationToken)
     {
         var completed = await CustomerAsync(data, cancellationToken);
-        if (completed.IsFailure) return new(null, null, null, completed.Error);
-        var order = ArcaInvoiceOrderPolicy.Order(new StructuredIssueRequest(Guid.Empty, Guid.Empty, completed.Value), ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime));
+        if (completed.IsFailure) return new(null, null, null, completed.Error.Code);
+        var order = ArcaInvoiceOrderPolicy.Order(new StructuredIssueRequest(Guid.Empty, Guid.Empty, completed.Value.Data), ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime));
         if (order.IsFailure) return new(null, null, null, order.Error.Code);
         var preview = await vouchers.PreviewAsync(order.Value, cancellationToken);
         return preview.IsSuccess ? ArcaInvoiceIssuePolicy.Preview(preview.Value, order.Value) : new(null, null, null, preview.Error.Code);
@@ -36,38 +37,42 @@ internal sealed class ArcaStructuredRecordIssuer(IArcaVoucherService vouchers, I
     public async Task<StructuredIssueResponse> EnqueueAsync(StructuredIssueRequest request, CancellationToken cancellationToken)
     {
         var completed = await CustomerAsync(request.Data, cancellationToken);
-        // H10: nothing was queued, so a failure of the registry can be retried (it may answer later); a CUIT that is missing or
-        // not valid, like a malformed order below, cannot.
         if (completed.IsFailure)
-            return new(StructuredIssueState.Rejected, completed.Error,
-                CanRetry: completed.Error != ArcaInvoicingErrors.ReceiverInvalid.Code && completed.Error != ArcaRegistryErrors.CuitInvalid.Code);
-        var order = ArcaInvoiceOrderPolicy.Order(request with { Data = completed.Value }, ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime));
+        {
+            var error = completed.Error;
+            if (ArcaRegistryErrors.BackgroundRetryAtUtc(error) is { } retryAtUtc)
+                return new(StructuredIssueState.Pending, error.Code, NextCheckAtUtc: retryAtUtc);
+
+            // H10: a registry failure may be retried before enqueueing. An invalid customer cannot.
+            return new(StructuredIssueState.Rejected, error.Code,
+                CanRetry: error.Code != ArcaInvoicingErrors.ReceiverInvalid.Code && error.Code != ArcaRegistryErrors.CuitInvalid.Code);
+        }
+
+        var order = ArcaInvoiceOrderPolicy.Order(request with { Data = completed.Value.Data }, ArcaIssueDateWindow.Today(timeProvider.GetUtcNow().UtcDateTime));
         if (order.IsFailure) return new(StructuredIssueState.Rejected, order.Error.Code);
         // H31: the kind of person the registry said is kept with the order: issued, the customer goes to «Clientes» without the
         // address of a human person.
-        var queued = await vouchers.EnqueueAsync(order.Value with { Receiver = order.Value.Receiver with { IsHuman = completed.IsHuman } }, cancellationToken);
+        var queued = await vouchers.EnqueueAsync(order.Value with { Receiver = order.Value.Receiver with { IsHuman = completed.Value.IsHuman } }, cancellationToken);
         return queued.IsSuccess ? ArcaInvoiceIssuePolicy.Response(queued.Value) : new(StructuredIssueState.Rejected, queued.Error.Code, CanRetry: true);
     }
 
     // «Otro: escribir la CUIT»: the registry completes the customer from the CUIT written in the invoice, so the «¿La emito?» already
     // says the name ARCA gave, and the CUIT is its code in «Clientes». Any other customer goes as it came.
-    private async Task<ResultOf> CustomerAsync(IReadOnlyList<StructuredIssueDatum> data, CancellationToken cancellationToken)
+    private async Task<Result<ResolvedCustomer>> CustomerAsync(IReadOnlyList<StructuredIssueDatum> data, CancellationToken cancellationToken)
     {
-        if (data.FirstOrDefault(datum => datum.Key == ArcaInvoiceStandard.Customer) is not { Value: ArcaInvoiceStandard.OtherCustomer }) return new(data, null);
+        if (data.FirstOrDefault(datum => datum.Key == ArcaInvoiceStandard.Customer) is not { Value: ArcaInvoiceStandard.OtherCustomer })
+            return new ResolvedCustomer(data);
         var taxId = data.FirstOrDefault(datum => datum.Key == ArcaInvoiceStandard.CustomerTaxId)?.Value;
-        if (string.IsNullOrWhiteSpace(taxId)) return new(data, ArcaInvoicingErrors.ReceiverInvalid.Code);
+        if (string.IsNullOrWhiteSpace(taxId)) return ArcaInvoicingErrors.ReceiverInvalid;
         var party = await parties.FindAsync(taxId, cancellationToken);
-        if (party.IsFailure) return new(data, party.Error.Code);
+        if (party.IsFailure) return party.Error;
         var (name, fields) = (party.Value.LegalName, ArcaStructuredPartyLookup.Fields(party.Value));
-        return new(data.Select(datum => datum.Key == ArcaInvoiceStandard.Customer
-            ? new StructuredIssueDatum(ArcaInvoiceStandard.Customer, ArcaInvoiceStandard.OtherCustomer, name, fields) : datum).ToArray(), null,
+        return new ResolvedCustomer(data.Select(datum => datum.Key == ArcaInvoiceStandard.Customer
+            ? new StructuredIssueDatum(ArcaInvoiceStandard.Customer, ArcaInvoiceStandard.OtherCustomer, name, fields) : datum).ToArray(),
             party.Value.IsHuman);
     }
 
-    private sealed record ResultOf(IReadOnlyList<StructuredIssueDatum> Value, string? Error, bool IsHuman = false)
-    {
-        public bool IsFailure => Error is not null;
-    }
+    private sealed record ResolvedCustomer(IReadOnlyList<StructuredIssueDatum> Data, bool IsHuman = false);
 
     public async Task<StructuredIssueResponse> GetAsync(Guid runId, CancellationToken cancellationToken) =>
         (await reviews.ListAsync([runId], cancellationToken)).SingleOrDefault() is { } voucher
