@@ -5,13 +5,61 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ClosedXML.Excel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
 public sealed partial class FormResponseEndpointsTests
 {
+    [Fact]
+    public async Task Excel_streams_two_thousand_responses_with_items_within_the_SQL_budget()
+    {
+        using var reader = await RowsReaderAsync("en");
+        var rows = await SeedRowsReadAsync(reader, [new RowsItem("screws", "200.5"), new RowsItem("paint", "7")], []);
+        await Factory.ExecuteDbContextAsync(async db =>
+        {
+            var definition = await db.Set<BusinessFormDefinition>().SingleAsync(form => form.Id == rows.DefinitionId, Ct);
+            var sample = await db.Set<BusinessFormRecord>().SingleAsync(record => record.Id == rows.Records[0], Ct);
+            var references = await db.Set<BusinessFormRecordReference>().Where(reference => reference.RecordId == sample.Id).ToArrayAsync(Ct);
+            for (var index = 2; index < 2_000; index++)
+            {
+                var copy = BusinessFormRecord.Create(definition.Id, sample.VersionId, definition.AllocateRecordNumber(),
+                    sample.ActorUserId, Guid.NewGuid(), sample.SubmittedAtUtc, sample.ValuesJson);
+                db.Add(copy);
+                db.Add(BusinessFormCaptureReceipt.Complete(copy.SourceReceiptId, definition.Id, sample.VersionId,
+                    "export-volume", copy.Id, copy.Number, copy.SubmittedAtUtc));
+                foreach (var reference in references)
+                    db.Add(BusinessFormRecordReference.Create(copy.Id, definition.Id, reference.FieldId, reference.CatalogId,
+                        reference.CatalogRevision, reference.ItemId, reference.Text, reference.Detail, reference.CatalogName,
+                        reference.TranslationsJson, reference.Value, reference.ValueType, reference.FieldValuesJson, reference.Row));
+            }
+            await db.SaveChangesAsync(Ct);
+        });
+        var path = $"/api/forms/definitions/{rows.DefinitionId}/records/export";
+        var request = new { filter = new { sort = "number" } };
+        using var warm = await reader.PostAsJsonAsync(path, new { filter = new { search = "missing" } }, Ct);
+        Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+
+        using var sql = Factory.CaptureSqlCommands();
+        using var export = await reader.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        sql.AssertMaxCommands(20);
+        sql.AssertDoesNotTouchTable("BusinessFormRecordFiles");
+        sql.AssertDoesNotTouchTable("StoredFiles");
+        await using var stream = await export.Content.ReadAsStreamAsync(Ct);
+        using var workbook = new XLWorkbook(stream);
+        var sheet = Assert.Single(workbook.Worksheets);
+        Assert.Equal(4_000, sheet.LastRowUsed()!.RowNumber());
+        Assert.EndsWith("-001001", sheet.Cell(2_001, 1).GetString());
+        Assert.Equal("Screws", sheet.Cell(2_001, 8).GetString());
+        Assert.Equal(7m, sheet.Cell(2_002, 9).GetValue<decimal>());
+        Assert.Equal(XLBorderStyleValues.Thin, sheet.Cell(2_001, 1).Style.Border.TopBorder);
+        Assert.Equal(XLBorderStyleValues.None, sheet.Cell(2_002, 1).Style.Border.TopBorder);
+    }
+
     [Theory]
     [InlineData("es")]
     [InlineData("en")]

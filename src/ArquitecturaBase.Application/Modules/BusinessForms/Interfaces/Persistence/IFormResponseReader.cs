@@ -18,6 +18,7 @@ public interface IFormResponseReader
     Task<FormResponseAmendmentRow> FindAmendmentAsync(Guid recordId, CancellationToken cancellationToken);
     Task<bool> ExistsByActorAsync(Guid recordId, Guid actorUserId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> ListExportIdsAsync(FormResponseDefinitionRow definition, ListFormRecordsRequest request, int limit, CancellationToken cancellationToken);
-    Task<IReadOnlyList<FormResponseStoredRow>> ListByReceiptIdsAsync(FormResponseDefinitionRow definition, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+    Task<IReadOnlyList<FormResponseStoredRow>> ListExportBatchAsync(FormResponseDefinitionRow definition, IReadOnlyCollection<Guid> ids,
+        IReadOnlyCollection<Guid> attachmentFields, CancellationToken cancellationToken);
     Task<long?> FindLatestNumberAsync(Guid id, CancellationToken cancellationToken);
 }

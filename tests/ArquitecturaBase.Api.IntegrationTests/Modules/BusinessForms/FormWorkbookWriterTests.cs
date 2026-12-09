@@ -1,16 +1,19 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
+using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
 {
-    [Fact]
-    public void Workbook_keeps_text_literal_and_never_converts_a_supplied_formula_to_an_executable_formula()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workbook_keeps_text_literal_and_never_converts_a_supplied_formula_to_an_executable_formula(bool streamed)
     {
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["Text", "Empty", "Missing", "False", "Zero"],
+        await using var stream = await WriteAsync(streamed, new([new(["Text", "Empty", "Missing", "False", "Zero"],
             [new FormWorkbookCell[] { new("text", "=HYPERLINK(\"https://example.invalid\")"), new("text", null), new("text", "—"), new("boolean", false), new("decimal", 0m) }], "Responses")]), TestContext.Current.CancellationToken);
-        using var stream = new MemoryStream(bytes);
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         Assert.False(sheet.Cell(2, 1).HasFormula);
@@ -20,15 +23,16 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.False(sheet.Cell(2, 4).GetBoolean());
         Assert.Equal(0d, sheet.Cell(2, 5).GetDouble());
     }
-    [Fact]
-    public void Workbook_catalog_values_are_numeric_or_dates_and_eighteen_digits_have_Excel_number_precision()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workbook_catalog_values_are_numeric_or_dates_and_eighteen_digits_have_Excel_number_precision(bool streamed)
     {
         const decimal integer = 123456789012345678m;
         const decimal fraction = 0.1234567890123456789012345678m;
         var date = new DateTime(2026, 10, 8);
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["Integer", "Decimal", "Date"],
+        await using var stream = await WriteAsync(streamed, new([new(["Integer", "Decimal", "Date"],
             [new FormWorkbookCell[] { new("integer", (long)integer), new("decimal", fraction), new("date", date) }], "Values")]), TestContext.Current.CancellationToken);
-        using var stream = new MemoryStream(bytes);
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         var number = sheet.Cell(2, 1).CachedValue.GetNumber();
@@ -45,13 +49,14 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal(date, sheet.Cell(2, 3).GetDateTime());
 
     }
-    [Fact]
-    public void Workbook_cells_keep_their_own_number_format()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workbook_cells_keep_their_own_number_format(bool streamed)
     {
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["Integer", "Decimal", "Whole", "Date", "Plain"],
+        await using var stream = await WriteAsync(streamed, new([new(["Integer", "Decimal", "Whole", "Date", "Plain"],
             [new FormWorkbookCell[] { new("integer", 1234567L, "#,##0"), new("decimal", 1234.5m, "#,##0.0"), new("decimal", 1500m, "#,##0"),
                 new("date", new DateTime(2026, 10, 22), "dd/mm/yyyy"), new("decimal", 0.5m) }], "Options")]), TestContext.Current.CancellationToken);
-        using var stream = new MemoryStream(bytes);
         using var workbook = new XLWorkbook(stream);
         var cells = workbook.Worksheet(1).Row(2).Cells(1, 5).ToArray();
         Assert.Equal(["#,##0", "#,##0.0", "#,##0", "dd/mm/yyyy", "0.############################"], cells.Select(cell => cell.Style.NumberFormat.Format));
@@ -77,13 +82,15 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal(200.5m, items.Cell(2, 3).GetValue<decimal>());
         Assert.Equal(2, workbook.Worksheet("Respuestas").Cell(2, 2).GetValue<int>());
     }
-    [Fact]
-    public void The_header_takes_the_tone_of_the_sheet_and_each_column_fits_what_it_holds_within_a_limit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_header_takes_the_tone_of_the_sheet_and_each_column_fits_what_it_holds_within_a_limit(bool streamed)
     {
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["N°", "Cargó", "Observación"],
+        await using var stream = await WriteAsync(streamed, new([new(["N°", "Cargó", "Observación"],
             [new FormWorkbookCell[] { new("text", "T-000001"), new("text", "Ezequiel Ellena Hotmail - User"), new("text", new string('x', 300)) }], "Respuestas")]),
             TestContext.Current.CancellationToken);
-        using var workbook = new XLWorkbook(new MemoryStream(bytes));
+        using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         Assert.All(sheet.Row(1).Cells(1, 3), cell =>
         {
@@ -98,18 +105,20 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal(1, sheet.SheetView.SplitRow);
         Assert.NotNull(sheet.AutoFilter.Range);
     }
-    [Fact]
-    public void Each_group_starts_with_a_line_and_dates_take_the_formats_of_the_sheet()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_group_starts_with_a_line_and_dates_take_the_formats_of_the_sheet(bool streamed)
     {
         var received = new DateTime(2026, 11, 9, 15, 42, 0);
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["N°", "Recibida", "Vence", "Ítem"],
+        await using var stream = await WriteAsync(streamed, new([new(["N°", "Recibida", "Vence", "Ítem"],
             [
                 new FormWorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 1L) },
                 new FormWorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 2L) },
                 new FormWorkbookCell[] { new("text", "RMP-000001"), new("dateTime", received.AddMinutes(-14)), new("date", new DateTime(2026, 11, 30), "yyyy"), new("integer", 1L) },
             ], "Respuestas", GroupStarts: [0, 2], DateFormat: "dd/mm/yyyy", DateTimeFormat: "dd/mm/yyyy\", \"h:mm")]),
             TestContext.Current.CancellationToken);
-        using var workbook = new XLWorkbook(new MemoryStream(bytes));
+        using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         // The second response starts on row 4; the second item of the first one keeps the usual grid.
         Assert.All(sheet.Row(4).Cells(1, 4), cell => Assert.Equal(XLBorderStyleValues.Thin, cell.Style.Border.TopBorder));
@@ -120,17 +129,40 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal("yyyy", sheet.Cell(4, 3).Style.NumberFormat.Format);
     }
     [Theory]
-    [InlineData("es-AR", "dd/mm/yyyy", "dd/mm/yyyy\", \"h:mm", "03/11/2026", "09/11/2026, 15:42")]
-    [InlineData("en-US", "mm/dd/yyyy", "mm/dd/yyyy\", \"h:mm AM/PM", "11/03/2026", "11/09/2026, 3:42 PM")]
-    public void Dates_read_with_numbers_only_and_the_hour_after_a_comma(string culture, string dateFormat, string dateTimeFormat, string day, string moment)
+    [InlineData(false, "es-AR", "dd/mm/yyyy", "dd/mm/yyyy\", \"h:mm", "03/11/2026", "09/11/2026, 15:42")]
+    [InlineData(true, "es-AR", "dd/mm/yyyy", "dd/mm/yyyy\", \"h:mm", "03/11/2026", "09/11/2026, 15:42")]
+    [InlineData(false, "en-US", "mm/dd/yyyy", "mm/dd/yyyy\", \"h:mm AM/PM", "11/03/2026", "11/09/2026, 3:42 PM")]
+    [InlineData(true, "en-US", "mm/dd/yyyy", "mm/dd/yyyy\", \"h:mm AM/PM", "11/03/2026", "11/09/2026, 3:42 PM")]
+    public async Task Dates_read_with_numbers_only_and_the_hour_after_a_comma(bool streamed, string culture, string dateFormat, string dateTimeFormat, string day, string moment)
     {
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["Recibida", "Vence"],
+        await using var stream = await WriteAsync(streamed, new([new(["Recibida", "Vence"],
             [new FormWorkbookCell[] { new("dateTime", new DateTime(2026, 11, 9, 15, 42, 0)), new("date", new DateTime(2026, 11, 3)) }],
             "Respuestas", DateFormat: dateFormat, DateTimeFormat: dateTimeFormat)]), TestContext.Current.CancellationToken);
-        using var workbook = new XLWorkbook(new MemoryStream(bytes));
+        using var workbook = new XLWorkbook(stream);
         var row = workbook.Worksheet(1).Row(2);
         // Two digits for the day and the month, in the order of the language, as the app writes them.
         Assert.Equal(moment, row.Cell(1).GetFormattedString(CultureInfo.GetCultureInfo(culture)));
         Assert.Equal(day, row.Cell(2).GetFormattedString(CultureInfo.GetCultureInfo(culture)));
+    }
+    private static async Task<Stream> WriteAsync(bool streamed, FormWorkbookRequest request, CancellationToken cancellationToken)
+    {
+        var writer = new ClosedXmlFormWorkbookWriter();
+        if (!streamed) return new MemoryStream(writer.Write(request, cancellationToken));
+        var sheet = Assert.Single(request.Sheets);
+        var result = await writer.WriteStreamAsync(new(sheet.Headers, StreamRows(sheet, cancellationToken), sheet.Name,
+            sheet.DateFormat ?? "yyyy-mm-dd", sheet.DateTimeFormat ?? "yyyy-mm-dd hh:mm:ss"), cancellationToken);
+        Assert.True(result.IsSuccess);
+        return Assert.IsType<FileStream>(result.Value);
+    }
+
+    private static async IAsyncEnumerable<Result<FormWorkbookRow>> StreamRows(FormWorkbookSheet sheet,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < sheet.Rows.Count; index++)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new FormWorkbookRow(sheet.Rows[index], sheet.GroupStarts?.Contains(index) == true);
+        }
     }
 }

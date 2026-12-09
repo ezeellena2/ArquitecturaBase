@@ -17,9 +17,9 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 public sealed class FormExportServiceTests
 {
     [Theory]
-    [InlineData(250)]
+    [InlineData(1250)]
     [InlineData(10000)]
-    public async Task Export_reads_one_ordered_snapshot_and_hydrates_batches_of_one_hundred(int count)
+    public async Task Export_reads_one_ordered_snapshot_and_hydrates_batches_of_one_thousand(int count)
     {
         var ports = Create(true);
         ports.Reader.ArrangeExport(count);
@@ -28,7 +28,7 @@ public sealed class FormExportServiceTests
         Assert.Equal(count, ports.Writer.Request!.Sheets[0].Rows.Count);
         Assert.Equal(1, ports.Reader.DefinitionReads);
         Assert.Equal(1, ports.Reader.ExportSnapshotReads);
-        Assert.Equal(Enumerable.Range(0, (count + 99) / 100).Select(index => Math.Min(100, count - index * 100)), ports.Reader.ExportBatchSizes);
+        Assert.Equal(Enumerable.Range(0, (count + 999) / 1000).Select(index => Math.Min(1000, count - index * 1000)), ports.Reader.ExportBatchSizes);
         Assert.Equal("T-000001", ports.Writer.Request.Sheets[0].Rows[0][0].Value);
         Assert.Equal("T-" + count.ToString("D6", System.Globalization.CultureInfo.InvariantCulture), ports.Writer.Request.Sheets[0].Rows[^1][0].Value);
     }
@@ -76,7 +76,7 @@ public sealed class FormExportServiceTests
         Assert.Null(ports.Writer.Request);
     }
     [Fact]
-    public async Task Revocation_before_returning_bytes_discards_the_export()
+    public async Task Revocation_before_the_download_disposes_the_export_stream()
     {
         var ports = Create(true);
         ports.Reader.ArrangeExport(0);
@@ -84,6 +84,7 @@ public sealed class FormExportServiceTests
         var result = await ports.Service.ExportAsync(Guid.NewGuid(), new(new(), []), CancellationToken.None);
         Assert.True(result.IsFailure);
         Assert.Equal(FormDefinitionErrors.Forbidden, result.Error);
+        Assert.False(ports.Writer.ReturnedStream!.CanRead);
     }
     [Theory]
     [InlineData("definition")]

@@ -7,7 +7,7 @@ Adaptadores del módulo opcional de formularios: implementan los puertos de `App
 - `Workers/` y `Messaging/`: publicación, acciones y relectura por Wolverine, más catálogos y purgas ([guía](Workers/AGENTS.md)).
 - `Pdf/`: renderer de la copia fija y del preview del diseño ([guía](Pdf/AGENTS.md)).
 - `Security/`: Data Protection de comprobantes de guardado y de ticket de chequeo y manifiesto de publicación.
-- `Export/`: `ClosedXmlFormWorkbookWriter` (XLSX de respuestas y catálogos): aplica el formato Excel de cada celda o el de su tipo (fechas con el de la hoja), encabezado con el tono de la planilla, ancho medido con tope y corte de respuesta desde `GroupStarts`.
+- `Export/`: `StreamingOpenXmlFormWorkbookWriter` escribe el XLSX de respuestas por renglón en un temporal que se elimina al cerrar la descarga. `ClosedXmlFormWorkbookWriter` escribe los catálogos. Los dos aplican formato Excel por tipo o por celda, ancho medido con tope y el tono de la planilla.
 - `Import/`: lector acotado XLSX/CSV en memoria, preflight del ZIP y cachés de fórmulas sin evaluación ([guía](Import/AGENTS.md)).
 - `Documents/`: `FormDocumentReader` detecta el tipo por sus bytes y lee sin renderizar ni ejecutar: PDF (PdfPig con conteo de objetos y medición de flujos en hilo propio con plazo; con contraseña, `Protected`), encabezado de foto (SkiaSharp) y texto de Word (OpenXml y XML nodo por nodo tras preflight del ZIP de `Import/`).
 - `BusinessFormsInfrastructureRegistration`: único lugar que nombra las clases concretas; `Program.cs` lo compone.
@@ -20,7 +20,7 @@ Adaptadores del módulo opcional de formularios: implementan los puertos de `App
 - La huella SHA-256 del pedido vive sólo dentro del resultado protegido; ningún hash privado, cuerpo o resultado va a columnas o logs. Un manifiesto que no coincide con su dueño falla.
 - El restore necesita el anillo de claves protegido y los certificados de la plantilla; el módulo no agrega credenciales de IA ni de Meta.
 - La configuración interna se guarda con revisión y 409; sólo publicar, ejecutar acciones y emitir el PDF usan trabajo durable ([ADR 0018](../../../../docs/decisions/0018-robustez-proporcional-al-efecto.md)). `Workers/FormCatalogFeedJob` (Hangfire cada 5 min, `FormCatalogFeedProcessor`, MW6) sale con `EXISTS` si no hay vencidos (H14), reserva el catálogo, toma `CatalogKey` antes de `Catalog` y guarda la falla en el catálogo.
-- El XLSX usa ClosedXML (MIT) sólo en esta capa: celdas tipadas, texto literal sin fórmulas, sin Office ni procesos externos, sin persistencia.
+- El XLSX usa OpenXmlWriter y ClosedXML sólo en esta capa: celdas tipadas y texto literal sin fórmulas, sin Office ni procesos externos.
 - Logs con `[LoggerMessage]`: estados, IDs operativos y tipo de excepción; nunca valores de respuestas, nombres de archivos, hashes ni claves de almacenamiento.
 - SQL, locks, carreras y workers se prueban con PostgreSQL real; renderer y escritor XLSX, con tests técnicos sin Docker.
 

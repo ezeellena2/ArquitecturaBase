@@ -17,7 +17,7 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Controllers;
 public sealed class FormExportsController(IFormExportService service) : ControllerBase
 {
     [HttpPost]
-    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesProblem(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Export([FromRoute] Guid id, [FromBody] FormExportHttpRequest request, CancellationToken cancellationToken)
     {

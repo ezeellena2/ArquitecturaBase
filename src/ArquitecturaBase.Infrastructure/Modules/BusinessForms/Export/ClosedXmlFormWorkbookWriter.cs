@@ -1,11 +1,15 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
 /// <summary>ClosedXML (MIT) keeps typed cells and literal text behind the module's output port; no Office installation is required.</summary>
 internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
 {
+    public Task<Result<Stream>> WriteStreamAsync(FormWorkbookStreamSheet sheet, CancellationToken cancellationToken) =>
+        StreamingOpenXmlFormWorkbookWriter.WriteAsync(sheet, cancellationToken);
+
     private const string DefaultDate = "yyyy-mm-dd";
     private const string DefaultDateTime = "yyyy-mm-dd hh:mm:ss";
     // The width of a column comes from its header and its first rows, between these limits (in characters).

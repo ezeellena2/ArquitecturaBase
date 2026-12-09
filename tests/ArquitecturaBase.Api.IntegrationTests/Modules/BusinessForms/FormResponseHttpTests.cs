@@ -416,7 +416,7 @@ public sealed partial class FormResponseEndpointsTests
             recorder.Commands.Clear();var page=await reader.ListAsync(definition,new(){PageSize=20},Ct);Assert.Equal(4,page.Items.Count);
             Assert.DoesNotContain(recorder.Commands,command=>command.Sql.Contains("NameJson",StringComparison.Ordinal)||command.Sql.Contains("SchemaJson",StringComparison.Ordinal));
             var receiptIds=page.Items.Select(row=>row.Record.SourceReceiptId).ToArray();
-            recorder.Commands.Clear();var exported=await reader.ListByReceiptIdsAsync(definition,receiptIds,Ct);Assert.Equal(4,exported.Count);
+            recorder.Commands.Clear();var exported=await reader.ListExportBatchAsync(definition,receiptIds,[],Ct);Assert.Equal(4,exported.Count);
             Assert.Equal("Approved",exported.Single(row=>row.Record.Number==1).State);Assert.Equal("Rejected",exported.Single(row=>row.Record.Number==2).State);
             Assert.DoesNotContain(recorder.Commands,command=>command.Sql.Contains("NameJson",StringComparison.Ordinal)||command.Sql.Contains("SchemaJson",StringComparison.Ordinal));
             recorder.Commands.Clear();var chat=(await records.FindBatchAsync(receiptIds,null,Ct)).Rows;Assert.Equal(4,chat.Count);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
@@ -16,13 +17,14 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
     FormExportResponsePolicy responses, IFormRecordResultReader resultReader) : IFormExportService
 {
     internal const int MaximumRecords = 10000;
-    // A row per item fits the budget up to here: 100,000 rows of 13 columns took 11 s and 0.4 GB to write on a loaded machine.
+    private const int ExportBatchSize = 1_000;
+    // Each item can produce a separate Excel row. Keep the same public bound on the expanded sheet.
     internal const int MaximumRows = 100_000;
     private static readonly FormWorkbookCell Missing = new("text", "—");
     private static readonly FormWorkbookCell Empty = new("text", null);
 
-    public Task<Result<FormExportResponse>> ExportAsync(Guid id, FormExportRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<FormExportResponse>>(logger, "ExportFormResponses", async () =>
+    public Task<Result<FormExportDownload>> ExportAsync(Guid id, FormExportRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<FormExportDownload>>(logger, "ExportFormResponses", async () =>
         {
             var actor = await access.CheckExportAsync(cancellationToken); if (actor.IsFailure) return actor.Error;
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
@@ -43,6 +45,10 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                 if (request.CatalogFields?.Any(field => !availableColumns.SelectMany(column => column.Questions ?? [column]).Any(column => column.FieldId == field!.QuestionId
                     && column.Fields?.Any(extra => extra.FieldId == field.FieldId) == true)) == true) return FormRecordErrors.FilterInvalid;
                 var selectedColumns = SelectColumns(availableColumns, request, culture);
+                var attachmentFields = definition.Schemas.Values.SelectMany(schema => schema.Questions)
+                    .Where(question => question.Type is "photo" or "document")
+                    .Select(question => question.FieldId).Distinct()
+                    .Where(field => selectedColumns.Any(column => column.QuestionId == field)).ToArray();
                 // XL1-A: an exported block goes in the same sheet, with «Ítem» and its questions in its place and a row per item.
                 var blocks = selectedColumns.Where(column => column.Part == ExportPart.BlockQuestion).Select(column => column.BlockId!.Value).Distinct().ToArray();
                 var hasItems = selectedColumns.Any(column => column.Part == ExportPart.Item);
@@ -60,61 +66,88 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                 var resultColumns = FormRecordResultPresentationPolicy.Columns(await resultReader.ListLatestBySourceAsync(id, ct), culture)
                     .Where(column => request.ResultColumns is null || request.ResultColumns.Contains(column.Id)).ToArray();
                 headers.AddRange(resultColumns.Select(column => column.Label));
-                var rows = new List<IReadOnlyList<FormWorkbookCell>>(ids.Count);
-                var groupStarts = hasItems ? new List<int>(ids.Count) : null;
-                foreach (var batch in ids.Chunk(100))
+                var layout = new ExportLayout(availableColumns, selectedColumns, attachmentFields, blocks, resultColumns, hasItems, voided, culture, zone);
+                var sheet = new FormWorkbookStreamSheet(headers, ReadRowsAsync(actor.Value, definition, ids, layout, ct),
+                    FormResponseTexts.Get("Sheet", culture), FormExportPolicy.DateFormat(culture), FormExportPolicy.DateTimeFormat(culture));
+                var written = await writer.WriteStreamAsync(sheet, ct);
+                if (written.IsFailure) return written.Error;
+                var stream = written.Value;
+                var transferred = false;
+                try
                 {
                     ct.ThrowIfCancellationRequested();
                     if (!await access.StillAllowedAsync(actor.Value, ct, true)) return FormDefinitionErrors.Forbidden;
-                    var records = (await reader.ListByReceiptIdsAsync(definition, batch, ct)).ToDictionary(row => row.Record.SourceReceiptId);
-                    var channels = await responses.ChannelsAsync(actor.Value, records.Values, ct);
-                    var resultValues = resultColumns.Length == 0 ? new Dictionary<Guid, IReadOnlyDictionary<string, string?>>()
-                        : FormRecordResultPresentationPolicy.Values(await resultReader.ListAsync(records.Values.Select(row => row.Record.RecordId).ToArray(), ct));
-                    foreach (var receiptId in batch)
-                    {
-                        var row = records[receiptId];
-                        var reply = FormRecordPresentationPolicy.Project(row.Record, definition.VersionsById[row.Record.VersionId].DisplayCulture(culture), definition.Schemas[row.Record.VersionId]);
-                        var values = FormResponsePresentationPolicy.Cells(availableColumns, reply).ToDictionary(value => value.FieldId);
-                        var response = FormExportResponsePolicy.Cells(row, reply.Number, channels[receiptId], zone, voided, culture);
-                        var results = resultValues.GetValueOrDefault(row.Record.RecordId);
-                        var resultCells = resultColumns.Select(column => FormExportPolicy.ResultCell(column.Kind, results?.GetValueOrDefault(column.Id))).ToArray();
-                        // The block of its version, if it was exported: none if the version had no block, empty without items.
-                        var own = blocks.Select(block => values[block]).FirstOrDefault(cell => cell.State != "NotAsked");
-                        var items = own?.Value as IReadOnlyList<FormResponseRowCells>;
-                        var count = Math.Max(1, items?.Count ?? 0);
-                        if (rows.Count + count > MaximumRows) return FormRecordErrors.ExportTooManyRows;
-                        groupStarts?.Add(rows.Count);
-                        for (var index = 0; index < count; index++)
-                        {
-                            var answers = items is { Count: > 0 } ? items[index].Cells.ToDictionary(cell => cell.FieldId) : null;
-                            var cells = new List<FormWorkbookCell>(headers.Count);
-                            cells.AddRange(response);
-                            foreach (var column in selectedColumns)
-                                cells.Add(column.Part switch
-                                {
-                                    ExportPart.Item => own is null ? Missing : answers is null ? Empty : new("integer", (long)index + 1),
-                                    ExportPart.BlockQuestion => own is null || own.FieldId != column.BlockId ? Missing
-                                        : answers is null ? Empty : Export(answers[column.QuestionId], column),
-                                    _ => Export(values[column.QuestionId], column),
-                                });
-                            cells.AddRange(resultCells);
-                            rows.Add(cells);
-                        }
-                    }
+                    ct.ThrowIfCancellationRequested();
+                    var fileName = definition.Prefix + "-" + timeProvider.GetUtcNow().ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".xlsx";
+                    transferred = true;
+                    return new FormExportDownload(stream, fileName);
                 }
-                if (!await access.StillAllowedAsync(actor.Value, ct, true)) return FormDefinitionErrors.Forbidden;
-                var sheet = new FormWorkbookSheet(headers, rows, FormResponseTexts.Get("Sheet", culture), groupStarts,
-                    FormExportPolicy.DateFormat(culture), FormExportPolicy.DateTimeFormat(culture));
-                var bytes = writer.Write(new([sheet]), ct);
-                ct.ThrowIfCancellationRequested();
-                if (!await access.StillAllowedAsync(actor.Value, ct, true)) return FormDefinitionErrors.Forbidden;
-                return new FormExportResponse(bytes, definition.Prefix + "-" + timeProvider.GetUtcNow().ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".xlsx");
+                finally
+                {
+                    if (!transferred) await stream.DisposeAsync();
+                }
             }
             catch (OperationCanceledException) when (budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 return FormRecordErrors.ExportBudgetExceeded;
             }
         });
+
+    private async IAsyncEnumerable<Result<FormWorkbookRow>> ReadRowsAsync(Guid actor, FormResponseDefinitionRow definition,
+        IReadOnlyList<Guid> ids, ExportLayout layout, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var written = 0;
+        foreach (var batch in ids.Chunk(ExportBatchSize))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var records = (await reader.ListExportBatchAsync(definition, batch, layout.AttachmentFields, cancellationToken))
+                .ToDictionary(row => row.Record.SourceReceiptId);
+            var channels = await responses.ChannelsAsync(actor, records.Values, cancellationToken);
+            var resultValues = layout.ResultColumns.Count == 0 ? new Dictionary<Guid, IReadOnlyDictionary<string, string?>>()
+                : FormRecordResultPresentationPolicy.Values(await resultReader.ListAsync(records.Values.Select(row => row.Record.RecordId).ToArray(), cancellationToken));
+            foreach (var receiptId in batch)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var row = records[receiptId];
+                var reply = FormRecordPresentationPolicy.Project(row.Record, definition.VersionsById[row.Record.VersionId].DisplayCulture(layout.Culture),
+                    definition.Schemas[row.Record.VersionId]);
+                var values = FormResponsePresentationPolicy.Cells(layout.Available, reply).ToDictionary(value => value.FieldId);
+                var response = FormExportResponsePolicy.Cells(row, reply.Number, channels[receiptId], layout.Zone, layout.Voided, layout.Culture);
+                var results = resultValues.GetValueOrDefault(row.Record.RecordId);
+                var resultCells = layout.ResultColumns.Select(column => FormExportPolicy.ResultCell(column.Kind, results?.GetValueOrDefault(column.Id))).ToArray();
+                // The block of its version, if it was exported: none if the version had no block, empty without items.
+                var own = layout.Blocks.Select(block => values[block]).FirstOrDefault(cell => cell.State != "NotAsked");
+                var items = own?.Value as IReadOnlyList<FormResponseRowCells>;
+                var count = Math.Max(1, items?.Count ?? 0);
+                if (written + count > MaximumRows)
+                {
+                    yield return FormRecordErrors.ExportTooManyRows;
+                    yield break;
+                }
+                written += count;
+                for (var index = 0; index < count; index++)
+                {
+                    var answers = items is { Count: > 0 } ? items[index].Cells.ToDictionary(cell => cell.FieldId) : null;
+                    var cells = new List<FormWorkbookCell>(response.Count + layout.Selected.Count + resultCells.Length);
+                    cells.AddRange(response);
+                    foreach (var column in layout.Selected)
+                        cells.Add(column.Part switch
+                        {
+                            ExportPart.Item => own is null ? Missing : answers is null ? Empty : new("integer", (long)index + 1),
+                            ExportPart.BlockQuestion => own is null || own.FieldId != column.BlockId ? Missing
+                                : answers is null ? Empty : Export(answers[column.QuestionId], column),
+                            _ => Export(values[column.QuestionId], column),
+                        });
+                    cells.AddRange(resultCells);
+                    yield return new FormWorkbookRow(cells, layout.HasItems && index == 0);
+                }
+            }
+        }
+    }
+
+    private sealed record ExportLayout(IReadOnlyList<FormResponseColumn> Available, IReadOnlyList<ExportColumn> Selected,
+        IReadOnlyList<Guid> AttachmentFields, IReadOnlyList<Guid> Blocks, IReadOnlyList<FormResponseResultColumn> ResultColumns,
+        bool HasItems, bool Voided, string Culture, TimeZoneInfo Zone);
 
     private enum ExportPart { Question, Item, BlockQuestion }
 

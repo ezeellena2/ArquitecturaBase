@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,20 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 
 internal static class FormRecordQuery
 {
+    internal static IQueryable<FormRecordReferenceRow> References(ApplicationDbContext dbContext, IReadOnlyCollection<Guid> recordIds) =>
+        dbContext.Set<BusinessFormRecordReference>().AsNoTracking().Where(reference => recordIds.Contains(reference.RecordId))
+            .Select(reference => new FormRecordReferenceRow(reference.RecordId, reference.FieldId, reference.CatalogId,
+                reference.CatalogRevision, reference.ItemId, reference.Text, reference.Detail, reference.CatalogName, reference.TranslationsJson,
+                reference.Value, reference.ValueType, reference.FieldValuesJson, reference.Row));
+
+    internal static IQueryable<FormRecordFileRow> Files(ApplicationDbContext dbContext, IReadOnlyCollection<Guid> recordIds,
+        IReadOnlyCollection<Guid>? fields = null) =>
+        from reference in dbContext.Set<BusinessFormRecordFile>().AsNoTracking()
+        where recordIds.Contains(reference.RecordId) && (fields == null || fields.Contains(reference.FieldId))
+        join file in dbContext.Set<StoredFile>().AsNoTracking() on reference.FileId equals file.Id
+        select new FormRecordFileRow(reference.RecordId, reference.FieldId, file.Id, reference.Position,
+            file.Name, file.ContentType, file.Size, file.ThumbnailKey != null);
+
     internal static IQueryable<FormRecordLightRow> ByCompletedReceipt(ApplicationDbContext dbContext) =>
         from receipt in dbContext.Set<BusinessFormCaptureReceipt>().AsNoTracking()
         where receipt.State == "Completed" && receipt.RecordId != null
