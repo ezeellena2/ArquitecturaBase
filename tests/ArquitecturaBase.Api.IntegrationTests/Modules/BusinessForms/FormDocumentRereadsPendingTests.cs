@@ -101,7 +101,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(api.Services) == 0)
+        while ((await ScheduledNoticesAsync(api.Services, timeout.Token)).Count == 0)
         {
             await Task.Delay(50, timeout.Token);
         }
@@ -159,29 +159,53 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(Promptly);
+        var scheduledNotices = new HashSet<Guid>();
         var observedScheduledHold = false;
-        while (true)
+        FormDocumentProposal? first = null;
+        FormDocumentProposal? second = null;
+        try
         {
-            var first = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(p => p.Id == firstProposalId, timeout.Token));
-            var second = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(p => p.Id == secondProposalId, timeout.Token));
-            if (first.RereadVersionId is not null && first.PendingRereadIds.Length == 0
-                && second.RereadVersionId is not null && second.PendingRereadIds.Length == 0)
+            while (true)
             {
-                Assert.True(observedScheduledHold);
-                Assert.Null(first.RereadThrowIds);
-                Assert.Null(first.RereadAfterUtc);
-                break;
-            }
+                var notices = await ScheduledNoticesAsync(wolverineHost.Services, timeout.Token);
+                var proposals = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking()
+                    .Where(proposal => proposal.Id == firstProposalId || proposal.Id == secondProposalId).ToListAsync(timeout.Token));
+                first = proposals.Single(proposal => proposal.Id == firstProposalId);
+                second = proposals.Single(proposal => proposal.Id == secondProposalId);
+                if (first.RereadVersionId is not null && first.PendingRereadIds.Length == 0
+                    && second.RereadVersionId is not null && second.PendingRereadIds.Length == 0)
+                {
+                    Assert.True(observedScheduledHold);
+                    Assert.Null(first.RereadThrowIds);
+                    Assert.Null(first.RereadAfterUtc);
+                    break;
+                }
 
-            if (await ScheduledCountAsync(wolverineHost.Services) > 0)
-            {
-                observedScheduledHold = true;
-                factory.Clock.Advance(FormDocumentRereadService.Hold);
-                await wolverineHost.Services.GetRequiredService<Wolverine.IMessageBus>()
-                    .PublishAsync(new FormDocumentRereadsPending());
-            }
+                var previousCount = scheduledNotices.Count;
+                scheduledNotices.UnionWith(notices);
+                var nextHold = proposals.Min(proposal => proposal.RereadAfterUtc);
+                if (scheduledNotices.Count > previousCount && nextHold is { } dueUtc)
+                {
+                    observedScheduledHold = true;
+                    // El reloj de negocio es simulado. Cada aviso durable habilita un solo avance y una sola vuelta.
+                    var wait = dueUtc - factory.Clock.GetUtcNow().UtcDateTime;
+                    if (wait > TimeSpan.Zero)
+                    {
+                        factory.Clock.Advance(wait);
+                    }
 
-            await Task.Delay(50, timeout.Token);
+                    await wolverineHost.Services.GetRequiredService<Wolverine.IMessageBus>()
+                        .PublishAsync(new FormDocumentRereadsPending());
+                }
+
+                await Task.Delay(50, timeout.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!Ct.IsCancellationRequested)
+        {
+            Assert.Fail($"Rereads did not finish. Clock: {factory.Clock.GetUtcNow():O}; notices: {scheduledNotices.Count}; "
+                + $"poison throws: {Volatile.Read(ref poisonThrows)}; engine submissions: {scenario.Engine.Submitted.Count}. "
+                + $"First proposal: {RereadState(first)}. Second proposal: {RereadState(second)}.");
         }
 
         Assert.Equal(FormDocumentRereadProcessor.MaxThrows, Volatile.Read(ref poisonThrows));
@@ -454,17 +478,21 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         return (storedProposal.Id, definitionId, storedProposal.DocumentIds);
     }
 
-    private static async Task<int> ScheduledCountAsync(IServiceProvider services)
+    private static async Task<IReadOnlyList<Guid>> ScheduledNoticesAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
-            .SqlQueryRaw<int>("""
-                SELECT CAST(COUNT(*) AS integer) AS "Value" FROM wolverine.wolverine_incoming_envelopes
+        return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
+            .SqlQueryRaw<Guid>("""
+                SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
                 WHERE status = 'Scheduled' AND message_type LIKE '%FormDocumentRereadsPending%'
                 """)
-            .ToListAsync(Ct);
-        return rows.Single();
+            .ToListAsync(cancellationToken);
     }
+
+    private static string RereadState(FormDocumentProposal? proposal) => proposal is null ? "unobserved"
+        : $"version={proposal.RereadVersionId}; pending={proposal.PendingRereadIds.Length}; "
+            + $"recorded throws={proposal.RereadThrowIds?.Length ?? 0}; held until={proposal.RereadAfterUtc:O}; "
+            + $"business day={proposal.RereadDay}; counted submissions={proposal.RereadsOnDay}";
 
     private sealed class PoisonDocumentExtractionDecorator(
         IFormReceivedDocumentExtractionService inner,

@@ -27,6 +27,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -94,7 +95,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
         }
 
         var probe = new FlowRoundProbe();
-        await using var started = factory.WithWebHostBuilder(builder => builder
+        var started = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("WhatsApp:WabaId", "222")
             .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
@@ -104,16 +105,9 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowRoundService>(probe));
             }));
-        try
-        {
-            _ = started.Server;
-            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        }
-        finally
-        {
-            await using var scope = started.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
-        }
+        await using var isolated = new IsolatedApi(started, connection);
+        _ = started.Server;
+        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
     }
 
     [Fact]
@@ -195,7 +189,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
         await api.Services.SeedDatabaseAsync(Ct);
         var startup = api.Services.GetServices<IHostedService>().OfType<WhatsAppFlowStartup>().Single();
         await (startup.ExecuteTask ?? Task.CompletedTask).WaitAsync(Promptly, Ct);
-        return new IsolatedApi(api);
+        return new IsolatedApi(api, connection);
     }
 
     private async Task<IsolatedApi> IsolatedCompositionApiAsync(CapturingFlowProvider provider, FakeTimeProvider clock)
@@ -219,7 +213,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
                 });
         });
         await api.Services.SeedDatabaseAsync(Ct);
-        return new IsolatedApi(api);
+        return new IsolatedApi(api, connection);
     }
 
     private static async Task<Guid> CreatePublisherAsync(IServiceProvider root)
@@ -366,7 +360,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
         }
     }
 
-    private sealed class IsolatedApi(WebApplicationFactory<Program> api) : IAsyncDisposable
+    private sealed class IsolatedApi(WebApplicationFactory<Program> api, string connection) : IAsyncDisposable
     {
         public IServiceProvider Services => api.Services;
 
@@ -379,12 +373,17 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
 
         public async ValueTask DisposeAsync()
         {
-            await using (var scope = api.Services.CreateAsyncScope())
+            await api.DisposeAsync();
+            using (var pooled = new NpgsqlConnection(connection))
             {
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+                NpgsqlConnection.ClearPool(pooled);
             }
 
-            await api.DisposeAsync();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+            options.UseNpgsql(connection);
+            options.UseOpenIddict<Guid>();
+            await using var db = new TestDbContext(options.Options);
+            await db.Database.EnsureDeletedAsync(Ct);
         }
     }
 

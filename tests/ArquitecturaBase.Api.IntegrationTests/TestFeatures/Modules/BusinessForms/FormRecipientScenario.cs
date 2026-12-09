@@ -15,10 +15,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 
-internal sealed class FormRecipientScenario(WebApplicationFactory<Program> host) : IAsyncDisposable
+internal sealed class FormRecipientScenario(WebApplicationFactory<Program> host, string connection) : IAsyncDisposable
 {
     public WebApplicationFactory<Program> Host { get; } = host;
     public Guid ManagerId { get; private set; }
@@ -51,7 +52,7 @@ internal sealed class FormRecipientScenario(WebApplicationFactory<Program> host)
         {
             builder.UseSetting("ConnectionStrings:appdb", connectionString);
             if (services is not null) builder.ConfigureTestServices(services);
-        }));
+        }), connectionString);
         await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(ct));
         await scenario.Host.Services.SeedDatabaseAsync(ct);
         await scenario.InTransactionAsync(async services =>
@@ -241,5 +242,17 @@ internal sealed class FormRecipientScenario(WebApplicationFactory<Program> host)
         Assert.True(saved.IsSuccess); return value;
     });
     public async ValueTask DisposeAsync()
-    { await ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync()); await Host.DisposeAsync(); }
+    {
+        await Host.DisposeAsync();
+        using (var pooled = new NpgsqlConnection(connection))
+        {
+            NpgsqlConnection.ClearPool(pooled);
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(connection);
+        options.UseOpenIddict<Guid>();
+        await using var db = new TestDbContext(options.Options);
+        await db.Database.EnsureDeletedAsync();
+    }
 }

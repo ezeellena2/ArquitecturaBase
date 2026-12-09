@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
@@ -180,7 +181,7 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
             });
         });
         await api.Services.SeedDatabaseAsync(Ct);
-        return new IsolatedApi(api);
+        return new IsolatedApi(api, connection);
     }
 
     private static async Task<(Guid AuthorId, Guid EmployeeId)> SeedActorsAsync(IServiceProvider root)
@@ -487,7 +488,7 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
         }
     }
 
-    private sealed class IsolatedApi(WebApplicationFactory<Program> api) : IAsyncDisposable
+    private sealed class IsolatedApi(WebApplicationFactory<Program> api, string connection) : IAsyncDisposable
     {
         public IServiceProvider Services => api.Services;
         public HttpClient CreateClient() => api.CreateClient();
@@ -501,12 +502,17 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
 
         public async ValueTask DisposeAsync()
         {
-            await using (var scope = api.Services.CreateAsyncScope())
+            await api.DisposeAsync();
+            using (var pooled = new NpgsqlConnection(connection))
             {
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+                NpgsqlConnection.ClearPool(pooled);
             }
 
-            await api.DisposeAsync();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+            options.UseNpgsql(connection);
+            options.UseOpenIddict<Guid>();
+            await using var db = new TestDbContext(options.Options);
+            await db.Database.EnsureDeletedAsync(Ct);
         }
     }
 }
