@@ -300,7 +300,7 @@ La migración de índices añade los cuatro parciales y mantiene el índice gene
 
 El detalle conserva `entry` y lee por ID las opciones y las etiquetas de grupo utilizadas. El caso de integración con agrupación aún ejecuta 35 comandos SQL, de modo que el presupuesto total de 6 queda pendiente. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
 
-El listado de definiciones devuelve por pedido el contador de formularios dados de baja con decisiones para la persona, sin una consulta a Overview desde la pantalla de diseño. Se conserva el filtro de búsqueda y la validación de permisos. Pasaron las pruebas del aviso. En la corrida amplia, un EXPLAIN de EC-3 armado con tres filas en la base de prueba compartida eligió un `Index Scan`; queda estabilizar esa verificación de elegibilidad.
+El listado de definiciones devuelve por pedido el contador de formularios dados de baja con decisiones para la persona, así la pantalla de diseño evita consultar Overview. Se conserva el filtro de búsqueda y la validación de permisos. El conteo de EC-3 quedó verificado en PostgreSQL de prueba dedicado con 256 respuestas vigentes del formulario, 4.096 de otro y una anulada por cada uno. Con páginas visibles, el `Index Only Scan` usa el índice cubriente con cero lecturas del heap. Esa prueba verifica la elegibilidad del índice con secuencial y bitmap desactivados para la transacción de prueba.
 
 - **Hallazgos del informe que cierra:** Top 4 (Tablero, índices de valores y `records/counts`), Top 10 (`FolderFormsDialog`), Sección 3.4 (#1, #2) y Sección 3.6 (#1, #2).
 - **Problema:**

@@ -11,6 +11,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.PostgreSql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -190,31 +191,105 @@ public sealed partial class FormPublicationEndpointsTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, OverviewRow(await response.ReadJsonAsync()).GetProperty("responseCount").GetInt64());
 
-        await factory.ExecuteDbContextAsync(async db =>
+        const int currentResponses = 256;
+        const string coveringIndex = "IX_BusinessFormRecords_Current_DefinitionId_Number";
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3").Build();
+        await postgres.StartAsync(Ct);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(postgres.GetConnectionString());
+        options.UseOpenIddict<Guid>();
+        await using var db = new ApplicationDbContext(options.Options);
+        await db.Database.MigrateAsync(Ct);
+        Guid targetId;
+        await using (var seed = await db.Database.BeginTransactionAsync(Ct))
         {
-            // Check the overview's correlated count for one definition, independently of the joins that load the page.
-            // Vacuum marks the freshly seeded pages all-visible, so PostgreSQL can price the scan without heap reads.
-            await db.Database.ExecuteSqlRawAsync("""
-                VACUUM (ANALYZE) "BusinessFormRecords"
-                """, Ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
-            await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off", Ct);
-            await using var explain = db.Database.GetDbConnection().CreateCommand();
-            explain.Transaction = transaction.GetDbTransaction();
-            explain.CommandText = """
-                EXPLAIN (FORMAT JSON) SELECT count(*)
-                FROM "BusinessFormRecords"
-                WHERE "ReplacedByRecordId" IS NULL AND "State" <> 'Voided' AND "DefinitionId" = @definitionId
-                """;
-            var definitionId = explain.CreateParameter();
-            definitionId.ParameterName = "definitionId";
-            definitionId.Value = seeded.Id;
-            explain.Parameters.Add(definitionId);
-            using var plan = JsonDocument.Parse(Assert.IsType<string>(await explain.ExecuteScalarAsync(Ct)));
-            var scan = Assert.Single(plan.RootElement[0].GetProperty("Plan").GetProperty("Plans").EnumerateArray());
-            Assert.Equal("Index Only Scan", scan.GetProperty("Node Type").GetString());
-            Assert.Equal("IX_BusinessFormRecords_Current_DefinitionId_Number", scan.GetProperty("Index Name").GetString());
-        });
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL synchronous_commit = on", Ct);
+            targetId = await SeedOverviewCountPopulationAsync(db, "COUNTED", currentResponses);
+            await SeedOverviewCountPopulationAsync(db, "BACKGROUND", 4_096);
+            await seed.CommitAsync(Ct);
+        }
+
+        await db.Database.ExecuteSqlRawAsync("""
+            VACUUM (FREEZE, ANALYZE) "BusinessFormRecords"
+            """, Ct);
+        var visibility = await db.Database.SqlQueryRaw<OverviewPageVisibility>("""
+            SELECT relallvisible AS "VisiblePages", relpages AS "Pages",
+                current_setting('enable_indexonlyscan') AS "IndexOnlyScan"
+            FROM pg_class WHERE oid = 'public."BusinessFormRecords"'::regclass
+            """).SingleAsync(Ct);
+        var plannerState = $"relallvisible={visibility.VisiblePages}, relpages={visibility.Pages}, enable_indexonlyscan={visibility.IndexOnlyScan}";
+        if (visibility.Pages == 0 || visibility.VisiblePages != visibility.Pages)
+        {
+            var transactions = await db.Database.SqlQueryRaw<string>("""
+                SELECT format('type=%s state=%s has_xact=%s xmin=%s', backend_type, state, xact_start IS NOT NULL, backend_xmin) AS "Value"
+                FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
+                """).ToArrayAsync(Ct);
+            Assert.Fail(string.Join(Environment.NewLine, new[] { plannerState }.Concat(transactions)));
+        }
+
+        var indexDefinition = await db.Database.SqlQuery<string>($"""
+            SELECT pg_get_indexdef(to_regclass(quote_ident({coveringIndex}))) AS "Value"
+            """).SingleAsync(Ct);
+        Assert.Contains("""("DefinitionId", "Number") INCLUDE ("State") WHERE ("ReplacedByRecordId" IS NULL)""",
+            indexDefinition, StringComparison.Ordinal);
+
+        // The default planner chooses by cost. This eligibility probe disables sequential and bitmap scans for the transaction.
+        await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off", Ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_bitmapscan = off", Ct);
+        await using var explain = db.Database.GetDbConnection().CreateCommand();
+        explain.Transaction = transaction.GetDbTransaction();
+        explain.CommandText = """
+            EXPLAIN (ANALYZE, FORMAT JSON) SELECT count(*)
+            FROM "BusinessFormRecords"
+            WHERE "ReplacedByRecordId" IS NULL AND "State" <> 'Voided' AND "DefinitionId" = @definitionId
+            """;
+        var definitionId = explain.CreateParameter();
+        definitionId.ParameterName = "definitionId";
+        definitionId.Value = targetId;
+        explain.Parameters.Add(definitionId);
+        var output = Assert.IsType<string>(await explain.ExecuteScalarAsync(Ct));
+        using var plan = JsonDocument.Parse(output);
+        var scan = Assert.Single(plan.RootElement[0].GetProperty("Plan").GetProperty("Plans").EnumerateArray());
+        var diagnostic = string.Join(Environment.NewLine, plannerState, indexDefinition, output);
+        Assert.True(scan.GetProperty("Node Type").GetString() == "Index Only Scan", diagnostic);
+        Assert.True(scan.GetProperty("Index Name").GetString() == coveringIndex, diagnostic);
+        Assert.Equal(currentResponses, scan.GetProperty("Actual Rows").GetDouble());
+        Assert.Equal(0, scan.GetProperty("Heap Fetches").GetInt32());
+    }
+
+    private sealed class OverviewPageVisibility
+    {
+        public int VisiblePages { get; init; }
+        public int Pages { get; init; }
+        public string IndexOnlyScan { get; init; } = "";
+    }
+
+    private async Task<Guid> SeedOverviewCountPopulationAsync(ApplicationDbContext db, string prefix, int count)
+    {
+        var field = Field("longText", false);
+        var definition = BusinessFormDefinition.Create();
+        var name = JsonSerializer.Serialize(new Dictionary<string, string> { ["es"] = prefix });
+        const string submit = """{"es":"Enviar"}""";
+        var schema = JsonSerializer.Serialize(new FormQuestionSchema(1, [field]), SerializerOptions);
+        Assert.True(definition.SetDraft(1, prefix, name, prefix, "es", submit, schema, 1, true).IsSuccess);
+        var version = BusinessFormVersion.Create(definition.Id, 1, "overview-count");
+        version.SealSchema(schema);
+        version.SealPresentation(name, submit, "es", 1);
+        db.Set<BusinessFormDefinition>().Add(definition);
+        db.Set<BusinessFormVersion>().Add(version);
+
+        var submittedAt = factory.Clock.GetUtcNow().UtcDateTime;
+        var actor = Guid.NewGuid();
+        var values = JsonSerializer.Serialize(new[] { new { fieldId = field.FieldId, value = new string('a', 200) } }, SerializerOptions);
+        BusinessFormRecord NewRecord() => BusinessFormRecord.Create(definition.Id, version.Id, definition.AllocateRecordNumber(),
+            actor, Guid.NewGuid(), submittedAt, values);
+        db.Set<BusinessFormRecord>().AddRange(Enumerable.Range(0, count).Select(_ => NewRecord()));
+        var voided = NewRecord();
+        Assert.True(voided.Void(actor, "Carga duplicada", submittedAt).IsSuccess);
+        db.Set<BusinessFormRecord>().Add(voided);
+        await db.SaveChangesAsync(Ct);
+        return definition.Id;
     }
 
     // OT1-C: every column sorts in PostgreSQL. A form without responses goes last in both directions, and equal values keep the
