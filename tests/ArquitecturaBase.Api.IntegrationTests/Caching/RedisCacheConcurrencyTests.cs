@@ -1,4 +1,5 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Infrastructure.Caching;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Caching;
 
@@ -136,7 +137,7 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         await using var host = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix,
             _ => Task.FromResult<string?>("unreachable"), Ct, waitSeconds: 1);
         await host.Connection.GetDatabase().StringSetAsync(RedisCacheTests.Key.LeaseKey(prefix), "dead-owner", TimeSpan.FromSeconds(60));
-        await Assert.ThrowsAsync<TimeoutException>(() => RedisCacheTests.ReadAsync(host));
+        await Assert.ThrowsAsync<RedisCache.FillWaitTimeoutException>(() => RedisCacheTests.ReadAsync(host));
         Assert.Equal(0, host.Probe.Calls);
     }
 

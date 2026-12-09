@@ -135,6 +135,7 @@ internal sealed partial class RedisCache(
         var token = linked.Token;
         var started = Stopwatch.GetTimestamp();
         var missed = false;
+        var waitingForFill = false;
         var retryMilliseconds = settings.RetryMilliseconds;
         var owner = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         var leaseMilliseconds = (long)TimeSpan.FromSeconds(settings.LeaseSeconds).TotalMilliseconds;
@@ -146,6 +147,7 @@ internal sealed partial class RedisCache(
                 var reply = (RedisResult[])(await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.GetOrAcquireLease,
                     [dataKey, leaseKey], [owner, leaseMilliseconds]), token))!;
                 var attempt = (LeaseAttempt)(int)reply[0];
+                waitingForFill = attempt == LeaseAttempt.Busy;
                 if (attempt == LeaseAttempt.Hit)
                 {
                     if (missed)
@@ -200,9 +202,9 @@ internal sealed partial class RedisCache(
                 retryMilliseconds = Math.Min(retryMilliseconds * 2, settings.RetryMilliseconds * 4);
             }
         }
-        // The fill wait ran out, or the client cancelled a command with a hung socket: Redis did not answer either way.
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            if (waitingForFill && timeout.IsCancellationRequested) throw new FillWaitTimeoutException(exception);
             throw NotAnswered(exception);
         }
 
@@ -274,6 +276,12 @@ internal sealed partial class RedisCache(
 
     private static TimeoutException NotAnswered(OperationCanceledException exception) =>
         new("Timed out waiting for the Redis cache operation.", exception);
+
+    /// <summary>The wait budget expired while another caller held the fill lease.</summary>
+    internal sealed class FillWaitTimeoutException(OperationCanceledException innerException)
+        : TimeoutException("Timed out waiting for another Redis cache fill.", innerException)
+    {
+    }
 
     private async Task<TValue> ReadInOwnScopeAsync<TReader, TState, TValue>(TState state,
         Func<TReader, TState, CancellationToken, Task<TValue>> read, CancellationToken token)

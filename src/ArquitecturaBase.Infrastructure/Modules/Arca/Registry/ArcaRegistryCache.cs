@@ -1,11 +1,16 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry;
+using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Registry;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Security;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 
@@ -13,34 +18,58 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 /// El padrón guarda durante diez minutos un sobre autenticado para la instalación, conexión y CUIT consultada.
 /// La clave lógica identifica la conexión y lleva el HMAC de la CUIT. La fábrica consulta y cifra en su propio scope.
 /// </summary>
-internal sealed class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ring, IArcaRegistryClient client) : IArcaRegistryCache
+internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ring, IServiceScopeFactory scopes,
+    ILogger<ArcaRegistryCache> logger) : IArcaRegistryCache
 {
     private static readonly TimeSpan Expiration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan WarningWindow = TimeSpan.FromMinutes(1);
+    private long lastRedisWarning;
     private readonly byte[] identifierKey = ring.DeriveKey("arca-registry-key-v1");
 
-    public async Task<ArcaServiceReply<ArcaRegistryPerson>> FindPersonAsync(ArcaServiceSession session, string cuit, CancellationToken cancellationToken)
+    public async Task<Result<ArcaServiceReply<ArcaRegistryPerson>>> FindPersonAsync(Guid connectionId, string cuit, CancellationToken cancellationToken)
     {
+        var attempt = new LookupAttempt(connectionId, cuit);
+        ArcaServiceReply<ProtectedArcaRegistryPerson>? stored = null;
         try
         {
-            var connectionId = session.Certificate.ConnectionId;
-            var reply = await cache.GetOrCreateInOwnScopeAsync<EncryptedReader, (ArcaServiceSession Session, string Cuit), ArcaServiceReply<ProtectedArcaRegistryPerson>>(
-                RegistryKey(connectionId, cuit), (session, cuit),
-                static (reader, state, ct) => reader.FindPersonAsync(state.Session, state.Cuit, ct),
-                Expiration, static stored => stored is { Status: ArcaServiceCheckStatus.Ready, Value: not null }, cancellationToken);
-
-            if (reply.Value is null) return new ArcaServiceReply<ArcaRegistryPerson>(reply.Status, null, reply.FailureCode);
-
-            var person = UnprotectPerson(connectionId, cuit, reply.Value);
-            return person is null
-                ? await client.FindPersonAsync(session.Certificate, session.Ticket, cuit, cancellationToken)
-                : new ArcaServiceReply<ArcaRegistryPerson>(ArcaServiceCheckStatus.Ready, person, null);
+            stored = await cache.GetOrCreateInOwnScopeAsync<EncryptedReader, LookupAttempt, ArcaServiceReply<ProtectedArcaRegistryPerson>?>(
+                RegistryKey(connectionId, cuit), attempt, static (reader, state, ct) => reader.FindPersonAsync(state, ct),
+                Expiration, static reply => reply is { Status: ArcaServiceCheckStatus.Ready, Value: not null }, cancellationToken);
         }
-        catch (TimeoutException)
+        catch (RedisCache.FillWaitTimeoutException)
         {
-            // H13: waiting for another one that asks ARCA the same CUIT ran out: ARCA did not answer in time.
             return ArcaServiceReply.Failed<ArcaRegistryPerson>(ArcaServiceCheckStatus.Unavailable);
         }
+        catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // The factory may have sent the lookup before its deadline. Do not repeat that call.
+            if (attempt.Started && attempt.Response is null)
+                return ArcaServiceReply.Failed<ArcaRegistryPerson>(ArcaServiceCheckStatus.Unavailable);
+
+            WarnRedisUnavailable(exception);
+        }
+
+        // A failed publish must not discard or repeat a response already obtained from ARCA.
+        if (attempt.Response is { } completed) return completed;
+        if (stored?.Value is { } envelope && UnprotectPerson(connectionId, cuit, envelope) is { } person)
+            return ArcaServiceReply.Ready(person);
+
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IArcaRegistryLookup>().FindAsync(connectionId, cuit, cancellationToken);
     }
+
+    private void WarnRedisUnavailable(Exception exception)
+    {
+        var previous = Interlocked.Read(ref lastRedisWarning);
+        var now = Stopwatch.GetTimestamp();
+        if ((previous == 0 || Stopwatch.GetElapsedTime(previous, now) >= WarningWindow)
+            && Interlocked.CompareExchange(ref lastRedisWarning, now, previous) == previous)
+            RedisUnavailable(logger, exception);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Redis did not respond during a registry lookup. The response comes directly from ARCA.")]
+    private static partial void RedisUnavailable(ILogger logger, Exception exception);
 
     private RedisCacheKey RegistryKey(Guid connectionId, string cuit)
     {
@@ -59,22 +88,32 @@ internal sealed class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ring, IArc
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
-    internal sealed class EncryptedReader(IArcaRegistryClient client, ArcaKeyRing ring)
+    internal sealed class EncryptedReader(IArcaRegistryLookup lookup, ArcaKeyRing ring)
     {
-        public async Task<ArcaServiceReply<ProtectedArcaRegistryPerson>> FindPersonAsync(ArcaServiceSession session, string cuit,
-            CancellationToken cancellationToken)
+        public async Task<ArcaServiceReply<ProtectedArcaRegistryPerson>?> FindPersonAsync(LookupAttempt attempt, CancellationToken cancellationToken)
         {
-            var reply = await client.FindPersonAsync(session.Certificate, session.Ticket, cuit, cancellationToken);
-            if (reply.Value is null) return new ArcaServiceReply<ProtectedArcaRegistryPerson>(reply.Status, null, reply.FailureCode);
+            attempt.Started = true;
+            var result = await lookup.FindAsync(attempt.ConnectionId, attempt.Cuit, cancellationToken);
+            attempt.Response = result;
+            if (result.IsFailure || result.Value is not { Status: ArcaServiceCheckStatus.Ready, Value: { } person }) return null;
 
-            var plain = JsonSerializer.SerializeToUtf8Bytes(reply.Value);
+            var plain = JsonSerializer.SerializeToUtf8Bytes(person);
             try
             {
-                var ciphertext = ring.Protect(ProtectionContext(session.Certificate.ConnectionId, cuit), plain);
-                return new ArcaServiceReply<ProtectedArcaRegistryPerson>(reply.Status, new(ciphertext), reply.FailureCode);
+                var ciphertext = ring.Protect(ProtectionContext(attempt.ConnectionId, attempt.Cuit), plain);
+                return ArcaServiceReply.Ready(new ProtectedArcaRegistryPerson(ciphertext));
             }
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
+    }
+
+    // Request-local result survives transport errors after the factory ran. Redis receives only the protected reply.
+    internal sealed class LookupAttempt(Guid connectionId, string cuit)
+    {
+        public Guid ConnectionId { get; } = connectionId;
+        public string Cuit { get; } = cuit;
+        public bool Started { get; set; }
+        public Result<ArcaServiceReply<ArcaRegistryPerson>>? Response { get; set; }
     }
 
     internal sealed record ProtectedArcaRegistryPerson(string Ciphertext);

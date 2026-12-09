@@ -3,8 +3,15 @@ using System.Security.Claims;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Arca;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Domain.Modules.Arca.Connection;
+using ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Registry;
 
@@ -84,7 +91,7 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
     {
         var arca = factory.Services.GetRequiredService<FakeArca>();
         arca.Reset();
-        await ArcaVoucherScenario.ConnectAsync(factory, authority);
+        var certificate = await ArcaVoucherScenario.ConnectAsync(factory, authority);
         try
         {
             // Another CUIT first, so the ticket of the constancia is ready and the failure falls on the registry.
@@ -95,14 +102,106 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
 
             Assert.Equal("Comercial del Sur SA", (await FindAsync("30500010912")).Name);
             var calls = arca.Calls("getPersona_v2", FakeArca.RegistryService);
+            var tickets = arca.Calls("loginCms", FakeArca.RegistryService);
             arca.Person = new FakeArcaPerson("Otra razón social SA", null, null, null, null, null, [30], false, []);
 
-            Assert.Equal("Comercial del Sur SA", (await FindAsync("30-50001091-2")).Name);
+            using (var sql = factory.CaptureSqlCommands())
+            {
+                Assert.Equal("Comercial del Sur SA", (await FindAsync("30-50001091-2")).Name);
+                var command = Assert.Single(sql.Commands).CommandText;
+                Assert.DoesNotContain("pg_advisory_xact_lock", command, StringComparison.Ordinal);
+                Assert.DoesNotContain("\"ArcaAccessTickets\"", command, StringComparison.Ordinal);
+                Assert.DoesNotContain("\"ProtectedPrivateKey\"", command, StringComparison.Ordinal);
+            }
+
+            var ct = TestContext.Current.CancellationToken;
+            await factory.ExecuteDbContextAsync(async db =>
+            {
+                var active = await db.Set<ArcaCertificate>().SingleAsync(row => row.Id == certificate.Id, ct);
+                active.Load(active.CertificatePem!, active.NotBeforeUtc!.Value, factory.Clock.GetUtcNow().UtcDateTime.AddSeconds(-1), active.Thumbprint!);
+                await db.SaveChangesAsync(ct);
+            });
+            Assert.Equal("Arca.Connection.CertificateExpired", (await FindAsync("30500010912")).FailureCode);
             Assert.Equal(calls, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            Assert.Equal(tickets, arca.Calls("loginCms", FakeArca.RegistryService));
         }
         finally
         {
             arca.Person = FakeArca.Company;
+            await ArcaVoucherScenario.RemoveAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task A_redis_outage_uses_the_registry_once_per_lookup_and_warns_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(ct);
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", $"arca-registry-down:{Guid.CreateVersion7():N}")
+            .ConfigureTestServices(services => services.AddLogging(logging => logging.AddFakeLogging())));
+        var arca = host.Services.GetRequiredService<FakeArca>();
+        arca.Person = FakeArca.Company with { BusinessName = "Padrón directo SA" };
+        await ArcaVoucherScenario.ConnectAsync(factory, authority);
+        try
+        {
+            Assert.Null((await FindInAsync(host.Services, "20123456786", ct)).FailureCode);
+            await redis.StopAsync(ct);
+            var before = arca.Calls("getPersona_v2", FakeArca.RegistryService);
+
+            Assert.Equal(("Padrón directo SA", null), Read(await FindInAsync(host.Services, "30500010912", ct)));
+            Assert.Equal(before + 1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            Assert.Equal(("Padrón directo SA", null), Read(await FindInAsync(host.Services, "30712345671", ct)));
+            Assert.Equal(before + 2, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), log =>
+                log.Category == typeof(ArcaRegistryCache).FullName && log.Level == LogLevel.Warning);
+        }
+        finally
+        {
+            await ArcaVoucherScenario.RemoveAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task A_registry_response_is_returned_once_even_when_redis_fails_while_publishing_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(ct);
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", $"arca-registry-store:{Guid.CreateVersion7():N}"));
+        var arca = host.Services.GetRequiredService<FakeArca>();
+        arca.Person = FakeArca.Company with { BusinessName = "Respuesta confirmada SA" };
+        await ArcaVoucherScenario.ConnectAsync(factory, authority);
+        try
+        {
+            Assert.Null((await FindInAsync(host.Services, "20123456786", ct)).FailureCode);
+            var before = arca.Calls("getPersona_v2", FakeArca.RegistryService);
+            arca.Hold();
+            var lookup = FindInAsync(host.Services, "30500010912", ct);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            while (arca.Calls("getPersona_v2", FakeArca.RegistryService) == before)
+                await Task.Delay(20, timeout.Token);
+
+            await redis.PauseAsync(ct);
+            try
+            {
+                arca.Release();
+                Assert.Equal(("Respuesta confirmada SA", null), Read(await lookup));
+                Assert.Equal(before + 1, arca.Calls("getPersona_v2", FakeArca.RegistryService));
+            }
+            finally
+            {
+                await redis.UnpauseAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            arca.Release();
             await ArcaVoucherScenario.RemoveAsync(factory);
         }
     }
@@ -134,16 +233,16 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
         try
         {
             // The ticket first, so only the lookup of the registry waits.
-            Assert.Null((await FindInAsync("20123456786")).FailureCode);
+            Assert.Null((await FindInHostAsync("20123456786")).FailureCode);
             arca.Hold();
-            var first = FindInAsync("30500010912");
+            var first = FindInHostAsync("30500010912");
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
                 while (arca.Calls("getPersona_v2", FakeArca.RegistryService) < 2) await Task.Delay(20, timeout.Token);
             }
 
-            Assert.Equal("Arca.Connection.Unavailable", (await FindInAsync("30500010912")).FailureCode);
+            Assert.Equal("Arca.Connection.Unavailable", (await FindInHostAsync("30500010912")).FailureCode);
             arca.Release();
             await first;
         }
@@ -153,17 +252,23 @@ public sealed class ArcaStructuredPartyLookupTests(ApiFactory factory) : IDispos
             await ArcaVoucherScenario.RemoveAsync(factory);
         }
 
-        async Task<Application.Models.StructuredData.StructuredPartyLookupResponse> FindInAsync(string taxId)
-        {
-            await using var scope = host.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetServices<IStructuredPartyLookup>().Single(lookup => lookup.CatalogKey == "arca.customers").FindAsync(taxId, ct);
-        }
+        Task<StructuredPartyLookupResponse> FindInHostAsync(string taxId) => FindInAsync(host.Services, taxId, ct);
     }
 
     public void Dispose() => authority.Dispose();
 
+    private static (string? Name, string? FailureCode) Read(StructuredPartyLookupResponse response) =>
+        (response.Name, response.FailureCode);
+
+    private static async Task<StructuredPartyLookupResponse> FindInAsync(IServiceProvider services, string taxId, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetServices<IStructuredPartyLookup>().Single(lookup => lookup.CatalogKey == "arca.customers")
+            .FindAsync(taxId, cancellationToken);
+    }
+
     // With an operator, as a request of that person would ask it; without one, as the work in the background.
-    private async Task<Application.Models.StructuredData.StructuredPartyLookupResponse> FindAsync(string taxId, Guid? operatorId = null)
+    private async Task<StructuredPartyLookupResponse> FindAsync(string taxId, Guid? operatorId = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();

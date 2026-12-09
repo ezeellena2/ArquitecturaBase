@@ -16,6 +16,17 @@ internal sealed class ArcaServiceSessionIssuer(IArcaConnectionReader reader, IAr
 {
     public async Task<Guid?> FindConnectionIdAsync(CancellationToken cancellationToken) => (await reader.FindAsync(cancellationToken))?.Id;
 
+    public async Task<Result<Guid>> FindSignerConnectionAsync(CancellationToken cancellationToken)
+    {
+        if (await reader.FindSignerConnectionAsync(cancellationToken) is not { } connection)
+            return ArcaConnectionErrors.NotConnected;
+        if (!connection.CertificateLoaded) return ArcaConnectionErrors.CertificateNotLoaded;
+        if (connection.CertificateNotAfterUtc <= timeProvider.GetUtcNow().UtcDateTime)
+            return ArcaConnectionErrors.CertificateExpired;
+
+        return connection.ConnectionId;
+    }
+
     /// <summary>Una sesión para operar en nombre de la empresa: en modo delegación, el ticket tiene que incluirla (ADR 0027).</summary>
     public Task<Result<ArcaServiceSession>> OpenAsync(ArcaServiceCode service, CancellationToken cancellationToken) =>
         OpenAsync(service, onBehalfOfCompany: true, cancellationToken);
@@ -26,6 +37,10 @@ internal sealed class ArcaServiceSessionIssuer(IArcaConnectionReader reader, IAr
     /// </summary>
     public Task<Result<ArcaServiceSession>> OpenAsSignerAsync(ArcaServiceCode service, CancellationToken cancellationToken) =>
         OpenAsync(service, onBehalfOfCompany: false, cancellationToken);
+
+    /// <summary>Rechecks the connection from a read before issuing a ticket for that connection.</summary>
+    public Task<Result<ArcaServiceSession>> OpenAsSignerAsync(ArcaServiceCode service, Guid expectedConnectionId, CancellationToken cancellationToken) =>
+        OpenAsync(service, onBehalfOfCompany: false, cancellationToken, expectedConnectionId);
 
     /// <summary>
     /// H4: for a read that can wait (the tables of ARCA as catalogs), only a service the connection chose while it is active;
@@ -40,10 +55,13 @@ internal sealed class ArcaServiceSessionIssuer(IArcaConnectionReader reader, IAr
         return await OpenAsync(service, cancellationToken);
     }
 
-    private async Task<Result<ArcaServiceSession>> OpenAsync(ArcaServiceCode service, bool onBehalfOfCompany, CancellationToken cancellationToken)
+    private async Task<Result<ArcaServiceSession>> OpenAsync(ArcaServiceCode service, bool onBehalfOfCompany,
+        CancellationToken cancellationToken, Guid? expectedConnectionId = null)
     {
         if (await reader.FindSigningCertificateAsync(ArcaCertificateRole.Active, cancellationToken) is not { } certificate)
             return await reader.FindAsync(cancellationToken) is null ? ArcaConnectionErrors.NotConnected : ArcaConnectionErrors.CertificateNotLoaded;
+        if (expectedConnectionId is { } connectionId && certificate.ConnectionId != connectionId)
+            return ArcaConnectionErrors.RevisionConflict;
         // B4: an expired certificate does not ask ARCA for a ticket.
         if (certificate.NotAfterUtc <= timeProvider.GetUtcNow().UtcDateTime) return ArcaConnectionErrors.CertificateExpired;
 

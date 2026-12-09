@@ -54,6 +54,7 @@ public static class ArcaApplicationRegistration
     private static void AddRegistry(IServiceCollection services)
     {
         services.TryAddScoped<IArcaRegistryCompanyService, ArcaRegistryCompanyService>();
+        services.TryAddScoped<IArcaRegistryLookup, ArcaRegistryLookup>();
         services.TryAddScoped<IArcaCompanyProfileSource, ArcaRegistryCompanyProfileSource>();
         services.TryAddScoped<IArcaPartySource, ArcaRegistryPartySource>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IArcaServiceDefinition, ArcaRegistryServiceDefinition>());

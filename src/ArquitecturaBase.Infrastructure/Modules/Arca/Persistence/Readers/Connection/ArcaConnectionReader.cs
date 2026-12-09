@@ -25,6 +25,15 @@ internal sealed class ArcaConnectionReader(ApplicationDbContext dbContext) : IAr
             connection.EnabledServices, connection.LastTestPassed, connection.LastTestedAtUtc, connection.Revision, connection.CertificateNoticeDays, certificates);
     }
 
+    public Task<ArcaSignerConnectionRow?> FindSignerConnectionAsync(CancellationToken cancellationToken) =>
+        (from connection in dbContext.Set<ArcaConnection>().AsNoTracking()
+         join certificate in dbContext.Set<ArcaCertificate>().AsNoTracking()
+             .Where(certificate => certificate.Role == ArcaCertificateRole.Active && certificate.CertificatePem != null)
+             on connection.Id equals certificate.ConnectionId into activeCertificates
+         from active in activeCertificates.DefaultIfEmpty()
+         select new ArcaSignerConnectionRow(connection.Id, active != null, active == null ? null : active.NotAfterUtc))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<ArcaPendingRequestRow?> FindPendingRequestAsync(CancellationToken cancellationToken) =>
         dbContext.Set<ArcaCertificate>().AsNoTracking()
             .Where(x => x.Role == ArcaCertificateRole.Pending)

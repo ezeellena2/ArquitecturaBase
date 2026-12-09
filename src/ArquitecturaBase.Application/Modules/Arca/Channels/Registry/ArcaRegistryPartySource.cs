@@ -5,7 +5,6 @@ using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Services.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Services.Registry;
 using ArquitecturaBase.Domain.Modules.Arca;
-using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 
@@ -19,15 +18,15 @@ namespace ArquitecturaBase.Application.Modules.Arca.Channels.Registry;
 internal sealed class ArcaRegistryPartySource(ArcaServiceSessionIssuer access, IArcaRegistryCache registry, IArcaRegistryQuota quota,
     ICurrentUser currentUser) : IArcaPartySource
 {
-    private static readonly ArcaServiceCode Constancia = ArcaServiceCode.Create("ws_sr_constancia_inscripcion")!.Value;
-
     public async Task<Result<ArcaParty>> FindAsync(string taxId, CancellationToken cancellationToken)
     {
         if (CuitNumber.Normalize(taxId) is not { } cuit) return ArcaRegistryErrors.CuitInvalid;
         if (!quota.Admit(currentUser.UserId, cuit)) return ArcaRegistryErrors.TooManyLookups;
-        var session = await access.OpenAsSignerAsync(Constancia, cancellationToken);
-        if (session.IsFailure) return session.Error;
-        var reply = await registry.FindPersonAsync(session.Value, cuit, cancellationToken);
+        var connection = await access.FindSignerConnectionAsync(cancellationToken);
+        if (connection.IsFailure) return connection.Error;
+        var lookup = await registry.FindPersonAsync(connection.Value, cuit, cancellationToken);
+        if (lookup.IsFailure) return lookup.Error;
+        var reply = lookup.Value;
         // El padrón contesta con una falla una CUIT que no conoce; otra falla es ARCA que rechazó el pedido (H14).
         if (reply.FailureCode == "registry.not-found") return ArcaRegistryErrors.PersonNotFound;
         if (reply is not { Status: ArcaServiceCheckStatus.Ready, Value: { } person }) return ArcaServiceSessionIssuer.Failure(reply.Status);

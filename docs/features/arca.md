@@ -251,7 +251,11 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   tiene cupo) y al pasarse recibe `Arca.Registry.TooManyLookups`. Una constancia con datos queda diez minutos en Redis como
   un sobre cifrado con el anillo de ARCA, autenticado para su instalación, conexión y CUIT. La clave combina la conexión y el HMAC
   de la CUIT. La vista previa de «¿La emito?», «Completar con ARCA» y la emisión reutilizan la constancia que se pudo autenticar.
-  Si el sobre no se puede abrir, se vuelve a consultar ARCA. Una falla no se guarda.
+  Una lectura de la conexión y de la vigencia del certificado activo habilita la consulta al caché. Un acierto evita pedir
+  el ticket WSAA o tomar su lock. Si falta la entrada, el sobre no se puede abrir o Redis falla, un scope propio abre la sesión
+  de quien firma y consulta el padrón. Si Redis falla al publicar una respuesta ya recibida, se devuelve esa respuesta.
+  La espera agotada por otro llenado devuelve `Arca.Connection.Unavailable`. Una falla de ARCA se vuelve a consultar
+  ante el próximo pedido.
 - **Encolar** (`IArcaVoucherService`) valida el receptor (CUIT con su dígito, DNI, o consumidor final sin identificar),
   el concepto, el período y el vencimiento del pago de un servicio, la fecha que ARCA acepta hoy y los renglones, y
   recalcula cada importe con half-even. Cada cantidad, precio, renglón y el total, con el IVA de la A o la B, llegan hasta

@@ -45,8 +45,10 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
 - **Con Redis caído o colgado** anda todo lo que no lo necesita para su efecto: el arranque, el ingreso por correo y con
   Google, los permisos, la configuración, la app y los webhooks. **WhatsApp en modo Solo (RD4, D1, 2026-12-09):**
   acceso y salida coordinan los turnos por destinatario en memoria si Redis no responde. El proceso conserva los turnos
-  y su espera incluso cuando vuelve Redis. Las réplicas sólo comparten coordinación por Redis. La consulta cacheada de
-  ARCA requiere Redis.
+  y su espera incluso cuando vuelve Redis. Las réplicas sólo comparten coordinación por Redis.
+- **Padrón de terceros de ARCA (RD5).** Si Redis falla, se usa la consulta SOAP directa. Si el fallo ocurre al guardar una
+  respuesta ya obtenida, se devuelve esa misma respuesta. El adaptador registra hasta un Warning por minuto. El presupuesto
+  de espera por otro llenado conserva el resultado `Arca.Connection.Unavailable`.
 - **Descarte de ajustes después del commit (RD6, D2a, 2026-12-09).** Un cambio confirmado de ajustes o de una imagen de
   marca devuelve su éxito habitual (204 o 200). El descarte de `settings:snapshot:v1` continúa aunque se cancele el pedido.
   Si falla por indisponibilidad de Redis, registra un Warning y la entrada previa vence con su TTL de 300 segundos.

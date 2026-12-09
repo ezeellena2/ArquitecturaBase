@@ -7,6 +7,7 @@ public interface IArcaConnectionReader
 {
     /// <summary>La conexión con sus certificados, sin claves privadas; null si la instalación no empezó una.</summary>
     Task<ArcaConnectionRow?> FindAsync(CancellationToken cancellationToken);
+    Task<ArcaSignerConnectionRow?> FindSignerConnectionAsync(CancellationToken cancellationToken);
 
     Task<ArcaTicketRow?> FindTicketAsync(Guid certificateId, ArcaServiceCode service, CancellationToken cancellationToken);
 
