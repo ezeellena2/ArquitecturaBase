@@ -32,6 +32,7 @@ public sealed class FormSuggestionServiceTests
         var gone=await f.Service.SaveAsync(f.Definition.Id,new(0,[With(Guid.NewGuid())]),TestContext.Current.CancellationToken);
         Assert.Equal(FormRuleErrors.OptionUnavailable.Code,gone.Error.Code);Assert.Empty(f.Sets);
         Assert.True((await f.Service.SaveAsync(f.Definition.Id,new(0,[With(kept)]),TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.Equal(0, f.Drafts.ManualAllItemReads);
     }
     [Fact]
     public async Task Stale_revision_does_not_add_or_replace_any_configuration()

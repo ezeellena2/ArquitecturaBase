@@ -40,21 +40,31 @@ internal sealed partial class FormPersonDataReader
     // A catalog value that is not an option of the attribute's current source (active or not) is missing, as in the table and the send.
     private IQueryable<MissingCountSqlRow> CountMissingByAttribute(IReadOnlyCollection<Guid> attributeIds, string? search) =>
         dbContext.Database.SqlQueryRaw<MissingCountSqlRow>("""
-            SELECT requested.key AS "AttributeId", (COUNT(person."Id") FILTER (
-                    WHERE data."ValuesJson" -> requested.key IS NULL
-                        OR data."ValuesJson" -> requested.key = 'null'::jsonb
-                        OR data."ValuesJson" ->> requested.key = ''
-                        OR attribute."SourceCatalogId" IS NOT NULL AND NOT EXISTS (
-                            SELECT 1 FROM "BusinessFormCatalogItems" AS item
-                            WHERE item."CatalogId" = attribute."SourceCatalogId"
-                                AND item."Id" = CASE WHEN pg_input_is_valid(data."ValuesJson" ->> requested.key, 'uuid')
-                                    THEN (data."ValuesJson" ->> requested.key)::uuid END)))::integer AS "Count"
-            FROM UNNEST({0}::text[]) AS requested(key)
-            LEFT JOIN "BusinessFormPersonAttributes" AS attribute ON attribute."Id" = requested.key::uuid
-            LEFT JOIN "AspNetUsers" AS person ON NOT person."IsDeleted"
-                AND ({1} = '' OR person."DisplayName" ILIKE {1} ESCAPE {2})
-            LEFT JOIN "BusinessFormPersonData" AS data ON data."UserId" = person."Id"
-            GROUP BY requested.key
+            WITH people AS MATERIALIZED (
+                SELECT person."Id"
+                FROM "AspNetUsers" AS person
+                WHERE NOT person."IsDeleted" AND ({1} = '' OR person."DisplayName" ILIKE {1} ESCAPE {2})
+            ), requested AS MATERIALIZED (
+                SELECT request.key, attribute."SourceCatalogId"
+                FROM UNNEST({0}::text[]) AS request(key)
+                LEFT JOIN "BusinessFormPersonAttributes" AS attribute ON attribute."Id" = request.key::uuid
+            ), present AS (
+                SELECT value.key, COUNT(*) AS count
+                FROM people
+                JOIN "BusinessFormPersonData" AS data ON data."UserId" = people."Id"
+                CROSS JOIN LATERAL jsonb_each_text(data."ValuesJson") AS value
+                JOIN requested ON requested.key = value.key
+                WHERE value.value <> ''
+                  AND (requested."SourceCatalogId" IS NULL OR EXISTS (
+                      SELECT 1 FROM "BusinessFormCatalogItems" AS item
+                      WHERE item."CatalogId" = requested."SourceCatalogId"
+                        AND item."Id" = CASE WHEN pg_input_is_valid(value.value, 'uuid') THEN value.value::uuid END))
+                GROUP BY value.key
+            )
+            SELECT requested.key AS "AttributeId", (total.count - COALESCE(present.count, 0))::integer AS "Count"
+            FROM requested
+            CROSS JOIN (SELECT COUNT(*) AS count FROM people) AS total
+            LEFT JOIN present ON present.key = requested.key
             """.ReplaceLineEndings("\n"), attributeIds.Select(id => id.ToString("D")).ToArray(),
             string.IsNullOrWhiteSpace(search) ? "" : LikePatterns.Contains(search.Trim()), LikePatterns.EscapeCharacter);
 

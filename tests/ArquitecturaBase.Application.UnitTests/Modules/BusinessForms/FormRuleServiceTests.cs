@@ -61,6 +61,7 @@ public sealed class FormRuleServiceTests
         Assert.Empty(fixture.RuleSets);
         var saved = await fixture.Service.SaveAsync(fixture.Definition.Id, new(0, [Rule(kept)]), TestContext.Current.CancellationToken);
         Assert.True(saved.IsSuccess);
+        Assert.Equal(0, fixture.ManualAllItemReads);
     }
     [Fact]
     public async Task A_condition_on_a_filtered_catalog_is_not_checked_against_its_items()

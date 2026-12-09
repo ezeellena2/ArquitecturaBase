@@ -12,16 +12,18 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 internal sealed class FormCatalogRecipientMaximumPolicy(IFormCatalogReader catalogs)
 {
     // A fixed value on a catalog field must be an active option of the field's source; otherwise publishing blocks the filter, so
-    // neither the warning nor the editor give it a maximum. The sources read are kept in the caller's cache.
+    // neither the warning nor the editor give it a maximum. Publication checks each distinct choice once.
     public async Task<Error?> CheckFixedValuesAsync(IReadOnlyList<BusinessFormCatalogField> fields, IReadOnlyList<FormCatalogMatch>? matches,
-        Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>> sourceItems, CancellationToken ct)
+        Dictionary<(Guid CatalogId, Guid ItemId), bool> activeChoices, CancellationToken ct)
     {
         foreach (var match in matches ?? [])
         {
             if (match.Value is null || fields.Single(field => field.Id == match.FieldId) is not { Type: "catalog", SourceCatalogId: { } sourceId }) continue;
-            if (!sourceItems.TryGetValue(sourceId, out var options)) sourceItems.Add(sourceId, options = await catalogs.ListAllItemsAsync(sourceId, ct));
             var itemId = Guid.Parse(match.Value);
-            if (!options.Any(item => item.IsActive && item.Id == itemId)) return FormPublicationErrors.MatchValueUnavailable;
+            var key = (sourceId, itemId);
+            if (!activeChoices.TryGetValue(key, out var active))
+                activeChoices.Add(key, active = await catalogs.ExistsActiveItemAsync(sourceId, itemId, ct));
+            if (!active) return FormPublicationErrors.MatchValueUnavailable;
         }
         return null;
     }
@@ -33,13 +35,12 @@ internal sealed class FormCatalogRecipientMaximumPolicy(IFormCatalogReader catal
         var fixedContainment = FormCatalogMatchPolicy.FixedContainment(matches, fields).Value;
         var maximum = await catalogs.FindMaximumOfferSizeAsync(catalogId, fixedContainment, personFields, ct, groupBy);
         if (maximum.Maximum == 0 || personFields.Length == 0) return (maximum.Maximum, null, maximum.Groups, maximum.LargestGroup);
-        var choices = new Dictionary<Guid, FormCatalogStoredItemRow>();
-        foreach (var sourceId in fields.Where(field => personFields.Contains(field.Id) && field.SourceCatalogId is not null)
-            .Select(field => field.SourceCatalogId!.Value).Distinct())
-            foreach (var item in await catalogs.ListAllItemsAsync(sourceId, ct)) choices.Add(item.Id, item);
+        var shownFields = fields.Where(field => personFields.Contains(field.Id)).ToArray();
+        var values = FormCatalogFieldPolicy.ReadValues(maximum.ValuesJson);
+        var choices = await FormCatalogFieldPresentation.ReferencedChoicesAsync(shownFields, [values], catalogs, ct);
         // The group row only carries the person field values: it has no value of its own, so the catalog value type does not matter.
         var labels = FormCatalogFieldPresentation.Values(new(Guid.Empty, catalogId, "", null, null, null, null, 0, true, FieldValuesJson: maximum.ValuesJson),
-            fields, choices, culture, "Text");
+            shownFields, choices, culture, "Text", values);
         var label = string.Join(" · ", personFields.Order().Select(id => labels.GetValueOrDefault(id.ToString("D"))).Where(value => !string.IsNullOrEmpty(value)));
         return (maximum.Maximum, label.Length == 0 ? null : label, maximum.Groups, maximum.LargestGroup);
     }

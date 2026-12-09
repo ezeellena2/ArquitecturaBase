@@ -110,7 +110,9 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         var field = source.Fields.SingleOrDefault(value => value.Id == question.Source!.GroupBy);
         if (source.Catalog!.Kind != "Manual" || field is null) return FormRecordErrors.CatalogFilterUnavailable;
         var rows = await reader.ListGroupsAsync(source.Catalog.Id, source.Containment, field.Id, ct);
-        var sourceItems = field.Type == "catalog" && field.SourceCatalogId is { } sourceId ? await catalogs.ListAllItemsAsync(sourceId, ct) : [];
+        var sourceIds = field.Type == "catalog" ? FormCatalogGroupPolicy.SourceItemIds(rows.Select(row => row.Value)) : [];
+        var sourceItems = field.SourceCatalogId is { } sourceId && sourceIds.Length > 0
+            ? await reader.ListSavedCatalogOptionsAsync(sourceId, sourceIds, ct) : [];
         return new FormEntryGroupsResponse(FormCatalogGroupPolicy.Present(field, rows, sourceItems, culture));
     }
 
@@ -171,8 +173,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         IReadOnlyList<FormCatalogStoredItemRow> sourceItems = [];
         if (field.Type == "catalog" && field.SourceCatalogId is { } sourceId)
         {
-            var sourceIds = items.Values.Select(value => Guid.TryParseExact(value, "D", out var id) ? id : (Guid?)null)
-                .OfType<Guid>().Distinct().ToArray();
+            var sourceIds = FormCatalogGroupPolicy.SourceItemIds(items.Values);
             if (sourceIds.Length > 0)
                 sourceItems = await reader.ListSavedCatalogOptionsAsync(sourceId, sourceIds, ct);
         }

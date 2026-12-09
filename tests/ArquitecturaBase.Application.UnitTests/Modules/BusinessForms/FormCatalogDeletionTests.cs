@@ -330,6 +330,11 @@ public sealed class FormCatalogDeletionTests
             RequestedIds.Add([.. catalogIds]);
             return Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>(uses.Where(use => catalogIds.Contains(use.CatalogId)).ToArray());
         }
+        public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+            IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
         public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();

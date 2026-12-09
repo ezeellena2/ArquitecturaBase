@@ -29,6 +29,29 @@ public sealed class FormCatalogPreviewOptionsTests
     }
 
     [Fact]
+    public async Task A_preview_reads_only_the_source_labels_its_options_show()
+    {
+        var f = new FormCatalogPreparationFixture();
+        var sourceId = Guid.CreateVersion7();
+        var source = BusinessFormCatalogItem.Create(sourceId, "SUR", "Sur", null, null, null, 0);
+        var unused = BusinessFormCatalogItem.Create(sourceId, "NORTE", "Norte", null, null, null, 1);
+        var wrongOwner = BusinessFormCatalogItem.Create(Guid.CreateVersion7(), "OTHER", "Otra lista", null, null, null, 0);
+        var field = Field("zona", "catalog", sourceId);
+        var category = Field("tipo", "text");
+        Assert.True(f.Catalog.SetFields([field, category], null).IsSuccess);
+        f.Items.AddRange([source, unused, wrongOwner]);
+        Add(f, 0, field, source.Id.ToString("D"), category, "A");
+        Add(f, 1, field, wrongOwner.Id.ToString("D"), category, "B");
+        var question = Question(f) with { Source = new(f.Catalog.Id, Presentation: new([field.Id.ToString("D")], [])) };
+        var offers = await new FormCatalogOptionsPolicy(f, f, new FormCatalogPersonReader())
+            .PreviewAsync(Guid.CreateVersion7(), "es", new(1, [question]), "es", Ct);
+
+        var shown = Assert.Single(offers).Options;
+        Assert.Equal(["Sur", ""], shown.Select(option => option.Shown!.Title));
+        Assert.Equal(0, f.FullItemReads);
+    }
+
+    [Fact]
     public async Task A_preview_ignores_person_filters_but_keeps_the_fixed_ones()
     {
         var f = new FormCatalogPreparationFixture();

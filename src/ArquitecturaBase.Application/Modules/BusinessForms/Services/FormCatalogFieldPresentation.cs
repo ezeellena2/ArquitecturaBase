@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Formatting;
@@ -38,12 +39,13 @@ internal static class FormCatalogFieldPresentation
                 values.Count(value => value.ContainsKey(field.Id.ToString("D"))),
                 usedBy));
         }
-        var sources = sourceItems ?? await SourcesAsync(fields, reader, ct);
-        var choices = sources.Values.SelectMany(options => options).ToDictionary(option => option.Id);
+        var choices = sourceItems is null
+            ? await ReferencedChoicesAsync(FieldsForPresentation(presentation, fields), values, reader, ct)
+            : sourceItems.Values.SelectMany(options => options).ToDictionary(option => option.Id);
         return detail with
         {
             Fields = responses, Presentation = presentation,
-            PresentationCheck = Check(presentation, fields, items, choices, detail.ValueType, Cultures(detail.Name)),
+            PresentationCheck = Check(presentation, fields, items, choices, detail.ValueType, Cultures(detail.Name), values),
         };
     }
 
@@ -54,13 +56,15 @@ internal static class FormCatalogFieldPresentation
     // Counts, in each culture, the active options whose composed title or description exceeds what a channel can show.
     public static FormCatalogPresentationCheckResponse Check(FormCatalogPresentation? presentation, IReadOnlyList<BusinessFormCatalogField> fields,
         IReadOnlyList<FormCatalogStoredItemRow> items, IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> choices, string valueType,
-        IReadOnlyList<string> cultures)
+        IReadOnlyList<string> cultures, IReadOnlyList<Dictionary<string, JsonElement>>? values = null)
     {
-        var active = items.Where(item => item.IsActive).OrderBy(item => item.Position).ThenBy(item => item.Id).ToArray();
+        var active = items.Select((item, index) => (Item: item, Index: index)).Where(value => value.Item.IsActive)
+            .OrderBy(value => value.Item.Position).ThenBy(value => value.Item.Id)
+            .Select(value => (value.Item, Values: values?[value.Index] ?? FormCatalogFieldPolicy.ReadValues(value.Item.FieldValuesJson))).ToArray();
         return new(cultures.Select(culture =>
         {
-            var shown = active.Select(item => (item.Id, Shown: FormCatalogPresentationPolicy.Compose(presentation,
-                Values(item, fields, choices, culture, valueType)))).ToArray();
+            var shown = active.Select(value => (value.Item.Id, Shown: FormCatalogPresentationPolicy.Compose(presentation,
+                Values(value.Item, fields, choices, culture, valueType, value.Values)))).ToArray();
             var titles = shown.Where(option => option.Shown.Title.Length > BusinessFormCatalogItem.MaxTextLength)
                 .Select(option => new FormCatalogPresentationExample(option.Id, option.Shown.Title)).ToArray();
             var descriptions = shown.Where(option => option.Shown.Description?.Length > BusinessFormCatalogItem.MaxDetailLength)
@@ -68,6 +72,13 @@ internal static class FormCatalogFieldPresentation
             return new FormCatalogPresentationCultureCheckResponse(culture, titles.Length, titles.Take(3).ToArray(),
                 descriptions.Length, descriptions.Take(3).ToArray());
         }).ToArray());
+    }
+
+    public static BusinessFormCatalogField[] FieldsForPresentation(FormCatalogPresentation? presentation, IReadOnlyList<BusinessFormCatalogField> fields)
+    {
+        if (presentation is null) return [];
+        var selected = presentation.Title.Concat(presentation.Description).ToHashSet(StringComparer.Ordinal);
+        return fields.Where(field => selected.Contains(field.Id.ToString("D"))).ToArray();
     }
 
     public static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>> SourcesAsync(
@@ -79,8 +90,23 @@ internal static class FormCatalogFieldPresentation
         return sources;
     }
 
+    public static async Task<IReadOnlyDictionary<Guid, FormCatalogStoredItemRow>> ReferencedChoicesAsync(
+        IReadOnlyList<BusinessFormCatalogField> fields, IReadOnlyList<Dictionary<string, JsonElement>> values,
+        IFormCatalogReader reader, CancellationToken ct)
+    {
+        var sourceFields = fields.Where(field => field is { Type: "catalog", IsActive: true, SourceCatalogId: not null })
+            .Select(field => (Key: field.Id.ToString("D"), CatalogId: field.SourceCatalogId!.Value)).ToArray();
+        var ids = values.SelectMany(item => sourceFields.Select(field => item.TryGetValue(field.Key, out var stored)
+                && Guid.TryParse(FormCatalogFieldPolicy.Input(stored), out var id) ? (Guid?)id : null))
+            .OfType<Guid>().Distinct().ToArray();
+        if (ids.Length == 0) return ReadOnlyDictionary<Guid, FormCatalogStoredItemRow>.Empty;
+        var catalogs = sourceFields.Select(field => field.CatalogId).Distinct().ToArray();
+        return (await reader.ListItemsByIdsAsync(ids, catalogs, ct)).ToDictionary(option => option.Id);
+    }
+
     public static Dictionary<string, string?> Values(FormCatalogStoredItemRow item, IReadOnlyList<BusinessFormCatalogField> fields,
-        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> choices, string culture, string valueType)
+        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> choices, string culture, string valueType,
+        IReadOnlyDictionary<string, JsonElement>? stored = null)
     {
         var values = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -89,7 +115,7 @@ internal static class FormCatalogFieldPresentation
             ["code"] = item.Code,
             ["value"] = Display(valueType.ToLowerInvariant(), item.Value, culture),
         };
-        var stored = FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson);
+        stored ??= FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson);
         foreach (var field in fields.Where(field => field.IsActive))
         {
             var key = field.Id.ToString("D");
@@ -98,7 +124,7 @@ internal static class FormCatalogFieldPresentation
             if (field.Type == "catalog")
             {
                 var option = Guid.TryParse(input, out var id) ? choices.GetValueOrDefault(id) : null;
-                values[key] = option?.TextFor(culture);
+                values[key] = option is not null && option.CatalogId == field.SourceCatalogId ? option.TextFor(culture) : null;
             }
             else values[key] = Display(field.Type, input, culture);
         }

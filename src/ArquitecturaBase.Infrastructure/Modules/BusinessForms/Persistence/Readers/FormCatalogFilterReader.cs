@@ -19,9 +19,6 @@ internal sealed class FormCatalogFilterReader(ApplicationDbContext dbContext) : 
     {
         public Guid Id { get; init; }
         public string Name { get; init; } = string.Empty;
-        public string[] Roles { get; init; } = [];
-        public Guid[] RoleIds { get; init; } = [];
-        public bool Active { get; init; }
     }
 
     public Task<IReadOnlyList<FormCatalogFilterChoiceResponse>> ListRolesAsync(CancellationToken cancellationToken) =>
@@ -45,7 +42,8 @@ internal sealed class FormCatalogFilterReader(ApplicationDbContext dbContext) : 
     public Task<PagedResult<FormCatalogFilterSampleUserResponse>> ListSampleUsersAsync(
         FormCatalogFilterOptionsRequest request, CancellationToken cancellationToken)
     {
-        var users = dbContext.Database.SqlQueryRaw<UserRow>(FormCatalogFilterSql.UsersSql).Where(user => user.Active);
+        var users = dbContext.Users.AsNoTracking().Where(user => user.IsActive && user.DisplayName != null && user.DisplayName.Trim() != "")
+            .Select(user => new UserRow { Id = user.Id, Name = user.DisplayName! });
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var pattern = LikePatterns.Contains(request.Search.Trim());

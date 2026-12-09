@@ -20,6 +20,11 @@ internal sealed class FormCatalogExportReader : IFormCatalogReader
         ct.ThrowIfCancellationRequested(); DefinitionReads++; AfterDefinition?.Invoke();
         return Task.FromResult(Catalog);
     }
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested(); AllItemsReads++; AfterItems?.Invoke();

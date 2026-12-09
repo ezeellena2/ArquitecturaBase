@@ -65,7 +65,7 @@ internal sealed partial class FormPersonDataService(IFormPersonDataRepository re
         if (allowed.IsFailure) return allowed.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         var attributes = await reader.ListAttributesAsync(cancellationToken);
-        var page = await reader.ListPeopleAsync(request with { DisplayCulture = Culture() }, cancellationToken);
+        var page = await reader.ListPeopleAsync(request with { DisplayCulture = Culture() }, cancellationToken, attributes);
         var active = attributes.Where(row => row.IsActive).Select(row => row.Id).ToArray();
         var missing = await reader.CountMissingByAttributeAsync(active, request.Search, cancellationToken);
         var final = await access.CheckPeopleAsync(cancellationToken);

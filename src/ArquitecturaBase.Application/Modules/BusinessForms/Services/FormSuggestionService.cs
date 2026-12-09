@@ -42,7 +42,7 @@ internal sealed class FormSuggestionService(IFormDraftRepository drafts,IFormSug
             // F16: the options a condition names exist now, under the catalog lock that deleting an option also takes.
             var conditionGroups=normalized.Value.Select(suggestion=>suggestion.Conditions).ToArray();
             await drafts.LockCatalogsAsync(FormConditionChoicePolicy.ReferencedCatalogIds(options.Source.Questions,conditionGroups),innerCt);
-            var missing=await choiceOptions.FindUnavailableAsync(actor.Value,options.Source.Questions,options.Source.OriginalCulture,conditionGroups,null,innerCt);
+            var missing = await choiceOptions.FindUnavailableAsync(options.Source.Questions, conditionGroups, innerCt);
             if(missing is{}at)return Result.Failure<long>(FieldErrors.On(FormRuleErrors.OptionUnavailable,$"suggestions[{at.Group}].conditions[{at.Index}].values"));
             if(!await access.StillAllowedAsync(actor.Value,innerCt))return Result.Failure<long>(FormDefinitionErrors.Forbidden);
             var snapshot=BusinessFormSuggestionSet.Create(id,options.Source.VersionId,(current?.Revision??0)+1,options.Source.OriginalCulture,FormDraftPolicy.Serialize(normalized.Value));

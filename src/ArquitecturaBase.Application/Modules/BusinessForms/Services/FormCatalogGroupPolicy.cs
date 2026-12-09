@@ -13,6 +13,9 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 /// </summary>
 internal static class FormCatalogGroupPolicy
 {
+    public static Guid[] SourceItemIds(IEnumerable<string?> values) =>
+        values.Select(value => Guid.TryParseExact(value, "D", out var id) ? (Guid?)id : null).OfType<Guid>().Distinct().ToArray();
+
     public static IReadOnlyList<FormEntryGroupResponse> Present(BusinessFormCatalogField field, IReadOnlyList<FormEntryGroupRow> rows,
         IReadOnlyList<FormCatalogStoredItemRow> sourceItems, string culture)
     {

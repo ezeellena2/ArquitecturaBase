@@ -68,10 +68,19 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
     public bool CatalogMissing { get; set; }
     public Guid? PreviewRecipient { get; private set; }
     public int OfferReads { get; private set; }
+    public int FullItemReads { get; private set; }
     public List<Guid> Locks { get; } = [];
-    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(item => item.CatalogId == catalogId).OrderBy(item => item.Position).ThenBy(item => item.Id)
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(FormCatalogFieldPresentation.ToRows(Items.Where(item => itemIds.Contains(item.Id) && catalogIds.Contains(item.CatalogId)).ToArray()));
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.Any(item => item.CatalogId == catalogId && item.Id == itemId && item.IsActive));
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct)
+    {
+        FullItemReads++;
+        return Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(item => item.CatalogId == catalogId).OrderBy(item => item.Position).ThenBy(item => item.Id)
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn, item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray());
+    }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201)
     {
         OfferReads++;

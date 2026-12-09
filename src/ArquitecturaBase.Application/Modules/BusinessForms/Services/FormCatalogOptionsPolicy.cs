@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -98,7 +100,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
                 var source = new FormCatalogQuestionSource(catalog, fields, presentation, containment.Value, null, null, null);
                 var groupBy = GroupByField(question, fields);
                 if (question.Source.GroupBy is not null && groupBy is null) continue;
-                var items = await catalogs.ListOfferItemsAsync(catalog.Id, ct, containment.Value, groupBy is null ? OfferReadLimit : BusinessFormCatalog.MaxItems);
+                var items = await catalogs.ListOfferItemsAsync(catalog.Id, ct, containment.Value, groupBy is null ? PreviewOptionLimit : BusinessFormCatalog.MaxItems);
                 options = await ManualOptionsAsync(source, items, culture, ct);
                 if (groupBy is not null)
                 {
@@ -184,25 +186,24 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     public async Task<IReadOnlyList<StructuredFormCatalogOption>> ManualOptionsAsync(FormCatalogQuestionSource source,
         IReadOnlyList<FormCatalogStoredItemRow> items, string culture, CancellationToken ct)
     {
-        var sources = await FormCatalogFieldPresentation.SourcesAsync(PresentationFields(source), catalogs, ct);
-        var sourceItems = sources.Values.SelectMany(values => values).ToDictionary(item => item.Id);
-        return items.Where(item => item.IsActive).OrderBy(item => item.Position).ThenBy(item => item.Id)
-            .Select(item => ManualOption(source, item, sourceItems, culture)).ToArray();
+        var active = items.Where(item => item.IsActive).OrderBy(item => item.Position).ThenBy(item => item.Id).ToArray();
+        if (source.Presentation is null)
+            return active.Select(item => ManualOption(source, item, ReadOnlyDictionary<Guid, FormCatalogStoredItemRow>.Empty, culture)).ToArray();
+        var values = active.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
+        var sourceItems = await FormCatalogFieldPresentation.ReferencedChoicesAsync(PresentationFields(source), values, catalogs, ct);
+        return active.Select((item, index) => ManualOption(source, item, sourceItems, culture, values[index])).ToArray();
     }
 
-    internal static BusinessFormCatalogField[] PresentationFields(FormCatalogQuestionSource source)
-    {
-        if (source.Presentation is not { } presentation) return [];
-        var selected = presentation.Title.Concat(presentation.Description).ToHashSet(StringComparer.Ordinal);
-        return source.Fields.Where(field => selected.Contains(field.Id.ToString("D"))).ToArray();
-    }
+    internal static BusinessFormCatalogField[] PresentationFields(FormCatalogQuestionSource source) =>
+        FormCatalogFieldPresentation.FieldsForPresentation(source.Presentation, source.Fields);
 
     internal static StructuredFormCatalogOption ManualOption(FormCatalogQuestionSource source, FormCatalogStoredItemRow item,
-        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> sourceItems, string culture)
+        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> sourceItems, string culture,
+        IReadOnlyDictionary<string, JsonElement>? stored = null)
     {
         var catalog = source.Catalog!;
         var shown = source.Presentation is null ? null : FormCatalogPresentationPolicy.Compose(source.Presentation,
-            FormCatalogFieldPresentation.Values(item, source.Fields, sourceItems, culture, catalog.ValueType));
+            FormCatalogFieldPresentation.Values(item, source.Fields, sourceItems, culture, catalog.ValueType, stored));
         return new StructuredFormCatalogOption(item.Id, item.TextFor(culture), item.DetailFor(culture), ManualTexts(item),
             ValueType(catalog) is null ? null : item.Value, shown is null ? null : new(shown.Title, shown.Description));
     }
@@ -230,7 +231,8 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         var values = items.ToDictionary(item => item.Id, item => FormCatalogGroupPolicy.Value(item.FieldValuesJson, key));
         var grouped = options.Select(option => option with { Group = values[option.Id] }).ToArray();
         var rows = grouped.GroupBy(option => option.Group).Select(group => new FormEntryGroupRow(group.Key, group.Count())).ToArray();
-        var sourceItems = field.Type == "catalog" && field.SourceCatalogId is { } sourceId ? await catalogs.ListAllItemsAsync(sourceId, ct) : [];
+        var sourceItems = field.Type == "catalog" && field.SourceCatalogId is { } sourceId
+            ? await catalogs.ListItemsByIdsAsync(FormCatalogGroupPolicy.SourceItemIds(rows.Select(row => row.Value)), [sourceId], ct) : [];
         var groups = FormCatalogGroupPolicy.Present(field, rows, sourceItems, culture).Select(group => new StructuredFormCatalogGroup(group.Id, group.Text)).ToArray();
         return (grouped, new(FormRecordPresentationPolicy.Text(field.Name, culture), groups));
     }

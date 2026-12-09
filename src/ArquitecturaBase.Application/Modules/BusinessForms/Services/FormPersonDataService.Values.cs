@@ -20,15 +20,19 @@ internal sealed partial class FormPersonDataService
         var requested = request.Values!;
         foreach (var key in requested.Keys)
             if (!active.ContainsKey(key)) return FieldErrors.On(FormPersonDataErrors.ValueInvalid, "values." + key);
-        var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>();
         var sourceIds = requested.Where(pair => !string.IsNullOrWhiteSpace(pair.Value)).Select(pair => active[pair.Key].SourceCatalogId).OfType<Guid>().Distinct().Order().ToArray();
         foreach (var sourceId in sourceIds) await catalogs.LockAsync(sourceId, ct);
         foreach (var sourceId in sourceIds)
         {
             var source = await SourceAsync("Catalog", sourceId, ct);
             if (source.IsFailure) return source.Error;
-            sources.Add(sourceId, await catalogReader.ListAllItemsAsync(sourceId, ct));
         }
+        var itemIds = requested.Where(pair => active[pair.Key].Type == BusinessFormPersonAttributeType.Catalog)
+            .Select(pair => Guid.TryParseExact(pair.Value?.Trim(), "D", out var id) ? (Guid?)id : null)
+            .OfType<Guid>().Distinct().ToArray();
+        IReadOnlyList<FormCatalogStoredItemRow> options = itemIds.Length == 0 ? []
+            : await catalogReader.ListItemsByIdsAsync(itemIds, sourceIds, ct);
+        var chosenOptions = options.ToDictionary(item => item.Id);
         var optionTexts = data is null ? new Dictionary<Guid, FormPersonOptionTextRow>()
             : new Dictionary<Guid, FormPersonOptionTextRow>((await reader.FindRecipientDataAsync(userId, ct)).OptionTexts);
         foreach (var (key, input) in requested)
@@ -38,9 +42,9 @@ internal sealed partial class FormPersonDataService
             var value = input.Trim();
             if (attribute.Type == BusinessFormPersonAttributeType.Catalog)
             {
-                if (!Guid.TryParseExact(value, "D", out var id) || !sources.TryGetValue(attribute.SourceCatalogId!.Value, out var options)) return FieldErrors.On(FormPersonDataErrors.ValueInvalid, "values." + key);
-                var option = options.SingleOrDefault(option => option.Id == id && option.IsActive);
-                if (option is null) return FieldErrors.On(FormPersonDataErrors.ValueInvalid, "values." + key);
+                if (!Guid.TryParseExact(value, "D", out var id) || !chosenOptions.TryGetValue(id, out var option)
+                    || !option.IsActive || option.CatalogId != attribute.SourceCatalogId)
+                    return FieldErrors.On(FormPersonDataErrors.ValueInvalid, "values." + key);
                 value = id.ToString("D");
                 optionTexts[id] = new(option.CatalogId, option.TextFor(Culture()));
             }

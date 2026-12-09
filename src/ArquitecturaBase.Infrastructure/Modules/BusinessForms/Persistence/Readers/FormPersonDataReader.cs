@@ -47,10 +47,11 @@ internal sealed partial class FormPersonDataReader(ApplicationDbContext dbContex
             .CountAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken)
+    public async Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken,
+        IReadOnlyList<FormPersonAttributeStoredRow>? attributes = null)
     {
         var page = await FindPeople(request).ToPagedResultAsync(request, cancellationToken);
-        var attributes = await ListAttributesAsync(cancellationToken);
+        attributes ??= await ListAttributesAsync(cancellationToken);
         var optionTexts = await FindOptionTextsAsync(attributes, page.Items.Select(value => value.ValuesJson), request.DisplayCulture, cancellationToken);
         return new(page.Items.Select(value => new FormPersonDataTableRow(value.UserId, value.DisplayName, value.ValuesJson, optionTexts)).ToArray(),
             page.Page, page.PageSize, page.TotalCount);

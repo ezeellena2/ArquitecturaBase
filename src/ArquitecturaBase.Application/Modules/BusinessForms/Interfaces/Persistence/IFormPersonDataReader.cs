@@ -8,7 +8,8 @@ public interface IFormPersonDataReader
     Task<FormPersonRecipientDataRow> FindRecipientDataAsync(Guid userId, CancellationToken cancellationToken);
     Task<int> CountPeopleWithValueAsync(Guid attributeId, CancellationToken cancellationToken);
     Task<FormPersonMissingRecipientsRow> FindRecipientsWithoutDataAsync(IReadOnlyCollection<Guid> attributeIds, CancellationToken cancellationToken);
-    Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken);
+    Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken,
+        IReadOnlyList<FormPersonAttributeStoredRow>? attributes = null);
     Task<FormPersonMissingCounts> CountMissingByAttributeAsync(IReadOnlyCollection<Guid> attributeIds, string? search, CancellationToken cancellationToken);
     Task<PagedResult<FormPersonAttributeOptionRow>> ListOptionsAsync(Guid sourceCatalogId, ListFormPersonAttributeOptionsRequest request, CancellationToken cancellationToken);
 }

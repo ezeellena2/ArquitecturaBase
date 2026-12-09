@@ -31,6 +31,11 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         CatalogUseReads.Add([.. catalogIds]);
         return Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>(CatalogUses.Where(use => catalogIds.Contains(use.CatalogId)).ToArray());
     }
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(pair => catalogIds.Contains(pair.Key)).SelectMany(pair => pair.Value).Where(item => itemIds.Contains(item.Id)).ToArray());
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.GetValueOrDefault(catalogId)?.Any(item => item.Id == itemId && item.IsActive) == true);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct) => Task.FromResult(Items.GetValueOrDefault(catalogId) ?? (IReadOnlyList<FormCatalogStoredItemRow>)[]);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));

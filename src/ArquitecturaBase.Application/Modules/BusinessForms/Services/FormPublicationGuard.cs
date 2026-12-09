@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -63,8 +64,8 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
     {
         var catalogs = new Dictionary<Guid, FormCatalogStoredRow?>();
         var counts = new Dictionary<Guid, int>();
-        var items = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>();
-        var sourceItems = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>();
+        var items = new Dictionary<Guid, (FormCatalogStoredItemRow[] Rows, Dictionary<string, JsonElement>[] Values)>();
+        var activeChoices = new Dictionary<(Guid CatalogId, Guid ItemId), bool>();
         IReadOnlyList<FormPersonAttributeStoredRow>? attributes = null;
         var issues = new List<FormPublicationIssueResponse>();
         var warnings = new List<FormPublicationWarningResponse>();
@@ -109,7 +110,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
                 Issue(invalid, ".match");
                 continue;
             }
-            if (await maximums.CheckFixedValuesAsync(fields, matches, sourceItems, ct) is { } unavailable)
+            if (await maximums.CheckFixedValuesAsync(fields, matches, activeChoices, ct) is { } unavailable)
             {
                 Issue(unavailable, ".match");
                 continue;
@@ -122,19 +123,18 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
             }
             if (presentation is not null)
             {
-                if (!items.TryGetValue(catalogId, out var allItems))
+                if (!items.TryGetValue(catalogId, out var active))
                 {
-                    allItems = await catalogReader.ListAllItemsAsync(catalogId, ct);
-                    items.Add(catalogId, allItems);
+                    var rows = (await catalogReader.ListAllItemsAsync(catalogId, ct)).Where(item => item.IsActive).ToArray();
+                    active = (rows, rows.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray());
+                    items.Add(catalogId, active);
                 }
-                foreach (var sourceId in fields.Where(field => field.IsActive && field.SourceCatalogId is not null)
-                    .Select(field => field.SourceCatalogId!.Value).Distinct())
-                    if (!sourceItems.ContainsKey(sourceId)) sourceItems.Add(sourceId, await catalogReader.ListAllItemsAsync(sourceId, ct));
-                var choices = sourceItems.Values.SelectMany(values => values).ToDictionary(item => item.Id);
+                var selectedFields = FormCatalogFieldPresentation.FieldsForPresentation(presentation, fields);
+                var choices = await FormCatalogFieldPresentation.ReferencedChoicesAsync(selectedFields, active.Values, catalogReader, ct);
                 foreach (var checkedCulture in cultures ?? [culture])
                 {
-                    var shown = allItems.Where(item => item.IsActive).Select(item => FormCatalogPresentationPolicy.Compose(presentation,
-                        FormCatalogFieldPresentation.Values(item, fields, choices, checkedCulture, catalog.ValueType))).ToArray();
+                    var shown = active.Rows.Select((item, itemIndex) => FormCatalogPresentationPolicy.Compose(presentation,
+                        FormCatalogFieldPresentation.Values(item, selectedFields, choices, checkedCulture, catalog.ValueType, active.Values[itemIndex]))).ToArray();
                     if (forChannels && shown.Any(option => option.Title.Length > 30))
                         Issue(source.Presentation is null ? FormPublicationErrors.CatalogTitleTooLong : FormPublicationErrors.QuestionTitleTooLong,
                             ".presentation", 30, checkedCulture);

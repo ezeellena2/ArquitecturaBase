@@ -110,7 +110,8 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
         OnRecipientRead?.Invoke();
         return Task.FromResult(row);
     }
-    public Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken)
+    public Task<PagedResult<FormPersonDataTableRow>> ListPeopleAsync(ListFormPersonDataRequest request, CancellationToken cancellationToken,
+        IReadOnlyList<FormPersonAttributeStoredRow>? attributes = null)
     {
         PeopleReads++;
         return Task.FromResult(new PagedResult<FormPersonDataTableRow>([], request.Page, request.PageSize, 0));
@@ -144,6 +145,11 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<FormCatalogStoredRow?>(Source(id) is not { } source ? null : new(
         source.Id, source.Key, source.NameJson, source.DescriptionJson, source.OriginalCulture, source.Kind.ToString(), source.Revision, source.IsActive,
         source.CreatedAtUtc, source.CreatedBy, source.ModifiedAtUtc, source.ModifiedBy, id == Catalog.Id ? 2 : 0));
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(new[] { Item(ActiveItem), Item(InactiveItem) }.Where(item => itemIds.Contains(item.Id) && catalogIds.Contains(item.CatalogId)).ToArray());
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        Task.FromResult(ActiveItem.CatalogId == catalogId && itemId == ActiveItem.Id);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>([Item(ActiveItem), Item(InactiveItem)]);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();

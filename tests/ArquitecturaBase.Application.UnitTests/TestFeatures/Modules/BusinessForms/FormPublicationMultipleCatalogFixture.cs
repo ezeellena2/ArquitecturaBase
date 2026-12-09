@@ -42,6 +42,11 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
     {
         ct.ThrowIfCancellationRequested(); CountReads.Add(id); return Task.FromResult(ActiveItems);
     }
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(catalogIds.SelectMany(id => id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []).Where(item => itemIds.Contains(item.Id)).ToArray());
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        Task.FromResult((catalogId == CatalogId ? Items : Sources.GetValueOrDefault(catalogId) ?? []).Any(item => item.Id == itemId && item.IsActive));
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []);
     public Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson, IReadOnlyCollection<Guid> personFieldIds, CancellationToken ct,

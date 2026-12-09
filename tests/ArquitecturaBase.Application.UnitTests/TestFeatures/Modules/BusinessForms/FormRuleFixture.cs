@@ -99,14 +99,23 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
     public void AddRetirementNotice() => throw new NotSupportedException();
     public Task UpdateExpiredResultsAsync(DateTime time,CancellationToken ct,Guid? definitionId = null) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request,bool canEdit,bool canRead,CancellationToken ct,bool canReadRecords = false,bool canReadPersonAttributes = false) => throw new NotSupportedException();
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(catalogIds.SelectMany(catalogId =>
+            (ManualItems.GetValueOrDefault(catalogId) ?? []).Where(item => itemIds.Contains(item.Id))
+                .Select(item => Row(catalogId, item))).ToArray());
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)
     {
         ManualAllItemReads++;
         var items = ManualItems.GetValueOrDefault(id) ?? [];
         return Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(items.OrderBy(item => item.Position).ThenBy(item => item.Id)
-            .Select(item => new FormCatalogStoredItemRow(item.Id, id, item.Code, item.Text["es"]!, item.Text.GetValueOrDefault("en"),
-                item.Detail.GetValueOrDefault("es"), item.Detail.GetValueOrDefault("en"), item.Position, item.IsActive)).ToArray());
+            .Select(item => Row(id, item)).ToArray());
     }
+    private static FormCatalogStoredItemRow Row(Guid catalogId, FormCatalogItemResponse item) =>
+        new(item.Id, catalogId, item.Code, item.Text["es"]!, item.Text.GetValueOrDefault("en"),
+            item.Detail.GetValueOrDefault("es"), item.Detail.GetValueOrDefault("en"), item.Position, item.IsActive);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id,CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();

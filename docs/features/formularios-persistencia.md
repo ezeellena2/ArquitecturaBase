@@ -30,6 +30,9 @@ Es el detalle de las guías de persistencia de Formularios en Infrastructure: [P
 - Filters lee las tablas de Identity con un SELECT fijo, sin vista: excluye borrados y nombres vacíos y ofrece roles por Id. La vista previa compila sólo columnas permitidas, corta a 3 s y lee 201 filas para el tope de 200.
 
 - `BusinessFormCatalogReferences` registra los UUID de catálogos, campos y opciones en las filas dueñas. Los triggers diferidos proyectan la escritura en la misma transacción; el backfill de arranque comparte la extracción y marca su final al confirmar. La proyección conserva las identidades de registros para contar cada respuesta una sola vez aunque se encuentre por valores, referencia sellada o cruce. El índice por catálogo y uso activo cuenta las definiciones que preguntan por la fuente en su borrador o versión activa, sin abrir esos JSON para listar.
+- Las opciones de una pregunta buscan por lote sólo los IDs fuente que usa la presentación de las filas leídas. Los grupos buscan las etiquetas por ID dentro de su catálogo y conservan el orden y los nombres históricos. Guardar datos de una persona lee por ID las opciones elegidas y valida su catálogo y actividad bajo el candado de la fuente. Los filtros fijos comprueban la opción activa por clave.
+- Los chequeos de presentación leen las etiquetas de los campos que componen el título o la descripción y reutilizan los valores de cada opción al probar ambos idiomas. El chequeo de publicación conserva la revisión de todos los títulos activos, incluidas las opciones fuera de la página del editor.
+- Guardar reglas y sugerencias valida por ID las opciones mencionadas bajo el candado del catálogo. Una opción inactiva que sigue en su catálogo conserva su identidad. Los catálogos Filters resuelven sus opciones al consultar su filtro.
 
 ## Propuestas del asistente
 

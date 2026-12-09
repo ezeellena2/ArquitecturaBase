@@ -216,6 +216,11 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
             LastImportSha256: Catalog.LastImportSha256, LastImportAtUtc: Catalog.LastImportAtUtc, FieldsJson: Catalog.FieldsJson,
             PresentationJson: Catalog.PresentationJson, ProposalId: Catalog.ProposalId));
     }
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)
     {
         if (sources.Exists(source => source.Id == id))

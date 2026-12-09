@@ -67,7 +67,7 @@ internal sealed class FormRuleService(IFormDraftRepository drafts, IFormRuleRepo
             // H6: rules that keep an action that issues ask for the permission of its issuer too.
             // F16: the options a condition names exist now, read under the catalog lock that deleting an option also takes.
             await drafts.LockCatalogsAsync(FormConditionChoicePolicy.ReferencedCatalogIds(options.Questions, [.. rules.Value.Select(rule => rule.Conditions)]), ct);
-            var missing = await optionsBuilder.FindUnavailableAsync(actor.Value, options, rules.Value, ct);
+            var missing = await optionsBuilder.FindUnavailableAsync(options, rules.Value, ct);
             if (missing is { } at) return Result.Failure<long>(FieldErrors.On(FormRuleErrors.OptionUnavailable, $"rules[{at.Group}].conditions[{at.Index}].values"));
             var issuing = await access.MayIssueAsync(actor.Value, rules.Value.SelectMany(rule => rule.Actions).Where(action => action.Kind == "IssueDocument")
                 .Select(action => action.IssuerId), ct);

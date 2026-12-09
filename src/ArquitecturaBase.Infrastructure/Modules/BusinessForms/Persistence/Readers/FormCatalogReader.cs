@@ -115,6 +115,21 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
                 item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken)
+    {
+        if (itemIds.Count == 0 || catalogIds.Count == 0) return [];
+        return await dbContext.Set<BusinessFormCatalogItem>().AsNoTracking()
+            .Where(item => itemIds.Contains(item.Id) && catalogIds.Contains(item.CatalogId))
+            .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
+                item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson))
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
+        dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().AnyAsync(item =>
+            item.Id == itemId && item.CatalogId == catalogId && item.IsActive, cancellationToken);
+
     public async Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken,
         string? fieldValueContainmentJson = null, int limit = 201) =>
         await FindOfferItems(catalogId, fieldValueContainmentJson, limit)
