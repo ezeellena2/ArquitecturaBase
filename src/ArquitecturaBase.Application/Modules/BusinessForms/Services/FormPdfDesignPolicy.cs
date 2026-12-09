@@ -51,6 +51,13 @@ internal static class FormPdfDesignPolicy
         .Where(field => field.Repeated != true).Select(field => field.FieldId)
         .Concat(definition.HistoricalSchemas.SelectMany(row => FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson).Questions
             .Where(field => field.Repeated != true).Select(field => field.FieldId))).Distinct().ToArray();
+    public static FormPdfEditorOptions EditorOptions(FormRuleDefinitionRow definition) => new(
+        FormDraftPolicy.Read<Dictionary<string, string>>(definition.NameJson),
+        [.. FormDraftPolicy.Read<FormQuestionSchema>(definition.SchemaJson).Fields
+            .Concat(definition.HistoricalSchemas.OrderByDescending(version => version.Number)
+                .SelectMany(version => FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson).Questions))
+            .DistinctBy(field => field.FieldId).Where(field => field.Repeated != true)
+            .Select(field => new FormPdfEditorQuestion(field.FieldId, field.Label))]);
     private static Dictionary<string,string>? Text(IReadOnlyDictionary<string,string>? text, string originalCulture, int maxLength, bool required)
     {
         if (text?.Keys.Any(culture => culture is not ("es" or "en")) == true) return null;

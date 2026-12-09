@@ -47,6 +47,19 @@ public sealed partial class FormResponseEndpointsTests
         var before = await PdfDefinitionBaselineAsync(seeded.Id); var route = "/api/forms/definitions/" + seeded.Id + "/pdf-design";
         using var defaults = await manager.GetAsync(route, Ct); Assert.Equal(HttpStatusCode.OK, defaults.StatusCode);
         var initial = await defaults.ReadJsonAsync(); Assert.Equal(0, initial.GetProperty("revision").GetInt64()); Assert.Equal(System.Text.Json.JsonValueKind.Null, initial.GetProperty("id").ValueKind);
+        Assert.False(initial.TryGetProperty("editor", out _));
+        using (var sql = factory.CaptureSqlCommands())
+        using (var editor = await manager.GetAsync(route + "?includeEditor=true", Ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, editor.StatusCode);
+            var options = (await editor.ReadJsonAsync()).GetProperty("editor");
+            Assert.False(string.IsNullOrWhiteSpace(options.GetProperty("name").GetProperty("es").GetString()));
+            var question = Assert.Single(options.GetProperty("questions").EnumerateArray(),
+                item => item.GetProperty("fieldId").GetGuid() == seeded.Fields[1].FieldId);
+            Assert.Equal(new[] { "fieldId", "label" }, question.EnumerateObject().Select(property => property.Name));
+            Assert.DoesNotContain(sql.Commands, command => command.CommandText.Contains("BusinessFormCatalogItems", StringComparison.Ordinal)
+                || command.CommandText.Contains("BusinessFormRuleSets", StringComparison.Ordinal));
+        }
         Assert.True(initial.GetProperty("design").GetProperty("includePhotos").GetBoolean());
         await FormPdfContractCapture.WriteAsync(defaults, "default-es", Ct);
         Assert.Equal(0, await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormPdfDesign>().CountAsync(design => design.DefinitionId == seeded.Id, Ct)));

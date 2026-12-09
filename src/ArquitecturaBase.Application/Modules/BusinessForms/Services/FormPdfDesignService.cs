@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 internal sealed class FormPdfDesignService(IFormDraftRepository drafts, IFormPdfDesignRepository repository, IFormPdfDesignReader reader,
     FormRuleAccessGuard access, IUnitOfWork unitOfWork, IRequestValidator validator, FormPdfPreviewIssuer preview, ILogger<FormPdfDesignService> logger) : IFormPdfDesignService
 {
-    public Task<Result<FormPdfDesignResponse>> GetCurrentAsync(Guid definitionId, CancellationToken cancellationToken) =>
+    public Task<Result<FormPdfDesignResponse>> GetCurrentAsync(Guid definitionId, CancellationToken cancellationToken, bool includeEditor = false) =>
         OperationLog.RunAsync<Result<FormPdfDesignResponse>>(logger, "ReadFormPdfDesign", async () =>
         {
             var actor = await access.CheckAsync(cancellationToken); if (actor.IsFailure) return actor.Error;
@@ -19,7 +19,9 @@ internal sealed class FormPdfDesignService(IFormDraftRepository drafts, IFormPdf
             if (definition is null) return FormDefinitionErrors.NotFound;
             var row = await reader.FindCurrentAsync(definitionId, cancellationToken);
             if (!await access.StillAllowedAsync(actor.Value, cancellationToken)) return FormDefinitionErrors.Forbidden;
-            return row is null ? new FormPdfDesignResponse(null, definitionId, 0, definition.OriginalCulture, FormPdfDesignPolicy.Default(definition), null, null) : Map(row);
+            var current = row is null ? new FormPdfDesignResponse(null, definitionId, 0, definition.OriginalCulture,
+                FormPdfDesignPolicy.Default(definition), null, null) : Map(row);
+            return includeEditor ? current with { Editor = FormPdfDesignPolicy.EditorOptions(definition) } : current;
         });
     public Task<Result<FormPdfDesignResponse>> SaveAsync(Guid definitionId, SaveFormPdfDesignRequest request, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<FormPdfDesignResponse>>(logger, "SaveFormPdfDesign", async () =>

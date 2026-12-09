@@ -19,10 +19,10 @@ public sealed class FormPdfDesignsController(IFormPdfDesignService service) : Co
     [HttpGet]
     [ProducesResponseType<FormPdfDesignResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Get([FromRoute] Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Get([FromRoute] Guid id, [FromQuery] FormPdfDesignQuery query, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
-        return (await service.GetCurrentAsync(id, cancellationToken)).ToActionResult(this);
+        return (await service.GetCurrentAsync(id, cancellationToken, query.IncludeEditor)).ToActionResult(this);
     }
     [HttpPost]
     [EnableRateLimiting(BusinessFormsApiRegistration.WritePolicy)]
