@@ -60,11 +60,11 @@ internal sealed class FormCatalogRepository(ApplicationDbContext dbContext) : IF
     public async Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
-        // Physical deletion under the owning locks. Audit metadata is set only on additions and updates.
-        await dbContext.Database.ExecuteSqlAsync($"""
-            DELETE FROM "BusinessFormCatalogItems" WHERE "CatalogId" = {catalogId};
-            DELETE FROM "FormFolderMemberships" WHERE "ItemKind" = 'Catalog' AND "ItemId" = {catalogId};
-            """, cancellationToken);
+        RemoveItems(await ListItemsAsync(catalogId, cancellationToken));
+        var memberships = await dbContext.Set<BusinessFormFolderMembership>()
+            .Where(membership => membership.ItemKind == FormFolderItemKind.Catalog && membership.ItemId == catalogId)
+            .ToListAsync(cancellationToken);
+        dbContext.Set<BusinessFormFolderMembership>().RemoveRange(memberships);
     }
 
     // Only an item nothing uses: the service checks it under the catalog lock. The deferred unique keys allow renumbering.
