@@ -44,6 +44,8 @@ public sealed record AiAssistantAttachmentRow(Guid TurnId, long PayloadRevision,
 /// <summary>What a turn named before it was accepted, for removing its conversation (I2): its recording and the key of the copy it holds,
 /// which names a Home reading's request.</summary>
 public sealed record AiAssistantNamedSourceRow(Guid? AudioRequestId, string? AttachmentKey);
+
+public sealed record AiAssistantNamedReceiptRow(Guid RequestId, Guid ConversationId, Guid TurnId);
 /// <summary>How the purge tells a Home recording or reading no turn named (I2): a turn names a recording by its request and holds the copy
 /// of a reading, whose key is the prefix, the reading's request and one of the extensions, so it is compared whole.</summary>
 public sealed record AiAssistantUnnamedSources(DateTime SubmittedBeforeUtc, string AudioChannelId, string DocumentChannelId, string DocumentKeyPrefix,

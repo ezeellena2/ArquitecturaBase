@@ -70,19 +70,20 @@ internal sealed class AiAssistantService(IAiAssistantRepository repository, IUni
                 // I2: the readings and normalizations its turns named go with it. Under the budget lock no turn is added or claimed, so
                 // they are read first and every conversation is locked in the house order, sorted, as the purge does.
                 var sources = await NamedSourcesAsync(userId, conversationId, ct);
-                foreach (var locked in sources.Select(source => source.ConversationId).Append(conversationId).Distinct().Order())
-                    await repository.LockConversationAsync(locked, ct);
-                var conversation = await repository.GetConversationAsync(userId, conversationId, ct);
-                if (conversation is null || conversation.ChannelId != "home") return Result.Failure(AiAssistantErrors.NotFound);
+                var conversationIds = sources.Select(source => source.ConversationId).Append(conversationId).Distinct().Order().ToArray();
+                foreach (var locked in conversationIds) await repository.LockConversationAsync(locked, ct);
+                var conversations = (await repository.ListConversationsAsync(conversationIds, ct))
+                    .Where(row => row.OwnerUserId == userId).ToDictionary(row => row.Id);
+                if (!conversations.TryGetValue(conversationId, out var conversation) || conversation.ChannelId != "home")
+                    return Result.Failure(AiAssistantErrors.NotFound);
                 var now = timeProvider.GetUtcNow().UtcDateTime;
                 var active = await repository.GetActiveForConversationAsync(conversationId, ct);
                 active?.RequestCancellation(now);
                 conversation.Remove(now);
                 // Another conversation that took the same reading or transcript keeps the copy sealed in its turn.
-                foreach (var source in sources)
-                    if ((await repository.GetConversationAsync(userId, source.ConversationId, ct))?.ChannelId == source.ChannelId
-                        && await repository.GetTurnAsync(source.TurnId, ct) is { ProtectedQuestion: not null } named && named.OwnerUserId == userId)
-                        named.PurgeContent();
+                var turnIds = sources.Where(source => conversations.GetValueOrDefault(source.ConversationId)?.ChannelId == source.ChannelId)
+                    .Select(source => source.TurnId).Distinct().ToArray();
+                foreach (var named in await repository.ListNamedTurnsAsync(userId, turnIds, ct)) named.PurgeContent();
                 return Result.Success();
             }, CommitPolicy.OnSuccess, cancellationToken);
         });
@@ -99,9 +100,11 @@ internal sealed class AiAssistantService(IAiAssistantRepository repository, IUni
             if (AiAssistantHomeDocumentPolicy.TryParseKey(row.AttachmentKey, out var document))
                 named.Add((document, AiAssistantChannelPolicy.HomeDocumentChannelId));
         }
+        var receipts = (await repository.ListNamedReceiptsAsync(userId, [.. named.Select(source => source.RequestId).Distinct()], ct))
+            .ToDictionary(receipt => receipt.RequestId);
         var sources = new List<(Guid, Guid, string)>(named.Count);
         foreach (var (requestId, channelId) in named)
-            if (await repository.GetReceiptAsync(userId, requestId, ct) is { } receipt) sources.Add((receipt.ConversationId, receipt.TurnId, channelId));
+            if (receipts.TryGetValue(requestId, out var receipt)) sources.Add((receipt.ConversationId, receipt.TurnId, channelId));
         return sources;
     }
 

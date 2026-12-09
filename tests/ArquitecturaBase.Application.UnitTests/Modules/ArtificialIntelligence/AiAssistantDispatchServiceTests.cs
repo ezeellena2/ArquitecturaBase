@@ -297,6 +297,19 @@ public sealed partial class AiAssistantDispatchServiceTests
         public Task<AiAssistantTurn?> GetTurnAsync(Guid turnId, CancellationToken cancellationToken) => Task.FromResult(turnId == Turn.Id ? Turn : null);
         public Task<AiConversation?> GetConversationAsync(Guid ownerUserId, Guid conversationId, CancellationToken cancellationToken) => Task.FromResult<AiConversation?>(Conversation);
         public Task<AiConnectionRow> FindAsync(CancellationToken cancellationToken) => Task.FromResult(new AiConnectionRow(AiProvider.OpenAI, "model", "cipher-key", true, ConnectionRevision));
+        public Task<IReadOnlyList<AiConversation>> ListConversationsAsync(IReadOnlyCollection<Guid> conversationIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AiConversation>>(conversationIds.Contains(Conversation.Id) ? [Conversation] : []);
+
+        public Task<IReadOnlyList<AiAssistantTurn>> ListNamedTurnsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<AiAssistantNamedReceiptRow>> ListNamedReceiptsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> requestIds,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken) =>
+            turnIds.Contains(Turn.Id) ? ListToolsAsync(Turn.Id, cancellationToken) : Task.FromResult<IReadOnlyList<AiAssistantToolExecution>>([]);
+
         public Task<AiAssistantRequestReceipt?> GetReceiptAsync(Guid ownerUserId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Receipt is { } receipt && receipt.OwnerUserId == ownerUserId && receipt.RequestId == requestId ? receipt : null);
         // The host's turn is already claimed: nothing expired, and only what a test adds is pending.

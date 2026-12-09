@@ -45,6 +45,22 @@ public sealed class AiAssistantConversationTitleTests
         Assert.DoesNotContain("Pregunta", new AiConversationSummaryResponse(row.Id, 1, "Pregunta", row.LastActivityAtUtc, "allowed").ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Preparing_an_attachment_title_and_mapping_it_decrypts_the_first_question_once()
+    {
+        var clock = new FakeTimeProvider();
+        var protector = new Protector { Text = " " };
+        var policy = new AiAssistantResponsePolicy(protector, clock, new AiAssistantCapabilityCatalogPolicy([], new FakePermissionService()), NullLogger<AiAssistantResponsePolicy>.Instance);
+        var row = Row(clock.GetUtcNow().UtcDateTime.AddDays(1));
+        row = row with { FirstQuestion = row.FirstQuestion! with { AttachmentKey = "copy" } };
+        var questions = new Dictionary<Guid, string?>();
+
+        Assert.True(policy.NeedsSpreadsheetForTitle(row, true, questions));
+        Assert.Single(policy.Summaries([row], _ => true, questions));
+
+        Assert.Equal(1, protector.Reads);
+    }
+
     private static AiConversationRow Row(DateTime expiresUtc) => new(Guid.NewGuid(), Guid.NewGuid(), AiConversationState.Active,
         1, expiresUtc.AddDays(-1), [], null, new(Guid.NewGuid(), 7, "ciphertext", expiresUtc));
 

@@ -103,6 +103,9 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
             // question, so the content purge below cancels it, in this batch or the next one.
             foreach (var conversation in retiring) conversation.Remove(now);
             var deletedOwners = await policy.FindDeletedOwnersAsync(turns.Select(t => t.OwnerUserId), ct);
+            var cancelledConversations = (await repository.ListConversationsAsync(
+                [.. turns.Where(turn => deletedOwners.Contains(turn.OwnerUserId)).Select(turn => turn.ConversationId).Distinct()], ct))
+                .ToDictionary(conversation => conversation.Id);
             foreach (var turn in turns)
             {
                 if (deletedOwners.Contains(turn.OwnerUserId))
@@ -113,14 +116,14 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
                     {
                         await NotifyCompletionAsync(turn, ct);
                     }
-                    var conversation = await repository.GetConversationAsync(turn.OwnerUserId, turn.ConversationId, ct);
-                    conversation?.Remove(now);
+                    if (cancelledConversations.TryGetValue(turn.ConversationId, out var conversation) && conversation.OwnerUserId == turn.OwnerUserId)
+                        conversation.Remove(now);
                 }
                 // Past the Home days its expiry comes forward too, so reads see it expired and its conversation does not wait for it.
                 if (home is not null && AiAssistantChannelPolicy.IsHome(turn.ChannelId) && turn.SubmittedAtUtc <= home.SubmittedBeforeUtc) turn.ExpireContent(now);
                 else turn.PurgeContent();
-                foreach (var tool in await repository.ListToolsAsync(turn.Id, ct)) repository.RemoveTool(tool);
             }
+            foreach (var tool in await repository.ListToolsAsync([.. turns.Select(turn => turn.Id)], ct)) repository.RemoveTool(tool);
             var zone = await policy.FindDefaultZoneAsync(ct);
             // PR12: their turns go with them, so what they sent is added first to its month, in this same unit and under the budget lock.
             if (conversations.Count > 0) await KeepUsageAsync([.. conversations.Select(c => c.Id)], zone, ct);

@@ -72,6 +72,43 @@ public sealed class AiAssistantRetentionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Content_purge_reads_tools_once_for_the_whole_batch()
+    {
+        var nowUtc = factory.Clock.GetUtcNow().UtcDateTime;
+        var submitted = nowUtc.AddDays(-180);
+        var conversation = AiConversation.Create(Guid.CreateVersion7(), submitted);
+        var turns = Enumerable.Range(1, 4).Select(ordinal => AiAssistantTurn.Create(conversation.OwnerUserId, conversation.Id,
+            Guid.CreateVersion7(), ordinal, "protected-question", "es", "UTC", AiProvider.OpenAI, "fictional-model", 1,
+            submitted, submitted.AddDays(1))).ToArray();
+        foreach (var turn in turns) turn.RequestCancellation(submitted);
+
+        await factory.InTransactionAsync(services =>
+        {
+            var db = services.GetRequiredService<ArquitecturaBase.Infrastructure.Persistence.ApplicationDbContext>();
+            db.Add(conversation);
+            db.AddRange(turns);
+            foreach (var turn in turns)
+                db.Add(AiAssistantToolExecution.Create(turn.Id, 1, "call", "tool", 1, [], "evidence", submitted, "sealed", 6));
+            return Task.CompletedTask;
+        });
+
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            var purged = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IAiAssistantRetentionService>().PurgeBatchAsync(Ct));
+            Assert.True(purged.IsSuccess);
+            Assert.True(purged.Value >= turns.Length);
+            Assert.Single(sql.Commands, command => command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+                && command.CommandText.Contains("FROM \"AiAssistantToolExecutions\"", StringComparison.Ordinal));
+        }
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            var ids = turns.Select(turn => turn.Id).ToArray();
+            Assert.False(await db.Set<AiAssistantToolExecution>().IgnoreQueryFilters().AnyAsync(tool => ids.Contains(tool.TurnId), Ct));
+        });
+    }
+
+    [Fact]
     public async Task An_expired_running_lease_with_a_reserved_step_becomes_uncertain_without_regeneration()
     {
         var nowUtc = factory.Clock.GetUtcNow().UtcDateTime;

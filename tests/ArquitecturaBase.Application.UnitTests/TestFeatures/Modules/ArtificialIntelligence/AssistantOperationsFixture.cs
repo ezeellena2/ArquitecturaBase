@@ -191,6 +191,18 @@ internal sealed class OperationsStore(FakeTimeProvider clock, FakeUnitOfWork wor
     public Task<AiConversation?> GetConversationAsync(Guid actor, Guid conversation, CancellationToken ct) =>
         Task.FromResult(Conversations.SingleOrDefault(item => item.OwnerUserId == actor && item.Id == conversation && item.State == AiConversationState.Active));
     public Task<AiAssistantTurn?> GetTurnAsync(Guid turn, CancellationToken ct) => Task.FromResult(Turns.SingleOrDefault(item => item.Id == turn));
+    public Task<IReadOnlyList<AiConversation>> ListConversationsAsync(IReadOnlyCollection<Guid> conversationIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AiConversation>>(Conversations.Where(item => conversationIds.Contains(item.Id)).ToArray());
+
+    public Task<IReadOnlyList<AiAssistantTurn>> ListNamedTurnsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<AiAssistantNamedReceiptRow>> ListNamedReceiptsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> requestIds,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AiAssistantToolExecution>>(Tools.Where(item => turnIds.Contains(item.TurnId)).ToArray());
+
     public Task<AiAssistantRequestReceipt?> GetReceiptAsync(Guid actor, Guid request, CancellationToken ct) =>
         Task.FromResult(Receipts.SingleOrDefault(item => item.OwnerUserId == actor && item.RequestId == request && item.ExpiresAtUtc > clock.GetUtcNow().UtcDateTime));
     // I4, review: how many times the claim asked for pending turns.

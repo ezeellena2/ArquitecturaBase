@@ -5,6 +5,10 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces
 
 public interface IAiAssistantRepository
 {
+    Task<IReadOnlyList<AiConversation>> ListConversationsAsync(IReadOnlyCollection<Guid> conversationIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AiAssistantTurn>> ListNamedTurnsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AiAssistantNamedReceiptRow>> ListNamedReceiptsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken);
     Task LockBudgetAsync(CancellationToken cancellationToken);
     Task LockActorAsync(Guid ownerUserId, CancellationToken cancellationToken);
     Task LockConversationAsync(Guid conversationId, CancellationToken cancellationToken);

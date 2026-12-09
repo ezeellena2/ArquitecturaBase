@@ -29,6 +29,28 @@ internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, Time
         return dbContext.Set<AiAssistantRequestReceipt>().SingleOrDefaultAsync(receipt =>
             receipt.OwnerUserId == ownerUserId && receipt.RequestId == requestId && receipt.ExpiresAtUtc > nowUtc, cancellationToken);
     }
+    public async Task<IReadOnlyList<AiConversation>> ListConversationsAsync(IReadOnlyCollection<Guid> conversationIds,
+        CancellationToken cancellationToken) =>
+        conversationIds.Count == 0 ? [] : await dbContext.Set<AiConversation>()
+            .Where(conversation => conversationIds.Contains(conversation.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AiAssistantTurn>> ListNamedTurnsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds,
+        CancellationToken cancellationToken) =>
+        turnIds.Count == 0 ? [] : await dbContext.Set<AiAssistantTurn>()
+            .Where(turn => turn.OwnerUserId == ownerUserId && turnIds.Contains(turn.Id) && turn.ProtectedQuestion != null)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AiAssistantNamedReceiptRow>> ListNamedReceiptsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> requestIds,
+        CancellationToken cancellationToken)
+    {
+        if (requestIds.Count == 0) return [];
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        return await dbContext.Set<AiAssistantRequestReceipt>().Where(receipt =>
+                receipt.OwnerUserId == ownerUserId && requestIds.Contains(receipt.RequestId) && receipt.ExpiresAtUtc > nowUtc)
+            .Select(receipt => new AiAssistantNamedReceiptRow(receipt.RequestId, receipt.ConversationId, receipt.TurnId))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AiAssistantTurn>> ListPendingAsync(int limit, CancellationToken cancellationToken) =>
         await dbContext.Set<AiAssistantTurn>().Where(turn => turn.State == AiAssistantTurnState.Pending)
             .OrderBy(turn => turn.SubmittedAtUtc).ThenBy(turn => turn.Id).Take(limit).ToListAsync(cancellationToken);
@@ -201,6 +223,11 @@ internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, Time
     public async Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(Guid turnId, CancellationToken cancellationToken) =>
         await dbContext.Set<AiAssistantToolExecution>().Where(tool => tool.TurnId == turnId)
             .OrderBy(tool => tool.Ordinal).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AiAssistantToolExecution>> ListToolsAsync(IReadOnlyCollection<Guid> turnIds,
+        CancellationToken cancellationToken) =>
+        turnIds.Count == 0 ? [] : await dbContext.Set<AiAssistantToolExecution>().Where(tool => turnIds.Contains(tool.TurnId))
+            .OrderBy(tool => tool.TurnId).ThenBy(tool => tool.Ordinal).ToListAsync(cancellationToken);
 
     public void AddConversation(AiConversation conversation) { dbContext.RequireTransaction(); dbContext.Set<AiConversation>().Add(conversation); }
     // I10: the turn keeps the trace of whoever submits it (the request in Home, the round in a channel), which the coordinator continues.

@@ -22,10 +22,8 @@ internal sealed class AiAssistantReadPolicy(IAiAssistantReader reader, IRequestV
         if (actor.IsFailure) return actor.Error;
         var page = await reader.ListConversationsAsync(userId, request, cancellationToken);
         var current = await permissions.GetPermissionsAsync(userId, cancellationToken);
-        var rows = await WithTitleSpreadsheetsAsync(userId, page.Items, row => row.RequiredPermissions.All(current.Contains), cancellationToken);
-        // A conversation whose title cannot be read is marked unavailable and the others are still listed (I8).
-        var summaries = responsePolicy.Summaries(rows, row => row.RequiredPermissions.All(current.Contains));
-        var items = rows.Select((row, index) => new AiConversationSummaryResponse(row.Id, row.Revision, summaries[index].Title, row.LastActivityAtUtc,
+        var summaries = await SummariesAsync(userId, page.Items, row => row.RequiredPermissions.All(current.Contains), cancellationToken);
+        var items = page.Items.Select((row, index) => new AiConversationSummaryResponse(row.Id, row.Revision, summaries[index].Title, row.LastActivityAtUtc,
             summaries[index].Access)).ToList();
         return new PagedResult<AiConversationSummaryResponse>(items, page.Page, page.PageSize, page.TotalCount);
     }
@@ -38,20 +36,26 @@ internal sealed class AiAssistantReadPolicy(IAiAssistantReader reader, IRequestV
         var row = await reader.FindConversationAsync(userId, conversationId, cancellationToken);
         if (row is null) return AiAssistantErrors.NotFound;
         var canRead = await guard.CanReadAsync(userId, row.RequiredPermissions, cancellationToken);
-        row = (await WithTitleSpreadsheetsAsync(userId, [row], _ => canRead, cancellationToken))[0];
-        var (title, access) = responsePolicy.Summaries([row], _ => canRead)[0];
+        var (title, access) = (await SummariesAsync(userId, [row], _ => canRead, cancellationToken))[0];
         return new AiConversationResponse(row.Id, row.Revision, title, access, row.ActiveRequestId, row.LastActivityAtUtc);
     }
 
-    // A first turn without written or dictated text is named after its spreadsheet: only those sealed copies come, in one more query.
-    private async Task<IReadOnlyList<AiConversationRow>> WithTitleSpreadsheetsAsync(Guid userId, IReadOnlyList<AiConversationRow> rows,
+    // Only the first turns whose title comes from their attachment require the extra projection. Each question decrypted to
+    // decide that is reused to render its authorized title, including a failed decryption.
+    private async Task<IReadOnlyList<(string Title, string Access)>> SummariesAsync(Guid userId, IReadOnlyList<AiConversationRow> rows,
         Func<AiConversationRow, bool> canRead, CancellationToken cancellationToken)
     {
-        var unnamed = rows.Where(row => responsePolicy.NeedsSpreadsheetForTitle(row, canRead(row))).Select(row => row.FirstQuestion!.TurnId).ToArray();
-        if (unnamed.Length == 0) return rows;
-        var sealedAttachments = await reader.ListProtectedAttachmentsAsync(userId, unnamed, cancellationToken);
-        return [.. rows.Select(row => row.FirstQuestion is { } question && sealedAttachments.TryGetValue(question.TurnId, out var protectedAttachment)
-            ? row with { FirstQuestion = question with { ProtectedAttachment = protectedAttachment } } : row)];
+        var questions = new Dictionary<Guid, string?>();
+        var unnamed = rows.Where(row => responsePolicy.NeedsSpreadsheetForTitle(row, canRead(row), questions))
+            .Select(row => row.FirstQuestion!.TurnId).ToArray();
+        if (unnamed.Length > 0)
+        {
+            var sealedAttachments = await reader.ListProtectedAttachmentsAsync(userId, unnamed, cancellationToken);
+            rows = [.. rows.Select(row => row.FirstQuestion is { } question && sealedAttachments.TryGetValue(question.TurnId, out var protectedAttachment)
+                ? row with { FirstQuestion = question with { ProtectedAttachment = protectedAttachment } } : row)];
+        }
+
+        return responsePolicy.Summaries(rows, canRead, questions);
     }
 
     public async Task<Result<PagedResult<AiAssistantTurnResponse>>> ListTurnsAsync(Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken)

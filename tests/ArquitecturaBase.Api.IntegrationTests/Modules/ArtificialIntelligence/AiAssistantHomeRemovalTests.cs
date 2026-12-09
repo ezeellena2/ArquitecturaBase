@@ -51,8 +51,13 @@ public sealed class AiAssistantHomeRemovalTests(ApiFactory factory)
         Assert.True(await scenario.ProcessNextAsync());
         Assert.Equal([audioKey, photoKey], (await RetainedAsync(scenario, photoKey, audioKey)).Order(StringComparer.Ordinal));
 
-        using (var removed = await scenario.Client.DeleteAsync($"/api/ai/assistant/conversations/{removedId}", Ct))
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            using var removed = await scenario.Client.DeleteAsync($"/api/ai/assistant/conversations/{removedId}", Ct);
             Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+            Assert.Single(sql.Commands, command => command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+                && command.CommandText.Contains("FROM \"AiAssistantRequestReceipts\"", StringComparison.Ordinal));
+        }
 
         // The reading and the transcription are left without content, in the database and for their person.
         Assert.Equal(2, await ScopeDbAsync(scenario, db => db.Set<AiAssistantTurn>().IgnoreQueryFilters().CountAsync(turn =>

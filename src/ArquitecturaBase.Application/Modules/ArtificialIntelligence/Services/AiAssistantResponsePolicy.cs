@@ -22,14 +22,15 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
     // I8: content that cannot be read is a state of its row, not of the page: like a blocked one, the generic title and access
     // «unavailable», so the others are seen and this one can be removed. A page leaves one warning, with how many and the first id (I8,
     // review), never the content.
-    public IReadOnlyList<(string Title, string Access)> Summaries(IReadOnlyList<AiConversationRow> rows, Func<AiConversationRow, bool> canRead)
+    public IReadOnlyList<(string Title, string Access)> Summaries(IReadOnlyList<AiConversationRow> rows, Func<AiConversationRow, bool> canRead,
+        Dictionary<Guid, string?>? titleQuestions = null)
     {
         var summaries = new List<(string Title, string Access)>(rows.Count);
         var unreadable = new List<Guid>();
         foreach (var row in rows)
         {
             var allowed = canRead(row);
-            var title = MapTitle(row, allowed);
+            var title = MapTitle(row, allowed, titleQuestions);
             if (title.IsSuccess) summaries.Add((title.Value, allowed ? "allowed" : "blocked"));
             else
             {
@@ -73,13 +74,12 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
     // Something sealed that cannot be decrypted and is left out like expired content: only how many and the ids go to the log.
     public void UnreadableTurns(int count, Guid firstTurnId, Guid conversationId) => LogUnreadableTurns(logger, count, firstTurnId, conversationId);
 
-    public Result<string> MapTitle(AiConversationRow row, bool canRead)
+    public Result<string> MapTitle(AiConversationRow row, bool canRead, Dictionary<Guid, string?>? titleQuestions = null)
     {
         var question = row.FirstQuestion;
         if (!canRead || question is null || question.ContentExpiresAtUtc <= ServerNowUtc || question.ProtectedQuestion is null)
             return AssistantTexts.Get("Conversation.Title");
-        var plaintext = protector.Unprotect(row.OwnerUserId, row.Id, question.TurnId, "question",
-            question.PayloadRevision, question.ProtectedQuestion);
+        var plaintext = ReadTitleQuestion(row, question, titleQuestions);
         if (plaintext is null) return AiAssistantErrors.ContentUnavailable;
         // A dictated first turn without typed text is named after what was said.
         if (plaintext.Trim().Length == 0 && question.ProtectedTranscript is { } protectedTranscript)
@@ -97,11 +97,20 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
     }
 
     // A first turn without written or dictated text is named after its spreadsheet, which the page does not bring: whether to ask for it.
-    public bool NeedsSpreadsheetForTitle(AiConversationRow row, bool canRead) =>
-        canRead && row.FirstQuestion is { AttachmentKey: not null, ProtectedTranscript: null, ProtectedAttachment: null, ProtectedQuestion: { } protectedQuestion } question
+    public bool NeedsSpreadsheetForTitle(AiConversationRow row, bool canRead, Dictionary<Guid, string?> titleQuestions) =>
+        canRead && row.FirstQuestion is { AttachmentKey: not null, ProtectedTranscript: null, ProtectedAttachment: null, ProtectedQuestion: not null } question
         && question.ContentExpiresAtUtc > ServerNowUtc
-        && protector.Unprotect(row.OwnerUserId, row.Id, question.TurnId, "question", question.PayloadRevision, protectedQuestion) is { } plaintext
+        && ReadTitleQuestion(row, question, titleQuestions) is { } plaintext
         && plaintext.Trim().Length == 0;
+
+    private string? ReadTitleQuestion(AiConversationRow row, AiConversationQuestionRow question, Dictionary<Guid, string?>? titleQuestions)
+    {
+        if (titleQuestions is not null && titleQuestions.TryGetValue(question.TurnId, out var known)) return known;
+
+        var plaintext = protector.Unprotect(row.OwnerUserId, row.Id, question.TurnId, "question", question.PayloadRevision, question.ProtectedQuestion!);
+        titleQuestions?.Add(question.TurnId, plaintext);
+        return plaintext;
+    }
 
     public Result<AiAssistantTurnResponse> Map(AiAssistantTurnRow row, bool canRead, int pollingAfterSeconds) =>
         Map(row, canRead, pollingAfterSeconds, new Decryption());
