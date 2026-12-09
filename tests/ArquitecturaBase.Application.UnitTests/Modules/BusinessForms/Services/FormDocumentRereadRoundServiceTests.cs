@@ -96,17 +96,67 @@ public sealed class FormDocumentRereadRoundServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.ProcessNextAsync(Ct));
     }
 
+    [Fact]
+    public async Task Round_schedules_fallback_retry_when_applying_a_completed_extraction_fails_transiently_even_without_due_proposals()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+        var fixture = new FormDocumentProposalFixture { NextRereadAtUtc = null };
+        var processor = new FakeRereadProcessor { Progressed = false, RetrySoon = true };
+        var service = new FormDocumentRereadRoundService(processor, fixture, clock);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), await service.ProcessNextAsync(Ct));
+
+        fixture.NextRereadAtUtc = now.UtcDateTime.AddHours(2);
+        Assert.Equal(TimeSpan.FromSeconds(30), await service.ProcessNextAsync(Ct));
+
+        fixture.NextRereadAtUtc = now.UtcDateTime.AddSeconds(10);
+        Assert.Equal(TimeSpan.FromSeconds(10), await service.ProcessNextAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Normal_transient_deferral_in_RecordAsync_resets_prior_consecutive_throws_for_that_document()
+    {
+        var fixture = new FormDocumentProposalFixture();
+        var doc = fixture.Document();
+        var form = fixture.Inbox.AddForm([]);
+        var proposal = fixture.Request([doc.Id]);
+        Assert.True(proposal.Draft(form.DefinitionId, Guid.NewGuid()).IsSuccess);
+        var service = fixture.Rereads();
+
+        var firstWork = (await service.ReserveAsync(proposal.Id, Ct)).Value!;
+        Assert.Equal(1, (await service.RecordThrowAsync(proposal.Id, firstWork.VersionId, doc.Id, Ct)).Value);
+        fixture.Inbox.Clock.Advance(FormDocumentRereadService.Hold);
+
+        var secondWork = (await service.ReserveAsync(proposal.Id, Ct)).Value!;
+        Assert.Equal(1, secondWork.PriorThrows![doc.Id]);
+        Assert.Equal(2, (await service.RecordThrowAsync(proposal.Id, secondWork.VersionId, doc.Id, Ct)).Value);
+        fixture.Inbox.Clock.Advance(FormDocumentRereadService.Hold);
+
+        var thirdWork = (await service.ReserveAsync(proposal.Id, Ct)).Value!;
+        Assert.Equal(2, thirdWork.PriorThrows![doc.Id]);
+        var quotaError = Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "Quota exceeded.", new Dictionary<string, object?> { ["retryAfter"] = 60 });
+        var recorded = await service.RecordAsync(new(proposal.Id, thirdWork.VersionId, doc.Id, quotaError), Ct);
+        Assert.True(recorded.IsSuccess);
+        Assert.False(recorded.Value);
+
+        fixture.Inbox.Clock.Advance(TimeSpan.FromSeconds(61));
+        var fourthWork = (await service.ReserveAsync(proposal.Id, Ct)).Value!;
+        Assert.Equal(0, fourthWork.PriorThrows![doc.Id]);
+    }
+
     private sealed class FakeRereadProcessor : IFormDocumentRereadProcessor
     {
         public bool Progressed { get; set; } = true;
+        public bool RetrySoon { get; set; }
         public Exception? Failure { get; init; }
         public int Calls { get; private set; }
 
-        public Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
+        public Task<FormDocumentRereadRoundOutcome> ProcessDueAsync(CancellationToken cancellationToken)
         {
             Calls++;
             if (Failure is not null) throw Failure;
-            return Task.FromResult(Progressed);
+            return Task.FromResult(new FormDocumentRereadRoundOutcome(Progressed, RetrySoon));
         }
     }
 }

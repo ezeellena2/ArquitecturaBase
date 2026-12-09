@@ -9,7 +9,6 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -124,20 +123,13 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         }
 
         var probe = new RereadRoundProbe();
-        await using var started = factory.WithWebHostBuilder(builder => builder
+        var started = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "true")
             .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<IFormDocumentRereadRoundService>(probe))));
-        try
-        {
-            _ = started.Server;
-            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        }
-        finally
-        {
-            await using var scope = started.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
-        }
+        await using var isolated = new IsolatedApi(started, connection);
+        _ = started.Server;
+        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
     }
 
     [Fact]
@@ -161,14 +153,13 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
                     var inner = (IFormReceivedDocumentExtractionService)ActivatorUtilities.CreateInstance(sp, descriptor.ImplementationType!);
                     return new PoisonDocumentExtractionDecorator(inner, poisonDocumentId, () => Interlocked.Increment(ref poisonThrows));
                 });
-                services.Replace(ServiceDescriptor.Singleton<IFormDocumentRereadProcessor>(sp =>
-                    new HoldAdvancingRereadProcessor(sp.GetRequiredService<FormDocumentRereadProcessor>(), factory)));
             }));
 
         _ = wolverineHost.Server;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(Promptly);
+        var observedScheduledHold = false;
         while (true)
         {
             var first = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(p => p.Id == firstProposalId, timeout.Token));
@@ -176,9 +167,18 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
             if (first.RereadVersionId is not null && first.PendingRereadIds.Length == 0
                 && second.RereadVersionId is not null && second.PendingRereadIds.Length == 0)
             {
+                Assert.True(observedScheduledHold);
                 Assert.Null(first.RereadThrowIds);
                 Assert.Null(first.RereadAfterUtc);
                 break;
+            }
+
+            if (await ScheduledCountAsync(wolverineHost.Services) > 0)
+            {
+                observedScheduledHold = true;
+                factory.Clock.Advance(FormDocumentRereadService.Hold);
+                await wolverineHost.Services.GetRequiredService<Wolverine.IMessageBus>()
+                    .PublishAsync(new FormDocumentRereadsPending());
             }
 
             await Task.Delay(50, timeout.Token);
@@ -198,6 +198,87 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         Assert.Equal(3, secondRereads.Length);
     }
 
+    [Fact]
+    public async Task Startup_drains_more_than_one_batch_of_completed_extractions_without_orphaning_the_remainder()
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
+        var designer = await scenario.PersonAsync("Dora Lote", DesignerPermissions, Ct);
+        await scenario.DbAsync(async db =>
+        {
+            await FormSettingsTestData.SaveAsync(db, Ct, dailyRereadsPerAsker: 50);
+            return 0;
+        });
+
+        var (_, firstDef, firstDocs) = await SeedPublishedProposalAsync(scenario, designer, documentCount: 15);
+        var (_, secondDef, secondDocs) = await SeedPublishedProposalAsync(scenario, designer, documentCount: 10);
+        var allDocs = firstDocs.Concat(secondDocs).ToArray();
+        Assert.Equal(25, allDocs.Length);
+
+        var processor = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
+        await processor.ProcessDueAsync(Ct);
+        var provenance = new AssistantOperationProvenance(
+            "fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "forms-documents");
+        foreach (var submitted in scenario.Engine.Submitted.Where(op => op.Context.FocusDefinitionId == firstDef || op.Context.FocusDefinitionId == secondDef))
+        {
+            scenario.Engine.Complete(designer, new(submitted.RequestId, "failed", null, provenance, "Ai.Assistant.Failed"));
+        }
+
+        await using var wolverineHost = scenario.Host.WithWebHostBuilder(builder => builder
+            .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "true"));
+        _ = wolverineHost.Server;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(Promptly);
+        while (true)
+        {
+            var remaining = await scenario.DbAsync(db => db.Set<FormReceivedDocument>().AsNoTracking()
+                .CountAsync(d => allDocs.Contains(d.Id) && d.ExtractionRequestId != null, timeout.Token));
+            if (remaining == 0)
+            {
+                break;
+            }
+
+            await Task.Delay(50, timeout.Token);
+        }
+    }
+
+    [Fact]
+    public async Task A_deferred_proposal_whose_form_was_deactivated_does_not_block_a_newly_published_proposal_of_the_same_designer()
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
+        var designer = await scenario.PersonAsync("Dora Baja", DesignerPermissions, Ct);
+        var (firstProposalId, firstDefinitionId, _) = await SeedPublishedProposalAsync(scenario, designer);
+
+        scenario.Engine.SubmitFailure = Error.TooManyRequests(
+            "Ai.Assistant.QuotaExceeded",
+            "Quota exceeded.",
+            new Dictionary<string, object?> { ["retryAfter"] = 3600 });
+        var processor = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
+        await processor.ProcessDueAsync(Ct);
+        scenario.Engine.SubmitFailure = null;
+
+        await scenario.DbAsync(async db =>
+        {
+            var definition = await db.Set<BusinessFormDefinition>().SingleAsync(d => d.Id == firstDefinitionId, Ct);
+            Assert.True(definition.Deactivate(definition.Revision, scenario.Publisher, factory.Clock.GetUtcNow().UtcDateTime).IsSuccess);
+            await db.SaveChangesAsync(Ct);
+            return 0;
+        });
+
+        var (secondProposalId, secondDefinitionId, secondDocs) = await SeedPublishedProposalAsync(scenario, designer);
+        await processor.ProcessDueAsync(Ct);
+
+        var firstAfter = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(p => p.Id == firstProposalId, Ct));
+        var secondAfter = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking().SingleAsync(p => p.Id == secondProposalId, Ct));
+        Assert.Equal(3, firstAfter.PendingRereadIds.Length);
+        Assert.Empty(secondAfter.PendingRereadIds);
+        var secondRereads = scenario.Engine.Submitted
+            .Where(op => op.Context.FocusDefinitionId == secondDefinitionId)
+            .Select(op => op.Context.ChannelConversationId!.Value)
+            .ToArray();
+        Assert.Equal(secondDocs.Order(), secondRereads.Order());
+    }
+
     private async Task<IsolatedApi> IsolatedProbeApiAsync(RereadRoundProbe probe)
     {
         var connection = factory.NewDatabaseConnectionString("form_reread_pending");
@@ -209,7 +290,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         await api.Services.SeedDatabaseAsync(Ct);
         var startup = api.Services.GetServices<IHostedService>().OfType<FormDocumentRereadStartup>().Single();
         await (startup.ExecuteTask ?? Task.CompletedTask).WaitAsync(Promptly, Ct);
-        return new IsolatedApi(api);
+        return new IsolatedApi(api, connection);
     }
 
     private static async Task SeedDueProposalAsync(IServiceProvider root, DateTime nowUtc)
@@ -266,11 +347,12 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
 
     private async Task<(Guid ProposalId, Guid DefinitionId, Guid[] DocumentIds)> SeedPublishedProposalAsync(
         FormReceivedDocumentScenario scenario,
-        Guid designer)
+        Guid designer,
+        int documentCount = 3)
     {
         var topicName = "tickets " + new string([.. Guid.NewGuid().ToString("N").Where(char.IsAsciiLetter).Take(8)]);
         var docs = new List<Guid>();
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < documentCount; index++)
         {
             var proposal = FormReceivedDocumentScenario.Proposal([scenario.Form], scenario.Sender, "sure",
                 form => [(form.AmountId, "decimal", "150000", false), (form.OperationId, "shortText", "778899", false)]);
@@ -419,28 +501,23 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         }
     }
 
-    private sealed class HoldAdvancingRereadProcessor(FormDocumentRereadProcessor inner, ApiFactory factory) : IFormDocumentRereadProcessor
-    {
-        public async Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
-        {
-            var progressed = await inner.ProcessDueAsync(cancellationToken);
-            factory.Clock.Advance(FormDocumentRereadService.Hold);
-            return progressed;
-        }
-    }
-
-    private sealed class IsolatedApi(WebApplicationFactory<Program> api) : IAsyncDisposable
+    private sealed class IsolatedApi(WebApplicationFactory<Program> api, string connection) : IAsyncDisposable
     {
         public IServiceProvider Services => api.Services;
 
         public async ValueTask DisposeAsync()
         {
-            await using (var scope = api.Services.CreateAsyncScope())
+            await api.DisposeAsync();
+            using (var pooled = new Npgsql.NpgsqlConnection(connection))
             {
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+                Npgsql.NpgsqlConnection.ClearPool(pooled);
             }
 
-            await api.DisposeAsync();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+            options.UseNpgsql(connection);
+            options.UseOpenIddict<Guid>();
+            await using var db = new TestFeatures.TestDbContext(options.Options);
+            await db.Database.EnsureDeletedAsync(Ct);
         }
     }
 

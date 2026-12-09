@@ -175,4 +175,25 @@ public sealed class FormDocumentProposalTests
         Assert.False(proposal.RereadDue(Now.AddDays(1)));
         Assert.Equal(FormReceivedDocumentErrors.StateConflict, proposal.ClaimReread(Now.AddDays(1), Now.AddDays(2)).Error);
     }
+
+    [Fact]
+    public void Deferring_a_pending_document_without_throwing_resets_its_consecutive_throw_count_while_preserving_other_documents()
+    {
+        Guid[] documents = [Guid.NewGuid(), Guid.NewGuid()];
+        var proposal = FormDocumentProposal.Request(Guid.NewGuid(), Guid.NewGuid(), "es", "UTC", null, documents, Now).Value;
+        var version = Guid.NewGuid();
+        Assert.True(proposal.Draft(Guid.NewGuid(), Guid.NewGuid()).IsSuccess);
+        Assert.True(proposal.StartReread(version, Now, Now.AddMinutes(2)).IsSuccess);
+
+        Assert.Equal(1, proposal.RecordRereadThrow(version, documents[0]));
+        Assert.Equal(2, proposal.RecordRereadThrow(version, documents[0]));
+        Assert.Equal(1, proposal.RecordRereadThrow(version, documents[1]));
+
+        // A normal engine deferral (e.g. 429 quota) without throwing breaks the consecutive throw streak of that document.
+        Assert.True(proposal.DeferReread(Now.AddMinutes(10), documents[0]).IsSuccess);
+        Assert.Equal(0, proposal.RereadThrowsFor(documents[0]));
+        Assert.Equal(1, proposal.RereadThrowsFor(documents[1]));
+
+        Assert.Equal(1, proposal.RecordRereadThrow(version, documents[0]));
+    }
 }

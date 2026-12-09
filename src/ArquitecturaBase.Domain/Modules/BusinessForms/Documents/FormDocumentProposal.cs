@@ -157,9 +157,15 @@ public sealed class FormDocumentProposal : Entity, IAuditable
     }
 
     /// <summary>The engine cannot take them now (its quota or its capacity): the pending ones wait until <paramref name="afterUtc"/>.</summary>
-    public Result DeferReread(DateTime afterUtc)
+    public Result DeferReread(DateTime afterUtc, Guid? clearedDocumentId = null)
     {
         if (afterUtc.Kind != DateTimeKind.Utc) return FormReceivedDocumentErrors.ContentInvalid;
+        if (clearedDocumentId is { } documentId && RereadThrowIds is not null)
+        {
+            var remaining = RereadThrowIds.Where(id => id != documentId).ToArray();
+            RereadThrowIds = remaining.Length == 0 ? null : remaining;
+        }
+
         if (PendingRereadIds.Length > 0) RereadAfterUtc = afterUtc;
         return Result.Success();
     }

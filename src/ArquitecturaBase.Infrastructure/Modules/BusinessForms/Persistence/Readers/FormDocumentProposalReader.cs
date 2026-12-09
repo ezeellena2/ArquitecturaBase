@@ -41,18 +41,36 @@ internal sealed class FormDocumentProposalReader(ApplicationDbContext dbContext)
                where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
                    && (proposal.RereadVersionId == null || proposal.RereadVersionId != version.Id || proposal.PendingRereadIds.Length > 0)
                    && (proposal.PendingRereadIds.Length == 0 || proposal.RereadAfterUtc == null || proposal.RereadAfterUtc <= nowUtc)
-                   && !dbContext.Set<FormDocumentProposal>().Any(other => other.ActorUserId == proposal.ActorUserId && other.Id != proposal.Id
-                       && other.PendingRereadIds.Length > 0 && other.RereadAfterUtc > nowUtc)
+                   && !(from other in dbContext.Set<FormDocumentProposal>().AsNoTracking()
+                        join otherVersion in FormOfferableVersionQuery.ChannelVersions(dbContext) on other.DefinitionId equals otherVersion.DefinitionId
+                        where otherVersion.DocumentReadingJson != null && EF.Functions.JsonContains(otherVersion.DocumentReadingJson, ReadingOn)
+                            && other.ActorUserId == proposal.ActorUserId && other.Id != proposal.Id
+                            && other.PendingRereadIds.Length > 0 && other.RereadAfterUtc > nowUtc
+                        select other.Id).Any()
                orderby proposal.RequestedAtUtc, proposal.Id
                select proposal.Id).Take(maximum).ToListAsync(cancellationToken);
 
     // The documents of a request already read again whose extraction for its form still runs.
-    public async Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken) =>
-        await dbContext.Set<FormReceivedDocument>().AsNoTracking()
+    public async Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(
+        int maximum,
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? excludedIds = null)
+    {
+        var query = dbContext.Set<FormReceivedDocument>().AsNoTracking()
             .Where(document => document.ExtractionRequestId != null && dbContext.Set<FormDocumentProposal>().Any(proposal => proposal.RereadVersionId != null
-                && proposal.DefinitionId == document.ExtractionDefinitionId && proposal.DocumentIds.Contains(document.Id)))
-            .OrderBy(document => document.ExtractionRequestedAtUtc).ThenBy(document => document.Id).Select(document => document.Id).Take(maximum)
+                && proposal.DefinitionId == document.ExtractionDefinitionId && proposal.DocumentIds.Contains(document.Id)));
+        if (excludedIds is { Count: > 0 })
+        {
+            query = query.Where(document => !excludedIds.Contains(document.Id));
+        }
+
+        return await query
+            .OrderBy(document => document.ExtractionRequestedAtUtc)
+            .ThenBy(document => document.Id)
+            .Select(document => document.Id)
+            .Take(maximum)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<DateTime?> FindNextRereadAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {

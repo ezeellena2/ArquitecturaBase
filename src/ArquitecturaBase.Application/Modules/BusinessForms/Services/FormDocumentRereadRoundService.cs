@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -14,12 +15,12 @@ internal sealed class FormDocumentRereadRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        bool progressed;
+        FormDocumentRereadRoundOutcome outcome;
         DateTime nowUtc;
         DateTime? nextDue;
         try
         {
-            progressed = await processor.ProcessDueAsync(cancellationToken);
+            outcome = await processor.ProcessDueAsync(cancellationToken);
             nowUtc = timeProvider.GetUtcNow().UtcDateTime;
             nextDue = await reader.FindNextRereadAtAsync(nowUtc, cancellationToken);
         }
@@ -30,10 +31,15 @@ internal sealed class FormDocumentRereadRoundService(
 
         if (nextDue is not { } due)
         {
-            return null;
+            return outcome.RetrySoon ? FallbackRetryDelay : null;
         }
 
         var wait = due - nowUtc;
-        return wait <= TimeSpan.Zero ? (progressed ? TimeSpan.Zero : FallbackRetryDelay) : wait;
+        if (wait <= TimeSpan.Zero)
+        {
+            return outcome.Progressed ? TimeSpan.Zero : FallbackRetryDelay;
+        }
+
+        return outcome.RetrySoon && wait > FallbackRetryDelay ? FallbackRetryDelay : wait;
     }
 }

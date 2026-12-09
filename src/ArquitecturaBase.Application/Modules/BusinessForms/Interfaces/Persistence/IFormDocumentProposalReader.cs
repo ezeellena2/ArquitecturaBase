@@ -25,7 +25,7 @@ public interface IFormDocumentProposalReader
     /// </summary>
     Task<IReadOnlyList<Guid>> ListRereadsDueAsync(DateTime nowUtc, int maximum, CancellationToken cancellationToken);
     /// <summary>The documents of a request already read again whose extraction for its form still runs, the oldest first, up to <paramref name="maximum"/>.</summary>
-    Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? excludedIds = null);
     /// <summary>Earliest UTC instant when a pending or deferred re-read becomes eligible, or <see langword="null"/> when none remain.</summary>
     Task<DateTime?> FindNextRereadAtAsync(DateTime nowUtc, CancellationToken cancellationToken);
 }

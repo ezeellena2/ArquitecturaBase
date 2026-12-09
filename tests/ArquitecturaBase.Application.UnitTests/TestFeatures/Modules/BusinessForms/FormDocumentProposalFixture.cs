@@ -107,9 +107,21 @@ internal sealed class FormDocumentProposalFixture : IFormDocumentProposalReposit
     public Task LockAskerAsync(Guid actorUserId, CancellationToken cancellationToken) { Locks.Add(("asker", actorUserId)); return Task.CompletedTask; }
     public Task<int> CountRereadsOnDayAsync(Guid actorUserId, DateOnly day, CancellationToken cancellationToken) =>
         Task.FromResult(Proposals.Where(proposal => proposal.ActorUserId == actorUserId).Sum(proposal => proposal.RereadsOn(day)));
-    public Task<bool> ExistsRereadHeldAsync(Guid actorUserId, Guid exceptProposalId, DateTime nowUtc, CancellationToken cancellationToken) =>
-        Task.FromResult(Proposals.Any(proposal => proposal.ActorUserId == actorUserId && proposal.Id != exceptProposalId
-            && proposal.PendingRereadIds.Length > 0 && proposal.RereadAfterUtc > nowUtc));
+    public async Task<bool> ExistsRereadHeldAsync(Guid actorUserId, Guid exceptProposalId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        foreach (var proposal in Proposals.Where(proposal => proposal.ActorUserId == actorUserId && proposal.Id != exceptProposalId
+            && proposal.PendingRereadIds.Length > 0 && proposal.RereadAfterUtc > nowUtc))
+        {
+            if (proposal.DefinitionId is { } definitionId
+                && await Inbox.FindActiveFormAsync(definitionId, cancellationToken) is { AppOnly: false } form
+                && FormDocumentFormPolicy.Reading(form) is { Enabled: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
     public Task<FormDocumentProposal?> GetAsync(Guid proposalId, CancellationToken cancellationToken) =>
         Task.FromResult(Proposals.SingleOrDefault(proposal => proposal.Id == proposalId));
     public Task<FormDocumentProposal?> GetByRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
@@ -134,7 +146,7 @@ internal sealed class FormDocumentProposalFixture : IFormDocumentProposalReposit
     public Task<IReadOnlyList<Guid>> ListRereadsDueAsync(DateTime nowUtc, int maximum, CancellationToken cancellationToken) =>
         throw new NotSupportedException("What the re-reading lists is covered with PostgreSQL.");
     public DateTime? NextRereadAtUtc { get; set; }
-    public Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Guid>> ListRereadingDocumentIdsAsync(int maximum, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? excludedIds = null) =>
         throw new NotSupportedException("What the re-reading lists is covered with PostgreSQL.");
     public Task<DateTime?> FindNextRereadAtAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         Task.FromResult(NextRereadAtUtc);

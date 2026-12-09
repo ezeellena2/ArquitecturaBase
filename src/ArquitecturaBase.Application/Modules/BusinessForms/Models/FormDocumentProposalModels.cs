@@ -81,6 +81,12 @@ public sealed record FormDocumentProposalStoredRow(Guid Id, Guid RequestId, Guid
 public sealed record FormDocumentRereadDueResponse(IReadOnlyList<Guid> ProposalIds, IReadOnlyList<Guid> DocumentIds);
 
 /// <summary>
+/// Resultado de una pasada del procesador de relecturas: si avanzó alguna fila y si una extracción terminada falló de forma transitoria al
+/// aplicarse y requiere reprogramar reintento de respaldo aunque no queden propuestas con documentos pendientes de enviar.
+/// </summary>
+public readonly record struct FormDocumentRereadRoundOutcome(bool Progressed, bool RetrySoon = false);
+
+/// <summary>
 /// A request reserved to read its documents again for the published version of its form, with the context of whoever asked: the documents
 /// still pending for that version, held for this round.
 /// </summary>

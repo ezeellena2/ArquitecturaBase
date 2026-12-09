@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 
 /// <summary>
@@ -6,5 +8,5 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrat
 /// </summary>
 public interface IFormDocumentRereadProcessor
 {
-    Task<bool> ProcessDueAsync(CancellationToken cancellationToken);
+    Task<FormDocumentRereadRoundOutcome> ProcessDueAsync(CancellationToken cancellationToken);
 }

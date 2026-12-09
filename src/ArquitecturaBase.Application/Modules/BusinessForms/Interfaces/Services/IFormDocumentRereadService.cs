@@ -12,8 +12,12 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services
 /// </summary>
 public interface IFormDocumentRereadService
 {
+    public const int BatchSize = 20;
+
     /// <summary>The requests to reserve and the documents whose reading for their form still runs, a batch of each.</summary>
     Task<FormDocumentRereadDueResponse> ListDueAsync(CancellationToken cancellationToken);
+    /// <summary>Lists an additional batch of documents whose reading for their form still runs, skipping those already inspected in the same round.</summary>
+    Task<IReadOnlyList<Guid>> ListRereadingDocumentsAsync(IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken);
     /// <summary>The request's pending documents for its form's published version, held for one round; null when nothing is due for it.</summary>
     Task<Result<FormDocumentRereadWorkResponse?>> ReserveAsync(Guid proposalId, CancellationToken cancellationToken);
     /// <summary>

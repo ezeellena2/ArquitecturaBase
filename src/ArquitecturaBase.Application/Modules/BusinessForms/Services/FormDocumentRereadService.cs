@@ -26,7 +26,7 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
     ISystemSettingsReader settings) : IFormDocumentRereadService
 {
     /// <summary>How many requests to start and extractions to apply one round looks at.</summary>
-    public const int BatchSize = 20;
+    public const int BatchSize = IFormDocumentRereadService.BatchSize;
 
     private async Task<(DateOnly Day, DateTime StartUtc, DateTime EndUtc)> BusinessDayAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         BusinessDay.Of(nowUtc, BusinessDay.Zone((await settings.FindPresentationAsync(cancellationToken)).DefaultTimeZoneId));
@@ -38,6 +38,9 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
     public async Task<FormDocumentRereadDueResponse> ListDueAsync(CancellationToken cancellationToken) =>
         new(await reader.ListRereadsDueAsync(clock.GetUtcNow().UtcDateTime, BatchSize, cancellationToken),
             await reader.ListRereadingDocumentIdsAsync(BatchSize, cancellationToken));
+
+    public Task<IReadOnlyList<Guid>> ListRereadingDocumentsAsync(IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken) =>
+        reader.ListRereadingDocumentIdsAsync(BatchSize, cancellationToken, excludedIds);
 
     public async Task<Result<FormDocumentRereadWorkResponse?>> ReserveAsync(Guid proposalId, CancellationToken cancellationToken)
     {
@@ -98,7 +101,7 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
                 proposal.Reread(request.DocumentId);
                 return true;
             }
-            var deferred = proposal.DeferReread(nowUtc.Add(delay));
+            var deferred = proposal.DeferReread(nowUtc.Add(delay), request.DocumentId);
             return deferred.IsFailure ? deferred.Error : false;
         }, CommitPolicy.OnSuccess, cancellationToken);
     }

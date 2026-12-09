@@ -21,27 +21,74 @@ internal sealed partial class FormDocumentRereadProcessor(
 {
     public const int MaxThrows = 3;
 
-    public async Task<bool> ProcessDueAsync(CancellationToken cancellationToken)
+    public async Task<FormDocumentRereadRoundOutcome> ProcessDueAsync(CancellationToken cancellationToken)
     {
         var progressed = false;
+        var retrySoon = false;
         FormDocumentRereadDueResponse due;
         await using (var scope = scopes.CreateAsyncScope())
         {
             due = await scope.ServiceProvider.GetRequiredService<IFormDocumentRereadService>().ListDueAsync(cancellationToken);
         }
 
-        foreach (var documentId in due.DocumentIds)
+        var rereadingBatch = due.DocumentIds;
+        var seenUnclosedIds = new HashSet<Guid>();
+        while (rereadingBatch.Count > 0 && !cancellationToken.IsCancellationRequested)
         {
-            await StepAsync(async services =>
+            foreach (var documentId in rereadingBatch)
             {
-                var applied = await services.GetRequiredService<IFormReceivedDocumentExtractionService>().ApplyAsync(documentId, cancellationToken);
-                if (applied.IsSuccess && applied.Value.State != "pending")
+                var stepRan = false;
+                var closed = false;
+                await StepAsync(async services =>
                 {
-                    progressed = true;
+                    var applied = await services.GetRequiredService<IFormReceivedDocumentExtractionService>().ApplyAsync(documentId, cancellationToken);
+                    stepRan = true;
+                    if (applied.IsSuccess)
+                    {
+                        if (applied.Value.State != "pending")
+                        {
+                            progressed = true;
+                            closed = true;
+                        }
+                    }
+                    else if (applied.Error == FormDefinitionErrors.Forbidden
+                        || applied.Error == FormReceivedDocumentErrors.NotFound
+                        || applied.Error == FormReceivedDocumentErrors.ExtractionNotFound)
+                    {
+                        closed = true;
+                        if (applied.Error == FormDefinitionErrors.Forbidden)
+                        {
+                            progressed = true;
+                        }
+                    }
+                    else
+                    {
+                        retrySoon = true;
+                    }
+
+                    return applied;
+                }, cancellationToken);
+
+                if (!stepRan)
+                {
+                    retrySoon = true;
                 }
 
-                return applied;
-            }, cancellationToken);
+                if (!closed)
+                {
+                    seenUnclosedIds.Add(documentId);
+                }
+            }
+
+            if (rereadingBatch.Count < IFormDocumentRereadService.BatchSize
+                || cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            await using var nextScope = scopes.CreateAsyncScope();
+            rereadingBatch = await nextScope.ServiceProvider.GetRequiredService<IFormDocumentRereadService>()
+                .ListRereadingDocumentsAsync(seenUnclosedIds, cancellationToken);
         }
 
         foreach (var proposalId in due.ProposalIds)
@@ -114,7 +161,7 @@ internal sealed partial class FormDocumentRereadProcessor(
             }
         }
 
-        return progressed;
+        return new(progressed, retrySoon);
     }
 
     private async Task<int> PersistThrowAsync(
