@@ -167,7 +167,13 @@ public sealed record FormEntryFileInput(Guid FieldId, string Name, string Conten
 /// <summary>The saved response: its number and its state, which is already «PendingApproval» when a rule asks for approval.</summary>
 public sealed record FormEntrySubmitResponse(Guid RecordId, string Number, string State, DateTime SubmittedAtUtc);
 
-public sealed record FormEntryDefinitionRow(Guid DefinitionId, string Prefix, Guid? ActiveVersionId, bool Deactivated, FormEntryVersionRow? Version);
+public sealed record FormEntryDefinitionRow(Guid DefinitionId, string Prefix, Guid? ActiveVersionId, bool Deactivated, FormEntryVersionRow? Version)
+{
+    public string OriginalCulture { get; init; } = "";
+    public string? StandardKey { get; init; }
+    public string? StandardBindingsJson { get; init; }
+    public override string ToString() => "FormEntryDefinitionRow { Content = [REDACTED] }";
+}
 
 public sealed record FormEntryVersionRow(Guid VersionId, long Number, string NameJson, string SubmitLabelJson, string Culture, string SchemaJson)
 {

@@ -57,7 +57,10 @@ internal sealed class FormEntryVersionPolicy(IFormEntryReader reader, FormEntryC
         return (new FormEntryResponse(definitionId, version.VersionId, version.Number, definition.Prefix,
             FormRecordPresentationPolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson), culture), culture,
             FormRecordPresentationPolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(version.SubmitLabelJson), culture),
-            (await settings.FindAsync(cancellationToken)).MaxFileSizeMiB, questions) { IssuePreview = await issues.FindAsync(definitionId, cancellationToken) is not null }, schema);
+            (await settings.FindAsync(cancellationToken)).MaxFileSizeMiB, questions)
+        {
+            IssuePreview = await issues.FindAsync(definition, cancellationToken) is not null,
+        }, schema);
     }
 
     // The (i) of a question: its own help and, after it, what each toggle of a bound question means with the value the form chose

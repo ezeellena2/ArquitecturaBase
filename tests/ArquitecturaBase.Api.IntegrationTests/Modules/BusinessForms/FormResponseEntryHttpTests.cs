@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         using var sent = await first.PostAsync($"/api/forms/entries/{scenario.DefinitionId}", content, Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
+        await scenario.ScopeAsync(services => services.GetRequiredService<IFormSettingsReader>().FindAsync(Ct));
 
         using var sql = factory.CaptureSqlCommands();
         using var detail = await first.GetAsync($"/api/forms/records/{recordId}", Ct);
@@ -130,6 +132,8 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
             && ids.SequenceEqual([scenario.SecondItemId])));
         Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
             && ids.SequenceEqual([scenario.SouthId])));
+        sql.AssertDoesNotTouchTable("BusinessFormsSettings");
+        sql.AssertMaxCommands(32);
     }
 
     [Fact]

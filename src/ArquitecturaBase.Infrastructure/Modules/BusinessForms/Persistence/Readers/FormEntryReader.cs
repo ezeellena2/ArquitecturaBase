@@ -11,17 +11,19 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 
 internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEntryReader
 {
-    public async Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken)
+    public Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken)
     {
-        var definition = await dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(value => value.Id == definitionId)
-            .Select(value => new { value.Prefix, value.ActiveVersionId, Deactivated = value.DeactivatedAtUtc != null }).SingleOrDefaultAsync(cancellationToken);
-        if (definition is null) return null;
-        var target = versionId ?? definition.ActiveVersionId;
-        var version = target is null ? null : await FormOfferableVersionQuery.PublishedVersions(dbContext)
-            .Where(value => value.Id == target && value.DefinitionId == definitionId)
-            .Select(value => new FormEntryVersionRow(value.Id, value.Number, value.NameJson!, value.SubmitLabelJson!, value.Culture!, value.SchemaJson))
-            .SingleOrDefaultAsync(cancellationToken);
-        return new(definitionId, definition.Prefix, definition.ActiveVersionId, definition.Deactivated, version);
+        var published = FormOfferableVersionQuery.PublishedVersions(dbContext);
+        return dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definition.Id == definitionId)
+            .Select(definition => new FormEntryDefinitionRow(definition.Id, definition.Prefix, definition.ActiveVersionId, definition.DeactivatedAtUtc != null,
+                published.Where(version => version.Id == (versionId ?? definition.ActiveVersionId) && version.DefinitionId == definition.Id)
+                    .Select(version => new FormEntryVersionRow(version.Id, version.Number, version.NameJson!, version.SubmitLabelJson!,
+                        version.Culture!, version.SchemaJson)).FirstOrDefault())
+            {
+                OriginalCulture = definition.Culture,
+                StandardKey = definition.StandardKey,
+                StandardBindingsJson = definition.StandardBindingsJson,
+            }).SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken)

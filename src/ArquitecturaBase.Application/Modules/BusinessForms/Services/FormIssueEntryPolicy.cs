@@ -14,12 +14,22 @@ internal sealed class FormIssueEntryPolicy(IEnumerable<IStructuredRecordIssuer> 
     {
         if (!issuers.Any()) return null;
         var definition = await rules.FindDefinitionAsync(definitionId, cancellationToken);
-        if (definition?.StandardKey is not { } key || definition.StandardBindingsJson is not { } bindings) return null;
-        if (issuers.FirstOrDefault(value => value.StandardKey == key) is not { } issuer) return null;
+        if (definition is null) return null;
+        return await FindAsync(definitionId, definition.StandardKey, definition.StandardBindingsJson, definition.OriginalCulture, cancellationToken);
+    }
+
+    public Task<FormIssueEntry?> FindAsync(FormEntryDefinitionRow definition, CancellationToken cancellationToken) =>
+        FindAsync(definition.DefinitionId, definition.StandardKey, definition.StandardBindingsJson, definition.OriginalCulture, cancellationToken);
+
+    private async Task<FormIssueEntry?> FindAsync(Guid definitionId, string? standardKey, string? bindings, string originalCulture,
+        CancellationToken cancellationToken)
+    {
+        if (standardKey is null || bindings is null) return null;
+        if (issuers.FirstOrDefault(value => value.StandardKey == standardKey) is not { } issuer) return null;
         var current = await rules.FindCurrentAsync(definitionId, cancellationToken);
         if (current is null || !FormDraftPolicy.Read<FormRule[]>(current.RulesJson)
                 .Any(rule => rule.Actions.Any(action => action.Kind == "IssueDocument" && action.IssuerId == issuer.IssuerId))) return null;
-        return new(issuer, FormDraftPolicy.Read<Dictionary<string, Guid>>(bindings), definition.OriginalCulture);
+        return new(issuer, FormDraftPolicy.Read<Dictionary<string, Guid>>(bindings), originalCulture);
     }
 }
 
