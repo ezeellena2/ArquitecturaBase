@@ -20,6 +20,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed class FormDashboardQueryTests(ApiFactory factory)
 {
     private const string Zone = "America/Argentina/Buenos_Aires";
+    private const int CatalogResponses = 72;
     private static readonly DateTime October = new(2026, 10, 1, 3, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime November = new(2026, 11, 1, 3, 0, 0, DateTimeKind.Utc);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -97,20 +98,7 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
     [Fact]
     public async Task Catalog_distributions_and_labels_use_the_form_scope_with_many_other_responses()
     {
-        const int targetResponses = 72;
-        const int otherResponses = 4_000;
-        var publisher = await FormDashboardScenario.PersonAsync(factory, "Plan del tablero", [BusinessFormsPermissions.RecordsRead], Ct);
-        var catalogId = await FormDashboardScenario.CatalogAsync(factory, Ct);
-        var item = new FormDashboardItem(catalogId, Guid.NewGuid(), "Opción frecuente", "Common option");
-        var target = FormDashboardScenario.Field("choice", "Opción", "Option", catalog: catalogId);
-        var other = FormDashboardScenario.Field("choice", "Otra opción", "Other option", catalog: catalogId);
-        var definitionId = await FormDashboardScenario.FormAsync(factory, publisher, [target], Ct);
-        var otherDefinitionId = await FormDashboardScenario.FormAsync(factory, publisher, [other], Ct);
-        await FormDashboardScenario.AddAsync(factory, definitionId, Responses(target, targetResponses), Ct);
-        await FormDashboardScenario.AddAsync(factory, otherDefinitionId, Responses(other, otherResponses), Ct);
-
-        FormDashboardRecord[] Responses(CanonicalFormField field, int count) => Enumerable.Range(0, count)
-            .Select(index => new FormDashboardRecord(publisher, October.AddMinutes(index), [new(field, Item: item)])).ToArray();
+        var (definitionId, fieldId, _, item) = await SeedCatalogPlanPopulationAsync();
 
         await factory.ExecuteScopeAsync(async services =>
         {
@@ -128,9 +116,9 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
             await db.Database.OpenConnectionAsync(Ct);
             recorder.Commands.Clear();
 
-            var distributions = await reader.ListDistributionsAsync(definition, filter, [target.FieldId], [], [], FormDashboardPolicy.Top, Ct);
-            var labels = await reader.ListCatalogLabelsAsync(definition, filter, [target.FieldId], [item.ItemId], Ct);
-            Assert.Equal(targetResponses, Assert.Single(Assert.Single(distributions).Options).Count);
+            var distributions = await reader.ListDistributionsAsync(definition, filter, [fieldId], [], [], FormDashboardPolicy.Top, Ct);
+            var labels = await reader.ListCatalogLabelsAsync(definition, filter, [fieldId], [item.ItemId], Ct);
+            Assert.Equal(CatalogResponses, Assert.Single(Assert.Single(distributions).Options).Count);
             var label = Assert.Single(labels);
             Assert.Equal((item.ItemId, item.Es), (label.ItemId, label.Label));
             Assert.Equal(2, recorder.Commands.Count);
@@ -139,6 +127,67 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
             await AssertIndexedPlanAsync(db, distributionCommand, ["BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences"]);
             await AssertIndexedPlanAsync(db, labelCommand, ["BusinessFormRecords", "BusinessFormRecordReferences"]);
         });
+    }
+
+    [Fact]
+    public async Task Catalog_filter_options_page_and_total_stay_within_the_form()
+    {
+        var (definitionId, fieldId, publisher, item) = await SeedCatalogPlanPopulationAsync();
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            var recorder = new FormResponseCommandRecorder();
+            await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
+                services.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
+            var reader = new FormResponseReader(db, new FormRecordReader(db));
+            var definition = await reader.FindDefinitionAsync(definitionId, Ct);
+            Assert.NotNull(definition);
+            await db.Database.ExecuteSqlRawAsync("""
+                ANALYZE "BusinessFormRecords", "BusinessFormRecordReferences"
+                """, Ct);
+            await db.Database.OpenConnectionAsync(Ct);
+            recorder.Commands.Clear();
+
+            var result = await reader.ListFacetOptionsAsync(definition, new FormRecordFacetRequest
+            {
+                Dimension = "choice",
+                FieldId = fieldId,
+                Filter = new ListFormRecordsRequest { DisplayCulture = "en", OwnerUserId = publisher },
+                Search = "Common",
+                PageSize = 1,
+            }, Ct);
+
+            Assert.Equal(1, result.TotalCount);
+            var option = Assert.Single(result.Items);
+            Assert.Equal((item.ItemId.ToString("D"), item.En), (option.Id, option.Label));
+            Assert.Equal(2, recorder.Commands.Count);
+            Assert.Contains("count(*)", recorder.Commands[0].Sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("count(*)", recorder.Commands[1].Sql, StringComparison.OrdinalIgnoreCase);
+            foreach (var command in recorder.Commands)
+            {
+                Assert.DoesNotContain("\"BusinessFormRecordValues\"", command.Sql, StringComparison.Ordinal);
+                Assert.Contains(command.Parameters, parameter => Equals(parameter.Value, definitionId));
+                await AssertIndexedPlanAsync(db, command, ["BusinessFormRecords", "BusinessFormRecordReferences"]);
+            }
+        });
+    }
+
+    private async Task<(Guid DefinitionId, Guid FieldId, Guid Publisher, FormDashboardItem Item)> SeedCatalogPlanPopulationAsync()
+    {
+        var publisher = await FormDashboardScenario.PersonAsync(factory, "Plan de catálogo", [BusinessFormsPermissions.RecordsRead], Ct);
+        var catalogId = await FormDashboardScenario.CatalogAsync(factory, Ct);
+        var item = new FormDashboardItem(catalogId, Guid.NewGuid(), "Opción frecuente", "Common option");
+        var otherItem = new FormDashboardItem(catalogId, Guid.NewGuid(), "Opción de otro formulario", "Common option of another form");
+        var target = FormDashboardScenario.Field("choice", "Opción", "Option", catalog: catalogId);
+        var other = FormDashboardScenario.Field("choice", "Otra opción", "Other option", catalog: catalogId);
+        var definitionId = await FormDashboardScenario.FormAsync(factory, publisher, [target], Ct);
+        var otherDefinitionId = await FormDashboardScenario.FormAsync(factory, publisher, [other], Ct);
+        await FormDashboardScenario.AddAsync(factory, definitionId, Responses(target, item, CatalogResponses), Ct);
+        await FormDashboardScenario.AddAsync(factory, otherDefinitionId, Responses(other, otherItem, 4_000), Ct);
+        return (definitionId, target.FieldId, publisher, item);
+
+        FormDashboardRecord[] Responses(CanonicalFormField field, FormDashboardItem option, int count) => Enumerable.Range(0, count)
+            .Select(index => new FormDashboardRecord(publisher, October.AddMinutes(index), [new(field, Item: option)])).ToArray();
     }
 
     // A form with that many numbers, choices of three options and dates, and forty responses in October with every question answered.

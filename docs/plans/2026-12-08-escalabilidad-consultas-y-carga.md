@@ -296,7 +296,7 @@ Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** 
 
 ### Ticket EC-4 · Formularios: Tablero y Facetas sin `Seq Scan` global, índices por valor, detalle liviano y `FolderFormsDialog` paginado
 
-La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Con 72 respuestas del formulario y 4.000 de otro, el plan del tablero confirma que distribuciones y etiquetas acotan los recorridos a las tablas necesarias e indexadas. La consulta de opciones está separada de los conteos publicados. Queda su plan representativo.
+La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Con 72 respuestas del formulario y 4.000 de otro, el plan del tablero confirma que distribuciones y etiquetas acotan los recorridos a las tablas necesarias e indexadas. La consulta de opciones está separada de los conteos publicados. Con la misma distribución, el plan del total y el de la página de opciones acotan las etiquetas históricas al formulario y al propietario, sin recorrido secuencial de respuestas o referencias y sin abrir la tabla de valores.
 
 El detalle conserva `entry` y lee por ID las opciones y las etiquetas de grupo utilizadas. El caso de integración con agrupación aún ejecuta 35 comandos SQL, de modo que el presupuesto total de 6 queda pendiente. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
 
