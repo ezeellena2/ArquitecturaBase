@@ -346,5 +346,9 @@ public sealed class FormCatalogDeletionTests
         public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<ArquitecturaBase.Application.Common.Pagination.PagedResult<FormCatalogItemResponse>> ListItemsAsync(Guid id, ListFormCatalogItemsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ArquitecturaBase.Application.Common.Pagination.PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(
+            Guid catalogId, ListFormCatalogItemsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<FormCatalogDetailSummaryRow> FindDetailSummaryAsync(Guid catalogId, FormCatalogSummaryReadRequest request,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
