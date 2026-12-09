@@ -94,6 +94,53 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
         await ExplainAsync(statements.MaxBy(command => command.Sql.Length)!);
     }
 
+    [Fact]
+    public async Task Catalog_distributions_and_labels_use_the_form_scope_with_many_other_responses()
+    {
+        const int targetResponses = 72;
+        const int otherResponses = 4_000;
+        var publisher = await FormDashboardScenario.PersonAsync(factory, "Plan del tablero", [BusinessFormsPermissions.RecordsRead], Ct);
+        var catalogId = await FormDashboardScenario.CatalogAsync(factory, Ct);
+        var item = new FormDashboardItem(catalogId, Guid.NewGuid(), "Opción frecuente", "Common option");
+        var target = FormDashboardScenario.Field("choice", "Opción", "Option", catalog: catalogId);
+        var other = FormDashboardScenario.Field("choice", "Otra opción", "Other option", catalog: catalogId);
+        var definitionId = await FormDashboardScenario.FormAsync(factory, publisher, [target], Ct);
+        var otherDefinitionId = await FormDashboardScenario.FormAsync(factory, publisher, [other], Ct);
+        await FormDashboardScenario.AddAsync(factory, definitionId, Responses(target, targetResponses), Ct);
+        await FormDashboardScenario.AddAsync(factory, otherDefinitionId, Responses(other, otherResponses), Ct);
+
+        FormDashboardRecord[] Responses(CanonicalFormField field, int count) => Enumerable.Range(0, count)
+            .Select(index => new FormDashboardRecord(publisher, October.AddMinutes(index), [new(field, Item: item)])).ToArray();
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            var recorder = new FormResponseCommandRecorder();
+            await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
+                services.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
+            var responses = new FormResponseReader(db, new FormRecordReader(db));
+            var definition = await responses.FindDefinitionAsync(definitionId, Ct);
+            Assert.NotNull(definition);
+            var reader = new FormDashboardReader(db);
+            var filter = new ListFormRecordsRequest { DisplayCulture = "es" };
+            await db.Database.ExecuteSqlRawAsync("""
+                ANALYZE "BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences"
+                """, Ct);
+            await db.Database.OpenConnectionAsync(Ct);
+            recorder.Commands.Clear();
+
+            var distributions = await reader.ListDistributionsAsync(definition, filter, [target.FieldId], [], [], FormDashboardPolicy.Top, Ct);
+            var labels = await reader.ListCatalogLabelsAsync(definition, filter, [target.FieldId], [item.ItemId], Ct);
+            Assert.Equal(targetResponses, Assert.Single(Assert.Single(distributions).Options).Count);
+            var label = Assert.Single(labels);
+            Assert.Equal((item.ItemId, item.Es), (label.ItemId, label.Label));
+            Assert.Equal(2, recorder.Commands.Count);
+            var distributionCommand = recorder.Commands[0];
+            var labelCommand = recorder.Commands[1];
+            await AssertIndexedPlanAsync(db, distributionCommand, ["BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences"]);
+            await AssertIndexedPlanAsync(db, labelCommand, ["BusinessFormRecords", "BusinessFormRecordReferences"]);
+        });
+    }
+
     // A form with that many numbers, choices of three options and dates, and forty responses in October with every question answered.
     private async Task<Guid> CostFormAsync(Guid publisher, int numbers, int choices, int dates)
     {
@@ -146,10 +193,7 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
     private Task ExplainAsync(FormResponseRecordedCommand statement) => factory.ExecuteDbContextAsync(async db =>
     {
         await db.Database.OpenConnectionAsync(Ct);
-        await using var command = db.Database.GetDbConnection().CreateCommand();
-        command.CommandText = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement.Sql;
-        foreach (var parameter in statement.Parameters) command.Parameters.Add(parameter.Clone());
-        var output = (string)(await command.ExecuteScalarAsync(Ct))!;
+        var output = await ExplainCommandAsync(db, statement);
         using var document = JsonDocument.Parse(output);
         Assert.True(document.RootElement[0].GetProperty("Plan").GetProperty("Actual Rows").GetDouble() > 0);
         var destination = Environment.GetEnvironmentVariable("FORM_DASHBOARD_HTTP_OUTPUT");
@@ -159,4 +203,38 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
             await File.WriteAllTextAsync(Path.Combine(destination, "explain.json"), output, Ct);
         }
     });
+
+    private static async Task<string> ExplainCommandAsync(ApplicationDbContext db, FormResponseRecordedCommand statement)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement.Sql;
+        foreach (var parameter in statement.Parameters) command.Parameters.Add(parameter.Clone());
+        return Assert.IsType<string>(await command.ExecuteScalarAsync(Ct));
+    }
+
+    private static async Task AssertIndexedPlanAsync(ApplicationDbContext db, FormResponseRecordedCommand statement, string[] relations)
+    {
+        var output = await ExplainCommandAsync(db, statement);
+        using var document = JsonDocument.Parse(output);
+        var root = document.RootElement[0].GetProperty("Plan");
+        Assert.True(root.GetProperty("Actual Rows").GetDouble() > 0);
+        var scans = PlanNodes(root).Where(node => node.TryGetProperty("Relation Name", out _)).ToArray();
+        foreach (var relation in relations)
+        {
+            var scansOnRelation = scans.Where(node => node.GetProperty("Relation Name").GetString() == relation).ToArray();
+            Assert.NotEmpty(scansOnRelation);
+            Assert.True(scansOnRelation.All(node => node.GetProperty("Node Type").GetString() != "Seq Scan"), output);
+        }
+    }
+
+    private static IEnumerable<JsonElement> PlanNodes(JsonElement node)
+    {
+        yield return node;
+        if (!node.TryGetProperty("Plans", out var children)) yield break;
+        foreach (var child in children.EnumerateArray())
+        {
+            foreach (var descendant in PlanNodes(child))
+                yield return descendant;
+        }
+    }
 }
