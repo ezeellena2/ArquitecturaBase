@@ -20,13 +20,12 @@ internal static class FormCatalogFieldPresentation
     public static Task<FormCatalogDetailResponse> DescribeAsync(FormCatalogDetailResponse detail, string? fieldsJson,
         string? presentationJson, IReadOnlyList<FormCatalogStoredItemRow> items, IFormCatalogReader reader, bool canReadForms, CancellationToken ct,
         IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null) =>
-        DescribeAsync(detail, FormCatalogFieldPolicy.ReadFields(fieldsJson), presentationJson, items, reader, canReadForms, ct, sourceItems);
+        DescribeAsync(detail, FormCatalogFieldPolicy.ReadFields(fieldsJson), Read(presentationJson), items, reader, canReadForms, ct, sourceItems);
 
     public static async Task<FormCatalogDetailResponse> DescribeAsync(FormCatalogDetailResponse detail, IReadOnlyList<BusinessFormCatalogField> fields,
-        string? presentationJson, IReadOnlyList<FormCatalogStoredItemRow> items, IFormCatalogReader reader, bool canReadForms, CancellationToken ct,
-        IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null, FormCatalogDetailSummary? summary = null)
+        FormCatalogPresentation? presentation, IReadOnlyList<FormCatalogStoredItemRow> items, IFormCatalogReader reader, bool canReadForms, CancellationToken ct,
+        IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>? sourceItems = null, FormCatalogDetailSummaryRow? summary = null)
     {
-        var presentation = presentationJson is null ? null : JsonSerializer.Deserialize<FormCatalogPresentation>(presentationJson, JsonSerializerOptions.Web);
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
         var values = items.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
         var responses = new List<FormCatalogFieldResponse>();
@@ -51,6 +50,32 @@ internal static class FormCatalogFieldPresentation
             Fields = responses, Presentation = presentation,
             PresentationCheck = summary?.PresentationCheck ?? Check(presentation, fields, items, choices, detail.ValueType, Cultures(detail.Name), values),
         };
+    }
+
+    public static FormCatalogPresentation? Read(string? json) =>
+        json is null ? null : JsonSerializer.Deserialize<FormCatalogPresentation>(json, JsonSerializerOptions.Web);
+
+    public static FormCatalogSummaryReadRequest SummaryRequest(FormCatalogDetailResponse detail, IReadOnlyList<BusinessFormCatalogField> fields,
+        FormCatalogPresentation? presentation)
+    {
+        var cultures = Cultures(detail.Name).Select(culture =>
+        {
+            var format = DisplayNumbers.Culture(culture).NumberFormat;
+            return new FormCatalogSummaryCulture(culture, format.NumberGroupSeparator, format.NumberDecimalSeparator,
+                FormCatalogTexts.Get("Yes", culture), FormCatalogTexts.Get("No", culture));
+        }).ToArray();
+        var activeFields = fields.Where(field => field.IsActive).ToDictionary(field => field.Id.ToString("D"), StringComparer.Ordinal);
+        var parts = presentation is null ? null :
+            Parts("title", presentation.Title).Concat(Parts("description", presentation.Description)).OfType<FormCatalogSummaryPart>().ToArray();
+        return new(fields.Select(field => field.Id).ToArray(), cultures, parts, FormCatalogPresentationPolicy.Separator);
+
+        IEnumerable<FormCatalogSummaryPart?> Parts(string kind, IReadOnlyList<string> keys) => keys.Select((key, position) => key switch
+        {
+            "text" or "detail" or "code" => new FormCatalogSummaryPart(kind, position, key, key),
+            "value" => new FormCatalogSummaryPart(kind, position, key, detail.ValueType.ToLowerInvariant()),
+            _ => activeFields.TryGetValue(key, out var field)
+                ? new FormCatalogSummaryPart(kind, position, key, field.Type, field.SourceCatalogId) : null,
+        });
     }
 
     // The catalog's languages: the original, whose name is required, plus the translation when its name is written.

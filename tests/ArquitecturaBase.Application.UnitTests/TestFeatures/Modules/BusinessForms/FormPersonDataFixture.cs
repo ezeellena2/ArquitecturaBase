@@ -161,8 +161,8 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
     public Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>([]);
 
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
-        IReadOnlyList<string> cultures, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<FormCatalogDetailSummaryRow> FindDetailSummaryAsync(Guid catalogId, FormCatalogSummaryReadRequest request,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
         CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();

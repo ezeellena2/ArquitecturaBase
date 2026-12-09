@@ -65,6 +65,8 @@ public sealed class FormCatalogFieldServiceTests
         reader.Items[catalog.Id] = [new(item.Id, catalog.Id, item.Code, item.TextEs, null, null, null, 1, true, FieldValuesJson: fieldValues)];
         var result = await Service(catalog, reader, new()).GetAsync(catalog.Id, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
+        Assert.Equal(0, reader.FullItemReads);
+        Assert.Equal(1, reader.SummaryReads);
         Assert.Equal(1, Assert.Single(result.Value.Fields!).ValuesCount);
         Assert.Equal(["es", "en"], result.Value.PresentationCheck!.Cultures.Select(check => check.Culture));
         Assert.All(result.Value.PresentationCheck.Cultures, check =>
@@ -99,7 +101,7 @@ public sealed class FormCatalogFieldServiceTests
         Assert.True(result.IsSuccess);
         Assert.Equal([2, 1], result.Value.Fields!.Select(field => field.ValuesCount));
         Assert.Equal(0, reader.FullItemReads);
-        Assert.Equal(1, reader.DefaultSummaryReads);
+        Assert.Equal(1, reader.SummaryReads);
     }
 
     [Fact]

@@ -191,6 +191,11 @@ public sealed partial class FormCatalogEndpointsTests
             Assert.Equal(0, check.GetProperty("descriptionTooLongCount").GetInt32());
         });
         Assert.Equal(new string('x', 25) + " · Source choice", checks[1].GetProperty("titleExamples")[0].GetProperty("title").GetString());
+        using var read = await client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        var detail = await read.ReadJsonAsync();
+        Assert.True(JsonElement.DeepEquals(catalog.GetProperty("presentationCheck"), detail.GetProperty("presentationCheck")));
+        Assert.Equal(1, detail.GetProperty("fields")[0].GetProperty("valuesCount").GetInt32());
         await ExportBilingualResponseAsync(saved, "fields-presentation");
         using var items = await client.GetAsync(path + "/items", Ct);
         var choice = (await items.ReadJsonAsync()).GetProperty("items")[0];
@@ -200,6 +205,14 @@ public sealed partial class FormCatalogEndpointsTests
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         Assert.Equal("Forms.Catalog.SourceInUse", (await blocked.ReadJsonAsync()).GetProperty("code").GetString());
         await ExportBilingualResponseAsync(blocked, "fields-source-in-use");
+
+        using var renamedSource = await client.PutAsJsonAsync($"/api/forms/catalogs/{sourceId}",
+            new { expectedRevision = 1, name = texts, description = texts, items = new[] { Item("option", optionId, "CHOICE", "Una opción nueva", "A new option", true) } }, Ct);
+        Assert.Equal(HttpStatusCode.OK, renamedSource.StatusCode);
+        using var current = await client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        var currentChecks = (await current.ReadJsonAsync()).GetProperty("presentationCheck").GetProperty("cultures");
+        Assert.Equal(new string('x', 25) + " · A new option", currentChecks[1].GetProperty("titleExamples")[0].GetProperty("title").GetString());
     }
 
     [Fact]

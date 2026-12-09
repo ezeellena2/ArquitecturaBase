@@ -9,7 +9,7 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
 {
     public int UsageReads { get; private set; }
     public int FullItemReads { get; private set; }
-    public int DefaultSummaryReads { get; private set; }
+    public int SummaryReads { get; private set; }
     public bool SourceInUse { get; set; }
     public List<FormCatalogFieldUsageRow> Uses { get; } = [];
     public Dictionary<Guid, FormCatalogStoredRow> Catalogs { get; } = [];
@@ -44,15 +44,20 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         FullItemReads++;
         return Task.FromResult(Items.GetValueOrDefault(catalogId) ?? (IReadOnlyList<FormCatalogStoredItemRow>)[]);
     }
-    public Task<FormCatalogDetailSummary> FindDefaultDetailSummaryAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds,
-        IReadOnlyList<string> cultures, CancellationToken cancellationToken)
+    public async Task<FormCatalogDetailSummaryRow> FindDetailSummaryAsync(Guid catalogId, FormCatalogSummaryReadRequest request,
+        CancellationToken cancellationToken)
     {
-        DefaultSummaryReads++;
+        SummaryReads++;
+        var catalog = Catalogs[catalogId];
+        var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
+        var presentation = FormCatalogFieldPresentation.Read(catalog.PresentationJson);
         var items = Items.GetValueOrDefault(catalogId) ?? [];
         var values = items.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
-        var counts = fieldIds.ToDictionary(id => id, id => values.Count(value => value.ContainsKey(id.ToString("D"))));
-        var check = FormCatalogFieldPresentation.Check(null, [], items, new Dictionary<Guid, FormCatalogStoredItemRow>(), "Text", cultures, values);
-        return Task.FromResult(new FormCatalogDetailSummary(counts, check));
+        var counts = request.FieldIds.ToDictionary(id => id, id => values.Count(value => value.ContainsKey(id.ToString("D"))));
+        var sources = await FormCatalogFieldPresentation.ReferencedChoicesAsync(fields, values, this, cancellationToken);
+        var check = FormCatalogFieldPresentation.Check(presentation, fields, items, sources, catalog.ValueType,
+            request.Cultures.Select(language => language.Culture).ToArray(), values);
+        return new(counts, check);
     }
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));

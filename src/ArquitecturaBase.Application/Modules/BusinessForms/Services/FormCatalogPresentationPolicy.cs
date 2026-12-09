@@ -6,6 +6,7 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal static class FormCatalogPresentationPolicy
 {
+    public const string Separator = " · ";
     public static FormCatalogShown Compose(FormCatalogPresentation? presentation, IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -35,5 +36,5 @@ internal static class FormCatalogPresentationPolicy
             && StorableText.IsStorable(shown.Description));
 
     private static string Join(IReadOnlyList<string> parts, IReadOnlyDictionary<string, string?> values) =>
-        string.Join(" · ", parts.Select(part => values.GetValueOrDefault(part)).Where(value => !string.IsNullOrWhiteSpace(value)));
+        string.Join(Separator, parts.Select(part => values.GetValueOrDefault(part)).Where(value => !string.IsNullOrWhiteSpace(value)));
 }
