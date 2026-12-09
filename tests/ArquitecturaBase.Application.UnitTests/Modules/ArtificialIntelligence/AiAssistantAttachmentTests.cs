@@ -1,5 +1,4 @@
 using System.Text.Json;
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Channels.SystemQueries;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -480,7 +479,7 @@ public sealed partial class AiAssistantAttachmentTests
         public async Task<Result<AiAssistantExecutionContextResponse>> PrepareAsync()
         {
             var dispatch = new AiAssistantDispatchService(Fixture.Store, Fixture.Work, new(Fixture.Store, Fixture.Store, Fixture.Store, guard, catalog),
-                Fixture.Protector, limits, Fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, new DisabledAssistantOperationCompletionSignal());
+                Fixture.Protector, limits, Fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);
             var claimed = await dispatch.ClaimAsync(Ct);
             Assert.True(claimed.IsSuccess);
             return await new AiAssistantContextPolicy(Fixture.Store, Fixture.Store, guard, Responses,

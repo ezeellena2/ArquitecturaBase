@@ -15,29 +15,40 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
 {
     public async Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
     {
+        if (bindingId is { } requestedId)
+        {
+            return await ProcessCandidatesAsync([requestedId], cancellationToken) is not null;
+        }
+
+        IReadOnlyList<Guid> bindingIds;
+        try
+        {
+            await using var candidates = scopes.CreateAsyncScope();
+            bindingIds = await candidates.ServiceProvider.GetRequiredService<IWhatsAppFlowDeprecationService>()
+                .ListDueBindingIdsAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogUnknown(logger, exception.GetType().Name);
+            return false;
+        }
+
+        return await ProcessCandidatesAsync(bindingIds, cancellationToken) is not null;
+    }
+
+    public async Task<Guid?> ProcessCandidatesAsync(IReadOnlyList<Guid> candidateBindingIds, CancellationToken cancellationToken)
+    {
         WhatsAppFlowDeprecationWorkResponse? work = null;
         try
         {
-            IReadOnlyList<Guid> bindingIds;
-            if (bindingId is { } requestedId)
-            {
-                bindingIds = [requestedId];
-            }
-            else
-            {
-                await using var candidates = scopes.CreateAsyncScope();
-                bindingIds = await candidates.ServiceProvider.GetRequiredService<IWhatsAppFlowDeprecationService>()
-                    .ListDueBindingIdsAsync(cancellationToken);
-            }
-
-            foreach (var candidateId in bindingIds)
+            foreach (var candidateId in candidateBindingIds)
             {
                 await using var reservation = scopes.CreateAsyncScope();
                 var result = await reservation.ServiceProvider.GetRequiredService<IWhatsAppFlowDeprecationService>()
                     .ReserveAsync(candidateId, cancellationToken);
                 if (result.IsFailure)
                 {
-                    return false;
+                    return null;
                 }
 
                 if (result.Value is null)
@@ -52,18 +63,18 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogUnknown(logger, exception.GetType().Name);
-            return false;
+            return null;
         }
 
         if (work is null)
         {
-            return false;
+            return null;
         }
 
         var remaining = work.LeaseExpiresAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero)
         {
-            return true;
+            return work.BindingId;
         }
 
         using var deadline = new CancellationTokenSource(remaining, timeProvider);
@@ -89,7 +100,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
                 dispatchToken.ThrowIfCancellationRequested();
                 if (work.LeaseExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime)
                 {
-                    return true;
+                    return work.BindingId;
                 }
 
                 var provider = dispatch.ServiceProvider.GetRequiredService<IWhatsAppFlowProvider>();
@@ -99,7 +110,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
                         .MarkEffectStartedAsync(work, dispatchToken);
                     if (marked.IsFailure)
                     {
-                        return true;
+                        return work.BindingId;
                     }
 
                     dispatchToken.ThrowIfCancellationRequested();
@@ -163,7 +174,7 @@ internal sealed partial class WhatsAppFlowDeprecationProcessor(
             LogUnknown(logger, exception.GetType().Name);
         }
 
-        return true;
+        return work.BindingId;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The WhatsApp Flow retirement outcome could not be confirmed after {ExceptionType}; durable recovery will inspect its state before another effect.")]

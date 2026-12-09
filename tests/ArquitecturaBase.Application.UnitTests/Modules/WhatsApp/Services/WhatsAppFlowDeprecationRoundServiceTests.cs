@@ -19,7 +19,8 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         host.Schedule.Add(new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Host.Now.UtcDateTime, null, null, null, false));
 
         Assert.Null(await host.Service.ProcessNextAsync(Ct));
-        Assert.Equal(1, host.ProcessorCalls);
+        Assert.Equal(0, host.ProcessorCalls);
+        Assert.Equal(1, host.ScheduleReads);
     }
 
     [Fact]
@@ -32,9 +33,11 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         host.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
 
         Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(1, host.ScheduleReads);
 
         host.Progressed = false;
         Assert.Equal(TimeSpan.FromSeconds(30), await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(2, host.ScheduleReads);
     }
 
     [Fact]
@@ -81,7 +84,11 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
     [Fact]
     public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
     {
+        var definitionId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
         var failing = new Host { Failure = new TimeoutException("Meta API failed for ana@example.com") };
+        failing.Unused.Add(new(definitionId, versionId));
+        failing.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.Service.ProcessNextAsync(Ct));
 
         Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
@@ -89,6 +96,8 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         Assert.Null(exception.InnerException);
 
         var canceled = new Host { Failure = new OperationCanceledException("canceled") };
+        canceled.Unused.Add(new(definitionId, versionId));
+        canceled.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.Service.ProcessNextAsync(Ct));
     }
 
@@ -100,20 +109,29 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         public bool Progressed { get; set; } = true;
         public Exception? Failure { get; init; }
         public int ProcessorCalls { get; private set; }
+        public int ScheduleReads { get; private set; }
         public List<WhatsAppFlowDeprecationScheduleRow> Schedule { get; } = [];
         public HashSet<StructuredFormVersionReference> Unused { get; } = [];
         public WhatsAppFlowDeprecationRoundService Service => new(this, this, this, Clock);
 
-        public Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken)
+        public Task<bool> ProcessNextAsync(Guid? bindingId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Guid?> ProcessCandidatesAsync(IReadOnlyList<Guid> candidateBindingIds, CancellationToken cancellationToken)
         {
-            Assert.Null(bindingId);
+            Assert.NotEmpty(candidateBindingIds);
             ProcessorCalls++;
             if (Failure is not null) throw Failure;
-            return Task.FromResult(Progressed);
+            return Task.FromResult<Guid?>(Progressed ? candidateBindingIds[0] : null);
         }
 
-        public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>>(Schedule);
+        public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken)
+        {
+            ScheduleReads++;
+            return Task.FromResult<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>>(Schedule);
+        }
+
+        public Task<WhatsAppFlowDeprecationScheduleRow?> FindDeprecationScheduleAsync(Guid bindingId, DateTime nowUtc, CancellationToken cancellationToken) =>
+            Task.FromResult(Schedule.SingleOrDefault(row => row.BindingId == bindingId));
 
         public Task LockSelectionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -125,7 +143,6 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> ExistsOpenVersionWorkAsync(Guid versionId, DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

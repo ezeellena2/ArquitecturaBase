@@ -28,17 +28,24 @@ internal sealed class WhatsAppFlowReader(ApplicationDbContext dbContext) : IWhat
                     .Select(binding => new WhatsAppFlowBindingRow(binding.Id, binding.Culture, binding.TechnicalName, binding.ProtectedProjection,
                         binding.MetaFlowId, binding.State.ToString(), binding.Step.ToString(), binding.FailureCode, binding.DiagnosticsJson)).ToArray()))
             .SingleOrDefaultAsync(cancellationToken);
-    public async Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
-        await DueDeprecationRows(nowUtc).OrderBy(binding => binding.DeprecationNextCheckAtUtc ?? binding.CreatedAtUtc)
-            .ThenBy(binding => binding.Id).Select(binding => binding.Id).Take(20).ToArrayAsync(cancellationToken);
-
     public async Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(
         DateTime nowUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        await DeprecationScheduleRows(nowUtc).ToArrayAsync(cancellationToken);
+
+    public Task<WhatsAppFlowDeprecationScheduleRow?> FindDeprecationScheduleAsync(
+        Guid bindingId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken) =>
+        DeprecationScheduleRows(nowUtc)
+            .Where(row => row.BindingId == bindingId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    private IQueryable<WhatsAppFlowDeprecationScheduleRow> DeprecationScheduleRows(DateTime nowUtc)
     {
         var pending = WhatsAppFlowSessionQuery.Pending(dbContext);
         var replies = WhatsAppFlowSessionQuery.WithPendingReplies(dbContext);
-        return await (
+        return
             from binding in dbContext.Set<WhatsAppFlowBinding>().AsNoTracking()
             join operation in dbContext.Set<WhatsAppFlowOperation>().AsNoTracking() on binding.OperationId equals operation.Id
             where binding.State == WhatsAppFlowPublicationState.Published
@@ -55,16 +62,8 @@ internal sealed class WhatsAppFlowReader(ApplicationDbContext dbContext) : IWhat
                 pending.Where(session => session.VersionId == binding.VersionId && session.ExpiresAtUtc > nowUtc)
                     .Select(session => (DateTime?)session.ExpiresAtUtc)
                     .Max(),
-                replies.Any(session => session.VersionId == binding.VersionId)))
-            .ToArrayAsync(cancellationToken);
+                replies.Any(session => session.VersionId == binding.VersionId));
     }
-
-    private IQueryable<WhatsAppFlowBinding> DueDeprecationRows(DateTime nowUtc) => dbContext.Set<WhatsAppFlowBinding>().AsNoTracking()
-        .Where(binding => binding.State == WhatsAppFlowPublicationState.Published && binding.MetaFlowId != null
-            && binding.DeprecationState != WhatsAppFlowDeprecationState.Deprecated
-            && (binding.DeprecationLeaseExpiresAtUtc == null || binding.DeprecationLeaseExpiresAtUtc <= nowUtc)
-            && (binding.DeprecationNextCheckAtUtc == null || binding.DeprecationNextCheckAtUtc <= nowUtc)
-            && !WhatsAppFlowSessionQuery.OpenWork(dbContext, nowUtc).Any(session => session.VersionId == binding.VersionId));
 
     public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) =>
         (from binding in dbContext.Set<WhatsAppFlowBinding>().AsNoTracking()

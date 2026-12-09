@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Channels;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -176,6 +177,81 @@ public sealed partial class AiAssistantDispatchServiceTests
         };
         Assert.True((await host.Service.RecordProgressAsync(host.Claim, new(host.Context(), null, [], null), Ct)).IsSuccess);
         Assert.Equal("fixture-manual", Assert.Single(host.CompletionSignal.Channels));
+    }
+
+    [Fact]
+    public async Task Reconciling_an_expired_channel_operation_in_retention_notifies_its_consumer_once_in_the_same_unit_of_work()
+    {
+        var host = new NeutralHost(false);
+        host.Store.Expired = true;
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiAssistantRepository>(host.Store);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>(host.Work);
+        services.AddSingleton(new AiAssistantLimits());
+        services.AddSingleton<TimeProvider>(host.Clock);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<AiAssistantRetentionService>>(NullLogger<AiAssistantRetentionService>.Instance);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUserReader>(new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts());
+        services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiConnectionReader>(host.Store);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.ISystemSettingsReader>(new FakeSystemSettingsReader());
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IAssistantOperationCompletionSignal>(host.CompletionSignal);
+        await using var provider = services.BuildServiceProvider();
+
+        var retention = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<AiAssistantRetentionService>(provider);
+        host.CompletionSignal.BeforeNotify = () =>
+        {
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(0, host.Work.Commits);
+            Assert.Equal(AiAssistantTurnState.Expired, host.Store.Turn.State);
+        };
+
+        var reconciled = await retention.ReconcileExpiredBatchAsync(Ct);
+        Assert.True(reconciled.IsSuccess);
+        Assert.Equal(1, reconciled.Value);
+        Assert.Equal(1, host.Work.Commits);
+        Assert.Equal("fixture-manual", Assert.Single(host.CompletionSignal.Channels));
+        Assert.Equal((host.Store.Turn.RequestId, host.Store.Turn.ChannelConversationId), Assert.Single(host.CompletionSignal.Operations));
+
+        // Si ya estaba terminal, una segunda pasada no vuelve a notificar.
+        var second = await retention.ReconcileExpiredBatchAsync(Ct);
+        Assert.True(second.IsSuccess);
+        Assert.Single(host.CompletionSignal.Channels);
+    }
+
+    [Fact]
+    public async Task Purging_an_active_channel_turn_of_a_deleted_owner_cancels_and_notifies_its_consumer_in_the_same_unit_of_work()
+    {
+        var host = new NeutralHost(false);
+        Assert.True(host.Store.Turn.Release(host.Claim.Fence, host.Clock.GetUtcNow().UtcDateTime).IsSuccess);
+        Assert.Equal(AiAssistantTurnState.Pending, host.Store.Turn.State);
+        host.Store.Purgeable = true;
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiAssistantRepository>(host.Store);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>(host.Work);
+        services.AddSingleton(new AiAssistantLimits());
+        services.AddSingleton<TimeProvider>(host.Clock);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<AiAssistantRetentionService>>(NullLogger<AiAssistantRetentionService>.Instance);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUserReader>(new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts());
+        services.AddSingleton<ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence.IAiConnectionReader>(host.Store);
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.ISystemSettingsReader>(new FakeSystemSettingsReader());
+        services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IAssistantOperationCompletionSignal>(host.CompletionSignal);
+        await using var provider = services.BuildServiceProvider();
+
+        var retention = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<AiAssistantRetentionService>(provider);
+        host.CompletionSignal.BeforeNotify = () =>
+        {
+            Assert.True(host.Work.InTransaction);
+            Assert.Equal(0, host.Work.Commits);
+            Assert.Equal(AiAssistantTurnState.Canceled, host.Store.Turn.State);
+        };
+
+        var purged = await retention.PurgeBatchAsync(Ct);
+        Assert.True(purged.IsSuccess);
+        Assert.Equal(1, host.Work.Commits);
+        Assert.Equal("fixture-manual", Assert.Single(host.CompletionSignal.Channels));
+        Assert.Equal((host.Store.Turn.RequestId, host.Store.Turn.ChannelConversationId), Assert.Single(host.CompletionSignal.Operations));
     }
 
     private static async Task<AiAssistantAdvanceResponse> PrepareProposalAsync(NeutralHost host)

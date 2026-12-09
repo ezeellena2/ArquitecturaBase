@@ -20,7 +20,7 @@ public sealed class WhatsAppFlowDeprecationQueryTests
     {
         using var services = Services(); using var scope = services.CreateScope();
         var reader = scope.ServiceProvider.GetRequiredService<IWhatsAppFlowReader>();
-        var method = reader.GetType().GetMethod("DueDeprecationRows", BindingFlags.NonPublic | BindingFlags.Instance);
+        var method = reader.GetType().GetMethod("DeprecationScheduleRows", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(method);
         var sql = Assert.IsAssignableFrom<IQueryable>(method.Invoke(reader, [Now])).ToQueryString();
         foreach (var name in new[] { "VersionId", "DeprecationState", "DeprecationLeaseExpiresAtUtc", "DeprecationNextCheckAtUtc",

@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Time;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using Microsoft.Extensions.Logging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
@@ -11,13 +12,43 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
-internal sealed class AiAssistantRetentionService(IAiAssistantRepository repository, IUnitOfWork unitOfWork,
-    AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantRetentionService> logger,
-    IUserReader users, IAiConnectionReader connections, ISystemSettingsReader settings) : IAiAssistantRetentionService
+internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
 {
     // I2: a Home recording or reading that no turn named lasts a day, like an orphan copy of the private storage.
     private const int UnnamedSourceHours = 24;
 
+    private readonly IAiAssistantRepository repository;
+    private readonly IUnitOfWork unitOfWork;
+    private readonly AiAssistantLimits limits;
+    private readonly TimeProvider timeProvider;
+    private readonly ILogger<AiAssistantRetentionService> logger;
+    private readonly IUserReader users;
+    private readonly IAiConnectionReader connections;
+    private readonly ISystemSettingsReader settings;
+    private readonly IReadOnlyList<IAssistantOperationCompletionSignal> completionSignals;
+
+    public AiAssistantRetentionService(IAiAssistantRepository repository, IUnitOfWork unitOfWork,
+        AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantRetentionService> logger,
+        IUserReader users, IAiConnectionReader connections, ISystemSettingsReader settings,
+        IEnumerable<IAssistantOperationCompletionSignal> completionSignals)
+    {
+        this.repository = repository;
+        this.unitOfWork = unitOfWork;
+        this.limits = limits;
+        this.timeProvider = timeProvider;
+        this.logger = logger;
+        this.users = users;
+        this.connections = connections;
+        this.settings = settings;
+        this.completionSignals = [.. completionSignals];
+    }
+
+    internal AiAssistantRetentionService(IAiAssistantRepository repository, IUnitOfWork unitOfWork,
+        AiAssistantLimits limits, TimeProvider timeProvider, ILogger<AiAssistantRetentionService> logger,
+        IUserReader users, IAiConnectionReader connections, ISystemSettingsReader settings)
+        : this(repository, unitOfWork, limits, timeProvider, logger, users, connections, settings, [])
+    {
+    }
 
     // A poll (I10): it runs every second, so it does not go through OperationLog; the scheduler logs a failure in Warning.
     public Task<Result<int>> ReconcileExpiredBatchAsync(CancellationToken cancellationToken) =>
@@ -28,7 +59,15 @@ internal sealed class AiAssistantRetentionService(IAiAssistantRepository reposit
             var turns = await repository.ListExpiredAsync(now, limits.PendingSeconds, limits.LeaseGraceSeconds, limits.MaintenanceBatchSize, ct);
             foreach (var owner in turns.Select(t => t.OwnerUserId).Distinct().Order()) await repository.LockActorAsync(owner, ct);
             foreach (var conversation in turns.Select(t => t.ConversationId).Distinct().Order()) await repository.LockConversationAsync(conversation, ct);
-            foreach (var turn in turns) turn.Reconcile(now, limits.PendingSeconds, limits.LeaseGraceSeconds);
+            foreach (var turn in turns)
+            {
+                var wasTerminal = IsTerminal(turn.State);
+                turn.Reconcile(now, limits.PendingSeconds, limits.LeaseGraceSeconds);
+                if (!wasTerminal && IsTerminal(turn.State))
+                {
+                    await NotifyCompletionAsync(turn, ct);
+                }
+            }
             return Result.Success(turns.Count);
         }, CommitPolicy.OnSuccess, cancellationToken);
 
@@ -61,7 +100,12 @@ internal sealed class AiAssistantRetentionService(IAiAssistantRepository reposit
             {
                 if (deletedOwners.Contains(turn.OwnerUserId))
                 {
+                    var wasTerminal = IsTerminal(turn.State);
                     turn.RequestCancellation(now);
+                    if (!wasTerminal && IsTerminal(turn.State))
+                    {
+                        await NotifyCompletionAsync(turn, ct);
+                    }
                     var conversation = await repository.GetConversationAsync(turn.OwnerUserId, turn.ConversationId, ct);
                     conversation?.Remove(now);
                 }
@@ -95,6 +139,21 @@ internal sealed class AiAssistantRetentionService(IAiAssistantRepository reposit
                 repository.AddUsageMonth(usage);
             }
             usage.Add(row.Usage.Requests, row.Usage.UnknownUsageRequests, row.Usage.InputTokens, row.Usage.OutputTokens, row.Usage.AudioSeconds);
+        }
+    }
+
+    private static bool IsTerminal(AiAssistantTurnState state) =>
+        state is AiAssistantTurnState.Completed
+            or AiAssistantTurnState.Failed
+            or AiAssistantTurnState.Uncertain
+            or AiAssistantTurnState.Canceled
+            or AiAssistantTurnState.Expired;
+
+    private async Task NotifyCompletionAsync(AiAssistantTurn turn, CancellationToken cancellationToken)
+    {
+        foreach (var completionSignal in completionSignals)
+        {
+            await completionSignal.NotifyAsync(turn.ChannelId, turn.RequestId, turn.ChannelConversationId, cancellationToken);
         }
     }
 }

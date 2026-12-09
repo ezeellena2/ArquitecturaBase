@@ -276,6 +276,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         public AiConversation Conversation { get; }
         public AiAssistantTurn Turn { get; }
         public long ConnectionRevision { get; set; } = 1;
+        public bool Expired { get; set; }
         public bool Purgeable { get; set; }
         public bool Removable { get; set; }
         public bool DeletedOwners { get; set; }
@@ -313,7 +314,7 @@ public sealed partial class AiAssistantDispatchServiceTests
             Task.FromResult<IReadOnlyList<AiAssistantNamedSourceRow>>([]);
         public Task<AiAssistantBudgetCounts> CountBudgetAsync(Guid ownerUserId, DateTime fromUtc, DateTime toUtc, string? channelId, bool? isAudio, bool isDocument, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<AiAssistantTurn>> ListExpiredAsync(DateTime nowUtc, int pendingSeconds, int graceSeconds, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AiAssistantTurn>>([]);
+            Task.FromResult<IReadOnlyList<AiAssistantTurn>>(Expired ? [Turn] : []);
         public Task<IReadOnlyList<AiAssistantTurn>> ListPurgeableAsync(DateTime nowUtc, AiAssistantUnnamedSources unnamed, AiAssistantHomeRetention? home, int limit,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AiAssistantTurn>>(Purgeable ? [Turn] : []);

@@ -23,8 +23,6 @@ DisabledStructuredFormChannelStateSource devuelve evidencia vacía cuando no hay
 
 DisabledStructuredFormRetirementSource conserva vacío el conjunto de versiones confirmadas como no usadas cuando falta el dueño. Su lock no tiene efectos y ambas operaciones respetan cancelación; no deduce retiro por ausencia del módulo.
 
-DisabledAssistantOperationCompletionSignal conserva el cierre del motor cuando falta un consumidor opcional: NotifyAsync termina en el acto, sin efectos. Los módulos instalados suman sus adaptadores con `TryAddEnumerable`; el núcleo nunca interpreta identificadores de módulos.
-
 `DisabledStructuredFormPublicationSignal`, `DisabledStructuredFormRetirementSignal` y `DisabledStructuredRecordActionSignal` son los avisos neutrales sin efectos cuando falta el dueño de formularios o el canal (MW4); cada dueño instalado reemplaza el suyo.
 
 DisabledAssistantProposalLookup responde Unavailable cuando falta la IA: sin motor no hay propuesta que leer ni crear.

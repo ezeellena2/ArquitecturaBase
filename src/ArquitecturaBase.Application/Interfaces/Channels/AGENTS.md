@@ -56,7 +56,7 @@ IStructuredFormChannelStateSource lee evidencia local por lote de definiciones: 
 
 IStructuredFormRetirementSource confirma por lote qué pares DefinitionId/VersionId ya no se usan. El canal abre su propio límite y toma LockSelectionAsync antes de su lock de publicación; el adaptador no abre una UoW ni escribe entre módulos. Sin dueño instalado, el fallback devuelve vacío: una referencia desconocida nunca autoriza deprecación. Una falla de lectura se propaga.
 
-IAssistantOperationCompletionSignal avisa el cierre de una operación a cada suscriptor registrado con `TryAddEnumerable` por su ChannelId opaco, en la UoW del cierre (ADR 0039): cada módulo interesado publica su aviso con el outbox y un rollback lo descarta. No transporta contenido. El núcleo registra un fallback sin efectos y cada módulo suma el suyo e interpreta sólo sus identificadores.
+IAssistantOperationCompletionSignal avisa el cierre de una operación a cada suscriptor registrado con `TryAddEnumerable` por su ChannelId opaco, en la UoW del cierre (ADR 0039): cada módulo interesado publica su aviso con el outbox y un rollback lo descarta. No transporta contenido. Colección opcional sin adaptador apagado en el núcleo; cada módulo suma el suyo e interpreta sólo sus identificadores.
 
 `IStructuredFormPublicationSignal`, `IStructuredFormRetirementSignal` e `IStructuredRecordActionSignal` avisan entre formularios y canales en la UoW del cambio, sin nombrarse (MW4): avance del canal, retiro de versión y entrega/revisión de aviso; el núcleo registra `Disabled*` y cada dueño reemplaza el suyo.
 

@@ -52,7 +52,10 @@ internal sealed class WhatsAppFlowDeprecationFixture : IWhatsAppFlowRepository, 
     public Task<WhatsAppFlowOperationRow?> FindAsync(Guid neutralOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<DateTime?> FindNextPublicationCheckAtAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<IReadOnlyList<Guid>> ListDueDeprecationBindingsAsync(DateTime nowUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([Binding.Id]);
+    public Task<WhatsAppFlowDeprecationScheduleRow?> FindDeprecationScheduleAsync(Guid bindingId, DateTime nowUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(bindingId == Binding.Id
+            ? new WhatsAppFlowDeprecationScheduleRow(Binding.Id, Operation.DefinitionId, Operation.VersionId, Binding.CreatedAtUtc, Binding.DeprecationLeaseExpiresAtUtc, Binding.DeprecationNextCheckAtUtc, HasOpenWork ? nowUtc.AddMinutes(30) : null, false)
+            : null);
     public Task<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>> ListDeprecationScheduleAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WhatsAppFlowDeprecationScheduleRow>>([new(Binding.Id, Operation.DefinitionId, Operation.VersionId, Binding.CreatedAtUtc, Binding.DeprecationLeaseExpiresAtUtc, Binding.DeprecationNextCheckAtUtc, HasOpenWork ? nowUtc.AddMinutes(30) : null, false)]);
     public Task<WhatsAppFlowDeprecationCandidateRow?> FindDeprecationAsync(Guid bindingId, CancellationToken cancellationToken) =>

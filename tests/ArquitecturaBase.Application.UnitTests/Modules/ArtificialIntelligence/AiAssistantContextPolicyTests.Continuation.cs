@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
@@ -23,7 +22,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, fixture.Profiles, limits, new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses = new AiAssistantResponsePolicy(fixture.Protector, fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
         var dispatch = new AiAssistantDispatchService(fixture.Store, fixture.Work, new(fixture.Store, fixture.Store, fixture.Store, guard, catalog), fixture.Protector,
-            limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, new DisabledAssistantOperationCompletionSignal());
+            limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);
         var claimed = await dispatch.ClaimAsync(ct);
         Assert.True(claimed.IsSuccess);
         Assert.Equal(request.RequestId, claimed.Value!.RequestId);
@@ -51,7 +50,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, fixture.Profiles, limits, new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses = new AiAssistantResponsePolicy(fixture.Protector, fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
         var dispatch = new AiAssistantDispatchService(fixture.Store, fixture.Work, new(fixture.Store, fixture.Store, fixture.Store, guard, catalog), fixture.Protector,
-            limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, new DisabledAssistantOperationCompletionSignal());
+            limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);
         var claimed = await dispatch.ClaimAsync(ct);
         var prepared = await new AiAssistantContextPolicy(fixture.Store, fixture.Store, guard, responses, new AiConnectionCandidatePolicy(new SecretProtector(), new FictionalCredentials.KeyRing()),
             catalog, limits, fixture.Clock).PrepareAsync(claimed.Value!, ct);
