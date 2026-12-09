@@ -58,7 +58,12 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
                 new(rows, page.Page, page.PageSize, page.TotalCount), definition.HasApproval) { ResultColumns = resultColumns.Count == 0 ? null : resultColumns, UnresolvedActionCount = unresolved };
         });
     public Task<Result<PagedResult<FormResponseFacetOptionResponse>>> CountFacetsAsync(Guid id, FormRecordFacetRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<PagedResult<FormResponseFacetOptionResponse>>>(logger, "CountFormResponseFacets", async () =>
+        ReadFacetPageAsync(id, request, "CountFormResponseFacets", reader.ListFacetsAsync, cancellationToken);
+    public Task<Result<PagedResult<FormResponseFacetLabelResponse>>> ListFacetOptionsAsync(Guid id, FormRecordFacetRequest request, CancellationToken cancellationToken) =>
+        ReadFacetPageAsync(id, request, "ListFormResponseFacetOptions", reader.ListFacetOptionsAsync, cancellationToken);
+    private Task<Result<PagedResult<TOption>>> ReadFacetPageAsync<TOption>(Guid id, FormRecordFacetRequest request, string operation,
+        Func<FormResponseDefinitionRow, FormRecordFacetRequest, CancellationToken, Task<PagedResult<TOption>>> readPage, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<PagedResult<TOption>>>(logger, operation, async () =>
         {
             var read = await access.CheckReadAsync(cancellationToken); if (read.IsFailure) return read.Error;
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
@@ -66,11 +71,11 @@ internal sealed class FormResponseService(IFormResponseReader reader, FormRecord
             var definition = await reader.FindDefinitionAsync(id, cancellationToken);
             if (definition is null) return FormRecordErrors.NotFound;
             var filter = FormRecordFilterPolicy.Validate(request.Filter, definition); if (filter.IsFailure) return filter.Error;
-            // A question of the block of rows counts by itself; the block does not.
+            // Each question of the block of rows has its own facet.
             if (request.Dimension is "choice" or "presence"
                 && (request.FieldId is not { } fieldId || !FormResponsePresentationPolicy.Columns(definition, Culture())
                     .SelectMany(column => column.Questions ?? [column]).Any(field => field.FieldId == fieldId))) return FormRecordErrors.FilterInvalid;
-            var result = await reader.ListFacetsAsync(definition, request with { Filter = read.Value.Apply(request.Filter) with { DisplayCulture = Culture() } }, cancellationToken);
+            var result = await readPage(definition, request with { Filter = read.Value.Apply(request.Filter) with { DisplayCulture = Culture() } }, cancellationToken);
             return await access.StillAllowedAsync(read.Value, cancellationToken) ? result : FormDefinitionErrors.Forbidden;
         });
     public Task<Result<FormResponseDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken) =>

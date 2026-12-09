@@ -57,6 +57,11 @@ internal sealed class FakeFormResponseReader : IFormResponseReader
         Reads++; FacetRequest = request; BeforeReturn?.Invoke();
         return Task.FromResult(new PagedResult<FormResponseFacetOptionResponse>([new("private", "Private", ExportRows.Count)], request.Page, request.PageSize, 1));
     }
+    public Task<PagedResult<FormResponseFacetLabelResponse>> ListFacetOptionsAsync(FormResponseDefinitionRow definition, FormRecordFacetRequest request, CancellationToken cancellationToken)
+    {
+        Reads++; FacetRequest = request; BeforeReturn?.Invoke();
+        return Task.FromResult(new PagedResult<FormResponseFacetLabelResponse>([new("private", "Private")], request.Page, request.PageSize, 1));
+    }
     /// <summary>Responses that belong to someone without being among the rows, like the ones of a workflow, a file or a PDF.</summary>
     public HashSet<(Guid RecordId, Guid ActorUserId)> Owned { get; } = [];
     public int OwnershipReads { get; private set; }

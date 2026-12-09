@@ -4,6 +4,12 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 
 internal static class FormRecordsRequestMapping
 {
+    public static FormRecordFacetRequest Map(FormRecordFacetHttpRequest request) => new()
+    {
+        Filter = Map(request.Filter), Dimension = request.Dimension, FieldId = request.FieldId, Page = request.Page,
+        PageSize = request.PageSize, Sort = request.Sort, Search = request.Search,
+    };
+
     public static ListFormRecordsRequest Map(FormRecordsSearchHttpRequest request) => new()
     {
         Page = request.Page, PageSize = request.PageSize, Sort = request.Sort, SortFieldId = request.SortFieldId,

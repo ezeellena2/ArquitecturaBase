@@ -135,6 +135,7 @@ public sealed record FormRecordFacetRequest : PagedRequest
     public override string ToString() => "FormRecordFacetRequest { Content = [REDACTED] }";
 }
 public sealed record FormResponseFacetOptionResponse(string Id, string Label, int Count);
+public sealed record FormResponseFacetLabelResponse(string Id, string Label);
 
 public sealed record FormResponseDetailResponse(Guid Id, Guid DefinitionId, Guid VersionId, long VersionNumber, string Number, string Name,
     DateTime SubmittedAtUtc, FormAuthorResponse Actor, string Channel, StructuredRecordOrigin? Origin,

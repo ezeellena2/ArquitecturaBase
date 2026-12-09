@@ -39,8 +39,12 @@ public sealed class FormResponsesController(IFormResponseService service) : Cont
     [ProducesResponseType<PagedResult<FormResponseFacetOptionResponse>>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Counts([FromRoute] Guid id, [FromBody] FormRecordFacetHttpRequest request, CancellationToken cancellationToken) =>
-        (await service.CountFacetsAsync(id, new() { Filter = FormRecordsRequestMapping.Map(request.Filter), Dimension = request.Dimension, FieldId = request.FieldId,
-            Page = request.Page, PageSize = request.PageSize, Sort = request.Sort, Search = request.Search }, cancellationToken)).ToActionResult(this);
+        (await service.CountFacetsAsync(id, FormRecordsRequestMapping.Map(request), cancellationToken)).ToActionResult(this);
+    [HttpPost("definitions/{id:guid}/records/filter-options/search")]
+    [ProducesResponseType<PagedResult<FormResponseFacetLabelResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListFilterOptions([FromRoute] Guid id, [FromBody] FormRecordFacetHttpRequest request, CancellationToken cancellationToken) =>
+        (await service.ListFacetOptionsAsync(id, FormRecordsRequestMapping.Map(request), cancellationToken)).ToActionResult(this);
     [HttpGet("records/{id:guid}")]
     [ProducesResponseType<FormResponseDetailResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
