@@ -160,11 +160,11 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
         FullTurnReads++;
         return Task.FromResult<AiAssistantTurnRow?>(Row);
     }
-    public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken)
+    public Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken)
     {
         return FailFirstMonitorRead && Interlocked.Increment(ref monitorReads) == 1
             ? throw new TimeoutException("Fictional brief database outage.")
-            : Task.FromResult<AiAssistantCancellationState?>(new(Row.State, Row.Fence, Row.CancelRequestedAtUtc));
+            : Task.FromResult<AiAssistantCancellationStateRow?>(new(Row.State, Row.Fence, Row.CancelRequestedAtUtc));
     }
     public Task<AiAssistantTurnRow?> FindTurnByRequestAsync(Guid actor, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<AiAssistantTurnRow?>(Row);
     public Task<PagedResult<AiAssistantTurnRow>> ListTurnsAsync(Guid actor, Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

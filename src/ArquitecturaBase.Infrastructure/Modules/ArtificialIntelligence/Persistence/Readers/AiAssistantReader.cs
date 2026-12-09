@@ -66,9 +66,9 @@ internal sealed class AiAssistantReader(ApplicationDbContext dbContext, TimeProv
         var row = await ProjectTurns(dbContext.Set<AiAssistantTurn>().AsNoTracking().Where(turn => turn.Id == turnId)).SingleOrDefaultAsync(cancellationToken);
         return await AttachToolResultsAsync(row, cancellationToken);
     }
-    public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken) =>
+    public Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken) =>
         dbContext.Set<AiAssistantTurn>().AsNoTracking().Where(turn => turn.Id == turnId)
-            .Select(turn => new AiAssistantCancellationState(turn.State, turn.Fence, turn.CancelRequestedAtUtc))
+            .Select(turn => new AiAssistantCancellationStateRow(turn.State, turn.Fence, turn.CancelRequestedAtUtc))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<AiAssistantTurnRow?> FindTurnByRequestAsync(Guid ownerUserId, Guid requestId, CancellationToken cancellationToken)

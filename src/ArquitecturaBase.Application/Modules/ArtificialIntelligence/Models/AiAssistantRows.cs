@@ -36,7 +36,7 @@ public sealed record AiAssistantTurnRow(Guid Id, Guid OwnerUserId, Guid Conversa
     public IReadOnlyList<AiAssistantToolResultRow> ToolResults { get; init; } = [];
     public override string ToString() => "AiAssistantTurnRow { content: [REDACTED] }";
 }
-public sealed record AiAssistantCancellationState(AiAssistantTurnState State, long Fence, DateTime? CancelRequestedAtUtc);
+public sealed record AiAssistantCancellationStateRow(AiAssistantTurnState State, long Fence, DateTime? CancelRequestedAtUtc);
 
 /// <summary>The spreadsheet a turn has, own or inherited, for the next turn of its conversation to inherit it.</summary>
 public sealed record AiAssistantAttachmentRow(Guid TurnId, long PayloadRevision, DateTime ContentExpiresAtUtc, string AttachmentKey, string? ProtectedAttachment)

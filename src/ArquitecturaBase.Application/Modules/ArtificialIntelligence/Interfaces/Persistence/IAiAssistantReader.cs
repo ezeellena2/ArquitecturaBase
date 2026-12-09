@@ -11,7 +11,7 @@ public interface IAiAssistantReader
     Task<int> CountPendingAsync(CancellationToken cancellationToken);
     Task<AiConversationRow?> FindConversationAsync(Guid ownerUserId, Guid conversationId, CancellationToken cancellationToken);
     Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken cancellationToken);
-    Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken);
+    Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken cancellationToken);
     Task<AiAssistantTurnRow?> FindTurnByRequestAsync(Guid ownerUserId, Guid requestId, CancellationToken cancellationToken);
     Task<PagedResult<AiConversationRow>> ListConversationsAsync(Guid ownerUserId, ListAiConversationsRequest request, CancellationToken cancellationToken);
     Task<PagedResult<AiAssistantTurnRow>> ListTurnsAsync(Guid ownerUserId, Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken);

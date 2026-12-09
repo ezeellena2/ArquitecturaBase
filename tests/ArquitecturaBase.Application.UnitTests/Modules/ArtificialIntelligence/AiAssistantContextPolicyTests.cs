@@ -140,7 +140,7 @@ public sealed partial class AiAssistantContextPolicyTests
         public AiAssistantTurnRow Row { get; set; } = row;
         public IReadOnlyList<AiAssistantTurnRow> History { get; set; } = [];
         public List<Guid> AttachmentReads { get; } = [];
-        public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
         public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken cancellationToken) => Task.FromResult<AiAssistantTurnRow?>(Row with { ProtectedAttachment = null });
         public Task<PagedResult<AiAssistantTurnRow>> ListTurnsAsync(Guid ownerUserId, Guid conversationId, ListAiAssistantTurnsRequest request, CancellationToken cancellationToken) => Task.FromResult(new PagedResult<AiAssistantTurnRow>(History.Select(turn => turn with { ProtectedAttachment = null }).ToArray(), 1, request.PageSize, History.Count));
         public Task<IReadOnlyDictionary<Guid, string>> ListProtectedAttachmentsAsync(Guid ownerUserId, IReadOnlyCollection<Guid> turnIds, CancellationToken cancellationToken)

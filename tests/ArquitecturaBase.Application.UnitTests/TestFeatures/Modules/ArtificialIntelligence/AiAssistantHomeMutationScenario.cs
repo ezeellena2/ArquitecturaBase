@@ -37,7 +37,7 @@ internal sealed class AiAssistantHomeMutationScenario
     private sealed class MissingReader : IAiAssistantReader
     {
         public Task<AiAssistantTurnRow?> FindTurnByRequestAsync(Guid ownerUserId, Guid requestId, CancellationToken ct) => Task.FromResult<AiAssistantTurnRow?>(null);
-        public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
         public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken ct) => throw new InvalidOperationException("Unexpected lookup.");
         public Task<AiConversationRow?> FindConversationAsync(Guid ownerUserId, Guid conversationId, CancellationToken ct) => throw new InvalidOperationException("Unexpected lookup.");
         public Task<PagedResult<AiConversationRow>> ListConversationsAsync(Guid ownerUserId, ListAiConversationsRequest request, CancellationToken ct) => throw new InvalidOperationException("Unexpected lookup.");

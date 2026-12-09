@@ -271,7 +271,7 @@ internal sealed class OperationsStore(FakeTimeProvider clock, FakeUnitOfWork wor
         var turn = Turns.SingleOrDefault(item => item.OwnerUserId == actor && item.RequestId == request);
         return Task.FromResult(turn is null ? null : Project(turn));
     }
-    public Task<AiAssistantCancellationState?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<AiAssistantCancellationStateRow?> FindCancellationStateAsync(Guid turnId, CancellationToken ct) => throw new NotSupportedException();
     public Task<AiAssistantTurnRow?> FindTurnAsync(Guid turnId, CancellationToken ct)
     {
         var turn = Turns.SingleOrDefault(item => item.Id == turnId);
