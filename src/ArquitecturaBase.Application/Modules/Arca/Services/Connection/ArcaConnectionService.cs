@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.Arca.Services.Connection;
 
 internal sealed class ArcaConnectionService(IArcaConnectionRepository repository, IArcaConnectionReader reader,
-    IArcaCredentialService credentials, ArcaServiceCatalogPolicy catalog, ArcaAccessModePolicy modes, IUnitOfWork unitOfWork,
+    IArcaCredentialService credentials, ArcaConnectionPolicy policy, ArcaConnectionTicketCacheRevoker ticketCache, IUnitOfWork unitOfWork,
     TimeProvider timeProvider, ILogger<ArcaConnectionService> logger) : IArcaConnectionService
 {
     public Task<Result<ArcaConnectionResponse>> GetAsync(CancellationToken cancellationToken) =>
@@ -24,7 +24,9 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         {
             if (!ArcaCertificate.IsValidAlias(alias)) return ArcaConnectionErrors.AliasInvalid;
             if (Codes(services) is not { } chosen) return ArcaConnectionErrors.ServiceNotInstalled;
-            return await SaveAsync(token => StartCoreAsync(cuit, environment, alias, chosen, expectedRevision, mode, token), cancellationToken);
+            List<ArcaTicketKeyRow> discarded = [];
+            return await SaveAsync(token => StartCoreAsync(cuit, environment, alias, chosen, expectedRevision, mode, discarded, token),
+                cancellationToken, discarded);
         });
 
     public Task<Result<ArcaConnectionResponse>> ReplaceAsync(string cuit, ArcaEnvironment environment, string alias, IReadOnlyCollection<string> services,
@@ -33,15 +35,17 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         {
             if (!ArcaCertificate.IsValidAlias(alias)) return ArcaConnectionErrors.AliasInvalid;
             if (Codes(services) is not { } chosen) return ArcaConnectionErrors.ServiceNotInstalled;
+            List<ArcaTicketKeyRow> discarded = [];
             // H30: the old connection goes with everything it had, and the new one starts with its request, in one save.
-            return await SaveAsync(token => ChangeCoreAsync(expectedRevision, (connection, _) =>
+            return await SaveAsync(token => ChangeCoreAsync(expectedRevision, async (connection, ct) =>
             {
-                repository.Remove(connection);
                 var started = Start(cuit, environment, chosen, mode);
-                if (started.IsFailure) return Task.FromResult<Result>(started.Error);
+                if (started.IsFailure) return started.Error;
+                discarded.AddRange(await ticketCache.ListAsync(connection.Id, certificateId: null, ct));
+                repository.Remove(connection);
                 repository.Add(started.Value);
-                return Task.FromResult(Request(started.Value, alias));
-            }, token), cancellationToken);
+                return Request(started.Value, alias);
+            }, token), cancellationToken, discarded);
         });
 
     public Task<Result<ArcaConnectionResponse>> ChooseServicesAsync(IReadOnlyCollection<string> services, long expectedRevision,
@@ -49,8 +53,9 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         OperationLog.RunAsync(logger, "ChooseArcaServices", async () =>
         {
             if (Codes(services) is not { } chosen) return ArcaConnectionErrors.ServiceNotInstalled;
+            List<ArcaTicketKeyRow> discarded = [];
             return await SaveAsync(token => ChangeCoreAsync(expectedRevision,
-                (connection, _) => Task.FromResult(connection.ChooseServices(chosen, catalog.InstalledCodes, catalog.RequiredCodes)), token), cancellationToken);
+                (connection, ct) => ChooseServicesCoreAsync(connection, chosen, discarded, ct), token), cancellationToken, discarded);
         });
 
     public Task<Result<ArcaConnectionResponse>> ChangeCertificateNoticeAsync(int days, long expectedRevision, CancellationToken cancellationToken) =>
@@ -68,33 +73,29 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
                 : ArcaConnectionErrors.NoPendingRequest);
 
     public Task<Result<ArcaConnectionResponse>> CancelRenewalAsync(long expectedRevision, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "CancelArcaRenewal", () => SaveAsync(token => ChangeCoreAsync(expectedRevision, async (connection, ct) =>
+        OperationLog.RunAsync(logger, "CancelArcaRenewal", () =>
         {
-            if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Pending, ct) is not { } pending)
-                return ArcaConnectionErrors.NoPendingRequest;
-            repository.Remove(pending);
-            connection.RequestCancelled();
-            return Result.Success();
-        }, token), cancellationToken));
+            List<ArcaTicketKeyRow> discarded = [];
+            return SaveAsync(token => ChangeCoreAsync(expectedRevision, async (connection, ct) =>
+            {
+                if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Pending, ct) is not { } pending)
+                    return ArcaConnectionErrors.NoPendingRequest;
+                await RetireAsync(pending, discarded, ct);
+                connection.RequestCancelled();
+                return Result.Success();
+            }, token), cancellationToken, discarded);
+        });
 
     public Task<Result<ArcaConnectionResponse>> UploadCertificateAsync(string certificatePem, long expectedRevision, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "UploadArcaCertificate", () => SaveAsync(token => ChangeCoreAsync(expectedRevision, async (connection, ct) =>
+        OperationLog.RunAsync(logger, "UploadArcaCertificate", () =>
         {
-            if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Pending, ct) is not { } pending)
-                return ArcaConnectionErrors.NoPendingRequest;
-            var inspected = credentials.Inspect(connection.Id, pending.Id, pending.ProtectedPrivateKey, certificatePem, connection.SignerCuit,
-                connection.Environment, timeProvider.GetUtcNow().UtcDateTime);
-            if (inspected.IsFailure) return inspected.Error;
-
-            pending.Load(inspected.Value.CertificatePem, inspected.Value.NotBeforeUtc, inspected.Value.NotAfterUtc, inspected.Value.Thumbprint);
-            // En el alta queda activo; en una renovación espera la prueba, que lo promueve si sale en verde.
-            if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Active, ct) is null) pending.Promote();
-            connection.CertificateLoaded();
-            return Result.Success();
-        }, token), cancellationToken));
+            List<ArcaTicketKeyRow> discarded = [];
+            return SaveAsync(token => ChangeCoreAsync(expectedRevision,
+                (connection, ct) => UploadCoreAsync(connection, certificatePem, discarded, ct), token), cancellationToken, discarded);
+        });
 
     private async Task<Result> StartCoreAsync(string cuit, ArcaEnvironment environment, string alias, IReadOnlyCollection<ArcaServiceCode> chosen,
-        long expectedRevision, ArcaAccessMode mode, CancellationToken cancellationToken)
+        long expectedRevision, ArcaAccessMode mode, List<ArcaTicketKeyRow> discarded, CancellationToken cancellationToken)
     {
         await repository.LockConnectionAsync(cancellationToken);
         var connection = await repository.GetConnectionAsync(cancellationToken);
@@ -111,11 +112,50 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         {
             // Una conexión que ya existe pide otro certificado para sí misma: la CUIT, el ambiente y los servicios son los suyos.
             if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Pending, cancellationToken) is { } previous)
-                repository.Remove(previous);
+                await RetireAsync(previous, discarded, cancellationToken);
             connection.CertificateRequested();
         }
 
         return Request(connection, alias);
+    }
+
+    private async Task<Result> UploadCoreAsync(ArcaConnection connection, string certificatePem, List<ArcaTicketKeyRow> discarded,
+        CancellationToken cancellationToken)
+    {
+        if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Pending, cancellationToken) is not { } pending)
+            return ArcaConnectionErrors.NoPendingRequest;
+        var inspected = credentials.Inspect(connection.Id, pending.Id, pending.ProtectedPrivateKey, certificatePem, connection.SignerCuit,
+            connection.Environment, timeProvider.GetUtcNow().UtcDateTime);
+        if (inspected.IsFailure) return inspected.Error;
+
+        if (pending.IsLoaded && pending.Thumbprint != inspected.Value.Thumbprint)
+            discarded.AddRange(await ticketCache.ListAsync(connection.Id, pending.Id, cancellationToken));
+        pending.Load(inspected.Value.CertificatePem, inspected.Value.NotBeforeUtc, inspected.Value.NotAfterUtc, inspected.Value.Thumbprint);
+        // En el alta queda activo; en una renovación espera la prueba, que lo promueve si sale en verde.
+        if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Active, cancellationToken) is null) pending.Promote();
+        connection.CertificateLoaded();
+        return Result.Success();
+    }
+
+    private async Task<Result> ChooseServicesCoreAsync(ArcaConnection connection, IReadOnlyCollection<ArcaServiceCode> chosen,
+        List<ArcaTicketKeyRow> discarded, CancellationToken cancellationToken)
+    {
+        var affected = connection.EnabledServices.ToHashSet(StringComparer.Ordinal);
+        var changed = policy.ChooseServices(connection, chosen);
+        if (changed.IsFailure) return changed;
+        affected.SymmetricExceptWith(connection.EnabledServices);
+        if (affected.Count != 0)
+        {
+            var tickets = await ticketCache.ListAsync(connection.Id, certificateId: null, cancellationToken);
+            discarded.AddRange(tickets.Where(ticket => affected.Contains(ticket.ServiceCode)));
+        }
+        return changed;
+    }
+
+    private async Task RetireAsync(ArcaCertificate certificate, List<ArcaTicketKeyRow> discarded, CancellationToken cancellationToken)
+    {
+        discarded.AddRange(await ticketCache.ListAsync(certificate.ConnectionId, certificate.Id, cancellationToken));
+        repository.Remove(certificate);
     }
 
     // The key and the certificate request of the connection, pending until its certificate is uploaded.
@@ -129,20 +169,11 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         return Result.Success();
     }
 
-    /// <summary>
-    /// El alta según el modo: en delegación, con la CUIT de la plataforma de la configuración (ADR 0027); la del robot, sólo
-    /// con el robot prendido en la instalación (ADR 0026).
-    /// </summary>
     private Result<ArcaConnection> Start(string cuit, ArcaEnvironment environment, IReadOnlyCollection<ArcaServiceCode> chosen, ArcaAccessMode mode)
     {
         // H15: the revision starts at the instant of the alta, so a screen of a connection that someone disconnected never matches
         // the one started after it, even at the same step: every write compares the connection it read.
-        var firstRevision = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        if (mode == ArcaAccessMode.CompanyCertificate)
-            return ArcaConnection.Start(cuit, environment, chosen, catalog.InstalledCodes, catalog.RequiredCodes, firstRevision);
-        if (!modes.Offers(mode)) return ArcaConnectionErrors.ModeUnavailable;
-        if (modes.Platform is not { } configured) return ArcaConnectionErrors.PlatformNotConfigured;
-        return ArcaConnection.StartDelegated(cuit, configured.Cuit, environment, chosen, catalog.InstalledCodes, catalog.RequiredCodes, mode, firstRevision);
+        return policy.Start(cuit, environment, chosen, mode, timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
     }
 
     private async Task<Result> ChangeCoreAsync(long expectedRevision, Func<ArcaConnection, CancellationToken, Task<Result>> change,
@@ -154,14 +185,17 @@ internal sealed class ArcaConnectionService(IArcaConnectionRepository repository
         return await change(connection, cancellationToken);
     }
 
-    private async Task<Result<ArcaConnectionResponse>> SaveAsync(Func<CancellationToken, Task<Result>> work, CancellationToken cancellationToken)
+    private async Task<Result<ArcaConnectionResponse>> SaveAsync(Func<CancellationToken, Task<Result>> work, CancellationToken cancellationToken,
+        IReadOnlyCollection<ArcaTicketKeyRow>? discarded = null)
     {
         var saved = await unitOfWork.ExecuteInTransactionAsync(work, CommitPolicy.OnSuccess, cancellationToken);
-        return saved.IsFailure ? saved.Error : await ResponseAsync(cancellationToken);
+        if (saved.IsFailure) return saved.Error;
+        if (discarded is { Count: > 0 }) await ticketCache.InvalidateAsync(discarded);
+        return await ResponseAsync(cancellationToken);
     }
 
     private async Task<ArcaConnectionResponse> ResponseAsync(CancellationToken cancellationToken) =>
-        ArcaConnectionResponse.From(await reader.FindAsync(cancellationToken), catalog.Installed, modes.Platform, timeProvider.GetUtcNow().UtcDateTime);
+        policy.Describe(await reader.FindAsync(cancellationToken), timeProvider.GetUtcNow().UtcDateTime);
 
     /// <summary>Los códigos pedidos; null si alguno no es un código de servicio válido.</summary>
     private static ArcaServiceCode[]? Codes(IReadOnlyCollection<string> services)

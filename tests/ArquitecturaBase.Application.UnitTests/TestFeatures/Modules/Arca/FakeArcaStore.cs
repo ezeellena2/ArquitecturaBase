@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
@@ -11,7 +12,7 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.Arca;
 /// La conexión, sus certificados y la configuración de Facturación en memoria, con los mismos contratos que EF. Las
 /// escrituras y los locks exigen estar dentro de la unidad de trabajo; borrar la conexión se lleva todo, como la cascada.
 /// </summary>
-internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnectionReader, IArcaInvoicingRepository, IArcaInvoicingReader
+internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnectionReader, IArcaInvoicingRepository, IArcaInvoicingReader, IArcaAccessTicketCache
 {
     public Func<bool> InTransaction { get; set; } = () => true;
     public ArcaConnection? Connection { get; private set; }
@@ -83,6 +84,14 @@ internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnection
 
     public Task<ArcaTicketRow?> FindTicketAsync(Guid certificateId, ArcaServiceCode service, CancellationToken cancellationToken) =>
         Task.FromResult<ArcaTicketRow?>(null);
+
+    public Task<IReadOnlyList<ArcaTicketKeyRow>> ListTicketKeysAsync(Guid connectionId, Guid? certificateId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ArcaTicketKeyRow>>([]);
+
+    Task<ArcaTicketRow?> IArcaAccessTicketCache.FindAsync(Guid certificateId, ArcaServiceCode service, CancellationToken cancellationToken) =>
+        FindTicketAsync(certificateId, service, cancellationToken);
+
+    Task IArcaAccessTicketCache.InvalidateAsync(Guid certificateId, ArcaServiceCode service) => Task.CompletedTask;
 
     public Task<ArcaPendingRequestRow?> FindPendingRequestAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Certificate(ArcaCertificateRole.Pending) is { } pending ? new ArcaPendingRequestRow(pending.Alias, pending.RequestPem) : null);

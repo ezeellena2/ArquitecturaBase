@@ -37,15 +37,17 @@ public static class ArcaApplicationRegistration
             .Validate(x => x.IsValid(), "Configure Arca:Platform with a valid CUIT and the name the guide shows, or leave both empty.").ValidateOnStart();
         services.TryAddScoped<ArcaServiceCatalogPolicy>();
         services.TryAddScoped<ArcaServiceSessionIssuer>();
+        services.TryAddScoped<ArcaConnectionTicketCacheRevoker>();
         services.TryAddScoped<IArcaAccessTicketStore, ArcaAccessTicketStore>();
         services.TryAddScoped<IArcaConnectionService, ArcaConnectionService>();
         services.TryAddScoped<IArcaDisconnectionService, ArcaDisconnectionService>();
         services.TryAddScoped<IArcaConnectionTestService, ArcaConnectionTestService>();
+        services.TryAddScoped<ArcaConnectionTestRecorder>();
         services.TryAddScoped<IArcaCertificateNoticeService, ArcaCertificateNoticeService>();
         services.AddOptions<ArcaRobotOptions>().BindConfiguration("Arca:Robot")
             .Validate(x => x.IsValid(), "Configure Arca:Robot with positive lapses, a lease of 30 seconds or more, 1 to 20 attempts and a valid alert email, or leave it empty.")
             .ValidateOnStart();
-        services.TryAddScoped<ArcaAccessModePolicy>();
+        services.TryAddScoped<ArcaConnectionPolicy>();
         services.TryAddScoped<ArcaRobotAlertPolicy>();
         services.TryAddScoped<IArcaRobotRunStore, ArcaRobotRunStore>();
         services.TryAddScoped<IArcaRobotService, ArcaRobotService>();

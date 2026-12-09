@@ -118,7 +118,7 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | Ámbito | Responsabilidad |
 | --- | --- |
 | [Domain/Modules/Arca](../../src/ArquitecturaBase.Domain/Modules/Arca/AGENTS.md) | Permisos, entidades y errores; una carpeta por familia y los errores en la raíz. |
-| [Application/Modules/Arca](../../src/ArquitecturaBase.Application/Modules/Arca/AGENTS.md) | Permisos y textos; puertos, modelos y servicios con una carpeta por familia debajo de cada carpeta de capa. |
+| [Application/Modules/Arca](../../src/ArquitecturaBase.Application/Modules/Arca/AGENTS.md) | Permisos, textos, puertos, modelos y servicios con una carpeta por familia debajo de cada carpeta de capa. Los cambios de conexión descartan sus tickets después del commit. |
 | [Api/Modules/Arca](../../src/ArquitecturaBase.Api/Modules/Arca/AGENTS.md) | Rutas de la conexión, el robot de delegación, el padrón y la facturación, con permisos y límites por operador. |
 | [Infrastructure/Modules/Arca](../../src/ArquitecturaBase.Infrastructure/Modules/Arca/AGENTS.md) | Anillo propio, opciones por ambiente y servicio, clientes HTTP por familia sin reintentos globales; WSAA, lectura cacheada del ticket cifrado y reserva en PostgreSQL, clientes del padrón y de WSFEv1, persistencia y locks por familia; el robot de delegación con Playwright. |
 | [Domain.UnitTests/Modules/Arca](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Arca/AGENTS.md) | Reglas puras por familia: CUIT, conexión, certificado, ticket, padrón y punto de venta. |

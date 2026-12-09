@@ -11,6 +11,9 @@ public interface IArcaConnectionReader
 
     Task<ArcaTicketRow?> FindTicketAsync(Guid certificateId, ArcaServiceCode service, CancellationToken cancellationToken);
 
+    /// <summary>Los tickets guardados, incluidos los de servicios que ya no están elegidos en la conexión.</summary>
+    Task<IReadOnlyList<ArcaTicketKeyRow>> ListTicketKeysAsync(Guid connectionId, Guid? certificateId, CancellationToken cancellationToken);
+
     Task<ArcaPendingRequestRow?> FindPendingRequestAsync(CancellationToken cancellationToken);
 
     /// <summary>El certificado de ese papel si ya está cargado; null si no hay o todavía espera el archivo de ARCA.</summary>

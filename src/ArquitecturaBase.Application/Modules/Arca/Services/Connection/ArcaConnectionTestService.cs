@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.Arca.Configuration;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
@@ -9,7 +8,6 @@ using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Application.Modules.Arca.Services.Connection;
 
@@ -18,8 +16,8 @@ namespace ArquitecturaBase.Application.Modules.Arca.Services.Connection;
 /// corta, sólo si el certificado probado sigue siendo el que corresponde. Una renovación en rojo no cambia nada: el
 /// certificado activo sigue andando.
 /// </summary>
-internal sealed class ArcaConnectionTestService(IArcaConnectionRepository repository, IArcaConnectionReader reader,
-    ArcaServiceCatalogPolicy catalog, IArcaAccessTicketProvider tickets, IOptions<ArcaPlatformOptions> platform, IUnitOfWork unitOfWork,
+internal sealed class ArcaConnectionTestService(ArcaConnectionTestRecorder recorder, IArcaConnectionReader reader,
+    ArcaServiceCatalogPolicy catalog, IArcaAccessTicketProvider tickets, ArcaConnectionPolicy policy, IUnitOfWork unitOfWork,
     TimeProvider timeProvider, ILogger<ArcaConnectionTestService> logger) : IArcaConnectionTestService
 {
     public Task<Result<ArcaTestResponse>> TestAsync(CancellationToken cancellationToken) =>
@@ -44,46 +42,14 @@ internal sealed class ArcaConnectionTestService(IArcaConnectionRepository reposi
                 if (renewal is not null && !passed) return new ArcaTestResponse(checks, await ResponseAsync(cancellationToken));
             }
 
-            var saved = await unitOfWork.ExecuteInTransactionAsync(token => expired ? ExpiredCoreAsync(tested, token)
-                : RecordCoreAsync(tested, connection.EnabledServices, renewal is not null, passed, token), CommitPolicy.OnSuccess, cancellationToken);
+            List<ArcaTicketKeyRow> discarded = [];
+            var saved = await unitOfWork.ExecuteInTransactionAsync(token => expired ? recorder.ExpireAsync(tested, token)
+                : recorder.RecordAsync(tested, connection.EnabledServices, renewal is not null, passed, discarded, token), CommitPolicy.OnSuccess, cancellationToken);
             if (saved.IsFailure) return saved.Error;
+            if (discarded.Count > 0) await recorder.InvalidateTicketsAsync(discarded);
             return expired ? ArcaConnectionErrors.CertificateExpired : new ArcaTestResponse(checks, await ResponseAsync(cancellationToken));
         });
 
-    private async Task<Result> ExpiredCoreAsync(ArcaSigningCertificateRow tested, CancellationToken cancellationToken)
-    {
-        await repository.LockConnectionAsync(cancellationToken);
-        if (await repository.GetConnectionAsync(cancellationToken) is not { } connection || connection.Id != tested.ConnectionId)
-            return ArcaConnectionErrors.RevisionConflict;
-        connection.CertificateExpired();
-        return Result.Success();
-    }
-
-    private async Task<Result> RecordCoreAsync(ArcaSigningCertificateRow tested, IReadOnlyList<string> testedServices, bool renewal, bool passed,
-        CancellationToken cancellationToken)
-    {
-        await repository.LockConnectionAsync(cancellationToken);
-        // H15: another connection, or services that changed while the test ran, did not get this test.
-        if (await repository.GetConnectionAsync(cancellationToken) is not { } connection || connection.Id != tested.ConnectionId
-            || !connection.EnabledServices.SequenceEqual(testedServices, StringComparer.Ordinal))
-            return ArcaConnectionErrors.RevisionConflict;
-        var role = renewal ? ArcaCertificateRole.Pending : ArcaCertificateRole.Active;
-        if (await repository.GetCertificateAsync(connection.Id, role, cancellationToken) is not { IsLoaded: true } certificate
-            || certificate.Id != tested.CertificateId)
-            return ArcaConnectionErrors.RevisionConflict;
-
-        if (renewal)
-        {
-            // El viejo se va con sus tickets (cascada) y el nuevo pasa a ser el activo.
-            if (await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Active, cancellationToken) is { } old) repository.Remove(old);
-            certificate.Promote();
-        }
-
-        var complete = await catalog.FamiliesCompleteAsync(connection.Id, connection.EnabledServices, cancellationToken);
-        connection.RecordTest(passed, complete, timeProvider.GetUtcNow().UtcDateTime);
-        return Result.Success();
-    }
-
     private async Task<ArcaConnectionResponse> ResponseAsync(CancellationToken cancellationToken) =>
-        ArcaConnectionResponse.From(await reader.FindAsync(cancellationToken), catalog.Installed, platform.Value.ToResponse(), timeProvider.GetUtcNow().UtcDateTime);
+        policy.Describe(await reader.FindAsync(cancellationToken), timeProvider.GetUtcNow().UtcDateTime);
 }

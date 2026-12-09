@@ -54,6 +54,13 @@ internal sealed class ArcaConnectionReader(ApplicationDbContext dbContext) : IAr
             .Select(x => new ArcaTicketRow(x.ProtectedCredentials, x.ExpiresAtUtc, x.BlockedUntilUtc))
             .SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ArcaTicketKeyRow>> ListTicketKeysAsync(Guid connectionId, Guid? certificateId,
+        CancellationToken cancellationToken) =>
+        await (from ticket in dbContext.Set<ArcaAccessTicket>().AsNoTracking()
+               join certificate in dbContext.Set<ArcaCertificate>().AsNoTracking() on ticket.CertificateId equals certificate.Id
+               where certificate.ConnectionId == connectionId && (certificateId == null || certificate.Id == certificateId)
+               select new ArcaTicketKeyRow(certificate.Id, ticket.ServiceCode)).ToListAsync(cancellationToken);
+
     public Task<bool> ExistsActiveServiceAsync(ArcaServiceCode service, CancellationToken cancellationToken) =>
         dbContext.Set<ArcaConnection>().AsNoTracking()
             .AnyAsync(x => x.Status == ArcaConnectionStatus.Active && x.EnabledServices.Contains(service.Value), cancellationToken);

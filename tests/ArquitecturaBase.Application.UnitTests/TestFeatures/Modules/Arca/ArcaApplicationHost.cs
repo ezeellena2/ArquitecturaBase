@@ -63,6 +63,7 @@ internal sealed class ArcaApplicationHost : IDisposable
         services.AddSingleton<IArcaInvoicingRepository>(Store);
         services.AddSingleton<IArcaInvoicingReader>(Store);
         services.AddSingleton<IArcaCredentialService>(Credentials);
+        services.AddSingleton<IArcaAccessTicketCache>(Store);
         services.AddSingleton<IArcaAccessTicketProvider>(Tickets);
         services.AddSingleton<IArcaInvoicingClient>(Invoicing);
         services.AddSingleton<IArcaRobotRunRepository>(Runs);

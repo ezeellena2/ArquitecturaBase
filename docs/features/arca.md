@@ -121,7 +121,10 @@ cambiaron), y el estado se recalcula en el mismo guardado.
   (`TicketMargin`) o hasta el fin de un bloqueo activo, con un máximo de 30 minutos. Si Redis no responde, la lectura en
   PostgreSQL usa `AsNoTracking`. Un ticket que sirve o un bloqueo vigente se resuelven antes de tomar la reserva.
 - Guardar, bloquear o soltar la reserva descarta la entrada después del commit, con un plazo independiente del pedido.
-  Si Redis no responde, se conserva el resultado confirmado y se registra hasta un Warning por minuto.
+  Al reemplazar o desconectar, se descartan los tickets que tenía la conexión, incluidos los de servicios que ya no
+  están elegidos. Al retirar o reemplazar un certificado, el descarte se limita a sus tickets. Al cambiar los servicios
+  elegidos, se descartan los de los servicios agregados o retirados. Si Redis no responde, se conserva el resultado
+  confirmado y se registra hasta un Warning por minuto.
 - **Renovar, un host por vez:** una transacción corta toma la reserva de la fila con dueño y vencimiento
   (`TicketLease`); el pedido al WSAA va fuera de la transacción, y otra transacción guarda el ticket sólo si la reserva
   sigue siendo propia. Quien encuentra la reserva de otro espera de a medio segundo y vuelve a leer. El pedido al WSAA
