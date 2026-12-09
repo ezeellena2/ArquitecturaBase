@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using ArquitecturaBase.Application.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,7 +19,8 @@ internal sealed partial class RedisCache(
     IConnectionMultiplexer connection,
     IServiceScopeFactory scopes,
     IOptions<RedisCacheOptions> options,
-    ILogger<RedisCache> logger)
+    ILogger<RedisCache> logger,
+    [FromKeyedServices(typeof(RedisCache))] TimeProvider timeProvider)
 {
     internal const string MeterName = "ArquitecturaBase.Caching";
 
@@ -82,15 +85,18 @@ internal sealed partial class RedisCache(
     private static readonly Histogram<double> FactoryDuration = CacheMeter.CreateHistogram<double>("cache.factory.duration", "s");
     private static readonly Histogram<double> WaitDuration = CacheMeter.CreateHistogram<double>("cache.lease.wait.duration", "s");
     private static readonly Histogram<long> PayloadSize = CacheMeter.CreateHistogram<long>("cache.payload.size", "By");
+    private static readonly TimeSpan InvalidPayloadWarningWindow = TimeSpan.FromMinutes(1);
+    private long lastInvalidPayloadWarning;
 
     public Task<TValue> GetOrCreateInOwnScopeAsync<TReader, TState, TValue>(
         RedisCacheKey key,
         TState state,
         Func<TReader, TState, CancellationToken, Task<TValue>> read,
         TimeSpan expiration,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? maxBytes = null)
         where TReader : notnull =>
-        GetOrCreateInOwnScopeAsync(key, state, read, expiration, static _ => true, cancellationToken);
+        GetOrCreateInOwnScopeAsync(key, state, read, expiration, static _ => true, cancellationToken, maxBytes);
 
     /// <summary>
     /// The same read, but only a value <paramref name="keep"/> accepts is stored: one it rejects (a failure of an external
@@ -102,41 +108,51 @@ internal sealed partial class RedisCache(
         Func<TReader, TState, CancellationToken, Task<TValue>> read,
         TimeSpan expiration,
         Func<TValue, bool> keep,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? maxBytes = null)
         where TReader : notnull
     {
-        key.Validate();
+        key.ValidateDataKey();
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(keep);
         if (expiration <= TimeSpan.Zero || expiration.TotalMilliseconds > long.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(expiration));
         }
+        if (maxBytes is <= 0 or > RedisCacheOptions.MaximumPayloadBytesLimit)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        }
 
         var settings = options.Value;
+        var maximumPayloadBytes = maxBytes ?? settings.MaximumPayloadBytes;
         var database = connection.GetDatabase();
         RedisKey dataKey = key.DataKey(settings.KeyPrefix);
         RedisKey leaseKey = key.LeaseKey(settings.KeyPrefix);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(settings.WaitSeconds));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(settings.WaitSeconds), timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var token = linked.Token;
         var started = Stopwatch.GetTimestamp();
         var missed = false;
+        var retryMilliseconds = settings.RetryMilliseconds;
+        var owner = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        var leaseMilliseconds = (long)TimeSpan.FromSeconds(settings.LeaseSeconds).TotalMilliseconds;
 
         try
         {
             while (true)
             {
-                var cached = await CommandAsync(database.StringGetAsync(dataKey), token);
-                if (cached.HasValue)
+                var reply = (RedisResult[])(await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.GetOrAcquireLease,
+                    [dataKey, leaseKey], [owner, leaseMilliseconds]), token))!;
+                var attempt = (LeaseAttempt)(int)reply[0];
+                if (attempt == LeaseAttempt.Hit)
                 {
-                    Hits.Add(1);
                     if (missed)
                     {
                         WaitDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
                     }
-                    return Deserialize<TValue>(cached, settings.MaximumPayloadBytes);
+                    return await ReadCachedOrBypassAsync((RedisValue)reply[1]);
                 }
 
                 if (!missed)
@@ -145,33 +161,13 @@ internal sealed partial class RedisCache(
                     missed = true;
                 }
 
-                var owner = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-                if (await CommandAsync(database.StringSetAsync(
-                    leaseKey, owner, TimeSpan.FromSeconds(settings.LeaseSeconds), When.NotExists), token))
+                if (attempt == LeaseAttempt.Acquired)
                 {
+                    var published = false;
                     try
                     {
                         WaitDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
-                        // Another owner may have published between our miss and acquiring the lease.
-                        cached = await CommandAsync(database.StringGetAsync(dataKey), token);
-                        if (cached.HasValue)
-                        {
-                            Hits.Add(1);
-                            return Deserialize<TValue>(cached, settings.MaximumPayloadBytes);
-                        }
-
-                        await using var scope = scopes.CreateAsyncScope();
-                        var factoryStarted = Stopwatch.GetTimestamp();
-                        TValue value;
-                        try
-                        {
-                            value = await read(scope.ServiceProvider.GetRequiredService<TReader>(), state, token);
-                        }
-                        finally
-                        {
-                            FactoryDuration.Record(Stopwatch.GetElapsedTime(factoryStarted).TotalSeconds);
-                        }
-                        token.ThrowIfCancellationRequested();
+                        var value = await ReadInOwnScopeAsync(state, read, token);
                         if (!keep(value))
                         {
                             return value;
@@ -181,32 +177,27 @@ internal sealed partial class RedisCache(
                         PayloadSize.Record(payload.Length);
 
                         // Large results are returned without storing them; the lease is still released.
-                        if (payload.Length <= settings.MaximumPayloadBytes)
+                        if (payload.Length <= maximumPayloadBytes)
                         {
-                            await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.Publish,
-                                [dataKey, leaseKey], [owner, payload, (long)Math.Ceiling(expiration.TotalMilliseconds)]), token);
+                            published = (long)await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.Publish,
+                                [dataKey, leaseKey], [owner, payload, (long)Math.Ceiling(expiration.TotalMilliseconds)]), token) == 1;
                         }
 
                         return value;
                     }
                     finally
                     {
-                        // Cleanup is independent of request cancellation. Redis's command timeout bounds it; if Redis does
-                        // not answer (a timeout, or the command cancelled or failed with a hung socket), the lease just
-                        // expires.
-                        try
+                        if (!published)
                         {
-                            await CommandAsync(
-                                database.ScriptEvaluateAsync(RedisCacheScripts.Release, [leaseKey], [owner]), CancellationToken.None);
-                        }
-                        catch (Exception exception) when (exception is RedisException or TimeoutException or OperationCanceledException)
-                        {
-                            LeaseReleaseFailed(logger);
+                            await ReleaseFillLeaseAsync(database, leaseKey, owner);
                         }
                     }
                 }
 
-                await Task.Delay(settings.RetryMilliseconds, token);
+                var jitter = retryMilliseconds / 5;
+                var delay = TimeSpan.FromMilliseconds(retryMilliseconds + Random.Shared.Next(-jitter, jitter + 1));
+                await Task.Delay(delay, timeProvider, token);
+                retryMilliseconds = Math.Min(retryMilliseconds * 2, settings.RetryMilliseconds * 4);
             }
         }
         // The fill wait ran out, or the client cancelled a command with a hung socket: Redis did not answer either way.
@@ -214,11 +205,42 @@ internal sealed partial class RedisCache(
         {
             throw NotAnswered(exception);
         }
+
+        async Task<TValue> ReadCachedOrBypassAsync(RedisValue cached)
+        {
+            var stored = Deserialize<TValue>(cached, maximumPayloadBytes);
+            if (stored is not null)
+            {
+                Hits.Add(1);
+                return stored.Value;
+            }
+
+            if (!missed)
+            {
+                Misses.Add(1);
+            }
+            WarnAboutInvalidPayload();
+            // An older revision may still be able to read this entry.
+            return await ReadInOwnScopeAsync(state, read, token);
+        }
+    }
+
+    private async Task ReleaseFillLeaseAsync(IDatabase database, RedisKey leaseKey, string owner)
+    {
+        // Cleanup is independent of request cancellation and bounded by Redis's command timeout.
+        try
+        {
+            await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.Release, [leaseKey], [owner]), CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is RedisException or TimeoutException or OperationCanceledException)
+        {
+            LeaseReleaseFailed(logger);
+        }
     }
 
     public async Task RemoveAsync(RedisCacheKey key, CancellationToken cancellationToken)
     {
-        key.Validate();
+        key.ValidateDataKey();
         var settings = options.Value;
         try
         {
@@ -253,21 +275,67 @@ internal sealed partial class RedisCache(
     private static TimeoutException NotAnswered(OperationCanceledException exception) =>
         new("Timed out waiting for the Redis cache operation.", exception);
 
-    private static TValue Deserialize<TValue>(RedisValue cached, int maximumPayloadBytes)
+    private async Task<TValue> ReadInOwnScopeAsync<TReader, TState, TValue>(TState state,
+        Func<TReader, TState, CancellationToken, Task<TValue>> read, CancellationToken token)
+        where TReader : notnull
+    {
+        using var factoryContext = CacheFactoryScope.Enter();
+        await using var scope = scopes.CreateAsyncScope();
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            var value = await read(scope.ServiceProvider.GetRequiredService<TReader>(), state, token);
+            token.ThrowIfCancellationRequested();
+            return value;
+        }
+        finally
+        {
+            FactoryDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
+        }
+    }
+
+    private static CacheValue<TValue>? Deserialize<TValue>(RedisValue cached, int maximumPayloadBytes)
     {
         byte[] payload = (byte[])cached!;
         if (payload.Length > maximumPayloadBytes)
         {
-            throw new InvalidOperationException("The Redis cache payload exceeds the configured size limit.");
+            return null;
         }
 
-        return (JsonSerializer.Deserialize<CacheValue<TValue>>(payload)
-            ?? throw new InvalidOperationException("The Redis cache payload is invalid.")).Value;
+        try
+        {
+            return JsonSerializer.Deserialize<CacheValue<TValue>>(payload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void WarnAboutInvalidPayload()
+    {
+        var now = Stopwatch.GetTimestamp();
+        var previous = Interlocked.Read(ref lastInvalidPayloadWarning);
+        if ((previous == 0 || Stopwatch.GetElapsedTime(previous, now) >= InvalidPayloadWarningWindow)
+            && Interlocked.CompareExchange(ref lastInvalidPayloadWarning, now, previous) == previous)
+        {
+            InvalidPayloadBypassed(logger);
+        }
     }
 
     // Wrapping the value distinguishes a cached null from a cache miss.
-    private sealed record CacheValue<TValue>(TValue Value);
+    private sealed record CacheValue<TValue>([property: JsonRequired] TValue Value);
+
+    private enum LeaseAttempt
+    {
+        Busy = 0,
+        Hit = 1,
+        Acquired = 2,
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The cache lease could not be released; it will expire automatically.")]
     private static partial void LeaseReleaseFailed(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An incompatible cache value was bypassed and read from its source.")]
+    private static partial void InvalidPayloadBypassed(ILogger logger);
 }

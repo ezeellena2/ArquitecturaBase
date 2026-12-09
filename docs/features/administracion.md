@@ -98,7 +98,7 @@ no sobrescribe esos cambios al repetir el guardado.
 
 GET /api/settings/presentation es anónimo: publica cultura, zona, tamaño inicial y apariencia,
 sin registro, revisión ni auditoría. Su caché settings:presentation:v2 tiene TTL de 60 segundos y
-fábrica en scope propio; settings:system conserva el modo de registro. Servicio y seed descartan
+fábrica en scope propio; `settings:system:v1` conserva el modo de registro. Servicio y seed descartan
 ambas claves después del commit. Un 500 posterior al commit exige releer, no repetir la escritura.
 
 Las altas administrativas copian cultura y zona generales; código y Google usan la

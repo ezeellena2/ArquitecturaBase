@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Caching;
@@ -30,6 +31,35 @@ public sealed class RedisFailureTests(ApiFactory factory)
     private static readonly TimeSpan CachedHealthWindow = TimeSpan.FromSeconds(2);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task When_redis_rejects_writes_for_lack_of_memory_the_presentation_comes_from_postgresql()
+    {
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(Ct);
+        await using var api = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", RedisCacheTests.NewPrefix()));
+        using var client = api.CreateClient();
+        var database = api.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+        Assert.True(await database.StringSetAsync("oom-test:memory", new string('x', 3 * 1024 * 1024)));
+        var limit = await redis.ExecAsync(["redis-cli", "CONFIG", "SET", "maxmemory", "2mb", "maxmemory-policy", "noeviction"], Ct);
+        Assert.Equal(0L, limit.ExitCode);
+        Assert.Equal("OK", limit.Stdout.Trim());
+
+        var cache = api.Services.GetRequiredService<RedisCache>();
+        var failure = await Assert.ThrowsAsync<RedisServerException>(() =>
+            cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, int>(new("tests:oom:v1"), 0,
+                static (_, _, _) => Task.FromResult(1), TimeSpan.FromSeconds(1), Ct));
+        Assert.Contains("OOM", failure.Message, StringComparison.Ordinal);
+        Assert.True(RedisCache.IsUnavailable(failure));
+
+        var storedCulture = await factory.ExecuteDbContextAsync(db => db.SystemSettings
+            .Select(settings => settings.DefaultCulture).SingleAsync(Ct));
+        using var response = await client.SendAsync(HttpMethod.Get, "/api/settings/presentation", language: "en");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(storedCulture, (await response.ReadJsonAsync()).GetProperty("defaultCulture").GetString());
+    }
 
     /// <summary>
     /// N9 (2026-11-16): con Redis caído la app sigue. /health da Degraded, que responde 200, así que la copia sigue en el
@@ -164,8 +194,9 @@ public sealed class RedisFailureTests(ApiFactory factory)
             DroppedSocketRedis.Create(),
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new RedisCacheOptions { KeyPrefix = RedisCacheTests.NewPrefix() }),
-            NullLogger<RedisCache>.Instance);
-        var key = new RedisCacheKey("dropped-socket");
+            NullLogger<RedisCache>.Instance,
+            TimeProvider.System);
+        var key = new RedisCacheKey("dropped-socket:v1");
         Func<Task>[] operations =
         [
             () => cache.GetOrCreateInOwnScopeAsync<ApplicationDbContext, int, int>(

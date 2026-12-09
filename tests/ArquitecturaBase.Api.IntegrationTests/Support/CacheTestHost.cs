@@ -18,17 +18,21 @@ internal sealed class CacheTestHost(IHost host, CacheReadProbe probe, string pre
 
     public static async Task<CacheTestHost> CreateAsync(string connectionString, string prefix,
         Func<CancellationToken, Task<string?>> read, CancellationToken cancellationToken,
-        int waitSeconds = 30, int maximumPayloadBytes = 1_048_576)
+        int waitSeconds = 30, int? maximumPayloadBytes = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Testing" });
         builder.Logging.ClearProviders();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:cache"] = connectionString,
             ["Caching:KeyPrefix"] = prefix,
             ["Caching:WaitSeconds"] = waitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["Caching:MaximumPayloadBytes"] = maximumPayloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        });
+        };
+        if (maximumPayloadBytes is { } maximum)
+        {
+            settings["Caching:MaximumPayloadBytes"] = maximum.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        builder.Configuration.AddInMemoryCollection(settings);
         builder.AddRedisCaching();
         builder.Services.AddCaching(builder.Configuration, builder.Environment);
         var probe = new CacheReadProbe(read);

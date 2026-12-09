@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Infrastructure.Caching;
 /// </summary>
 internal sealed class SystemSettingsCache(RedisCache cache) : ISystemSettingsCache
 {
-    public static readonly RedisCacheKey CacheKey = new("settings:system");
+    public static readonly RedisCacheKey CacheKey = new("settings:system:v1");
     public static readonly RedisCacheKey PresentationKey = new("settings:presentation:v4");
     public static readonly RedisCacheKey BrandingKey = new("settings:branding:v3");
 

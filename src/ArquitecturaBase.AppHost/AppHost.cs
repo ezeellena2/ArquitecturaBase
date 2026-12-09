@@ -11,7 +11,8 @@ var postgres = builder.AddPostgres("postgres", password: postgresPassword, port:
     .WithLifetime(ContainerLifetime.Persistent);
 
 var appDb = postgres.AddDatabase("appdb");
-var cache = builder.AddRedis("cache").WithImageTag("8.6");
+var cache = builder.AddRedis("cache").WithImageTag("8.6")
+    .WithArgs("--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru");
 
 var api = builder.AddProject<Projects.ArquitecturaBase_Api>("api")
     .WithReference(appDb)

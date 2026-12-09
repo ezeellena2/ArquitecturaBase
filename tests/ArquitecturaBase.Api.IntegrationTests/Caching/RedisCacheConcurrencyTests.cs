@@ -1,5 +1,4 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
-using ArquitecturaBase.Infrastructure.Caching;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Caching;
 
@@ -7,7 +6,6 @@ namespace ArquitecturaBase.Api.IntegrationTests.Caching;
 public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly RedisCacheKey Key = new("tests:value");
 
     [Fact]
     public async Task Concurrent_misses_across_hosts_execute_one_factory()
@@ -53,7 +51,7 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         try
         {
             await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-            await second.Cache.RemoveAsync(Key, Ct);
+            await second.Cache.RemoveAsync(RedisCacheTests.Key, Ct);
             Assert.Equal("new", await RedisCacheTests.ReadAsync(second));
         }
         finally
@@ -90,14 +88,14 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         {
             await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
             var database = first.Connection.GetDatabase();
-            await database.KeyExpireAsync(Key.LeaseKey(prefix), TimeSpan.Zero);
+            await database.KeyExpireAsync(RedisCacheTests.Key.LeaseKey(prefix), TimeSpan.Zero);
             newRequest = RedisCacheTests.ReadAsync(second);
             await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-            var newOwner = await database.StringGetAsync(Key.LeaseKey(prefix));
+            var newOwner = await database.StringGetAsync(RedisCacheTests.Key.LeaseKey(prefix));
             firstRelease.TrySetResult();
             Assert.Equal("old", await oldRequest);
-            Assert.Equal(newOwner, await database.StringGetAsync(Key.LeaseKey(prefix)));
-            Assert.False(await database.KeyExistsAsync(Key.DataKey(prefix)));
+            Assert.Equal(newOwner, await database.StringGetAsync(RedisCacheTests.Key.LeaseKey(prefix)));
+            Assert.False(await database.KeyExistsAsync(RedisCacheTests.Key.DataKey(prefix)));
         }
         finally
         {
@@ -127,7 +125,7 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         await cancelled.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
         Assert.True(Assert.Single(first.Probe.Readers).Disposed);
-        Assert.False(await first.Connection.GetDatabase().KeyExistsAsync(Key.LeaseKey(prefix)));
+        Assert.False(await first.Connection.GetDatabase().KeyExistsAsync(RedisCacheTests.Key.LeaseKey(prefix)));
         Assert.Equal("new", await RedisCacheTests.ReadAsync(second));
     }
 
@@ -137,7 +135,7 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         var prefix = RedisCacheTests.NewPrefix();
         await using var host = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix,
             _ => Task.FromResult<string?>("unreachable"), Ct, waitSeconds: 1);
-        await host.Connection.GetDatabase().StringSetAsync(Key.LeaseKey(prefix), "dead-owner", TimeSpan.FromSeconds(60));
+        await host.Connection.GetDatabase().StringSetAsync(RedisCacheTests.Key.LeaseKey(prefix), "dead-owner", TimeSpan.FromSeconds(60));
         await Assert.ThrowsAsync<TimeoutException>(() => RedisCacheTests.ReadAsync(host));
         Assert.Equal(0, host.Probe.Calls);
     }

@@ -35,6 +35,8 @@ internal static class CallSites
     /// <summary>Un tipo que nombra una instrucción de <paramref name="Owner"/>.</summary>
     public sealed record TypeUse(string Owner, string Type);
 
+    public sealed record StaticFieldRead(string DeclaringType, string Name, string Type);
+
     /// <summary>Cuántas llamadas hay en el recorrido de <paramref name="Method"/>, un método público de <paramref name="Owner"/>.</summary>
     public sealed record PathCalls(string Owner, string Method, int Count);
 
@@ -48,6 +50,29 @@ internal static class CallSites
         Read<Call>(assembly, (owner, instruction) => instruction.Operand is MethodReference called
             ? [new Call(owner, called.DeclaringType.FullName, called.Name)]
             : []);
+
+    public static IReadOnlyList<string> GenericFirstArguments(Assembly assembly, string declaringType, string method) =>
+        Read<string>(assembly, (_, instruction) => instruction.Operand is GenericInstanceMethod called
+            && called.DeclaringType.FullName == declaringType && called.Name == method
+            && called.GenericArguments[0] is { IsGenericParameter: false } argument
+                ? [argument.FullName]
+                : []);
+
+    public static IReadOnlyList<StaticFieldRead> StaticFieldsReadInMethodsCalling(
+        Assembly assembly, string declaringType, params string[] methods) =>
+        Open<StaticFieldRead>(assembly, module =>
+        [
+            .. module.GetTypes().Where(type => !IsEmittedByGenerator(Outermost(type)))
+                .SelectMany(type => type.Methods)
+                .Where(method => method.HasBody && method.Body.Instructions.Any(instruction =>
+                    instruction.Operand is MethodReference called && called.DeclaringType.FullName == declaringType
+                    && methods.Contains(called.Name, StringComparer.Ordinal)))
+                .SelectMany(method => method.Body.Instructions)
+                .Where(instruction => instruction.OpCode == OpCodes.Ldsfld)
+                .Select(instruction => (FieldReference)instruction.Operand)
+                .Select(field => new StaticFieldRead(field.DeclaringType.FullName, field.Name, field.FieldType.FullName))
+                .Distinct(),
+        ]);
 
     /// <summary>
     /// Las llamadas ejecutadas o atadas como delegado, excluyendo <c>ldtoken</c>: dentro de un árbol de expresión

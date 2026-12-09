@@ -34,5 +34,5 @@ internal sealed class ArcaRegistryCache(RedisCache cache) : IArcaRegistryCache
     }
 
     private static RedisCacheKey Key(Guid connectionId, string cuit) =>
-        new($"arca:registry:person:{connectionId:N}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(cuit)))}");
+        new($"arca:registry:person:{connectionId:N}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(cuit)))}:v1");
 }

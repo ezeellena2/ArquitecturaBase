@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -80,6 +81,8 @@ public static class CachingRegistration
                 "Caching:KeyPrefix must be at most 256 characters and cannot contain hash-tag delimiters.")
             .ValidateOnStart();
 
+        // Lease waits run on the operational clock, independently of a caller's business clock.
+        services.TryAddKeyedSingleton<TimeProvider>(typeof(RedisCache), TimeProvider.System);
         services.AddSingleton<RedisCache>();
         services.AddSingleton<ISystemSettingsCache, SystemSettingsCache>();
         return services;
