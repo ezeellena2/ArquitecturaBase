@@ -240,6 +240,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
 
         var processor = scenario.Host.Services.GetRequiredService<FormDocumentRereadProcessor>();
         await processor.ProcessDueAsync(Ct);
+        await AssertPendingExtractionIndexAsync(scenario, allDocs);
         var provenance = new AssistantOperationProvenance(
             "fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "forms-documents");
         foreach (var submitted in scenario.Engine.Submitted.Where(op => op.Context.FocusDefinitionId == firstDef || op.Context.FocusDefinitionId == secondDef))
@@ -265,6 +266,32 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
             await Task.Delay(50, timeout.Token);
         }
     }
+
+    private Task<bool> AssertPendingExtractionIndexAsync(FormReceivedDocumentScenario scenario, Guid[] expected) => scenario.ScopeAsync(async services =>
+    {
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var receivedAtUtc = factory.Clock.GetUtcNow().UtcDateTime;
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "FormReceivedDocuments" ("Id", "ChannelId", "SourceId", "SenderUserId", "ReceivedAtUtc", "FileName", "MediaType",
+                "State", "SearchText", "NotSendable", "DeleteAfterUtc", "Revision", "CreatedAtUtc")
+            SELECT gen_random_uuid(), 'plan-test', n::text, {scenario.Sender}, {receivedAtUtc}, 'older.pdf', 'application/pdf',
+                'Unclassified', '', FALSE, {receivedAtUtc.AddDays(90)}, 1, {receivedAtUtc}
+            FROM generate_series(1, 4000) AS n;
+            """, Ct);
+
+        CapturedSqlCommand command;
+        using (var capture = factory.CaptureSqlCommands())
+        {
+            var reader = services.GetRequiredService<IFormDocumentProposalReader>();
+            var pending = await reader.ListRereadingDocumentIdsAsync(5, Ct);
+            Assert.Equal(5, pending.Count);
+            Assert.All(pending, id => Assert.Contains(id, expected));
+            command = Assert.Single(capture.Commands);
+        }
+
+        await ExplainPlanAssert.AssertNoSeqScanAsync(db, command, "FormReceivedDocuments", Ct);
+        return true;
+    });
 
     [Fact]
     public async Task A_deferred_proposal_whose_form_was_deactivated_does_not_block_a_newly_published_proposal_of_the_same_designer()
