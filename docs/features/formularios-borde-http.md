@@ -6,6 +6,8 @@ Es el detalle de las guías del borde HTTP de Formularios en la Api: el [índice
 
 El Excel de respuestas se devuelve con `FileStreamResult`, desde un archivo temporal que se elimina al cerrar el stream. Mantiene el tipo XLSX, nombre, permisos y encabezados de descarga.
 
+El exportador lee las respuestas en lotes por cursor y escribe las partes comprimidas mientras genera la hoja. Si la exportación pide adjuntos, sólo busca los nombres de los archivos de cada lote.
+
 Los POST multipart de carga y corrección toman un lugar por persona y hasta dos por copia, sin cola, antes de leer el cuerpo. Conservan el límite de 101 MiB con envoltorio y el contrato de carga. Un slot ocupado devuelve el 429 común. Cada adjunto se recibe con el buffer de ASP.NET que pasa a disco y calcula su SHA-256 en la misma lectura. El caso de uso decide cuándo abrir el adjunto.
 
 F4: GET records/{recordId}/files/{fileId}/thumbnail y /content consumen IFormFileService y exigen formrecords.read o, sobre lo propio, formrecords.create. content recibe download opcional. No-store/nosniff también en errores; documentos como attachment y fotos en línea sólo JPEG/PNG. Inventario/OpenAPI binario y tests de 401/403/404; no loguear nombres ni bytes.
@@ -27,6 +29,10 @@ Tablero (DOC7-A): `FormDashboardsController` responde `POST definitions/{id}/das
 G1 agrega cinco rutas bajo definitions/{id}/rules: actual, guardar revisión, historial paginado, detalle por revisión y opciones. Requieren formrules.manage, contratos HTTP propios y no-store; guardado con expectedRevision devuelve 409 al quedar atrás.
 
 EC-7 agrega `GET options/{fieldId}` a reglas y sugerencias. Conserva el permiso de cada editor y no-store. Recibe `page`, `pageSize` y `search`; devuelve una página con `id` y `label` en el idioma de la interfaz. Reglas busca la pregunta en el borrador y sus versiones históricas. Sugerencias usa la versión publicada vigente. Una pregunta sin catálogo o fuera de ese formulario devuelve 404. Con `pagedConditionChoices: true`, la respuesta base de `options` trae en `conditionChoices` los nombres de opciones Manual y Externo citadas en la revisión vigente y conserva las opciones de Filtros visibles para quien edita.
+
+El editor de PDF pide `GET /api/forms/definitions/{id}/pdf-design?includeEditor=true`. El objeto opcional `editor` devuelve el nombre del formulario y los identificadores y etiquetas de las preguntas y bloques seleccionables. El editor de catálogo abre el detalle en paralelo con `GET /api/forms/catalogs/{id}/items?includeRevision=true`. La página incluye `catalogRevision` cuando su lectura empieza y termina con la misma revisión. La interfaz reutiliza esa página si el detalle tiene esa revisión.
+
+Datos de Personas pide las filas con `GET /api/forms/person-data?includeMissing=false`. `GET /api/forms/person-data/missing` usa el mismo filtro `search` y devuelve los faltantes del conjunto para los atributos activos que usan los formularios. Los dos pedidos exigen los mismos permisos. Las llamadas a la página sin `includeMissing` siguen recibiendo todos los conteos habituales.
 
 G5 agrega GET records/{recordId}/workflow y POST actions/{runId}/consult o /retry bajo esa respuesta. Lectura requiere formrecords.read o, sobre lo propio y sin acciones, formrecords.create; controles exigen formrecords.read y formrules.manage, política de escritura, 202 y Location del workflow, sin ejecutar el efecto en la petición ni exponer almacenamiento. POST actions/{runId}/recipients/{recipientUserId}/retry reintenta a una persona de un aviso a un rol, con los mismos permisos y un cuerpo cerrado con `expectedRevision` obligatorio; da 409 si la persona no tiene una falla confirmada o la revisión cambió. Cada destinatario del workflow lleva `canRetry`, y cada ejecución, `lastRequest`: quién y cuándo pidió el último reintento, el de una persona o la consulta (F19).
 

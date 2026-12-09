@@ -66,13 +66,32 @@ internal sealed partial class FormPersonDataService(IFormPersonDataRepository re
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         var attributes = await reader.ListAttributesAsync(cancellationToken);
         var page = await reader.ListPeopleAsync(request with { DisplayCulture = Culture() }, cancellationToken, attributes);
-        var active = attributes.Where(row => row.IsActive).Select(row => row.Id).ToArray();
-        var missing = await reader.CountMissingByAttributeAsync(active, request.Search, cancellationToken);
+        var missing = request.IncludeMissing
+            ? await CountMissingAsync(attributes.Where(row => row.IsActive).Select(row => row.Id).ToArray(), request.Search, cancellationToken)
+            : [];
         var final = await access.CheckPeopleAsync(cancellationToken);
         if (final.IsFailure) return final.Error;
         return new FormPersonDataPageResponse(page.Items.Select(row => new FormPersonDataTableResponse(row.UserId, row.DisplayName,
             Values(row.ValuesJson, attributes, row.OptionTexts))).ToArray(), page.Page, page.PageSize, page.TotalCount,
-            active.Select(id => new FormPersonMissingCountResponse(id, missing.ByAttribute.GetValueOrDefault(id))).ToArray());
+            missing);
+    }
+    public async Task<Result<IReadOnlyList<FormPersonMissingCountResponse>>> ListMissingAsync(string? search, CancellationToken cancellationToken)
+    {
+        var allowed = await access.CheckPeopleAsync(cancellationToken);
+        if (allowed.IsFailure) return allowed.Error;
+        if (await validator.ValidateAsync(new ListFormPersonDataRequest { Search = search }, cancellationToken) is { } invalid) return invalid;
+        var active = (await reader.ListAttributesAsync(cancellationToken)).Where(row => row.IsActive).Select(row => row.Id).ToArray();
+        var uses = await reader.ListAttributeUsagesAsync(active, cancellationToken);
+        var used = uses.Select(row => row.AttributeId).ToHashSet();
+        var missing = await CountMissingAsync(active.Where(used.Contains).ToArray(), search, cancellationToken);
+        var final = await access.CheckPeopleAsync(cancellationToken);
+        return final.IsFailure ? final.Error : Result.Success<IReadOnlyList<FormPersonMissingCountResponse>>(missing);
+    }
+    private async Task<FormPersonMissingCountResponse[]> CountMissingAsync(Guid[] attributeIds, string? search, CancellationToken cancellationToken)
+    {
+        if (attributeIds.Length == 0) return [];
+        var missing = await reader.CountMissingByAttributeAsync(attributeIds, search, cancellationToken);
+        return [.. attributeIds.Select(id => new FormPersonMissingCountResponse(id, missing.ByAttribute.GetValueOrDefault(id)))];
     }
     public async Task<Result<FormPersonDataResponse>> GetDataAsync(Guid userId, CancellationToken cancellationToken)
     {

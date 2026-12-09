@@ -99,6 +99,16 @@ public sealed class FormPersonDataHttpTests(ApiFactory factory)
         await FormPersonDataContractCapture.WriteAsync(people, culture, "people", Ct);
         var peopleJson = await people.ReadJsonAsync();
         Assert.Equal(userId, Assert.Single(peopleJson.GetProperty("items").EnumerateArray()).GetProperty("userId").GetGuid());
+        using var pageOnly = await manager.GetAsync("/api/forms/person-data?includeMissing=false&search=" + Uri.EscapeDataString("Persona E2 " + suffix), Ct);
+        Assert.Equal(HttpStatusCode.OK, pageOnly.StatusCode);
+        var pageJson = await pageOnly.ReadJsonAsync();
+        Assert.Equal(userId, Assert.Single(pageJson.GetProperty("items").EnumerateArray()).GetProperty("userId").GetGuid());
+        Assert.Empty(pageJson.GetProperty("missing").EnumerateArray());
+        using var forbiddenSummary = await editor.GetAsync("/api/forms/person-data/missing", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenSummary.StatusCode);
+        using var summary = await manager.GetAsync("/api/forms/person-data/missing?search=" + Uri.EscapeDataString("Persona E2 " + suffix), Ct);
+        Assert.Equal(HttpStatusCode.OK, summary.StatusCode);
+        Assert.DoesNotContain((await summary.ReadJsonAsync()).EnumerateArray(), row => row.GetProperty("attributeId").GetGuid() == attributeId);
         Assert.Contains(peopleJson.GetProperty("missing").EnumerateArray(), row => row.GetProperty("attributeId").GetGuid() == attributeId
             && row.GetProperty("count").GetInt32() == 0);
 
@@ -380,6 +390,26 @@ public sealed class FormPersonDataHttpTests(ApiFactory factory)
         Assert.Equal(2, missing[branch]);
         Assert.Equal(4, missing[area]);
         Assert.DoesNotContain(retired.GetProperty("id").GetGuid(), missing.Keys);
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            var definition = BusinessFormDefinition.Create();
+            var schema = $$$"""
+                {"format":1,"fields":[{"fieldId":"{{{Guid.NewGuid():D}}}","type":"choice","label":{"es":"Zona"},
+                  "source":{"catalog":"{{{areas.CatalogId:D}}}","match":[{"personAttributeId":"{{{zone:D}}}"}]}}]}
+                """;
+            Assert.True(definition.SetDraft(1, "Datos " + suffix, $$"""{"es":"Datos {{suffix}}"}""",
+                "P" + suffix.ToUpperInvariant(), "es", """{"es":"Enviar"}""", schema, 1, creating: true).IsSuccess);
+            db.Add(definition);
+            await db.SaveChangesAsync(Ct);
+        });
+        using var summary = await manager.GetAsync("/api/forms/person-data/missing?search=" + Uri.EscapeDataString(prefix), Ct);
+        Assert.Equal(HttpStatusCode.OK, summary.StatusCode);
+        var counts = (await summary.ReadJsonAsync()).EnumerateArray()
+            .ToDictionary(row => row.GetProperty("attributeId").GetGuid(), row => row.GetProperty("count").GetInt32());
+        Assert.Equal(1, counts[zone]);
+        Assert.DoesNotContain(branch, counts.Keys);
+        Assert.DoesNotContain(area, counts.Keys);
     }
 
     // OT1-C: the people table sorts by the text of an attribute, with the people without it last also in a DESC and then by name; an

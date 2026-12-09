@@ -27,7 +27,16 @@ public sealed class FormPersonDataController(IFormPersonDataService service) : C
     [ProducesProblem(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> List([FromQuery] FormPersonDataQuery query, CancellationToken cancellationToken) =>
         (await service.ListPeopleAsync(new() { Page = query.Page, PageSize = query.PageSize, Sort = query.Sort, SortAttributeId = query.SortAttributeId,
-            Search = query.Search, DisplayCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName }, cancellationToken)).ToActionResult(this);
+            Search = query.Search, IncludeMissing = query.IncludeMissing,
+            DisplayCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName }, cancellationToken)).ToActionResult(this);
+
+    [HttpGet("missing")]
+    [HasPermission(BusinessFormsPermissions.PersonDataManage)]
+    [HasPermission(Permissions.Users.Read)]
+    [ProducesResponseType<IReadOnlyList<FormPersonMissingCountResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ListMissing([FromQuery] FormPersonMissingQuery query, CancellationToken cancellationToken) =>
+        (await service.ListMissingAsync(query.Search, cancellationToken)).ToActionResult(this);
 
     [HttpGet("{userId:guid}")]
     [HasPermission(Permissions.Users.Manage)]

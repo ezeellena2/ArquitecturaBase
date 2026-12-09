@@ -22,9 +22,14 @@ public sealed record UpdateFormPersonDataHttpRequest(long? ExpectedRevision, IRe
     public override string ToString() => "UpdateFormPersonDataHttpRequest { Content = [REDACTED] }";
 }
 
-public sealed record FormPersonDataQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null, Guid? SortAttributeId = null)
+public sealed record FormPersonDataQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null, Guid? SortAttributeId = null,
+    bool IncludeMissing = true)
 {
     public override string ToString() => "FormPersonDataQuery { Search = [REDACTED] }";
+}
+public sealed record FormPersonMissingQuery(string? Search = null)
+{
+    public override string ToString() => "FormPersonMissingQuery { Search = [REDACTED] }";
 }
 
 public sealed record FormPersonAttributeOptionsQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null)

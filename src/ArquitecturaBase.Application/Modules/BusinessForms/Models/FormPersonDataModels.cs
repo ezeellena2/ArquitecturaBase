@@ -11,6 +11,7 @@ public sealed record ListFormPersonDataRequest : PagedRequest
 { public static readonly IReadOnlyCollection<string> SortableFields = ["displayName", "attribute"]; public string DisplayCulture { get; init; } = "es";
     /// <summary>With <c>attribute</c>: the attribute whose value orders the people, as its cell shows it (OT1-C).</summary>
     public Guid? SortAttributeId { get; init; }
+    public bool IncludeMissing { get; init; } = true;
     public override string ToString() => "ListFormPersonDataRequest { Search = [REDACTED] }"; }
 public sealed record ListFormPersonAttributeOptionsRequest : PagedRequest
 { public static readonly IReadOnlyCollection<string> SortableFields = ["text"]; public string DisplayCulture { get; init; } = "es";
