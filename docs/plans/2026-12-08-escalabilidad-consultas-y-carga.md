@@ -1,7 +1,7 @@
 # Plan maestro y épica `EC`: escalabilidad, consultas, locks, caché y carga bajo volumen
 
 - **Fecha:** 2026-12-08
-- **Estado:** propuesta detallada lista para ejecutar ticket por ticket en chats independientes (sin programar todavía).
+- **Estado:** EC-1 a EC-3 tienen implementación local. EC-4 está en verificación y EC-5 a EC-10 conservan sus dependencias.
 - **Origen:** [Revisión independiente de consultas, carga, async y caché](../reviews/2026-12-08-antigravity-consultas-y-carga.md).
 - **Diseño técnico de referencia (archivos, esquemas SQL, índices, locks, claves Redis y tests):** [`docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`](../specs/2026-12-08-escalabilidad-consultas-y-carga-design.md).
 - **Repositorios alcanzados:** `ArquitecturaBase` (backend .NET 10 + EF Core 10 + PostgreSQL + Redis + Wolverine + Hangfire) y `ArquitecturaBaseFront` (SPA React 19 + TanStack Query 5).
@@ -155,9 +155,9 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
 | **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
 | **EC-7** | Pendiente | Catálogos 2 y Datos de Personas: fin de `ListAllItemsAsync` en páginas/combos y editores perezosos |
-| **EC-8** | Pendiente | Soporte y Documentos: Jira en segundo plano, caché Redis de clasificación, índices y video en streaming 206 |
-| **EC-9** | Pendiente | Chat y Asistente de WhatsApp: filtro `needsPerson` en servidor, índices, secuencia de no leídos, caché Redis y miniaturas |
-| **EC-10** | Pendiente | IA, Consumo y ARCA: índices `AiAssistantTurns`/`ArcaVouchers`, caché Redis (Meta, IA, WSAA), loteo N+1 y estabilidad de foco |
+| **EC-8** | Pendiente | Soporte y Documentos: Jira en segundo plano, índices y video en streaming 206. RD7 aporta los cachés. |
+| **EC-9** | Pendiente | Chat y Asistente de WhatsApp: paginación con `needsPerson`, índices, recibos por lote, no leídos y miniaturas. LV1 aporta los avisos SSE y RD7 los cachés. |
+| **EC-10** | Pendiente | IA, Consumo y ARCA: índices `AiAssistantTurns`/`ArcaVouchers`, lotes, puntos de venta y estabilidad de foco. RD6 y RD7 aportan los cachés existentes. |
 
 ---
 
@@ -298,7 +298,7 @@ Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** 
 
 La migración de índices añade los cuatro parciales y mantiene el índice general. El escenario de PostgreSQL con 5.000 respuestas verifica que los filtros selectivos usan cada índice, y que bajar la migración conserva la estructura general. Con 72 respuestas del formulario y 4.000 de otro, el plan del tablero confirma que distribuciones y etiquetas acotan los recorridos a las tablas necesarias e indexadas. La consulta de opciones está separada de los conteos publicados. Con la misma distribución, el plan del total y el de la página de opciones acotan las etiquetas históricas al formulario y al propietario, sin recorrido secuencial de respuestas o referencias y sin abrir la tabla de valores.
 
-El detalle conserva `entry` y lee por ID las opciones y las etiquetas de grupo utilizadas. El lector combina definición, versión publicada solicitada y metadatos para la vista previa de emisión. El caso agrupado con Ajustes precalentado conserva el detalle histórico y pasa de 35 a 32 comandos SQL. La cabecera filtra respuestas propias antes de cargar el detalle. Agrupar referencias, archivos y resultados en una sentencia parametrizada redujo el máximo verificado a 30. El objetivo de 6 requiere consolidar cabecera y origen, y resolver catálogos y opciones por lote. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
+El detalle conserva `entry` y filtra las respuestas propias antes de cargar el cuerpo. Con Ajustes precalentado, los cortes aislados verificaron la reducción de 35 a 32 por contexto, de 32 a 30 por colecciones, de 30 a 25 por origen App y cadena y de 25 a 23 por cabecera, recibo y versión. Otra copia verificó una consulta para los metadatos de catálogos y una para las opciones y etiquetas. El máximo combinado se comprueba sobre los commits de main. La prueba de Excel con 10.001 respuestas y filtro decimal pasó con los índices tipados y el timeout habitual.
 
 El listado de definiciones devuelve por pedido el contador de formularios dados de baja con decisiones para la persona, así la pantalla de diseño evita consultar Overview. Se conserva el filtro de búsqueda y la validación de permisos. El conteo de EC-3 quedó verificado en PostgreSQL de prueba dedicado con 256 respuestas vigentes del formulario, 4.096 de otro y una anulada por cada uno. Con páginas visibles, el `Index Only Scan` usa el índice cubriente con cero lecturas del heap. Esa prueba verifica la elegibilidad del índice con secuencial y bitmap desactivados para la transacción de prueba.
 
@@ -461,6 +461,8 @@ Implementá con TDD todo el alcance de **EC-7** (`ListItemsByIdsAsync`/`ExistsAc
 
 ### Ticket EC-8 · Soporte y Documentos recibidos: Jira en segundo plano, caché Redis, índices y video en streaming HTTP 206
 
+Los ajustes de Soporte (300 s) y las opciones de clasificación de Jira (30 min) están implementados en RD7. El trabajo de EC-8 comienza por la sincronización y la grabación de adjuntos, con sus índices y la reproducción de video. [Plan Redis](2026-12-08-redis.md).
+
 - **Hallazgos del informe que cierra:** Top 7 completo, Sección 3.7 (#3: índices y proyección de `FormReceivedDocuments`) y Sección 3.10 completa.
 - **Problema:**
   1. `HelpdeskPage.tsx` llama `POST /api/helpdesk/refresh` al montar y en **cada clic o `↑`/`↓` de fila**, y en `onSettled` invalida incondicionalmente lista y detalle (**4 requests HTTP por clic**).
@@ -475,7 +477,7 @@ Implementá con TDD todo el alcance de **EC-7** (`ListItemsByIdsAsync`/`ExistsAc
     - Crear cola secuencial de Wolverine `helpdesk-sync` (`HelpdeskSyncPending`, `HelpdeskSyncRoundService`, `HelpdeskSyncProcessor`) y job recurrente en Hangfire `HelpdeskJiraSyncJob` (cada 2 min con el módulo habilitado). Llevar un contador monotónico `SyncRevision` en `HelpdeskSync` que sólo sube cuando efectivamente se persistieron cambios de estado/comentarios/borrado desde Jira.
     - Cambiar `POST /api/helpdesk/refresh` para que nunca llame a Jira en el hilo HTTP: verifica ventana de 1 min global o del `requestId` visible, publica `HelpdeskSyncPending` en el outbox si corresponde y responde de inmediato `200 OK` con `{ syncRevision, syncing }` (o el último aviso `jiraUnavailable` observado si la última ronda falló).
     - Eliminar `HelpdeskRequestService.WaitForTicketAsync` (5 s) y retirar `HelpdeskRequestService` de `HelpdeskArchitectureContribution.RequestBoundWaitServices`; pasar capturas como streams a `IPrivateFileStore.WriteOnceAsync` sin `MemoryStream.ToArray()`.
-    - Cachear en `RedisCache` las opciones de clasificación de Jira (`HelpdeskJiraMetadataCache`, clave por proyecto/tipo, TTL 30 min, `keep: Listed`) y `HelpdeskSettings` (`HelpdeskSettingsCache`, TTL 60 s + invalidación post-commit + fallback a BD).
+    - Reutilizar `JiraClassificationOptionsCache` y `HelpdeskSettingsCache` de RD7 y comprobarlos con la cola de sincronización.
     - Agregar `POST /api/helpdesk/requests/{id}/captures/{fileId}/playback` (bajo Bearer + `HelpdeskAccessPolicy`) que emite cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/helpdesk/requests/{id}/captures/{fileId}; Max-Age=600` protegida con `IDataProtectionProvider` (`Helpdesk.VideoPlayback.v1`), y aceptar esa cookie en `GET .../captures/{fileId}` revalidando `HelpdeskAccessPolicy` en cada pedido `Range: bytes=...` (`206 Partial Content`).
     - Migración EF aditiva: índices `(CreatedAtUtc DESC, Id DESC)` y `(Origin, CreatedAtUtc)` en `HelpdeskRequests`, columna `SyncRevision` (`bigint`, default `0`) en `HelpdeskSyncs`, y uso del índice GIN `to_tsvector('simple', "SearchText")` en `HelpdeskRequestReader.ListAsync`.
   - **Back (Documentos recibidos):**
@@ -502,12 +504,14 @@ Antes de escribir código, leé enteros:
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Api/Hosting`, `Api/Modules/Helpdesk`, `Application/Modules/Helpdesk`, `Infrastructure/{Caching,Jobs,Messaging}`, `Infrastructure/Modules/Helpdesk`, `Infrastructure/Modules/Helpdesk/Persistence`, `Infrastructure/Modules/BusinessForms/Persistence/{Configurations,Readers}`, `ArchitectureTests/Modules/Helpdesk`, `Api.IntegrationTests/Modules/{Helpdesk,BusinessForms}`, y en el front `src/features/helpdesk`, `src/shared/ui`).
 4. El borrador del **ADR 0045** y la sección **Ticket EC-8** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md`, más la sección **EC-8** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
-Guardá primero el ADR `0045` e implementá con TDD todo el alcance de **EC-8** (cola `helpdesk-sync` + job `HelpdeskJiraSyncJob` + `syncRevision`, retiro de `WaitForTicketAsync` y de `RequestBoundWaitServices`, streaming de capturas, `HelpdeskJiraMetadataCache` y `HelpdeskSettingsCache` en Redis, cookie HttpOnly de ruta para video HTTP 206 en `PhotoViewer`/`RequestConversation`, e índices de `HelpdeskRequests` y `FormReceivedDocuments` sin `ProtectedReading` en listado). Actualizá cohortes HTTP de Soporte y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
+Guardá primero el ADR `0045` e implementá con TDD lo pendiente de **EC-8** (cola `helpdesk-sync` + job `HelpdeskJiraSyncJob` + `syncRevision`, retiro de `WaitForTicketAsync` y de `RequestBoundWaitServices`, streaming de capturas, cookie HttpOnly de ruta para video HTTP 206 en `PhotoViewer`/`RequestConversation`, e índices de `HelpdeskRequests` y `FormReceivedDocuments` sin `ProtectedReading` en listado). Reutilizá el caché de RD7. Actualizá cohortes HTTP de Soporte y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
 ```
 
 ---
 
 ### Ticket EC-9 · Chat y Asistente de WhatsApp bajo carga de operadores
+
+LV1 ya incorporó avisos SSE al chat. El trabajo pendiente reduce el costo de la consulta cuando llega un aviso y preserva la eliminación del sondeo fijo. El front ya envía `needsPerson=true` desde `091db731`; falta verificar el escenario de paginación bajo carga. RD7 incorporó caché en las lecturas de presentación, ajustes y agente principal con sus pruebas de respaldo.
 
 - **Hallazgos del informe que cierra:** Top 3 completo, Sección 3.3 (#3 parcial: `WhatsAppSettings` en `/account/login-methods`) y Sección 3.9 completa.
 - **Problema:**
@@ -519,12 +523,12 @@ Guardá primero el ADR `0045` e implementá con TDD todo el alcance de **EC-8** 
 - **Solución y alcance:**
   - **Back:**
     - Migración EF aditiva: índice `(LastInboundAtUtc DESC, Id DESC)` en `WhatsAppContacts`; índice `(ContactId, WaMessageId) WHERE "WaMessageId" IS NOT NULL` en `WhatsAppOutgoingMessages`; e índice parcial `(ContactId, DecidedAtUtc, Id) WHERE "OutcomeJson" IS NOT NULL` en `WhatsAppAssistantRequests`.
-    - En `WhatsAppChatReader`, filtrar `UnreadOnly` por `contact.LastInboundSequence > COALESCE(readState.LastReadInboundSequence, 0)` con `LEFT JOIN` (calculando el número exacto de no leídos sólo para las 20 filas ya paginadas), resolver el preview con un único `LEFT JOIN LATERAL` (o columnas de preview en contacto) y retirar `CountChatsAsync` innecesarios del poll de 5 s.
-    - En `WhatsAppChatQueryService.GetThreadAsync`, separar la elegibilidad pesada de formularios (`source.ListAsync(PageSize=1)`) del sondeo de mensajes de 5 s (consultándola sólo cuando cambia `LinkRevision`/roles o al habilitar el compositor de formularios).
-    - Cachear en `RedisCache`: `WhatsAppSettings` (`WhatsAppSettingsCache`, TTL 60 s + invalidación post-commit + fallback a BD, acelerando también `/account/login-methods`) y `WhatsAppAssistantAgents` principal (`WhatsAppAssistantAgentCache`, TTL 60 s + invalidación post-commit + fallback a BD).
+    - En `WhatsAppChatReader`, filtrar `UnreadOnly` por `contact.LastInboundSequence > COALESCE(readState.LastReadInboundSequence, 0)` con `LEFT JOIN` (calculando el número exacto de no leídos sólo para las 20 filas ya paginadas), resolver el preview con un único `LEFT JOIN LATERAL` (o columnas de preview en contacto) y retirar `CountChatsAsync` innecesarios de la consulta de bandeja.
+    - En `WhatsAppChatQueryService.GetThreadAsync`, separar la elegibilidad pesada de formularios (`source.ListAsync(PageSize=1)`) de la lectura de mensajes solicitada por los avisos (consultándola sólo cuando cambia `LinkRevision`/roles o al habilitar el compositor de formularios).
+    - Verificar que las lecturas de presentación usan los cachés existentes de RD7. Las comprobaciones de negocio mantienen sus lecturas autoritativas.
     - Precargar `WhatsAppDeliveryReceipts` en lote (`ListReceiptsAsync(waMessageIds)`) en `WhatsAppWebhookPersistence.ApplyStatusesAsync`; muestrear `WhatsAppOutgoingProcessor.ObserveWorkloadAsync` como máximo una vez cada 30 s con `TimeProvider`; y validar retención en `WhatsAppAudioContentService` con la primera lectura + reloj.
   - **Front:**
-    - En `WhatsAppChatPage.tsx` y `chat.ts`, enviar `needsPerson: filter === "needsPerson"` al servidor y quitar el filtrado en memoria sobre la página.
+    - Conservar `needsPerson=true` en `chat.ts` y verificar el filtro de servidor con dos páginas de chats.
     - Montar `PrivateFormFilesScopeProvider` en `WhatsAppChatPage` / `ChatThread` atado a `chatReadScopeKey` (limpiándolo al desmontar/cambiar de actor o permisos) para no re-descargar miniaturas en cada cambio de chat.
     - En `useFormComposer.ts:103`, activar el intervalo de 1 s únicamente mientras `waitUntil > Date.now()`.
 - **Criterios de aceptación:**
@@ -544,12 +548,14 @@ Antes de escribir código, leé enteros:
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Api/Modules/WhatsApp`, `Application/Modules/WhatsApp`, `Application/Modules/WhatsApp/Services`, `Infrastructure/Caching`, `Infrastructure/Modules/WhatsApp`, `Infrastructure/Modules/WhatsApp/Persistence`, `Api.IntegrationTests/Modules/WhatsApp`, y en el front `src/features/whatsapp/{api,hooks,components}`, `src/shared/hooks`).
 4. La sección **Ticket EC-9** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md` y la sección **EC-9** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
-Implementá con TDD todo el alcance de **EC-9** (envío de `needsPerson=true` al servidor, migración aditiva de índices de WhatsApp, no leídos por secuencia + preview lateral, adelgazamiento del poll de 5 s, `WhatsAppSettingsCache` y `WhatsAppAssistantAgentCache` en Redis con fallback a BD, recibos por lote en webhook, muestreo de `ObserveWorkloadAsync`, `PrivateFormFilesScopeProvider` en el chat y timer condicional en `useFormComposer`). Actualizá cohortes HTTP si cambia `WhatsAppChatsResponse` y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
+Implementá con TDD lo pendiente de **EC-9** (validación de `needsPerson=true` con datos paginados, migración aditiva de índices de WhatsApp, no leídos por secuencia + preview lateral, reducción del costo de bandeja e hilos con SSE, recibos por lote en webhook, muestreo de `ObserveWorkloadAsync`, `PrivateFormFilesScopeProvider` en el chat y timer condicional en `useFormComposer`). Verificá los cachés de RD7. Actualizá cohortes HTTP si cambia `WhatsAppChatsResponse` y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
 ```
 
 ---
 
 ### Ticket EC-10 · Asistente de IA, Consumo y ARCA: índices, loteo N+1, caché Redis y estabilidad de foco
+
+RD6 ya incorporó la lectura rápida del ticket WSAA con respaldo en PostgreSQL. RD7 incorporó caché de consumo de Meta, metadatos de IA, información del negocio, modelos con credencial guardada y tablas WSFEv1. Quedan el control de concurrencia de consumo entre consultas distintas, su independencia de la salud del transporte, el catálogo de puntos de venta, los índices y los cambios de lotes y front.
 
 - **Hallazgos del informe que cierra:** Top 9 completo, Top 10 (ticket WSAA de ARCA), Sección 3.2 (#1, #2, #3), Sección 3.11 (#1, #2) y Sección 3.12 (#1, #2, #3).
 - **Problema:**
@@ -561,12 +567,12 @@ Implementá con TDD todo el alcance de **EC-9** (envío de `needsPerson=true` al
 - **Solución y alcance:**
   - **Back (IA y Consumo):**
     - Migración EF aditiva: en `AiAssistantTurns`, índice parcial `(SubmittedAtUtc, Provider, Model) WHERE "ProviderSteps" > 0` (con `IncludeProperties` para `UsageUnknown, InputTokens, OutputTokens, AudioSeconds`) e índice parcial `(OwnerUserId, ContentExpiresAtUtc, Id) WHERE "ProtectedQuestion" IS NOT NULL`; en `ArcaVouchers`, índice parcial `(Environment, Cuit, PointOfSale, VoucherType, IssuedOn DESC) WHERE "State" = 'Authorized'` e índice parcial `(Environment, Cuit, PointOfSale, VoucherType, CreatedAtUtc, Id) WHERE "State" IN ('Queued', 'Uncertain')`.
-    - Cachear en `RedisCache`: consumo de Meta (`WhatsAppUsageCache`, TTL 10 min mes actual / 6 h meses cerrados, con `keep`, `SemaphoreSlim` y sin degradar `WhatsAppHealth` del transporte de mensajería ante un `429` de analytics), metadata no secreta de `AiConnection` (`AiConnectionCache`) y `AiBusinessInformation` (`AiBusinessInformationCache`, TTL 120 s + invalidación post-commit + fallback a BD).
+    - Conservar la coordinación por clave de `WhatsAppUsageCache` y acotar las llamadas simultáneas de consumo con claves distintas. Distinguir un `429` de analytics de la salud del transporte de mensajería.
     - En `FormAssistantCandidatePolicy`, precargar una sola vez por turno `FindRecipientDataAsync`, reglas activas, diseños PDF y catálogos/opciones compartidos por `CatalogId` (bajando de 150–400 consultas a `<= 10` consultas por lote).
     - En `AiAssistantCoordinator.ObserveCancellationAsync`, usar una proyección escalar liviana `FindCancellationStateAsync(turnId)` (`State, Fence, CancelRequestedAtUtc`, 1 consulta escalar sin ciphertexts ni tools); muestrear `ObserveWorkloadAsync` por intervalo (30 s); cargar recibos/conversaciones/tools por lote en `RemoveConversationAsync` y `PurgeBatchAsync`; eliminar el doble `AddAiAssistantProvidersAndProtection()` y evitar doble descifrado de títulos con adjunto.
   - **Back (ARCA):**
-    - En `ArcaAccessTicketProvider`, consultar primero un fast-path de sólo lectura (`ArcaAccessTicketCache` en `RedisCache` + fallback a `IArcaConnectionReader.FindTicketAsync` `AsNoTracking` cuando `stale is null` y el ticket está vigente con margen e incluye a la empresa en delegación), entrando a `store.LeaseAsync` (`pg_advisory_xact_lock`) **sólo** cuando falta, vence o requiere renovación; invalidar al desconectar o cambiar certificado.
-    - Cachear en `RedisCache` con `keep` los feeds paramétricos de `ArcaStructuredCatalogFeed` (TTL 2 h por `(ConnectionId, FeedKey)`) y el listado reciente de puntos de venta (TTL 3 min por `ConnectionId`); usar lectores `AsNoTracking` en `ArcaVoucherService.PreviewAsync` y consolidar la lectura en `ArcaServiceSessionIssuer.OpenChosenAsync`.
+    - Verificar el camino de sólo lectura del ticket WSAA existente en RD6 con los nuevos casos de emisión.
+    - Cachear en `RedisCache` con `keep` el listado reciente de puntos de venta (TTL 3 min por `ConnectionId`). Usar lectores `AsNoTracking` en `ArcaVoucherService.PreviewAsync` y consolidar la lectura en `ArcaServiceSessionIssuer.OpenChosenAsync` manteniendo las comprobaciones de conexión antes del hit de las tablas WSFEv1.
   - **Front:**
     - En `UsagePage.tsx`, usar `staleTime: 5 * 60_000` y `refetchOnWindowFocus: false` en `whatsAppUsageKey(month)`.
     - En `useAiConnectionEditor.ts` y `useAiModels.ts`, usar directamente `receipt.connection` devuelto por `PUT /api/ai/connection` sin `GET` extra, y basar `useAiModels` en `(provider, keyRevision / credentialState)` sin `revision` general para que cambiar retención o `Enabled` no vuelva a llamar a OpenAI/Anthropic.
@@ -589,5 +595,5 @@ Antes de escribir código, leé enteros:
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Application/Modules/{ArtificialIntelligence,BusinessForms,WhatsApp,Arca}`, `Infrastructure/Caching`, `Infrastructure/Modules/{ArtificialIntelligence,WhatsApp,Arca}`, `Api.IntegrationTests/Modules/{ArtificialIntelligence,WhatsApp,Arca}`, y en el front `src/features/{artificial-intelligence,usage,business-forms,arca}`).
 4. La sección **Ticket EC-10** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md` y la sección **EC-10** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
-Implementá con TDD todo el alcance de **EC-10** (migración aditiva de índices en `AiAssistantTurns` y `ArcaVouchers`, cachés Redis con fallback/keep para consumo Meta, metadata de IA, ticket WSAA vigente y feeds de ARCA, precarga por lote en `FormAssistantCandidatePolicy` y borrado/purga de conversaciones, proyección escalar en `ObserveCancellationAsync`, limpieza DI duplicada, y correcciones de foco/caché en `UsagePage`, `AiSettingsPage` y `AiAssistantPage`). Actualizá documentación y cerrá la fila `EC-10` del plan. Commiteá sólo tus archivos en `main`, sin ramas ni push.
+Implementá con TDD lo pendiente de **EC-10** (migración aditiva de índices en `AiAssistantTurns` y `ArcaVouchers`, concurrencia y salud del consumo de Meta, puntos de venta y lecturas de vista previa de ARCA, precarga por lote en `FormAssistantCandidatePolicy` y borrado/purga de conversaciones, proyección escalar en `ObserveCancellationAsync`, limpieza DI duplicada y correcciones de foco/caché en `UsagePage`, `AiSettingsPage` y `AiAssistantPage`). Reutilizá los cachés de RD6 y RD7. Actualizá documentación y cerrá la fila `EC-10` del plan. Commiteá sólo tus archivos en `main`, sin ramas ni push.
 ```
