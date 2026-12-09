@@ -350,6 +350,30 @@ public sealed class UserGuardTests
         Assert.True(result.IsSuccess);
     }
 
+    [Fact]
+    public async Task Permission_delegation_queries_requested_roles_directly_and_reads_user_role_at_most_once()
+    {
+        var actorId = ActorWith(HelpDesk);
+        var target = AddWithRole("target@example.com", Readers);
+        var guards = GuardsFor(actorId);
+
+        var contactAllowed = await guards.EnsureContactCanChangeAsync(
+            target, Email.Create("target-new@example.com").Value, newPhone: null, Ct);
+        var before = await guards.EnsureRolesCanChangeAsync(target, [Readers, SystemRoles.User], Ct);
+        Assert.True(contactAllowed.IsSuccess);
+        Assert.True(before.IsSuccess);
+
+        _accounts.SetRoles(target.Id, Readers, SystemRoles.User);
+        var after = await guards.EnsureAssignedRolesAsync(target, before.Value, Ct);
+        Assert.True(after.IsSuccess);
+
+        Assert.Equal(0, _roles.ListAllRolesCalls);
+        Assert.Empty(_roles.FindByNameLookups);
+        var userRoleQueries = _roles.PermissionLookupsByNames
+            .Count(lookup => lookup.Count == 1 && lookup.Contains(SystemRoles.User, StringComparer.Ordinal));
+        Assert.True(userRoleQueries <= 1, $"Expected 'User' role to be queried at most once, but was queried {userRoleQueries} times.");
+    }
+
     /// <summary>
     /// «Mesa de ayuda» administra cuentas, «Lectores» sólo las ve y «Roles» administra roles: los roles delegados de N1.
     /// </summary>

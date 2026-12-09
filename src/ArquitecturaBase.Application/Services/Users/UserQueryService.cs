@@ -20,6 +20,7 @@ namespace ArquitecturaBase.Application.Services.Users;
 /// </summary>
 internal sealed class UserQueryService(
     IUserReader userReader,
+    IRoleReader roleReader,
     IUserInvitationReader invitationReader,
     IEnumerable<IInvitationDeliveryStatusSource> deliveryStatuses,
     IPhoneNumberParser phoneNumbers,
@@ -45,22 +46,11 @@ internal sealed class UserQueryService(
         });
     }
 
-    public Task<Result<UserFilterCounts>> GetUserFilterCountsAsync(
-        ListUsersRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return OperationLog.RunAsync<Result<UserFilterCounts>>(logger, "GetUserFilterCounts", async () =>
-        {
-            if (await validator.ValidateAsync(request, cancellationToken) is { } validationError)
-            {
-                return validationError;
-            }
-
-            return await userReader.CountByFilterOptionAsync(request, cancellationToken);
-        });
-    }
+    public Task<Result<UserFilterOptionsResponse>> GetUserFilterOptionsAsync(CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<UserFilterOptionsResponse>>(logger, "GetUserFilterOptions", async () =>
+            new UserFilterOptionsResponse(
+                await roleReader.ListRoleNamesAsync(cancellationToken),
+                ListUsersRequest.CreatedWithinOptions));
 
     public Task<Result<UserDetailResponse>> GetUserAsync(Guid userId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<UserDetailResponse>>(logger, "GetUser", async () =>

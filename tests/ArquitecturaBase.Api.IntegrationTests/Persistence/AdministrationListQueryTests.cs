@@ -52,24 +52,43 @@ public sealed class AdministrationListQueryTests
     {
         using var db = Context();
         var reader = new RoleReader(db, null!);
-        string[] OrderBy(string sort) => OrderTerms(ListQuery(reader, new ListRolesRequest { Sort = sort }).ToQueryString());
+        string Sql(string sort) => ListQuery(reader, new ListRolesRequest { Sort = sort }).ToQueryString();
+        string[] OrderBy(string sort) => OrderTerms(Sql(sort));
 
+        var usersSql = Sql("-userCount");
+        var permissionsSql = Sql("permissions");
         var byUsers = OrderBy("-userCount");
         var byPermissions = OrderBy("permissions");
         var byDescription = OrderBy("-description");
 
-        Assert.Contains("count(*)", byUsers[0], StringComparison.Ordinal);
-        Assert.Contains("\"AspNetUserRoles\"", byUsers[0], StringComparison.Ordinal);
-        Assert.EndsWith("DESC", byUsers[0], StringComparison.Ordinal);
+        Assert.Contains("count(*)", usersSql, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(usersSql, "\"AspNetUserRoles\""));
+        Assert.EndsWith("\"UserCount\" DESC", byUsers[0], StringComparison.Ordinal);
         Assert.EndsWith("\"Name\"", byUsers[1], StringComparison.Ordinal);
-        Assert.Contains("count(*)", byPermissions[0], StringComparison.Ordinal);
-        Assert.Contains("\"AspNetRoleClaims\"", byPermissions[0], StringComparison.Ordinal);
+        Assert.Contains("count(*)", permissionsSql, StringComparison.Ordinal);
+        Assert.Contains("\"AspNetRoleClaims\"", permissionsSql, StringComparison.Ordinal);
+        Assert.EndsWith("\"PermissionCount\"", byPermissions[0], StringComparison.Ordinal);
         Assert.EndsWith("\"Name\"", byPermissions[1], StringComparison.Ordinal);
         Assert.EndsWith("\"Description\" IS NULL", byDescription[0], StringComparison.Ordinal);
         Assert.EndsWith("\"Description\" DESC", byDescription[1], StringComparison.Ordinal);
         Assert.EndsWith("\"Name\"", byDescription[2], StringComparison.Ordinal);
-        // The page with the permissions of each role also translates.
-        Assert.Contains("LIMIT", Page(ListQuery(reader, new ListRolesRequest { Sort = "-userCount" })).ToQueryString(), StringComparison.Ordinal);
+        // The page with the permissions of each role also translates and evaluates each count subquery at most once.
+        var pagedByUsersSql = Page(ListQuery(reader, new ListRolesRequest { Sort = "-userCount" })).ToQueryString();
+        Assert.Contains("LIMIT", pagedByUsersSql, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(pagedByUsersSql, "\"AspNetUserRoles\""));
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static IQueryable ListQuery(object reader, object request)

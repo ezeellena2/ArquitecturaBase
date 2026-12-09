@@ -2,7 +2,6 @@ using System.Collections;
 using System.Reflection;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Interfaces.Services;
-using ArquitecturaBase.Application.Models.Users;
 using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.ArchitectureTests;
@@ -21,12 +20,7 @@ public sealed class ServiceOutputNamingTests
     private const string Suffix = "Response";
 
     /// <summary>Cada excepción con su motivo. Tiene que seguir apareciendo, o sobra.</summary>
-    private static readonly Dictionary<Type, string> Exceptions = new()
-    {
-        // La devuelven igual el lector (IUserReader.CountByFilterOptionAsync) y el servicio, y sigue el sufijo *Counts
-        // que el ADR 0008 fija para los conteos.
-        [typeof(UserFilterCounts)] = "Counts, ADR 0008",
-    };
+    private static readonly Dictionary<Type, string> Exceptions = [];
 
     private static readonly MethodInfo[] Methods =
     [

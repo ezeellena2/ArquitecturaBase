@@ -52,6 +52,7 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
         "POST /api/me/email/confirmation-code",
         "DELETE /api/me/whatsapp",
         "GET /api/roles",
+        "GET /api/roles/options",
         "GET /api/roles/paged",
         "GET /api/roles/{id:guid}",
         "POST /api/roles",
@@ -90,7 +91,7 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
                 .Select(method => $"{method.ToUpperInvariant()} /{endpoint.RoutePattern.RawText?.Trim('/').ToLowerInvariant()}") ?? [])
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(45, CoreRoutes.Length);
+        Assert.Equal(46, CoreRoutes.Length);
         Assert.Equal(CoreRoutes.Order(StringComparer.Ordinal), actualCore);
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
     }

@@ -229,7 +229,12 @@ internal sealed class UserRepository(
         dbContext.RequireTransaction();
 
         var user = await userManager.RequireUserAsync(userId, cancellationToken);
-        AdvanceRevisionIfChanged(user, user.DisplayName, displayName);
+        if (string.Equals(user.DisplayName, displayName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        user.AdvanceRevision();
         user.Rename(displayName);
 
         (await userManager.UpdateAsync(user)).EnsureSucceeded("update the display name");

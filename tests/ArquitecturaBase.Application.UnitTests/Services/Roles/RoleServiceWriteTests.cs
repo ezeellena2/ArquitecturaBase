@@ -495,12 +495,31 @@ public sealed class RoleServiceWriteTests
                 (await ListAllRolesAsync(cancellationToken)).FirstOrDefault(role => role.Name == name);
 
             /// <summary>Los roles de quien pide, por los nombres que guarda el doble de cuentas.</summary>
-            public async Task<IReadOnlyCollection<RoleRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken)
+            public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(
+                Guid userId,
+                CancellationToken cancellationToken,
+                bool includeDefaultUserRole = false)
             {
-                var names = await accounts.ListRoleNamesForUserAsync(userId, cancellationToken);
+                var names = (await accounts.ListRoleNamesForUserAsync(userId, cancellationToken)).ToHashSet(StringComparer.Ordinal);
+                if (includeDefaultUserRole)
+                {
+                    names.Add(SystemRoles.User);
+                }
 
-                return [.. (await ListAllRolesAsync(cancellationToken)).Where(role => names.Contains(role.Name, StringComparer.Ordinal))];
+                return [.. (await ListAllRolesAsync(cancellationToken))
+                    .Where(role => names.Contains(role.Name))
+                    .Select(role => new RolePermissionsRow(role.Id, role.Name, role.Permissions))];
             }
+
+            public Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken) =>
+                throw new NotSupportedException();
+
+            public async Task<IReadOnlyCollection<RolePermissionsRow>> ListPermissionsByRoleNamesAsync(
+                IReadOnlyCollection<string> roleNames,
+                CancellationToken cancellationToken) =>
+                [.. (await ListAllRolesAsync(cancellationToken))
+                    .Where(role => roleNames.Any(name => string.Equals(role.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    .Select(role => new RolePermissionsRow(role.Id, role.Name, role.Permissions))];
 
             public RoleRow? Role { get; set; }
 

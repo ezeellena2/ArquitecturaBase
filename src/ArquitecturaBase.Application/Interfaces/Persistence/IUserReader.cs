@@ -68,10 +68,4 @@ public interface IUserReader
     Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken);
 
     Task<PagedResult<UserListRow>> ListUsersAsync(ListUsersRequest request, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Cuántas cuentas traería cada opción de filtro, con los mismos filtros que <see cref="ListUsersAsync"/> salvo el
-    /// propio.
-    /// </summary>
-    Task<UserFilterCounts> CountByFilterOptionAsync(ListUsersRequest request, CancellationToken cancellationToken);
 }

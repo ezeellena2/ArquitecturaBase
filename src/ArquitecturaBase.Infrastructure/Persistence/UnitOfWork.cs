@@ -63,8 +63,19 @@ internal sealed partial class UnitOfWork(
                 return result;
             }
 
-            // Lo que Identity no guardó por su cuenta (códigos, enlaces, auditorías, contactos, mensajes) se guarda acá.
-            await dbContext.SaveChangesAsync(cancellationToken);
+            // Lo que no se autoguardó adentro del trabajo (roles y claims en lote, códigos, enlaces, auditorías, contactos,
+            // mensajes) baja acá en un único lote sin SAVEPOINT adicional: cualquier falla en este punto revierte la
+            // transacción entera.
+            var autoSavepoints = dbContext.Database.AutoSavepointsEnabled;
+            dbContext.Database.AutoSavepointsEnabled = false;
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            finally
+            {
+                dbContext.Database.AutoSavepointsEnabled = autoSavepoints;
+            }
 
             // ADR 0039: lo publicado se guarda en esta misma transacción, después del último guardado.
             await outbox.SaveAsync(transaction.GetDbTransaction());

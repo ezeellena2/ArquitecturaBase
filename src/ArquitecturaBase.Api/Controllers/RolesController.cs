@@ -21,6 +21,12 @@ public sealed class RolesController(IRoleService service, ISystemSettingsService
     public async Task<IActionResult> List(CancellationToken cancellationToken) =>
         (await service.GetRolesAsync(cancellationToken)).ToActionResult(this);
 
+    [HttpGet("options")]
+    [HasPermission(Permissions.Roles.Read)]
+    [ProducesResponseType<IReadOnlyCollection<RoleSummaryResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListOptions(CancellationToken cancellationToken) =>
+        (await service.GetRoleOptionsAsync(cancellationToken)).ToActionResult(this);
+
     // El listado paginado. Es una ruta aparte y no una query opcional de GET /api/roles, que sigue siendo el catálogo
     // completo de los selectores: una operación no puede declarar dos esquemas de respuesta (ADR 0004, enmienda).
     [HttpGet("paged")]

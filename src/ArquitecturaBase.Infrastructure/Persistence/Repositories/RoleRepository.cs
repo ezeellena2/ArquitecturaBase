@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
@@ -10,8 +9,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ArquitecturaBase.Infrastructure.Persistence.Repositories;
 
 /// <summary>
-/// Escrituras de roles con RoleManager, que guarda el rol y cada claim por separado sobre el contexto compartido. No abre
-/// transacción: exige la del caso de uso. Sin ella, un rol podría quedar con parte de sus permisos.
+/// Escrituras de roles sobre el contexto compartido de la unidad de trabajo. En el alta y la edición aplica los cambios de
+/// rol y de claims (<c>RoleClaims.RemoveRange</c> / <c>AddRange</c>) en lote sin autoguardados por claim (<c>0 SAVEPOINT</c>),
+/// dejando que todo baje en el único <c>SaveChangesAsync</c> de <c>UnitOfWork</c>. No abre transacción: exige la del caso de
+/// uso.
 /// </summary>
 internal sealed class RoleRepository(
     RoleManager<ApplicationRole> roleManager,
@@ -25,10 +26,26 @@ internal sealed class RoleRepository(
         CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
+        ValidatePermissions(permissions);
 
-        var role = new ApplicationRole(name) { Description = description };
-        (await roleManager.CreateAsync(role)).EnsureSucceeded("create the role");
-        await SetRolePermissionsAsync(role, permissions);
+        var role = new ApplicationRole(name)
+        {
+            Description = description,
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+        };
+        (await roleManager.SetRoleNameAsync(role, name)).EnsureSucceeded("create the role");
+        dbContext.Roles.Add(role);
+
+        var distinctPermissions = permissions.Distinct(StringComparer.Ordinal).ToArray();
+        if (distinctPermissions.Length > 0)
+        {
+            dbContext.RoleClaims.AddRange(distinctPermissions.Select(permission => new IdentityRoleClaim<Guid>
+            {
+                RoleId = role.Id,
+                ClaimType = Permissions.ClaimType,
+                ClaimValue = permission,
+            }));
+        }
 
         return role.Id;
     }
@@ -41,30 +58,33 @@ internal sealed class RoleRepository(
         CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
+        ValidatePermissions(permissions);
 
         var role = await RequireRoleAsync(roleId, cancellationToken);
-        var current = (await roleManager.GetClaimsAsync(role))
-            .Where(claim => claim.Type == Permissions.ClaimType)
-            .Select(claim => claim.Value)
-            .ToHashSet(StringComparer.Ordinal);
+        var currentClaims = await dbContext.RoleClaims
+            .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+            .ToListAsync(cancellationToken);
 
-        var permissionsChanged = !current.SetEquals(permissions);
+        var current = currentClaims
+            .Where(claim => claim.ClaimValue is not null)
+            .Select(claim => claim.ClaimValue!)
+            .ToHashSet(StringComparer.Ordinal);
+        var desired = permissions.ToHashSet(StringComparer.Ordinal);
+        var permissionsChanged = !current.SetEquals(desired);
+        var metadataChanged = !string.Equals(role.Name, name, StringComparison.Ordinal)
+            || !string.Equals(role.Description, description, StringComparison.Ordinal);
 
         // Guardar lo mismo no avanza la revisión: daría un conflicto falso a quien tiene el rol abierto.
-        if (!string.Equals(role.Name, name, StringComparison.Ordinal)
-            || !string.Equals(role.Description, description, StringComparison.Ordinal)
-            || permissionsChanged)
+        if (metadataChanged || permissionsChanged)
         {
             role.AdvanceRevision();
+            role.ConcurrencyStamp = Guid.NewGuid().ToString();
         }
 
         role.Description = description;
-
-        // SetRoleNameAsync escribe el nombre y el normalizado en el store; UpdateAsync es el que guarda.
         (await roleManager.SetRoleNameAsync(role, name)).EnsureSucceeded("rename the role");
-        (await roleManager.UpdateAsync(role)).EnsureSucceeded("update the role");
 
-        await SetRolePermissionsAsync(role, permissions);
+        SetRolePermissions(role.Id, currentClaims, current, desired);
 
         if (permissionsChanged)
         {
@@ -105,25 +125,41 @@ internal sealed class RoleRepository(
             $"SELECT 1 FROM \"AspNetRoles\" WHERE \"NormalizedName\" = ANY({normalized}) FOR KEY SHARE", cancellationToken);
     }
 
-    private async Task SetRolePermissionsAsync(ApplicationRole role, IReadOnlyCollection<string> permissions)
+    private void SetRolePermissions(
+        Guid roleId,
+        List<IdentityRoleClaim<Guid>> currentClaims,
+        HashSet<string> current,
+        HashSet<string> desired)
     {
-        ArgumentNullException.ThrowIfNull(permissions);
-
-        var current = (await roleManager.GetClaimsAsync(role))
-            .Where(claim => claim.Type == Permissions.ClaimType)
-            .ToList();
-
-        foreach (var claim in current.Where(claim => !permissions.Contains(claim.Value, StringComparer.Ordinal)))
+        var removed = currentClaims
+            .Where(claim => claim.ClaimValue is null || !desired.Contains(claim.ClaimValue))
+            .ToArray();
+        if (removed.Length > 0)
         {
-            (await roleManager.RemoveClaimAsync(role, claim)).EnsureSucceeded("remove a permission");
+            dbContext.RoleClaims.RemoveRange(removed);
         }
 
-        var kept = current.Select(claim => claim.Value).ToHashSet(StringComparer.Ordinal);
-
-        foreach (var permission in permissions.Where(permission => !kept.Contains(permission)))
+        var added = desired
+            .Where(permission => !current.Contains(permission))
+            .Select(permission => new IdentityRoleClaim<Guid>
+            {
+                RoleId = roleId,
+                ClaimType = Permissions.ClaimType,
+                ClaimValue = permission,
+            })
+            .ToArray();
+        if (added.Length > 0)
         {
-            (await roleManager.AddClaimAsync(role, new Claim(Permissions.ClaimType, permission)))
-                .EnsureSucceeded("add a permission");
+            dbContext.RoleClaims.AddRange(added);
+        }
+    }
+
+    private static void ValidatePermissions(IReadOnlyCollection<string> permissions)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        foreach (var permission in permissions)
+        {
+            ArgumentNullException.ThrowIfNull(permission);
         }
     }
 

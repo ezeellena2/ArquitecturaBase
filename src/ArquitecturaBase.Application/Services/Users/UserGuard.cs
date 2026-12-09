@@ -67,7 +67,7 @@ internal sealed class UserGuard(
     /// saca el rol al último administrador activo. Si se cumple, devuelve los roles que la cuenta tenía, por id, para
     /// volver a comprobar con <see cref="EnsureAssignedRolesAsync"/> después de asignarlos.
     /// </summary>
-    public async Task<Result<IReadOnlyCollection<RoleRow>>> EnsureRolesCanChangeAsync(
+    public async Task<Result<IReadOnlyCollection<RolePermissionsRow>>> EnsureRolesCanChangeAsync(
         UserAccount user,
         IReadOnlyCollection<string> roles,
         CancellationToken cancellationToken)
@@ -115,7 +115,7 @@ internal sealed class UserGuard(
     /// la restauración.
     /// </summary>
     public async Task<Result> EnsureAssignedRolesAsync(
-        UserAccount user, IReadOnlyCollection<RoleRow> before, CancellationToken cancellationToken) =>
+        UserAccount user, IReadOnlyCollection<RolePermissionsRow> before, CancellationToken cancellationToken) =>
         await delegation.EnsureCanChangeRolesAsync(
             before, await delegation.ListRolesOfAsync(user, cancellationToken), cancellationToken);
 

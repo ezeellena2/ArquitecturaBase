@@ -333,116 +333,110 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Filter_counts_describe_the_same_list_the_filters_would_bring()
+    public async Task Filter_counts_return_ordered_roles_and_date_windows_in_one_role_query_without_reading_users()
     {
-        var prefix = await CreateCountsCohortAsync();
-        using var client = factory.CreateClient();
-        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+        _ = await CreateCountsCohortAsync();
+        var emptyRole = "rolfiltro-" + Guid.NewGuid().ToString("N")[..8];
+        await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
+            .CreateAsync(emptyRole, description: null, [], Ct));
 
-        using var response = await client.GetWithTokenAsync($"/api/users/filter-counts?search={prefix}", tokens.AccessToken);
-        var counts = await response.ReadJsonAsync();
-        var status = counts.GetProperty("status");
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            using var querySql = factory.CaptureSqlCommands();
+            var result = await services.GetRequiredService<ArquitecturaBase.Application.Interfaces.Services.IUserQueryService>()
+                .GetUserFilterOptionsAsync(Ct);
+
+            Assert.True(result.IsSuccess);
+            var singleCommand = Assert.Single(querySql.Commands);
+            Assert.Contains("\"AspNetRoles\"", singleCommand.CommandText, StringComparison.Ordinal);
+            querySql.AssertDoesNotTouchTable("AspNetUsers");
+        });
+
+        var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
+        using var client = factory.CreateClient();
+
+        using var httpSql = factory.CaptureSqlCommands();
+        using var response = await client.SendAsync(
+            HttpMethod.Get,
+            "/api/users/filter-counts",
+            userId: adminId.ToString("D", System.Globalization.CultureInfo.InvariantCulture));
+        var options = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(2, status.GetProperty("all").GetInt32());
-        Assert.Equal(1, status.GetProperty("active").GetInt32());
-        Assert.Equal(1, status.GetProperty("inactive").GetInt32());
+        httpSql.AssertDoesNotTouchTable("AspNetUsers");
+        Assert.Single(httpSql.Commands, command => command.CommandText.Contains("\"AspNetRoles\"", StringComparison.Ordinal));
+        Assert.False(options.TryGetProperty("status", out _));
+        var roles = Strings(options, "roles");
+        Assert.Equal(roles.Order(StringComparer.OrdinalIgnoreCase), roles);
+        Assert.Contains(SystemRoles.Admin, roles);
+        Assert.Contains(SystemRoles.User, roles);
+        Assert.Contains(emptyRole, roles);
         Assert.Equal(
-            status.GetProperty("all").GetInt32(),
-            status.GetProperty("active").GetInt32() + status.GetProperty("inactive").GetInt32());
-        // Los dos son del cohorte y los dos son de ahora, así que el tramo más corto los trae a los dos.
-        Assert.Equal(2, RoleCount(counts, SystemRoles.Admin));
-        Assert.Equal(2, counts.GetProperty("createdWithin").EnumerateArray()
-            .Single(tramo => tramo.GetProperty("days").GetInt32() == 7).GetProperty("count").GetInt32());
+            [7, 30],
+            options.GetProperty("createdWithin").EnumerateArray().Select(item => item.GetInt32()));
     }
 
     [Fact]
-    public async Task Roles_that_nobody_has_are_listed_with_zero()
+    public async Task Listing_users_sorted_by_creation_date_uses_partial_indexes_without_sequential_scans()
     {
-        // La opción con cero se muestra apagada, y para eso hay que saber que existe. Los dos del cohorte
-        // tienen Admin y ninguno User.
-        var prefix = await CreateCountsCohortAsync();
-        using var client = factory.CreateClient();
-        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+        var seededIds = new List<Guid>(400);
+        var baseTime = factory.Clock.GetUtcNow().UtcDateTime;
 
-        using var response = await client.GetWithTokenAsync($"/api/users/filter-counts?search={prefix}", tokens.AccessToken);
-        var counts = await response.ReadJsonAsync();
-
-        Assert.Equal(0, RoleCount(counts, SystemRoles.User));
-    }
-
-    [Fact]
-    public async Task The_role_counts_follow_the_status_that_is_already_filtered()
-    {
-        // Esta es la parte que hace que los números no mientan: con "solo activos" puesto, el número de
-        // "Admin" es cuántos activos quedarían al elegir Admin, no cuántos Admin hay en total.
-        var prefix = await CreateCountsCohortAsync();
-        using var client = factory.CreateClient();
-        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
-
-        using var response = await client.GetWithTokenAsync(
-            $"/api/users/filter-counts?search={prefix}&isActive=true", tokens.AccessToken);
-        var counts = await response.ReadJsonAsync();
-
-        Assert.Equal(1, RoleCount(counts, SystemRoles.Admin));
-    }
-
-    [Fact]
-    public async Task The_status_counts_ignore_the_status_filter_itself()
-    {
-        // Y esta es la otra mitad: con "solo activos" puesto, "Inactivos" tiene que seguir diciendo cuántos
-        // hay del otro lado. Contado con su propio filtro diría 0 y el filtro parecería no llevar a ningún lado.
-        var prefix = await CreateCountsCohortAsync();
-        using var client = factory.CreateClient();
-        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
-
-        using var response = await client.GetWithTokenAsync(
-            $"/api/users/filter-counts?search={prefix}&isActive=true", tokens.AccessToken);
-        var status = (await response.ReadJsonAsync()).GetProperty("status");
-
-        Assert.Equal(2, status.GetProperty("all").GetInt32());
-        Assert.Equal(1, status.GetProperty("inactive").GetInt32());
-    }
-
-    [Fact]
-    public async Task Role_and_date_counts_each_ignore_only_their_own_filter()
-    {
-        var prefix = TestEmails.Unique("crosscounts").Split('@')[0];
-        await factory.InTransactionAsync(async services =>
+        await factory.ExecuteDbContextAsync(async db =>
         {
-            var users = services.GetRequiredService<IUserRepository>();
-            var oldUser = await users.CreateAsync(Email.Create(prefix + "-old-user@example.com").Value, "Viejo User", "es", Ct);
-            await users.SetRolesAsync(oldUser.Id, [SystemRoles.User], Ct);
-            var oldAdmin = await users.CreateAsync(Email.Create(prefix + "-old-admin@example.com").Value, "Viejo Admin", "es", Ct);
-            await users.SetRolesAsync(oldAdmin.Id, [SystemRoles.Admin], Ct);
+            for (var index = 0; index < 400; index++)
+            {
+                var user = ArquitecturaBase.Infrastructure.Identity.ApplicationUser.Create(
+                    $"ec2-idx-{Guid.NewGuid():N}@example.com",
+                    emailConfirmed: true,
+                    phoneNumber: null,
+                    phoneNumberConfirmed: false,
+                    displayName: $"Cuenta {index}",
+                    culture: "es");
+                user.SetActive(index % 4 != 0);
+                db.Users.Add(user);
+                seededIds.Add(user.Id);
+            }
+
+            await db.SaveChangesAsync(Ct);
+            _ = baseTime;
         });
 
-        factory.Clock.Advance(TimeSpan.FromDays(15));
-
-        await factory.InTransactionAsync(async services =>
+        try
         {
-            var users = services.GetRequiredService<IUserRepository>();
-            var newUser = await users.CreateAsync(Email.Create(prefix + "-new-user@example.com").Value, "Nuevo User", "es", Ct);
-            await users.SetRolesAsync(newUser.Id, [SystemRoles.User], Ct);
-            var newAdmin = await users.CreateAsync(Email.Create(prefix + "-new-admin@example.com").Value, "Nuevo Admin", "es", Ct);
-            await users.SetRolesAsync(newAdmin.Id, [SystemRoles.Admin], Ct);
-        });
+            var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
+            using var client = factory.CreateClient();
 
-        using var client = factory.CreateClient();
-        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+            foreach (var url in new[]
+            {
+                "/api/users?page=1&pageSize=20&sort=-createdAtUtc",
+                "/api/users?page=1&pageSize=20&sort=-createdAtUtc&isActive=true",
+            })
+            {
+                CapturedSqlCommand pageCommand;
+                using (var sql = factory.CaptureSqlCommands())
+                {
+                    using var response = await client.SendAsync(
+                        HttpMethod.Get,
+                        url,
+                        userId: adminId.ToString("D", System.Globalization.CultureInfo.InvariantCulture));
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        using var response = await client.GetWithTokenAsync(
-            $"/api/users/filter-counts?search={prefix}&role=User&createdWithinDays=7", tokens.AccessToken);
-        var counts = await response.ReadJsonAsync();
-        var dates = counts.GetProperty("createdWithin").EnumerateArray().ToDictionary(
-            item => item.GetProperty("days").GetInt32(),
-            item => item.GetProperty("count").GetInt32());
+                    pageCommand = Assert.Single(
+                        sql.Commands,
+                        command => command.CommandText.Contains("\"AspNetUsers\"", StringComparison.Ordinal)
+                            && command.CommandText.Contains("LIMIT", StringComparison.Ordinal));
+                }
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(1, RoleCount(counts, SystemRoles.User));
-        Assert.Equal(1, RoleCount(counts, SystemRoles.Admin));
-        Assert.Equal(1, dates[7]);
-        Assert.Equal(2, dates[30]);
+                await factory.ExecuteDbContextAsync(db =>
+                    ExplainPlanAssert.AssertNoSeqScanAsync(db, pageCommand, "AspNetUsers", Ct));
+            }
+        }
+        finally
+        {
+            await factory.ExecuteDbContextAsync(db =>
+                db.Users.IgnoreQueryFilters().Where(user => seededIds.Contains(user.Id)).ExecuteDeleteAsync(Ct));
+        }
     }
 
     [Fact]
@@ -474,11 +468,6 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
 
         return prefix;
     }
-
-    private static int RoleCount(JsonElement counts, string role) =>
-        counts.GetProperty("roles").EnumerateArray()
-            .Single(item => item.GetProperty("name").GetString() == role)
-            .GetProperty("count").GetInt32();
 
     private static string[] Emails(JsonElement page) =>
         page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("email").GetString()!).ToArray();

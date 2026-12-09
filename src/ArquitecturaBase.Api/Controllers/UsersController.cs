@@ -44,20 +44,9 @@ public sealed class UsersController(
 
     [HttpGet("filter-counts")]
     [HasPermission(Permissions.Users.Read)]
-    [ProducesResponseType<UserFilterCounts>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> FilterCounts(
-        [FromQuery] string? search,
-        [FromQuery] bool? isActive,
-        [FromQuery] string? role,
-        [FromQuery] int? createdWithinDays,
-        CancellationToken cancellationToken) =>
-        (await queries.GetUserFilterCountsAsync(new ListUsersRequest
-        {
-            Search = search,
-            IsActive = isActive,
-            Role = RoleFilter(role),
-            CreatedWithinDays = createdWithinDays,
-        }, cancellationToken)).ToActionResult(this);
+    [ProducesResponseType<UserFilterOptionsResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> FilterCounts(CancellationToken cancellationToken) =>
+        (await queries.GetUserFilterOptionsAsync(cancellationToken)).ToActionResult(this);
 
     [HttpGet("{id:guid}")]
     [HasPermission(Permissions.Users.Read)]

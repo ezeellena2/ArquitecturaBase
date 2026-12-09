@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Roles;
 
@@ -108,6 +111,46 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
         Assert.Equal(newName, role.GetProperty("name").GetString());
         Assert.Equal("Cambiada", role.GetProperty("description").GetString());
         Assert.Equal([Permissions.Roles.Read], Strings(role, "permissions"));
+    }
+
+    [Fact]
+    public async Task Updating_a_role_with_35_permission_changes_executes_at_most_eight_sql_commands_and_zero_savepoints()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var initialName = UniqueName("escala-antes");
+        var updatedName = UniqueName("escala-despues");
+        var roleId = await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
+            .CreateAsync(initialName, "Antes", ["legacy.removed"], ct));
+        var allPermissions = factory.Services.GetRequiredService<IPermissionCatalog>().All.Order(StringComparer.Ordinal).ToArray();
+        Assert.True(allPermissions.Length + 1 >= 35);
+
+        var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
+        using var client = factory.CreateClient();
+
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            using var response = await client.SendAsync(
+                HttpMethod.Put,
+                $"/api/roles/{roleId}",
+                System.Net.Http.Json.JsonContent.Create(new
+                {
+                    name = updatedName,
+                    description = "Con todos los permisos",
+                    permissions = allPermissions,
+                    expectedRevision = 1L,
+                }),
+                userId: adminId.ToString("D", CultureInfo.InvariantCulture));
+
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            sql.AssertMaxCommands(8);
+            sql.AssertNoSavepoints();
+        }
+
+        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+        var updated = await FindAsync(client, tokens.AccessToken, roleId);
+        Assert.Equal(updatedName, updated.GetProperty("name").GetString());
+        Assert.Equal("Con todos los permisos", updated.GetProperty("description").GetString());
+        Assert.Equal(allPermissions, Strings(updated, "permissions"));
     }
 
     [Fact]

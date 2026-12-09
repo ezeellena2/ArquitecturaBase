@@ -41,6 +41,33 @@ public sealed class RoleServiceTests
             logger.Collector.GetSnapshot().Select(record => record.Message));
     }
 
+    [Fact]
+    public async Task Get_role_options_maps_lightweight_summaries_without_loading_full_roles_and_logs_outcome()
+    {
+        var summaryId = Guid.NewGuid();
+        var reader = new FakeRoleReader
+        {
+            Summaries = [new(summaryId, "Lectores", "Solo lectura", false)],
+        };
+        var logger = new FakeLogger<RoleService>();
+        var service = NewService(reader, logger);
+
+        var result = await service.GetRoleOptionsAsync(Ct);
+
+        Assert.True(result.IsSuccess);
+        var option = Assert.Single(result.Value);
+        Assert.Equal(summaryId, option.Id);
+        Assert.Equal("Lectores", option.Name);
+        Assert.Equal("Solo lectura", option.Description);
+        Assert.False(option.IsSystemRole);
+        Assert.Equal(0, reader.ListCalls);
+        Assert.Equal(1, reader.ListSummaryCalls);
+        Assert.Equal(Ct, reader.ReceivedCancellation);
+        Assert.Equal(
+            ["Handling GetRoleOptions", "Handled GetRoleOptions"],
+            logger.Collector.GetSnapshot().Select(record => record.Message));
+    }
+
     [Theory]
     [InlineData("es", "Usuarios", "Ver usuarios")]
     [InlineData("en", "Users", "View users")]
@@ -205,7 +232,11 @@ public sealed class RoleServiceTests
 
         public IReadOnlyCollection<RoleRow> Roles { get; set; } = [];
 
+        public IReadOnlyCollection<RoleSummaryRow> Summaries { get; set; } = [];
+
         public int ListCalls { get; private set; }
+
+        public int ListSummaryCalls { get; private set; }
 
         public CancellationToken ReceivedCancellation { get; private set; }
 
@@ -220,6 +251,18 @@ public sealed class RoleServiceTests
             return Task.FromResult(Roles);
         }
 
+        public Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken)
+        {
+            ListSummaryCalls++;
+            ReceivedCancellation = cancellationToken;
+            return Task.FromResult(Summaries);
+        }
+
+        public Task<IReadOnlyCollection<RolePermissionsRow>> ListPermissionsByRoleNamesAsync(
+            IReadOnlyCollection<string> roleNames,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<PagedResult<RoleRow>> ListRolesAsync(ListRolesRequest request, CancellationToken cancellationToken)
         {
             PageRequest = request;
@@ -230,7 +273,10 @@ public sealed class RoleServiceTests
         public Task<IReadOnlyCollection<string>> ListRoleNamesAsync(CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyCollection<RoleRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(
+            Guid userId,
+            CancellationToken cancellationToken,
+            bool includeDefaultUserRole = false) =>
             throw new NotSupportedException();
 
         public Guid? FoundId { get; private set; }

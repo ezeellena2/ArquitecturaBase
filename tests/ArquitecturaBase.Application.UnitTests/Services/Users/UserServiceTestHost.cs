@@ -149,6 +149,7 @@ internal class UserServiceTestHost
 
         Queries = new UserQueryService(
             Accounts,
+            RoleReader,
             InvitationReader,
             [DeliveryStatuses],
             phoneNumbers,
@@ -237,8 +238,17 @@ internal class UserServiceTestHost
 
         public Task DeleteAsync(Guid roleId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<RoleRow?> FindByNameAsync(string name, CancellationToken cancellationToken) =>
-            Task.FromResult(RoleNames.Contains(name, StringComparer.Ordinal) ? Row(name) : null);
+        public int ListAllRolesCalls { get; private set; }
+
+        public List<IReadOnlyCollection<string>> PermissionLookupsByNames { get; } = [];
+
+        public List<string> FindByNameLookups { get; } = [];
+
+        public Task<RoleRow?> FindByNameAsync(string name, CancellationToken cancellationToken)
+        {
+            FindByNameLookups.Add(name);
+            return Task.FromResult(RoleNames.Contains(name, StringComparer.Ordinal) ? Row(name) : null);
+        }
 
         public Application.Channels.PermissionCatalog Catalog { get; } = new([]);
 
@@ -248,17 +258,53 @@ internal class UserServiceTestHost
         public Dictionary<string, string[]> Permissions { get; } = new(StringComparer.Ordinal);
 
         public Task<IReadOnlyCollection<string>> ListRoleNamesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyCollection<string>>(RoleNames);
+            Task.FromResult<IReadOnlyCollection<string>>([.. RoleNames.Order(StringComparer.Ordinal)]);
 
-        public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyCollection<RoleRow>>([.. RoleNames.Select(Row)]);
+        public Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyCollection<RoleSummaryRow>>([.. RoleNames
+                .Order(StringComparer.Ordinal)
+                .Select(name => new RoleSummaryRow(
+                    IdOf(name),
+                    name,
+                    null,
+                    SystemRoles.All.Contains(name, StringComparer.Ordinal)))]);
 
-        public async Task<IReadOnlyCollection<RoleRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyCollection<RolePermissionsRow>> ListPermissionsByRoleNamesAsync(
+            IReadOnlyCollection<string> roleNames,
+            CancellationToken cancellationToken)
+        {
+            PermissionLookupsByNames.Add([.. roleNames]);
+            var normalized = roleNames.Select(name => name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            return Task.FromResult<IReadOnlyCollection<RolePermissionsRow>>([.. RoleNames
+                .Where(name => normalized.Contains(name))
+                .Select(PermissionsRow)]);
+        }
+
+        public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken)
+        {
+            ListAllRolesCalls++;
+            return Task.FromResult<IReadOnlyCollection<RoleRow>>([.. RoleNames.Select(Row)]);
+        }
+
+        public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(
+            Guid userId,
+            CancellationToken cancellationToken,
+            bool includeDefaultUserRole = false)
+        {
+            var names = (await accounts.ListRoleNamesForUserAsync(userId, cancellationToken)).ToList();
+            if (includeDefaultUserRole && !names.Contains(SystemRoles.User, StringComparer.Ordinal))
+            {
+                names.Add(SystemRoles.User);
+            }
+
+            return
             [
-                .. (await accounts.ListRoleNamesForUserAsync(userId, cancellationToken))
+                .. names
                     .Where(name => RoleNames.Contains(name, StringComparer.Ordinal))
-                    .Select(Row),
+                    .Select(PermissionsRow),
             ];
+        }
 
         /// <summary>
         /// Renombra <paramref name="from"/> a <paramref name="to"/>, como en la base: el nombre nuevo queda con el id y los
@@ -273,6 +319,12 @@ internal class UserServiceTestHost
             Permissions.Remove(from);
             RoleNames[RoleNames.IndexOf(from)] = to;
         }
+
+        private RolePermissionsRow PermissionsRow(string name) =>
+            new(
+                IdOf(name),
+                name,
+                name == SystemRoles.Admin ? [.. Catalog.All] : Permissions.GetValueOrDefault(name) ?? []);
 
         private RoleRow Row(string name) =>
             new(

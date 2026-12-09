@@ -50,7 +50,7 @@ internal sealed class PermissionDelegationGuard(
     /// rol sin permisos lo da cualquiera que administre cuentas.
     /// </summary>
     public async Task<Result> EnsureCanChangeRolesAsync(
-        IReadOnlyCollection<RoleRow> before, IReadOnlyCollection<RoleRow> after, CancellationToken cancellationToken)
+        IReadOnlyCollection<RolePermissionsRow> before, IReadOnlyCollection<RolePermissionsRow> after, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
@@ -93,7 +93,7 @@ internal sealed class PermissionDelegationGuard(
     /// Los roles de <paramref name="user"/>, por id y con sus permisos, en una sola consulta; la cuenta de
     /// <c>Seed:AdminEmail</c>, con Admin aunque hoy no lo tenga.
     /// </summary>
-    public async Task<IReadOnlyCollection<RoleRow>> ListRolesOfAsync(UserAccount user, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesOfAsync(UserAccount user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
 
@@ -102,21 +102,29 @@ internal sealed class PermissionDelegationGuard(
     }
 
     /// <summary>
-    /// Los roles con estos <paramref name="names"/> exactos, leídos en una sola consulta (el que no existe no está), para
-    /// una cuenta con <paramref name="email"/>: con el de <c>Seed:AdminEmail</c>, Admin también.
+    /// Los roles con estos <paramref name="names"/> exactos, leídos en una sola consulta sin contar usuarios (el que no
+    /// existe no está), para una cuenta con <paramref name="email"/>: con el de <c>Seed:AdminEmail</c>, Admin también.
     /// </summary>
-    public async Task<IReadOnlyCollection<RoleRow>> ListRolesNamedAsync(
+    public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesNamedAsync(
         IReadOnlyCollection<string> names, string? email, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(names);
 
-        IReadOnlyCollection<RoleRow> named =
-        [
-            .. (await roles.ListAllRolesAsync(cancellationToken))
-                .Where(role => names.Contains(role.Name, StringComparer.Ordinal)),
-        ];
+        var includeAdmin = IsInitialAdminEmail(email) && !names.Contains(SystemRoles.Admin, StringComparer.Ordinal);
+        string[] lookupNames = includeAdmin ? [.. names, SystemRoles.Admin] : [.. names];
+        if (lookupNames.Length == 0)
+        {
+            return [];
+        }
 
-        return await WithInitialAdminAsync(named, email, cancellationToken);
+        var matched = await roles.ListPermissionsByRoleNamesAsync(lookupNames, cancellationToken);
+
+        return
+        [
+            .. matched.Where(role =>
+                names.Contains(role.Name, StringComparer.Ordinal)
+                || (includeAdmin && string.Equals(role.Name, SystemRoles.Admin, StringComparison.Ordinal))),
+        ];
     }
 
     /// <summary>Si quien pide tiene el rol Admin, leído de la base.</summary>
@@ -125,8 +133,8 @@ internal sealed class PermissionDelegationGuard(
         && (await roles.ListRolesForUserAsync(actorId, cancellationToken))
             .Any(role => string.Equals(role.Name, SystemRoles.Admin, StringComparison.Ordinal));
 
-    // Los de sus roles más los de User: User lo recibe toda cuenta nueva, también las que da de alta quien administra
-    // cuentas, y sólo lo edita Admin, así que lo que tiene lo tiene cualquiera.
+    // Los de sus roles más los de User en una sola consulta: User lo recibe toda cuenta nueva, también las que da de alta
+    // quien administra cuentas, y sólo lo edita Admin, así que lo que tiene lo tiene cualquiera.
     private async Task<IReadOnlySet<string>> ListHeldPermissionsAsync(CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } actorId)
@@ -134,28 +142,31 @@ internal sealed class PermissionDelegationGuard(
             return new HashSet<string>(StringComparer.Ordinal);
         }
 
-        var own = await roles.ListRolesForUserAsync(actorId, cancellationToken);
-        var user = await roles.FindByNameAsync(SystemRoles.User, cancellationToken);
-
-        return PermissionsOf(user is null ? own : [.. own, user]);
+        return PermissionsOf(await roles.ListRolesForUserAsync(actorId, cancellationToken, includeDefaultUserRole: true));
     }
 
     // El arranque le da Admin a la cuenta de Seed:AdminEmail: tener ese correo cuenta como tener Admin. Admin no se
     // renombra, así que buscarlo por nombre es seguro.
-    private async Task<IReadOnlyCollection<RoleRow>> WithInitialAdminAsync(
-        IReadOnlyCollection<RoleRow> held, string? email, CancellationToken cancellationToken)
+    private async Task<IReadOnlyCollection<RolePermissionsRow>> WithInitialAdminAsync(
+        IReadOnlyCollection<RolePermissionsRow> held, string? email, CancellationToken cancellationToken)
     {
-        if (email is null
-            || Email.Create(email) is not { IsSuccess: true } parsed
-            || !initialAdmin.IsInitialAdmin(parsed.Value)
+        if (!IsInitialAdminEmail(email)
             || held.Any(role => string.Equals(role.Name, SystemRoles.Admin, StringComparison.Ordinal)))
         {
             return held;
         }
 
-        return await roles.FindByNameAsync(SystemRoles.Admin, cancellationToken) is { } admin ? [.. held, admin] : held;
+        var found = await roles.ListPermissionsByRoleNamesAsync([SystemRoles.Admin], cancellationToken);
+        return found.FirstOrDefault(role => string.Equals(role.Name, SystemRoles.Admin, StringComparison.Ordinal)) is { } admin
+            ? [.. held, admin]
+            : held;
     }
 
-    private IReadOnlySet<string> PermissionsOf(IEnumerable<RoleRow> held) =>
+    private bool IsInitialAdminEmail(string? email) =>
+        email is not null
+        && Email.Create(email) is { IsSuccess: true } parsed
+        && initialAdmin.IsInitialAdmin(parsed.Value);
+
+    private IReadOnlySet<string> PermissionsOf(IEnumerable<RolePermissionsRow> held) =>
         catalog.Effective(held.SelectMany(role => role.Permissions));
 }

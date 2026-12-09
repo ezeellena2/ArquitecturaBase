@@ -223,18 +223,6 @@ internal sealed class InMemoryUserAccounts : IUserReader, IUserRepository
         return Task.FromResult(new PagedResult<UserListRow>(items, request.Page, request.PageSize, items.Count));
     }
 
-    /// <summary>Los conteos de verdad se prueban contra la base, en integración: acá solo tiene que existir.</summary>
-    public Task<UserFilterCounts> CountByFilterOptionAsync(ListUsersRequest request, CancellationToken cancellationToken)
-    {
-        LastListRequest = request;
-        var active = _users.Count(user => user.IsActive);
-
-        return Task.FromResult(new UserFilterCounts(
-            new UserStatusCounts(_users.Count, active, _users.Count - active),
-            [],
-            []));
-    }
-
     public Task LockAdminsAsync(CancellationToken cancellationToken)
     {
         TransactionGuard.Require(InTransaction);

@@ -35,6 +35,36 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_role_options_list_returns_ordered_summaries_without_counts_or_claims()
+    {
+        var customName = "rolopt-" + Guid.NewGuid().ToString("N")[..8];
+        await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
+            .CreateAsync(customName, "Selector liviano", [Permissions.Users.Read], Ct));
+        var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
+        using var client = factory.CreateClient();
+
+        using var sql = factory.CaptureSqlCommands();
+        using var response = await client.SendAsync(
+            HttpMethod.Get,
+            "/api/roles/options",
+            userId: adminId.ToString("D", System.Globalization.CultureInfo.InvariantCulture));
+        var options = (await response.ReadJsonAsync()).EnumerateArray().ToArray();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        sql.AssertDoesNotTouchTable("AspNetUsers");
+        Assert.Single(sql.Commands, command => command.CommandText.Contains("\"AspNetRoles\"", StringComparison.Ordinal));
+        var names = options.Select(option => option.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(names.Order(StringComparer.OrdinalIgnoreCase), names);
+        var admin = options.Single(option => option.GetProperty("name").GetString() == SystemRoles.Admin);
+        var custom = options.Single(option => option.GetProperty("name").GetString() == customName);
+        Assert.True(admin.GetProperty("isSystemRole").GetBoolean());
+        Assert.False(custom.GetProperty("isSystemRole").GetBoolean());
+        Assert.Equal("Selector liviano", custom.GetProperty("description").GetString());
+        Assert.False(custom.TryGetProperty("userCount", out _));
+        Assert.False(custom.TryGetProperty("permissions", out _));
+    }
+
+    [Fact]
     public async Task The_paged_list_brings_one_page_of_roles_with_its_totals()
     {
         var prefix = "rolpag-" + Guid.NewGuid().ToString("N")[..8];
@@ -220,6 +250,20 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
         var tokens = await client.LoginAsync(factory, TestEmails.Unique("sincatalogo"));
 
         using var response = await client.GetWithTokenAsync("/api/permissions", tokens.AccessToken, language: "es");
+        var problem = await response.ReadJsonAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("Http.Forbidden", problem.GetProperty("code").GetString());
+        Assert.Equal("No tenés permiso para realizar esta acción.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task The_role_options_list_requires_the_roles_read_permission()
+    {
+        using var client = factory.CreateClient();
+        var tokens = await client.LoginAsync(factory, TestEmails.Unique("sinopcionesrol"));
+
+        using var response = await client.GetWithTokenAsync("/api/roles/options", tokens.AccessToken, language: "es");
         var problem = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

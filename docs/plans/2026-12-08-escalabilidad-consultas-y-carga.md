@@ -149,7 +149,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | Ticket | Estado | Resumen |
 |---|---|---|
 | **EC-1** | Programado (2026-12-08) | Núcleo async, colas durables, `/api/me`, cuotas, orden de límites, `304` de marca y caché de sesión en front |
-| **EC-2** | Pendiente | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
+| **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Pendiente | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST` y menú/contadores |
 | **EC-4** | Pendiente | Formularios: Tablero y Facetas sin `Seq Scan` global, índices por valor, detalle liviano y `FolderFormsDialog` paginado |
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |

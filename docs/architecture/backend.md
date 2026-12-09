@@ -108,7 +108,7 @@ La excepción es el **coordinador de pasos** ([ADR 0001, enmienda del 2026-12-06
 
 ### Identity y escrituras que exigen la transacción
 
-- `UserManager` y `RoleManager` autoguardan (no se toca `AutoSaveChanges`) dentro de la transacción, con un savepoint por guardado: un 23505 traducido se puede atrapar; un error de SQL crudo (55P03, 40P01), nunca.
+- `UserManager` autoguarda dentro de la transacción con un savepoint por guardado cuando necesita recuperarse de un choque único (`23505` traducido); en `RoleRepository` el alta y la edición aplican rol y `RoleClaims` en lote sobre el contexto sin autoguardados por claim (`0 SAVEPOINT`), bajando en el único `SaveChangesAsync` final de `UnitOfWork` (que desactiva savepoints automáticos en el vaciado previo al commit). Un error de SQL crudo (`55P03`, `40P01`) nunca se atrapa.
 - Las escrituras de `IUserRepository`, `IRoleRepository` e `ISignInService` lanzan `InvalidOperationException` fuera de un límite, también en un test. Los roles se escriben solo por `IRoleRepository`.
 - Quedan fuera a propósito la retención de WhatsApp, `ConnectService.RevokeAuthorizationAsync`, las migraciones, el servidor OpenIddict y Data Protection.
 
@@ -203,7 +203,7 @@ Rige para los métodos de `Application/Interfaces/Persistence`, salvo `IUnitOfWo
 
 ## Modelos: Response y Row
 
-- **La salida de un servicio termina en `Response`:** el tipo de nivel superior que devuelve un método de `Interfaces/Services`, sin contar `Task`, `Result<T>`, `PagedResult<T>` ni la colección. Quedan afuera los tipos anidados, los escalares y `UserFilterCounts` (`ServiceOutputNamingTests`).
+- **La salida de un servicio termina en `Response`:** el tipo de nivel superior que devuelve un método de `Interfaces/Services`, sin contar `Task`, `Result<T>`, `PagedResult<T>` ni la colección. Quedan afuera los tipos anidados y los escalares (`ServiceOutputNamingTests`).
 - **Una fila que proyecta un lector termina en `Row`** y vive en `Models/<Área>`, sin subcarpeta. El servicio la traduce a su `Response`, así la consulta cambia sin tocar el contrato HTTP; un lector también puede armar directo el `Response`. Queda afuera `UserAccount`, la vista de la cuenta de `IUserReader`; las excepciones de un módulo, como un lote de filas o un modelo neutral de puerto, van con su motivo en el aporte del módulo (`ReaderOutputExceptions`). Lo verifica `ReaderOutputNamingTests`.
 
 ## Migraciones

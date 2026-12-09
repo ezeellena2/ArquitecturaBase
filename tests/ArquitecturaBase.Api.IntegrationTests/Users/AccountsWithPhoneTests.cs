@@ -132,15 +132,10 @@ public sealed class AccountsWithPhoneTests(ApiFactory factory)
         var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
 
         using var list = await client.GetWithTokenAsync("/api/users?search=" + Uri.EscapeDataString(search), tokens.AccessToken);
-        using var counts = await client.GetWithTokenAsync("/api/users/filter-counts?search=" + Uri.EscapeDataString(search), tokens.AccessToken);
         var page = await list.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.Contains(user.Id, Ids(page));
-        // Los conteos arman la consulta con el mismo filtro: tienen que contar lo mismo que trae el listado.
-        Assert.Equal(
-            page.GetProperty("totalCount").GetInt32(),
-            (await counts.ReadJsonAsync()).GetProperty("status").GetProperty("all").GetInt32());
     }
 
     [Fact]

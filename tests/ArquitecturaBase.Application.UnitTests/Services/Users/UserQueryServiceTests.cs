@@ -82,30 +82,19 @@ public sealed class UserQueryServiceTests
     }
 
     [Fact]
-    public async Task Counts_validate_filters_before_accessing_identity()
+    public async Task Filter_options_return_ordered_roles_and_date_windows_without_querying_users()
     {
         var fixture = new Fixture();
-
-        var result = await fixture.Queries.GetUserFilterCountsAsync(new ListUsersRequest { Role = " " }, Ct);
-
-        var error = Assert.IsType<ValidationError>(result.Error);
-        Assert.True(error.Errors.ContainsKey("role"));
-        Assert.Null(fixture.Accounts.LastListRequest);
-    }
-
-    [Fact]
-    public async Task Counts_pass_the_filters_to_the_identity_adapter()
-    {
-        var fixture = new Fixture();
+        fixture.RoleReader.RoleNames.AddRange(["Ventas", "Mesa"]);
         fixture.Accounts.AddUser("ana@example.com");
-        var request = new ListUsersRequest { Search = "ana", IsActive = true };
 
-        var result = await fixture.Queries.GetUserFilterCountsAsync(request, Ct);
+        var result = await fixture.Queries.GetUserFilterOptionsAsync(Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Same(request, fixture.Accounts.LastListRequest);
-        Assert.Equal(1, result.Value.Status.Active);
-        Assert.Equal(["Handling GetUserFilterCounts", "Handled GetUserFilterCounts"],
+        Assert.Null(fixture.Accounts.LastListRequest);
+        Assert.Equal(["Admin", "Mesa", "User", "Ventas"], result.Value.Roles);
+        Assert.Equal([7, 30], result.Value.CreatedWithin);
+        Assert.Equal(["Handling GetUserFilterOptions", "Handled GetUserFilterOptions"],
             fixture.QueryLogger.Collector.GetSnapshot().Select(record => record.Message));
     }
 

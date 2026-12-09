@@ -40,6 +40,16 @@ internal sealed class RoleService(
             return Result.Success(response);
         });
 
+    public Task<Result<IReadOnlyCollection<RoleSummaryResponse>>> GetRoleOptionsAsync(CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<IReadOnlyCollection<RoleSummaryResponse>>>(logger, "GetRoleOptions", async () =>
+        {
+            var items = await roles.ListRoleSummariesAsync(cancellationToken);
+            IReadOnlyCollection<RoleSummaryResponse> response =
+                [.. items.Select(role => new RoleSummaryResponse(role.Id, role.Name, role.Description, role.IsSystemRole))];
+
+            return Result.Success(response);
+        });
+
     // Una consulta: valida afuera y no abre límite.
     public Task<Result<PagedResult<RoleResponse>>> ListRolesAsync(
         ListRolesRequest request,

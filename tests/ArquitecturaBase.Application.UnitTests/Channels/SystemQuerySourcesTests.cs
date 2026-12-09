@@ -304,8 +304,10 @@ public sealed class SystemQuerySourcesTests
             return Task.FromResult(new PagedResult<RoleRow>(Roles, request.Page, request.PageSize, TotalCount));
         }
         public Task<IReadOnlyCollection<string>> ListRoleNamesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<RolePermissionsRow>> ListPermissionsByRoleNamesAsync(IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<RoleRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken, bool includeDefaultUserRole = false) => throw new NotSupportedException();
         public Task<bool> ExistsByNameAsync(string name, Guid? excludedRoleId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

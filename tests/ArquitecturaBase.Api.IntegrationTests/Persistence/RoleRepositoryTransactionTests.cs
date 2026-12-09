@@ -135,5 +135,65 @@ public sealed class RoleRepositoryTransactionTests(ApiFactory factory)
         Assert.Null(missing);
     }
 
+    [Fact]
+    public async Task Updating_35_role_permissions_and_unchanged_user_display_name_execute_zero_savepoints_and_skip_noop_update()
+    {
+        var roleName = UniqueName();
+        var renamed = UniqueName();
+        var roleId = await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
+            .CreateAsync(roleName, "Inicial", [Permissions.Users.Read], Ct));
+        var targetPermissions = Enumerable.Range(1, 35)
+            .Select(index => $"area.permission_{index:D2}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            using var sql = factory.CaptureSqlCommands();
+            await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async innerCt =>
+            {
+                await services.GetRequiredService<IRoleRepository>()
+                    .UpdateAsync(roleId, renamed, "En lote", targetPermissions, innerCt);
+                return Result.Success();
+            }, CommitPolicy.OnSuccess, Ct);
+
+            sql.AssertNoSavepoints();
+            sql.AssertMaxCommands(3);
+        });
+
+        var persistedRole = await factory.ExecuteScopeAsync(services =>
+            services.GetRequiredService<IRoleReader>().FindByIdAsync(roleId, Ct));
+        Assert.NotNull(persistedRole);
+        Assert.Equal(renamed, persistedRole.Name);
+        Assert.Equal("En lote", persistedRole.Description);
+        Assert.Equal(2, persistedRole.Revision);
+        Assert.Equal(targetPermissions, persistedRole.Permissions);
+
+        var user = await factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>()
+            .CreateAsync(ArquitecturaBase.Domain.ValueObjects.Email.Create(TestEmails.Unique("noop-name")).Value, "Mismo Nombre", "es", Ct));
+
+        await factory.ExecuteScopeAsync(async services =>
+        {
+            using var sql = factory.CaptureSqlCommands();
+            await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async innerCt =>
+            {
+                await services.GetRequiredService<IUserRepository>()
+                    .SetDisplayNameAsync(user.Id, "Mismo Nombre", innerCt);
+                return Result.Success();
+            }, CommitPolicy.OnSuccess, Ct);
+
+            sql.AssertNoSavepoints();
+            Assert.DoesNotContain(
+                sql.Commands,
+                command => command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase));
+        });
+
+        var persistedUser = await factory.ExecuteScopeAsync(services =>
+            services.GetRequiredService<IUserReader>().FindByIdAsync(user.Id, Ct));
+        Assert.NotNull(persistedUser);
+        Assert.Equal("Mismo Nombre", persistedUser.DisplayName);
+        Assert.Equal(user.Revision, persistedUser.Revision);
+    }
+
     private static string UniqueName() => "rol-" + Guid.NewGuid().ToString("N")[..8];
 }

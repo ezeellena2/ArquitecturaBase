@@ -53,6 +53,7 @@ public sealed class ApiAdministrationHttpContractsTests(ApiFactory factory)
     [InlineData("PUT", "/api/me/email")]
     [InlineData("POST", "/api/me/email/confirmation-code")]
     [InlineData("GET", "/api/roles")]
+    [InlineData("GET", "/api/roles/options")]
     [InlineData("GET", "/api/roles/paged")]
     [InlineData("GET", "/api/roles/00000000-0000-0000-0000-000000000001")]
     [InlineData("POST", "/api/roles")]
@@ -159,22 +160,6 @@ public sealed class ApiAdministrationHttpContractsTests(ApiFactory factory)
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    [Theory]
-    [InlineData("role=", "role")]
-    [InlineData("createdWithinDays=0", "createdWithinDays")]
-    public async Task Filter_counts_validate_the_same_filter_fields_as_the_user_list(string query, string field)
-    {
-        using var client = factory.CreateClient();
-        var tokens = await LoginAdministratorAsync(client);
-
-        using var response = await client.GetWithTokenAsync($"/api/users/filter-counts?{query}", tokens.AccessToken);
-        var problem = await response.ReadJsonAsync();
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("Validation.Failed", problem.GetProperty("code").GetString());
-        Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
-    }
-
     [Fact]
     public async Task Filter_counts_ignore_list_only_paging_and_sort_parameters()
     {
@@ -184,12 +169,12 @@ public sealed class ApiAdministrationHttpContractsTests(ApiFactory factory)
         using var response = await client.GetWithTokenAsync(
             "/api/users/filter-counts?page=wrong&pageSize=wrong&sort=passwordHash",
             tokens.AccessToken);
-        var counts = await response.ReadJsonAsync();
+        var options = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(counts.TryGetProperty("status", out _));
-        Assert.True(counts.TryGetProperty("roles", out _));
-        Assert.True(counts.TryGetProperty("createdWithin", out _));
+        Assert.False(options.TryGetProperty("status", out _));
+        Assert.True(options.TryGetProperty("roles", out _));
+        Assert.True(options.TryGetProperty("createdWithin", out _));
     }
 
     [Fact]

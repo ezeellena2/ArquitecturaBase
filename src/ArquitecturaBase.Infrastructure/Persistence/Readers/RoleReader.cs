@@ -24,17 +24,16 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
         return data is null ? null : ToRow(data);
     }
 
-    // Lista blanca: los mismos nombres que ListRolesRequest.SortableFields, el id de cada columna de la tabla (OT1-C). Es de
-    // instancia, como Project: los conteos son subconsultas de la misma sentencia sobre dbContext y cuentan igual que Project,
-    // que es el número que muestra la fila.
-    private Dictionary<string, Expression<Func<ApplicationRole, object?>>> SortMap() => new()
+    // Lista blanca: los mismos nombres que ListRolesRequest.SortableFields, el id de cada columna de la tabla (OT1-C).
+    // UserCount y PermissionCount se proyectan antes de ordenar para que PostgreSQL no evalúe dos veces la subconsulta
+    // correlacionada cuando se ordena por conteo.
+    private static readonly Dictionary<string, Expression<Func<RoleListProjection, object?>>> SortMap = new()
     {
         ["name"] = role => role.Name,
         ["description"] = role => role.Description,
-        ["userCount"] = role => dbContext.Users.Count(user =>
-            dbContext.UserRoles.Any(userRole => userRole.RoleId == role.Id && userRole.UserId == user.Id)),
+        ["userCount"] = role => role.UserCount,
         // La cantidad de permisos del rol, como la muestra la tabla.
-        ["permissions"] = role => dbContext.RoleClaims.Count(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType),
+        ["permissions"] = role => role.PermissionCount,
         ["createdAtUtc"] = role => role.CreatedAtUtc,
     };
 
@@ -46,6 +45,67 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
             .Select(role => role.Name!)
             .OrderBy(name => name)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Roles
+            .AsNoTracking()
+            .OrderBy(role => role.Name)
+            .Select(role => new { role.Id, Name = role.Name!, role.Description })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(role => new RoleSummaryRow(
+                role.Id,
+                role.Name,
+                role.Description,
+                SystemRoles.All.Contains(role.Name, StringComparer.Ordinal))),
+        ];
+    }
+
+    public async Task<IReadOnlyCollection<RolePermissionsRow>> ListPermissionsByRoleNamesAsync(
+        IReadOnlyCollection<string> roleNames,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(roleNames);
+
+        string[] normalized =
+        [
+            .. roleNames
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => roleManager.NormalizeKey(name.Trim())!)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        if (normalized.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await dbContext.Roles
+            .AsNoTracking()
+            .Where(role => role.NormalizedName != null && normalized.Contains(role.NormalizedName))
+            .OrderBy(role => role.Name)
+            .Select(role => new
+            {
+                role.Id,
+                Name = role.Name!,
+                Permissions = dbContext.RoleClaims
+                    .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    .Select(claim => claim.ClaimValue!)
+                    .ToList(),
+            })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(row => new RolePermissionsRow(
+                row.Id,
+                row.Name,
+                [.. row.Permissions.Order(StringComparer.Ordinal)])),
+        ];
+    }
 
     public async Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken) =>
         await LoadRolesAsync(roleId: null, cancellationToken);
@@ -75,23 +135,71 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
                 || (role.Description != null && EF.Functions.ILike(role.Description, pattern, LikePatterns.EscapeCharacter)));
         }
 
-        // El orden y el desempate por Id van antes de la proyección, sobre el rol (los conteos, con sus subconsultas): sin
-        // desempate, dos roles con el mismo valor podrían repetirse o faltar entre una página y la siguiente.
-        return Project(query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap(), DefaultSort, role => role.Id));
+        var sort = SortDescriptor.Parse(request.Sort);
+        var sortsByPermissions = sort is not null && string.Equals(sort.Field, "permissions", StringComparison.OrdinalIgnoreCase);
+
+        // El conteo de usuarios se proyecta una sola vez sobre una subconsulta (Distinct sobre la PK Id mantiene las filas
+        // exactas y evita que EF Core vuelva a inyectar la subconsulta correlacionada en el ORDER BY).
+        var projected = query
+            .Select(role => new RoleListProjection
+            {
+                Id = role.Id,
+                Name = role.Name!,
+                Description = role.Description,
+                CreatedAtUtc = role.CreatedAtUtc,
+                Revision = role.Revision,
+                UserCount = dbContext.Users.Count(user =>
+                    dbContext.UserRoles.Any(userRole => userRole.RoleId == role.Id && userRole.UserId == user.Id)),
+                PermissionCount = sortsByPermissions
+                    ? dbContext.RoleClaims.Count(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    : 0,
+            })
+            .Distinct();
+
+        return projected
+            .ApplySort(sort, SortMap, DefaultSort, role => role.Id)
+            .Select(role => new RoleData(
+                role.Id,
+                role.Name,
+                role.Description,
+                role.UserCount,
+                dbContext.RoleClaims
+                    .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    .Select(claim => claim.ClaimValue!)
+                    .ToList(),
+                role.Revision));
     }
 
     public async Task<RoleRow?> FindByIdAsync(Guid roleId, CancellationToken cancellationToken) =>
         (await LoadRolesAsync(roleId, cancellationToken)).FirstOrDefault();
 
-    // Una sola sentencia, con la misma proyección: los roles y sus permisos salen de la misma foto de la base.
-    public async Task<IReadOnlyCollection<RoleRow>> ListRolesForUserAsync(Guid userId, CancellationToken cancellationToken)
+    // Una sola sentencia, sin contar usuarios: los roles de la cuenta (y opcionalmente User) con sus permisos salen juntos.
+    public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken,
+        bool includeDefaultUserRole = false)
     {
-        var query = dbContext.Roles
+        var normalizedUser = includeDefaultUserRole ? roleManager.NormalizeKey(SystemRoles.User) : null;
+        var rows = await dbContext.Roles
             .AsNoTracking()
-            .Where(role => dbContext.UserRoles.Any(userRole => userRole.UserId == userId && userRole.RoleId == role.Id))
-            .OrderBy(role => role.Name);
+            .Where(role => (includeDefaultUserRole && role.NormalizedName == normalizedUser)
+                || dbContext.UserRoles.Any(userRole => userRole.UserId == userId && userRole.RoleId == role.Id))
+            .OrderBy(role => role.Name)
+            .Select(role => new
+            {
+                role.Id,
+                Name = role.Name!,
+                Permissions = dbContext.RoleClaims
+                    .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    .Select(claim => claim.ClaimValue!)
+                    .ToList(),
+            })
+            .ToListAsync(cancellationToken);
 
-        return [.. (await Project(query).ToListAsync(cancellationToken)).Select(ToRow)];
+        return [.. rows.Select(row => new RolePermissionsRow(
+            row.Id,
+            row.Name,
+            [.. row.Permissions.Order(StringComparer.Ordinal)]))];
     }
 
     public Task<bool> ExistsByNameAsync(string name, Guid? excludedRoleId, CancellationToken cancellationToken)
@@ -148,4 +256,21 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
 
     private sealed record RoleData(
         Guid Id, string Name, string? Description, int UserCount, List<string> Permissions, long Revision);
+
+    private sealed class RoleListProjection
+    {
+        public Guid Id { get; init; }
+
+        public string Name { get; init; } = string.Empty;
+
+        public string? Description { get; init; }
+
+        public DateTime CreatedAtUtc { get; init; }
+
+        public long Revision { get; init; }
+
+        public int UserCount { get; init; }
+
+        public int PermissionCount { get; init; }
+    }
 }
