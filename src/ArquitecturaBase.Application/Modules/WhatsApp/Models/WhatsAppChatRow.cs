@@ -9,6 +9,7 @@ public sealed record WhatsAppChatRow
     public string? PhoneNumber { get; init; }
     public WhatsAppConversationMode Mode { get; init; }
     public long ModeRevision { get; init; }
+    public bool HasLinkedAccount { get; init; }
     public DateTime LastInboundAtUtc { get; init; }
     public long LastInboundSequence { get; init; }
     public int UnreadCount { get; init; }

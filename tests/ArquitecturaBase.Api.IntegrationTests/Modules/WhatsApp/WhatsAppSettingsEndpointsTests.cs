@@ -107,6 +107,12 @@ public sealed class WhatsAppSettingsEndpointsTests(ApiFactory factory)
 
         using var methods = await host.SendAsync("GET", "/account/login-methods", null);
         Assert.Equal(["AR", "UY"], (await methods.ReadJsonAsync()).GetProperty("whatsappCountries").EnumerateArray().Select(country => country.GetString()));
+        using (var sql = factory.CaptureSqlCommands())
+        using (var warmMethods = await host.SendAsync("GET", "/account/login-methods", null))
+        {
+            Assert.Equal(HttpStatusCode.OK, warmMethods.StatusCode);
+            sql.AssertMaxCommands(0);
+        }
         await using (var scope = host.App.Services.CreateAsyncScope())
             Assert.Equal(TimeSpan.FromHours(6), await scope.ServiceProvider.GetRequiredService<IWhatsAppFlowEnvironment>().FindSessionLifetimeAsync(Ct));
         await host.App.Services.GetRequiredService<WhatsAppMessageRetentionService>().ClearExpiredTextsAsync(Ct);

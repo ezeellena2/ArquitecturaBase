@@ -7,5 +7,5 @@ public interface IWhatsAppFormService
 {
     Task<Result<WhatsAppFormPreparationResponse>> PrepareAsync(Guid contactId, Guid definitionId, Guid versionId, CancellationToken cancellationToken);
     Task<Result<WhatsAppFormsResponse>> ListAsync(ListWhatsAppFormsRequest request, CancellationToken cancellationToken);
-    Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contactId, CancellationToken cancellationToken);
+    Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contactId, bool hasLinkedAccount, CancellationToken cancellationToken);
 }

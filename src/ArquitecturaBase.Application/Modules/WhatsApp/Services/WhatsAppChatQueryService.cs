@@ -34,13 +34,14 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
     {
         var row = await reader.FindThreadAsync(request, actor, cancellationToken);
         if (row is null) return WhatsAppChatErrors.NotFound;
-        var formContact = await forms.FindContactAsync(request.ContactId, cancellationToken);
+        var formContact = await forms.FindContactAsync(request.ContactId, row.Contact.HasLinkedAccount, cancellationToken);
         if (formContact is null) return WhatsAppChatErrors.NotFound;
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
         var receiptIds = row.Messages.Where(message => message.FormReply is { State: "Completed", SourceReceiptId: not null })
             .Select(message => message.FormReply!.SourceReceiptId!.Value).Distinct().ToArray();
         var availability = await assistant.GetAvailabilityAsync(cancellationToken);
-        var pointer = await presentation.FindCurrentAsync(request.ContactId, actor, cancellationToken);
+        var pointer = row.Contact.HasLinkedAccount && row.Contact.Mode == WhatsAppConversationMode.Manual
+            ? await presentation.FindCurrentAsync(request.ContactId, actor, cancellationToken) : null;
         var recordResult = await recordSource.ReadAsync(actor, culture, receiptIds, cancellationToken);
         // Review of task 9: the forms of «Por qué lo propuso» and «Por qué preguntó», named in the reader's language as they are now.
         var formNames = row.Messages.Any(message => message.Document?.Why is not null || message.SpreadsheetRowsJson is not null)

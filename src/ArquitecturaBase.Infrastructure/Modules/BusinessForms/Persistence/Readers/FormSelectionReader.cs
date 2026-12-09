@@ -54,6 +54,8 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
                 ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
             .SingleOrDefaultAsync(cancellationToken);
+    public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Active().AnyAsync(cancellationToken);
+
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(string recipientCulture, ListStructuredFormsRequest request, CancellationToken cancellationToken)
     {
         var nameColumn = recipientCulture == "en" ? "DisplayNameEn" : "DisplayNameEs";

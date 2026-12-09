@@ -283,6 +283,7 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
         {
             Id = item.Contact.Id, ProfileName = item.Contact.ProfileName, PhoneNumber = item.Contact.WaId,
             Mode = item.Contact.Mode, ModeRevision = item.Contact.ModeRevision,
+            HasLinkedAccount = item.Contact.UserId != null,
             LastInboundAtUtc = item.Contact.LastInboundAtUtc, LastInboundSequence = item.Contact.LastInboundSequence,
             HandoffReasonCode = item.Contact.HandoffReasonCode, HandoffReason = item.Contact.HandoffReason,
             HandoffAtUtc = item.Contact.HandoffAtUtc,

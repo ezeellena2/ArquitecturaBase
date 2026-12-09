@@ -84,7 +84,7 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
     }
     private sealed class Forms : IWhatsAppFormService
     {
-        public Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contact, CancellationToken ct) => Task.FromResult<WhatsAppFormContactResponse?>(new(null, null));
+        public Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contact, bool hasLinkedAccount, CancellationToken ct) => Task.FromResult<WhatsAppFormContactResponse?>(new(null, null));
         public Task<Result<WhatsAppFormPreparationResponse>> PrepareAsync(Guid contact, Guid definition, Guid version, CancellationToken ct) => throw new NotSupportedException();
         public Task<Result<WhatsAppFormsResponse>> ListAsync(ListWhatsAppFormsRequest request, CancellationToken ct) => throw new NotSupportedException();
     }

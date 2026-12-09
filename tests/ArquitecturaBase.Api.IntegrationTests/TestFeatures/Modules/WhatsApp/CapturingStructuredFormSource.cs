@@ -38,6 +38,9 @@ internal sealed class CapturingStructuredFormSource : IStructuredFormSource
         Task.FromResult(PublishedForms.FirstOrDefault(form => form.DefinitionId == definitionId && form.VersionId == versionId)
             ?? (Form is { } form && form.DefinitionId == definitionId && form.VersionId == versionId ? form : null));
 
+    public Task<bool> HasEligibleAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken) =>
+        Task.FromResult(Form is not null);
+
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid recipientUserId, string recipientCulture,
         ListStructuredFormsRequest request, CancellationToken cancellationToken)
     {

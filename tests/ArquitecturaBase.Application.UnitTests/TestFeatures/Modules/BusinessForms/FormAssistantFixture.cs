@@ -67,5 +67,6 @@ internal sealed class FormAssistantFixture : IFormSelectionReader, IFormMissingR
     { Reads++; OnRead?.Invoke(); return Task.FromResult(Rows.SingleOrDefault(row => row.DefinitionId == definitionId && row.VersionId == versionId)); }
     public Task<StructuredFormSelectionRow?> FindAsync(Guid definitionId, Guid versionId, CancellationToken ct) => throw new NotSupportedException();
     public Task<StructuredFormSelectionRow?> FindPublishedAsync(Guid definitionId, Guid versionId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<bool> ExistsAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(string culture, ListStructuredFormsRequest request, CancellationToken ct) => throw new NotSupportedException();
 }

@@ -75,7 +75,11 @@ public sealed partial class WhatsAppChatTests
         var row=await AddAudioAsync(Now,true);var actor=await OperatorAsync(WhatsAppPermissions.Read);var files=new ActionPrivateFiles();files.Content[row.Key]=AudioBytes();
         await using var host=factory.WithWebHostBuilder(builder=>builder.ConfigureTestServices(services=>services.Replace(ServiceDescriptor.Singleton<IPrivateFileStore>(files))));using var client=host.CreateClient();
         using var request=new HttpRequestMessage(HttpMethod.Get,$"/api/whatsapp/chats/{row.Contact}/messages/{row.Message}/audio");request.Headers.Range=new RangeHeaderValue(0,3);request.Headers.Add(TestAuthHandler.UserIdHeader,actor.ToString());
-        using var full=await client.SendAsync(HttpMethod.Get,request.RequestUri!.ToString(),userId:actor.ToString());Assert.Equal(HttpStatusCode.OK,full.StatusCode);Assert.Equal("no-store",full.Headers.CacheControl!.ToString());Assert.Equal("audio/ogg",full.Content.Headers.ContentType!.MediaType);Assert.Equal(AudioBytes(),await full.Content.ReadAsByteArrayAsync(Ct));
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            using var full=await client.SendAsync(HttpMethod.Get,request.RequestUri!.ToString(),userId:actor.ToString());Assert.Equal(HttpStatusCode.OK,full.StatusCode);Assert.Equal("no-store",full.Headers.CacheControl!.ToString());Assert.Equal("audio/ogg",full.Content.Headers.ContentType!.MediaType);Assert.Equal(AudioBytes(),await full.Content.ReadAsByteArrayAsync(Ct));
+            Assert.Single(sql.Commands, command => command.CommandText.Contains("FROM \"WhatsAppMessages\"", StringComparison.Ordinal));
+        }
         using var ranged=await client.SendAsync(request,Ct);
         Assert.Equal(HttpStatusCode.PartialContent,ranged.StatusCode);Assert.Equal("OggS"u8.ToArray(),await ranged.Content.ReadAsByteArrayAsync(Ct));
     }

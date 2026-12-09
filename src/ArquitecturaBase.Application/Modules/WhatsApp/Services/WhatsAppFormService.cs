@@ -42,27 +42,43 @@ internal sealed class WhatsAppFormService(IWhatsAppFormRecipientReader reader, I
         return resolved is null ? WhatsAppChatErrors.NotFound : new WhatsAppFormsResponse(resolved.Page,
             resolved.Contact.FormEligibility?.RecipientCulture, resolved.Contact.FormEligibility?.RecipientContextRevision);
     }
-    public async Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contactId, CancellationToken cancellationToken) =>
-        (await ResolveAsync(contactId, new() { PageSize = 1 }, cancellationToken))?.Contact;
+    public async Task<WhatsAppFormContactResponse?> FindContactAsync(Guid contactId, bool hasLinkedAccount, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(Actor, WhatsAppPermissions.Send, cancellationToken)) return new(null, null);
+        if (!hasLinkedAccount) return new(null, new("NoLinkedAccount", null, null));
+        var row = await reader.FindAsync(contactId, cancellationToken);
+        if (row is null) return null;
+        var culture = RecipientCulture(row);
+        var eligible = row.UserId is { } recipient && row.IsActive && culture is not null
+            && await source.HasEligibleAsync(recipient, culture, cancellationToken);
+        return await PresentContactAsync(row, culture, eligible, cancellationToken);
+    }
 
     private async Task<ResolvedRecipient?> ResolveAsync(Guid contactId, ListStructuredFormsRequest request, CancellationToken ct)
     {
         var row = await reader.FindAsync(contactId, ct); if (row is null) return null;
         if (!await permissions.HasPermissionAsync(Actor, WhatsAppPermissions.Send, ct))
             return new(new(null, null), new PagedResult<StructuredFormSelectionRow>([], request.Page, request.PageSize, 0));
-        var email = row.UserId.HasValue && await permissions.HasPermissionAsync(Actor, Permissions.Users.Read, ct)
-            ? row.Email : null;
-        var linked = row.UserId is { } userId ? new WhatsAppLinkedAccountResponse(userId, row.DisplayName ?? "", email, row.IsActive) : null;
-        var culture = row.UserId.HasValue && row.Culture is "es" or "en" ? row.Culture : null;
+        var culture = RecipientCulture(row);
         var page = row.UserId.HasValue && row.IsActive && culture is not null
             ? await source.ListAsync(row.UserId.Value, culture, request, ct)
             : new PagedResult<StructuredFormSelectionRow>([], request.Page, request.PageSize, 0);
-        var availableCount = page.TotalCount;
-        if (availableCount == 0 && row.UserId.HasValue && row.IsActive && culture is not null && !string.IsNullOrWhiteSpace(request.Search))
-            availableCount = (await source.ListAsync(row.UserId.Value, culture, new() { PageSize = 1 }, ct)).TotalCount;
-        var status = linked is null ? "NoLinkedAccount" : !row.IsActive ? "InactiveAccount" : availableCount == 0 ? "NoEligibleForms" : "Eligible";
+        var eligible = page.TotalCount > 0 || row.UserId is { } recipient && row.IsActive && culture is not null
+            && !string.IsNullOrWhiteSpace(request.Search) && await source.HasEligibleAsync(recipient, culture, ct);
+        return new(await PresentContactAsync(row, culture, eligible, ct), page);
+    }
+
+    private static string? RecipientCulture(WhatsAppFormRecipientRow row) =>
+        row.UserId.HasValue && row.Culture is "es" or "en" ? row.Culture : null;
+
+    private async Task<WhatsAppFormContactResponse> PresentContactAsync(WhatsAppFormRecipientRow row, string? culture,
+        bool eligible, CancellationToken cancellationToken)
+    {
+        var email = row.UserId.HasValue && await permissions.HasPermissionAsync(Actor, Permissions.Users.Read, cancellationToken) ? row.Email : null;
+        var linked = row.UserId is { } userId ? new WhatsAppLinkedAccountResponse(userId, row.DisplayName ?? "", email, row.IsActive) : null;
+        var status = linked is null ? "NoLinkedAccount" : !row.IsActive ? "InactiveAccount" : eligible ? "Eligible" : "NoEligibleForms";
         var revision = status == "Eligible" ? WhatsAppFormRecipientRevision.Create(Actor, row) : null;
-        return new(new(linked, new(status, culture, revision)), page);
+        return new(linked, new(status, culture, revision));
     }
     private sealed record ResolvedRecipient(WhatsAppFormContactResponse Contact, PagedResult<StructuredFormSelectionRow> Page);
 }

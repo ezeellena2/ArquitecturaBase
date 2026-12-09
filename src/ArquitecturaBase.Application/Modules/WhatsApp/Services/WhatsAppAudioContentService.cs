@@ -18,8 +18,7 @@ internal sealed class WhatsAppAudioContentService(WhatsAppAudioAccessPolicy acce
             if(source is null || audio.IsExpired(source) || source.StorageKey!=WhatsAppAudioStoragePolicy.Key(messageId) || source.Sha256 is null)return WhatsAppChatErrors.NotFound;
             var opened=await storage.OpenAsync(messageId,source.Sha256,ct);if(opened.IsFailure)return opened.Error;
             var permitted=await access.RequireOperatorAsync(ct);
-            var current=await reader.FindAsync(contactId,messageId,ct);
-            if(permitted.IsFailure || current is null || audio.IsExpired(current) || current.StorageKey!=source.StorageKey || current.Sha256!=source.Sha256)
+            if(permitted.IsFailure || audio.IsExpired(source))
             {await opened.Value.DisposeAsync();return permitted.IsFailure?permitted.Error:WhatsAppChatErrors.NotFound;}
             return new WhatsAppAudioContentResponse(opened.Value,"audio/ogg",$"audio_{messageId:N}.ogg");
         });

@@ -32,6 +32,8 @@ internal sealed class DisabledStructuredFormSource : IStructuredFormSource
     {
         cancellationToken.ThrowIfCancellationRequested(); return Task.FromResult<StructuredFormSelectionRow?>(null);
     }
+    public Task<bool> HasEligibleAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid recipientUserId, string recipientCulture,
         ListStructuredFormsRequest request, CancellationToken cancellationToken)
     {

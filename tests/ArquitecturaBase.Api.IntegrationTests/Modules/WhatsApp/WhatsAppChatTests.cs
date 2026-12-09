@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,60 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private DateTime Now => MetaWebhook.TruncatedToSeconds(factory.Clock.GetUtcNow().UtcDateTime);
+
+    [Fact]
+    public async Task The_first_inbox_page_and_delivered_message_lookup_use_indexes()
+    {
+        var now = Now;
+        var actor = await OperatorAsync(WhatsAppPermissions.Read);
+        var contact = WhatsAppContact.Create("5491100000001", null, "Index sample", now);
+        var providerId = MetaWebhook.UniqueWaMessageId();
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            db.Add(contact);
+            for (var index = 1; index <= 2_000; index++)
+                db.Add(WhatsAppContact.Create("5491100000002", null, "Older contact", now.AddSeconds(-index)));
+            for (var index = 0; index < 2_000; index++)
+            {
+                var outgoing = WhatsAppOutgoingMessage.Create(actor, contact.Id, Guid.NewGuid(), "Message", now);
+                outgoing.Accept(index == 0 ? providerId : MetaWebhook.UniqueWaMessageId());
+                db.Add(outgoing);
+            }
+            return await db.SaveChangesAsync(Ct);
+        });
+
+        CapturedSqlCommand pageCommand;
+        using (var sql = factory.CaptureSqlCommands())
+        {
+            var page = await factory.ExecuteScopeAsync(services => services.GetRequiredService<IWhatsAppChatReader>()
+                .ListChatsAsync(new ListWhatsAppChatsRequest { Page = 1, PageSize = 20 }, actor, Ct));
+            Assert.Equal(20, page.Items.Count);
+            pageCommand = Assert.Single(sql.Commands, command => command.CommandText.Contains("ORDER BY", StringComparison.Ordinal));
+        }
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            await ExplainPlanAssert.AssertNoSeqScanAsync(db, pageCommand, "WhatsAppContacts", Ct);
+            await ExplainPlanAssert.AssertNoSeqScanOnTableAsync(db, db.Set<WhatsAppOutgoingMessage>().AsNoTracking()
+                .Where(item => item.ContactId == contact.Id && item.WaMessageId == providerId).Select(item => item.Id), "WhatsAppOutgoingMessages", Ct);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task A_warm_thread_refresh_uses_at_most_six_sql_commands()
+    {
+        var (contactId, _) = await ReceiveAsync();
+        var actor = await OperatorAsync(WhatsAppPermissions.Read, WhatsAppPermissions.Send);
+        using var client = factory.CreateClient();
+        var route = $"/api/whatsapp/chats/{contactId}/messages";
+        using var warm = await client.SendAsync(HttpMethod.Get, route, userId: actor.ToString());
+        Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+
+        using var sql = factory.CaptureSqlCommands();
+        using var refreshed = await client.SendAsync(HttpMethod.Get, route, userId: actor.ToString());
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        sql.AssertMaxCommands(6);
+    }
 
     [Fact]
     public async Task Reading_is_per_operator_and_replayed_webhooks_do_not_increment_unread()

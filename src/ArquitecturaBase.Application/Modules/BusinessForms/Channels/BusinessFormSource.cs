@@ -59,6 +59,14 @@ internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissio
         return names.GetValueOrDefault(culture) is { Length: > 0 } name ? name : names.GetValueOrDefault(original) ?? "";
     }
 
+    public async Task<bool> HasEligibleAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return recipientUserId != Guid.Empty && recipientCulture is "es" or "en"
+            && await permissions.HasPermissionAsync(recipientUserId, BusinessFormsPermissions.RecordsCreate, cancellationToken)
+            && await reader.ExistsAsync(cancellationToken);
+    }
+
     public async Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid recipientUserId, string recipientCulture,
         ListStructuredFormsRequest request, CancellationToken cancellationToken)
     {
