@@ -170,6 +170,7 @@ public sealed class WhatsAppLogPrivacyTests
         private sealed class Lease : IWhatsAppDispatchLease
         {
             public CancellationToken LostOwnership => CancellationToken.None;
+            public void MarkProviderInvoked() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }

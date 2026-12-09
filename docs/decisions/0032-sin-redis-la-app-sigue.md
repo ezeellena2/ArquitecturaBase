@@ -43,9 +43,10 @@ leer la versión abría otra conexión mientras la transacción retenía la suya
   preguntó. Un worker que pregunta por muchas personas memoriza una entrada por persona; abre un scope por operación, como
   ya hace.
 - **Con Redis caído o colgado** anda todo lo que no lo necesita para su efecto: el arranque, el ingreso por correo y con
-  Google, los permisos, la configuración, la app y los webhooks. Lo que sigue necesitándolo falla como antes: el envío de
-  WhatsApp, que coordina las copias con una lease de Redis, y la consulta de ARCA que se cachea. Por eso el código de
-  ingreso por WhatsApp no sale hasta que vuelve Redis porque espera esa lease.
+  Google, los permisos, la configuración, la app y los webhooks. **WhatsApp en modo Solo (RD4, D1, 2026-12-09):**
+  acceso y salida coordinan los turnos por destinatario en memoria si Redis no responde. El proceso conserva los turnos
+  y su espera incluso cuando vuelve Redis. Las réplicas sólo comparten coordinación por Redis. La consulta cacheada de
+  ARCA requiere Redis.
 - **Descarte de ajustes después del commit (RD6, D2a, 2026-12-09).** Un cambio confirmado de ajustes o de una imagen de
   marca devuelve su éxito habitual (204 o 200). El descarte de `settings:snapshot:v1` continúa aunque se cancele el pedido.
   Si falla por indisponibilidad de Redis, registra un Warning y la entrada previa vence con su TTL de 300 segundos.

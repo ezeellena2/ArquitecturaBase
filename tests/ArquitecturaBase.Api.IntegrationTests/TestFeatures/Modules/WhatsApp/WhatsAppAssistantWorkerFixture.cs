@@ -83,7 +83,11 @@ internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
             await AcquireAsync(recipient, cancellationToken);
 
         private sealed class Lease:IWhatsAppDispatchLease
-        {public CancellationToken LostOwnership=>CancellationToken.None;public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
+        {
+            public CancellationToken LostOwnership => CancellationToken.None;
+            public void MarkProviderInvoked() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
     private sealed class Cloud(WhatsAppAssistantWorkerFixture host):IWhatsAppCloudClient
     {

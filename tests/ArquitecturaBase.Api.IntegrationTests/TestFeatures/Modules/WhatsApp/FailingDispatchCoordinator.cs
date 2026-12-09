@@ -29,6 +29,7 @@ internal sealed class FailingDispatchCoordinator(int failures, bool failRelease 
     private sealed class Lease(bool failRelease) : IWhatsAppDispatchLease
     {
         public CancellationToken LostOwnership => CancellationToken.None;
+        public void MarkProviderInvoked() { }
 
         public ValueTask DisposeAsync() => failRelease
             ? ValueTask.FromException(new RedisConnectionException(ConnectionFailureType.SocketFailure, "Redis went down (test)."))

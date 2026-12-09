@@ -12,4 +12,6 @@ internal interface IWhatsAppDispatchCoordinator
 internal interface IWhatsAppDispatchLease : IAsyncDisposable
 {
     CancellationToken LostOwnership { get; }
+
+    void MarkProviderInvoked();
 }

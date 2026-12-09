@@ -29,8 +29,6 @@ public sealed class WhatsAppDispatchPrivacyTests(ApiFactory factory)
         {
             firstKey = await ReadLeaseKeyAsync(connection, prefix);
         }
-        Assert.True(await connection.GetDatabase().KeyDeleteAsync(firstKey));
-
         await using (await secondCoordinator.AcquireAsync(recipient, Ct))
         {
             Assert.Equal(firstKey, await ReadLeaseKeyAsync(connection, prefix));

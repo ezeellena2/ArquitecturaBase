@@ -75,6 +75,7 @@ public sealed partial class WhatsAppFormSendingTests
         var worker = new WhatsAppOutgoingDriver(host.Services);
         await worker.ProcessNextAsync(Ct);
         Assert.Equal(providerCalls, failures.ProviderCalls);
+        Assert.Equal(providerCalls, failures.MarkedTurns);
         using var outcome = await author.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.OK, outcome.StatusCode);
         Assert.Equal(state, (await outcome.ReadJsonAsync()).GetProperty("state").GetString());

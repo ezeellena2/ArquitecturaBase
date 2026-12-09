@@ -121,7 +121,9 @@ internal sealed partial class WhatsAppAccessProcessor(
         {
             // H8: con el turno tomado, la llamada termina con su plazo o la lease perdida, sin que la corte el apagado.
             await using var scope = scopeFactory.CreateAsyncScope();
-            result = await scope.ServiceProvider.GetRequiredService<IWhatsAppCloudClient>().SendAsync(message, lease.LostOwnership);
+            var client = scope.ServiceProvider.GetRequiredService<IWhatsAppCloudClient>();
+            lease.MarkProviderInvoked();
+            result = await client.SendAsync(message, lease.LostOwnership);
         }
         catch (OperationCanceledException)
         {

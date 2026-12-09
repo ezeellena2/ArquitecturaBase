@@ -541,6 +541,7 @@ public sealed class WhatsAppAccessProcessorTests
         private sealed class ImmediateLease : IWhatsAppDispatchLease
         {
             public CancellationToken LostOwnership => CancellationToken.None;
+            public void MarkProviderInvoked() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }

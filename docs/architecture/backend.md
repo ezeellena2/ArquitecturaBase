@@ -152,8 +152,8 @@ Redis directo es el único caché de datos ([ADR 0009](../decisions/0009-redis-c
 - **Disponibilidad.** Sin Redis, `/health` queda en Degraded y responde 200. La app atiende y lee los ajustes de la base
   sin cachear, con un Warning de lectura por proceso y por minuto. `RedisCache.IsUnavailable` reconoce fallas de conexión,
   comandos vencidos y errores del servidor. `RedisCache` convierte en `TimeoutException` una cancelación ajena al pedido
-  y en `RedisConnectionException` la falla del pipe del cliente ante un socket colgado. Las operaciones que necesitan
-  Redis para su efecto mantienen su manejo de fallas. [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md).
+  y en `RedisConnectionException` la falla del pipe del cliente ante un socket colgado. En modo Solo, WhatsApp coordina
+  los turnos activos y la espera por destinatario en memoria durante la caída y al recuperar Redis. [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md).
 - **Ajustes después del commit.** El descarte de `settings:snapshot:v1` corre aunque se cancele el pedido. Si Redis no
   responde, la escritura devuelve su éxito, el seed continúa, el adaptador registra un Warning y la entrada vence con
   su TTL. `RedisFailureTests` cubre el descarte fallido, la conexión caída y el servidor pausado.

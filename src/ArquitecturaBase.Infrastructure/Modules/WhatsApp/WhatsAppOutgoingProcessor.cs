@@ -125,6 +125,7 @@ internal sealed partial class WhatsAppOutgoingProcessor(
                 }
                 var client = scope.ServiceProvider.GetRequiredService<IWhatsAppCloudClient>();
                 providerInvoked = true;
+                lease.MarkProviderInvoked();
                 var result = await client.SendAsync(message, sending.Token);
                 providerId = result.WaMessageId;
                 if (!result.IsSent && operation.Origin == WhatsAppMessageOrigin.FormAction)
@@ -252,6 +253,8 @@ internal sealed partial class WhatsAppOutgoingProcessor(
     private sealed class TurnRelease(IWhatsAppDispatchLease lease, ILogger logger, Guid outgoingId) : IAsyncDisposable
     {
         public CancellationToken LostOwnership => lease.LostOwnership;
+
+        public void MarkProviderInvoked() => lease.MarkProviderInvoked();
 
         public async ValueTask DisposeAsync()
         {

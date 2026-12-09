@@ -37,9 +37,10 @@ AppHost entrega `ConnectionStrings:cache`. Fuera de Aspire configurá `Connectio
 El mismo adaptador ofrece leases exclusivas para coordinación técnica entre hosts. No almacenan
 una proyección ni usan los plazos de llenado anteriores: el consumidor define duración, renovación,
 cancelación al perder propiedad y cooldown. WhatsApp usa una clave por HMAC del destinatario,
-60 segundos de TTL, renovación cada diez y seis de cooldown para ambos transports. Su contrato
-está en [WhatsApp](../features/whatsapp.md#chat-de-atención--2026-10-02); no reemplaza los locks ni
-la persistencia de PostgreSQL.
+60 s de TTL y renovación cada 10 s. Si un fallo transitorio impide renovarla, vuelve a intentar cada 3 s mientras queden
+más de 12 s del plazo confirmado. La espera de 6 s compartida entre acceso y salida se aplica al liberar un turno usado
+para llamar a Meta. En modo Solo se conserva la coordinación del destinatario en memoria durante una caída y la
+recuperación de Redis. Los locks y la persistencia de PostgreSQL conservan la reserva de cada envío.
 
 Durante una caída la app sigue (N9, [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md)): el chequeo de Redis deja
 `/health` en Degraded, que responde 200, y `/alive` continúa sano. Los ajustes se leen de la base sin cachear. Las

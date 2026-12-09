@@ -10,6 +10,7 @@ internal sealed class FormSendFailureAdapters(string phase) : IWhatsAppCloudClie
     IWhatsAppDispatchCoordinator, IWhatsAppFormMessageDispatchService
 {
     public int ProviderCalls { get; private set; }
+    public int MarkedTurns { get; private set; }
 
     public Task<Result<WhatsAppFlowMessageResponse>> PrepareAsync(Guid outgoingId, CancellationToken cancellationToken) =>
         Task.FromException<Result<WhatsAppFlowMessageResponse>>(new InvalidOperationException("Preparation failed."));
@@ -17,7 +18,7 @@ internal sealed class FormSendFailureAdapters(string phase) : IWhatsAppCloudClie
     public Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
         phase == "Lease"
             ? Task.FromException<IWhatsAppDispatchLease>(new InvalidOperationException("Lease acquisition failed."))
-            : Task.FromResult<IWhatsAppDispatchLease>(new Lease());
+            : Task.FromResult<IWhatsAppDispatchLease>(new Lease(this));
 
     public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
         await AcquireAsync(recipient, cancellationToken);
@@ -28,9 +29,10 @@ internal sealed class FormSendFailureAdapters(string phase) : IWhatsAppCloudClie
         return Task.FromException<WhatsAppSendResult>(new InvalidOperationException("The provider outcome is unknown."));
     }
 
-    private sealed class Lease : IWhatsAppDispatchLease
+    private sealed class Lease(FormSendFailureAdapters adapters) : IWhatsAppDispatchLease
     {
         public CancellationToken LostOwnership => CancellationToken.None;
+        public void MarkProviderInvoked() => adapters.MarkedTurns++;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

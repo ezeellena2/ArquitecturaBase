@@ -51,10 +51,11 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
         try
         {
             var owner = Guid.NewGuid().ToString("N");
+            var started = timeProvider.GetTimestamp();
             // H8: an API stop must not abandon a Redis SET that may already have granted the turn.
             if (await cache.TryAcquireExclusiveLeaseAsync(key, owner, LeaseDuration, CancellationToken.None))
             {
-                lease = new Lease(this, cache, key, local, owner, timeProvider);
+                lease = new Lease(this, cache, key, local, owner, timeProvider, started);
             }
         }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
@@ -139,6 +140,10 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
 
     private sealed class Lease : IWhatsAppDispatchLease
     {
+        private static readonly TimeSpan RenewalInterval = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan RenewalRetry = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan RenewalMargin = TimeSpan.FromSeconds(12);
+
         private readonly WhatsAppDispatchCoordinator coordinator;
         private readonly RedisCache cache;
         private readonly RedisCacheKey key;
@@ -148,9 +153,10 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
         private readonly CancellationTokenSource stop = new();
         private readonly CancellationTokenSource lost = new();
         private readonly Task renewal;
+        private bool providerInvoked;
 
         public Lease(WhatsAppDispatchCoordinator coordinator, RedisCache cache, RedisCacheKey key, LocalTurn local, string? owner,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider, long confirmedAt = default)
         {
             this.coordinator = coordinator;
             this.cache = cache;
@@ -158,24 +164,48 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
             this.local = local;
             this.owner = owner;
             this.timeProvider = timeProvider;
-            renewal = owner is null ? Task.CompletedTask : RenewAsync(owner);
+            renewal = owner is null ? Task.CompletedTask : RenewAsync(owner, confirmedAt);
         }
 
         public CancellationToken LostOwnership => lost.Token;
 
-        private async Task RenewAsync(string remoteOwner)
+        public void MarkProviderInvoked() => providerInvoked = true;
+
+        private async Task RenewAsync(string remoteOwner, long confirmedAt)
         {
+            var delay = RenewalInterval;
             try
             {
                 while (true)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(10), timeProvider, stop.Token);
-                    if (!await cache.RenewExclusiveLeaseAsync(key, remoteOwner, LeaseDuration, stop.Token))
+                    await Task.Delay(delay, timeProvider, stop.Token);
+                    var budget = RenewalBudget(confirmedAt);
+                    if (budget <= TimeSpan.Zero) break;
+
+                    var started = timeProvider.GetTimestamp();
+                    using var deadline = new CancellationTokenSource(budget, timeProvider);
+                    using var renewing = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, deadline.Token);
+                    try
                     {
-                        await lost.CancelAsync();
-                        return;
+                        if (!await cache.RenewExclusiveLeaseAsync(key, remoteOwner, LeaseDuration, renewing.Token)) break;
+
+                        confirmedAt = started;
+                        delay = RenewalInterval;
+                    }
+                    catch (OperationCanceledException) when (deadline.IsCancellationRequested && !stop.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception exception) when (RedisCache.IsUnavailable(exception))
+                    {
+                        budget = RenewalBudget(confirmedAt);
+                        if (budget <= TimeSpan.Zero) break;
+
+                        delay = budget < RenewalRetry ? budget : RenewalRetry;
                     }
                 }
+
+                await lost.CancelAsync();
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             catch (Exception)
@@ -183,6 +213,8 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
                 await lost.CancelAsync();
             }
         }
+
+        private TimeSpan RenewalBudget(long confirmedAt) => LeaseDuration - RenewalMargin - timeProvider.GetElapsedTime(confirmedAt);
 
         public async ValueTask DisposeAsync()
         {
@@ -192,12 +224,13 @@ internal sealed partial class WhatsAppDispatchCoordinator(RedisCache cache, Time
                 await renewal;
                 if (owner is not null)
                 {
-                    await cache.ReleaseExclusiveLeaseAsync(key, owner, WhatsAppDispatchPacing.RecipientWait, CancellationToken.None);
+                    var cooldown = providerInvoked ? WhatsAppDispatchPacing.RecipientWait : TimeSpan.Zero;
+                    await cache.ReleaseExclusiveLeaseAsync(key, owner, cooldown, CancellationToken.None);
                 }
             }
             finally
             {
-                coordinator.ReleaseLocalTurn(key, local, cooldown: true);
+                coordinator.ReleaseLocalTurn(key, local, cooldown: providerInvoked);
                 stop.Dispose();
                 lost.Dispose();
             }

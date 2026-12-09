@@ -61,6 +61,7 @@ public sealed class WhatsAppDispatchCoordinatorTests(ApiFactory factory)
 
         await using (var localTurn = await coordinator.AcquireAsync(Ana, Ct))
         {
+            localTurn.MarkProviderInvoked();
             await redis.StartAsync(Ct);
             await WaitForRedisAsync(connection);
             await AssertBusyAsync(coordinator, clock, Ana);
@@ -75,10 +76,141 @@ public sealed class WhatsAppDispatchCoordinatorTests(ApiFactory factory)
         Assert.False(recovered.LostOwnership.IsCancellationRequested);
     }
 
+    [Fact]
+    public async Task A_transient_redis_failure_during_renewal_does_not_abort_an_in_flight_send()
+    {
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(Ct);
+        var prefix = $"dispatch-tests:{Guid.CreateVersion7():N}";
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", prefix));
+        var clock = new DispatchClock();
+        var coordinator = ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(host.Services, clock);
+        var connection = host.Services.GetRequiredService<IConnectionMultiplexer>();
+        await using var turn = await coordinator.AcquireAsync(Ana, Ct);
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var observation = turn.LostOwnership.Register(() => lost.TrySetResult());
+        turn.MarkProviderInvoked();
+        var simulatedSend = Task.Delay(TimeSpan.FromSeconds(16), clock, turn.LostOwnership);
+
+        clock.Advance(TimeSpan.FromSeconds(8));
+        var retry = clock.ObserveDelay(TimeSpan.FromSeconds(3));
+        await redis.PauseAsync(Ct);
+        try
+        {
+            clock.Advance(TimeSpan.FromSeconds(2));
+            Assert.Same(retry, await Task.WhenAny(retry, lost.Task).WaitAsync(TimeSpan.FromSeconds(8), Ct));
+            Assert.False(turn.LostOwnership.IsCancellationRequested);
+        }
+        finally
+        {
+            await redis.UnpauseAsync(Ct);
+        }
+
+        await WaitForRedisAsync(connection);
+        var normalRenewal = clock.ObserveDelay(TimeSpan.FromSeconds(10));
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await normalRenewal.WaitAsync(TimeSpan.FromSeconds(8), Ct);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await simulatedSend.WaitAsync(TimeSpan.FromSeconds(2), Ct);
+        Assert.False(turn.LostOwnership.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task A_renewal_outage_cancels_ownership_only_after_entering_the_last_twelve_seconds()
+    {
+        await using var redis = RedisWithStablePort();
+        await redis.StartAsync(Ct);
+        var prefix = $"dispatch-tests:{Guid.CreateVersion7():N}";
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:cache", redis.GetConnectionString())
+            .UseSetting("Caching:KeyPrefix", prefix));
+        var clock = new DispatchClock();
+        var coordinator = ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(host.Services, clock);
+        var connection = host.Services.GetRequiredService<IConnectionMultiplexer>();
+        await using var turn = await coordinator.AcquireAsync(Ana, Ct);
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var observation = turn.LostOwnership.Register(() => lost.TrySetResult());
+
+        await redis.StopAsync(Ct);
+        try
+        {
+            var retry = clock.ObserveDelay(TimeSpan.FromSeconds(3));
+            clock.Advance(TimeSpan.FromSeconds(10));
+            Assert.Same(retry, await Task.WhenAny(retry, lost.Task).WaitAsync(TimeSpan.FromSeconds(8), Ct));
+
+            var margin = clock.ObserveDelay(TimeSpan.FromSeconds(1));
+            clock.Advance(TimeSpan.FromSeconds(37));
+            Assert.Same(margin, await Task.WhenAny(margin, lost.Task).WaitAsync(TimeSpan.FromSeconds(8), Ct));
+            Assert.False(turn.LostOwnership.IsCancellationRequested);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await lost.Task.WaitAsync(TimeSpan.FromSeconds(8), Ct);
+        }
+        finally
+        {
+            await redis.StartAsync(Ct);
+            await WaitForRedisAsync(connection);
+        }
+    }
+
+    [Fact]
+    public async Task A_turn_missing_from_healthy_redis_cancels_ownership_at_the_next_renewal()
+    {
+        var prefix = $"dispatch-tests:{Guid.CreateVersion7():N}";
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        var clock = new DispatchClock();
+        var coordinator = ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(host.Services, clock);
+        var connection = host.Services.GetRequiredService<IConnectionMultiplexer>();
+        await using var turn = await coordinator.AcquireAsync(Ana, Ct);
+        var key = await ReadTurnKeyAsync(connection, prefix);
+        Assert.True(await connection.GetDatabase().KeyDeleteAsync(key));
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var observation = turn.LostOwnership.Register(() => lost.TrySetResult());
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        await lost.Task.WaitAsync(TimeSpan.FromSeconds(8), Ct);
+    }
+
+    [Fact]
+    public async Task Releasing_a_turn_before_invoking_the_provider_leaves_no_cooldown_in_redis()
+    {
+        var prefix = $"dispatch-tests:{Guid.CreateVersion7():N}";
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        var coordinator = host.Services.GetRequiredService<IWhatsAppDispatchCoordinator>();
+        var connection = host.Services.GetRequiredService<IConnectionMultiplexer>();
+
+        RedisKey key;
+        await using (await coordinator.AcquireAsync(Ana, Ct))
+        {
+            key = await ReadTurnKeyAsync(connection, prefix);
+        }
+
+        Assert.False(await connection.GetDatabase().KeyExistsAsync(key));
+
+        await using (var invoked = await coordinator.AcquireAsync(Ana, Ct))
+        {
+            invoked.MarkProviderInvoked();
+        }
+        Assert.Equal("cooldown", (string?)await connection.GetDatabase().StringGetAsync(key));
+    }
+
+    private static async Task<RedisKey> ReadTurnKeyAsync(IConnectionMultiplexer connection, string prefix)
+    {
+        var server = connection.GetServer(connection.GetEndPoints().Single());
+        List<RedisKey> keys = [];
+        await foreach (var key in server.KeysAsync(connection.GetDatabase().Database, $"{prefix}:v1:{{whatsapp:dispatch:*}}:lease")
+            .WithCancellation(Ct))
+        {
+            keys.Add(key);
+        }
+        return Assert.Single(keys);
+    }
+
     private static async Task AssertBusyAsync(WhatsAppDispatchCoordinator coordinator, DispatchClock clock, PhoneNumber recipient)
     {
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var retry = clock.ObserveRetry();
+        var retry = clock.ObserveDelay(TimeSpan.FromMilliseconds(250));
         var attempted = coordinator.AcquireAsync(recipient, cancelled.Token);
         try
         {
@@ -124,23 +256,26 @@ public sealed class WhatsAppDispatchCoordinatorTests(ApiFactory factory)
 
     private sealed class DispatchClock : FakeTimeProvider
     {
-        private TaskCompletionSource? retry;
+        private TimerObservation? current;
 
-        public Task ObserveRetry()
+        public Task ObserveDelay(TimeSpan delay)
         {
-            var observation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Volatile.Write(ref retry, observation);
-            return observation.Task;
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref current, new TimerObservation(delay, signal));
+            return signal.Task;
         }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             var timer = base.CreateTimer(callback, state, dueTime, period);
-            if (dueTime > TimeSpan.Zero && dueTime <= TimeSpan.FromMilliseconds(250))
+            var observation = Volatile.Read(ref current);
+            if (observation is not null && observation.Delay == dueTime)
             {
-                Volatile.Read(ref retry)?.TrySetResult();
+                observation.Signal.TrySetResult();
             }
             return timer;
         }
+
+        private sealed record TimerObservation(TimeSpan Delay, TaskCompletionSource Signal);
     }
 }
