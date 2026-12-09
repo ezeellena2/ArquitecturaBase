@@ -3,6 +3,8 @@
 
 EF sólo en repositorios/lectores propios. AES-GCM y HMAC con anillo externo, ID y propósito. Clientes HTTP fijos sin redirects, loggers, retries ni hedging; respuesta/tope/timeout acotados y semáforo sin cola compartido por catálogo/prueba. Modelos por GET autenticado; Anthropic recorre páginas con plazo total y límites, rechazando catálogos parciales. Sólo ID/nombre validados, nunca cuerpo crudo del proveedor. Opciones/DI en el registro del módulo, migraciones en la cadena única.
 
+[Caching](Caching/AGENTS.md) comparte las proyecciones administrativas y el catálogo exitoso de una credencial guardada. Las consultas de credenciales y los hechos que usa el asistente vienen de PostgreSQL.
+
 El asistente persiste conversaciones, turnos, tools cifradas y recibos separados de su contenido.
 El repositorio serializa presupuesto → actor → conversación después del lock de conexión cuando
 corresponde; cuotas y capacidad se cuentan en PostgreSQL incluso para una conversación retirada.

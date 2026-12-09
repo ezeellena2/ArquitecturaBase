@@ -26,6 +26,8 @@ El modelo es un identificador explícito de hasta 150 caracteres. La clave admit
 
 Recibe proveedor, `Keep`/`Replace`, clave candidata opcional y revisión esperada, con la política de credenciales de la prueba; no exige modelo, no guarda la candidata y no abre transacción. La clave va en el cuerpo del POST y el proveedor recibe un GET a `/v1/models`, por los mismos clientes sin redirects, loggers ni reintentos. Recorre hasta 20 páginas y 2000 modelos, y devuelve IDs de hasta 150 caracteres y nombres de hasta 200, sin duplicados y ordenados por ID. JSON inválido, cursor repetido o lista truncada fallan: nunca se presenta una lista parcial como completa. Comparte con la prueba plazo, tope de bytes y slots, y usa el límite de escritura. Un timeout es indisponibilidad, no un cobro incierto. No se consulta desde readiness ni al guardar.
 
+Cada pedido con `Keep` verifica en PostgreSQL la revisión y el proveedor guardados y comprueba que su credencial se puede descifrar. Redis comparte durante 15 minutos el catálogo exitoso de esa instalación, proveedor y revisión. Un cambio de revisión abre otra entrada y la anterior vence por su plazo. Cada falla del proveedor se vuelve a consultar en el siguiente pedido. Si Redis falla, se obtiene el catálogo del proveedor o se conserva la respuesta ya obtenida durante el llenado. `Replace` y la prueba manual pasan siempre por el proveedor, con los controles de credenciales y límites vigentes.
+
 El editor nunca elige un modelo ni reemplaza uno guardado fuera de la lista, y admite entrada manual. Figurar en la lista no acredita compatibilidad ni cuota: lo verifica la prueba. Fuentes: [OpenAI Models](https://developers.openai.com/api/reference/resources/models/methods/list) y [Anthropic Models](https://platform.claude.com/docs/en/api/models/list); falta probar con cuentas reales.
 
 ## Guardado, concurrencia y recuperación
@@ -33,6 +35,8 @@ El editor nunca elige un modelo ni reemplaza uno guardado fuera de la lista, y a
 El PUT lleva `ExpectedRevision` y un UUID `RequestId` por intento. Valida antes del único límite `OnSuccess`; adentro toma el advisory lock `ai-connection:installation`, busca el comprobante propio, compara la revisión y guarda cambio y comprobante juntos. El índice único de Scope=1 impide dos conexiones, y no hay HTTP dentro del lock.
 
 Un reintento idéntico devuelve el mismo comprobante aunque haya cambios posteriores; otro cuerpo con el mismo UUID da 409. La igualdad usa un HMAC sobre proveedor, modelo, operación, clave candidata, estado, revisión y UUID. El comprobante guarda digest, keyId, operador, metadatos y fecha, nunca la clave, durante **30 días**: las lecturas omiten los vencidos y el siguiente guardado los borra. No hay caché de credenciales. Un 404 **no demuestra rollback**: se consulta otra vez o se repite el mismo cuerpo y UUID. Tras un conflicto se relee y el cambio siguiente usa otro UUID; nunca se compara una clave oculta.
+
+La pantalla lee una proyección de 300 segundos con proveedor, modelo, estado, revisión, días guardados y el indicador de que hay una credencial. El techo de retención se aplica con la configuración de la réplica. El guardado descarta esa proyección después del commit, aunque se corte el pedido. Si falla Redis, la pantalla lee PostgreSQL y una entrada que no se pudo descartar vence por su plazo. Los escritores, los comprobantes, las lecturas de credenciales y la retención consultan PostgreSQL.
 
 ## Cifrado y operación
 
@@ -61,6 +65,8 @@ Guardar registra hechos confirmados sin llamar al proveedor; Inicio los usa por 
 | GET `/api/ai/business-information/changes/{requestId}` | ambos | comprobante propio; 404 si falta o venció |
 
 Usa los rate limits existentes y un cuerpo de hasta 256 KiB. `AiBusinessInformationService.UpdateAsync` valida antes del único límite `OnSuccess`; adentro toma solo `ai-business-information:installation`, deduplica por operador y UUID, compara la revisión (Scope=1 único) y crea `AiBusinessInformationChange` con el cambio, sin LLM, conexión, caché ni HTTP. Mismo pedido, mismo comprobante; otro cuerpo con igual UUID o una revisión vieja dan 409, y un 404 no demuestra rollback. El comprobante dura 30 días y su huella (`ai-business-information-fingerprint:v1`, mismo anillo) cubre campos normalizados, revisión y UUID, y agrega `details:v1` solo si hay `details`, para reconocer pedidos anteriores. Un backup sin el anillo lee los hechos, pero no verifica reintentos ([evidencia](../reviews/2026-10-03-informacion-del-negocio.md)).
+
+El editor comparte su proyección en Redis durante 300 segundos. Un guardado confirmado la descarta después del commit, incluso si se cancela el pedido. Con Redis caído, el editor lee PostgreSQL y el guardado conserva su resultado. Las fuentes de hechos de Inicio y de los canales consultan PostgreSQL en cada uso autorizado.
 
 ### Editor guiado y evolución del contrato
 

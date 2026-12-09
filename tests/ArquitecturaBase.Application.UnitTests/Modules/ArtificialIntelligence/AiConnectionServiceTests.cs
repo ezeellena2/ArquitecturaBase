@@ -1,11 +1,13 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
@@ -172,6 +174,7 @@ public sealed class AiConnectionServiceTests
             services.AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
             services.AddSingleton<IAiConnectionRepository>(Store);
             services.AddSingleton<IAiConnectionReader>(Store);
+            services.AddSingleton<IAiConnectionCache>(new Cache(Store, Secrets, Client));
             services.AddSingleton<IAiSecretProtector>(Secrets);
             services.AddSingleton<IAiKeyRingReadiness>(new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence.FictionalCredentials.KeyRing());
             services.AddSingleton<IAiChangeFingerprint, Fingerprint>();
@@ -216,6 +219,25 @@ public sealed class AiConnectionServiceTests
         {
             Calls++;
             return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success(new LlmTestResponse(4, 1)));
+        }
+    }
+    private sealed class Cache(Store store, Protector secrets, Client client) : IAiConnectionCache
+    {
+        public async Task<AiConnectionResponse> FindMetadataAsync(CancellationToken cancellationToken) =>
+            (await store.FindAsync(cancellationToken)).ToResponse(AiConnection.InitialConversationRetentionDays);
+
+        public async Task<Result<IReadOnlyList<AiModelResponse>>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken)
+        {
+            var saved = await store.FindAsync(cancellationToken);
+            Assert.Equal(revision, saved.Revision);
+            return await client.ListModelsAsync(new(provider, secrets.Unprotect(provider, saved.ProtectedApiKey!)!), cancellationToken);
+        }
+
+        public Task InvalidateAsync(CancellationToken cancellationToken)
+        {
+            Assert.False(store.InTransaction());
+            Assert.False(cancellationToken.CanBeCanceled);
+            return Task.CompletedTask;
         }
     }
     private sealed class Store : IAiConnectionRepository, IAiConnectionReader

@@ -1,8 +1,10 @@
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Caching;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Repositories;
@@ -48,7 +50,12 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddScoped<IAiBusinessInformationRepository, AiBusinessInformationRepository>();
         services.AddScoped<IAiBusinessInformationReader, AiBusinessInformationReader>();
         services.AddScoped<IAiConnectionRepository, AiConnectionRepository>();
-        services.AddScoped<IAiConnectionReader, AiConnectionReader>();
+        services.AddScoped<AiConnectionReader>();
+        services.AddScoped<IAiConnectionReader>(provider => provider.GetRequiredService<AiConnectionReader>());
+        services.AddScoped<IAiConnectionMetadataReader>(provider => provider.GetRequiredService<AiConnectionReader>());
+        services.AddSingleton<IAiBusinessInformationCache, AiBusinessInformationCache>();
+        services.AddSingleton<IAiConnectionCache, AiConnectionCache>();
+        services.AddScoped<AiConnectionCache.SavedModelsReader>();
         services.AddScoped<IAiUsageReader, AiUsageReader>();
         services.AddScoped<IAiUsageRepository, AiUsageRepository>();
         services.AddAiAssistantProvidersAndProtection();

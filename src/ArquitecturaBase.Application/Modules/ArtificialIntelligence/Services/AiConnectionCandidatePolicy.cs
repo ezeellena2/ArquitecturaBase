@@ -49,4 +49,12 @@ internal sealed class AiConnectionCandidatePolicy(IAiSecretProtector protector, 
         var candidate = Resolve(current, provider, change, apiKey);
         return candidate.IsFailure ? candidate.Error : Reveal(provider, candidate.Value);
     }
+
+    public Result ValidateSaved(AiConnectionRow current, AiProvider provider)
+    {
+        var saved = Resolve(current, provider, AiCredentialChange.Keep, null);
+        if (saved.IsFailure) return saved.Error;
+        if (saved.Value is null) return AiConnectionErrors.CredentialRequired;
+        return CanReveal(current) ? Result.Success() : AiConnectionErrors.CredentialUnavailable;
+    }
 }

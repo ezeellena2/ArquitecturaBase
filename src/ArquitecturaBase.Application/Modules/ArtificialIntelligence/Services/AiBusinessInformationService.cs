@@ -2,7 +2,7 @@ using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -11,11 +11,11 @@ using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 internal sealed class AiBusinessInformationService(IAiBusinessInformationRepository repository, IAiBusinessInformationReader reader,
-    IUnitOfWork unitOfWork, IRequestValidator validator, IAiBusinessInformationFingerprint fingerprint,
-    ICurrentUser currentUser, TimeProvider timeProvider, ILogger<AiBusinessInformationService> logger) : IAiBusinessInformationService
+    IUnitOfWork unitOfWork, IRequestValidator validator, AiBusinessInformationChangeRecorder recorder,
+    ICurrentUser currentUser, IAiBusinessInformationCache cache, ILogger<AiBusinessInformationService> logger) : IAiBusinessInformationService
 {
     public Task<Result<AiBusinessInformationResponse>> GetAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<AiBusinessInformationResponse>>(logger, "GetAiBusinessInformation", async () => await reader.FindAsync(cancellationToken));
+        OperationLog.RunAsync<Result<AiBusinessInformationResponse>>(logger, "GetAiBusinessInformation", async () => await cache.FindAsync(cancellationToken));
     public Task<Result<AiBusinessInformationChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiBusinessInformationChangeResponse>>(logger, "GetAiBusinessInformationChange", async () =>
         {
@@ -30,7 +30,13 @@ internal sealed class AiBusinessInformationService(IAiBusinessInformationReposit
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } error) return error;
             if (currentUser.UserId is not { } userId) return AiBusinessInformationErrors.SessionRequired;
-            return await unitOfWork.ExecuteInTransactionAsync(ct => UpdateCoreAsync(request, userId, ct), CommitPolicy.OnSuccess, cancellationToken);
+            var result = await unitOfWork.ExecuteInTransactionAsync(ct => UpdateCoreAsync(request, userId, ct),
+                CommitPolicy.OnSuccess, cancellationToken);
+            if (result.IsSuccess)
+            {
+                await cache.InvalidateAsync(CancellationToken.None);
+            }
+            return result;
         });
     }
     private async Task<Result<AiBusinessInformationChangeResponse>> UpdateCoreAsync(UpdateAiBusinessInformationRequest request, Guid operatorId, CancellationToken ct)
@@ -38,7 +44,7 @@ internal sealed class AiBusinessInformationService(IAiBusinessInformationReposit
         await repository.LockAsync(ct);
         var previous = await repository.GetChangeAsync(operatorId, request.RequestId, ct);
         if (previous is not null)
-            return fingerprint.Matches(request, previous.KeyId, previous.Fingerprint)
+            return recorder.Matches(request, previous)
                 ? Result.Success(new AiBusinessInformationChangeResponse(previous.RequestId, previous.Revision)) : AiBusinessInformationErrors.RequestConflict;
         var information = await repository.GetAsync(ct);
         if ((information?.Revision ?? 0) != request.ExpectedRevision) return AiBusinessInformationErrors.RevisionConflict;
@@ -48,8 +54,7 @@ internal sealed class AiBusinessInformationService(IAiBusinessInformationReposit
         if (result.IsFailure) return result.Error;
         if (created) repository.Add(information);
         await repository.DeleteExpiredChangesAsync(ct);
-        var receipt = AiBusinessInformationChange.Create(request.RequestId, operatorId, fingerprint.Create(request, fingerprint.ActiveKeyId),
-            fingerprint.ActiveKeyId, information.Revision, timeProvider.GetUtcNow().UtcDateTime);
+        var receipt = recorder.Create(request, operatorId, information.Revision);
         repository.AddChange(receipt);
         return new AiBusinessInformationChangeResponse(receipt.RequestId, receipt.Revision);
     }

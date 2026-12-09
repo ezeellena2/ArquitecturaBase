@@ -49,6 +49,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.ListAiConversationsRequest>, ListAiConversationsRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.ListAiAssistantTurnsRequest>, ListAiAssistantTurnsRequestValidator>());
         services.TryAddScoped<IAiBusinessInformationService, AiBusinessInformationService>();
+        services.TryAddScoped<AiBusinessInformationChangeRecorder>();
         services.TryAddScoped<IAiKeyRingControlService, AiKeyRingControlService>();
         services.TryAddScoped<IBusinessPlacesService, BusinessPlacesService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.SearchBusinessPlacesRequest>, SearchBusinessPlacesRequestValidator>());
@@ -58,6 +59,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<IAiConnectionTestService, AiConnectionTestService>();
         services.TryAddScoped<AiConnectionCandidatePolicy>();
         services.TryAddScoped<AiConnectionChangeRecorder>();
+        services.TryAddScoped<AiConnectionUpdatePolicy>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, AiPermissionCatalogSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, AiAssistantClientCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.UpdateAiConnectionRequest>, UpdateAiConnectionRequestValidator>());

@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -95,6 +96,7 @@ public sealed class AiBusinessInformationServiceTests
             services.AddSingleton<TimeProvider>(new FakeTimeProvider());
             services.AddSingleton<IAiBusinessInformationRepository>(Store);
             services.AddSingleton<IAiBusinessInformationReader>(Store);
+            services.AddSingleton<IAiBusinessInformationCache>(Store);
             services.AddSingleton<IAiBusinessInformationFingerprint, Fingerprint>();
             services.AddSingleton<ICurrentUser>(User);
             Store.InTransaction = () => Work.InTransaction;
@@ -115,7 +117,7 @@ public sealed class AiBusinessInformationServiceTests
                 request.Services.Trim(), request.Policies.Trim(), request.Faq.Trim(), request.ExpectedRevision, request.RequestId);
         public bool Matches(UpdateAiBusinessInformationRequest request, string keyId, string fingerprint) => Create(request, keyId) == fingerprint;
     }
-    private sealed class Store : IAiBusinessInformationRepository, IAiBusinessInformationReader
+    private sealed class Store : IAiBusinessInformationRepository, IAiBusinessInformationReader, IAiBusinessInformationCache
     {
         public Func<bool> InTransaction { get; set; } = () => false;
         public AiBusinessInformation? Information { get; private set; }
@@ -133,5 +135,11 @@ public sealed class AiBusinessInformationServiceTests
         public Task<AiBusinessInformationChangeResponse?> FindChangeAsync(Guid operatorId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Changes.Where(x => x.OperatorId == operatorId && x.RequestId == requestId)
                 .Select(x => new AiBusinessInformationChangeResponse(x.RequestId, x.Revision)).SingleOrDefault());
+        public Task InvalidateAsync(CancellationToken cancellationToken)
+        {
+            Assert.False(InTransaction());
+            Assert.False(cancellationToken.CanBeCanceled);
+            return Task.CompletedTask;
+        }
     }
 }

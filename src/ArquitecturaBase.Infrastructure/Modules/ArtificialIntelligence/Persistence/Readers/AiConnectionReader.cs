@@ -5,7 +5,8 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.Readers;
-internal sealed class AiConnectionReader(ApplicationDbContext dbContext, TimeProvider timeProvider, AiAssistantLimits limits) : IAiConnectionReader
+internal sealed class AiConnectionReader(ApplicationDbContext dbContext, TimeProvider timeProvider, AiAssistantLimits limits)
+    : IAiConnectionReader, IAiConnectionMetadataReader
 {
     // I4: a provider this version does not know reads paused, so nothing offers, accepts or runs a turn with it.
     public async Task<AiConnectionRow> FindAsync(CancellationToken cancellationToken) =>
@@ -13,6 +14,14 @@ internal sealed class AiConnectionReader(ApplicationDbContext dbContext, TimePro
             .Select(x => new AiConnectionRow(x.Provider, x.Model, x.ProtectedApiKey, x.Enabled, x.Revision, x.ConversationRetentionDays))
             .SingleOrDefaultAsync(cancellationToken) is { } row ? AiProviders.IsSupported(row.Provider) ? row : row with { Enabled = false }
             : new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0);
+
+    public async Task<AiConnectionMetadata> FindMetadataAsync(CancellationToken cancellationToken) =>
+        await dbContext.Set<AiConnection>().AsNoTracking()
+            .Select(x => new AiConnectionMetadata(x.Provider, x.Model, x.ProtectedApiKey != null, x.Enabled,
+                x.Revision, x.ConversationRetentionDays))
+            .SingleOrDefaultAsync(cancellationToken)
+        ?? new AiConnectionMetadata(AiProvider.OpenAI, "", false, false, 0, AiConnection.InitialConversationRetentionDays);
+
     public Task<AiConnectionChangeResponse?> FindChangeAsync(Guid operatorId, Guid requestId, CancellationToken cancellationToken)
     {
         var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);

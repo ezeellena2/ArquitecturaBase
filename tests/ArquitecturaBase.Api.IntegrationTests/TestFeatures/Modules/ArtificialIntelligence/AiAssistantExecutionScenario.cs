@@ -14,7 +14,6 @@ using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
 
@@ -39,6 +38,7 @@ internal sealed class AiAssistantExecutionScenario(WebApplicationFactory<Program
         var transactions = new AiAssistantTransactionProbe();
         var handler = new AiAssistantExecutionProviderHandler(provider, toolId, transactions);
         var connectionString = factory.NewDatabaseConnectionString("assistant_execution");
+        await ApiFactory.CreateSchemaAsync(connectionString, Ct);
         var host = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", connectionString);
@@ -56,8 +56,6 @@ internal sealed class AiAssistantExecutionScenario(WebApplicationFactory<Program
             configureHost?.Invoke(builder);
         });
         var client = host.CreateClient();
-        await using (var scope = host.Services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreatedAsync(Ct);
         await host.Services.SeedDatabaseAsync();
         Guid ownerId = default;
         Guid roleId = default;

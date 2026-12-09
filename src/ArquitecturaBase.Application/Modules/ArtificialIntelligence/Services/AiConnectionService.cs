@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -9,13 +10,13 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
-internal sealed class AiConnectionService(IAiConnectionRepository repository, IAiConnectionReader reader, IUnitOfWork unitOfWork,
-    IRequestValidator validator, AiConnectionCandidatePolicy policy, AiConnectionChangeRecorder recorder,
+internal sealed class AiConnectionService(IAiConnectionReader reader, IUnitOfWork unitOfWork, IAiConnectionCache cache,
+    IRequestValidator validator, AiConnectionUpdatePolicy update,
     ICurrentUser currentUser, ILogger<AiConnectionService> logger) : IAiConnectionService
 {
     public Task<Result<AiConnectionResponse>> GetAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiConnectionResponse>>(logger, "GetAiConnection", async () =>
-            (await reader.FindAsync(cancellationToken)).ToResponse(recorder.RetentionCeilingDays));
+            await cache.FindMetadataAsync(cancellationToken));
     public Task<Result<AiConnectionChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiConnectionChangeResponse>>(logger, "GetAiConnectionChange", async () =>
         {
@@ -30,32 +31,13 @@ internal sealed class AiConnectionService(IAiConnectionRepository repository, IA
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } error) return error;
             if (currentUser.UserId is not { } userId) return AiConnectionErrors.SessionRequired;
-            return await unitOfWork.ExecuteInTransactionAsync(ct => UpdateCoreAsync(request, userId, ct), CommitPolicy.OnSuccess, cancellationToken);
+            var result = await unitOfWork.ExecuteInTransactionAsync(ct => update.ApplyAsync(request, userId, ct),
+                CommitPolicy.OnSuccess, cancellationToken);
+            if (result.IsSuccess)
+            {
+                await cache.InvalidateAsync(CancellationToken.None);
+            }
+            return result;
         });
-    }
-    private async Task<Result<AiConnectionChangeResponse>> UpdateCoreAsync(UpdateAiConnectionRequest request, Guid operatorId, CancellationToken ct)
-    {
-        await repository.LockAsync(ct);
-        var previous = await repository.GetChangeAsync(operatorId, request.RequestId, ct);
-        if (previous is not null)
-            return recorder.Matches(request, previous) ? Result.Success(recorder.Response(previous)) : AiConnectionErrors.RequestConflict;
-        var connection = await repository.GetAsync(ct);
-        var current = connection is null ? new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0)
-            : new AiConnectionRow(connection.Provider, connection.Model, connection.ProtectedApiKey, connection.Enabled, connection.Revision);
-        if (current.Revision != request.ExpectedRevision) return AiConnectionErrors.RevisionConflict;
-        var credential = policy.Resolve(current, request.Provider, request.CredentialChange, request.ApiKey);
-        if (credential.IsFailure) return credential.Error;
-        var created = connection is null;
-        connection ??= AiConnection.Create();
-        // RC1-A: without the days in the request, the saved ones stay, never beyond the installation's ceiling.
-        var retentionDays = request.ConversationRetentionDays ?? Math.Min(connection.ConversationRetentionDays, recorder.RetentionCeilingDays);
-        var result = connection.Update(request.Provider, request.Model, credential.Value,
-            request.CredentialChange != AiCredentialChange.Remove && request.Enabled, retentionDays, recorder.RetentionCeilingDays);
-        if (result.IsFailure) return result.Error;
-        if (created) repository.Add(connection);
-        await repository.DeleteExpiredChangesAsync(ct);
-        var receipt = recorder.Create(request, operatorId, connection);
-        repository.AddChange(receipt);
-        return recorder.Response(receipt);
     }
 }
