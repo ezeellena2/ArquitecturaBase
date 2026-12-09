@@ -36,6 +36,7 @@ internal sealed class FormDefinitionLifecycleReadFixture : IFormDefinitionReader
             BusinessFormsPermissions.Publish, BusinessFormsPermissions.RecordsRead];
         Policy = new(this, this, new(User, Permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), this, Clock);
     }
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult<FormDefinitionStoredRow?>(id == Id
         ? new(Id, "{\"es\":\"Visita\"}", "VIS", true, 4, "es", "{\"es\":\"Enviar\"}", "{\"format\":1,\"fields\":[]}",
             AtUtc, null, AtUtc, new(User.UserId!.Value, "Publisher")) : null);

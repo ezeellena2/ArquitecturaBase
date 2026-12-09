@@ -244,6 +244,8 @@ public sealed class FormDraftLockingTests
         public bool Matches(FormProtectedChange stored, string canonicalRequest) =>
             stored.Fingerprint.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(canonicalRequest));
 
+        public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<FormPublicationOverviewResponse> FindPublicationAsync(Guid id, Guid? recoveryActor, CancellationToken ct) => throw new NotSupportedException();
         public Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken ct) => throw new NotSupportedException();

@@ -4,6 +4,8 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persiste
 public interface IFormDefinitionReader
 {
     Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
     Task<FormPublicationOverviewResponse> FindPublicationAsync(Guid id, Guid? recoveryActor, CancellationToken cancellationToken);
     Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken cancellationToken);
     Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken);

@@ -79,6 +79,7 @@ public sealed class FormDraftOperationLoggingTests
             Task.FromResult(new FormDefinitionCounts(4, 1, 3, 0));
 
         public Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<FormPublicationOverviewResponse> FindPublicationAsync(Guid id, Guid? recoveryActor, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotImplementedException();

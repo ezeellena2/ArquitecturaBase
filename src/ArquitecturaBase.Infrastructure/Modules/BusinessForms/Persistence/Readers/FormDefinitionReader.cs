@@ -10,6 +10,16 @@ using Microsoft.EntityFrameworkCore;
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFormDefinitionReader
 {
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Set<BusinessFormCatalog>().AsNoTracking()
+            .Where(catalog => ids.Contains(catalog.Id))
+            .Select(catalog => new { catalog.Id, catalog.NameJson }).ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => row.Id,
+            row => (IReadOnlyDictionary<string, string>)JsonSerializer.Deserialize<Dictionary<string, string>>(row.NameJson)!);
+    }
+
     public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         (from row in WithAudit(dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definition.Id == id))
          let maxVersionNumber = dbContext.Set<BusinessFormVersion>().Where(version => version.DefinitionId == row.Definition.Id)

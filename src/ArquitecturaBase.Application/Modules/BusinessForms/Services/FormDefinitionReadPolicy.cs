@@ -21,14 +21,22 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var state = (await channelState.ListAsync([id], nowUtc, ct)).SingleOrDefault(value => value.DefinitionId == id);
         var canReadRecords = await access.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, ct);
+        var definition = FormDraftPolicy.Definition(row.Id, row.NameJson, row.Prefix, row.PrefixLocked, row.Revision,
+            row.Culture, row.SubmitLabelJson, row.SchemaJson, row.OfferWhen, row.AppOnly, row.DocumentReadingJson) with
+        { Standard = FormStandardPolicy.Response(row.StandardKey, row.StandardVersion, row.StandardBindingsJson) };
+        var sourceIds = definition.Draft.Fields.Select(field => field.Source?.Catalog).OfType<Guid>().Distinct().ToArray();
+        var catalogNames = sourceIds.Length > 0 && await access.HasPermissionAsync(actor, BusinessFormsPermissions.CatalogsRead, ct)
+            ? await reader.ListCatalogNamesAsync(sourceIds, ct) : null;
+        if (catalogNames is { Count: > 0 } && !await access.HasPermissionAsync(actor, BusinessFormsPermissions.CatalogsRead, ct))
+            catalogNames = null;
         var current = await access.CheckAsync(false, ct);
         if (current.IsFailure || current.Value != actor) return FormDefinitionErrors.Forbidden;
         // The official preview is of a channel: a version published only in the app has none (SA2-A).
-        return new FormDefinitionDetailResponse(FormDraftPolicy.Definition(row.Id, row.NameJson, row.Prefix, row.PrefixLocked, row.Revision,
-            row.Culture, row.SubmitLabelJson, row.SchemaJson, row.OfferWhen, row.AppOnly, row.DocumentReadingJson) with { Standard = FormStandardPolicy.Response(row.StandardKey, row.StandardVersion, row.StandardBindingsJson) },
+        return new FormDefinitionDetailResponse(definition,
             new(canSave, canPublish, publication.ActiveVersion is not null && publication.ActiveVersion.AppOnly != true),
             new(row.CreatedAtUtc, row.ModifiedAtUtc, row.LastChangedAtUtc, row.Author), publication,
-            FormDefinitionLifecyclePolicy.View(facts, state, nowUtc, canSave, canPublish, canReadRecords));
+            FormDefinitionLifecyclePolicy.View(facts, state, nowUtc, canSave, canPublish, canReadRecords))
+        { CatalogNames = catalogNames is { Count: > 0 } ? catalogNames : null };
     }
     public async Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, Guid actor, CancellationToken ct)
     {

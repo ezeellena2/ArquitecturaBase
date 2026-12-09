@@ -38,6 +38,7 @@ internal sealed class FormRecipientPreviewFixture : IFormDefinitionReader, IForm
         Maximums = new(new(Current, Permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), validators, Catalogs, People, new(Catalogs));
     }
     public FormRecipientPreviewRequest Request(FormQuestionSource? source = null, string type = "choice") => new(type, source ?? new(Catalogs.Catalog.Id), Subject, "es");
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         DefinitionReads++;

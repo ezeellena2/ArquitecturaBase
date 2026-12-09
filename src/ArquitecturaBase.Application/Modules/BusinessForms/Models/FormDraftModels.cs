@@ -149,7 +149,11 @@ public sealed record FormAuthorResponse(Guid UserId, string? DisplayName);
 public sealed record FormAuditResponse(DateTime CreatedAtUtc, DateTime? ModifiedAtUtc, DateTime LastChangedAtUtc, FormAuthorResponse? LastChangedBy);
 public sealed record FormCapabilitiesResponse(bool CanSave, bool CanPublish, bool CanPreview);
 public sealed record FormDefinitionDetailResponse(FormDefinitionResponse Definition, FormCapabilitiesResponse Capabilities, FormAuditResponse Audit,
-    FormPublicationOverviewResponse Publication, FormDefinitionLifecycleResponse Lifecycle);
+    FormPublicationOverviewResponse Publication, FormDefinitionLifecycleResponse Lifecycle)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>? CatalogNames { get; init; }
+}
 // DocumentReading: true when the active version reads documents (DOC1); omitted otherwise, like AppOnly.
 public sealed record FormActiveVersionResponse(Guid VersionId, long VersionNumber, long DraftRevision, IReadOnlyList<string> Cultures,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AppOnly = null,
