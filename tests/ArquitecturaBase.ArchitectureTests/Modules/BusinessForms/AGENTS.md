@@ -9,7 +9,7 @@ FormMultipleChoiceValueModelTests comprueba Position no nullable con default 0 y
 
 FormPersonDataModelTests exige Key reservado, fuente restrictiva, valores JSON con default vacío y revisión independiente sin FK de UserId; no abre conexión.
 
-CatalogFullLoadBoundaryTests limita la carga completa de opciones a la exportación, la importación, las escrituras que convierten valores y los chequeos exhaustivos de presentación o publicación. Revisa también los caminos públicos de los servicios para detectar una carga completa desde el detalle o un selector.
+CatalogFullLoadBoundaryTests limita la carga completa de opciones a la exportación, la importación y las escrituras que convierten valores. Revisa también los caminos públicos de los servicios para detectar una carga completa desde el detalle, un selector o los chequeos de presentación y publicación.
 
 FormAssistantProposalCreationTests fija quién crea desde una propuesta del asistente: sólo los dos servicios dueños leen `IAssistantProposalLookup` (y la importación desde la copia de la planilla, `FormCatalogAssistantImportPolicy`, que no crea nada), sólo `FormDraftProposalService` fija `SaveFormDraftRequest.Proposal`, sólo `FormDraftService` registra la propuesta en la definición y `CreateProposedManual` y `CreateProposedFilters` tienen un único llamador cada una. Un control en el ensamblado de tests comprueba que la regla ve un llamador de más.
 

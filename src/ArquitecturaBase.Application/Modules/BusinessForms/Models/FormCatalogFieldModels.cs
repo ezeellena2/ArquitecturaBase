@@ -14,7 +14,10 @@ public sealed record FormCatalogFieldResponse(Guid Id, string Key, IReadOnlyDict
 public sealed record FormCatalogFieldUsageResponse(Guid? DefinitionId, string? FormName, string? Question, Guid? QuestionId, string Stage);
 public sealed record FormCatalogFieldUsageRow(Guid DefinitionId, string FormName, string Question, Guid QuestionId, string Stage, Guid FieldId, bool ByMatch);
 public sealed record FormCatalogPresentationExample(Guid ItemId, string Title);
-public sealed record FormCatalogDetailSummaryRow(IReadOnlyDictionary<Guid, int> FieldValues, FormCatalogPresentationCheckResponse PresentationCheck);
+public sealed record FormCatalogDetailSummaryRow(IReadOnlyDictionary<Guid, int> FieldValues, FormCatalogPresentationCheckResponse PresentationCheck)
+{
+    public IReadOnlyList<string> InvalidPresentationCultures { get; init; } = [];
+}
 public sealed record FormCatalogSummaryReadRequest(IReadOnlyList<Guid> FieldIds, IReadOnlyList<FormCatalogSummaryCulture> Cultures,
     IReadOnlyList<FormCatalogSummaryPart>? Parts, string Separator);
 public sealed record FormCatalogSummaryCulture(string Culture, string NumberGroupSeparator, string NumberDecimalSeparator,

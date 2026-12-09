@@ -229,6 +229,8 @@ public sealed class FormCatalogPublicationMatchTests : IDisposable
         Assert.Equal([inherited.FieldId, own.FieldId], result.Issues.Select(issue => issue.FieldId));
         Assert.All(result.Issues, issue => Assert.Equal(30, issue.Limit));
         Assert.Empty(result.Warnings);
+        Assert.Equal(0, f.FullItemReads);
+        Assert.Equal(2, f.SummaryReads);
     }
 
     [Fact]
@@ -256,6 +258,24 @@ public sealed class FormCatalogPublicationMatchTests : IDisposable
         f.Items = [new(Guid.CreateVersion7(), f.CatalogId, "ONE", "Option", null, new string('d', 300), null, 0, true)];
         var result = await f.Guard.InspectCatalogsAsync([f.Field("choice")], Ct);
         Assert.Equal(FormPublicationErrors.PresentationInvalid.Code, Assert.Single(result.Issues).Code);
+    }
+
+    [Fact]
+    public async Task A_long_description_is_reported_only_when_the_title_fits_in_the_requested_language()
+    {
+        var f = new FormPublicationMultipleCatalogFixture { Presentation = new(["text"], ["detail", "detail"]) };
+        var shortTitle = string.Concat(Enumerable.Repeat("😀", 15));
+        f.Items = [new(Guid.CreateVersion7(), f.CatalogId, "ONE", shortTitle, shortTitle + "😀", new string('d', 160), null, 0, true)];
+        var question = f.Field("choice");
+
+        var channel = await f.Guard.InspectCatalogsAsync([question], Ct, ["es", "en"]);
+        Assert.Collection(channel.Issues,
+            issue => Assert.Equal((FormPublicationErrors.PresentationInvalid.Code, "es"), (issue.Code, issue.Culture)),
+            issue => Assert.Equal((FormPublicationErrors.CatalogTitleTooLong.Code, "en"), (issue.Code, issue.Culture)));
+
+        var app = await f.Guard.InspectCatalogsAsync([question], Ct, ["en"], forChannels: false);
+        Assert.Empty(app.Issues);
+        Assert.Equal(0, f.FullItemReads);
     }
 
     [Theory]

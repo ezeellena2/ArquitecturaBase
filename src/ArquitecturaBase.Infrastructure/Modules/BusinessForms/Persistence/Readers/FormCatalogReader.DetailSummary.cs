@@ -26,7 +26,10 @@ internal sealed partial class FormCatalogReader
             var check = checks.Single(value => value.Culture == language.Culture);
             return new FormCatalogPresentationCultureCheckResponse(language.Culture, check.TitleCount, Examples(check.TitleExamplesJson),
                 check.DescriptionCount, Examples(check.DescriptionExamplesJson));
-        }).ToArray()));
+        }).ToArray()))
+        {
+            InvalidPresentationCultures = checks.Where(check => check.InvalidPresentation).Select(check => check.Culture).ToArray(),
+        };
     }
 
     private static FormCatalogPresentationExample[] Examples(string json) =>
@@ -47,20 +50,21 @@ internal sealed partial class FormCatalogReader
             CROSS JOIN LATERAL jsonb_object_keys(item."FieldValuesJson") AS value(key)
             WHERE cardinality({2}::text[]) > 0 AND item."CatalogId" = {0} AND key = ANY({2}::text[])
             GROUP BY key
-        ), failures AS (
-            SELECT culture, "Id", "Position", title, too_long.kind,
-                row_number() OVER (PARTITION BY culture, too_long.kind ORDER BY "Position", "Id") AS position
+        ), classified AS MATERIALIZED (
+            SELECT "Id", "Position", culture, title,
+                {{TooLongSql("title", "{3}")}} AS title_too_long,
+                {{TooLongSql("description", "{4}")}} AS description_too_long
             FROM localized
+        ), failures AS (
+            SELECT culture, "Id", "Position", title, problem.kind,
+                row_number() OVER (PARTITION BY culture, problem.kind ORDER BY "Position", "Id") AS position
+            FROM classified
             CROSS JOIN LATERAL (VALUES
-                ('title', title, {3}::integer),
-                ('description', description, {4}::integer)
-            ) AS too_long(kind, text, limit_length)
-            WHERE CASE
-                WHEN length(too_long.text) > too_long.limit_length THEN true
-                WHEN octet_length(too_long.text) <= too_long.limit_length THEN false
-                ELSE 2 * length(too_long.text) - length(regexp_replace(too_long.text COLLATE "C", U&'[\+010000-\+10FFFF]', '', 'g'))
-                    > too_long.limit_length
-            END
+                ('title', title_too_long),
+                ('description', description_too_long),
+                ('invalid', NOT title_too_long AND (title IS NULL OR description_too_long))
+            ) AS problem(kind, failed)
+            WHERE problem.failed
         )
         SELECT cultures.culture AS "Culture",
             count(failures.kind) FILTER (WHERE kind = 'title')::integer AS "TitleCount",
@@ -69,9 +73,21 @@ internal sealed partial class FormCatalogReader
                 FILTER (WHERE kind = 'title' AND position <= 3), '[]'::jsonb)::text AS "TitleExamplesJson",
             COALESCE(jsonb_agg(jsonb_build_object('itemId', "Id", 'title', COALESCE(title, '')) ORDER BY position)
                 FILTER (WHERE kind = 'description' AND position <= 3), '[]'::jsonb)::text AS "DescriptionExamplesJson",
+            count(*) FILTER (WHERE kind = 'invalid') > 0 AS "InvalidPresentation",
             (SELECT COALESCE(jsonb_object_agg(key, count), jsonb_build_object())::text FROM field_counts) AS "FieldValuesJson"
         FROM cultures LEFT JOIN failures ON failures.culture = cultures.culture
         GROUP BY cultures.culture
+        """;
+
+    // PostgreSQL text excludes NUL and unpaired surrogates. The composed title is null when every piece is blank.
+    private static string TooLongSql(string value, string limit) => $$"""
+        CASE
+            WHEN {{value}} IS NULL THEN false
+            WHEN length({{value}}) > {{limit}}::integer THEN true
+            WHEN octet_length({{value}}) <= {{limit}}::integer THEN false
+            ELSE 2 * length({{value}}) - length(regexp_replace({{value}} COLLATE "C", U&'[\+010000-\+10FFFF]', '', 'g'))
+                > {{limit}}::integer
+        END
         """;
 
     private const string LocalizedItemsSql = """
@@ -146,5 +162,5 @@ internal sealed partial class FormCatalogReader
     private static readonly string CustomPresentationCheckSql = PresentationCheckSql(CustomPresentationSql);
 
     private sealed record PresentationCheckRow(string Culture, int TitleCount, int DescriptionCount, string TitleExamplesJson,
-        string DescriptionExamplesJson, string FieldValuesJson);
+        string DescriptionExamplesJson, bool InvalidPresentation, string FieldValuesJson);
 }

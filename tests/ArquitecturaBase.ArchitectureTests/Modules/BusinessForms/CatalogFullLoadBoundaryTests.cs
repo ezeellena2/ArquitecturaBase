@@ -26,10 +26,6 @@ public sealed class CatalogFullLoadBoundaryTests
             // Bulk field conversion and filling the catalog for an issued party run under the write locks.
             (services + "FormCatalogFieldRecorder", "PrepareAsync"),
             (services + "FormIssuedCatalogItemRecorder", "AddAsync"),
-            // The explicit presentation and publication checks validate the full offer.
-            (services + "FormCatalogService", "CheckPresentationAsync"),
-            (services + "FormPublicationGuard", "ValidateCatalogsAsync"),
-            (services + "FormPublicationGuard", "InspectCatalogsAsync"),
         };
 
         var calls = CallSites.Calls(reader.Assembly);
@@ -41,7 +37,7 @@ public sealed class CatalogFullLoadBoundaryTests
         Assert.Equal(services + "FormCatalogExportService", fullSourceLoad.Owner);
 
         var paths = CallSites.CallsOnPublicPaths(reader.Assembly, reader.FullName!, listAll);
-        Assert.Contains(paths, path => path.Owner == services + "FormCatalogService" && path.Method == "CheckPresentationAsync");
+        Assert.Contains(paths, path => path.Owner == services + "FormCatalogExportService" && path.Method == "ExportAsync");
         Assert.All(paths, path => Assert.Contains((path.Owner, path.Method), allowedPaths));
     }
 }

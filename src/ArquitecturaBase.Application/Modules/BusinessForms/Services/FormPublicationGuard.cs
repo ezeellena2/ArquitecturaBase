@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -64,12 +63,13 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
     {
         var catalogs = new Dictionary<Guid, FormCatalogStoredRow?>();
         var counts = new Dictionary<Guid, int>();
-        var items = new Dictionary<Guid, (FormCatalogStoredItemRow[] Rows, Dictionary<string, JsonElement>[] Values)>();
+        var presentationChecks = new Dictionary<(Guid Catalog, string Presentation), FormCatalogDetailSummaryRow>();
         var activeChoices = new Dictionary<(Guid CatalogId, Guid ItemId), bool>();
         IReadOnlyList<FormPersonAttributeStoredRow>? attributes = null;
         var issues = new List<FormPublicationIssueResponse>();
         var warnings = new List<FormPublicationWarningResponse>();
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        var checkedCultures = cultures ?? [culture];
         for (var index = 0; index < questions.Count; index++)
         {
             var question = questions[index];
@@ -121,24 +121,23 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
                 Issue(FormCatalogErrors.PresentationInvalid, ".presentation");
                 continue;
             }
-            if (presentation is not null)
+            if (presentation is not null && checkedCultures.Count > 0)
             {
-                if (!items.TryGetValue(catalogId, out var active))
+                var key = (catalogId, FormDraftPolicy.Serialize(presentation));
+                if (!presentationChecks.TryGetValue(key, out var summary))
                 {
-                    var rows = (await catalogReader.ListAllItemsAsync(catalogId, ct)).Where(item => item.IsActive).ToArray();
-                    active = (rows, rows.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray());
-                    items.Add(catalogId, active);
+                    summary = await catalogReader.FindDetailSummaryAsync(catalogId,
+                        FormCatalogFieldPresentation.SummaryRequest(catalog.ValueType, fields, presentation,
+                            checkedCultures.Distinct(StringComparer.Ordinal).ToArray()), ct);
+                    presentationChecks.Add(key, summary);
                 }
-                var selectedFields = FormCatalogFieldPresentation.FieldsForPresentation(presentation, fields);
-                var choices = await FormCatalogFieldPresentation.ReferencedChoicesAsync(selectedFields, active.Values, catalogReader, ct);
-                foreach (var checkedCulture in cultures ?? [culture])
+                foreach (var checkedCulture in checkedCultures)
                 {
-                    var shown = active.Rows.Select((item, itemIndex) => FormCatalogPresentationPolicy.Compose(presentation,
-                        FormCatalogFieldPresentation.Values(item, selectedFields, choices, checkedCulture, catalog.ValueType, active.Values[itemIndex]))).ToArray();
-                    if (forChannels && shown.Any(option => option.Title.Length > 30))
+                    var check = summary.PresentationCheck.Cultures.Single(value => value.Culture == checkedCulture);
+                    if (forChannels && check.TitleTooLongCount > 0)
                         Issue(source.Presentation is null ? FormPublicationErrors.CatalogTitleTooLong : FormPublicationErrors.QuestionTitleTooLong,
-                            ".presentation", 30, checkedCulture);
-                    if (shown.Any(option => option.Title.Length <= 30 && !FormCatalogPresentationPolicy.IsValid(option)))
+                            ".presentation", BusinessFormCatalogItem.MaxTextLength, checkedCulture);
+                    if (summary.InvalidPresentationCultures.Contains(checkedCulture, StringComparer.Ordinal))
                         Issue(FormPublicationErrors.PresentationInvalid, ".presentation", issueCulture: checkedCulture);
                 }
             }

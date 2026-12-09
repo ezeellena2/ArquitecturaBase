@@ -13,6 +13,8 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
     public bool IsActive { get; set; } = true;
     public bool Missing { get; set; }
     public int ActiveItems { get; set; }
+    public int FullItemReads { get; private set; }
+    public int SummaryReads { get; private set; }
     public List<Guid> CatalogReads { get; } = [];
     public List<Guid> CountReads { get; } = [];
     public FormCatalogPersonReader People { get; } = new();
@@ -47,8 +49,11 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(catalogIds.SelectMany(id => id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []).Where(item => itemIds.Contains(item.Id)).ToArray());
     public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
         Task.FromResult((catalogId == CatalogId ? Items : Sources.GetValueOrDefault(catalogId) ?? []).Any(item => item.Id == itemId && item.IsActive));
-    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct) =>
-        Task.FromResult(id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []);
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)
+    {
+        FullItemReads++;
+        return Task.FromResult(id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []);
+    }
     public Task<FormCatalogMaximumOfferRow> FindMaximumOfferSizeAsync(Guid catalogId, string? fixedContainmentJson, IReadOnlyCollection<Guid> personFieldIds, CancellationToken ct,
         Guid? groupByFieldId = null)
     {
@@ -59,7 +64,22 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms, CancellationToken ct, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<FormCatalogDetailSummaryRow> FindDetailSummaryAsync(Guid catalogId, FormCatalogSummaryReadRequest request,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        SummaryReads++;
+        var presentation = FormCatalogFieldReader.RequestedPresentation(request);
+        var items = catalogId == CatalogId ? Items : Sources.GetValueOrDefault(catalogId) ?? [];
+        var choices = Sources.Values.SelectMany(options => options).ToDictionary(item => item.Id);
+        var cultures = request.Cultures.Select(language => language.Culture).ToArray();
+        var check = FormCatalogFieldPresentation.Check(presentation, Fields, items, choices, "Text", cultures);
+        var invalid = cultures.Where(culture => items.Where(item => item.IsActive)
+            .Select(item => FormCatalogPresentationPolicy.Compose(presentation, FormCatalogFieldPresentation.Values(item, Fields, choices, culture, "Text")))
+            .Any(shown => shown.Title.Length <= BusinessFormCatalogItem.MaxTextLength && !FormCatalogPresentationPolicy.IsValid(shown))).ToArray();
+        return Task.FromResult(new FormCatalogDetailSummaryRow(new Dictionary<Guid, int>(), check)
+        {
+            InvalidPresentationCultures = invalid,
+        });
+    }
     public Task<PagedResult<FormRuleConditionChoiceResponse>> ListConditionChoicesAsync(Guid catalogId, ListFormCatalogItemsRequest request,
         CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<long?> FindItemsRevisionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
