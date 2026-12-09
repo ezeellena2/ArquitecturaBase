@@ -89,6 +89,9 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     {
         var questions = schema.Questions.Where(question => question.Source is { Catalog: not null, GroupBy: not null }).ToDictionary(question => question.FieldId);
         if (questions.Count == 0) return answers;
+        var selected = answers.Concat(answers.SelectMany(answer => answer.Rows ?? []).SelectMany(row => row))
+            .Where(answer => questions.ContainsKey(answer.FieldId) && answer.Options is [_])
+            .ToLookup(answer => answer.FieldId, answer => answer.Options![0].Id);
         var values = new Dictionary<Guid, Func<Guid, FormEntryGroupResponse?>?>();
         async Task<FormEntryCorrectionAnswer> Grouped(FormEntryCorrectionAnswer answer)
         {
@@ -104,7 +107,8 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
                 return answer with { Rows = items };
             }
             if (!questions.TryGetValue(answer.FieldId, out var question) || answer.Options is not [var option]) return answer;
-            if (!values.TryGetValue(question.FieldId, out var group)) values[question.FieldId] = group = await GroupValuesAsync(question, culture, ct);
+            if (!values.TryGetValue(question.FieldId, out var group))
+                values[question.FieldId] = group = await GroupValuesAsync(question, selected[question.FieldId].Distinct().ToArray(), culture, ct);
             return group?.Invoke(option.Id) is { } value ? answer with { Group = value } : answer;
         }
         var grouped = new List<FormEntryCorrectionAnswer>();
@@ -112,17 +116,26 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         return grouped;
     }
 
-    // The value each option of the question's catalog has in its field to choose first, or null without that field.
-    private async Task<Func<Guid, FormEntryGroupResponse?>?> GroupValuesAsync(CanonicalFormField question, string culture, CancellationToken ct)
+    // The group value of each saved option, or null without the field the question chooses first by.
+    private async Task<Func<Guid, FormEntryGroupResponse?>?> GroupValuesAsync(CanonicalFormField question, IReadOnlyCollection<Guid> optionIds,
+        string culture, CancellationToken ct)
     {
         if (await catalogs.FindAsync(question.Source!.Catalog!.Value, ct) is not { Kind: "Manual" } catalog) return null;
         var field = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).SingleOrDefault(value => value.Id == question.Source.GroupBy);
         if (field is null) return null;
-        var items = (await catalogs.ListAllItemsAsync(catalog.Id, ct)).ToDictionary(item => item.Id);
-        var sourceItems = field.Type == "catalog" && field.SourceCatalogId is { } sourceId ? await catalogs.ListAllItemsAsync(sourceId, ct) : [];
         var key = field.Id.ToString("D");
-        return itemId => items.TryGetValue(itemId, out var item)
-            ? FormCatalogGroupPolicy.Present(field, [new FormEntryGroupRow(FormCatalogGroupPolicy.Value(item.FieldValuesJson, key), 1)], sourceItems, culture).Single() : null;
+        var items = (await reader.ListSavedCatalogOptionsAsync(catalog.Id, optionIds, ct))
+            .ToDictionary(item => item.Id, item => FormCatalogGroupPolicy.Value(item.FieldValuesJson, key));
+        IReadOnlyList<FormCatalogStoredItemRow> sourceItems = [];
+        if (field.Type == "catalog" && field.SourceCatalogId is { } sourceId)
+        {
+            var sourceIds = items.Values.Select(value => Guid.TryParseExact(value, "D", out var id) ? id : (Guid?)null)
+                .OfType<Guid>().Distinct().ToArray();
+            if (sourceIds.Length > 0)
+                sourceItems = await reader.ListSavedCatalogOptionsAsync(sourceId, sourceIds, ct);
+        }
+        return itemId => items.TryGetValue(itemId, out var value)
+            ? FormCatalogGroupPolicy.Present(field, [new FormEntryGroupRow(value, 1)], sourceItems, culture).Single() : null;
     }
 
     /// <summary>The offer of each answered catalog question with only the chosen options, still active and within the filters.</summary>

@@ -105,7 +105,8 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/BusinessFor
   - la versión de la respuesta como la describe la carga (`FormEntryVersionPolicy.DescribeVersionAsync`, que no mira la baja);
   - las respuestas y los archivos proyectados sobre su propia forma guardada (`FormEntryAnswerPolicy`, la misma proyección
     que la corrección hace sobre la versión activa);
-  - el grupo de LD1-A (`FormEntryCatalogPolicy.WithGroupsAsync`).
+  - el grupo de LD1-A (`FormEntryCatalogPolicy.WithGroupsAsync`), que lee por ID las opciones guardadas (también las inactivas)
+    y las etiquetas de los grupos que esas opciones referencian. Los renglones comparten la lectura por pregunta.
 
   Los catálogos se describen con los filtros de quien respondió (`Actor.UserId`), como al corregir. Por eso lo guardado se
   lee en `answers[].options`, no en `catalog.onlyOption`, que describe el catálogo de hoy. El idioma de `entry` es el del

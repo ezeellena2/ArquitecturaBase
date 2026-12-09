@@ -153,6 +153,12 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
                 item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray(), query.Page, query.PageSize, items.Length));
     }
 
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,
+        CancellationToken ct) => Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Catalogs.Items
+            .Where(item => item.CatalogId == catalogId && ids.Contains(item.Id))
+            .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
+                item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray());
+
     public Task<PagedResult<FormCatalogFilterOptionResponse>> ListPeopleAsync(Guid recipientUserId, FormCatalogFilterDefinition filters,
         FormEntryItemsQuery query, CancellationToken ct)
     {

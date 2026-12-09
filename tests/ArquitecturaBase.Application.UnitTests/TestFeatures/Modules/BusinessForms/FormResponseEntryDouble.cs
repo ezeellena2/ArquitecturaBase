@@ -36,6 +36,8 @@ internal sealed class FormResponseEntryDouble : IFormEntryReader
 
     public Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormEntryGroupRow>> ListGroupsAsync(Guid catalogId, string? containment, Guid fieldId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     public Task<PagedResult<FormCatalogFilterOptionResponse>> ListPeopleAsync(Guid recipientUserId, FormCatalogFilterDefinition filters,

@@ -81,6 +81,7 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var recordId = (await sent.ReadJsonAsync()).GetProperty("recordId").GetGuid();
 
+        using var sql = factory.CaptureSqlCommands();
         using var detail = await first.GetAsync($"/api/forms/records/{recordId}", Ct);
 
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
@@ -119,6 +120,16 @@ public sealed class FormResponseEntryHttpTests(ApiFactory factory)
         var file = Assert.Single(entry.GetProperty("files").EnumerateArray());
         Assert.Equal((photosId, "sucursal.jpg", "image/jpeg"), (file.GetProperty("fieldId").GetGuid(), file.GetProperty("name").GetString(),
             file.GetProperty("contentType").GetString()));
+        var catalogReads = sql.Commands.Where(command => command.CommandText.Contains("FROM \"BusinessFormCatalogItems\"", StringComparison.Ordinal)
+            && command.CommandText.Contains("ORDER BY", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(catalogReads);
+        Assert.All(catalogReads, command => Assert.True(
+            command.CommandText.Contains("LIMIT", StringComparison.Ordinal) || command.CommandText.Contains("\"Id\" = ANY", StringComparison.Ordinal),
+            command.CommandText));
+        Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
+            && ids.SequenceEqual([scenario.SecondItemId])));
+        Assert.Contains(catalogReads, command => command.Parameters.Any(parameter => parameter.Value is Guid[] ids
+            && ids.SequenceEqual([scenario.SouthId])));
     }
 
     [Fact]

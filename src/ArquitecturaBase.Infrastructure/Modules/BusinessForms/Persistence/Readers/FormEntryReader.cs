@@ -53,6 +53,13 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
         return new(rows, query.Page, query.PageSize, total);
     }
 
+    public async Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken) =>
+        await dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => item.CatalogId == catalogId && ids.Contains(item.Id))
+            .OrderBy(item => item.Position).ThenBy(item => item.Id)
+            .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
+                item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArrayAsync(cancellationToken);
+
     public async Task<IReadOnlyList<FormEntryGroupRow>> ListGroupsAsync(Guid catalogId, string? containment, Guid fieldId,
         CancellationToken cancellationToken) =>
         (await dbContext.Database.SqlQueryRaw<GroupSqlRow>("""

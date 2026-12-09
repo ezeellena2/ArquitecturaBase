@@ -12,6 +12,10 @@ public interface IFormEntryReader
     /// <summary>Active options of a Manual catalog that pass the containment, searched by texts, details and code, in their order.</summary>
     Task<PagedResult<FormCatalogStoredItemRow>> ListItemsAsync(FormEntryItemsQuery query, CancellationToken cancellationToken);
 
+    /// <summary>The named saved options, including inactive ones, for displaying a response's groups.</summary>
+    Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// The values a field has among the active options of a Manual catalog that pass the containment, as text, with how many
     /// options have each (LD1-A); the options without a value come together, with a null value. Unordered.
