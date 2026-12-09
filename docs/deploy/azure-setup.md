@@ -6,8 +6,9 @@ El pipeline no crea recursos: solo sube una imagen nueva y actualiza la aplicaci
 Este procedimiento prepara Container Apps, PostgreSQL, el registry y el almacenamiento de archivos privados. **También hace
 falta Redis**: con red privada y configurar `ConnectionStrings__cache` y `Caching__KeyPrefix`
 según la [guía de despliegue](../guides/despliegue.md#redis). En dev, el script lo levanta como otra Container App con
-ingress TCP interno, contraseña y `noeviction` ([Azure dev](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)); los comandos
-de esta guía no lo crean.
+ingress TCP interno y contraseña. El script fija 256 MB y `allkeys-lru`, y deshabilita comandos destructivos. Aplicá
+ese cambio en una instalación existente después de publicar y probar el respaldo de turnos de WhatsApp.
+Los comandos de esta guía usan el Redis ya provisionado ([Azure dev](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)).
 
 > **Costo.** Container Apps tiene una cuota gratuita mensual, pero PostgreSQL Flexible
 > Server, el registry, el almacenamiento y Redis pueden generar cargos. Revisá los precios de la región y los

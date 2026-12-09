@@ -121,7 +121,7 @@ Fuera de Aspire la Api no recibe nada sola. Con variables de entorno, el `:` se 
 | Clave | Qué pide | Dónde lo exige el código | Si falta |
 |---|---|---|---|
 | `ConnectionStrings:appdb` | la cadena de Postgres, con `Maximum Pool Size` por debajo de lo que admite el servidor ([Azure](../deploy/azure-setup.md#6-configuración-de-la-aplicación)) | `ArquitecturaBase.Infrastructure/Persistence/PersistenceRegistration.cs` (el nombre, en `DependencyInjection.cs`) | no arranca: lanza al crear el contexto, en el chequeo de migraciones |
-| `ConnectionStrings:cache` | conexión de Redis, como secreto; TLS y acceso privado en producción | `ArquitecturaBase.Infrastructure/Caching/CachingRegistration.cs` | no arranca sin conexión configurada; con Redis inaccesible arranca y queda en Degraded (N9) |
+| `ConnectionStrings:cache` | conexión privada de Redis, como secreto; `ssl=true` fuera del entorno dedicado de Container Apps | `ArquitecturaBase.Infrastructure/Caching/CachingRegistration.cs` | no arranca sin conexión configurada; con Redis inaccesible arranca y queda en Degraded (N9) |
 | `Caching:KeyPrefix` | el prefijo de las claves de Redis: uno por instalación y ambiente, igual en todas las réplicas (por ejemplo `acme:production`) | `ArquitecturaBase.Infrastructure/Caching/CachingRegistration.cs` | no arranca (validación de opciones). Sólo Development y Testing lo derivan de aplicación, ambiente y base |
 | `Authentication:LoginCode:HashKey` | al menos 32 bytes aleatorios en base64 (`openssl rand -base64 48`) | `ArquitecturaBase.Infrastructure/Security/LoginCodeHashOptions.cs`, registrado en `DependencyInjection.cs` | no arranca (validación de opciones) |
 | `Authentication:Certificates:Signing:Base64` o `:Path`, y `:Password` | el PFX de firma de OpenIddict; `Base64` gana sobre `Path` | `ArquitecturaBase.Infrastructure/Identity/OpenIddict/CertificateLoader.cs`, llamado en `OpenIddictRegistration.cs` | no arranca: se lee al registrar los servicios |
@@ -168,7 +168,9 @@ Una instalación creada antes de la fase 3 de Soporte (el video del pedido) no t
 
 ## Redis
 
-El despliegue actual fuera de Aspire debe provisionar Redis por separado. El AppHost levanta `redis:8.6` solo para desarrollo; ni el pipeline de imagen ni las instrucciones previas de Azure crean un servidor Redis. Antes de desplegar esta versión, configurá `ConnectionStrings__cache` como secreto del orquestador y acceso privado con TLS, y `Caching__KeyPrefix` con un valor compartido entre las réplicas y distinto por instalación/ambiente. Sin prefijo la Api no arranca: sólo Development y Testing lo derivan de aplicación, ambiente y nombre de la base, que no distingue instalaciones que comparten Redis con bases del mismo nombre.
+El AppHost levanta `redis:8.6` para desarrollo. En Azure, [el script de provisionamiento](../deploy/provision-azure.sh) configura Redis como una Container App en el entorno dedicado de cada instalación. Su ingress TCP es interno, con contraseña aleatoria de 256 bits, memoria limitada a 256 MB, política `allkeys-lru` y comandos administrativos destructivos deshabilitados. El pipeline de imagen usa la infraestructura ya provisionada. Antes de reaplicar el script para cambiar la política en una instalación existente, publicá y verificá el respaldo de turnos de WhatsApp en esa instalación ([RD4](../plans/2026-12-08-redis.md)).
+
+Para un Redis externo al entorno dedicado, configurá acceso privado y `ssl=true`. Guardá `ConnectionStrings__cache` como secreto del orquestador y configurá `Caching__KeyPrefix` con un valor compartido entre las réplicas y distinto por instalación y ambiente. Fuera de Development y Testing, la Api requiere el prefijo explícito.
 
 Redis guarda valores reconstruibles. Dimensioná la memoria y la política de expulsión para sus TTL y monitoreá las métricas del caché. Los tokens, los códigos y las claves de Data Protection se conservan en sus almacenes propios. Cada proyección usa su propia versión al final de la clave lógica para convivir con revisiones anteriores. Para el padrón de ARCA, una vez detenida la última revisión que escribía en claro, esperá sus 10 minutos de TTL antes de dar por vencidas las entradas anteriores.
 
@@ -303,7 +305,7 @@ La lista vale también para cada cliente ([producción por cliente](../deploy/pr
 
 - [ ] La configuración de [azure-dev.md](../deploy/azure-dev.md) completada, con infraestructura, base `appdb`, GitHub environment `dev`, identidades y secrets; ambos workflows en GitHub.
 - [ ] Los probes Startup y Liveness en `/alive` y Readiness en `/health` configurados en la Container App ([Probes](../deploy/azure-setup.md#probes)); sin ellos el workflow no despliega.
-- [ ] Redis provisionado, accesible por red privada/TLS, `ConnectionStrings__cache` como secreto y `Caching__KeyPrefix` por instalación y ambiente ([Redis](#redis)).
+- [ ] Redis provisionado por red privada con TLS para Redis externos al entorno dedicado, `ConnectionStrings__cache` como secreto y `Caching__KeyPrefix` por instalación y ambiente ([Redis](#redis)).
 - [ ] `Maximum Pool Size` en `ConnectionStrings__appdb`, con las réplicas y sus workers sumados por debajo del límite de conexiones del servidor ([Azure](../deploy/azure-setup.md#6-configuración-de-la-aplicación), N6).
 - [ ] El `dist/` del front llega a `wwwroot/` ([arriba](#front-dentro-de-la-imagen)).
 - [ ] Cada clave de la [tabla](#configuración-obligatoria-en-production), con `Authentication:Issuer` y las URIs del cliente `web` apuntando al origen público, no a `localhost`.

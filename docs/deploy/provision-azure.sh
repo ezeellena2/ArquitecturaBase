@@ -2,8 +2,8 @@
 # Crea o completa una instalación de ArquitecturaBase en Azure: dev, o la de un cliente (una por empresa), y la deja
 # lista para que GitHub publique en ella.
 #
-# Se puede volver a correr: lo que existe se deja como está y los secretos generados no se regeneran (regenerar un PFX
-# o un anillo de claves cerraría las sesiones y dejaría ilegible lo cifrado). Corre en Azure Cloud Shell (Bash) o en
+# Se puede volver a correr: conserva los recursos y los secretos generados (regenerar un PFX o un anillo de claves
+# cerraría las sesiones y dejaría ilegible lo cifrado). Corre en Azure Cloud Shell (Bash) o en
 # Git Bash con Azure CLI y `az login` hecho. Dev: docs/deploy/azure-dev.md. Clientes: docs/deploy/produccion-por-cliente.md.
 #
 # Datos de entrada, como variables de entorno:
@@ -164,8 +164,7 @@ ENV_ID=$(az containerapp env show --resource-group "$RG" --name "$ACA_ENV" --que
 # cuerpo que la API rechaza («could not be converted to System.Boolean»), con la extensión y sin ella (az 2.93).
 CONTAINER_APPS_API=2024-03-01
 apps_url="https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/containerApps"
-create_app() { # $1 nombre, $2 archivo JSON
-  az rest --method PUT --url "$apps_url/$1?api-version=$CONTAINER_APPS_API" --body "@$2" --output none
+wait_for_app() { # $1 nombre
   local state=""
   for _ in $(seq 1 60); do
     state=$(az containerapp show --resource-group "$RG" --name "$1" --query properties.provisioningState --output tsv)
@@ -176,10 +175,13 @@ create_app() { # $1 nombre, $2 archivo JSON
   echo "La Container App $1 quedó en «$state»." >&2
   return 1
 }
+create_app() { # $1 nombre, $2 archivo JSON
+  az rest --method PUT --url "$apps_url/$1?api-version=$CONTAINER_APPS_API" --body "@$2" --output none
+  wait_for_app "$1"
+}
 
-# Redis interno: ingress TCP sólo dentro del entorno, sin puerto en Internet. Guarda valores reconstruibles, así que no
-# persiste a disco; «noeviction» porque una lease de coordinación no se puede expulsar por presión de memoria, y el
-# caché, que siempre tiene TTL, no llega al tope en dev.
+# Redis interno: ingress TCP sólo dentro del entorno, sin puerto en Internet. Los valores reconstruibles tienen TTL,
+# pueden salir por presión de memoria y no persisten a disco.
 log "Redis interno $REDIS_APP"
 if ! exists az containerapp show --resource-group "$RG" --name "$REDIS_APP"; then
   cat > "$tmp/redis.json" <<JSON
@@ -202,17 +204,26 @@ fi
 redis_identity=$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" --query identity.principalId --output tsv)
 az role assignment create --assignee-object-id "$redis_identity" --assignee-principal-type ServicePrincipal \
   --role AcrPull --scope "$ACR_ID" --output none
-if [[ "$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" --query 'properties.template.containers[0].image' --output tsv)" != "$redis_image" ]]; then
+redis_command=$(cat <<'COMMAND'
+exec redis-server --requirepass "$REDIS_PASSWORD" --maxmemory 256mb --maxmemory-policy allkeys-lru --save '' --appendonly no --rename-command FLUSHALL '' --rename-command FLUSHDB '' --rename-command CONFIG '' --rename-command DEBUG '' --rename-command REPLICAOF '' --rename-command SLAVEOF '' --rename-command MODULE ''
+COMMAND
+)
+redis_current_image=$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" \
+  --query 'properties.template.containers[0].image' --output tsv)
+redis_current_command=$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" \
+  --query 'properties.template.containers[0].args[1]' --output tsv)
+if [[ "$redis_current_image" != "$redis_image" || "$redis_current_command" != "$redis_command" ]]; then
   az containerapp registry set --resource-group "$RG" --name "$REDIS_APP" --server "$ACR.azurecr.io" --identity system --output none
   # El contenedor real va en un PATCH, que en Container Apps es JSON Merge Patch: reemplaza el template y deja la
   # configuración (el secreto y el registry). `az containerapp update --args` no acepta valores que empiezan con «-».
+  redis_command_json=${redis_command//\"/\\\"}
   cat > "$tmp/redis-template.json" <<JSON
 {"properties": {"template": {
   "containers": [{
     "name": "redis",
     "image": "$redis_image",
     "command": ["/bin/sh"],
-    "args": ["-c", "exec redis-server --requirepass \"\$REDIS_PASSWORD\" --maxmemory 256mb --maxmemory-policy noeviction --save '' --appendonly no"],
+    "args": ["-c", "$redis_command_json"],
     "env": [{"name": "REDIS_PASSWORD", "secretRef": "redis-password"}],
     "resources": {"cpu": 0.25, "memory": "0.5Gi"}
   }],
@@ -221,6 +232,7 @@ if [[ "$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" --query
 JSON
   az rest --method PATCH --url "$apps_url/$REDIS_APP?api-version=$CONTAINER_APPS_API" \
     --body "@$tmp/redis-template.json" --output none
+  wait_for_app "$REDIS_APP"
 fi
 
 log "Container App $APP (Api y front)"
