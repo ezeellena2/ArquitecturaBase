@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
@@ -15,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// under their lock with the revision read, answering 409 if another save came first (ADR 0018).
 /// </summary>
 internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IHelpdeskSettingsRepository repository, IUnitOfWork unitOfWork,
-    IRequestValidator validator, ILogger<HelpdeskSettingsService> logger) : IHelpdeskSettingsService
+    IRequestValidator validator, IHelpdeskSettingsCache cache, ILogger<HelpdeskSettingsService> logger) : IHelpdeskSettingsService
 {
     public Task<Result<HelpdeskSettingsResponse>> GetAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<HelpdeskSettingsResponse>>(logger, "ReadHelpdeskSettings", async () => await reader.FindAsync(cancellationToken));
@@ -26,7 +27,7 @@ internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IH
         return OperationLog.RunAsync<Result<HelpdeskSettingsResponse>>(logger, "UpdateHelpdeskSettings", async () =>
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-            return await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var result = await unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 await repository.LockAsync(ct);
                 var stored = await repository.GetAsync(ct);
@@ -37,6 +38,8 @@ internal sealed class HelpdeskSettingsService(IHelpdeskSettingsReader reader, IH
                 if (stored is null && settings.Revision > 0) repository.Add(settings);
                 return Result.Success(HelpdeskSettingsResponse.From(settings));
             }, CommitPolicy.OnSuccess, cancellationToken);
+            if (result.IsSuccess) await cache.InvalidateAsync();
+            return result;
         });
     }
 }

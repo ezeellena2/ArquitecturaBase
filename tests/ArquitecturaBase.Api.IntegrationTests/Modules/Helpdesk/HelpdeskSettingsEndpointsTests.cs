@@ -4,6 +4,7 @@ using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -11,6 +12,7 @@ using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
@@ -103,6 +105,66 @@ public sealed class HelpdeskSettingsEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Settings_are_shared_by_hosts_and_only_a_successful_write_discards_the_snapshot()
+    {
+        var prefix = $"helpdesk-settings-tests:{Guid.CreateVersion7():N}";
+        await using var first = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        await using var second = factory.WithWebHostBuilder(builder => builder.UseSetting("Caching:KeyPrefix", prefix));
+        await ResetAsync();
+        try
+        {
+            using var writer = await PersonAsync(first, [Permissions.Settings.Manage]);
+            using var reader = await PersonAsync(second, [Permissions.Settings.Manage]);
+            using var warm = await writer.GetAsync(Route, Ct);
+            Assert.Equal((100, 5, 90, 7, 0L), Read(await warm.ReadJsonAsync()));
+            using var conflict = await writer.PutAsJsonAsync(Route, Body(1, maxVideoMiB: 45), Ct);
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+
+            using (var sql = factory.CaptureSqlCommands())
+            {
+                using var cached = await reader.GetAsync(Route, Ct);
+                Assert.Equal((100, 5, 90, 7, 0L), Read(await cached.ReadJsonAsync()));
+                sql.AssertDoesNotTouchTable("HelpdeskSettings");
+            }
+
+            using var saved = await writer.PutAsJsonAsync(Route, Body(0, maxVideoMiB: 45), Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            using var refreshed = await reader.GetAsync(Route, Ct);
+            Assert.Equal((45, 5, 90, 7, 1L), Read(await refreshed.ReadJsonAsync()));
+        }
+        finally
+        {
+            await ResetAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Redis_unavailable_keeps_committed_settings_and_reads_them_from_postgres()
+    {
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(Ct);
+        await using var api = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:cache", redis.GetConnectionString()));
+        await ResetAsync();
+        try
+        {
+            using var admin = await PersonAsync(api, [Permissions.Settings.Manage]);
+            using var warm = await admin.GetAsync(Route, Ct);
+            Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+            await redis.StopAsync(Ct);
+
+            using var saved = await admin.PutAsJsonAsync(Route, Body(0, maxVideoMiB: 48), Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            using var fallback = await admin.GetAsync(Route, Ct);
+            Assert.Equal((48, 5, 90, 7, 1L), Read(await fallback.ReadJsonAsync()));
+        }
+        finally
+        {
+            await ResetAsync();
+        }
+    }
+
+    [Fact]
     public async Task The_openapi_document_declares_the_settings_routes()
     {
         var document = await OpenApiTests.ReadDocumentAsync(factory);
@@ -147,10 +209,14 @@ public sealed class HelpdeskSettingsEndpointsTests(ApiFactory factory)
         return client;
     }
 
-    private Task ResetAsync() => factory.InTransactionAsync(async services =>
+    private async Task ResetAsync()
     {
-        var db = services.GetRequiredService<ApplicationDbContext>();
-        var stored = await db.Set<HelpdeskSettings>().SingleOrDefaultAsync(x => x.Id == HelpdeskSettings.SingletonId, Ct);
-        if (stored is not null) db.Remove(stored);
-    });
+        await factory.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var stored = await db.Set<HelpdeskSettings>().SingleOrDefaultAsync(x => x.Id == HelpdeskSettings.SingletonId, Ct);
+            if (stored is not null) db.Remove(stored);
+        });
+        await factory.ExecuteScopeAsync(services => services.GetRequiredService<IHelpdeskSettingsCache>().InvalidateAsync());
+    }
 }

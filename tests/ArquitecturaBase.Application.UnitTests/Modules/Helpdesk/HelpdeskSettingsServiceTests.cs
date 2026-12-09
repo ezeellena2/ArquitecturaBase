@@ -1,5 +1,6 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Modules.Helpdesk.Services;
@@ -171,7 +172,7 @@ public sealed class HelpdeskSettingsServiceTests
         Assert.Equal(["expectedRevision"], Assert.IsType<ValidationError>(negative.Error).Errors.Keys);
     }
 
-    private sealed class Fixture : IHelpdeskSettingsReader, IHelpdeskSettingsRepository
+    private sealed class Fixture : IHelpdeskSettingsReader, IHelpdeskSettingsRepository, IHelpdeskSettingsCache
     {
         public FakeUnitOfWork UnitOfWork { get; } = new();
         public HelpdeskSettings? Stored { get; private set; }
@@ -180,7 +181,9 @@ public sealed class HelpdeskSettingsServiceTests
         public HelpdeskSettingsService Service { get; }
 
         public Fixture() => Service = new(this, this, UnitOfWork, RequestValidators.For(new UpdateHelpdeskSettingsRequestValidator()),
-            NullLogger<HelpdeskSettingsService>.Instance);
+            this, NullLogger<HelpdeskSettingsService>.Instance);
+
+        public Task InvalidateAsync() => Task.CompletedTask;
 
         public Task<HelpdeskSettingsResponse> FindAsync(CancellationToken cancellationToken) =>
             Task.FromResult(HelpdeskSettingsResponse.From(Stored ?? HelpdeskSettings.Create()));

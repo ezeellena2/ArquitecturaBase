@@ -96,6 +96,10 @@ ajustables de video, retención y confirmación van aparte en [Configuración �
   ([las variables](../guides/despliegue.md#soporte-las-variables-de-jira)). El token no sale del servidor: ni en logs,
   ni en respuestas, ni en el ticket.
 
+Los ajustes de Soporte se comparten entre hosts en Redis durante cinco minutos. Las lecturas dentro de una transacción
+y el respaldo cuando Redis no responde consultan PostgreSQL. Al confirmar cambios se invalida la instantánea con un plazo
+independiente del pedido. Si el descarte falla, se conserva la escritura y la entrada anterior vence con su TTL.
+
 ## El pedido
 
 `HelpdeskRequest` se guarda en la base de la instalación con `ExecuteInTransactionAsync`, en un solo límite, en la
@@ -214,7 +218,9 @@ certeza, responde algo que no se lee o da una opción sin id o sin nombre); el a
 `fields.components` y `fields.priority`. El cliente (`IHelpdeskTicketClient`)
 espera 30 s por llamada, devuelve el resultado sin excepciones y no lleva el token en nada; una búsqueda rechazada cuenta
 como incierta, porque no asegura que no haya ticket. El cuerpo de un rechazo sólo lo lee el alta, para reconocer
-`ClassificationRejected`, y no sale del cliente.
+`ClassificationRejected`, y no sale del cliente. Las opciones leídas con éxito se cachean 30 minutos por sitio, proyecto,
+tipo de incidencia y cuenta de soporte, identificados con un HMAC de la instalación que excluye el token. Si Redis no responde,
+se consulta a Jira.
 
 ### Los estados del envío
 

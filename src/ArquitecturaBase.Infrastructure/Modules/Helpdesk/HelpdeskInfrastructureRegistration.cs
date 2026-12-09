@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Caching;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
@@ -42,13 +43,16 @@ public static class HelpdeskInfrastructureRegistration
         services.AddScoped<IHelpdeskSyncRepository, HelpdeskSyncRepository>();
         services.AddScoped<IHelpdeskSettingsRepository, HelpdeskSettingsRepository>();
         services.AddScoped<IHelpdeskSettingsReader, HelpdeskSettingsReader>();
+        services.AddSingleton<IHelpdeskSettingsCache, HelpdeskSettingsCache>();
         services.AddSingleton<IHelpdeskAppVersion, HelpdeskAppVersion>();
 
         // El plazo lo pone cada llamada con su RequestTimeout. Sin loggers (el de encabezados deja el Basic en el estado
         // estructurado), sin resiliencia (un POST repetido crea otro ticket: reintenta el despacho) y sin redirecciones.
-        services.AddHttpClient<IHelpdeskTicketClient, JiraHelpdeskTicketClient>(JiraHttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+        services.AddHttpClient<JiraHelpdeskTicketClient>(JiraHttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .RemoveAllLoggers().RemoveAllResilienceHandlers()
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
+        services.AddTransient<IHelpdeskTicketClient>(provider => provider.GetRequiredService<JiraHelpdeskTicketClient>());
+        services.AddSingleton<JiraClassificationOptionsCache>();
 
         var enabled = configuration.GetSection(HelpdeskOptions.SectionName).GetSection(nameof(HelpdeskOptions.Jira))[nameof(HelpdeskJiraOptions.BaseUrl)];
         if (!string.IsNullOrWhiteSpace(enabled))

@@ -24,7 +24,6 @@ internal sealed partial class HelpdeskClosedRequestRetentionService(
 
     public async Task<Result<bool>> PurgeBatchAsync(CancellationToken cancellationToken)
     {
-        var currentSettings = await settings.FindAsync(cancellationToken);
         var deleted = 0;
 
         var result = await unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -35,6 +34,7 @@ internal sealed partial class HelpdeskClosedRequestRetentionService(
                 return Result.Success(false);
             }
 
+            var currentSettings = await settings.FindAsync(ct);
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
             var retentionCutoffUtc = nowUtc.AddDays(-currentSettings.ClosedRequestRetentionDays);
             var confirmationCutoffUtc = nowUtc.AddDays(-currentSettings.ConfirmationDays);

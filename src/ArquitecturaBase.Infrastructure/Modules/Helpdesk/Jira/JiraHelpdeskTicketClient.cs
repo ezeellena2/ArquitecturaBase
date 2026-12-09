@@ -25,7 +25,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 /// éxito; 408, 429, 5xx, timeout y fallas de red, incierto; el resto, rechazo. Ni los resultados ni las excepciones llevan
 /// el token ni el cuerpo de la respuesta.
 /// </summary>
-internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<HelpdeskOptions> options, TimeProvider timeProvider)
+internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<HelpdeskOptions> options, TimeProvider timeProvider,
+    JiraClassificationOptionsCache? classificationCache = null)
     : IHelpdeskTicketClient
 {
     /// <summary>Lo que espera cada llamada, incluida la subida de una captura de hasta 5 MiB.</summary>
@@ -86,7 +87,16 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         };
     }
 
-    public async Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken)
+    public Task<HelpdeskClassificationOptionsResult> ListClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken)
+    {
+        if (classificationCache is null) return LoadClassificationOptionsAsync(type, cancellationToken);
+
+        var jira = Connection();
+        return classificationCache.ListAsync(jira.Site, jira.Options.ProjectKey, jira.IssueTypeOf(type),
+            jira.Options.AccountEmail, type, cancellationToken);
+    }
+
+    internal async Task<HelpdeskClassificationOptionsResult> LoadClassificationOptionsAsync(HelpdeskRequestType type, CancellationToken cancellationToken)
     {
         var jira = Connection();
 

@@ -3,18 +3,22 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Caching;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
+using ArquitecturaBase.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using OptionsFactory = Microsoft.Extensions.Options.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
@@ -320,6 +324,11 @@ public sealed class JiraHelpdeskTicketClientTests
         services.ConfigureHttpClientDefaults(client => client.AddStandardResilienceHandler());
         services.AddSingleton(TimeProvider.System);
         services.AddLogging();
+        services.AddSingleton(OptionsFactory.Create(new LoginCodeHashOptions { HashKey = Convert.ToBase64String(new byte[32]) }));
+        services.AddSingleton(provider => new RedisCache(DroppedSocketRedis.Create(),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            OptionsFactory.Create(new RedisCacheOptions { KeyPrefix = "jira-client-test" }),
+            provider.GetRequiredService<ILogger<RedisCache>>(), TimeProvider.System));
         services.AddHelpdeskInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Helpdesk:Jira:BaseUrl"] = Site,
