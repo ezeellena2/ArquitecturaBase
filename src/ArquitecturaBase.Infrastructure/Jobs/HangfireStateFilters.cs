@@ -20,16 +20,32 @@ internal sealed class SanitizedFailedStateFilter : JobFilterAttribute, IElectSta
         if (failed.Exception is not SanitizedJobException)
         {
             var jobId = context.BackgroundJob.Job?.Type.Name ?? context.BackgroundJob.Id;
-            context.CandidateState = new FailedState(SanitizedJobException.From(jobId, failed.Exception))
+            failed = new FailedState(SanitizedJobException.From(jobId, failed.Exception))
             {
                 MaxLinesInStackTrace = 0,
                 IncludeFileInfo = false,
             };
-            return;
+        }
+        else
+        {
+            failed.MaxLinesInStackTrace = 0;
+            failed.IncludeFileInfo = false;
         }
 
-        failed.MaxLinesInStackTrace = 0;
-        failed.IncludeFileInfo = false;
+        context.CandidateState = new ExpiringSanitizedFailedState(failed);
+    }
+
+    private sealed class ExpiringSanitizedFailedState(FailedState inner) : IState
+    {
+        public string Name => FailedState.StateName;
+
+        public string? Reason => inner.Reason;
+
+        public bool IsFinal => true;
+
+        public bool IgnoreJobLoadException => inner.IgnoreJobLoadException;
+
+        public Dictionary<string, string> SerializeData() => inner.SerializeData();
     }
 }
 

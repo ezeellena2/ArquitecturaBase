@@ -113,6 +113,8 @@ public sealed class HangfireJobsTests(ApiFactory factory)
 
         var rawData = await WaitForStateDataAsync(isolatedDb, rawJobId, "Failed");
         var runnerData = await WaitForStateDataAsync(isolatedDb, runnerJobId, "Failed");
+        var rawExpireAt = await WaitForExpireAtAsync(isolatedDb, rawJobId, "Failed");
+        var runnerExpireAt = await WaitForExpireAtAsync(isolatedDb, runnerJobId, "Failed");
         var okExpireAt = await WaitForExpireAtAsync(isolatedDb, okJobId, "Succeeded");
 
         foreach (var data in new[] { rawData, runnerData })
@@ -123,9 +125,40 @@ public sealed class HangfireJobsTests(ApiFactory factory)
             Assert.DoesNotContain("cliente.privado@ejemplo.com", data, StringComparison.Ordinal);
         }
 
-        // El filtro por contenedor de DI fija JobExpirationTimeout en 7 días (el valor por defecto de Hangfire es 24 h).
-        Assert.NotNull(okExpireAt);
-        Assert.True(okExpireAt!.Value > TimeProvider.System.GetUtcNow().UtcDateTime.AddDays(6));
+        // El filtro por contenedor de DI fija JobExpirationTimeout en 7 días tanto en Succeeded como en Failed (H10).
+        var minExpiry = TimeProvider.System.GetUtcNow().UtcDateTime.AddDays(6);
+        foreach (var expireAt in new[] { okExpireAt, rawExpireAt, runnerExpireAt })
+        {
+            Assert.NotNull(expireAt);
+            Assert.True(expireAt!.Value > minExpiry);
+        }
+
+        Assert.Equal(2, host.Services.GetRequiredService<JobStorage>().GetMonitoringApi().FailedCount());
+    }
+
+    [Fact]
+    public void RegisterAll_removes_stale_recurring_jobs_that_are_no_longer_registered_in_DI()
+    {
+        var registrar = factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>();
+        var manager = factory.Services.GetRequiredService<IRecurringJobManager>();
+        var storage = factory.Services.GetRequiredService<JobStorage>();
+        const string staleJobId = "obsolete-module-recurring-job";
+
+        manager.AddOrUpdate<QueuedDeliveriesRetentionJob>(
+            staleJobId,
+            job => job.RunAsync(CancellationToken.None),
+            "0 * * * *",
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        registrar.RegisterAll();
+
+        using var connection = storage.GetConnection();
+        var ids = connection.GetRecurringJobs().Select(job => job.Id).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(staleJobId, ids);
+        foreach (var declared in registrar.Jobs)
+        {
+            Assert.Contains(declared.JobId, ids);
+        }
     }
 
     [Fact]

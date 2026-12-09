@@ -1,4 +1,5 @@
 using Hangfire;
+using Hangfire.Storage;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -10,12 +11,25 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 /// </summary>
 internal sealed class HangfireRecurringJobRegistrar(
     IRecurringJobManager manager,
+    JobStorage storage,
     IEnumerable<IHangfireRecurringJob> jobs)
 {
     public IReadOnlyList<IHangfireRecurringJob> Jobs { get; } = [.. jobs];
 
     public void RegisterAll()
     {
+        var activeIds = Jobs.Select(job => job.JobId).ToHashSet(StringComparer.Ordinal);
+        using (var connection = storage.GetConnection())
+        {
+            foreach (var stored in connection.GetRecurringJobs())
+            {
+                if (!activeIds.Contains(stored.Id))
+                {
+                    manager.RemoveIfExists(stored.Id);
+                }
+            }
+        }
+
         foreach (var job in Jobs)
         {
             job.Register(manager);
