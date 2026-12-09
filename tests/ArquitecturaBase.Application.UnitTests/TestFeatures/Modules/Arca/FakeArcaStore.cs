@@ -74,6 +74,15 @@ internal sealed class FakeArcaStore : IArcaConnectionRepository, IArcaConnection
                 certificate.Alias, certificate.IsLoaded, certificate.NotBeforeUtc, certificate.NotAfterUtc, certificate.Thumbprint))])
         : null);
 
+    public Task<ArcaConnectionIdentityRow?> FindIdentityAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Connection is { } connection ? new ArcaConnectionIdentityRow(connection.Id, connection.Environment, connection.Cuit) : null);
+
+    public async Task<ArcaConnectionSessionRow?> FindSessionAsync(CancellationToken cancellationToken) =>
+        Connection is { } connection
+            ? new ArcaConnectionSessionRow(connection.Id, connection.Status, [.. connection.EnabledServices],
+                await FindSigningCertificateAsync(ArcaCertificateRole.Active, cancellationToken))
+            : null;
+
     public Task<ArcaSignerConnectionRow?> FindSignerConnectionAsync(CancellationToken cancellationToken)
     {
         var active = Certificate(ArcaCertificateRole.Active);

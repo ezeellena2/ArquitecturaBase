@@ -7,3 +7,5 @@ confirma el caso de uso. `ArcaConnectionTestRecorder` guarda el resultado de la 
 `ArcaConnectionTestService`.
 
 Hereda las instrucciones del proyecto. Sus decisiones son el [ADR 0023](../../../../docs/decisions/0023-arca-como-modulo-opcional.md), el [ADR 0025](../../../../docs/decisions/0025-familias-de-servicios-arca.md) y el [ADR 0027](../../../../docs/decisions/0027-delegacion-guiada-arca.md); la regla, [ARCA](../../../../docs/features/arca.md). No importar otros módulos. Actualizar mapa y fuentes con un cambio de responsabilidad.
+
+La vista previa de comprobante lee una proyección de la conexión, la configuración y la última fecha autorizada sin seguimiento. El lector de sesión reúne la conexión y su certificado activo en una consulta para las tablas WSFEv1 y conserva las comprobaciones previas al caché.

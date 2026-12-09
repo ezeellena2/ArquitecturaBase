@@ -136,6 +136,7 @@ public static class ArcaInfrastructureRegistration
         services.AddScoped<IArcaVoucherReader, ArcaVoucherReader>();
         services.AddSingleton<IArcaInvoicingClient, ArcaInvoicingClient>();
         services.AddSingleton<IArcaCatalogFeedCache, ArcaCatalogFeedCache>();
+        services.AddSingleton<IArcaPointsOfSaleCache, ArcaPointsOfSaleCache>();
         services.AddSingleton<IArcaFiscalPdfRenderer, ArcaFiscalPdfRenderer>();
         services.AddSingleton<ArcaVoucherProcessor>();
         services.AddSingleton<IArcaVoucherProcessor>(provider => provider.GetRequiredService<ArcaVoucherProcessor>());

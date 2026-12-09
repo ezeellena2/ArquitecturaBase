@@ -158,7 +158,8 @@ cambiaron), y el estado se recalcula en el mismo guardado.
 ### Invoicing: facturación electrónica
 
 - `wsfe` (WSFEv1). La prueba responde a `FEDummy`: una parte distinta de «OK» la deja sin respuesta.
-- Los puntos de venta salen de `FEParamGetPtosVenta`: quedan afuera los dados de baja y se marcan los bloqueados. Elegir
+- Los puntos de venta salen de `FEParamGetPtosVenta`. Las respuestas válidas se comparten por conexión durante tres minutos entre el listado y la elección. Si Redis no responde, se consulta WSFEv1.
+  En el listado, quedan afuera los dados de baja y se marcan los bloqueados. Elegir
   uno bloqueado, dado de baja o que ARCA ya no devuelve da `Arca.Invoicing.PointOfSaleUnavailable`.
 - La configuración de la familia está completa con el punto de venta elegido. Guarda además ingresos brutos e inicio de
   actividades, que el PDF fiscal muestra y el padrón no trae. Se cargan en la zona «Facturación · Datos del comprobante»

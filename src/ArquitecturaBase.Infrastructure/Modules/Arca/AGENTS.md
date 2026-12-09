@@ -10,6 +10,8 @@ se devuelve la respuesta que ya llegó. Si se agota la espera por otro llenado, 
 respaldo usa `IArcaConnectionReader` en un scope propio. El proveedor reserva en PostgreSQL cuando tiene que renovar y el
 almacén invalida la proyección después del commit.
 
+`Invoicing/ArcaPointsOfSaleCache` comparte el listado válido de puntos de venta por conexión durante tres minutos. El caso de uso verifica la sesión antes de leerlo y la elección confirma la conexión bajo el lock. Si falla Redis usa el cliente SOAP del scope de respaldo.
+
 `Invoicing/ArcaCatalogFeedCache` comparte las tablas de WSFEv1 por conexión, catálogo y día. El feed valida la sesión
 antes de consultar Redis. El llenado y el respaldo obtienen su ticket en el scope de la fuente.
 

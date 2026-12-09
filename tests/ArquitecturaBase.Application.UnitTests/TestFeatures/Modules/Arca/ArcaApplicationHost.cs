@@ -66,6 +66,7 @@ internal sealed class ArcaApplicationHost : IDisposable
         services.AddSingleton<IArcaAccessTicketCache>(Store);
         services.AddSingleton<IArcaAccessTicketProvider>(Tickets);
         services.AddSingleton<IArcaInvoicingClient>(Invoicing);
+        services.AddSingleton<IArcaPointsOfSaleCache>(Invoicing);
         services.AddSingleton<IArcaRobotRunRepository>(Runs);
         services.AddSingleton<IArcaRobotRunReader>(Runs);
         services.AddSingleton<IArcaCompanyRobotQueue>(RobotQueue);
@@ -182,10 +183,13 @@ internal sealed class FakeArcaTickets : IArcaAccessTicketProvider
         Task.FromResult(Outcome);
 }
 
-internal sealed class FakeArcaInvoicingClient : IArcaInvoicingClient
+internal sealed class FakeArcaInvoicingClient : IArcaInvoicingClient, IArcaPointsOfSaleCache
 {
     public IReadOnlyList<ArcaPointOfSale> Points { get; set; } = [];
     public ArcaServiceCheckStatus Status { get; set; } = ArcaServiceCheckStatus.Ready;
+
+    public Task<ArcaServiceReply<IReadOnlyList<ArcaPointOfSale>>> ReadAsync(ArcaServiceSession session, CancellationToken cancellationToken) =>
+        ListPointsOfSaleAsync(session.Certificate, session.Ticket, cancellationToken);
 
     public Task<ArcaServiceReply<bool>> CheckServerAsync(ArcaEnvironment environment, CancellationToken cancellationToken) =>
         Task.FromResult(ArcaServiceReply.Ready(true));

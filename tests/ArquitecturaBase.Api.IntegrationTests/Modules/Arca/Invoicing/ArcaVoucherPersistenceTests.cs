@@ -141,6 +141,59 @@ public sealed class ArcaVoucherPersistenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_queue_and_last_authorized_date_use_indexes_for_one_sequence()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cuit = NewCuit();
+        try
+        {
+            var oldest = Voucher(cuit, createdAtUtc: Now.AddMinutes(-2));
+            var authorized = Voucher(cuit);
+            authorized.AssignNumber(6, "hash", Now);
+            authorized.Authorize("76451234567890", RequestedOn.AddDays(10), null, Now);
+            var sequence = ArcaVoucherSequence.Create(ArcaEnvironment.Testing, cuit, 4, 11);
+            await factory.InTransactionAsync(services =>
+            {
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                for (var point = 10; point < 1510; point++)
+                {
+                    var other = Voucher(cuit, pointOfSale: point);
+                    other.AssignNumber(1, "hash", Now);
+                    other.Authorize("76451234567890", RequestedOn.AddDays(10), null, Now);
+                    db.AddRange(other, Voucher(cuit, pointOfSale: point));
+                }
+
+                db.AddRange(oldest, authorized);
+                return Task.CompletedTask;
+            });
+
+            await factory.ExecuteScopeAsync(async services =>
+            {
+                var repository = services.GetRequiredService<IArcaVoucherRepository>();
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                CapturedSqlCommand next;
+                CapturedSqlCommand last;
+                using (var sql = factory.CaptureSqlCommands())
+                {
+                    Assert.Equal(oldest.Id, (await repository.GetNextAsync(sequence, ct))!.Id);
+                    var key = new ArcaVoucherSequenceRow(ArcaEnvironment.Testing, cuit, 4, 11);
+                    Assert.Equal(RequestedOn, await repository.FindLastIssuedOnAsync(key, ct));
+                    Assert.Equal(2, sql.Commands.Count);
+                    next = sql.Commands[0];
+                    last = sql.Commands[1];
+                }
+
+                await ExplainPlanAssert.AssertNoSeqScanAsync(db, next, "ArcaVouchers", ct);
+                await ExplainPlanAssert.AssertNoSeqScanAsync(db, last, "ArcaVouchers", ct);
+            });
+        }
+        finally
+        {
+            await RemoveAsync(cuit);
+        }
+    }
+
+    [Fact]
     public async Task The_reader_lists_due_sequences_and_pdfs_and_reads_rows_by_request()
     {
         var ct = TestContext.Current.CancellationToken;

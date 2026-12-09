@@ -16,12 +16,11 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.Arca.Services.Invoicing;
 
 /// <summary>
-/// El punto de venta de la plataforma y los datos del comprobante. El punto de venta se elige entre los que ARCA devuelve
-/// en ese momento, se guarda sólo en la conexión con que se consultó (H15) y, en el mismo guardado, la conexión vuelve a
+/// El punto de venta de la plataforma y los datos del comprobante. El punto de venta se elige entre los del último listado vigente de ARCA, se guarda sólo en la conexión con que se consultó (H15) y, en el mismo guardado, la conexión vuelve a
 /// calcular su estado con la configuración de todas las familias elegidas. Ingresos brutos e inicio de actividades se guardan sin llamar a ARCA: sólo van en el PDF fiscal. Los pedidos se
 /// validan antes del límite, y se guardan sólo con la revisión que se leyó (ADR 0018).
 /// </summary>
-internal sealed class ArcaInvoicingSetupService(ArcaServiceSessionIssuer access, IArcaInvoicingClient client, ArcaInvoicingSettingsGuard settingsGuard,
+internal sealed class ArcaInvoicingSetupService(ArcaServiceSessionIssuer access, IArcaPointsOfSaleCache pointsOfSale, ArcaInvoicingSettingsGuard settingsGuard,
     IArcaInvoicingReader reader, ArcaServiceCatalogPolicy catalog, IRequestValidator validator, IUnitOfWork unitOfWork,
     ILogger<ArcaInvoicingSetupService> logger) : IArcaInvoicingSetupService
 {
@@ -74,12 +73,12 @@ internal sealed class ArcaInvoicingSetupService(ArcaServiceSessionIssuer access,
         return points.IsFailure ? points.Error : Result.Success(points.Value.Points);
     }
 
-    // The points of sale ARCA gives now, with the connection they were asked with.
+    // The current points of sale of the verified connection.
     private async Task<Result<(IReadOnlyList<ArcaPointOfSale> Points, Guid ConnectionId)>> PointsOfSaleWithConnectionAsync(CancellationToken cancellationToken)
     {
         var session = await access.OpenAsync(Wsfe, cancellationToken);
         if (session.IsFailure) return session.Error;
-        var reply = await client.ListPointsOfSaleAsync(session.Value.Certificate, session.Value.Ticket, cancellationToken);
+        var reply = await pointsOfSale.ReadAsync(session.Value, cancellationToken);
         return reply is { Status: ArcaServiceCheckStatus.Ready, Value: { } points }
             ? (points, session.Value.Certificate.ConnectionId)
             : ArcaServiceSessionIssuer.Failure(reply.Status);

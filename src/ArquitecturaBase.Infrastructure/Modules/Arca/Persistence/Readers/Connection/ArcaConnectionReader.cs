@@ -25,6 +25,21 @@ internal sealed class ArcaConnectionReader(ApplicationDbContext dbContext) : IAr
             connection.EnabledServices, connection.LastTestPassed, connection.LastTestedAtUtc, connection.Revision, connection.CertificateNoticeDays, certificates);
     }
 
+    public Task<ArcaConnectionIdentityRow?> FindIdentityAsync(CancellationToken cancellationToken) =>
+        dbContext.Set<ArcaConnection>().AsNoTracking()
+            .Select(connection => new ArcaConnectionIdentityRow(connection.Id, connection.Environment, connection.Cuit))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<ArcaConnectionSessionRow?> FindSessionAsync(CancellationToken cancellationToken) =>
+        (from connection in dbContext.Set<ArcaConnection>().AsNoTracking()
+         join certificate in dbContext.Set<ArcaCertificate>().Where(x => x.Role == ArcaCertificateRole.Active && x.CertificatePem != null)
+             on connection.Id equals certificate.ConnectionId into certificates
+         from active in certificates.DefaultIfEmpty()
+         select new ArcaConnectionSessionRow(connection.Id, connection.Status, connection.EnabledServices,
+             active == null ? null : new ArcaSigningCertificateRow(connection.Id, active.Id, connection.Cuit, connection.Environment,
+                 active.ProtectedPrivateKey, active.CertificatePem!, connection.PlatformCuit) { NotAfterUtc = active.NotAfterUtc }))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<ArcaSignerConnectionRow?> FindSignerConnectionAsync(CancellationToken cancellationToken) =>
         (from connection in dbContext.Set<ArcaConnection>().AsNoTracking()
          join certificate in dbContext.Set<ArcaCertificate>().AsNoTracking()

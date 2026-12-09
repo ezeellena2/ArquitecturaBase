@@ -36,6 +36,23 @@ public sealed class ArcaInvoicingEndpointsTests(ApiFactory factory) : IDisposabl
     }
 
     [Fact]
+    public async Task The_picker_and_its_save_share_one_call_to_list_points_of_sale()
+    {
+        await using var scenario = await ArcaHttpScenario.CreateAsync(factory, authority);
+        await scenario.StartAsync([FakeArca.InvoicingService]);
+        await scenario.UploadAsync();
+        scenario.Arca.PointsOfSale = [new FakeArcaPointOfSale(5, "CAE - Factura", "N", "NULL")];
+
+        const string route = "/api/arca/invoicing/point-of-sale";
+        using var options = await scenario.Client.GetAsync("/api/arca/invoicing/points-of-sale", Ct);
+        using var saved = await scenario.Client.PutAsJsonAsync(route, new { pointOfSale = 5 }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, options.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(1, scenario.Arca.Calls("FEParamGetPtosVenta", FakeArca.InvoicingService));
+    }
+
+    [Fact]
     public async Task Points_of_sale_without_a_loaded_certificate_are_a_problem_with_its_code()
     {
         await using var scenario = await ArcaHttpScenario.CreateAsync(factory, authority);
