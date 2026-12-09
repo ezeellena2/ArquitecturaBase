@@ -8,8 +8,8 @@ public sealed record FormExportRequest(ListFormRecordsRequest Filter, IReadOnlyL
 { public override string ToString() => "FormExportRequest { Content = [REDACTED] }"; }
 public sealed record FormExportResponse(byte[] Content, string FileName)
 { public override string ToString() => "FormExportResponse { Content = [REDACTED] }"; }
-public sealed record FormExportDownload(Stream Content, string FileName)
-{ public override string ToString() => "FormExportDownload { Content = [REDACTED] }"; }
+public sealed record FormExportDownloadResponse(Stream Content, string FileName)
+{ public override string ToString() => "FormExportDownloadResponse { Content = [REDACTED] }"; }
 
 public sealed record FormWorkbookStreamSheet(IReadOnlyList<string> Headers,
     IAsyncEnumerable<ArquitecturaBase.Domain.Results.Result<FormWorkbookRow>> Rows, string Name, string DateFormat, string DateTimeFormat)

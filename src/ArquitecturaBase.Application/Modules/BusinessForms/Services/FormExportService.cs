@@ -23,8 +23,8 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
     private static readonly FormWorkbookCell Missing = new("text", "—");
     private static readonly FormWorkbookCell Empty = new("text", null);
 
-    public Task<Result<FormExportDownload>> ExportAsync(Guid id, FormExportRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<FormExportDownload>>(logger, "ExportFormResponses", async () =>
+    public Task<Result<FormExportDownloadResponse>> ExportAsync(Guid id, FormExportRequest request, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<FormExportDownloadResponse>>(logger, "ExportFormResponses", async () =>
         {
             var actor = await access.CheckExportAsync(cancellationToken); if (actor.IsFailure) return actor.Error;
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
@@ -51,7 +51,6 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                     .Where(field => selectedColumns.Any(column => column.QuestionId == field)).ToArray();
                 // XL1-A: an exported block goes in the same sheet, with «Ítem» and its questions in its place and a row per item.
                 var blocks = selectedColumns.Where(column => column.Part == ExportPart.BlockQuestion).Select(column => column.BlockId!.Value).Distinct().ToArray();
-                var hasItems = selectedColumns.Any(column => column.Part == ExportPart.Item);
                 var filter = request.Filter with { UpToNumber = maximum, DisplayCulture = culture };
                 var ids = await reader.ListExportIdsAsync(definition, filter, MaximumRecords + 1, ct);
                 if (ids.Count > MaximumRecords) return FormRecordErrors.ExportTooLarge;
@@ -66,7 +65,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                 var resultColumns = FormRecordResultPresentationPolicy.Columns(await resultReader.ListLatestBySourceAsync(id, ct), culture)
                     .Where(column => request.ResultColumns is null || request.ResultColumns.Contains(column.Id)).ToArray();
                 headers.AddRange(resultColumns.Select(column => column.Label));
-                var layout = new ExportLayout(availableColumns, selectedColumns, attachmentFields, blocks, resultColumns, hasItems, voided, culture, zone);
+                var layout = new ExportLayout(availableColumns, selectedColumns, attachmentFields, blocks, resultColumns, voided, culture, zone);
                 var sheet = new FormWorkbookStreamSheet(headers, ReadRowsAsync(actor.Value, definition, ids, layout, ct),
                     FormResponseTexts.Get("Sheet", culture), FormExportPolicy.DateFormat(culture), FormExportPolicy.DateTimeFormat(culture));
                 var written = await writer.WriteStreamAsync(sheet, ct);
@@ -80,7 +79,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                     ct.ThrowIfCancellationRequested();
                     var fileName = definition.Prefix + "-" + timeProvider.GetUtcNow().ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".xlsx";
                     transferred = true;
-                    return new FormExportDownload(stream, fileName);
+                    return new FormExportDownloadResponse(stream, fileName);
                 }
                 finally
                 {
@@ -147,7 +146,10 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
 
     private sealed record ExportLayout(IReadOnlyList<FormResponseColumn> Available, IReadOnlyList<ExportColumn> Selected,
         IReadOnlyList<Guid> AttachmentFields, IReadOnlyList<Guid> Blocks, IReadOnlyList<FormResponseResultColumn> ResultColumns,
-        bool HasItems, bool Voided, string Culture, TimeZoneInfo Zone);
+        bool Voided, string Culture, TimeZoneInfo Zone)
+    {
+        public bool HasItems { get; } = Selected.Any(column => column.Part == ExportPart.Item);
+    }
 
     private enum ExportPart { Question, Item, BlockQuestion }
 
