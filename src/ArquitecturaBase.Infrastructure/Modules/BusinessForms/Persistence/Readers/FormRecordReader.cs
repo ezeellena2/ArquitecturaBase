@@ -16,7 +16,8 @@ internal sealed partial class FormRecordReader(ApplicationDbContext dbContext) :
     public async Task<FormRecordReadBatch> FindBatchAsync(IReadOnlyCollection<Guid> sourceReceiptIds, IReadOnlyDictionary<Guid, FormResponseVersionRow>? versions, CancellationToken cancellationToken)
     {
         if (sourceReceiptIds.Count == 0) return new([], versions ?? new Dictionary<Guid, FormResponseVersionRow>());
-        var rows = await FormRecordQuery.ByCompletedReceipt(dbContext, sourceReceiptIds).ToListAsync(cancellationToken);
+        var rows = await FormRecordQuery.ByCompletedReceipt(dbContext)
+            .Where(record => sourceReceiptIds.Contains(record.SourceReceiptId)).ToListAsync(cancellationToken);
         if(rows.Count==0)return new([], versions ?? new Dictionary<Guid, FormResponseVersionRow>());
         if(versions is null)
         {
