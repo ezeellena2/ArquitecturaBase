@@ -20,15 +20,18 @@ public sealed class FormListSortQueryTests
         using var db = Context();
         string[] OrderBy(string sort, string culture = "es") => OrderTerms(Inbox(db, sort, culture).ToQueryString());
 
-        var bySender = OrderBy("-sender");
+        var senderSql = Inbox(db, "-sender", "es").ToQueryString();
+        var bySender = OrderTerms(senderSql);
         var byForm = OrderBy("form", "en");
         var byState = OrderBy("state");
         var byDeletion = OrderBy("-deleteAfterUtc");
         var byRecord = OrderBy("record");
         var byDocument = OrderBy("document");
 
+        Assert.Equal(3, senderSql.Split("\"AspNetUsers\"", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("\"AspNetUsers\"", bySender[0], StringComparison.Ordinal);
         Assert.EndsWith("IS NULL", bySender[0], StringComparison.Ordinal);
-        Assert.Contains("\"AspNetUsers\"", bySender[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"AspNetUsers\"", bySender[1], StringComparison.Ordinal);
         Assert.EndsWith("DESC", bySender[1], StringComparison.Ordinal);
         Assert.EndsWith("\"ReceivedAtUtc\" DESC", bySender[2], StringComparison.Ordinal);
         // Ascending, Postgres already leaves a document without a form last: its subquery is not repeated.
@@ -58,15 +61,19 @@ public sealed class FormListSortQueryTests
 
         var byRequests = OrderBy("-requestCount");
         var byPeople = OrderBy("personCount");
-        var byDiscarder = OrderBy("-discardedBy");
+        var discarderSql = Missing(db, "-discardedBy").ToQueryString();
+        var byDiscarder = OrderTerms(discarderSql);
         var byDiscardedAt = OrderBy("discardedAtUtc");
         var byName = OrderBy("name");
 
         Assert.EndsWith("\"RequestCount\" DESC", byRequests[0], StringComparison.Ordinal);
         Assert.EndsWith("\"LastRequestedAtUtc\" DESC", byRequests[1], StringComparison.Ordinal);
         Assert.EndsWith("\"PersonCount\"", byPeople[0], StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN", discarderSql, StringComparison.Ordinal);
+        Assert.Contains("\"AspNetUsers\"", discarderSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"AspNetUsers\"", byDiscarder[0], StringComparison.Ordinal);
         Assert.EndsWith("IS NULL", byDiscarder[0], StringComparison.Ordinal);
-        Assert.Contains("\"AspNetUsers\"", byDiscarder[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT", byDiscarder[1], StringComparison.Ordinal);
         Assert.EndsWith("DESC", byDiscarder[1], StringComparison.Ordinal);
         // Ascending, Postgres already leaves an empty date last.
         Assert.EndsWith("\"DiscardedAtUtc\"", byDiscardedAt[0], StringComparison.Ordinal);

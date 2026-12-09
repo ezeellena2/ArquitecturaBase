@@ -25,6 +25,7 @@ internal sealed class FormDocumentReadingReader(ApplicationDbContext dbContext) 
     private const string WhereDocuments = """
 
         WHERE record."DefinitionId" = {0} AND record."SubmittedAtUtc" >= {1}
+          AND record."ReplacedByRecordId" IS NULL
           AND COALESCE(jsonb_typeof(record."CaptureOriginJson" -> 'origin' -> 'document'), 'null') <> 'null'
         """;
 

@@ -28,38 +28,17 @@ internal sealed class FormActionRunReader(ApplicationDbContext db,TimeProvider t
     }
     public async Task<DateTime?> FindNextDueAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var candidates = await db.Set<BusinessFormActionRun>().AsNoTracking()
+        var earliest = await db.Set<BusinessFormActionRun>().AsNoTracking()
             .Where(run => FormActionKinds.Known.Contains(run.Kind)
                 && (run.State == FormActionRunState.Waiting || run.State == FormActionRunState.Running)
                 && (run.DependsOnRunId == null || db.Set<BusinessFormActionRun>().Any(previous => previous.Id == run.DependsOnRunId
                     && (previous.State == FormActionRunState.Completed || previous.State == FormActionRunState.NotApplicable))))
-            .Select(run => new { run.LeaseExpiresAtUtc, run.NextCheckAtUtc })
-            .ToArrayAsync(cancellationToken);
-
-        DateTime? earliest = null;
-        foreach (var row in candidates)
-        {
-            var due = nowUtc;
-            if (row.LeaseExpiresAtUtc is { } lease && lease > due)
-            {
-                due = lease;
-            }
-
-            if (row.NextCheckAtUtc is { } next && next > due)
-            {
-                due = next;
-            }
-
-            if (earliest is null || due < earliest.Value)
-            {
-                earliest = due;
-            }
-
-            if (earliest <= nowUtc)
-            {
-                return nowUtc;
-            }
-        }
+            .Select(run => (DateTime?)(
+                (run.LeaseExpiresAtUtc != null && run.LeaseExpiresAtUtc > nowUtc ? run.LeaseExpiresAtUtc.Value : nowUtc)
+                    >= (run.NextCheckAtUtc != null && run.NextCheckAtUtc > nowUtc ? run.NextCheckAtUtc.Value : nowUtc)
+                    ? (run.LeaseExpiresAtUtc != null && run.LeaseExpiresAtUtc > nowUtc ? run.LeaseExpiresAtUtc.Value : nowUtc)
+                    : (run.NextCheckAtUtc != null && run.NextCheckAtUtc > nowUtc ? run.NextCheckAtUtc.Value : nowUtc)))
+            .MinAsync(cancellationToken);
 
         if (earliest is not null)
         {

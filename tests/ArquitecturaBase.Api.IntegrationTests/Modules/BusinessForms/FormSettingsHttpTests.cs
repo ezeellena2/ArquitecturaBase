@@ -4,6 +4,7 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using Testcontainers.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -36,6 +37,15 @@ public sealed partial class FormDraftEndpointsTests
             using var read = await admin.GetAsync("/api/forms/settings", Ct);
             Assert.Equal((10, 7, 4, 30, 180, 1L), Settings(await read.ReadJsonAsync()));
 
+            // EC-3: subsequent reads hit FormSettingsCache in Redis without querying BusinessFormsSettings in PostgreSQL.
+            using (var sql = factory.CaptureSqlCommands())
+            {
+                using var cached = await admin.GetAsync("/api/forms/settings", Ct);
+                Assert.Equal(HttpStatusCode.OK, cached.StatusCode);
+                Assert.Equal((10, 7, 4, 30, 180, 1L), Settings(await cached.ReadJsonAsync()));
+                sql.AssertDoesNotTouchTable("BusinessFormsSettings");
+            }
+
             using var stale = await admin.PutAsJsonAsync("/api/forms/settings", SettingsBody(0, 12), Ct);
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.Equal(FormSettingsErrors.RevisionConflict.Code, (await stale.ReadJsonAsync()).GetProperty("code").GetString());
@@ -53,7 +63,47 @@ public sealed partial class FormDraftEndpointsTests
         }
         finally
         {
-            await factory.ExecuteDbContextAsync(db => FormSettingsTestData.ResetAsync(db, Ct));
+            await factory.ExecuteScopeAsync(services => FormSettingsTestData.ResetAsync(services, Ct));
+        }
+    }
+
+    [Fact]
+    public async Task Form_settings_are_read_from_postgres_when_redis_does_not_respond()
+    {
+        await using var redis = new RedisBuilder("redis:8.6").Build();
+        await redis.StartAsync(Ct);
+        await using var api = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("ConnectionStrings:cache", redis.GetConnectionString()));
+        using var operatorClient = await OperatorAsync([Permissions.Settings.Manage]);
+        using var admin = api.CreateClient();
+        admin.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader,
+            operatorClient.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
+
+        try
+        {
+            using var saved = await admin.PutAsJsonAsync("/api/forms/settings", SettingsBody(0, 11), Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            using var warm = await admin.GetAsync("/api/forms/settings", Ct);
+            Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+
+            await redis.PauseAsync(Ct);
+            try
+            {
+                using var sql = factory.CaptureSqlCommands();
+                using var fallback = await admin.GetAsync("/api/forms/settings", Ct);
+                Assert.Equal(HttpStatusCode.OK, fallback.StatusCode);
+                Assert.Equal((11, 7, 4, 30, 180, 1L), Settings(await fallback.ReadJsonAsync()));
+                Assert.Contains(sql.Commands, command =>
+                    command.CommandText.Contains("\"BusinessFormsSettings\"", StringComparison.Ordinal));
+            }
+            finally
+            {
+                await redis.UnpauseAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await factory.ExecuteScopeAsync(services => FormSettingsTestData.ResetAsync(services, Ct));
         }
     }
 

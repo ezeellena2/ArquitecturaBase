@@ -797,7 +797,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         {
             using var before = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = scenario.Sender }, Ct);
             Assert.Equal(90, (await before.ReadJsonAsync()).GetProperty("discardedRetentionDays").GetInt32());
-            await factory.ExecuteDbContextAsync(db => FormSettingsTestData.SaveAsync(db, Ct, discardedRetentionDays: 10));
+            await factory.ExecuteScopeAsync(services => FormSettingsTestData.SaveAsync(services, Ct, discardedRetentionDays: 10));
             using var page = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = scenario.Sender }, Ct);
             var body = await page.ReadJsonAsync();
             Assert.Equal(10, body.GetProperty("discardedRetentionDays").GetInt32());
@@ -813,7 +813,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         }
         finally
         {
-            await factory.ExecuteDbContextAsync(db => FormSettingsTestData.ResetAsync(db, Ct));
+            await factory.ExecuteScopeAsync(services => FormSettingsTestData.ResetAsync(services, Ct));
         }
     }
 

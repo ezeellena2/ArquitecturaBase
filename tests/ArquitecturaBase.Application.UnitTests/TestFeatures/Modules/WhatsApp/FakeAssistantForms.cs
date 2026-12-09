@@ -9,6 +9,7 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 internal sealed class FakeAssistantForms : IStructuredFormSource
 {
     public IReadOnlyList<StructuredFormSelectionRow>? AcceptedForms {get;set;}
+    public IReadOnlyList<StructuredFormSelectionRow>? OfferedForms { get; set; }
     public Result<StructuredFormPrefillResponse> Prefill {get;set;}=FlowErrors.StateConflict;
     public Result<StructuredFormPrefillResponse>? ForSendingPrefill {get;set;}
     public Result<StructuredFormClarificationResponse> Clarification {get;set;}=FlowErrors.StateConflict;
@@ -18,7 +19,7 @@ internal sealed class FakeAssistantForms : IStructuredFormSource
     public Result<StructuredFormSuggestionPreparationResponse> Suggestion {get;set;}=FlowErrors.StateConflict;
     public Result<StructuredFormSuggestionPreparationResponse>? SendingSuggestion {get;set;}
     public StructuredFormSuggestionPreparationRequest? LastSuggestion {get;private set;}
-    public int Locks {get;private set;}
+    public List<(string Operation, Guid DefinitionId)> SelectionOperations { get; } = [];
     public StructuredFormPrefillRequest? LastPrefill {get;private set;}
     public int Previews {get;private set;}
     public Task<Result<StructuredFormPrefillResponse>> ValidatePrefillAsync(StructuredFormPrefillRequest request,CancellationToken ct)
@@ -35,8 +36,18 @@ internal sealed class FakeAssistantForms : IStructuredFormSource
         PreparationReads++;
         return Task.FromResult(Preparation ?? throw new NotSupportedException());
     }
-    public Task LockSelectionAsync(CancellationToken ct){Locks++;return Task.CompletedTask;}
-    public Task<StructuredFormSelectionRow?> FindAsync(Guid userId,string culture,Guid definitionId,Guid versionId,CancellationToken ct)=>Task.FromResult(Prefill.IsSuccess && Prefill.Value.Form.DefinitionId==definitionId && Prefill.Value.Form.VersionId==versionId ? Prefill.Value.Form : null);
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken ct)
+    {
+        SelectionOperations.Add(("lock", definitionId));
+        return Task.CompletedTask;
+    }
+    public Task<StructuredFormSelectionRow?> FindAsync(Guid userId, string culture, Guid definitionId, Guid versionId, CancellationToken ct)
+    {
+        SelectionOperations.Add(("validate", definitionId));
+        var form = OfferedForms is { } offered ? offered.SingleOrDefault(item => item.DefinitionId == definitionId && item.VersionId == versionId)
+            : Prefill.IsSuccess && Prefill.Value.Form.DefinitionId == definitionId && Prefill.Value.Form.VersionId == versionId ? Prefill.Value.Form : null;
+        return Task.FromResult(form);
+    }
     public Task<StructuredFormSelectionRow?> FindAcceptedSessionAsync(Guid userId,string culture,Guid definitionId,Guid versionId,CancellationToken ct)=>AcceptedForms is {} accepted?Task.FromResult(accepted.SingleOrDefault(form=>form.DefinitionId==definitionId&&form.VersionId==versionId)):FindAsync(userId,culture,definitionId,versionId,ct);
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid userId,string culture,ListStructuredFormsRequest request,CancellationToken ct)=>throw new NotSupportedException();
     public List<StructuredAssistantFormRow> AssistantForms { get; } = [];

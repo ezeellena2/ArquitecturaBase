@@ -53,9 +53,9 @@ internal sealed partial class WhatsAppFlowDeprecationService(IWhatsAppFlowReposi
     private async Task<Result<WhatsAppFlowDeprecationWorkResponse?>> ReserveCoreAsync(Guid? bindingId, CancellationToken ct)
     {
         if (bindingId is null || bindingId == Guid.Empty) return Result.Success<WhatsAppFlowDeprecationWorkResponse?>(null);
-        await retirement.LockSelectionAsync(ct);
         var row = await reader.FindDeprecationAsync(bindingId.Value, ct);
         if (row is null) return Result.Success<WhatsAppFlowDeprecationWorkResponse?>(null);
+        await retirement.LockSelectionAsync(row.DefinitionId, ct);
         await repository.LockAsync(row.NeutralOperationId, ct);
         var operation = await repository.GetByIdAsync(row.OperationId, ct);
         if (operation is null || operation.NeutralOperationId != row.NeutralOperationId
@@ -131,7 +131,7 @@ internal sealed partial class WhatsAppFlowDeprecationService(IWhatsAppFlowReposi
 
     private async Task<WhatsAppFlowBinding?> LoadOwnedBindingAsync(WhatsAppFlowDeprecationWorkResponse work, CancellationToken ct)
     {
-        await retirement.LockSelectionAsync(ct);
+        await retirement.LockSelectionAsync(work.DefinitionId, ct);
         await repository.LockAsync(work.NeutralOperationId, ct);
         var operation = await repository.GetByIdAsync(work.OperationId, ct);
         if (operation is null || operation.NeutralOperationId != work.NeutralOperationId || operation.DefinitionId != work.DefinitionId

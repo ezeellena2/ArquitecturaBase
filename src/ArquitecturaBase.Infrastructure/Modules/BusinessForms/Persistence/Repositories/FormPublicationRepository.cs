@@ -22,6 +22,9 @@ internal sealed class FormPublicationRepository(
         dbContext.Set<BusinessFormPublicationOperation>().FirstOrDefaultAsync(x => x.DefinitionId == definitionId && x.RequestId == requestId
             && x.State != FormPublicationState.Published && x.State != FormPublicationState.Failed, cancellationToken);
 
+    public Task<Guid?> FindOperationDefinitionIdAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Set<BusinessFormPublicationOperation>().Where(value => value.Id == id).Select(value => (Guid?)value.DefinitionId).SingleOrDefaultAsync(cancellationToken);
+
     public Task<BusinessFormPublicationOperation?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormPublicationOperation>().SingleOrDefaultAsync(value => value.Id == id, cancellationToken);
 

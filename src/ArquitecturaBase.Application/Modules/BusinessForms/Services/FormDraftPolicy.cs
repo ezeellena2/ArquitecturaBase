@@ -49,6 +49,15 @@ internal static class FormDraftPolicy
     }
     public static IReadOnlyDictionary<string, string>? NormalizeName(IReadOnlyDictionary<string, string>? values) => values is null ? null :
         new ReadOnlyDictionary<string, string>(new SortedDictionary<string, string>(values.ToDictionary(pair => pair.Key, pair => pair.Value?.Trim()!), StringComparer.Ordinal));
+    public static bool SameNames(string storedNameJson, IReadOnlyDictionary<string, string> requestedName)
+    {
+        var stored = Read<Dictionary<string, string>>(storedNameJson);
+        if (stored.Count != requestedName.Count) return false;
+        foreach (var (culture, text) in requestedName)
+            if (!stored.TryGetValue(culture, out var existing) || !string.Equals(existing, text, StringComparison.Ordinal))
+                return false;
+        return true;
+    }
     private static ReadOnlyDictionary<string, string> Sort(IReadOnlyDictionary<string, string> values) =>
         new ReadOnlyDictionary<string, string>(new SortedDictionary<string, string>(values.ToDictionary(pair => pair.Key, pair => string.IsNullOrWhiteSpace(pair.Value) ? "" : pair.Value), StringComparer.Ordinal));
     private static ReadOnlyDictionary<string, string?> SortNullable(IReadOnlyDictionary<string, string?> values) =>

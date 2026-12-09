@@ -5,6 +5,7 @@ internal static class FormAdvisoryLockKeys
     public static readonly string PersonAttributes = "forms:person-attributes";
     public static string PersonData(Guid userId) => $"forms:person-data:{userId:N}";
     public static readonly string Definitions = "forms:definitions";
+    public static string Definition(Guid definitionId) => $"forms:definition:{definitionId:N}";
     // CP1-A: every folder operation, after the other forms locks.
     public static readonly string Folders = "forms:folders";
     /// <summary>RC4-A: saving Configuración › Formularios, taken alone.</summary>

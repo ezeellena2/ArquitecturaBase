@@ -4,6 +4,8 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -125,6 +127,25 @@ public sealed class FormOverviewQueryTests
             .SequenceEqual(["DefinitionId", "RoleId", "RequestedAtUtc", "Id"]));
         Assert.Equal("\"State\" = 'Open'", index.GetFilter());
         Assert.False(index.IsUnique);
+    }
+
+    [Fact]
+    public void Overview_unifies_last_response_projection_without_duplicating_subqueries_and_covers_state_on_current_records_index()
+    {
+        using var db = Context();
+        var recordOnlySql = Query(db, new(), true, false).ToQueryString();
+        var recordOnlyOrderBy = recordOnlySql[recordOnlySql.LastIndexOf("\nORDER BY ", StringComparison.Ordinal)..];
+        var fullSql = Query(db, new(), true, true).ToQueryString();
+        var fullOrderBy = fullSql[fullSql.LastIndexOf("\nORDER BY ", StringComparison.Ordinal)..];
+
+        // LastSubmittedAtUtc is read once from the single lateral join, never as a correlated subquery in ORDER BY.
+        Assert.DoesNotContain("\"BusinessFormRecords\"", recordOnlyOrderBy, StringComparison.Ordinal);
+        Assert.Equal(2, recordOnlySql.Split("\"BusinessFormRecords\"", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("SubmittedAtUtc\" DESC\n        FROM \"BusinessFormRecords\"", fullOrderBy, StringComparison.Ordinal);
+        var recordType = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(BusinessFormRecord));
+        Assert.NotNull(recordType);
+        var currentIndex = Assert.Single(recordType.GetIndexes(), candidate => candidate.GetDatabaseName() == "IX_BusinessFormRecords_Current_DefinitionId_Number");
+        Assert.Equal(["State"], currentIndex.GetIncludeProperties());
     }
 
     private static IQueryable Query(ApplicationDbContext db, ListFormOverviewRequest request, bool read, bool decide, bool create = false)

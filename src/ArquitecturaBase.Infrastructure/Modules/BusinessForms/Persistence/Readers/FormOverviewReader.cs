@@ -40,32 +40,57 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
         var own = !canReadRecords && canCreate;
         // Only current responses that were not voided count. A correction keeps its number, so the count is no longer
         // LastRecordNumber; the last one is the current version with the highest number.
-        var counted = db.Set<BusinessFormRecord>().Where(record => record.ReplacedByRecordId == null && record.State != FormRecordState.Voided)
-            .OrderByDescending(record => record.Number);
-        var mine = counted.Where(record => record.ActorUserId == actorUserId);
+        // EC-3: counted has no ORDER BY (so LongCount uses the covering index IX_BusinessFormRecords_Current_DefinitionId_Number
+        // with INCLUDE ("State") directly), and the four last-response columns come from a single lateral join (1 probe instead of 6).
+        var counted = db.Set<BusinessFormRecord>().AsNoTracking()
+            .Where(record => record.ReplacedByRecordId == null && record.State != FormRecordState.Voided);
+        var visible = canReadRecords ? counted : counted.Where(record => record.ActorUserId == actorUserId);
         var awaiting = FormPendingDecisionQuery.AwaitingDecisionOf(db, actorUserId);
-        var query = from definition in Definitions()
-                    join version in db.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.PublishedCultures != null)
-                        on definition.ActiveVersionId equals version.Id
-                    select new OverviewRow
-                    {
-                        Id = definition.Id,
-                        Name = version.PublishedCultures!.Contains(culture) ? EF.Property<string>(version, nameColumn)
-                            : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs"),
-                        Prefix = definition.Prefix,
-                        DeactivatedAtUtc = definition.DeactivatedAtUtc,
-                        PendingApprovalCount = canDecide ? awaiting.Count(task => task.DefinitionId == definition.Id) : null,
-                        ResponseCount = canReadRecords ? counted.LongCount(record => record.DefinitionId == definition.Id)
-                            : own ? mine.LongCount(record => record.DefinitionId == definition.Id) : null,
-                        LastRecordId = canReadRecords ? counted.Where(record => record.DefinitionId == definition.Id).Select(record => (Guid?)record.Id).FirstOrDefault()
-                            : own ? mine.Where(record => record.DefinitionId == definition.Id).Select(record => (Guid?)record.Id).FirstOrDefault() : null,
-                        LastNumber = canReadRecords ? counted.Where(record => record.DefinitionId == definition.Id).Select(record => (long?)record.Number).FirstOrDefault()
-                            : own ? mine.Where(record => record.DefinitionId == definition.Id).Select(record => (long?)record.Number).FirstOrDefault() : null,
-                        LastSubmittedAtUtc = canReadRecords ? counted.Where(record => record.DefinitionId == definition.Id).Select(record => (DateTime?)record.SubmittedAtUtc).FirstOrDefault()
-                            : own ? mine.Where(record => record.DefinitionId == definition.Id).Select(record => (DateTime?)record.SubmittedAtUtc).FirstOrDefault() : null,
-                        LastState = canReadRecords ? counted.Where(record => record.DefinitionId == definition.Id).Select(record => (FormRecordState?)record.State).FirstOrDefault()
-                            : own ? mine.Where(record => record.DefinitionId == definition.Id).Select(record => (FormRecordState?)record.State).FirstOrDefault() : null,
-                    };
+        var published = from definition in Definitions()
+                        join version in db.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.PublishedCultures != null)
+                            on definition.ActiveVersionId equals version.Id
+                        select new
+                        {
+                            definition.Id,
+                            Name = version.PublishedCultures!.Contains(culture) ? EF.Property<string>(version, nameColumn)
+                                : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs"),
+                            definition.Prefix,
+                            definition.DeactivatedAtUtc,
+                        };
+        var query = canReadRecords || own
+            ? from form in published
+              from last in visible.Where(record => record.DefinitionId == form.Id)
+                  .OrderByDescending(record => record.Number)
+                  .Select(record => new { Id = (Guid?)record.Id, Number = (long?)record.Number, SubmittedAtUtc = (DateTime?)record.SubmittedAtUtc, State = (FormRecordState?)record.State })
+                  .Take(1)
+                  .DefaultIfEmpty()
+              select new OverviewRow
+              {
+                  Id = form.Id,
+                  Name = form.Name,
+                  Prefix = form.Prefix,
+                  DeactivatedAtUtc = form.DeactivatedAtUtc,
+                  PendingApprovalCount = canDecide ? awaiting.Count(task => task.DefinitionId == form.Id) : null,
+                  ResponseCount = visible.LongCount(record => record.DefinitionId == form.Id),
+                  LastRecordId = last.Id,
+                  LastNumber = last.Number,
+                  LastSubmittedAtUtc = last.SubmittedAtUtc,
+                  LastState = last.State,
+              }
+            : from form in published
+              select new OverviewRow
+              {
+                  Id = form.Id,
+                  Name = form.Name,
+                  Prefix = form.Prefix,
+                  DeactivatedAtUtc = form.DeactivatedAtUtc,
+                  PendingApprovalCount = canDecide ? awaiting.Count(task => task.DefinitionId == form.Id) : null,
+                  ResponseCount = null,
+                  LastRecordId = null,
+                  LastNumber = null,
+                  LastSubmittedAtUtc = null,
+                  LastState = null,
+              };
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var pattern = LikePatterns.Contains(request.Search.Trim());

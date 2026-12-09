@@ -28,7 +28,7 @@ internal sealed class FormPdfDesignService(IFormDraftRepository drafts, IFormPdf
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
             var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                await drafts.LockDefinitionsAsync(ct);
+                await drafts.LockDefinitionAsync(definitionId, ct);
                 if (!await access.StillAllowedAsync(actor.Value, ct)) return Result.Failure<long>(FormDefinitionErrors.Forbidden);
                 var definition = await drafts.GetAsync(definitionId, ct);
                 if (definition is null) return Result.Failure<long>(FormDefinitionErrors.NotFound);

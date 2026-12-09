@@ -55,8 +55,10 @@ internal sealed class FormApprovalService(IFormApprovalRepository repository, IF
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         return await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await repository.LockAsync(ct);
+            var definitionId = await repository.FindDefinitionIdAsync(id, ct);
+            if (definitionId is { } targetDefinitionId) await repository.LockDefinitionAsync(targetDefinitionId, ct);
             if (!await access.StillAllowedAsync(actor.Value, ct)) return Result.Failure<FormApprovalDecisionResponse>(FormDefinitionErrors.Forbidden);
+            if (definitionId is null) return Result.Failure<FormApprovalDecisionResponse>(FormApprovalErrors.NotFound);
             var task = await repository.GetAsync(id, ct);
             if (task is null) return Result.Failure<FormApprovalDecisionResponse>(FormApprovalErrors.NotFound);
             var person = await reader.FindActorAsync(actor.Value, task.RoleId, ct);

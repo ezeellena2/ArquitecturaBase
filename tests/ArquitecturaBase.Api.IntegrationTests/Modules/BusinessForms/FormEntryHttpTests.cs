@@ -42,13 +42,13 @@ public sealed class FormEntryHttpTests(ApiFactory factory)
         {
             using var before = await first.GetAsync($"/api/forms/entries/{scenario.DefinitionId}", Ct);
             Assert.Equal(25, (await before.ReadJsonAsync()).GetProperty("maxFileSizeMiB").GetInt32());
-            await scenario.ScopeAsync(async services => { await FormSettingsTestData.SaveAsync(services.GetRequiredService<ApplicationDbContext>(), Ct, maxFileSizeMiB: 7); return true; });
+            await scenario.ScopeAsync(async services => { await FormSettingsTestData.SaveAsync(services, Ct, maxFileSizeMiB: 7); return true; });
             using var after = await first.GetAsync($"/api/forms/entries/{scenario.DefinitionId}", Ct);
             Assert.Equal(7, (await after.ReadJsonAsync()).GetProperty("maxFileSizeMiB").GetInt32());
         }
         finally
         {
-            await scenario.ScopeAsync(async services => { await FormSettingsTestData.ResetAsync(services.GetRequiredService<ApplicationDbContext>(), Ct); return true; });
+            await scenario.ScopeAsync(async services => { await FormSettingsTestData.ResetAsync(services, Ct); return true; });
         }
     }
 

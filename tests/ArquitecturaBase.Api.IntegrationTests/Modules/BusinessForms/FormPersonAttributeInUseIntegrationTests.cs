@@ -7,6 +7,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -50,6 +51,53 @@ public sealed class FormPersonAttributeInUseIntegrationTests(ApiFactory factory)
         Assert.Equal(new[] { (scenario.DefinitionId, "Pedir repuesto") }, await UsedByAsync(client, scenario));
         await AssertInUseAsync(await client.PutAsJsonAsync(path, Edit(scenario, sourceCatalogId: scenario.CatalogId), Ct));
         await AssertInUseAsync(await client.PutAsJsonAsync(path, Edit(scenario, type: "Text"), Ct));
+        await AssertStoredAsync(scenario, 1, "Zona");
+    }
+
+    [Fact]
+    public async Task Disabling_a_person_attribute_waits_for_a_draft_using_it_to_commit()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = scenario.Client();
+        var connectionString = await scenario.ScopeAsync(services => Task.FromResult(
+            services.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString()));
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Ct);
+        await using (var attributes = await connection.BeginTransactionAsync(Ct))
+        {
+            await using var attributeLock = new NpgsqlCommand("""
+                SELECT pg_advisory_xact_lock(hashtextextended('forms:person-attributes', 0))
+                """, connection, attributes);
+            await attributeLock.ExecuteNonQueryAsync(Ct);
+            await scenario.SaveDraftAsync(payload => FormRecipientScenario.DropMatch(payload, scenario.ZoneFieldId), Ct)
+                .WaitAsync(TimeSpan.FromSeconds(15), Ct);
+            await attributes.RollbackAsync(Ct);
+        }
+        Assert.Empty(await UsedByAsync(client, scenario));
+
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using var rowLock = new NpgsqlCommand("""
+            SELECT 1 FROM "FormDefinitions" WHERE "Id" = @definitionId FOR UPDATE
+            """, connection, transaction);
+        rowLock.Parameters.AddWithValue("definitionId", scenario.DefinitionId);
+        Assert.Equal(1, await rowLock.ExecuteScalarAsync(Ct));
+
+        var editing = scenario.SaveDraftAsync(payload => payload["draft"]!["fields"]![0]!["source"] = scenario.Source(), Ct);
+        Task<HttpResponseMessage>? changingAttribute = null;
+        try
+        {
+            var editingPid = await PostgresLockWait.FindBlockedBackendAsync(transaction, connection.ProcessID, editing, Ct);
+            Assert.NotNull(editingPid);
+            changingAttribute = client.PutAsJsonAsync($"/api/forms/person-attributes/{scenario.AttributeId}", Edit(scenario, isActive: false), Ct);
+            await PostgresLockWait.FindBlockedBackendAsync(transaction, editingPid.Value, changingAttribute, Ct);
+        }
+        finally
+        {
+            await transaction.RollbackAsync(Ct);
+        }
+
+        await editing.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        await AssertInUseAsync(await changingAttribute!.WaitAsync(TimeSpan.FromSeconds(15), Ct));
         await AssertStoredAsync(scenario, 1, "Zona");
     }
 

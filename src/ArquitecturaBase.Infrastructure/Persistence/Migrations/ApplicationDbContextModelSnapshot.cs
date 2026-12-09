@@ -1723,6 +1723,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordId", "Event", "RuleId", "ActionId")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "State", "NextCheckAtUtc", "AcceptedAtUtc" }, "IX_BusinessFormActionRuns_Open_NextCheckAtUtc")
+                        .HasFilter("\"State\" IN ('Waiting', 'Running')");
+
                     b.ToTable("BusinessFormActionRuns", (string)null);
                 });
 
@@ -2284,6 +2287,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ResultExpiresAtUtc", "Id")
                         .HasFilter("\"ProtectedResult\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "DefinitionId", "ConfirmedRevision", "Id" }, "IX_FormDraftChanges_DefinitionId_ConfirmedRevision_Id")
+                        .IsDescending(false, true, true);
 
                     b.ToTable("FormDraftChanges", (string)null);
                 });
@@ -2859,6 +2865,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "DefinitionId", "Number" }, "IX_BusinessFormRecords_Current_DefinitionId_Number")
                         .HasFilter("\"ReplacedByRecordId\" IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "DefinitionId", "Number" }, "IX_BusinessFormRecords_Current_DefinitionId_Number"), new[] { "State" });
 
                     b.HasIndex(new[] { "DefinitionId", "SubmittedAtUtc" }, "IX_BusinessFormRecords_Current_DefinitionId_SubmittedAtUtc")
                         .HasFilter("\"ReplacedByRecordId\" IS NULL");

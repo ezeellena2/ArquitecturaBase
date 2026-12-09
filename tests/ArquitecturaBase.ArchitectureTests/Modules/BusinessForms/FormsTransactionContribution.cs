@@ -9,7 +9,7 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
         [typeof(IFormPersonDataReader), typeof(IFormSelectionReader), typeof(IFormMissingRequestReader), typeof(IFormResponseReader), typeof(IFormSuggestionReader), typeof(IFormCatalogReader), typeof(IFormCatalogFilterReader), typeof(IFormRuleReader), typeof(IFormPdfDesignReader), typeof(IFormAuthoringReader),
             typeof(IFormReceivedDocumentReader)];
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.FormAdvisoryLockKeys"];
-    public IReadOnlyCollection<string> LockPrefixes => ["forms:"];
+    public IReadOnlyCollection<string> LockPrefixes => ["forms:", "forms:definition:"];
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
     // FormRecordReadBatch es un lote de filas (FormRecordStoredRow y FormResponseVersionRow), no una fila.
     // StructuredFormVersionReference es el modelo neutral del puerto de retiro, que el lector devuelve tal cual.

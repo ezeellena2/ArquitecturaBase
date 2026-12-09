@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -40,6 +41,10 @@ public sealed partial class WhatsAppFormSendingTests
     [Fact]
     public Task Deleting_a_published_form_without_responses_retires_its_flow_without_an_open_session() =>
         RunDeprecationCompositionAsync(tests => tests.AssertDeletedFlowRetirementAsync());
+
+    [Fact]
+    public Task Deleting_a_published_form_waits_for_its_concurrent_send_to_commit() =>
+        RunDeprecationCompositionAsync(tests => tests.AssertPendingSendBlocksDeletionAsync());
 
     [Fact]
     public Task A_rejected_deprecation_is_verified_as_already_deprecated_without_a_second_post() =>
@@ -259,6 +264,54 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.Equal("post:" + before.MetaFlowId, Assert.Single(provider.Deprecation.Events));
         await AssertRetirementChannelStateAsync(host, definitionId, clock, StructuredFormDeprecationState.Deprecated, completed.DeprecatedAtUtc);
         await AssertRetirementSealsAsync(host, before);
+    }
+
+    private async Task AssertPendingSendBlocksDeletionAsync()
+    {
+        var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
+        await using var host = RetirementHost(new CapturingFlowProvider(clock), new CapturingFormReplyTransport(), clock);
+        using var author = await RetirementAuthorAsync(host);
+        using var employee = await OperatorAsync(host, "formrecords.create");
+        var employeeId = Guid.Parse(employee.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader).Single());
+        var contactId = await CreateLinkedContactAsync(employeeId, clock);
+        var saved = await CreateRetirementFormAsync(author, "Formulario con envío concurrente");
+        var definitionId = saved.GetProperty("definition").GetProperty("id").GetGuid();
+        var versionId = await PublishRetirementFormAsync(host, author, saved, clock);
+        using var choices = await author.GetAsync($"/api/whatsapp/chats/{contactId}/forms", Ct);
+        Assert.Equal(HttpStatusCode.OK, choices.StatusCode);
+        var context = (await choices.ReadJsonAsync()).GetProperty("recipientContextRevision").GetString();
+
+        await using var connection = new NpgsqlConnection(factory.ConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        // Reads remain available. Only the send's INSERT waits here, after it has revalidated the active version.
+        await using var sessionLock = new NpgsqlCommand("""LOCK TABLE "WhatsAppFlowSessions" IN SHARE MODE""", connection, transaction);
+        await sessionLock.ExecuteNonQueryAsync(Ct);
+        var sending = author.PostAsJsonAsync($"/api/whatsapp/chats/{contactId}/form-messages", new
+        {
+            requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
+            expectedRecipientContextRevision = context, message = (string?)null,
+        }, Ct);
+        using var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/forms/definitions/{definitionId}")
+        { Content = JsonContent.Create(new { expectedRevision = 1 }) };
+        Task<HttpResponseMessage>? deleting = null;
+        try
+        {
+            var sendingPid = await PostgresLockWait.FindBlockedBackendAsync(transaction, connection.ProcessID, sending, Ct);
+            Assert.NotNull(sendingPid);
+            deleting = author.SendAsync(deleteRequest, Ct);
+            await PostgresLockWait.FindBlockedBackendAsync(transaction, sendingPid.Value, deleting, Ct);
+        }
+        finally
+        {
+            await transaction.RollbackAsync(Ct);
+        }
+
+        using var sent = await sending.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        using var deletion = await deleting!.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Assert.True(sent.StatusCode == HttpStatusCode.Accepted, await sent.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(HttpStatusCode.Conflict, deletion.StatusCode);
+        Assert.Equal("Forms.Definition.OpenSends", (await deletion.ReadJsonAsync()).GetProperty("code").GetString());
     }
 
     private async Task AssertRejectedDeprecationRecoveryAsync()

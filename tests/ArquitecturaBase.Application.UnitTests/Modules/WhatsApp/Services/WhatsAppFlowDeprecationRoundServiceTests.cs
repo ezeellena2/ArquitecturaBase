@@ -133,7 +133,7 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         public Task<WhatsAppFlowDeprecationScheduleRow?> FindDeprecationScheduleAsync(Guid bindingId, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(Schedule.SingleOrDefault(row => row.BindingId == bindingId));
 
-        public Task LockSelectionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<StructuredFormVersionReference>> ListUnusedAsync(
             IReadOnlyCollection<StructuredFormVersionReference> candidates,

@@ -19,6 +19,19 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
         }
         return choices;
     }
+    public static Guid[] ReferencedCatalogIds(IReadOnlyList<CanonicalFormField> questions, IReadOnlyList<IReadOnlyList<FormRecordCondition>> groups)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var group in groups)
+            foreach (var condition in group)
+            {
+                if (condition.Operator is "answered" or "unanswered" or "notAsked" || condition.Values is not { Count: > 0 }) continue;
+                var field = questions.FirstOrDefault(question => question.FieldId == condition.FieldId);
+                if (field?.Type is ("choice" or "multiChoice") && field.Source?.Catalog is { } catalogId)
+                    ids.Add(catalogId);
+            }
+        return [.. ids.Order()];
+    }
     // F16: the first condition (its group and place) that names an option its catalog no longer has. Only the catalogs that keep their own
     // options count (a filtered one lists what its query finds now); the choices a caller already read are reused.
     public async Task<(int Group,int Index)?> FindUnavailableAsync(Guid actor,IReadOnlyList<CanonicalFormField> questions,string culture,

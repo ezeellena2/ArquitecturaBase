@@ -163,8 +163,10 @@ internal sealed class FakeRecordRepository(BusinessFormDefinition definition, Bu
     public IReadOnlyList<BusinessFormCaptureReceipt> Receipts => _receipts;
     /// <summary>Runs when the capture enters its unit of work, after the checks made before it: what changed meanwhile.</summary>
     public Func<Task>? OnLockSourceReceipt { get; set; }
+    public List<Guid> DefinitionLocks { get; } = [];
     public Task LockSourceReceiptAsync(Guid sourceReceiptId, CancellationToken cancellationToken) => OnLockSourceReceipt?.Invoke() ?? Task.CompletedTask;
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken) { DefinitionLocks.Add(definitionId); return Task.CompletedTask; }
     public Task<BusinessFormCaptureReceipt?> GetReceiptAsync(Guid sourceReceiptId, CancellationToken cancellationToken) =>
         Task.FromResult(_receipts.SingleOrDefault(value => value.SourceReceiptId == sourceReceiptId));
     public Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<BusinessFormDefinition?>(id == definition.Id ? definition : null);

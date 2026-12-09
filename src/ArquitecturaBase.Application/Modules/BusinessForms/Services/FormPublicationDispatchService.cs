@@ -34,7 +34,9 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
     private async Task<Result<FormPublicationWorkResponse?>> ReserveCoreAsync(Guid id, bool channelSignaled, CancellationToken ct)
     {
         if (id == Guid.Empty) return Result.Success<FormPublicationWorkResponse?>(null);
-        await drafts.LockDefinitionsAsync(ct);
+        var definitionId = await repository.FindOperationDefinitionIdAsync(id, ct);
+        if (definitionId is null) return Result.Success<FormPublicationWorkResponse?>(null);
+        await drafts.LockDefinitionAsync(definitionId.Value, ct);
         var operation = await repository.GetByIdAsync(id, ct); if (operation is null) return Result.Success<FormPublicationWorkResponse?>(null);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         if (channelSignaled) operation.WakeFromChannel(nowUtc);
@@ -100,7 +102,7 @@ internal sealed partial class FormPublicationDispatchService(IFormDraftRepositor
             () => unitOfWork.ExecuteInTransactionAsync(ct => CompleteCoreAsync(work, progress, ct), CommitPolicy.OnSuccess, cancellationToken));
     private async Task<Result> CompleteCoreAsync(FormPublicationWorkResponse work, IReadOnlyList<FormPublicationChannelProgress> progress, CancellationToken ct)
     {
-        await drafts.LockDefinitionsAsync(ct);
+        await drafts.LockDefinitionAsync(work.DefinitionId, ct);
         var operation = await repository.GetByIdAsync(work.OperationId, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         if (operation is { State: FormPublicationState.Published } && operation.Fence == work.Fence

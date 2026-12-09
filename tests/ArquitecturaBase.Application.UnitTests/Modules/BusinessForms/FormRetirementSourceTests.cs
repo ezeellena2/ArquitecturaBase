@@ -14,13 +14,13 @@ public sealed class FormRetirementSourceTests
     [Fact]
     public async Task The_owner_lock_uses_the_callers_transaction_without_reading_or_writing_a_definition()
     {
-        var f = new FormRetirementFixture(); var locks = 0; f.Drafts.BeforeLock = () => locks++;
+        var f = new FormRetirementFixture(); var definitionId = Guid.NewGuid();
         var result = await f.Drafts.UnitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await f.Source.LockSelectionAsync(ct);
+            await f.Source.LockSelectionAsync(definitionId, ct);
             return Result.Success();
         }, ArquitecturaBase.Application.Interfaces.Persistence.CommitPolicy.OnSuccess, Ct);
-        Assert.True(result.IsSuccess); Assert.Equal(1, locks); Assert.Equal(1, f.Drafts.UnitOfWork.Transactions);
+        Assert.True(result.IsSuccess); Assert.Equal([definitionId], f.Drafts.LockedDefinitions); Assert.Equal(1, f.Drafts.UnitOfWork.Transactions);
         Assert.Equal(0, f.Reads); Assert.Equal(0, f.Drafts.EntityReads); Assert.Empty(f.Drafts.Removed);
     }
     [Theory]

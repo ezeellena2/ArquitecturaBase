@@ -53,7 +53,15 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
             new Dictionary<string, string>(), new Dictionary<string, IReadOnlyDictionary<string, string>>()))];
         return field.FieldId;
     }
+    public List<Guid> LockedDefinitions { get; } = [];
+    public List<Guid> LockedCatalogs { get; } = [];
     public Task LockDefinitionsAsync(CancellationToken ct) { BeforeLock?.Invoke(); return Task.CompletedTask; }
+    public Task LockDefinitionAsync(Guid definitionId, CancellationToken ct) { LockedDefinitions.Add(definitionId); BeforeLock?.Invoke(); return Task.CompletedTask; }
+    public Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) { LockedCatalogs.AddRange(catalogIds.Distinct().Order()); return Task.CompletedTask; }
+    public Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
+        bool usesPersonAttributes, CancellationToken ct) => throw new NotSupportedException();
+    public Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(id == Definition.Id ? new FormDefinitionIdentityRow(Definition.NameJson, Definition.Prefix, Definition.Revision) : null);
     Task<BusinessFormDefinition?> IFormDraftRepository.GetAsync(Guid id,CancellationToken ct) => Task.FromResult<BusinessFormDefinition?>(id == Definition.Id ? Definition : null);
     Task<BusinessFormRuleSet?> IFormRuleRepository.GetAsync(Guid id,CancellationToken ct) => Task.FromResult(RuleSets.SingleOrDefault(rule => rule.Id == id));
     public void Add(BusinessFormRuleSet ruleSet) => RuleSets.Add(ruleSet);
@@ -89,7 +97,7 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
     public void Add(BusinessFormDefinition definition) => throw new NotSupportedException();
     public void AddChange(BusinessFormDraftChange change) => throw new NotSupportedException();
     public void AddRetirementNotice() => throw new NotSupportedException();
-    public Task UpdateExpiredResultsAsync(DateTime time,CancellationToken ct) => throw new NotSupportedException();
+    public Task UpdateExpiredResultsAsync(DateTime time,CancellationToken ct,Guid? definitionId = null) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request,bool canEdit,bool canRead,CancellationToken ct,bool canReadRecords = false,bool canReadPersonAttributes = false) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid id, CancellationToken ct)
     {

@@ -23,7 +23,7 @@ internal sealed class DisabledStructuredFormSource : IStructuredFormSource
         return Task.FromResult(new StructuredFormPreparationResponse([], []) { Culture = recipientCulture });
     }
 
-    public Task LockSelectionAsync(CancellationToken cancellationToken) { cancellationToken.ThrowIfCancellationRequested(); return Task.CompletedTask; }
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken) { cancellationToken.ThrowIfCancellationRequested(); return Task.CompletedTask; }
     public Task<StructuredFormSelectionRow?> FindAsync(Guid recipientUserId, string recipientCulture, Guid definitionId, Guid versionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested(); return Task.FromResult<StructuredFormSelectionRow?>(null);

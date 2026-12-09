@@ -20,7 +20,7 @@ internal sealed class FormLifecycleService(IFormDraftRepository drafts, IFormPub
         if (await access.ValidateAsync(request, ct) is {} invalid) return invalid;
         return await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
-            await drafts.LockDefinitionsAsync(innerCt);
+            await drafts.LockDefinitionAsync(id, innerCt);
             if (!await access.StillAllowedDeletionAsync(actor.Value, innerCt)) return Result.Failure(FormDefinitionErrors.Forbidden);
             var definition = await drafts.GetAsync(id, innerCt); if (definition is null) return Result.Failure(FormDefinitionErrors.NotFound);
             if (definition.Revision != request.ExpectedRevision) return Result.Failure(FormDraftErrors.RevisionConflict);
@@ -55,7 +55,7 @@ internal sealed class FormLifecycleService(IFormDraftRepository drafts, IFormPub
         long committedRevision = 0; DateTime deactivatedAtUtc = default;
         var changed = await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
-            await drafts.LockDefinitionsAsync(innerCt);
+            await drafts.LockDefinitionAsync(id, innerCt);
             if (!await access.StillAllowedAsync(actor.Value, innerCt)) return Result.Failure(FormDefinitionErrors.Forbidden);
             var definition = await drafts.GetAsync(id, innerCt); if (definition is null) return Result.Failure(FormDefinitionErrors.NotFound);
             if (definition.Revision != request.ExpectedRevision) return Result.Failure(FormDraftErrors.RevisionConflict);

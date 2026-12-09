@@ -20,7 +20,8 @@ internal sealed class FormActionDispatchService(IFormActionRunRepository runs,IF
         OperationLog.RunAsync<Result<FormActionWorkResponse?>>(logger,"ReserveFormAction",()=>unitOfWork.ExecuteInTransactionAsync(ct=>ReserveCoreAsync(runId,ct),CommitPolicy.OnSuccess,cancellationToken));
     private async Task<Result<FormActionWorkResponse?>> ReserveCoreAsync(Guid runId,CancellationToken ct)
     {
-        await drafts.LockDefinitionsAsync(ct);var run=await runs.GetAsync(runId,ct);if(run is null)return Result.Success<FormActionWorkResponse?>(null);
+        var definitionId=await runs.FindDefinitionIdAsync(runId,ct);if(definitionId is null)return Result.Success<FormActionWorkResponse?>(null);
+        await drafts.LockDefinitionAsync(definitionId.Value,ct);var run=await runs.GetAsync(runId,ct);if(run is null)return Result.Success<FormActionWorkResponse?>(null);
         // F28: a kind this version does not know waits for the version that does.
         if(!FormActionKinds.Known.Contains(run.Kind))return Result.Success<FormActionWorkResponse?>(null);
         if(run.DependsOnRunId is {} dependency)
@@ -87,7 +88,8 @@ internal sealed class FormActionDispatchService(IFormActionRunRepository runs,IF
     public Task<Result> CompleteAsync(FormActionWorkResponse work,FormActionOutcomeResponse outcome,CancellationToken cancellationToken)=>
         OperationLog.RunAsync(logger,"CompleteFormAction",()=>unitOfWork.ExecuteInTransactionAsync(async ct=>
         {
-            await drafts.LockDefinitionsAsync(ct);var run=await runs.GetAsync(work.RunId,ct);var now=timeProvider.GetUtcNow().UtcDateTime;
+            var definitionId=await runs.FindDefinitionIdAsync(work.RunId,ct);if(definitionId is null)return FormActionErrors.StateConflict;
+            await drafts.LockDefinitionAsync(definitionId.Value,ct);var run=await runs.GetAsync(work.RunId,ct);var now=timeProvider.GetUtcNow().UtcDateTime;
             if(run?.State==FormActionRunState.Completed&&run.Fence==work.Fence)return Result.Success();
             if(run is null||run.RecordId!=work.RecordId||!run.OwnsLease(work.Fence,now))return FormActionErrors.StateConflict;
             outcome=await outcomes.QueueCopyAsync(outcome,ct);

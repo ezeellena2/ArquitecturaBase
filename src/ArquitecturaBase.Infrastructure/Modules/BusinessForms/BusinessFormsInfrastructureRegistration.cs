@@ -51,6 +51,7 @@ public static class BusinessFormsInfrastructureRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormCatalogFeedJob>(
             provider => provider.GetRequiredService<Workers.FormCatalogFeedJob>()));
         services.TryAddScoped<IFormApprovalReader, FormApprovalReader>();
+        services.TryAddSingleton<IFormSettingsCache, Caching.FormSettingsCache>();
         services.TryAddScoped<IFormSettingsReader, FormSettingsReader>();
         services.TryAddScoped<IFormSettingsRepository, FormSettingsRepository>();
         services.TryAddScoped<IFormApprovalRepository, FormApprovalRepository>();

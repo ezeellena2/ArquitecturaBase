@@ -221,7 +221,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
 
     private async Task<Result> DeleteCoreAsync(Guid id, long expectedRevision, CancellationToken ct)
     {
-        // BC1-A: definitions first (capture order), then the catalog, then folders before removing memberships.
+        // BC1-A: global definitions before the catalog. The catalog lock protects concurrent writes by individual definitions.
         await repository.LockDefinitionsAsync(ct);
         await repository.LockAsync(id, ct);
         await repository.LockFoldersAsync(ct);

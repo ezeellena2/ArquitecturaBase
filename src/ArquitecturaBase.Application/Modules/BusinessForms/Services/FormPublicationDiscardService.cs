@@ -21,7 +21,7 @@ internal sealed class FormPublicationDiscardService(IFormDraftRepository drafts,
         var access = await accessGuard.CheckAsync(cancellationToken); if (access.IsFailure) return access.Error;
         return await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await drafts.LockDefinitionsAsync(ct);
+            await drafts.LockDefinitionAsync(id, ct);
             var stillAllowed = await accessGuard.CheckAsync(ct); if (stillAllowed.IsFailure) return Result.Failure(stillAllowed.Error);
             var operation = await publications.GetOpenOperationAsync(id, requestId, ct);
             if (operation is null) return Result.Failure(FormPublicationErrors.NotFound);

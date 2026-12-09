@@ -14,6 +14,8 @@ internal sealed class FormRecordRepository(ApplicationDbContext dbContext) : IFo
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Capture(sourceReceiptId)], cancellationToken);
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Definitions], cancellationToken);
+    public Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken) =>
+        dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Definition(definitionId)], cancellationToken);
     public Task<BusinessFormCaptureReceipt?> GetReceiptAsync(Guid sourceReceiptId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCaptureReceipt>().SingleOrDefaultAsync(value => value.SourceReceiptId == sourceReceiptId, cancellationToken);
     public Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken cancellationToken) =>

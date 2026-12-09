@@ -182,6 +182,48 @@ public sealed class QueryableExtensionsTests
         Assert.DoesNotContain("IS NULL", byUserAscending, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Descending_nullable_subquery_sort_projects_the_subquery_once_in_sql()
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
+        var fields = new Dictionary<string, Expression<Func<LoginAudit, object?>>>
+        {
+            ["occurredAtUtc"] = audit => audit.OccurredAtUtc,
+            ["userDisplayName"] = audit => db.Users.Where(user => user.Id == audit.UserId).Select(user => user.DisplayName).FirstOrDefault(),
+        };
+
+        var sql = db.LoginAudits
+            .ApplySort(new SortDescriptor("userDisplayName", Descending: true), fields, new SortDescriptor("occurredAtUtc", true), audit => audit.Id)
+            .Select(audit => audit.Id)
+            .ToQueryString();
+
+        var userTableOccurrences = sql.Split("\"AspNetUsers\"", StringSplitOptions.None).Length - 1;
+        Assert.Equal(1, userTableOccurrences);
+        var orderBy = sql[sql.LastIndexOf("ORDER BY", StringComparison.Ordinal)..];
+        Assert.Contains("IS NULL", orderBy, StringComparison.Ordinal);
+        Assert.True(orderBy.IndexOf("IS NULL", StringComparison.Ordinal) < orderBy.IndexOf("DESC", StringComparison.Ordinal));
+        Assert.DoesNotContain("\"AspNetUsers\"", orderBy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sorting_with_an_explicit_subquery_default_preserves_the_original_expression()
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
+        var fields = new Dictionary<string, Expression<Func<LoginAudit, object?>>>
+        {
+            ["occurredAtUtc"] = audit => audit.OccurredAtUtc,
+            ["userDisplayName"] = audit => db.Users.Where(user => user.Id == audit.UserId).Select(user => user.DisplayName)
+                .FirstOrDefault("Unknown user"),
+        };
+
+        var sorted = db.LoginAudits.ApplySort(new SortDescriptor("userDisplayName", true), fields,
+            new SortDescriptor("occurredAtUtc", true), audit => audit.Id);
+
+        Assert.Contains("FirstOrDefault(\"Unknown user\")", sorted.Expression.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 0)]

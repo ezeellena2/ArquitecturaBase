@@ -39,8 +39,12 @@ internal sealed class FormApprovalFixture : IFormApprovalRepository, IFormApprov
         Service = new(this, this, new(User, Permissions, this), UnitOfWork, RequestValidators.For(new ListFormApprovalsRequestValidator(), new DecideFormApprovalRequestValidator(), new FormApprovalContinuationRequestValidator()),
             Actions.Clock, NullLogger<FormApprovalService>.Instance, Actions.Recorder);
     }
+    public List<Guid> LockedDefinitions { get; } = [];
     public System.Threading.Tasks.Task LockAsync(CancellationToken ct) { BeforeLock?.Invoke();
     return System.Threading.Tasks.Task.CompletedTask; }
+    public System.Threading.Tasks.Task LockDefinitionAsync(Guid definitionId, CancellationToken ct)
+    { LockedDefinitions.Add(definitionId); BeforeLock?.Invoke(); return System.Threading.Tasks.Task.CompletedTask; }
+    public Task<Guid?> FindDefinitionIdAsync(Guid id, CancellationToken ct) => System.Threading.Tasks.Task.FromResult<Guid?>(id == Task.Id ? Task.DefinitionId : null);
     public Task<BusinessFormTask?> GetAsync(Guid id, CancellationToken ct) => System.Threading.Tasks.Task.FromResult<BusinessFormTask?>(id == Task.Id ? Task : null);
     public Task<BusinessFormRecord?> GetRecordAsync(Guid id, CancellationToken ct) => System.Threading.Tasks.Task.FromResult<BusinessFormRecord?>(id == Record.Id ? Record : null);
     public Task<bool> ExistsValuesSetByAsync(Guid recordId, Guid userId, CancellationToken ct) => System.Threading.Tasks.Task.FromResult(ValuesSetByActor);

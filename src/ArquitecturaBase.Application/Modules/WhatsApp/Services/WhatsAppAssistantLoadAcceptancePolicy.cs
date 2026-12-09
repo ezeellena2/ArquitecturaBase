@@ -37,10 +37,11 @@ internal sealed class WhatsAppAssistantLoadAcceptancePolicy(WhatsAppFormSendPoli
         var destination = sending.ValidateContact(contact);
         if (destination.IsFailure) return destination.Error;
         var nowUtc = clock.GetUtcNow().UtcDateTime;
+        await sending.LockProposedDefinitionsAsync(loads.Select(load => load.Send.Context.Form.DefinitionId), ct);
         foreach (var load in loads)
         {
             var send = load.Send;
-            var revalidated = await sending.RevalidateProposedAsync(send.Context, null, ct);
+            var revalidated = await sending.RevalidateLockedProposalAsync(send.Context, null, ct);
             if (revalidated.IsFailure) return revalidated.Error;
             var prefill = send.Prefill;
             if (prefill.Form.DefinitionId != send.Context.Form.DefinitionId || prefill.Form.VersionId != send.Context.Form.VersionId

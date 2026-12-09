@@ -66,7 +66,7 @@ Siguiendo [`docs/guides/bot-de-desarrollo.md`](../guides/bot-de-desarrollo.md#qu
 
 ---
 
-## 2. Decisiones transversales (`EC-D1` a `EC-D10`) y ADR propuestos (`0043` y `0044`)
+## 2. Decisiones transversales (`EC-D1` a `EC-D10`) y ADR propuestos (`0044` y `0045`)
 
 ### 2.1. Decisiones transversales
 
@@ -103,9 +103,9 @@ Siguiendo [`docs/guides/bot-de-desarrollo.md`](../guides/bot-de-desarrollo.md#qu
 
 ### 2.2. Borradores de ADR estructurales (se guardan en `docs/decisions/` al abrir sus tickets)
 
-#### ADR 0043 (propuesto, rige desde `EC-3` y `EC-6`) — Índice transaccional de referencias de catálogos, locks por definición y lecturas acotadas en Formularios
+#### ADR 0044 (aceptada en `EC-3`, rige desde `EC-3` y `EC-6`) — Índice transaccional de referencias de catálogos, locks por definición y lecturas acotadas en Formularios
 
-- **Estado:** Propuesta, 2026-12-08 (complementa el [ADR 0001](../decisions/0001-transaccion-explicita-por-caso-de-uso.md), el [ADR 0008](../decisions/0008-nombres-de-repositorios-y-lectores.md) y el [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)).
+- **Estado:** Aceptada, 2026-12-08 ([ADR 0044](../decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md); complementa el [ADR 0001](../decisions/0001-transaccion-explicita-por-caso-de-uso.md), el [ADR 0008](../decisions/0008-nombres-de-repositorios-y-lectores.md) y el [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)).
 - **Contexto:** Formularios concentró todas sus escrituras bajo un único advisory lock `"forms:definitions"`, calculó el uso y la posibilidad de borrado de catálogos escaneando recursivamente columnas JSONB y textos de 10 tablas en cada lectura (`FindUsageCounts` y `ListUsesAsync`), y materializó catálogos completos de hasta 10.000 opciones (`ListAllItemsAsync`) para resolver etiquetas de catálogos fuente, chequeos de presentación y opciones de reglas/sugerencias. Con miles de respuestas y decenas de usuarios concurrentes, las lecturas degradan a `O(toda la base)` y las capturas de distintos formularios se bloquean entre sí.
 - **Decisión:**
   1. Particionar la concurrencia de Formularios por agregado: `"forms:definitions"` protege sólo nombres y prefijos globales; `"forms:definition:{id}"` serializa numeración, captura, aprobaciones, reglas y versiones de cada formulario individual.
@@ -113,7 +113,7 @@ Siguiendo [`docs/guides/bot-de-desarrollo.md`](../guides/bot-de-desarrollo.md#qu
   3. Prohibir la carga completa de opciones (`ListAllItemsAsync`) fuera de exportación e importación masiva: toda página, combo, vista previa o validación resuelve únicamente los identificadores requeridos o delega en búsqueda paginada en servidor.
 - **Consecuencias:** las lecturas de catálogos, editores y carga de respuestas pasan a tiempo y memoria `O(página)`; las capturas concurrentes en distintos formularios escalan en paralelo; cada nuevo consumidor que guarde una referencia a un catálogo debe actualizar `BusinessFormCatalogReferences` a través de `FormCatalogReferenceRecorder` (verificado por tests de paridad de usos).
 
-#### ADR 0044 (propuesto, rige desde `EC-8`) — Sincronización de Jira en segundo plano y streaming HTTP 206 de videos en Soporte
+#### ADR 0045 (propuesto, rige desde `EC-8`) — Sincronización de Jira en segundo plano y streaming HTTP 206 de videos en Soporte
 
 - **Estado:** Propuesta, 2026-12-08 (enmienda la fase 2 y la fase 3 del [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md) y aplica el [ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md)).
 - **Contexto:** La fase 2 del ADR 0036 ejecutaba la sincronización con Jira (búsqueda JQL más N+1 lecturas de comentarios) de forma sincrónica dentro de `POST /api/helpdesk/refresh` en cada apertura de `/soporte` y en cada clic de fila, y el alta retenía el POST HTTP durante 5 s sondeando PostgreSQL. A su vez, el visor del front descargaba videos de hasta 100 MiB completos a un `Blob` en memoria porque `<video>` no envía `Authorization: Bearer`, anulando el soporte `206 Partial Content` del backend.
@@ -130,7 +130,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 
 | Fuente documental | Qué se actualiza y en qué ticket |
 |---|---|
-| `docs/decisions/0043-*.md`, `0044-*.md` y `docs/decisions/README.md` | Guardar y marcar `Aceptada` la `0043` en **EC-3 / EC-6** y la `0044` en **EC-8** (actualizando la nota de enmienda en la fila de `0036` y `0039`). |
+| `docs/decisions/0044-*.md`, `0045-*.md` y `docs/decisions/README.md` | Guardar y marcar `Aceptada` la `0044` en **EC-3 / EC-6** y la `0045` en **EC-8** (actualizando la nota de enmienda en la fila de `0036` y `0039`). |
 | `docs/architecture/backend.md` | **EC-1:** prohibición explícita de SQL/LINQ síncrono (`SynchronousPersistenceCallTests`), orden de `UseGlobalRequestLimits` antes de localización y memorización scoped de usuario activo. **EC-3:** orden de locks por agregado vs. lock global de unicidad. **EC-5:** regla de streaming en exportaciones y validación previa a I/O de archivos multipart. |
 | `docs/architecture/premisas-de-la-plantilla.md` | **EC-1 / EC-3 / EC-6 / EC-7 / EC-8 / EC-10:** actualizar filas de persistencia/paginado (prohibición de materializar catálogos completos en lecturas, `NULLS LAST` sin subconsulta doble), caché Redis de singletons/proveedores externos con fallback a BD (ADR 0009 + 0032), locks por definición y streaming de archivos/exportaciones. |
 | `docs/features/identidad.md` y `docs/features/administracion.md` | **EC-1:** índices de cuotas en `UserInvitations`/`LoginAudits`, encolado `TryEnqueueAsync`, purga horaria exclusiva en Hangfire y `304` de marca desde Redis. **EC-2:** índices de `AspNetUsers`, opciones livianas de filtros sin conteos muertos y guardado atómico de permisos de un rol sin savepoints por claim. |
@@ -150,7 +150,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 |---|---|---|
 | **EC-1** | Programado (2026-12-08) | Núcleo async, colas durables, `/api/me`, cuotas, orden de límites, `304` de marca y caché de sesión en front |
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
-| **EC-3** | Pendiente | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST` y menú/contadores |
+| **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
 | **EC-4** | Pendiente | Formularios: Tablero y Facetas sin `Seq Scan` global, índices por valor, detalle liviano y `FolderFormsDialog` paginado |
 | **EC-5** | Pendiente | Formularios: exportación Excel en streaming (`OpenXmlWriter`) y subidas multipart sin buffers LOH previos |
 | **EC-6** | Pendiente | Catálogos 1: tabla `BusinessFormCatalogReferences`, backfill y retiro de `ListUsesAsync` / `FindUsageCounts` en JSONB |
@@ -261,7 +261,7 @@ Implementá con TDD todo el alcance de **EC-2** (índices parciales en `AspNetUs
   3. Faltan índices o predicados líderes en `FormDraftChanges(DefinitionId, ConfirmedRevision DESC, Id DESC)`, `IX_BusinessFormRecords_Current_DefinitionId_Number` (sin `IncludeProperties(State)`), `FormDocumentReadingReader` (omite `ReplacedByRecordId IS NULL`), `FormRuleReader`/`FormResponseReader` (omiten `DefinitionId` en `Any(VersionId)`), y `BusinessFormActionRuns` (carga todos los `Waiting`/`Running` en memoria C# sobre un índice no parcial).
   4. `FormOverviewReader` proyecta 4 subconsultas `LIMIT 1` separadas para la última respuesta, `FormLifecycleReader` re-consulta `FormDefinitions` y versiones en cada página, `FormMissingRequestReader` agrupa 4 veces la misma tabla, `FormMenuShell` golpea PostgreSQL en cada ruta autenticada cargando toda `FormFolders` en C#, y `FormOverviewShell` pierde su caché en cada cierre de panel por `gcTime: 0`.
 - **Solución y alcance:**
-  - **ADR 0043:** guardar `docs/decisions/0043-indice-de-referencias-de-catalogos-y-locks-por-definicion.md` y registrarlo en `docs/decisions/README.md`.
+  - **ADR 0044:** guardar `docs/decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md` y registrarlo en `docs/decisions/README.md`.
   - **Back:**
     - Agregar `FormAdvisoryLockKeys.Definition(Guid definitionId)` y `LockDefinitionAsync(Guid definitionId, ct)` en `IFormDefinitionRepository` / repositorios correspondientes; actualizar `FormsTransactionContribution` en `ArchitectureTests`.
     - Cambiar capturas (`BusinessFormRecordRecorder`), correcciones, anulaciones (`FormRecordVoidService`), aprobaciones (`FormApprovalService`), reglas (`FormRuleService`), diseño PDF (`FormPdfDesignService`), sugerencias (`FormSuggestionService`), publicación (`FormPublicationAcceptanceService`, `FormPublicationDispatchService`) y baja/eliminación (`FormLifecycleService`) para tomar `Definition(id)` (tomando `Definitions` **sólo** cuando `FormDraftService` crea un formulario o cambia nombre/prefijo). Sacar las validaciones de lectura de catálogos fuera del tramo global.
@@ -274,7 +274,7 @@ Implementá con TDD todo el alcance de **EC-2** (índices parciales en `AspNetUs
 - **Criterios de aceptación:**
   - Test de concurrencia en PostgreSQL: con una transacción abierta que bloquea el Formulario A (`LockDefinitionAsync(formA)`), `POST /api/forms/entries/{formB}` completa sin esperar al Formulario A.
   - `FormsTransactionContribution` y todos los `ArchitectureTests` pasan en verde.
-  - `FormOverviewReader` no duplica `LastSubmittedAtUtc` en el SQL generado y usa `Index Only Scan` para contar respuestas vigentes.
+  - `FormOverviewReader` no duplica `LastSubmittedAtUtc` en el SQL generado. El índice cubre el conteo de respuestas vigentes y la prueba verifica que PostgreSQL puede usarlo con `Index Only Scan`.
   - Plegar y reabrir el panel lateral de Formularios dentro de 30 s en Vitest+MSW no repite `/approvals/count` ni `/documents/count`.
 
 #### Pedido listo para el chat de `EC-3`
@@ -287,9 +287,9 @@ Antes de escribir código, leé enteros:
 1. `AGENTS.md` de `ArquitecturaBase` y de `../ArquitecturaBaseFront`.
 2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/features/formularios.md`, `docs/features/formularios-persistencia.md`, `docs/features/formularios-servicios.md` y `docs/guides/validar-un-cambio.md`.
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Application/Modules/BusinessForms/{Services,Interfaces/Persistence}`, `Infrastructure/Persistence/Extensions`, `Infrastructure/Caching`, `Infrastructure/Modules/BusinessForms/Persistence/{Configurations,Readers,Repositories}`, `ArchitectureTests/Modules/BusinessForms`, `Api.IntegrationTests/Modules/BusinessForms`, y en el front `src/app`, `src/features/business-forms/hooks`).
-4. El borrador del **ADR 0043** y la sección **Ticket EC-3** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md`, más la sección **EC-3** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
+4. El borrador del **ADR 0044** y la sección **Ticket EC-3** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md`, más la sección **EC-3** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
-Guardá primero el ADR `0043` e implementá con TDD todo el alcance de **EC-3** (partición de `forms:definition:{id}`, `FormSettingsCache` en Redis con fallback a BD, migración aditiva de índices, `QueryableExtensions`, `FormActionRunReader`, optimización de lectores y contadores del menú, y actualización documental). Commiteá sólo tus archivos en `main`, sin ramas ni push.
+Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-3** (partición de `forms:definition:{id}`, `FormSettingsCache` en Redis con fallback a BD, migración aditiva de índices, `QueryableExtensions`, `FormActionRunReader`, optimización de lectores y contadores del menú, y actualización documental). Commiteá sólo tus archivos en `main`, sin ramas ni push.
 ```
 
 ---
@@ -402,7 +402,7 @@ Implementá con TDD todo el alcance de **EC-5** (lector por lotes de exportació
 Seguí paso a paso `docs/guides/programar-con-antigravity.md`.
 Antes de escribir código, leé enteros:
 1. `AGENTS.md` de `ArquitecturaBase` y de `../ArquitecturaBaseFront`.
-2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/decisions/0043-indice-de-referencias-de-catalogos-y-locks-por-definicion.md`, `docs/features/formularios.md` (especialmente «Borrar un catálogo que nunca se usó — BC1-A» y «Eliminar una opción»), `docs/features/formularios-persistencia.md` y `docs/guides/validar-un-cambio.md`.
+2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md`, `docs/features/formularios.md` (especialmente «Borrar un catálogo que nunca se usó — BC1-A» y «Eliminar una opción»), `docs/features/formularios-persistencia.md` y `docs/guides/validar-un-cambio.md`.
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Domain/Modules/BusinessForms`, `Application/Modules/BusinessForms/{Services,Interfaces/Persistence,Models}`, `Infrastructure/Modules/BusinessForms/Persistence/{Configurations,Readers,Repositories}`, `Api/Modules/BusinessForms`, `Api.IntegrationTests/Modules/BusinessForms`, y en el front `src/features/business-forms/{api,components,pages}`).
 4. La sección **Ticket EC-6** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md` y la sección **EC-6** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
@@ -444,7 +444,7 @@ Implementá con TDD todo el alcance de **EC-6** (`BusinessFormCatalogReferences`
 Seguí paso a paso `docs/guides/programar-con-antigravity.md`.
 Antes de escribir código, leé enteros:
 1. `AGENTS.md` de `ArquitecturaBase` y de `../ArquitecturaBaseFront`.
-2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/decisions/0043-indice-de-referencias-de-catalogos-y-locks-por-definicion.md`, `docs/features/formularios.md`, `docs/features/formularios-servicios.md`, `../ArquitecturaBaseFront/docs/features/formularios-{api,hooks,componentes,paginas}.md` y `docs/guides/validar-un-cambio.md`.
+2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md`, `docs/features/formularios.md`, `docs/features/formularios-servicios.md`, `../ArquitecturaBaseFront/docs/features/formularios-{api,hooks,componentes,paginas}.md` y `docs/guides/validar-un-cambio.md`.
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Api/Modules/BusinessForms`, `Application/Modules/BusinessForms/{Services,Interfaces/Persistence,Models}`, `Infrastructure/Modules/BusinessForms/Persistence/Readers`, `ArchitectureTests/Modules/BusinessForms`, `Api.IntegrationTests/Modules/BusinessForms`, y en el front `src/features/business-forms/{api,hooks,components,pages}`).
 4. La sección **Ticket EC-7** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md` y la sección **EC-7** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
@@ -464,7 +464,7 @@ Implementá con TDD todo el alcance de **EC-7** (`ListItemsByIdsAsync`/`ExistsAc
   5. `RequestConversation.tsx` descarga videos de hasta 100 MiB enteros a un `Blob` en memoria vía `api.blob`, anulando el streaming `206 Partial Content` del controller.
   6. En `FormReceivedDocuments`, faltan índices en `ExtractionRequestId` (`Seq Scan` en cada vuelta del worker de relectura), `SenderUserId` y `FormDocumentProposals.DocumentIds` (GIN), y `POST /api/forms/documents/search` transfiere el blob cifrado grande `ProtectedReading` sin usarlo.
 - **Solución y alcance:**
-  - **ADR 0044:** guardar `docs/decisions/0044-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md` y registrarlo en `docs/decisions/README.md`.
+  - **ADR 0045:** guardar `docs/decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md` y registrarlo en `docs/decisions/README.md`.
   - **Back (Soporte):**
     - Crear cola secuencial de Wolverine `helpdesk-sync` (`HelpdeskSyncPending`, `HelpdeskSyncRoundService`, `HelpdeskSyncProcessor`) y job recurrente en Hangfire `HelpdeskJiraSyncJob` (cada 2 min con el módulo habilitado). Llevar un contador monotónico `SyncRevision` en `HelpdeskSync` que sólo sube cuando efectivamente se persistieron cambios de estado/comentarios/borrado desde Jira.
     - Cambiar `POST /api/helpdesk/refresh` para que nunca llame a Jira en el hilo HTTP: verifica ventana de 1 min global o del `requestId` visible, publica `HelpdeskSyncPending` en el outbox si corresponde y responde de inmediato `200 OK` con `{ syncRevision, syncing }` (o el último aviso `jiraUnavailable` observado si la última ronda falló).
@@ -494,9 +494,9 @@ Antes de escribir código, leé enteros:
 1. `AGENTS.md` de `ArquitecturaBase` y de `../ArquitecturaBaseFront`.
 2. `docs/architecture/premisas-de-la-plantilla.md`, `docs/architecture/backend.md`, `docs/decisions/0036-soporte-como-modulo-opcional.md`, `docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md`, `docs/features/soporte.md`, `docs/features/formularios-persistencia.md` y `docs/guides/validar-un-cambio.md`.
 3. Todos los `AGENTS.md` del camino de los archivos a tocar (`Api/Hosting`, `Api/Modules/Helpdesk`, `Application/Modules/Helpdesk`, `Infrastructure/{Caching,Jobs,Messaging}`, `Infrastructure/Modules/Helpdesk`, `Infrastructure/Modules/Helpdesk/Persistence`, `Infrastructure/Modules/BusinessForms/Persistence/{Configurations,Readers}`, `ArchitectureTests/Modules/Helpdesk`, `Api.IntegrationTests/Modules/{Helpdesk,BusinessForms}`, y en el front `src/features/helpdesk`, `src/shared/ui`).
-4. El borrador del **ADR 0044** y la sección **Ticket EC-8** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md`, más la sección **EC-8** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
+4. El borrador del **ADR 0045** y la sección **Ticket EC-8** de `docs/plans/2026-12-08-escalabilidad-consultas-y-carga.md`, más la sección **EC-8** de `docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`.
 
-Guardá primero el ADR `0044` e implementá con TDD todo el alcance de **EC-8** (cola `helpdesk-sync` + job `HelpdeskJiraSyncJob` + `syncRevision`, retiro de `WaitForTicketAsync` y de `RequestBoundWaitServices`, streaming de capturas, `HelpdeskJiraMetadataCache` y `HelpdeskSettingsCache` en Redis, cookie HttpOnly de ruta para video HTTP 206 en `PhotoViewer`/`RequestConversation`, e índices de `HelpdeskRequests` y `FormReceivedDocuments` sin `ProtectedReading` en listado). Actualizá cohortes HTTP de Soporte y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
+Guardá primero el ADR `0045` e implementá con TDD todo el alcance de **EC-8** (cola `helpdesk-sync` + job `HelpdeskJiraSyncJob` + `syncRevision`, retiro de `WaitForTicketAsync` y de `RequestBoundWaitServices`, streaming de capturas, `HelpdeskJiraMetadataCache` y `HelpdeskSettingsCache` en Redis, cookie HttpOnly de ruta para video HTTP 206 en `PhotoViewer`/`RequestConversation`, e índices de `HelpdeskRequests` y `FormReceivedDocuments` sin `ProtectedReading` en listado). Actualizá cohortes HTTP de Soporte y documentación. Commiteá sólo tus archivos en `main`, sin ramas ni push.
 ```
 
 ---

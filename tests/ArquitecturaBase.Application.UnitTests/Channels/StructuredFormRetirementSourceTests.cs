@@ -21,7 +21,7 @@ public sealed class StructuredFormRetirementSourceTests
     {
         using var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
         var source = provider.GetRequiredService<IStructuredFormRetirementSource>();
-        await source.LockSelectionAsync(TestContext.Current.CancellationToken);
+        await source.LockSelectionAsync(Guid.NewGuid(), TestContext.Current.CancellationToken);
     }
     [Theory]
     [InlineData(false)]
@@ -31,7 +31,7 @@ public sealed class StructuredFormRetirementSourceTests
         using var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
         var source = provider.GetRequiredService<IStructuredFormRetirementSource>();
         using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
-        if (locking) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.LockSelectionAsync(cancellation.Token));
+        if (locking) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.LockSelectionAsync(Guid.NewGuid(), cancellation.Token));
         else await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.ListUnusedAsync([], cancellation.Token));
     }
 }

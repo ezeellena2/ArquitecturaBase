@@ -13,6 +13,7 @@ using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -514,6 +515,52 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
 
         Assert.True(waited);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Deleting_a_catalog_waits_for_a_draft_linking_it_to_commit()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = scenario.Client();
+        var (catalogId, _, _) = await CreateTargetCatalogAsync(client, "Catálogo concurrente");
+        var created = await CreateFormAsync(client, TextOnlyCreateDraft("Formulario concurrente", "RACE"));
+        var formId = created.GetProperty("definition").GetProperty("id").GetGuid();
+        var draft = SimpleDraft("Formulario concurrente", "RACE", catalogId);
+        draft["expectedRevision"] = 1;
+
+        var connectionString = await scenario.ScopeAsync(services => Task.FromResult(
+            services.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString()));
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        // Pause the draft's UPDATE just before commit, while it holds its advisory locks.
+        await using var rowLock = new NpgsqlCommand("""
+            SELECT 1 FROM "FormDefinitions" WHERE "Id" = @definitionId FOR UPDATE
+            """, connection, transaction);
+        rowLock.Parameters.AddWithValue("definitionId", formId);
+        Assert.Equal(1, await rowLock.ExecuteScalarAsync(Ct));
+
+        var editing = client.PutAsJsonAsync($"/api/forms/definitions/{formId}/draft", draft, Ct);
+        Task<HttpResponseMessage>? deleting = null;
+        try
+        {
+            var editingPid = await PostgresLockWait.FindBlockedBackendAsync(transaction, connection.ProcessID, editing, Ct);
+            Assert.NotNull(editingPid);
+            deleting = SendDeleteAsync(client, $"/api/forms/catalogs/{catalogId}", 1);
+            await PostgresLockWait.FindBlockedBackendAsync(transaction, editingPid.Value, deleting, Ct);
+        }
+        finally
+        {
+            await transaction.RollbackAsync(Ct);
+        }
+
+        using var edited = await editing.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        using var deleted = await deleting!.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Assert.True(edited.StatusCode == HttpStatusCode.OK, await edited.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(HttpStatusCode.Conflict, deleted.StatusCode);
+        var problem = await deleted.ReadJsonAsync();
+        Assert.Equal(FormCatalogErrors.InUse.Code, problem.GetProperty("code").GetString());
+        Assert.Equal("forms", problem.GetProperty("uses")[0].GetProperty("kind").GetString());
     }
 
     private static async Task<(Guid CatalogId, Guid ItemId, Guid FieldId)> CreateTargetCatalogAsync(

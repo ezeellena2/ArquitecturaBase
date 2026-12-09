@@ -14,11 +14,13 @@ internal sealed partial class FormResponseReader(ApplicationDbContext dbContext,
         var definition = await dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(value => value.Id == id && value.ActiveVersionId != null)
             .Select(value => new { value.Id, value.Prefix, value.ActiveVersionId, value.StandardKey, value.StandardVersion, value.StandardBindingsJson,
                 HasApproval = dbContext.Set<BusinessFormRuleSet>().Any(rule => rule.DefinitionId == value.Id && rule.HasApproval
-                    && (rule.Id == value.ActiveRuleSetId || dbContext.Set<BusinessFormRecord>().Any(record => record.RuleSetId == rule.Id))) })
+                    && (rule.Id == value.ActiveRuleSetId || dbContext.Set<BusinessFormRecord>().Any(record => record.DefinitionId == value.Id && record.RuleSetId == rule.Id))) })
             .SingleOrDefaultAsync(cancellationToken);
         if (definition is null) return null;
         var versionIds = await dbContext.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.DefinitionId == id
-                && (version.Id == definition.ActiveVersionId || dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.VersionId == version.Id && operation.State == FormPublicationState.Published) || dbContext.Set<BusinessFormRecord>().Any(record => record.VersionId == version.Id)))
+                && (version.Id == definition.ActiveVersionId
+                    || dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == id && operation.VersionId == version.Id && operation.State == FormPublicationState.Published)
+                    || dbContext.Set<BusinessFormRecord>().Any(record => record.DefinitionId == id && record.VersionId == version.Id)))
             .Select(version => version.Id).ToArrayAsync(cancellationToken);
         var versions = (await records.ListVersionsAsync(versionIds, cancellationToken)).Values.OrderBy(version => version.Number).ToArray();
         var result = new FormResponseDefinitionRow(definition.Id, definition.Prefix, definition.ActiveVersionId!.Value, versions, definition.HasApproval);

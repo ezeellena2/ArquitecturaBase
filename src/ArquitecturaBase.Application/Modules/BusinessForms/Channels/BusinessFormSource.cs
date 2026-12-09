@@ -27,7 +27,7 @@ internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissio
             return new([], [new(Guid.Empty, "", FormRecordErrors.AuthorizationChanged.Code)]);
         return await preparation.PrepareAsync(recipientUserId, recipientCulture, definitionId, versionId, forSending, cancellationToken);
     }
-    public Task LockSelectionAsync(CancellationToken cancellationToken) => drafts.LockDefinitionsAsync(cancellationToken);
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken) => drafts.LockDefinitionAsync(definitionId, cancellationToken);
     public async Task<StructuredFormSelectionRow?> FindAsync(Guid recipientUserId, string recipientCulture, Guid definitionId, Guid versionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

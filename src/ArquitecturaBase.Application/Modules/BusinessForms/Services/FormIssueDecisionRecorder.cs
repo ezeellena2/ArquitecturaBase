@@ -7,7 +7,7 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 /// <summary>
 /// «¿La emito?» (EM2-A): the decision of whoever loaded a response from a channel, from the detail of the app or from a button of
-/// the channel, in the transaction of whoever decides and under the definitions lock, the one voiding and approvals take. Only the
+/// the channel, in the transaction of whoever decides and under the record's definition lock, the one voiding and approvals take. Only the
 /// author decides, with the permissions they have now (<see cref="FormRecordAmendmentGuard"/>): someone else's response is
 /// forbidden for whoever reads responses and missing for whoever only reads their own. Only a response that still stands, while
 /// its run waits for that person; a repeated or stale decision changes nothing. Going on is what the person saw: «Emitir» on a
@@ -22,8 +22,10 @@ internal sealed class FormIssueDecisionRecorder(FormRecordAmendmentGuard access,
     public async Task<Result<(string Prefix, long Number)?>> DecideAsync(Guid? recordId, Guid runId, Guid actor, bool issue, bool retry,
         CancellationToken cancellationToken, Guid? tapId = null, Guid? messageId = null)
     {
-        await drafts.LockDefinitionsAsync(cancellationToken);
+        var definitionId = await runs.FindDefinitionIdAsync(runId, cancellationToken);
+        if (definitionId is { } targetDefinitionId) await drafts.LockDefinitionAsync(targetDefinitionId, cancellationToken);
         if (await access.FindAsync(actor, cancellationToken) is not { } current) return FormDefinitionErrors.Forbidden;
+        if (definitionId is null) return FormActionErrors.NotFound;
         var run = await runs.GetAsync(runId, cancellationToken);
         if (run is null || recordId is { } id && run.RecordId != id || run.Kind != "IssueDocument") return FormActionErrors.NotFound;
         var record = await runs.GetRecordAsync(run.RecordId, cancellationToken) ?? throw new InvalidOperationException("The action response is missing.");

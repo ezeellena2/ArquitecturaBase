@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -13,10 +14,10 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 /// <summary>
 /// Configuración › Formularios (RC4-A, with the received documents' retention of RC1-A). The route asks for «Administrar la configuración»;
 /// saving validates every number, takes the lock of the settings and brings the revision it read (409 otherwise), in one transaction. The
-/// first save creates the row; until then the settings read today's values.
+/// first save creates the row; until then the settings read today's values. After committing, discards the Redis snapshot (EC-3).
 /// </summary>
-internal sealed class FormSettingsService(IFormSettingsReader reader, IFormSettingsRepository repository, IUnitOfWork unitOfWork,
-    IRequestValidator validator, ILogger<FormSettingsService> logger) : IFormSettingsService
+internal sealed class FormSettingsService(IFormSettingsReader reader, IFormSettingsRepository repository, IFormSettingsCache cache,
+    IUnitOfWork unitOfWork, IRequestValidator validator, ILogger<FormSettingsService> logger) : IFormSettingsService
 {
     public Task<Result<FormSettingsResponse>> GetAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<FormSettingsResponse>>(logger, "ReadFormSettings", async () => await reader.FindAsync(cancellationToken));
@@ -25,7 +26,7 @@ internal sealed class FormSettingsService(IFormSettingsReader reader, IFormSetti
         OperationLog.RunAsync<Result<FormSettingsResponse>>(logger, "UpdateFormSettings", async () =>
         {
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-            return await unitOfWork.ExecuteInTransactionAsync(async ct =>
+            var result = await unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 await repository.LockAsync(ct);
                 var stored = await repository.GetAsync(ct);
@@ -36,5 +37,11 @@ internal sealed class FormSettingsService(IFormSettingsReader reader, IFormSetti
                 if (stored is null) repository.Add(settings);
                 return Result.Success(FormSettingsResponse.From(settings));
             }, CommitPolicy.OnSuccess, cancellationToken);
+            if (result.IsSuccess)
+            {
+                await cache.InvalidateAsync(cancellationToken);
+            }
+
+            return result;
         });
 }

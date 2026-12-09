@@ -2,6 +2,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 public interface IFormActionRunRepository
 {
+    Task<Guid?> FindDefinitionIdAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormRecord?> GetRecordAsync(Guid recordId,CancellationToken cancellationToken);
     Task<BusinessFormActionRun?> GetAsync(Guid id,CancellationToken cancellationToken);
     Task<IReadOnlyList<BusinessFormActionRun>> ListForEventAsync(Guid recordId,string eventName,CancellationToken cancellationToken);

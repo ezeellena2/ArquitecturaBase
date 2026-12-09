@@ -16,7 +16,7 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
         var canSave = await access.HasPermissionAsync(actor, BusinessFormsPermissions.Manage, ct);
         var canPublish = await access.HasPermissionAsync(actor, BusinessFormsPermissions.Publish, ct);
         var publication = await reader.FindPublicationAsync(id, canPublish ? actor : null, ct);
-        var facts = (await lifecycle.ListFactsAsync([id], ct)).SingleOrDefault(value => value.DefinitionId == id);
+        var facts = row.Lifecycle ?? (await lifecycle.ListFactsAsync([id], ct)).SingleOrDefault(value => value.DefinitionId == id);
         if (facts is null) return FormDefinitionErrors.NotFound;
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var state = (await channelState.ListAsync([id], nowUtc, ct)).SingleOrDefault(value => value.DefinitionId == id);

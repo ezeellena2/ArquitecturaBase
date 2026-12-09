@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persiste
 public interface IFormCatalogRepository
 {
     Task LockAsync(Guid catalogId, CancellationToken cancellationToken);
-    // F16: the lock of the definitions, the one the capture and the rules take before any catalog's.
+    // F16 / BC1-A: take the global definitions lock before catalog locks for deletions.
     Task LockDefinitionsAsync(CancellationToken cancellationToken);
     // CP1-A: the lock of the folders, taken after the definitions' and the catalog's locks when deleting an unused catalog.
     Task LockFoldersAsync(CancellationToken cancellationToken);

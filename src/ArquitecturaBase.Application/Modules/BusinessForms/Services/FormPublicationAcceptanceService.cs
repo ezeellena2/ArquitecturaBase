@@ -20,11 +20,12 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
     {
         var validated = await requestGuard.CheckAsync(request, cancellationToken);
         if (validated.IsFailure) return validated.Error;
+        var maxFileSizeMiB = await channelVerifier.MaxFileSizeMiBAsync(cancellationToken);
         return await unitOfWork.ExecuteInTransactionAsync(ct => AcceptCoreAsync(id, validated.Value.Actor, request.CheckToken,
-            validated.Value.Draft, ct), CommitPolicy.OnSuccess, cancellationToken);
+            validated.Value.Draft, maxFileSizeMiB, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
 
-    private async Task<Result<FormPublicationReceiptResponse>> AcceptCoreAsync(Guid id, Guid actor, string token, SaveFormDraftRequest input, CancellationToken ct)
+    private async Task<Result<FormPublicationReceiptResponse>> AcceptCoreAsync(Guid id, Guid actor, string token, SaveFormDraftRequest input, int maxFileSizeMiB, CancellationToken ct)
     {
         var access = await requestGuard.CheckAccessAsync(ct); if (access.IsFailure) return access.Error;
         await draftRepository.LockRequestAsync(actor, input.RequestId, ct);
@@ -40,7 +41,7 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         if (ticket is null || ticket.Actor != actor || ticket.DefinitionId != id || ticket.DraftRevision != input.ExpectedRevision
             || ticket.ExpiresAtUtc <= nowUtc) return FormPublicationErrors.CheckExpired;
-        await draftRepository.LockDefinitionsAsync(ct);
+        await draftRepository.LockDefinitionAsync(id, ct);
         var definition = await draftRepository.GetAsync(id, ct);
         if (definition is null) return FormDefinitionErrors.NotFound;
         if (definition.Revision != input.ExpectedRevision) return FormDraftErrors.RevisionConflict;
@@ -50,7 +51,6 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
         if (await publicationRepository.ExistsOpenOperationAsync(id, ct)) return FormPublicationErrors.InProgress;
         // SA1-A and SA5: only in the app when the draft says so or no channel is installed.
         var appOnly = saved.Draft.AppOnly == true || !channelVerifier.HasChannels;
-        var maxFileSizeMiB = await channelVerifier.MaxFileSizeMiBAsync(ct);
         var verified = await channelVerifier.CheckAsync(saved, appOnly, maxFileSizeMiB, ct); if (verified.IsFailure) return verified.Error;
         var profiles = verified.Value;
         var publicationFingerprint = FormPublicationSnapshotPolicy.Fingerprint(saved, profiles);

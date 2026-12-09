@@ -117,7 +117,7 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         if (!await CanCaptureAsync(request, mode, correction, ct))
             return Reject(request, fingerprint, FormRecordErrors.AuthorizationChanged.Code);
 
-        await records.LockDefinitionsAsync(ct);
+        await records.LockDefinitionAsync(request.DefinitionId, ct);
         var definition = await records.GetDefinitionAsync(request.DefinitionId, ct);
         var version = await records.GetVersionAsync(request.VersionId, ct);
         if (definition is null || version is null || version.DefinitionId != request.DefinitionId

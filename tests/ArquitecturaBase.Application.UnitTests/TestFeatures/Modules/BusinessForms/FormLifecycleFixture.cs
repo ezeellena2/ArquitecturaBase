@@ -45,8 +45,16 @@ internal sealed class FormLifecycleFixture : IFormDraftRepository, IFormPublicat
         Service = new FormLifecycleService(this, this, this, new(User, Permissions, RequestValidators.For(new DeactivateFormRequestValidator(), new DeleteFormRequestValidator())),
             UnitOfWork, Clock, NullLogger<FormLifecycleService>.Instance, this);
     }
+    public List<Guid> LockedDefinitions { get; } = [];
     public Task LockDefinitionsAsync(CancellationToken ct)
     { Assert.True(UnitOfWork.InTransaction); BeforeLock?.Invoke(); return Task.CompletedTask; }
+    public Task LockDefinitionAsync(Guid definitionId, CancellationToken ct)
+    { Assert.True(UnitOfWork.InTransaction); LockedDefinitions.Add(definitionId); BeforeLock?.Invoke(); return Task.CompletedTask; }
+    public Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => Task.CompletedTask;
+    public Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
+        bool usesPersonAttributes, CancellationToken ct) => throw new NotSupportedException();
+    public Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(id == Definition.Id ? new FormDefinitionIdentityRow(Definition.NameJson, Definition.Prefix, Definition.Revision) : null);
     public Task<BusinessFormDefinition?> GetAsync(Guid id, CancellationToken ct)
     { Assert.True(UnitOfWork.InTransaction); EntityReads++; return Task.FromResult(id == Definition.Id ? Definition : null); }
     public Task<bool> ExistsOpenOperationAsync(Guid id, CancellationToken ct) => Task.FromResult(PublicationOpen);
@@ -79,9 +87,10 @@ internal sealed class FormLifecycleFixture : IFormDraftRepository, IFormPublicat
     public int DocumentRereadNotices { get; private set; }
     public void AddRetirementNotice() { Assert.True(UnitOfWork.InTransaction); RetirementNotices++; }
     public void AddDocumentRereadNotice() { Assert.True(UnitOfWork.InTransaction); DocumentRereadNotices++; }
-    public Task UpdateExpiredResultsAsync(DateTime now, CancellationToken ct) => throw new NotSupportedException();
+    public Task UpdateExpiredResultsAsync(DateTime now, CancellationToken ct, Guid? definitionId = null) => throw new NotSupportedException();
     public Task<BusinessFormPublicationOperation?> GetOperationAsync(Guid actor, Guid request, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormPublicationOperation?> GetOpenOperationAsync(Guid definitionId, Guid requestId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<Guid?> FindOperationDefinitionIdAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormPublicationOperation?> GetByIdAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormVersion?> GetVersionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> CountVersionsAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();

@@ -56,6 +56,8 @@ FormMigrationsTests comprueba en una base nueva la clave diferible de posición 
 
 FormCatalogItemDeletionIntegrationTests usa FormRecipientScenario con una respuesta sembrada y un filtro fijo en el borrador: el 409 `ItemInUse` nombra `records`, `options`, `people` y `forms` sin guardar nada, y la opción que nadie usa se borra y las demás cierran el hueco; un segundo test sostiene el lock de definiciones en otra transacción y comprueba que el borrado espera hasta que se suelta (F16).
 
+EC-3 cubre concurrencia en PostgreSQL. `FormCatalogDeletionIntegrationTests` y `FormCatalogItemDeletionIntegrationTests` comprueban que el borrado espera el guardado de un borrador y devuelve el conflicto de uso del catálogo u opción, incluido un filtro que elige una opción de otro catálogo. `FormPersonAttributeInUseIntegrationTests` hace lo mismo al desactivar un atributo y comprueba que un borrador sin filtros por persona se guarda mientras el lock de atributos está ocupado.
+
 FormCatalogEndpointsTests.Sort ordena por un campo entero con los valores del mismo guardado y lee el resultado en dos páginas: 9 antes que 10, el empate conserva su orden, la opción sin valor queda última y las posiciones son 1..N; una columna desconocida da 400 en `sort.column`. Exporta `sorted-request`.
 
 FormCatalogCapacityIntegrationTests prepara 10.000 filas Manual, incluidas 5.000 inactivas, y prueba el lector real sin seguimiento: una SQL ordenada, sin límite ni offset y con limpieza de sus propios IDs.
@@ -221,7 +223,8 @@ FormQuestionReceivesHttpTests (W3, UC1-A) guarda con PostgreSQL lo que recibe ca
 
 FormSettingsHttpTests lee y guarda Configuración › Formularios con PostgreSQL: 401 sin sesión, 403 sin «Administrar la
 configuración» (también para quien diseña formularios), los valores de hoy con revisión 0, el guardado con su revisión, 409
-`Forms.Settings.RevisionConflict` con otra, 400 en el campo fuera de rango y con un miembro desconocido. FormEntryHttpTests toma el
+`Forms.Settings.RevisionConflict` con otra, 400 en el campo fuera de rango y con un miembro desconocido. Verifica el hit en Redis
+y que el GET conserva los valores confirmados al volver a PostgreSQL con Redis pausado. FormEntryHttpTests toma el
 tamaño por archivo de Configuración en cada pedido y FormReceivedDocumentHttpTests, el plazo de borrado en la bandeja y en la purga
 (no borra un minuto antes). FormRuleHttpTests guarda las dos casillas en «Pedir aprobación» y las rechaza en otra acción;
 FormApprovalHttpTests, que con ellas quien cargó rechaza sin motivo y cuenta en «Por aprobar», y que sin ellas el motivo que falta

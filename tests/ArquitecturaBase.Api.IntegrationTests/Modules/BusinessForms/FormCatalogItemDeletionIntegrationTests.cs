@@ -11,6 +11,7 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -63,7 +64,7 @@ public sealed class FormCatalogItemDeletionIntegrationTests(ApiFactory factory)
         Assert.Equal(3, (await ItemsAsync(scenario, scenario.CatalogId)).Length);
     }
 
-    // F16: the capture and the rules take the definitions' lock first; deleting an option waits for it too, so none of them saves what it names.
+    // F16: deletion still takes the global definitions lock before it locks the catalog.
     [Fact]
     public async Task Deleting_an_option_waits_for_the_lock_of_the_definitions()
     {
@@ -102,6 +103,56 @@ public sealed class FormCatalogItemDeletionIntegrationTests(ApiFactory factory)
         Assert.True(waited);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(new[] { ("CENTRAL", 1), ("SOUTH", 2) }, await ItemsAsync(scenario, scenario.ZoneCatalogId));
+    }
+
+    [Fact]
+    public async Task Deleting_an_option_waits_for_a_draft_filtering_by_it_from_a_different_catalog()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = scenario.Client();
+        var zones = $"/api/forms/catalogs/{scenario.ZoneCatalogId}";
+        var added = Zones(1);
+        added["items"] = new JsonArray(Item("west", "WEST", "Oeste", "West"));
+        using var adding = await client.PutAsJsonAsync(zones, added, Ct);
+        Assert.Equal(HttpStatusCode.OK, adding.StatusCode);
+        var west = (await adding.ReadJsonAsync()).GetProperty("itemIdentityMap").GetProperty("west").GetGuid();
+
+        var connectionString = await scenario.ScopeAsync(services => Task.FromResult(
+            services.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString()));
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using var rowLock = new NpgsqlCommand("""
+            SELECT 1 FROM "FormDefinitions" WHERE "Id" = @definitionId FOR UPDATE
+            """, connection, transaction);
+        rowLock.Parameters.AddWithValue("definitionId", scenario.DefinitionId);
+        Assert.Equal(1, await rowLock.ExecuteScalarAsync(Ct));
+
+        var editing = scenario.SaveDraftAsync(payload =>
+        {
+            FormRecipientScenario.DropMatch(payload, scenario.ZoneFieldId);
+            payload["draft"]!["fields"]![0]!["source"]!["match"]!.AsArray().Add(new JsonObject
+            {
+                ["fieldId"] = scenario.ZoneFieldId.ToString("D"),
+                ["value"] = west.ToString("D"),
+            });
+        }, Ct);
+        Task<HttpResponseMessage>? deleting = null;
+        try
+        {
+            var editingPid = await PostgresLockWait.FindBlockedBackendAsync(transaction, connection.ProcessID, editing, Ct);
+            Assert.NotNull(editingPid);
+            deleting = client.PutAsJsonAsync(zones, Deleting(Zones(2), west), Ct);
+            await PostgresLockWait.FindBlockedBackendAsync(transaction, editingPid.Value, deleting, Ct);
+        }
+        finally
+        {
+            await transaction.RollbackAsync(Ct);
+        }
+
+        await editing.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        using var response = await deleting!.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Assert.Equal(["forms"], await UsesAsync(response, "deleteItemIds[0]"));
     }
 
     private static JsonObject Zones(long revision) => new()

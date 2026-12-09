@@ -22,7 +22,8 @@ internal sealed class BusinessFormRecordConfiguration : IEntityTypeConfiguration
         // The table, the overview and the last response read the current ones (ReplacedByRecordId IS NULL) by number. The
         // unique index above filters the originals and cannot serve them: without this one, each sorts the whole form.
         builder.HasIndex(value => new { value.DefinitionId, value.Number }, "IX_BusinessFormRecords_Current_DefinitionId_Number")
-            .HasFilter("\"ReplacedByRecordId\" IS NULL");
+            .HasFilter("\"ReplacedByRecordId\" IS NULL")
+            .IncludeProperties(value => value.State);
         // Sorting or filtering the table by the date a response was received reads the current ones by that date.
         builder.HasIndex(value => new { value.DefinitionId, value.SubmittedAtUtc }, "IX_BusinessFormRecords_Current_DefinitionId_SubmittedAtUtc")
             .HasFilter("\"ReplacedByRecordId\" IS NULL");

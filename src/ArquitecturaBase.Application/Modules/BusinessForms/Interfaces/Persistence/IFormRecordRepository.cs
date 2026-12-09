@@ -7,6 +7,7 @@ public interface IFormRecordRepository
 {
     Task LockSourceReceiptAsync(Guid sourceReceiptId, CancellationToken cancellationToken);
     Task LockDefinitionsAsync(CancellationToken cancellationToken);
+    Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken);
     Task<BusinessFormCaptureReceipt?> GetReceiptAsync(Guid sourceReceiptId, CancellationToken cancellationToken);
     Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormVersion?> GetVersionAsync(Guid id, CancellationToken cancellationToken);
@@ -18,7 +19,7 @@ public interface IFormRecordRepository
     /// <summary>Which of the options of a catalog are not active (or do not exist): one query for all of them.</summary>
     Task<IReadOnlySet<Guid>> ListInactiveCatalogItemIdsAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
     Task<IReadOnlyList<FormCatalogItemFieldValuesRow>> ListCatalogFieldValuesAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
-    /// <summary>The record, tracked, to correct or void it under the definitions lock.</summary>
+    /// <summary>The record, tracked, to correct or void it under its definition lock.</summary>
     Task<BusinessFormRecord?> GetRecordAsync(Guid recordId, CancellationToken cancellationToken);
     /// <summary>The open approval task of a record, tracked: correcting or voiding the record closes it.</summary>
     Task<BusinessFormTask?> GetOpenTaskAsync(Guid recordId, CancellationToken cancellationToken);

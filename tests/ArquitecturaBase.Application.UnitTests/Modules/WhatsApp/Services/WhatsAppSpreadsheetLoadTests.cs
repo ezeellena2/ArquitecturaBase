@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -42,6 +43,52 @@ public sealed class WhatsAppSpreadsheetLoadTests
             WhatsAppAssistantSpreadsheetPolicy.Notice(Rows(Load(2, 1)), "UTC", "es"));
         Assert.Equal("I got a spreadsheet with 1 row of “Cobranzas”. I prepared the form: check it and confirm it.",
             WhatsAppAssistantSpreadsheetPolicy.Notice(Rows(Load(2, 1)), "UTC", "en"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Spreadsheet_loads_lock_distinct_forms_in_one_order_and_keep_the_spreadsheet_order(bool reverse)
+    {
+        var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
+        var contact = host.Context.Contact;
+        var now = host.Context.Clock.GetUtcNow().UtcDateTime;
+        contact.ChangeMode(WhatsAppConversationMode.Assistant, null, now);
+        var captured = await host.Context.Policy.CaptureAsync(contact, null, Ct);
+        Assert.True(captured.IsSuccess);
+        var row = WhatsAppAssistantRequest.Create(Guid.NewGuid(), contact.Id, host.SourceId, host.Context.Subject.Id,
+            host.Context.Subject.Id, WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision,
+            JsonSerializer.Serialize(captured.Value.Context, JsonSerializerOptions.Web), now, now.AddHours(1));
+        Assert.True(row.CarryAttachment(host.SourceId));
+
+        var prefill = host.Forms.Prefill.Value;
+        var first = prefill.Form with { DefinitionId = new Guid("00000000-0000-0000-0000-000000000001") };
+        var second = prefill.Form with { DefinitionId = new Guid("00000000-0000-0000-0000-000000000002"), VersionId = Guid.NewGuid() };
+        host.Forms.OfferedForms = [first, second];
+        StructuredFormSelectionRow[] forms = reverse ? [second, first, second] : [first, second, first];
+        var sending = WhatsAppAssistantAcceptanceFixture.CreateSending(host);
+        var acceptance = WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending);
+        var proposalId = Guid.NewGuid();
+        var loads = new List<WhatsAppAssistantSpreadsheetLoad>();
+        foreach (var form in forms)
+        {
+            var values = prefill with { Form = form };
+            var context = await sending.ResolveProposedAsync(contact.Id, values, null, Ct);
+            Assert.True(context.IsSuccess);
+            var proposal = new StructuredRecordAssistantProposal(proposalId, "forms.load", 1,
+                new("qualified-model", 1, "instructions", 1, now, "whatsapp-assistant"));
+            loads.Add(new(new(Guid.NewGuid(), context.Value, values, [], null, proposal, "Fila reconocida", now.AddHours(1)),
+                $"Fila {loads.Count + 1}", "Prellenado"));
+        }
+
+        var terminal = new WhatsAppAssistantTerminalResponse(proposalId, "Planilla recibida", "es") { Loads = loads };
+        var accepted = await host.UnitOfWork.ExecuteInTransactionAsync(ct => acceptance.AcceptAsync(contact, row, terminal, ct), CommitPolicy.OnSuccess, Ct);
+
+        Assert.True(accepted.IsSuccess);
+        Assert.Equal([("lock", first.DefinitionId), ("lock", second.DefinitionId), .. forms.Select(form => ("validate", form.DefinitionId))],
+            host.Forms.SelectionOperations);
+        Assert.Equal(forms.Select(form => form.DefinitionId), host.Sessions.Rows.Select(session => session.DefinitionId));
+        Assert.Equal([terminal.Body, .. loads.Select(load => load.Body)], host.Conversation.Outgoing.Select(message => message.Body));
     }
 
     // Rule B4: each repeated row says where it is, the response it repeats or the row of the same spreadsheet it is equal to.

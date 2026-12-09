@@ -116,6 +116,7 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
     { PreviewRecipient = id; return Task.FromResult(Preview); }
     public Task LockSourceReceiptAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task LockDefinitionsAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task LockDefinitionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task LockFoldersAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormCaptureReceipt?> GetReceiptAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();

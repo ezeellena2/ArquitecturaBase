@@ -30,8 +30,10 @@ internal sealed class FormWorkflowService(FormWorkflowReadPolicy readPolicy,IFor
         if(!await permissions.HasPermissionAsync(actor.Value,BusinessFormsPermissions.RulesManage,cancellationToken))return FormDefinitionErrors.Forbidden;
         var changed=await unitOfWork.ExecuteInTransactionAsync(async ct=>
         {
-            await drafts.LockDefinitionsAsync(ct);
+            var definitionId=await runs.FindDefinitionIdAsync(runId,ct);
+            if(definitionId is {} targetDefinitionId)await drafts.LockDefinitionAsync(targetDefinitionId,ct);
             if(!await access.StillAllowedAsync(actor.Value,ct)||!await permissions.HasPermissionAsync(actor.Value,BusinessFormsPermissions.RulesManage,ct))return Result.Failure(FormDefinitionErrors.Forbidden);
+            if(definitionId is null)return Result.Failure(FormActionErrors.NotFound);
             var run=await runs.GetAsync(runId,ct);if(run is null||run.RecordId!=recordId)return Result.Failure(FormActionErrors.NotFound);
             var now=timeProvider.GetUtcNow().UtcDateTime;
             Result outcome;

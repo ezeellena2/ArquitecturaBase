@@ -22,7 +22,7 @@ Por área:
 
 ## Al modificar
 
-- Locks sólo con `FormAdvisoryLockKeys` (`forms:`): actor/UUID antes de `forms:definitions`, el lock global que serializa borrador, publicación, reglas, diseño, sugerencias, aprobación, baja y numeración. `forms:catalog:{id}` cubre la edición del catálogo y la captura Manual, antes de numerar; `forms:capture:` y `forms:missing-requests` cubren captura y pedidos; `forms:folders`, todo cambio de carpetas, siempre después de los demás.
+- Locks sólo con `FormAdvisoryLockKeys` (ADR 0044): recibo → global si corresponde → definición → atributos de personas → clave de catálogo → catálogos ordenados → carpetas. `forms:missing-requests` cubre los pedidos.
 - La pertenencia es por FK compuestas `(DefinitionId, Id)`: punteros activos, versión, campo, regla y diseño. Las revisiones (reglas, PDF, sugerencias) son inmutables con índice único definición/revisión; punteros, `Revision` y fences son tokens de concurrencia.
 - Una columna nueva no reescribe versiones, manifiestos, hashes, bindings ni capturas.
 - La presentación histórica abre manifiestos por lote con su contexto exacto; si falta o no coincide, falla. El seeder sólo completa presentación ausente desde el manifiesto de su operación, sin guardar ni tocar esquema, hash ni operaciones.

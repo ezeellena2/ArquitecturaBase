@@ -27,7 +27,7 @@ internal sealed class CapturingStructuredFormSource : IStructuredFormSource
         return Task.FromResult(Preparation with { Culture = Preparation.Culture ?? recipientCulture });
     }
 
-    public Task LockSelectionAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<StructuredFormSelectionRow?> FindAsync(Guid recipientUserId, string recipientCulture, Guid definitionId,
         Guid versionId, CancellationToken cancellationToken) =>

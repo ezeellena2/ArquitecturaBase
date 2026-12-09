@@ -5,6 +5,11 @@ public interface IFormDraftRepository
 {
     Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken cancellationToken);
     Task LockDefinitionsAsync(CancellationToken cancellationToken);
+    Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken);
+    Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);
+    Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
+        bool usesPersonAttributes, CancellationToken cancellationToken);
+    Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormDefinition?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormDraftChange?> GetChangeAsync(Guid actor, Guid requestId, CancellationToken cancellationToken);
     Task<bool> ExistsPrefixAsync(string prefix, Guid exceptId, CancellationToken cancellationToken);
@@ -15,5 +20,5 @@ public interface IFormDraftRepository
     void Remove(BusinessFormDefinition definition);
     void AddChange(BusinessFormDraftChange change);
     void AddRetirementNotice();
-    Task UpdateExpiredResultsAsync(DateTime nowUtc, CancellationToken cancellationToken);
+    Task UpdateExpiredResultsAsync(DateTime nowUtc, CancellationToken cancellationToken, Guid? definitionId = null);
 }

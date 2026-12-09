@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Channels;
 
 internal sealed class DisabledStructuredFormRetirementSource : IStructuredFormRetirementSource
 {
-    public Task LockSelectionAsync(CancellationToken cancellationToken)
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;

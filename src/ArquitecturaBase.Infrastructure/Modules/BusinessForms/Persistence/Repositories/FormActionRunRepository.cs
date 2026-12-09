@@ -10,6 +10,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Repo
 
 internal sealed class FormActionRunRepository(ApplicationDbContext db, IMessageOutbox outbox) : IFormActionRunRepository
 {
+    public Task<Guid?> FindDefinitionIdAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<BusinessFormActionRun>().Where(run => run.Id == id).Select(run => (Guid?)run.DefinitionId).SingleOrDefaultAsync(cancellationToken);
+
     public Task<BusinessFormRecord?> GetRecordAsync(Guid recordId, CancellationToken cancellationToken) =>
         db.Set<BusinessFormRecord>().SingleOrDefaultAsync(record => record.Id == recordId, cancellationToken);
 

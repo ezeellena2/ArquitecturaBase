@@ -24,7 +24,7 @@ Todas las entradas nuevas usan exclusivamente `RedisCache.GetOrCreateInOwnScopeA
 | Ticket | Adaptador dueño | Clave `RedisCacheKey` | TTL | Predicado `keep` | Invalidación post-commit | Si Redis cae (`RedisCache.IsUnavailable`) |
 |---|---|---|---|---|---|---|
 | `EC-1` | `SystemSettingsCache` (existente) | `settings:presentation:v4` / `settings:branding:v2` | 60 s | `true` | `SystemSettingsService.UpdateAsync` y `BrandImageService.{Upload,Delete}Async` | Lee PostgreSQL (`SystemSettingsReader`) |
-| `EC-3` | `FormSettingsCache` (**nuevo** en `Infrastructure/Modules/BusinessForms/Caching/`) | `forms:settings:v1` | 60 s | `true` | `FormSettingsService.UpdateAsync` | Lee PostgreSQL (`FormSettingsReader`) |
+| `EC-3` | `FormSettingsCache` (**nuevo** en `Infrastructure/Modules/BusinessForms/Caching/`) | `settings:forms:v1` | 60 s | `true` | `FormSettingsService.UpdateAsync` | Lee PostgreSQL (`FormSettingsReader`) |
 | `EC-8` | `HelpdeskSettingsCache` (**nuevo** en `Infrastructure/Modules/Helpdesk/Caching/`) | `helpdesk:settings:v1` | 60 s | `true` | `HelpdeskSettingsService.UpdateAsync` | Lee PostgreSQL (`HelpdeskSettingsReader`) |
 | `EC-8` | `HelpdeskJiraMetadataCache` (**nuevo** en `Infrastructure/Modules/Helpdesk/Jira/`) | `helpdesk:jira:createmeta:v1:{projectKey}:{issueTypeId}` | 30 min | `result is HelpdeskClassificationOptionsResult.Listed` | Expiración por TTL (y descarte si `ClassificationRejected`) | Consulta Jira directo |
 | `EC-9` | `WhatsAppSettingsCache` (**nuevo** en `Infrastructure/Modules/WhatsApp/Caching/`) | `whatsapp:settings:v1` | 60 s | `true` | `WhatsAppSettingsService.UpdateAsync` | Lee PostgreSQL (`WhatsAppSettingsReader`) |
@@ -177,18 +177,18 @@ public enum BusinessFormCatalogReferenceKind
 ### EC-3 · Formularios: candado por definición (`forms:definition:{id}`), índices base, `NULLS LAST` y menú/contadores
 
 #### Backend (`ArquitecturaBase`)
-- `docs/decisions/0043-indice-de-referencias-de-catalogos-y-locks-por-definicion.md` (**nuevo**) y `docs/decisions/README.md` (**cambia**).
+- `docs/decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md` (**nuevo**) y `docs/decisions/README.md` (**cambia**).
 - `src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Persistence/FormAdvisoryLockKeys.cs` (**cambia**): agrega `public static string Definition(Guid definitionId) => $"forms:definition:{definitionId:N}";`.
 - `IFormDefinitionRepository.cs` y `FormDefinitionRepository.cs` (**cambian**): agregan `LockDefinitionAsync(Guid definitionId, CancellationToken ct)` (conservando `LockDefinitionsAsync` exclusivamente para unicidad de nombres y prefijos).
 - Servicios que migran de `LockDefinitionsAsync` a `LockDefinitionAsync(id)` (**cambian**): `BusinessFormRecordRecorder.cs`, `FormRecordVoidService.cs`, `FormApprovalService.cs`, `FormRuleService.cs`, `FormPdfDesignService.cs`, `FormSuggestionService.cs`, `FormPublicationAcceptanceService.cs`, `FormPublicationDispatchService.cs`, `FormLifecycleService.cs`, y `FormDraftService.cs` (que toma `LockDefinitionsAsync` + `LockDefinitionAsync(id)` **sólo** cuando crea o cambia `Name`/`Prefix`, y únicamente `LockDefinitionAsync(id)` en ediciones de esquema). Además, `FormRuleService` y `FormPublicationAcceptanceService` validan opciones inmutables/lecturas pesadas antes de abrir el lock o con consultas puntuales.
 - `tests/ArquitecturaBase.ArchitectureTests/Modules/BusinessForms/FormsTransactionContribution.cs` y `AdvisoryLockKeysTests.cs` (**cambian**): registran el prefijo `forms:definition:` y su orden.
-- `src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Caching/FormSettingsCache.cs` (**nuevo**), `FormSettingsReader.cs` y `FormSettingsService.cs` (**cambian**): caché Redis `forms:settings:v1` (TTL 60 s, invalidación post-commit, fallback a PostgreSQL en `RedisCache.IsUnavailable`).
-- `src/ArquitecturaBase.Infrastructure/Persistence/Extensions/QueryableExtensions.cs` (**cambia**): evita duplicar subconsultas en órdenes anulables proyectando la clave en un paso intermedio `.Select(x => new { Row = x, Key = ... })` antes de ordenar por `Key == null`, `Key` y `Id`.
+- `src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Caching/FormSettingsCache.cs` (**nuevo**), `FormSettingsReader.cs` y `FormSettingsService.cs` (**cambian**): caché Redis `settings:forms:v1` (TTL 60 s, invalidación post-commit, fallback a PostgreSQL en `RedisCache.IsUnavailable`).
+- `src/ArquitecturaBase.Infrastructure/Persistence/Extensions/QueryableExtensions.cs` (**cambia**): proyecta una sola vez las subconsultas anulables compatibles con `FirstOrDefault` y ordena sobre la clave proyectada.
 - Configuraciones EF (**cambian**) + migración `AddBusinessFormsCoreScalabilityIndexes` (**nueva**):
   - `BusinessFormDraftChangeConfiguration.cs`: índice `(DefinitionId, ConfirmedRevision, Id)` descendente en `ConfirmedRevision` e `Id`.
   - `BusinessFormRecordConfiguration.cs`: `.IncludeProperties(value => value.State)` en `IX_BusinessFormRecords_Current_DefinitionId_Number`.
   - `BusinessFormActionRunConfiguration.cs`: índice parcial `IX_BusinessFormActionRuns_Open_NextCheckAtUtc` sobre `(State, NextCheckAtUtc, AcceptedAtUtc)` con `.HasFilter("\"State\" IN ('Waiting', 'Running')")`.
-- `FormActionRunReader.cs`, `FormDocumentReadingReader.cs`, `FormRuleReader.cs`, `FormResponseReader.cs`, `FormOverviewReader.cs`, `FormLifecycleReader.cs`, `FormDefinitionReadPolicy.cs`, `FormMissingRequestReader.cs` y `FormFolderReader.cs` (**cambian**): aplican predicados de índice líder, `MIN` en SQL para runs pendientes y unificación de subconsultas.
+- `FormActionRunReader.cs`, `FormDocumentReadingReader.cs`, `FormRuleReader.cs`, `FormResponseReader.cs`, `FormOverviewReader.cs`, `FormLifecycleReader.cs`, `FormDefinitionReadPolicy.cs` y `FormMissingRequestReader.cs` (**cambian**): aplican predicados de índice líder, `MIN` en SQL para runs pendientes y unificación de subconsultas.
 
 #### Frontend (`ArquitecturaBaseFront`)
 - `src/app/FormOverviewShell.tsx`, `src/features/business-forms/hooks/useApprovalQueries.ts` y `useReceivedDocuments.ts` (**cambian**): conservan los contadores montados con `staleTime: 30_000, gcTime: 60_000` (limpiados al cambiar `owner`) para no re-ejecutar SQL en cada apertura/cierre del panel lateral.
@@ -295,7 +295,7 @@ public enum BusinessFormCatalogReferenceKind
 ### EC-8 · Soporte y Documentos recibidos: Jira en segundo plano, caché Redis, índices y video en streaming HTTP 206
 
 #### Backend (`ArquitecturaBase`)
-- `docs/decisions/0044-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md` (**nuevo**) y `docs/decisions/README.md` (**cambia**).
+- `docs/decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md` (**nuevo**) y `docs/decisions/README.md` (**cambia**).
 - `Domain/Modules/Helpdesk/HelpdeskSync.cs` (**cambia**): agrega `long SyncRevision { get; private set; }` (incrementado únicamente cuando una sincronización cambia efectivamente el estado, comentarios o borrado de al menos un pedido) y `bool SyncInProgress` / `LastRequestedTicketId`.
 - `Application/Modules/Helpdesk/Services/HelpdeskSyncService.cs`, `HelpdeskSyncRoundService.cs` (**nuevo**), `Infrastructure/Modules/Helpdesk/Messaging/HelpdeskSyncPendingHandler.cs` (**nuevo**), `HelpdeskSyncStartup.cs` (**nuevo**) y `Jobs/HelpdeskJiraSyncJob.cs` (**nuevo**):
   - `POST /api/helpdesk/refresh` pasa a `RequestRefreshAsync(Guid? requestId, CancellationToken ct)`: valida acceso si viene `requestId`, si venció la ventana de 1 min marca pendiente y publica `HelpdeskSyncPending(requestId)` en el outbox hacia la cola secuencial `helpdesk-sync`, y devuelve de inmediato `HelpdeskRefreshResponse(long SyncRevision, bool Syncing, bool LastSyncFailed)` en `< 50 ms` sin tocar Jira en el hilo HTTP.

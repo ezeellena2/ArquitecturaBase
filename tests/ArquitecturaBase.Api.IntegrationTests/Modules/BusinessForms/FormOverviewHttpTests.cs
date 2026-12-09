@@ -9,6 +9,7 @@ using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -177,6 +178,42 @@ public sealed partial class FormPublicationEndpointsTests
             Assert.NotEmpty(recorder.Commands);
             Assert.DoesNotContain(recorder.Commands, command => command.Sql.Contains("SchemaJson", StringComparison.Ordinal)
                 || command.Sql.Contains("ProtectedManifest", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public async Task Overview_counts_current_responses_with_the_covering_index()
+    {
+        using var reader = await OperatorAsync([BusinessFormsPermissions.RecordsRead]);
+        var seeded = await SeedSheetCoreAsync(reader, 3, null, []);
+        using var response = await reader.GetAsync("/api/forms/overview?search=" + seeded.Prefix, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(3, OverviewRow(await response.ReadJsonAsync()).GetProperty("responseCount").GetInt64());
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            // Check the overview's correlated count for one definition, independently of the joins that load the page.
+            // Vacuum marks the freshly seeded pages all-visible, so PostgreSQL can price the scan without heap reads.
+            await db.Database.ExecuteSqlRawAsync("""
+                VACUUM (ANALYZE) "BusinessFormRecords"
+                """, Ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off", Ct);
+            await using var explain = db.Database.GetDbConnection().CreateCommand();
+            explain.Transaction = transaction.GetDbTransaction();
+            explain.CommandText = """
+                EXPLAIN (FORMAT JSON) SELECT count(*)
+                FROM "BusinessFormRecords"
+                WHERE "ReplacedByRecordId" IS NULL AND "State" <> 'Voided' AND "DefinitionId" = @definitionId
+                """;
+            var definitionId = explain.CreateParameter();
+            definitionId.ParameterName = "definitionId";
+            definitionId.Value = seeded.Id;
+            explain.Parameters.Add(definitionId);
+            using var plan = JsonDocument.Parse(Assert.IsType<string>(await explain.ExecuteScalarAsync(Ct)));
+            var scan = Assert.Single(plan.RootElement[0].GetProperty("Plan").GetProperty("Plans").EnumerateArray());
+            Assert.Equal("Index Only Scan", scan.GetProperty("Node Type").GetString());
+            Assert.Equal("IX_BusinessFormRecords_Current_DefinitionId_Number", scan.GetProperty("Index Name").GetString());
         });
     }
 

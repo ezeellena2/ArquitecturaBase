@@ -38,7 +38,7 @@ internal sealed class WhatsAppFlowDeprecationFixture : IWhatsAppFlowRepository, 
     }
     public WhatsAppFlowDeprecationService Service() => new(this, this, this, this, UnitOfWork, Clock,
         NullLogger<WhatsAppFlowDeprecationService>.Instance);
-    public Task LockSelectionAsync(CancellationToken cancellationToken)
+    public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken)
     { Assert.True(UnitOfWork.InTransaction); Locks.Add("Definitions"); return Task.CompletedTask; }
     public Task LockAsync(Guid neutralOperationId, CancellationToken cancellationToken)
     { Assert.True(UnitOfWork.InTransaction); Assert.Equal("Definitions", Locks[^1]); Locks.Add("Flow"); return Task.CompletedTask; }

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using ArquitecturaBase.Application.Common.Pagination;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
@@ -7,6 +8,26 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Extensions;
 
 public static class QueryableExtensions
 {
+    private static readonly MethodInfo LateralizeStepMethod =
+        typeof(QueryableExtensions).GetMethod(nameof(LateralizeStep), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static readonly MethodInfo QueryableWhereMethod =
+        typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(method => method.Name == nameof(Queryable.Where)
+                && method.GetParameters() is [_, { ParameterType: { IsGenericType: true } predicateType }]
+                && predicateType.GetGenericArguments()[0].GetGenericArguments().Length == 2);
+
+    private static readonly MethodInfo QueryableTakeMethod =
+        typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(method => method.Name == nameof(Queryable.Take)
+                && method.GetParameters() is [_, { ParameterType: var countType }]
+                && countType == typeof(int));
+
+    private static readonly MethodInfo QueryableDefaultIfEmptyMethod =
+        typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(method => method.Name == nameof(Queryable.DefaultIfEmpty)
+                && method.GetParameters().Length == 1);
+
     /// <summary>
     /// Ordena por un campo de la lista blanca (sin distinguir mayúsculas) con la regla de todas las tablas (OT1-C, 2026-11-22):
     /// lo vacío va al final en los dos sentidos; un enum (un estado, un tipo) ordena por su valor, que es el orden en que se
@@ -55,16 +76,17 @@ public static class QueryableExtensions
         IReadOnlyList<SortKey<T>> keys = sort is null
             ? defaultOrder
             : [new SortKey<T>(Field(sortableFields, sort.Field), sort.Descending), .. defaultOrder];
+
         // PostgreSQL (the only database of the template) already puts NULL last in an ASC: there an extra «is null» term is
         // only needed in a DESC or for a field with several keys, and it would repeat the key, which may be a subquery.
         var nullsLastWhenAscending = query.Provider is IAsyncQueryProvider;
-        IOrderedQueryable<T>? ordered = null;
-        foreach (var key in keys)
-        {
-            ordered = OrderBy(query, ordered, key, nullsLastWhenAscending);
-        }
+        var rootParameter = Expression.Parameter(typeof(T), "row");
+        var normalizedKeys = keys
+            .Select(key => (Body: ParameterRebinder.Replace(key.Key.Body, key.Key.Parameters[0], rootParameter), key.Descending))
+            .ToArray();
+        var normalizedTieBreaker = ParameterRebinder.Replace(tieBreaker.Body, tieBreaker.Parameters[0], rootParameter);
 
-        return ordered is null ? query.OrderBy(tieBreaker) : ordered.ThenBy(tieBreaker);
+        return ApplyCore<T, T>(query, rootParameter, rootParameter, normalizedKeys, normalizedTieBreaker, nullsLastWhenAscending);
     }
 
     /// <summary>
@@ -93,27 +115,131 @@ public static class QueryableExtensions
         return new PagedResult<T>(items, request.Page, request.PageSize, totalCount);
     }
 
+    // EC-3: When an EF Core query orders by a nullable scalar subquery descending (or inside a multi-part key), emitting both
+    // «subquery IS NULL» and «subquery DESC» in ORDER BY would evaluate the correlated subquery twice per row. Lateralizing the
+    // subquery once via SelectMany(Take(1).DefaultIfEmpty()) produces a single LEFT JOIN LATERAL in SQL while keeping a single
+    // outer SELECT and FROM (preserving FormRecordNavigationSql).
+    private static IQueryable<T> ApplyCore<TCurrent, T>(
+        IQueryable<TCurrent> currentQuery,
+        ParameterExpression currentParameter,
+        Expression rootAccess,
+        (Expression Body, bool Descending)[] keys,
+        Expression tieBreakerBody,
+        bool nullsLastWhenAscending)
+    {
+        if (nullsLastWhenAscending && FindRepeatableSubquery(keys, currentParameter) is { } subquery)
+        {
+            return (IQueryable<T>)LateralizeStepMethod
+                .MakeGenericMethod(typeof(TCurrent), subquery.Type, typeof(T))
+                .Invoke(null, [currentQuery, currentParameter, rootAccess, keys, tieBreakerBody, subquery, nullsLastWhenAscending])!;
+        }
+
+        IOrderedQueryable<TCurrent>? ordered = null;
+        foreach (var (body, descending) in keys)
+        {
+            ordered = OrderBy(currentQuery, ordered, currentParameter, body, descending, nullsLastWhenAscending);
+        }
+
+        var tieBreaker = Lambda<TCurrent>(tieBreakerBody, currentParameter);
+        var finalOrdered = ordered is null ? currentQuery.OrderBy(tieBreaker) : ordered.ThenBy(tieBreaker);
+
+        return typeof(TCurrent) == typeof(T)
+            ? (IQueryable<T>)finalOrdered
+            : finalOrdered.Select(Expression.Lambda<Func<TCurrent, T>>(rootAccess, currentParameter));
+    }
+
+    private static IQueryable<T> LateralizeStep<TCurrent, TElement, T>(
+        IQueryable<TCurrent> currentQuery,
+        ParameterExpression currentParameter,
+        Expression rootAccess,
+        (Expression Body, bool Descending)[] keys,
+        Expression tieBreakerBody,
+        MethodCallExpression subquery,
+        bool nullsLastWhenAscending)
+    {
+        var source = subquery.Arguments[0];
+        if (subquery.Arguments.Count == 2)
+        {
+            source = Expression.Call(QueryableWhereMethod.MakeGenericMethod(typeof(TElement)), source, subquery.Arguments[1]);
+        }
+
+        var taken = Expression.Call(QueryableTakeMethod.MakeGenericMethod(typeof(TElement)), source, Expression.Constant(1));
+        var lateralSource = Expression.Call(QueryableDefaultIfEmptyMethod.MakeGenericMethod(typeof(TElement)), taken);
+        var collectionSelector = Expression.Lambda<Func<TCurrent, IEnumerable<TElement>>>(lateralSource, currentParameter);
+
+        var nextQuery = currentQuery.SelectMany(
+            collectionSelector,
+            (row, key) => new SortCarrier<TCurrent, TElement> { Row = row, Key = key! });
+
+        var nextParameter = Expression.Parameter(typeof(SortCarrier<TCurrent, TElement>), "carrier");
+        var rowProperty = Expression.Property(nextParameter, nameof(SortCarrier<TCurrent, TElement>.Row));
+        var keyProperty = Expression.Property(nextParameter, nameof(SortCarrier<TCurrent, TElement>.Key));
+
+        var nextKeys = keys
+            .Select(key => (Body: SubqueryRebinder.Replace(key.Body, subquery, keyProperty, currentParameter, rowProperty), key.Descending))
+            .ToArray();
+        var nextTieBreaker = ParameterRebinder.Replace(tieBreakerBody, currentParameter, rowProperty);
+        var nextRootAccess = ParameterRebinder.Replace(rootAccess, currentParameter, rowProperty);
+
+        return ApplyCore<SortCarrier<TCurrent, TElement>, T>(
+            nextQuery, nextParameter, nextRootAccess, nextKeys, nextTieBreaker, nullsLastWhenAscending);
+    }
+
+    private static MethodCallExpression? FindRepeatableSubquery(
+        (Expression Body, bool Descending)[] keys,
+        ParameterExpression currentParameter)
+    {
+        foreach (var (body, descending) in keys)
+        {
+            var parts = Parts(body);
+            if (!descending && parts.Length <= 1)
+            {
+                continue;
+            }
+
+            foreach (var part in parts)
+            {
+                if (!CanBeEmpty(part))
+                {
+                    continue;
+                }
+
+                if (SubqueryFinder.Find(part, currentParameter) is { } found)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static Expression<Func<T, object?>> Field<T>(IReadOnlyDictionary<string, Expression<Func<T, object?>>> sortableFields, string field) =>
         sortableFields.FirstOrDefault(candidate => string.Equals(candidate.Key, field, StringComparison.OrdinalIgnoreCase)).Value
         ?? throw new InvalidOperationException($"'{field}' is not in the sort whitelist.");
 
     // One field may be several keys (an anonymous type). It is empty when any of them is null, and an empty field goes last
     // in both directions: Postgres alone would put NULL first in a DESC.
-    private static IOrderedQueryable<T> OrderBy<T>(IQueryable<T> query, IOrderedQueryable<T>? ordered, SortKey<T> key, bool nullsLastWhenAscending)
+    private static IOrderedQueryable<T> OrderBy<T>(
+        IQueryable<T> query,
+        IOrderedQueryable<T>? ordered,
+        ParameterExpression parameter,
+        Expression body,
+        bool descending,
+        bool nullsLastWhenAscending)
     {
-        var parameter = key.Key.Parameters[0];
-        var parts = Parts(key.Key.Body);
+        var parts = Parts(body);
         var empty = parts.Where(CanBeEmpty)
             .Select(part => (Expression)Expression.Equal(part, Expression.Constant(null, part.Type)))
             .Aggregate((Expression?)null, (all, next) => all is null ? next : Expression.OrElse(all, next));
-        if (empty is not null && (key.Descending || parts.Length > 1 || !nullsLastWhenAscending))
+        if (empty is not null && (descending || parts.Length > 1 || !nullsLastWhenAscending))
         {
             ordered = Then(query, ordered, Lambda<T>(empty, parameter), descending: false);
         }
 
         foreach (var part in parts)
         {
-            ordered = Then(query, ordered, Lambda<T>(Ordinal(part), parameter), key.Descending);
+            ordered = Then(query, ordered, Lambda<T>(Ordinal(part), parameter), descending);
         }
 
         return ordered ?? throw new InvalidOperationException("A sort key has no parts.");
@@ -155,4 +281,96 @@ public static class QueryableExtensions
 
     private static Expression<Func<T, object?>> Lambda<T>(Expression body, ParameterExpression parameter) =>
         Expression.Lambda<Func<T, object?>>(body.Type == typeof(object) ? body : Expression.Convert(body, typeof(object)), parameter);
+
+    private sealed class SortCarrier<TRow, TKey>
+    {
+        public TRow Row { get; init; } = default!;
+        public TKey Key { get; init; } = default!;
+    }
+
+    private sealed class ParameterRebinder(ParameterExpression source, Expression replacement) : ExpressionVisitor
+    {
+        public static Expression Replace(Expression expression, ParameterExpression source, Expression replacement) =>
+            source == replacement ? expression : new ParameterRebinder(source, replacement).Visit(expression);
+
+        protected override Expression VisitParameter(ParameterExpression node) => node == source ? replacement : base.VisitParameter(node);
+    }
+
+    private sealed class SubqueryRebinder(
+        MethodCallExpression target,
+        Expression targetReplacement,
+        ParameterExpression sourceParameter,
+        Expression parameterReplacement) : ExpressionVisitor
+    {
+        public static Expression Replace(
+            Expression expression,
+            MethodCallExpression target,
+            Expression targetReplacement,
+            ParameterExpression sourceParameter,
+            Expression parameterReplacement) =>
+            new SubqueryRebinder(target, targetReplacement, sourceParameter, parameterReplacement).Visit(expression)!;
+
+        public override Expression? Visit(Expression? node) => node == target ? targetReplacement : base.Visit(node);
+
+        protected override Expression VisitParameter(ParameterExpression node) =>
+            node == sourceParameter ? parameterReplacement : base.VisitParameter(node);
+    }
+
+    private sealed class SubqueryFinder(ParameterExpression rootParameter) : ExpressionVisitor
+    {
+        private MethodCallExpression? _found;
+
+        public static MethodCallExpression? Find(Expression expression, ParameterExpression rootParameter)
+        {
+            var finder = new SubqueryFinder(rootParameter);
+            finder.Visit(expression);
+            return finder._found;
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (_found is not null)
+            {
+                return node;
+            }
+
+            // Take(1).DefaultIfEmpty() has the same meaning as FirstOrDefault with an optional predicate.
+            // A nested lambda may bind parameters that cannot be moved into the lateral query.
+            if (node.Method.DeclaringType == typeof(Queryable)
+                && node.Method.Name == nameof(Queryable.FirstOrDefault)
+                && node.Arguments is [_] or [_, UnaryExpression { NodeType: ExpressionType.Quote }]
+                && CanBeEmpty(node)
+                && ParameterDetector.Contains(node, rootParameter))
+            {
+                _found = node;
+                return node;
+            }
+
+            return base.VisitMethodCall(node);
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node) => node;
+    }
+
+    private sealed class ParameterDetector(ParameterExpression target) : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool Contains(Expression expression, ParameterExpression target)
+        {
+            var detector = new ParameterDetector(target);
+            detector.Visit(expression);
+            return detector._found;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            if (node == target)
+            {
+                _found = true;
+            }
+
+            return base.VisitParameter(node);
+        }
+    }
 }

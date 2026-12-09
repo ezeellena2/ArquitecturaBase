@@ -375,7 +375,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         var (first, firstForm) = await PublishedRequestAsync(scenario, designer);
         var (second, secondForm) = await PublishedRequestAsync(scenario, designer);
         // Two copies of the server over the same database, with a share of three re-reads a business day per person in Configuración › Formularios.
-        await scenario.DbAsync(async db => { await FormSettingsTestData.SaveAsync(db, Ct, dailyRereadsPerAsker: 3); return true; });
+        await scenario.ScopeAsync(async services => { await FormSettingsTestData.SaveAsync(services, Ct, dailyRereadsPerAsker: 3); return true; });
         await using var one = scenario.Host.WithWebHostBuilder(_ => { });
         await using var two = scenario.Host.WithWebHostBuilder(_ => { });
         static FormDocumentRereadProcessor Worker(WebApplicationFactory<Program> host) =>

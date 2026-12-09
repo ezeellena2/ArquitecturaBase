@@ -16,8 +16,8 @@ internal sealed class FormRuleReader(ApplicationDbContext dbContext) : IFormRule
         if (definition is null) return null;
         var schemas = await dbContext.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.DefinitionId == definitionId
             && (dbContext.Set<BusinessFormDefinition>().Any(value => value.Id == definitionId && value.ActiveVersionId == version.Id)
-                || dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.VersionId == version.Id && operation.State == FormPublicationState.Published)
-                || dbContext.Set<BusinessFormRecord>().Any(record => record.VersionId == version.Id)))
+                || dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == definitionId && operation.VersionId == version.Id && operation.State == FormPublicationState.Published)
+                || dbContext.Set<BusinessFormRecord>().Any(record => record.DefinitionId == definitionId && record.VersionId == version.Id)))
             .OrderByDescending(version => version.Number).Select(version => new FormRuleSchemaRow(version.Number, version.SchemaJson)).ToArrayAsync(cancellationToken);
         return new(definition.Id, definition.NameJson, definition.Culture, definition.SchemaJson, schemas)
             { StandardKey = definition.StandardKey, StandardBindingsJson = definition.StandardBindingsJson };

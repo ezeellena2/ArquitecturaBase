@@ -12,7 +12,8 @@ public interface IStructuredFormSource
     Task<Result<StructuredFormPrefillResponse>> ValidatePrefillAsync(StructuredFormPrefillRequest request, CancellationToken cancellationToken);
     Task<StructuredFormPreparationResponse> PrepareAsync(Guid recipientUserId, string recipientCulture,
         Guid definitionId, Guid versionId, bool forSending, CancellationToken cancellationToken);
-    Task LockSelectionAsync(CancellationToken cancellationToken);
+    /// <summary>Serializes selecting this definition with changes to its lifecycle in the caller's transaction.</summary>
+    Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken);
     Task<StructuredFormSelectionRow?> FindAsync(Guid recipientUserId, string recipientCulture, Guid definitionId, Guid versionId, CancellationToken cancellationToken);
     Task<StructuredFormSelectionRow?> FindAcceptedSessionAsync(Guid recipientUserId, string recipientCulture, Guid definitionId, Guid versionId, CancellationToken cancellationToken);
     /// <summary>The published forms the assistant can send, for the configuration of its cases; not tied to a recipient.</summary>

@@ -10,23 +10,28 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 internal sealed class FormLifecycleReader(ApplicationDbContext dbContext) : IFormLifecycleReader
 {
     public async Task<IReadOnlyList<FormLifecycleStoredRow>> ListFactsAsync(IReadOnlyCollection<Guid> definitionIds,
-        CancellationToken cancellationToken) =>
-        await dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definitionIds.Contains(definition.Id))
-            .Select(definition => new FormLifecycleStoredRow(definition.Id, definition.Revision, definition.Prefix,
-                definition.ActiveVersionId,
-                (dbContext.Set<BusinessFormVersion>().Where(version => version.DefinitionId == definition.Id)
-                    .Select(version => (long?)version.Number).Max() ?? 0) + 1,
-                definition.LastRecordNumber,
-                dbContext.Set<BusinessFormTask>().Count(task => task.DefinitionId == definition.Id && task.State == FormTaskState.Open),
-                definition.DeactivatedAtUtc,
-                definition.DeactivatedBy == null ? null : new FormAuthorResponse(definition.DeactivatedBy.Value,
-                    dbContext.Users.Where(user => user.Id == definition.DeactivatedBy).Select(user => user.DisplayName).FirstOrDefault()),
-                dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == definition.Id
-                    && operation.State != FormPublicationState.Published && operation.State != FormPublicationState.Failed),
-                // Every version was published only in the app: nothing to deprecate in a channel when it is deleted.
-                dbContext.Set<BusinessFormVersion>().Any(version => version.DefinitionId == definition.Id)
-                    && !dbContext.Set<BusinessFormVersion>().Any(version => version.DefinitionId == definition.Id && !version.AppOnly)))
+        CancellationToken cancellationToken)
+    {
+        if (definitionIds.Count == 0) return [];
+        return await (from definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking()
+                      where definitionIds.Contains(definition.Id)
+                      let maxVersionNumber = dbContext.Set<BusinessFormVersion>().Where(version => version.DefinitionId == definition.Id)
+                          .Select(version => (long?)version.Number).Max()
+                      select new FormLifecycleStoredRow(definition.Id, definition.Revision, definition.Prefix,
+                          definition.ActiveVersionId,
+                          (maxVersionNumber ?? 0) + 1,
+                          definition.LastRecordNumber,
+                          dbContext.Set<BusinessFormTask>().Count(task => task.DefinitionId == definition.Id && task.State == FormTaskState.Open),
+                          definition.DeactivatedAtUtc,
+                          definition.DeactivatedBy == null ? null : new FormAuthorResponse(definition.DeactivatedBy.Value,
+                              dbContext.Users.Where(user => user.Id == definition.DeactivatedBy).Select(user => user.DisplayName).FirstOrDefault()),
+                          dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == definition.Id
+                              && operation.State != FormPublicationState.Published && operation.State != FormPublicationState.Failed),
+                          // Every version was published only in the app: nothing to deprecate in a channel when it is deleted.
+                          maxVersionNumber != null
+                              && !dbContext.Set<BusinessFormVersion>().Any(version => version.DefinitionId == definition.Id && !version.AppOnly)))
             .ToArrayAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<FormIncomingSuggestionResponse>> ListIncomingSuggestionsAsync(Guid definitionId,
         CancellationToken cancellationToken)

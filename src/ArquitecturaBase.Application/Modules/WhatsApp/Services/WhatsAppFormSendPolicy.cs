@@ -72,7 +72,7 @@ internal sealed class WhatsAppFormSendPolicy(
     public async Task<Result<WhatsAppFormRecipientRow>> RevalidateAsync(WhatsAppFormSendContext context,
         SendWhatsAppFormRequest request, Guid actor, CancellationToken cancellationToken)
     {
-        await forms.LockSelectionAsync(cancellationToken);
+        await forms.LockSelectionAsync(request.DefinitionId, cancellationToken);
         var recipient = await recipients.FindAsync(request.ContactId, cancellationToken);
         if (recipient is null || recipient.UserId != context.Recipient.UserId || !recipient.IsActive
             || WhatsAppFormRecipientRevision.Create(actor, recipient) != context.RecipientRevision
@@ -86,7 +86,19 @@ internal sealed class WhatsAppFormSendPolicy(
 
     public async Task<Result<WhatsAppFormRecipientRow>> RevalidateProposedAsync(WhatsAppFormSendContext context, Guid? actor, CancellationToken ct)
     {
-        await forms.LockSelectionAsync(ct);
+        await forms.LockSelectionAsync(context.Form.DefinitionId, ct);
+        return await RevalidateLockedProposalAsync(context, actor, ct);
+    }
+
+    public async Task LockProposedDefinitionsAsync(IEnumerable<Guid> definitionIds, CancellationToken ct)
+    {
+        foreach (var definitionId in definitionIds.Distinct().Order())
+            await forms.LockSelectionAsync(definitionId, ct);
+    }
+
+    /// <summary>Revalidates a send after the caller has locked the definition in its transaction.</summary>
+    public async Task<Result<WhatsAppFormRecipientRow>> RevalidateLockedProposalAsync(WhatsAppFormSendContext context, Guid? actor, CancellationToken ct)
+    {
         var recipient = await recipients.FindAsync(context.Recipient.ContactId, ct);
         if (recipient is null || recipient.UserId != context.Recipient.UserId || !recipient.IsActive
             || recipient.UserId is not {} userId || WhatsAppFormRecipientRevision.Create(actor ?? userId, recipient) != context.RecipientRevision

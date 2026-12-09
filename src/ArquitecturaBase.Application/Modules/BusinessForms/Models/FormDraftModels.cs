@@ -193,6 +193,8 @@ public sealed record FormDefinitionStoredRow(Guid Id, string NameJson, string Pr
     public string? StandardBindingsJson { get; init; }
     // DOC1: the reading of documents of the draft, null without one.
     public string? DocumentReadingJson { get; init; }
+    // EC-3: embedded lifecycle facts read in the same projection to avoid a second FormDefinitions query.
+    public FormLifecycleStoredRow? Lifecycle { get; init; }
 }
 public sealed record FormChangeStoredRow(FormChangeProtectionContext Context, byte[]? ProtectedResult,
     DateTime ResultExpiresAtUtc, DateTime CommittedAtUtc, long CurrentRevision);

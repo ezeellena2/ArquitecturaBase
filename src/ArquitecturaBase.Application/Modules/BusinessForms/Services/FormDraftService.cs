@@ -59,7 +59,15 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
             var stored = protector.Unprotect(Context(previous), previous.ProtectedResult);
             return protector.Matches(stored, canonicalRequest) ? stored.Result : FormDefinitionErrors.RequestConflict;
         }
-        await repository.LockDefinitionsAsync(ct);
+        var identity = id.HasValue ? await repository.FindIdentityAsync(id.Value, ct) : null;
+        // Only the expected revision proves that its identity will still apply after locking the definition.
+        var locksGlobalDefinitions = !id.HasValue
+            || (identity is not null
+                && (identity.Revision != request.ExpectedRevision
+                    || !string.Equals(identity.Prefix, request.Prefix, StringComparison.Ordinal)
+                    || !FormDraftPolicy.SameNames(identity.NameJson, request.Name)));
+        if (locksGlobalDefinitions) await repository.LockDefinitionsAsync(ct);
+        if (id.HasValue) await repository.LockDefinitionAsync(id.Value, ct);
         var definition = id.HasValue ? await repository.GetAsync(id.Value, ct) : null;
         if (id.HasValue && definition is null) return FormDefinitionErrors.NotFound;
         if (definition is not null && definition.Revision != request.ExpectedRevision) return FormDraftErrors.RevisionConflict;
@@ -81,10 +89,27 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         var boundIds = definition?.StandardBindingsJson is { } sealedBindings ? FormDraftPolicy.Read<Dictionary<string, Guid>>(sealedBindings).Values.ToArray()
             : definition is null && request.Standard is { } origin ? FormStandardPolicy.Bindings(origin, resolved.Value.IdentityMap).Values.ToArray() : [];
         var declared = FormStandardPolicy.CheckDeclared(boundIds, resolved.Value.Draft.Fields); if (declared.IsFailure) return declared.Error;
-        var creating = definition is null; definition ??= BusinessFormDefinition.Create();
-        if (await repository.ExistsPrefixAsync(request.Prefix, definition.Id, ct)) return FieldErrors.On(FormDefinitionErrors.PrefixTaken, "prefix");
+        var creating = definition is null;
+        if (creating)
+        {
+            definition = BusinessFormDefinition.Create();
+            await repository.LockDefinitionAsync(definition.Id, ct);
+        }
+        if ((creating || !string.Equals(definition!.Prefix, request.Prefix, StringComparison.Ordinal))
+            && await repository.ExistsPrefixAsync(request.Prefix, definition!.Id, ct))
+            return FieldErrors.On(FormDefinitionErrors.PrefixTaken, "prefix");
         var draft = resolved.Value.Draft;
-        var updated = definition.SetDraft(request.ExpectedRevision ?? 1, request.Name[draft.Culture], FormDraftPolicy.Serialize(request.Name), request.Prefix, draft.Culture,
+        // A save without the global lock shares the source locks with catalog deletion and changes to person attributes.
+        if (!locksGlobalDefinitions)
+        {
+            var sources = draft.Fields.Select(field => field.Source).OfType<FormQuestionSource>().ToArray();
+            var catalogIds = sources.Select(source => source.Catalog).OfType<Guid>().Distinct().ToArray();
+            var matches = sources.SelectMany(source => source.Match ?? []).ToArray();
+            var fixedItemIds = matches.Select(match => Guid.TryParse(match.Value, out var id) ? (Guid?)id : null)
+                .OfType<Guid>().Distinct().ToArray();
+            await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, matches.Any(match => match.PersonAttributeId.HasValue), ct);
+        }
+        var updated = definition!.SetDraft(request.ExpectedRevision ?? 1, request.Name[draft.Culture], FormDraftPolicy.Serialize(request.Name), request.Prefix, draft.Culture,
             FormDraftPolicy.Serialize(draft.SubmitLabel), FormDraftPolicy.Serialize(new FormQuestionSchema(1, draft.Fields, draft.Sections)), FormDraftPolicy.QuestionCount(draft.Fields), creating, request.OfferWhen,
             draft.AppOnly == true, draft.DocumentReading is { } reading ? FormDraftPolicy.Serialize(reading) : null);
         if (updated.IsFailure) return updated.Error;
@@ -105,7 +130,7 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         if (creating) repository.Add(definition);
         repository.AddRetiredIdentities(definition.Id, resolved.Value.NewlyRetiredIdentities);
         repository.AddChange(change);
-        await repository.UpdateExpiredResultsAsync(nowUtc, ct);
+        await repository.UpdateExpiredResultsAsync(nowUtc, ct, locksGlobalDefinitions ? null : definition.Id);
         return response;
     }
     public Task<Result<FormDefinitionDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken) =>

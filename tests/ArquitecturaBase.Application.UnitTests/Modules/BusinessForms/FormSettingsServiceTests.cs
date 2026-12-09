@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -30,6 +31,8 @@ public sealed class FormSettingsServiceTests
         Assert.Equal(new FormSettingsResponse(10, 7, 4, 30, 180, 1), saved.Value);
         Assert.NotNull(fixture.Stored);
         Assert.Equal((1, 1, 1, CommitPolicy.OnSuccess), (fixture.Locks, fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.UnitOfWork.LastPolicy));
+        Assert.Equal(1, fixture.CacheInvalidations);
+        Assert.False(fixture.InvalidatedInsideTransaction);
         Assert.Equal(new FormSettingsResponse(10, 7, 4, 30, 180, 1), (await fixture.Service.GetAsync(TestContext.Current.CancellationToken)).Value);
     }
 
@@ -41,6 +44,7 @@ public sealed class FormSettingsServiceTests
         var stale = await fixture.Service.UpdateAsync(new(0, 20, 7, 4, 30, 180), TestContext.Current.CancellationToken);
         Assert.Equal(FormSettingsErrors.RevisionConflict, stale.Error);
         Assert.Equal((10, 1L), (fixture.Stored!.MaxFileSizeMiB, fixture.Stored.Revision));
+        Assert.Equal(1, fixture.CacheInvalidations);
     }
 
     [Theory]
@@ -74,17 +78,25 @@ public sealed class FormSettingsServiceTests
         Assert.Equal(["expectedRevision", "maxFileSizeMiB"], Assert.IsType<ValidationError>(result.Error).Errors.Keys.Order(StringComparer.Ordinal));
     }
 
-    private sealed class Fixture : IFormSettingsReader, IFormSettingsRepository
+    private sealed class Fixture : IFormSettingsReader, IFormSettingsRepository, IFormSettingsCache
     {
         public FakeUnitOfWork UnitOfWork { get; } = new();
         public BusinessFormsSettings? Stored { get; private set; }
         public int Locks { get; private set; }
+        public int CacheInvalidations { get; private set; }
+        public bool InvalidatedInsideTransaction { get; private set; }
         public FormSettingsService Service { get; }
-        public Fixture() => Service = new(this, this, UnitOfWork, RequestValidators.For(new UpdateFormSettingsRequestValidator()),
+        public Fixture() => Service = new(this, this, this, UnitOfWork, RequestValidators.For(new UpdateFormSettingsRequestValidator()),
             NullLogger<FormSettingsService>.Instance);
         public Task<FormSettingsResponse> FindAsync(CancellationToken cancellationToken) => Task.FromResult(FormSettingsResponse.From(Stored ?? BusinessFormsSettings.Create()));
         public Task LockAsync(CancellationToken cancellationToken) { Locks++; return Task.CompletedTask; }
         public Task<BusinessFormsSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Stored);
         public void Add(BusinessFormsSettings settings) => Stored = settings;
+        public Task InvalidateAsync(CancellationToken cancellationToken)
+        {
+            CacheInvalidations++;
+            InvalidatedInsideTransaction |= UnitOfWork.InTransaction;
+            return Task.CompletedTask;
+        }
     }
 }

@@ -203,9 +203,9 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
         var designer = await scenario.PersonAsync("Dora Lote", DesignerPermissions, Ct);
-        await scenario.DbAsync(async db =>
+        await scenario.ScopeAsync(async services =>
         {
-            await FormSettingsTestData.SaveAsync(db, Ct, dailyRereadsPerAsker: 50);
+            await FormSettingsTestData.SaveAsync(services, Ct, dailyRereadsPerAsker: 50);
             return 0;
         });
 

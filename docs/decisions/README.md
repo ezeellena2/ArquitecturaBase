@@ -64,5 +64,6 @@ Las siete primeras salen de las decisiones D1 a D7 del plan de estandarización 
 | [0041](0041-bases-externas-de-solo-lectura-por-tunel.md) | Bases externas de sólo lectura, por túnel | Aceptada, 2026-12-07; rige desde la Etapa 3 de [su plan](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md) |
 | [0042](0042-conexiones-mcp-gobernadas-para-el-asistente.md) | Conexiones MCP gobernadas para el asistente de Inicio | Aceptada, 2026-12-07; rige desde la Etapa 4 de [su plan](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md); enmienda el 0017 y el 0020 |
 | [0043](0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md) | Avisos en vivo por SSE, sin sondeo de pantallas | Aceptada, 2026-12-08; rige por los cortes `LV1` a `LV5` de [su diseño](../reviews/2026-12-08-antigravity-avisos-en-vivo.md) (AB-305) |
+| [0044](0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md) | Índice transaccional de referencias de catálogos, locks por definición y lecturas acotadas en Formularios | Aceptada, 2026-12-08; rige desde `EC-3` (locks por definición, caché de ajustes e índices base) y `EC-6` / `EC-7` del [plan de escalabilidad](../plans/2026-12-08-escalabilidad-consultas-y-carga.md) |
 
 Un enlace a un plan dice desde cuándo rige; al retirar ese plan, la auditoría documental lo cambia por la regla que quedó en `features` o en la arquitectura.

@@ -42,6 +42,57 @@ internal sealed class FormMissingRequestReader(ApplicationDbContext dbContext) :
 
     public async Task<MissingFormTopicsPageResponse> FindPageAsync(ListMissingFormTopicsRequest request,CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.Page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.PageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(request.Page, int.MaxValue / request.PageSize);
+
+        var matchingTopics = dbContext.Set<BusinessFormMissingTopic>().AsNoTracking()
+            .Where(topic => dbContext.Set<BusinessFormMissingRequest>().Any(missing => missing.TopicId == topic.Id));
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var pattern = LikePatterns.Contains(request.Search.Trim());
+            matchingTopics = matchingTopics.Where(topic => EF.Functions.ILike(topic.Name,pattern,LikePatterns.EscapeCharacter)
+                || EF.Functions.ILike(topic.Description,pattern,LikePatterns.EscapeCharacter));
+        }
+
+        // EC-3: compute Pending/Discarded topic counts, filtered totalCount and totalRequests in one summary pass without
+        // evaluating COUNT(DISTINCT SubjectUserId) four separate times.
+        var summary = await matchingTopics
+            .GroupBy(topic => topic.State)
+            .Select(group => new
+            {
+                State = group.Key,
+                Topics = group.Count(),
+                Requests = group.Sum(topic => dbContext.Set<BusinessFormMissingRequest>().Count(missing => missing.TopicId == topic.Id)),
+            })
+            .ToArrayAsync(ct);
+
+        var pending = summary.SingleOrDefault(group => group.State == BusinessFormMissingTopicState.Pending);
+        var discarded = summary.SingleOrDefault(group => group.State == BusinessFormMissingTopicState.Discarded);
+        var counts = new MissingFormTopicStateCounts(pending?.Topics ?? 0, discarded?.Topics ?? 0);
+
+        BusinessFormMissingTopicState? parsedState = request.State is { } state
+            ? Enum.Parse<BusinessFormMissingTopicState>(state)
+            : null;
+
+        var totalCount = parsedState switch
+        {
+            BusinessFormMissingTopicState.Pending => counts.Pending,
+            BusinessFormMissingTopicState.Discarded => counts.Discarded,
+            _ => counts.Pending + counts.Discarded,
+        };
+        var totalRequests = parsedState switch
+        {
+            BusinessFormMissingTopicState.Pending => pending?.Requests ?? 0,
+            BusinessFormMissingTopicState.Discarded => discarded?.Requests ?? 0,
+            _ => (pending?.Requests ?? 0) + (discarded?.Requests ?? 0),
+        };
+
+        if (totalCount == 0)
+        {
+            return new([], request.Page, request.PageSize, 0, 0, counts);
+        }
+
         var query = Aggregates();
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -49,13 +100,16 @@ internal sealed class FormMissingRequestReader(ApplicationDbContext dbContext) :
             query = query.Where(topic => EF.Functions.ILike(topic.Name,pattern,LikePatterns.EscapeCharacter)
                 || EF.Functions.ILike(topic.Description,pattern,LikePatterns.EscapeCharacter));
         }
-        var groups = await query.GroupBy(topic => topic.State).Select(group => new { State = group.Key,Count = group.Count() }).ToArrayAsync(ct);
-        var counts = new MissingFormTopicStateCounts(groups.SingleOrDefault(group => group.State == BusinessFormMissingTopicState.Pending)?.Count ?? 0,
-            groups.SingleOrDefault(group => group.State == BusinessFormMissingTopicState.Discarded)?.Count ?? 0);
-        if (request.State is { } state) { var parsed = Enum.Parse<BusinessFormMissingTopicState>(state); query = query.Where(topic => topic.State == parsed); }
-        var totalRequests = await query.SumAsync(topic => (int?)topic.RequestCount,ct) ?? 0;
-        var page = await Sorted(query,request).ToPagedResultAsync(request,ct);
-        return new(page.Items,page.Page,page.PageSize,page.TotalCount,totalRequests,counts);
+        if (parsedState is { } filteredState)
+        {
+            query = query.Where(topic => topic.State == filteredState);
+        }
+
+        var items = await Sorted(query,request)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .ToListAsync(ct);
+        return new(items,request.Page,request.PageSize,totalCount,totalRequests,counts);
     }
     // Every column with a datum (OT1-C), by the id of its column in the front: who discarded a topic by the name of their account (one without
     // it shows «—» and goes last) and the counts of the row.
@@ -80,11 +134,15 @@ internal sealed class FormMissingRequestReader(ApplicationDbContext dbContext) :
                 LastRequestedAtUtc = group.Max(request => request.RequestedAtUtc) });
         return from topic in dbContext.Set<BusinessFormMissingTopic>().AsNoTracking()
                join aggregate in requests on topic.Id equals aggregate.TopicId
+               join reviewer in dbContext.Users.AsNoTracking() on topic.ReviewedByUserId equals reviewer.Id into reviewers
+               from reviewer in reviewers.DefaultIfEmpty()
+               join discarder in dbContext.Users.AsNoTracking() on topic.DiscardedByUserId equals discarder.Id into discarders
+               from discarder in discarders.DefaultIfEmpty()
                select new TopicAggregate { Id = topic.Id,Revision = topic.Revision,Name = topic.Name,Description = topic.Description,OriginalCulture = topic.OriginalCulture,
                    RequestCount = aggregate.RequestCount,PersonCount = aggregate.PersonCount,LastRequestedAtUtc = aggregate.LastRequestedAtUtc,State = topic.State,
                    DiscardedByUserId = topic.DiscardedByUserId,DiscardedAtUtc = topic.DiscardedAtUtc,ReviewedByUserId = topic.ReviewedByUserId,ReviewedAtUtc = topic.ReviewedAtUtc,
-                   ReviewedByName = dbContext.Users.Where(user => user.Id == topic.ReviewedByUserId).Select(user => user.DisplayName).FirstOrDefault(),
-                   DiscardedByName = dbContext.Users.Where(user => user.Id == topic.DiscardedByUserId).Select(user => user.DisplayName).FirstOrDefault() };
+                   ReviewedByName = reviewer.DisplayName,
+                   DiscardedByName = discarder.DisplayName };
     }
     private static IQueryable<MissingFormTopicResponse> Project(IQueryable<TopicAggregate> query) => query.Select(topic => new MissingFormTopicResponse(
         topic.Id,topic.Revision,topic.Name,topic.Description,topic.OriginalCulture,topic.RequestCount,topic.PersonCount,topic.LastRequestedAtUtc,topic.State.ToString(),

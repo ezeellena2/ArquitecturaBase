@@ -19,6 +19,35 @@ internal sealed class FormDraftRepository(
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Definitions], cancellationToken);
 
+    public Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken) =>
+        dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.Definition(definitionId)], cancellationToken);
+
+    public Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        catalogIds.Count == 0
+            ? Task.CompletedTask
+            : dbContext.AcquireAdvisoryLocksAsync([.. catalogIds.Distinct().Order().Select(FormAdvisoryLockKeys.Catalog)], cancellationToken);
+
+    public async Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
+        bool usesPersonAttributes, CancellationToken cancellationToken)
+    {
+        if (usesPersonAttributes)
+            await dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonAttributes], cancellationToken);
+        if (fixedItemIds.Count > 0)
+        {
+            var optionCatalogIds = await dbContext.Set<BusinessFormCatalogItem>()
+                .Where(item => fixedItemIds.Contains(item.Id)).Select(item => item.CatalogId)
+                .Distinct().ToArrayAsync(cancellationToken);
+            catalogIds = [.. catalogIds, .. optionCatalogIds];
+        }
+        await LockCatalogsAsync(catalogIds, cancellationToken);
+    }
+
+    public Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Set<BusinessFormDefinition>()
+            .Where(x => x.Id == id)
+            .Select(x => new FormDefinitionIdentityRow(x.NameJson, x.Prefix, x.Revision))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<BusinessFormDefinition?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormDefinition>().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
@@ -78,10 +107,12 @@ internal sealed class FormDraftRepository(
         }
     }
 
-    public async Task UpdateExpiredResultsAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    public async Task UpdateExpiredResultsAsync(DateTime nowUtc, CancellationToken cancellationToken, Guid? definitionId = null)
     {
         dbContext.RequireTransaction();
-        var expired = await dbContext.Set<BusinessFormDraftChange>().Where(x => x.ProtectedResult != null && x.ResultExpiresAtUtc <= nowUtc)
+        var query = dbContext.Set<BusinessFormDraftChange>().Where(x => x.ProtectedResult != null && x.ResultExpiresAtUtc <= nowUtc);
+        if (definitionId is { } targetId) query = query.Where(x => x.DefinitionId == targetId);
+        var expired = await query
             .OrderBy(x => x.ResultExpiresAtUtc).ThenBy(x => x.Id).Take(100).ToListAsync(cancellationToken);
         foreach (var change in expired) change.ExpireResult(nowUtc);
     }

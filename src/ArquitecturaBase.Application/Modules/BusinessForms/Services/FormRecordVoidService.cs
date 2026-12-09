@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 /// <summary>
-/// Voids a current response under the definitions lock, the one approvals take: a decision cannot cross it. What already
+/// Voids a current response under its definition lock, the one approvals take: a decision cannot cross it. What already
 /// happened stays (notices, PDF); only the open approval task closes (<see cref="FormRecordVoidRecorder"/>). It is internal
 /// configuration of a response, so a changed response answers 409 and nothing is retried. A response with a live issuance is not
 /// voided here (NC1-A): <see cref="FormIssueReversalRecorder"/> starts a reversal run for each one, that the worker carries outside
@@ -28,7 +28,7 @@ internal sealed class FormRecordVoidService(FormRecordAmendmentGuard access, IFo
             if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
             return await unitOfWork.ExecuteInTransactionAsync<Result>(async ct =>
             {
-                await records.LockDefinitionsAsync(ct);
+                await records.LockDefinitionAsync(definitionId, ct);
                 if (!await access.StillAllowedAsync(actor.Value, ct)) return FormDefinitionErrors.Forbidden;
                 var record = await records.GetRecordAsync(recordId, ct);
                 if (record is null || record.DefinitionId != definitionId) return FormRecordErrors.NotFound;

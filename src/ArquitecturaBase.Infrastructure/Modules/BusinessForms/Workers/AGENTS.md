@@ -12,7 +12,7 @@ Procesadores de pasos de Infrastructure, handlers de Wolverine (`../Messaging/`)
 ## Al modificar
 
 - Cada paso usa un scope nuevo: ningún `DbContext`, lock ni transacción queda vivo durante el despacho o el efecto. El worker no arma snapshots ni pedidos de canal; recibe lo que devuelve la reserva.
-- La reserva de publicaciones y acciones toma el lock global de definiciones y fija lease y fence en la fila; sólo el dueño vigente completa. No agregues otro mecanismo de exclusión ni un lock nuevo. El feed reserva en el catálogo, con el lock de su clave y después el del catálogo.
+- La reserva de publicaciones y acciones toma el lock de la definición y fija lease y fence en la fila; sólo el dueño vigente completa. No agregues otro mecanismo de exclusión ni un lock nuevo. El feed reserva en el catálogo, con el lock de su clave y después el del catálogo.
 - Una falla técnica de un candidato se registra con el tipo de excepción y no saltea los siguientes; lo no confirmado queda para la recuperación durable, que lo inspecciona sin repetir un efecto incierto.
 
 - F18: los workers de acciones y de publicación continúan la traza guardada al crear el run o la operación (`TraceParent`, de `FormsTraceInterceptor`): abren `forms.action` o `forms.publication` con `FormsTelemetry` al reservar, que devuelve el contexto. Las etiquetas llevan sólo ids y el tipo de acción.

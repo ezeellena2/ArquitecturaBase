@@ -56,16 +56,17 @@ internal sealed class FormRuleService(IFormDraftRepository drafts, IFormRuleRepo
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await drafts.LockDefinitionsAsync(ct);
+            await drafts.LockDefinitionAsync(definitionId, ct);
             if (!await access.StillAllowedAsync(actor.Value, ct)) return Result.Failure<long>(FormDefinitionErrors.Forbidden);
             var definition = await drafts.GetAsync(definitionId, ct);
             if (definition is null) return Result.Failure<long>(FormDefinitionErrors.NotFound);
             var current = definition.ActiveRuleSetId is { } currentId ? await repository.GetAsync(currentId, ct) : null;
             if ((current?.Revision ?? 0) != request.ExpectedRevision) return Result.Failure<long>(FormRuleErrors.RevisionConflict);
-            var options = await optionsBuilder.ReadAsync(actor.Value, definitionId, ct) ?? throw new InvalidOperationException("The tracked form definition is missing from its reader.");
+            var options = await optionsBuilder.ReadSaveOptionsAsync(definitionId, ct) ?? throw new InvalidOperationException("The tracked form definition is missing from its reader.");
             var rules = FormRulePolicy.Normalize(request, options, action => FormRulePolicy.Declared(action, options)); if (rules.IsFailure) return Result.Failure<long>(rules.Error);
             // H6: rules that keep an action that issues ask for the permission of its issuer too.
-            // F16: the options a condition names exist now, read under the same lock that deleting an option takes first.
+            // F16: the options a condition names exist now, read under the catalog lock that deleting an option also takes.
+            await drafts.LockCatalogsAsync(FormConditionChoicePolicy.ReferencedCatalogIds(options.Questions, [.. rules.Value.Select(rule => rule.Conditions)]), ct);
             var missing = await optionsBuilder.FindUnavailableAsync(actor.Value, options, rules.Value, ct);
             if (missing is { } at) return Result.Failure<long>(FieldErrors.On(FormRuleErrors.OptionUnavailable, $"rules[{at.Group}].conditions[{at.Index}].values"));
             var issuing = await access.MayIssueAsync(actor.Value, rules.Value.SelectMany(rule => rule.Actions).Where(action => action.Kind == "IssueDocument")
