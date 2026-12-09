@@ -27,8 +27,10 @@ internal static class JobsRegistration
 
         // Antes de AddHangfire: así TryAddSingletonChecked<JobStorage> e ILogProvider conservan las instancias del contenedor y
         // nunca tocan JobStorage.Current ni dejan un LoggerFactory dispuesto en el proveedor estático de Hangfire (H2).
-        services.AddSingleton<ILogProvider>(
+        services.AddSingleton<ResilientHangfireLogProvider>(
             provider => new ResilientHangfireLogProvider(provider.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton<ILogProvider>(
+            provider => provider.GetRequiredService<ResilientHangfireLogProvider>());
         services.AddSingleton<JobStorage>(_ =>
         {
             var storageOptions = new PostgreSqlStorageOptions
@@ -46,7 +48,7 @@ internal static class JobsRegistration
             global.UseLogProvider(provider.GetRequiredService<ILogProvider>()));
         services.Replace(ServiceDescriptor.Singleton<IJobFilterProvider>(provider =>
         {
-            LogProvider.SetCurrentLogProvider(provider.GetRequiredService<ILogProvider>());
+            _ = provider.GetRequiredService<ILogProvider>();
             return CreateFilterProvider();
         }));
 
