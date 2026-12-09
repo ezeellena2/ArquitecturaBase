@@ -89,10 +89,12 @@ public sealed partial class FormDraftEndpointsTests
             await redis.PauseAsync(Ct);
             try
             {
+                using var savedDuringOutage = await admin.PutAsJsonAsync("/api/forms/settings", SettingsBody(1, 12), Ct);
+                Assert.Equal(HttpStatusCode.OK, savedDuringOutage.StatusCode);
                 using var sql = factory.CaptureSqlCommands();
                 using var fallback = await admin.GetAsync("/api/forms/settings", Ct);
                 Assert.Equal(HttpStatusCode.OK, fallback.StatusCode);
-                Assert.Equal((11, 7, 4, 30, 180, 1L), Settings(await fallback.ReadJsonAsync()));
+                Assert.Equal((12, 7, 4, 30, 180, 2L), Settings(await fallback.ReadJsonAsync()));
                 Assert.Contains(sql.Commands, command =>
                     command.CommandText.Contains("\"BusinessFormsSettings\"", StringComparison.Ordinal));
             }

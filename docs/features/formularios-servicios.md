@@ -199,7 +199,7 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/BusinessFor
 ## Configuración › Formularios
 
 - `FormSettingsService` (RC4-A y la retención de RC1-A): leer devuelve la fila o, sin ella, los valores de hoy con revisión 0
-  (`IFormSettingsReader.FindAsync`, cacheado 60 s en Redis bajo `settings:forms:v1` con caída directa a PostgreSQL si Redis no responde). Guardar valida los cinco números y la revisión (`UpdateFormSettingsRequestValidator`, el
+  (`IFormSettingsReader.FindAsync`, cacheado 300 s en Redis bajo `settings:forms:v1` con lectura directa de PostgreSQL en transacciones o si Redis no responde). Guardar valida los cinco números y la revisión (`UpdateFormSettingsRequestValidator`, el
   rango en el texto con los números del idioma), en una UoW bajo `forms:settings` crea la fila la primera vez o la cambia con
   la revisión leída (otra da 409 `Forms.Settings.RevisionConflict` sin cambiar nada), e invalida `IFormSettingsCache` después del commit.
 - Usan `IFormSettingsReader.FindAsync` el `FormPublicationGuard.MaxFileSizeMiBAsync` (la publicación y la

@@ -11,19 +11,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 
-// RC4-A y EC-3: Configuración › Formularios cached in Redis for at most 60 seconds, invalidated on save and falling back to PostgreSQL if Redis is down (ADR 0032).
+// Configuración › Formularios is cached for five minutes and invalidated after saving, with direct PostgreSQL reads inside transactions or if Redis is down.
 internal sealed partial class FormSettingsReader(
     ApplicationDbContext dbContext,
     RedisCache? cache = null,
     ILogger<FormSettingsReader>? logger = null) : IFormSettingsReader
 {
-    private static readonly TimeSpan Expiration = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Expiration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan WarningWindow = TimeSpan.FromMinutes(1);
     private static long lastWarning;
 
     public async Task<FormSettingsResponse> FindAsync(CancellationToken cancellationToken)
     {
-        if (cache is null)
+        if (cache is null || dbContext.Database.CurrentTransaction is not null)
         {
             return await FormSettingsQuery.FindAsync(dbContext, cancellationToken);
         }

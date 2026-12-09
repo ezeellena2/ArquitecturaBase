@@ -57,7 +57,7 @@ Estadísticas de Match: máximo agrupa el JSON tipado de campos de persona despu
 ## Configuración
 
 - `BusinessFormsSettings` es una sola fila (Id fijo y `CK_BusinessFormsSettings_SingleRow`) con `Revision` como token de
-  concurrencia; sin fila, `FormSettingsReader` devuelve los valores de hoy con revisión 0, cacheados en Redis (`settings:forms:v1`, TTL 60 s, `FormSettingsCache`) con invalidación post-commit y caída directa a PostgreSQL si Redis no responde (ADR 0032). Guardarla toma `forms:settings`, sin otro lock. Los documentos recibidos conservan
+  concurrencia; sin fila, `FormSettingsReader` devuelve los valores de hoy con revisión 0. Los ajustes se cachean en Redis (`settings:forms:v1`, TTL 300 s, `FormSettingsCache`) y se descartan después del commit. Dentro de la transacción y si Redis no responde se lee PostgreSQL (ADR 0032). Guardarla toma `forms:settings`, sin otro lock. Los documentos recibidos conservan
   `DeleteAfterUtc` como el descarte más 90 días: la purga y la bandeja lo corren por la diferencia con el plazo configurado
   (`FormReceivedDocument.DeletionCutoff` y `DeleteAfter`), así ninguna versión escribe otra cosa.
 

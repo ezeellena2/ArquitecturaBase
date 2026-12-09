@@ -3,7 +3,7 @@
 Adaptadores del módulo opcional de formularios: implementan los puertos de `Application/Modules/BusinessForms`. Leé [formularios](../../../../docs/features/formularios.md) antes de tocarlo. El núcleo no nombra este módulo y este módulo no nombra a WhatsApp.
 
 - `Persistence/`: configuraciones EF, lectores, repositorios, `FormAdvisoryLockKeys` y el seed de presentación de versiones ([guía](Persistence/AGENTS.md)).
-- `Caching/`: `FormSettingsCache` (`settings:forms:v1`, TTL 60 s en `RedisCache`, caída a PostgreSQL si Redis no responde).
+- `Caching/`: `FormSettingsCache` (`settings:forms:v1`, TTL 300 s, descarte post-commit y caída a PostgreSQL).
 - `Workers/` y `Messaging/`: publicación, acciones y relectura por Wolverine, más catálogos y purgas ([guía](Workers/AGENTS.md)).
 - `Pdf/`: renderer de la copia fija y del preview del diseño ([guía](Pdf/AGENTS.md)).
 - `Security/`: Data Protection de comprobantes de guardado y de ticket de chequeo y manifiesto de publicación.
