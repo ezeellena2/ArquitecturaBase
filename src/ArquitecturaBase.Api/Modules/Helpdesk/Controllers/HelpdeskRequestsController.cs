@@ -13,8 +13,8 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 
 /// <summary>
-/// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta responde 202 con el pedido y sin Location: el
-/// ticket de Jira se crea en segundo plano, y la respuesta trae su clave sólo si llegó durante la espera. La lista es
+/// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta confirma el pedido y responde 202 sin Location.
+/// El ticket de Jira se crea en segundo plano. La lista es
 /// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. El detalle y sus capturas los
 /// ve quien pidió o quien tiene <c>helpdesk.readall</c>; para cualquier otra persona, 404. <c>POST requests/{id}/replies</c> guarda la respuesta de quien pidió (sólo la suya, con el ticket creado) y responde 202 con ella «Enviando»: el worker la manda a Jira. <c>refresh</c> consulta a Jira (a lo sumo
 /// una vez por minuto en la instalación) y responde 204, o 500 <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó.

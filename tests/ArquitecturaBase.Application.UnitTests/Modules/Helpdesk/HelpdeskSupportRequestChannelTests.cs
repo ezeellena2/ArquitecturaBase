@@ -289,18 +289,8 @@ public sealed class HelpdeskSupportRequestChannelTests
             return new SupportRequestCaptureDescriptor(key, contentType, bytes.LongLength, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         }
 
-        public async Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request)
-        {
-            var pending = Channel().CreateAsync(request, Ct);
-            for (var step = 0; step < 100 && !pending.IsCompleted; step++)
-            {
-                Time.Advance(HelpdeskRequestService.PollInterval);
-                await Task.Yield();
-            }
-
-            Assert.True(pending.IsCompleted, "Channel creation did not finish on the fake clock.");
-            return await pending;
-        }
+        public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request) =>
+            Channel().CreateAsync(request, Ct);
     }
 
     private sealed class FakeStoredFiles : IStoredFileRepository

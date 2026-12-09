@@ -80,7 +80,9 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         // El primer alta pierde su respuesta en Jira (intento incierto) y clasifica por aviso inmediato sin esperar 3 s en el reloj.
         jira.LoseNextCreateResponse();
         var title = $"MW5 pedido {Guid.NewGuid():N}";
-        var creating = author.PostAsync(Requests, Form(title), Ct);
+        using var createdResponse = await author.PostAsync(Requests, Form(title), Ct);
+        Assert.Equal(HttpStatusCode.Accepted, createdResponse.StatusCode);
+        Assert.Equal("sending", (await createdResponse.ReadJsonAsync()).GetProperty("state").GetString());
 
         Guid requestId = Guid.Empty;
         await UntilAsync(async () =>
@@ -96,17 +98,6 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         // Sin mover 3 segundos el reloj: el cierre de la operación de IA publica HelpdeskDispatchesPending(requestId) en su unidad de trabajo.
         assistant.Complete(operation.RequestId, new(componentId, "Formularios"), new(priorityId, "Alta"), "Afecta la carga de formularios.");
         await NotifyClassificationCompletedAsync(first.Services, operation.RequestId, requestId);
-
-        // El POST avanza el reloj sólo para cortar CreationWait porque el primer intento a Jira quedó incierto y espera SearchDelay.
-        await UntilAsync(() => Task.FromResult(jira.CreateCalls >= 1));
-        while (!creating.IsCompleted)
-        {
-            factory.Clock.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(30, Ct);
-        }
-
-        using var createdResponse = await creating;
-        Assert.Equal(HttpStatusCode.Accepted, createdResponse.StatusCode);
 
         // Quedó programado en Wolverine para reconciliar; avanzamos el reloj de búsqueda y ambos hosts despiertan sobre la misma fila.
         await UntilAsync(async () => await ScheduledCountAsync(connection) > 0);
@@ -159,14 +150,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         using var person = personClient;
 
         var title = $"MW5 jira caido {Guid.NewGuid():N}";
-        var creating = person.PostAsync(Requests, Form(title), Ct);
-        while (!creating.IsCompleted)
-        {
-            factory.Clock.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(30, Ct);
-        }
-
-        using var response = await creating;
+        using var response = await person.PostAsync(Requests, Form(title), Ct);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
         // Esperamos a que el handler de Wolverine pegue contra Jira caído (503) y también probamos un timeout del cliente.

@@ -125,7 +125,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
         Guid? requestId = null;
         try
         {
-            using var response = await SendWhileTheClockRunsAsync(client.PostAsync(Requests, Form(files: [Png, Jpeg]), Ct));
+            using var response = await client.PostAsync(Requests, Form(files: [Png, Jpeg]), Ct);
             await ResponseContractCapture.WriteAsync(response, "helpdesk-request-accepted", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
 
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
@@ -202,7 +202,7 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
             Assert.True(foreignProblem.GetProperty("errors").TryGetProperty("videoKey", out _));
 
             // Ana submits the request with her videoKey and a screenshot.
-            using var createdResponse = await SendWhileTheClockRunsAsync(client.PostAsync(Requests, Form(files: [Png], videoKey: videoKey), Ct));
+            using var createdResponse = await client.PostAsync(Requests, Form(files: [Png], videoKey: videoKey), Ct);
             Assert.Equal(HttpStatusCode.Accepted, createdResponse.StatusCode);
             requestId = (await createdResponse.ReadJsonAsync()).GetProperty("id").GetGuid();
 
@@ -354,18 +354,6 @@ public sealed class HelpdeskRequestEndpointsTests(ApiFactory factory)
 
     private static string? Schema(JsonElement response) =>
         response.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
-
-    // The creation waits for the ticket key on the test clock: it moves while the request is in flight.
-    private async Task<HttpResponseMessage> SendWhileTheClockRunsAsync(Task<HttpResponseMessage> sending)
-    {
-        for (var step = 0; step < 600 && !sending.IsCompleted; step++)
-        {
-            factory.Clock.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(50, Ct);
-        }
-
-        return await sending;
-    }
 
     private static MultipartFormDataContent Form(string? title = "No guarda el formulario", string screenPath = "/forms/123",
         IReadOnlyList<byte[]>? files = null, string? videoKey = null)

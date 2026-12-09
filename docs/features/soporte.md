@@ -161,11 +161,9 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)). La fila del pedido es su cola; no se usa
 `QueuedDeliveries`, que vence al día y no reintenta lo reservado.
 
-1. **El aviso y la espera.** El alta guarda el pedido y el aviso `HelpdeskDispatchesPending` en su único límite con el outbox
-   de Wolverine ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5), y espera hasta 5 segundos
-   leyendo la fila. Responde 202 con el pedido (`ToAcceptedResult`, sin `Location`): «Recibido» con su número si el ticket, sus
-   capturas y su video ya llegaron, o «Enviando» (con el número si el ticket ya existe y faltan adjuntos). La clave sola no corta
-   la espera. La cola secuencial `helpdesk-dispatches` (`HelpdeskDispatchesPendingHandler` y `HelpdeskDispatchStartup`) drena los
+1. **El aviso durable.** El alta guarda el pedido y el aviso `HelpdeskDispatchesPending` en su único límite con el outbox
+   de Wolverine ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5). Al confirmar
+   responde 202 con el pedido «Enviando» (`ToAcceptedResult`, sin `Location`). La cola `helpdesk-dispatches` toma los
    pedidos y las respuestas vencidos con `HelpdeskDispatchProcessor`, retoma lo pendiente al arrancar y, cuando un pedido espera a
    la IA (fase 5), despierta apenas cierra la operación por `IAssistantOperationCompletionSignal` (`helpdesk-classification`) o en
    su vencimiento programado de un minuto, sin sondeo cada 3 segundos. En cada vuelta intenta una vez cada pedido vencido, hasta
@@ -597,7 +595,7 @@ como un alta incierta.
 El servicio no abre límites: cada guardado es uno de `HelpdeskClassificationSteps`, sólo con la reserva propia, así el
 resultado tardío de una reserva vencida no cambia lo que decidió otro host, y dos hosts sobre el mismo pedido piden una
 sola operación y dejan un solo ticket. No usa el aviso de cierre del motor (`IAssistantOperationCompletionSignal`). La
-espera de 5 s del alta no cambia: casi siempre la persona ve el pedido «Enviando» y el número llega a la lista después.
+respuesta del alta es «Enviando» y el número del ticket llega a la lista después.
 
 ### El ticket con su clasificación
 
@@ -838,7 +836,7 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Permiso SAS del video | 1 hora, clave `helpdesk/videos/<userId>/<guid>`; 10 por hora por persona (`Helpdesk:VideoUploadsPerHour`), 429 |
 | Reserva y subida del pedido | Reserva de 30 minutos; espera de 10 minutos al adjuntar el video a Jira y 30 s en las demás llamadas |
 | Título y descripción | 120 y 4000 caracteres |
-| Espera del alta | 5 segundos en la app; el alta desde un canal no espera el ticket |
+| Alta | 202 al confirmar; el ticket se crea en segundo plano |
 | Búsqueda de `pedido-<id>` | 1 minuto después de un alta incierta |
 | Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`): 429 en HTTP (`helpdesk-create`) y conteo horario en la base bajo `helpdesk:requester:<id>` desde un canal, sumando ambos orígenes |

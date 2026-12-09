@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
@@ -18,62 +17,14 @@ using Microsoft.Extensions.Time.Testing;
 namespace ArquitecturaBase.Application.UnitTests.Modules.Helpdesk;
 
 /// <summary>
-/// El alta: sube las capturas antes del límite, guarda el pedido y sus archivos en uno solo, despierta al worker después del
-/// commit y lee la fila hasta 5 segundos. Si el pedido queda «Recibido», responde con su clave; si no, «Enviando», con la
-/// clave si ya la tiene: la clave sola no corta la espera.
+/// El alta sube las capturas antes del límite, confirma el pedido y sus archivos y publica el aviso durable de envío.
 /// </summary>
 public sealed class HelpdeskRequestServiceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task When_the_ticket_key_appears_during_the_wait_it_answers_received_with_its_number()
-    {
-        var fixture = await Fixture.CreateAsync();
-        fixture.Requests.TicketOnRead = 3;
-        var start = fixture.Time.GetUtcNow();
-
-        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(("SOP-132", "received"), (result.Value.TicketKey, result.Value.State));
-        Assert.Equal(3, fixture.Requests.Reads);
-        Assert.Equal(HelpdeskRequestService.PollInterval * 2, fixture.Time.GetUtcNow() - start);
-    }
-
-    [Fact]
-    public async Task A_ticket_key_that_is_still_sending_its_screenshots_keeps_the_wait_until_it_is_received()
-    {
-        var fixture = await Fixture.CreateAsync();
-        fixture.Requests.TicketOnRead = 2;
-        fixture.Requests.ReceivedOnRead = 4;
-        var start = fixture.Time.GetUtcNow();
-
-        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(("SOP-132", "received"), (result.Value.TicketKey, result.Value.State));
-        Assert.Equal(4, fixture.Requests.Reads);
-        Assert.Equal(HelpdeskRequestService.PollInterval * 3, fixture.Time.GetUtcNow() - start);
-    }
-
-    [Fact]
-    public async Task When_the_ticket_key_appears_but_the_request_is_not_received_in_five_seconds_it_answers_sending_with_the_key()
-    {
-        var fixture = await Fixture.CreateAsync();
-        fixture.Requests.TicketOnRead = 2;
-        fixture.Requests.ReceivedOnRead = 100;
-        var start = fixture.Time.GetUtcNow();
-
-        var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(HelpdeskRequestService.CreationWait, fixture.Time.GetUtcNow() - start);
-        Assert.Equal(("SOP-132", "sending"), (result.Value.TicketKey, result.Value.State));
-    }
-
-    [Fact]
-    public async Task When_the_ticket_key_does_not_appear_in_five_seconds_it_answers_sending()
+    public async Task Creation_returns_the_committed_request_without_reading_the_ticket_or_advancing_the_clock()
     {
         var fixture = await Fixture.CreateAsync();
         var start = fixture.Time.GetUtcNow();
@@ -81,10 +32,9 @@ public sealed class HelpdeskRequestServiceTests
         var result = await fixture.CreateAsync(CreateHelpdeskRequestRequestValidatorTests.Request());
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(TimeSpan.FromSeconds(5), HelpdeskRequestService.CreationWait);
-        Assert.Equal(HelpdeskRequestService.CreationWait, fixture.Time.GetUtcNow() - start);
         Assert.Equal((null, "sending", "problem"), (result.Value.TicketKey, result.Value.State, result.Value.Type));
         Assert.Equal(("No guarda el formulario", start.UtcDateTime), (result.Value.Title, result.Value.CreatedAtUtc));
+        Assert.Equal(start, fixture.Time.GetUtcNow());
     }
 
     [Fact]
@@ -265,28 +215,15 @@ public sealed class HelpdeskRequestServiceTests
             return fixture;
         }
 
-        // The wait reads the row on the fake clock: the test moves it until the answer arrives.
-        public async Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request)
-        {
-            var pending = Service(Store, Settings).CreateAsync(request, Ct);
-            for (var step = 0; step < 100 && !pending.IsCompleted; step++)
-            {
-                Time.Advance(HelpdeskRequestService.PollInterval);
-                await Task.Yield();
-            }
-
-            Assert.True(pending.IsCompleted, "The creation did not finish on the fake clock.");
-            return await pending;
-        }
+        public Task<Result<HelpdeskRequestResponse>> CreateAsync(CreateHelpdeskRequestRequest request) =>
+            Service(Store, Settings).CreateAsync(request, Ct);
 
         private HelpdeskRequestService Service(MemoryPrivateFileStore store, HelpdeskSettingsResponse? settings = null) => new(
             RequestValidators.For(new CreateHelpdeskRequestRequestValidator()),
             new FakeCurrentUser { UserId = UserId },
             new HelpdeskRequestRecorder(Accounts, store, StoredFiles, StoredFiles, Requests, new FakeSettings(settings), new FixedVersion(), Time),
-            Requests,
             Outbox,
             UnitOfWork,
-            Time,
             NullLogger<HelpdeskRequestService>.Instance);
     }
 
@@ -296,24 +233,16 @@ public sealed class HelpdeskRequestServiceTests
             Task.FromResult(response ?? HelpdeskSettingsResponse.From(HelpdeskSettings.Create()));
     }
 
-    private sealed class FakeRequests(TimeProvider time) : IHelpdeskRequestRepository, IHelpdeskRequestReader
+    private sealed class FakeRequests(TimeProvider time) : IHelpdeskRequestRepository
     {
         public List<HelpdeskRequest> Added { get; } = [];
-        public int Reads { get; private set; }
 
-        /// <summary>En qué lectura aparece la clave del ticket, como si el worker la hubiera guardado; null, nunca.</summary>
-        public int? TicketOnRead { get; set; }
-
-        /// <summary>
-        /// En qué lectura queda «Recibido», con sus capturas en Jira; null, junto con la clave. Antes, la fila tiene la clave y
-        /// sigue «Enviando», como entre los dos commits del worker.
-        /// </summary>
-        public int? ReceivedOnRead { get; set; }
-
-        public void Add(HelpdeskRequest request) => Added.Add(request);
-
-        public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId, Guid viewerUserId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not list.");
+        public void Add(HelpdeskRequest request)
+        {
+            // In production the audit interceptor stamps the row during SaveChanges.
+            typeof(HelpdeskRequest).GetProperty(nameof(HelpdeskRequest.CreatedAtUtc))!.SetValue(request, time.GetUtcNow().UtcDateTime);
+            Added.Add(request);
+        }
 
         public Task<HelpdeskRequest?> GetAsync(Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Added.SingleOrDefault(request => request.Id == requestId));
@@ -339,50 +268,6 @@ public sealed class HelpdeskRequestServiceTests
         public Task<IReadOnlyList<HelpdeskRequest>> ListExpiredClosedAsync(DateTime retentionCutoffUtc, DateTime confirmationCutoffUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveRangeAsync(IReadOnlyCollection<HelpdeskRequest> requests, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<Guid>> ListDueIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not dispatch.");
-
-        public Task<IReadOnlyList<Guid>> ListDueReplyIdsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The doubles do not list replies.");
-
-        public Task<bool> ExistsFailedAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not check the health.");
-
-        public Task<HelpdeskRequestDetailRow?> FindDetailAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not read the detail.");
-
-        public Task<HelpdeskCaptureFileRow?> FindCaptureAsync(Guid requestId, Guid fileId, Guid viewerUserId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not read the detail.");
-
-        public Task<IReadOnlyList<HelpdeskAttachmentFileRow>> ListAttachmentFilesAsync(Guid requestId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not dispatch.");
-
-        public Task<HelpdeskVideoFileRow?> FindVideoFileAsync(Guid requestId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not dispatch.");
-
-        public Task<HelpdeskRequestSyncTargetRow?> FindSyncTargetAsync(Guid requestId, Guid viewerUserId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The creation does not apply queries.");
-
-        public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<DateTime>> ListRecentCreationTimesAsync(Guid requesterUserId, DateTime sinceExclusiveUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<HelpdeskSimilarRequestRow>> ListSimilarAsync(IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<HelpdeskRequestResponse?> FindAsync(Guid requestId, CancellationToken cancellationToken)
-        {
-            Reads++;
-            var request = Added.SingleOrDefault(candidate => candidate.Id == requestId);
-            if (request is null) return Task.FromResult<HelpdeskRequestResponse?>(null);
-            var keyed = Reads >= TicketOnRead;
-            var received = Reads >= (ReceivedOnRead ?? TicketOnRead);
-            return Task.FromResult<HelpdeskRequestResponse?>(new(request.Id, keyed ? "SOP-132" : null,
-                HelpdeskRequestCodes.Of(request.Type), request.Title, CreatedAt(),
-                received ? "received" : HelpdeskRequestCodes.Of(request.State)));
-        }
-
-        private DateTime createdAt;
-
-        // The interceptor stamps CreatedAtUtc on save; the fake keeps the time of the first read, right after the commit.
-        private DateTime CreatedAt() => createdAt == default ? createdAt = time.GetUtcNow().UtcDateTime : createdAt;
     }
 
     private sealed class RecordingOutbox(Func<bool> inTransaction, List<string> events) : IMessageOutbox
