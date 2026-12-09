@@ -296,7 +296,7 @@ public sealed class HelpdeskRequestQueryServiceTests
         var videoId = Guid.CreateVersion7();
         reader.Detail = Detail(UserId, news: null) with { Video = new HelpdeskVideoDetailRow(videoId, "video/mp4", 16) };
         var withVideo = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
-        Assert.Equal(new HelpdeskCaptureResponse(videoId, "video/mp4"), withVideo.Video);
+        Assert.Equal(new HelpdeskVideoResponse(videoId, "video/mp4", 16), withVideo.Video);
     }
 
     [Fact]
