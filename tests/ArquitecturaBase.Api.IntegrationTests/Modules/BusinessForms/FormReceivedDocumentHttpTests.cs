@@ -340,7 +340,10 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         using var missing = await anonymous.PostAsJsonAsync(SearchPath, minute, Ct);
         using var denied = await sender.PostAsJsonAsync(SearchPath, minute, Ct);
         using var deniedCounts = await sender.GetAsync("/api/forms/documents/counts", Ct);
+        using var sql = factory.CaptureSqlCommands();
         using var all = await reader.PostAsJsonAsync(SearchPath, minute, Ct);
+        Assert.Contains(sql.Commands, command => command.CommandText.Contains("\"FormReceivedDocuments\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(sql.Commands, command => command.CommandText.Contains("\"ProtectedReading\"", StringComparison.Ordinal));
         // The private filters never go in the address: there is no list by GET, and the body is closed.
         using var address = await reader.GetAsync($"/api/forms/documents?senderUserId={scenario.Sender}", Ct);
         using var unknownMember = await reader.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, phone = "3515550101" }, Ct);

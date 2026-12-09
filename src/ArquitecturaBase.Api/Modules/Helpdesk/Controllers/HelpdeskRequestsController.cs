@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
@@ -13,11 +14,8 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 
 /// <summary>
-/// Los pedidos al soporte (ADR 0036), con <c>helpdesk.request</c>. El alta confirma el pedido y responde 202 sin Location.
-/// El ticket de Jira se crea en segundo plano. La lista es
-/// «Mis pedidos»; con <c>scope=all</c>, los de todos, que pide además <c>helpdesk.readall</c>. El detalle y sus capturas los
-/// ve quien pidió o quien tiene <c>helpdesk.readall</c>; para cualquier otra persona, 404. <c>POST requests/{id}/replies</c> guarda la respuesta de quien pidió (sólo la suya, con el ticket creado) y responde 202 con ella «Enviando»: el worker la manda a Jira. <c>refresh</c> consulta a Jira (a lo sumo
-/// una vez por minuto en la instalación) y responde 204, o 500 <c>Helpdesk.Sync.JiraUnavailable</c> si Jira no contestó.
+/// Pedidos de Soporte (ADR 0036 y 0045). La lectura comprueba la visibilidad del pedido y de sus adjuntos.
+/// El alta y las respuestas devuelven 202 al confirmar. POST refresh encola la consulta a Jira y responde su estado y revisión.
 /// </summary>
 [ApiController]
 [Route("api/helpdesk")]
@@ -25,7 +23,7 @@ namespace ArquitecturaBase.Api.Modules.Helpdesk.Controllers;
 [HasPermission(HelpdeskPermissions.Request)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, IHelpdeskRequestQueryService queries,
-    IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncService sync,
+    IHelpdeskSimilarRequestService similar, IHelpdeskRequestDeleteService deletes, IHelpdeskSyncQueueService sync,
     IHelpdeskReplyService replies, IHelpdeskJoinService joins, IHelpdeskVideoUploadService videos, IHelpdeskLimitsService limits,
     IHelpdeskCaptureService captures) : ControllerBase
 {
@@ -50,12 +48,35 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
         (await queries.GetAsync(id, cancellationToken)).ToActionResult(this);
 
     [HttpGet("requests/{id:guid}/captures/{fileId:guid}")]
+    [Authorize(AuthenticationSchemes = HelpdeskPlaybackAuthenticationHandler.SelectionScheme)]
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/png", "image/jpeg", "video/mp4", "video/quicktime", "video/webm")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status206PartialContent, "image/png", "image/jpeg", "video/mp4", "video/quicktime", "video/webm")]
     public async Task<IActionResult> OpenCapture([FromRoute] Guid id, [FromRoute] Guid fileId, CancellationToken cancellationToken)
     {
         Response.Headers.XContentTypeOptions = "nosniff";
         var result = await captures.OpenAsync(id, fileId, cancellationToken);
         return result.IsFailure ? result.ToActionResult(this) : File(result.Value.Content, result.Value.ContentType, enableRangeProcessing: true);
+    }
+
+    [HttpPost("requests/{id:guid}/captures/{fileId:guid}/playback")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> StartPlayback([FromRoute] Guid id, [FromRoute] Guid fileId, CancellationToken cancellationToken)
+    {
+        var grant = await captures.IssuePlaybackAsync(id, fileId, cancellationToken);
+        if (grant.IsFailure) return grant.ToActionResult(this);
+
+        var path = Url.Action(nameof(OpenCapture), new { id, fileId })
+            ?? throw new InvalidOperationException("The video capture route is unavailable.");
+        Response.Cookies.Append(HelpdeskPlaybackCookieProtector.CookieName, grant.Value, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = path,
+            MaxAge = HelpdeskPlaybackCookieProtector.Lifetime,
+        });
+        return NoContent();
     }
 
     [HttpPost("requests")]
@@ -102,11 +123,11 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
         (await deletes.DeleteAsync(id, cancellationToken)).ToActionResult(this);
 
     [HttpPost("refresh")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesProblem(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<HelpdeskRefreshResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Refresh([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RefreshHelpdeskHttpRequest? request,
         CancellationToken cancellationToken) =>
-        (await sync.RefreshAsync(cancellationToken, request?.RequestId)).ToActionResult(this);
+        (await sync.RequestAsync(request?.RequestId, request?.StatusOnly == true, cancellationToken)).ToActionResult(this);
 
     [HttpPost("videos")]
     [EnableRateLimiting(HelpdeskApiRegistration.VideoUploadPolicy)]

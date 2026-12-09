@@ -73,3 +73,7 @@ Estadísticas de Match: máximo agrupa el JSON tipado de campos de persona despu
 ## Sugerencias y pedidos faltantes
 
 - Pedidos faltantes: tema único por nombre normalizado, pedido único por recibo, sin FK al mensaje del canal; conteos en SQL y hasta 101 temas Pending y revisados (`ReviewedAtUtc`, F7) para el asistente.
+
+La búsqueda de Documentos recibidos proyecta los datos de la lista sin `ProtectedReading`. El detalle y los procesos
+que abren la lectura cifrada usan su proyección completa. La relectura cuenta con un índice parcial por su fecha de
+solicitud e id, y los ids de documentos de las propuestas tienen un índice GIN.

@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
@@ -20,21 +21,13 @@ internal sealed partial class HelpdeskCaptureService(
     HelpdeskAccessPolicy access,
     IHelpdeskRequestReader reader,
     IPrivateFileStore files,
+    IHelpdeskPlaybackToken playback,
     ILogger<HelpdeskCaptureService> logger) : IHelpdeskCaptureService
 {
     public async Task<Result<HelpdeskCaptureFileResponse>> OpenAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)
     {
-        var userId = currentUser.UserId ?? throw new InvalidOperationException("Reading a support request needs a signed-in user.");
-        if (await reader.FindCaptureAsync(requestId, fileId, userId, cancellationToken) is not { } capture)
-        {
-            return HelpdeskRequestErrors.NotFound;
-        }
-
-        var isOpen = HelpdeskRequest.IsOpenState(capture.State, capture.TicketKey, capture.TicketStatus);
-        if (!await access.CanSeeAsync(userId, capture.RequesterUserId, capture.IsFollowing, isOpen, cancellationToken))
-        {
-            return HelpdeskRequestErrors.NotFound;
-        }
+        var capture = await FindVisibleAsync(ActorId(), requestId, fileId, cancellationToken);
+        if (capture is null) return HelpdeskRequestErrors.NotFound;
 
         var content = await files.OpenReadAsync(capture.StorageKey, cancellationToken);
         if (content is null)
@@ -44,6 +37,34 @@ internal sealed partial class HelpdeskCaptureService(
         }
 
         return new HelpdeskCaptureFileResponse(content, capture.ContentType);
+    }
+
+    public async Task<Result<string>> IssuePlaybackAsync(Guid requestId, Guid fileId, CancellationToken cancellationToken)
+    {
+        var actorId = ActorId();
+        if (await FindVisibleAsync(actorId, requestId, fileId, cancellationToken) is not { IsVideo: true })
+            return HelpdeskRequestErrors.NotFound;
+
+        return playback.Issue(actorId, requestId, fileId);
+    }
+
+    private Guid ActorId() =>
+        currentUser.UserId ?? throw new InvalidOperationException("Reading a support request needs a signed-in user.");
+
+    private async Task<HelpdeskCaptureFileRow?> FindVisibleAsync(Guid userId, Guid requestId, Guid fileId, CancellationToken cancellationToken)
+    {
+        if (await reader.FindCaptureAsync(requestId, fileId, userId, cancellationToken) is not { } capture)
+        {
+            return null;
+        }
+
+        var isOpen = HelpdeskRequest.IsOpenState(capture.State, capture.TicketKey, capture.TicketStatus);
+        if (!await access.CanSeeAsync(userId, capture.RequesterUserId, capture.IsFollowing, isOpen, cancellationToken))
+        {
+            return null;
+        }
+
+        return capture;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The screenshot {FileId} of support request {RequestId} is not in the private storage")]

@@ -58,8 +58,19 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var pattern = LikePatterns.Contains(request.Search.Trim());
-            query = query.Where(row => EF.Functions.ILike(row.Title, pattern, LikePatterns.EscapeCharacter));
+            var search = request.Search.Trim();
+            var terms = HelpdeskRequest.SearchTermsOf(search);
+            // Literal punctuation and short fragments retain the title match. Ordinary words use the GIN expression index.
+            if (terms.Count == 0 || search.Any(character => !char.IsLetterOrDigit(character) && !char.IsWhiteSpace(character)))
+            {
+                var pattern = LikePatterns.Contains(search);
+                query = query.Where(row => EF.Functions.ILike(row.Title, pattern, LikePatterns.EscapeCharacter));
+            }
+            else
+            {
+                var tsQuery = string.Join(" & ", terms.Select(term => term + ":*"));
+                query = query.Where(row => EF.Functions.ToTsVector("simple", row.SearchText).Matches(EF.Functions.ToTsQuery("simple", tsQuery)));
+            }
         }
 
         if (HelpdeskRequestCodes.TypeOf(request.Type) is { } type) query = query.Where(row => row.Type == type);
@@ -78,8 +89,14 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
             _ => query,
         };
 
-        return query.ApplySort(SortDescriptor.Parse(request.Sort), SortMap, DefaultSort, row => row.Id)
-            .Select(row => new HelpdeskRequestRow(
+        var sort = SortDescriptor.Parse(request.Sort);
+        var ordered = sort is null || string.Equals(sort.Field, DefaultSort.Field, StringComparison.OrdinalIgnoreCase)
+            ? sort is { Descending: false }
+                ? query.OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id)
+                : query.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id)
+            : query.ApplySort(sort, SortMap, DefaultSort, row => row.Id);
+
+        return ordered.Select(row => new HelpdeskRequestRow(
                 row.Id,
                 row.TicketKey,
                 row.Type,
@@ -215,7 +232,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         var video = head.VideoFileId is { } videoFileId
             ? await dbContext.Set<StoredFile>().AsNoTracking()
                 .Where(file => file.Id == videoFileId)
-                .Select(file => new HelpdeskCaptureRow(file.Id, file.ContentType))
+                .Select(file => new HelpdeskVideoDetailRow(file.Id, file.ContentType, file.Size))
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         var comments = await dbContext.Set<HelpdeskSupportComment>().AsNoTracking()
@@ -276,7 +293,8 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.State,
                 request.TicketKey,
                 request.TicketStatus,
-                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId)))
+                dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId),
+                true))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -289,7 +307,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 request.State,
                 request.TicketStatus,
                 dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == request.Id && follower.UserId == viewerUserId),
-                request.ClosedAtUtc))
+                request.ClosedAtUtc, request.TicketCheckedAtUtc))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<HelpdeskProposalRequestRow?> FindByProposalIdAsync(Guid proposalId, CancellationToken cancellationToken) =>

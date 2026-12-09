@@ -283,12 +283,12 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
             VersionNumber = version.Number, SubmitLabelJson = version.SubmitLabelJson!, QuestionCount = version.QuestionCount!.Value,
         };
 
-    private IQueryable<FormReceivedDocumentStoredRow> Rows(IQueryable<FormReceivedDocument> documents) => FormReceivedDocumentQuery.Rows(dbContext, documents);
+    private IQueryable<FormReceivedDocumentStoredRow> Rows(IQueryable<FormReceivedDocument> documents) => FormReceivedDocumentQuery.DetailRows(dbContext, documents);
 
     // The filtered documents in the asked order, the newest first without one and to break ties, as rows and without running them.
     private IQueryable<FormReceivedDocumentStoredRow> Sorted(IQueryable<FormReceivedDocument> documents, ListFormReceivedDocumentsRequest request,
         string culture, DateTime nowUtc) =>
-        Rows(documents.ApplySort(SortDescriptor.Parse(request.Sort), Sortable(culture, nowUtc), new("receivedAtUtc", true), document => document.Id));
+        FormReceivedDocumentQuery.ListRows(dbContext, documents.ApplySort(SortDescriptor.Parse(request.Sort), Sortable(culture, nowUtc), new("receivedAtUtc", true), document => document.Id));
 
     private static async Task<FormReceivedDocumentStateCounts> CountAsync(IQueryable<FormReceivedDocument> documents, DateTime nowUtc, CancellationToken ct)
     {

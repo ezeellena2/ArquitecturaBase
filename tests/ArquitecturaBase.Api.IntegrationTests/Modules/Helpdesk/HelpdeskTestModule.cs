@@ -23,7 +23,7 @@ internal sealed class HelpdeskTestModule : IApiTestModule
     /// <summary>La carpeta de los ejemplos HTTP para el front, propia de Soporte; la copia `copy-helpdesk-http-fixtures.ps1`.</summary>
     public const string HttpExamplesOutput = "HELPDESK_HTTP_OUTPUT";
 
-    public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "GET /api/helpdesk/requests/similar", "POST /api/helpdesk/requests", "POST /api/helpdesk/videos", "GET /api/helpdesk/limits", "POST /api/helpdesk/refresh", "GET /api/helpdesk/requests/{id:guid}", "DELETE /api/helpdesk/requests/{id:guid}", "GET /api/helpdesk/requests/{id:guid}/captures/{fileid:guid}", "POST /api/helpdesk/requests/{id:guid}/replies", "POST /api/helpdesk/requests/{id:guid}/joins", "POST /api/helpdesk/requests/{id:guid}/confirmation", "GET /api/helpdesk/settings", "PUT /api/helpdesk/settings"];
+    public IReadOnlyCollection<string> Routes => ["GET /api/helpdesk/requests", "GET /api/helpdesk/requests/similar", "POST /api/helpdesk/requests", "POST /api/helpdesk/videos", "GET /api/helpdesk/limits", "POST /api/helpdesk/refresh", "GET /api/helpdesk/requests/{id:guid}", "DELETE /api/helpdesk/requests/{id:guid}", "GET /api/helpdesk/requests/{id:guid}/captures/{fileid:guid}", "POST /api/helpdesk/requests/{id:guid}/captures/{fileid:guid}/playback", "POST /api/helpdesk/requests/{id:guid}/replies", "POST /api/helpdesk/requests/{id:guid}/joins", "POST /api/helpdesk/requests/{id:guid}/confirmation", "GET /api/helpdesk/settings", "PUT /api/helpdesk/settings"];
 
     public void ConfigureSettings(IWebHostBuilder builder)
     {

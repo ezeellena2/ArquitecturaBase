@@ -31,7 +31,7 @@ internal sealed partial class HelpdeskSyncService(
     IOptions<HelpdeskOptions> options,
     ILogger<HelpdeskSyncService> logger) : IHelpdeskSyncService
 {
-    public async Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null)
+    public async Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null, Guid? actorUserId = null)
     {
         if (!options.Value.IsEnabled) return Result.Success();
 
@@ -55,7 +55,7 @@ internal sealed partial class HelpdeskSyncService(
             }
 
             if (requestId is not { } id) return Result.Success();
-            return await CheckOpenedTicketAsync(id, fetched, cancellationToken);
+            return await CheckOpenedTicketAsync(id, fetched, actorUserId, cancellationToken);
         });
     }
 
@@ -94,9 +94,9 @@ internal sealed partial class HelpdeskSyncService(
     }
 
     private async Task<Result> CheckOpenedTicketAsync(Guid requestId, IReadOnlyList<HelpdeskSyncedTicketResponse>? fetched,
-        CancellationToken cancellationToken)
+        Guid? actorUserId, CancellationToken cancellationToken)
     {
-        if (currentUser.UserId is not { } userId) return Result.Success();
+        if ((actorUserId ?? currentUser.UserId) is not { } userId) return Result.Success();
 
         var target = await reader.FindSyncTargetAsync(requestId, userId, cancellationToken);
         if (target?.TicketKey is not { } ticketKey || target.TicketStatus == HelpdeskTicketStatus.Deleted)

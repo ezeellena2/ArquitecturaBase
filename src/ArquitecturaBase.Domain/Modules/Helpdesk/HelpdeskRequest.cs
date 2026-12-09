@@ -633,7 +633,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
     /// <c>#cliente</c> como están ahora. Un comentario nuevo o editado, o un estado que cambia lo que ve la persona (sin
     /// estado es «Por hacer»), es lo nuevo; un comentario que ya no está en Jira se borra.
     /// </summary>
-    public void SyncTicket(HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc,
+    public bool SyncTicket(HelpdeskTicketStatus status, IReadOnlyList<HelpdeskSupportCommentContent> comments, DateTime nowUtc,
         DateTime? statusCategoryChangedAtUtc = null)
     {
         ArgumentNullException.ThrowIfNull(comments);
@@ -643,12 +643,14 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         }
 
         var news = (TicketStatus ?? HelpdeskTicketStatus.ToDo) != status;
+        var previousStatus = TicketStatus;
+        var previousClosedAtUtc = ClosedAtUtc;
         TicketStatus = status;
         ClosedAtUtc = status == HelpdeskTicketStatus.Done ? statusCategoryChangedAtUtc ?? ClosedAtUtc ?? nowUtc : null;
 
         var current = comments.DistinctBy(comment => comment.JiraCommentId, StringComparer.Ordinal)
             .ToDictionary(comment => comment.JiraCommentId, StringComparer.Ordinal);
-        supportComments.RemoveAll(comment => !current.ContainsKey(comment.JiraCommentId));
+        var removed = supportComments.RemoveAll(comment => !current.ContainsKey(comment.JiraCommentId));
         foreach (var content in current.Values)
         {
             var stored = supportComments.Find(comment => string.Equals(comment.JiraCommentId, content.JiraCommentId, StringComparison.Ordinal));
@@ -664,13 +666,14 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         }
 
         if (news) MarkNews(nowUtc);
+        return news || removed > 0 || previousStatus != TicketStatus || previousClosedAtUtc != ClosedAtUtc;
     }
 
     /// <summary>El ticket ya no existe en Jira (o la cuenta ya no lo ve): queda eliminado con la fecha de cierre de ese momento.</summary>
-    public void MarkDeletedInJira(DateTime nowUtc)
+    public bool MarkDeletedInJira(DateTime nowUtc)
     {
         if (TicketKey is null) throw new InvalidOperationException("A request without a ticket cannot be marked deleted in Jira.");
-        if (TicketStatus == HelpdeskTicketStatus.Deleted && State == HelpdeskRequestState.Received) return;
+        if (TicketStatus == HelpdeskTicketStatus.Deleted && State == HelpdeskRequestState.Received) return false;
 
         State = HelpdeskRequestState.Received;
         TicketStatus = HelpdeskTicketStatus.Deleted;
@@ -679,6 +682,7 @@ public sealed class HelpdeskRequest : Entity, IAuditable
         LastAttemptUncertain = false;
         ReleaseLease();
         MarkNews(nowUtc);
+        return true;
     }
 
     /// <summary>Hasta un minuto después de la anterior, abrir el pedido no vuelve a preguntarle a Jira por su ticket (AB-257).</summary>

@@ -35,5 +35,6 @@ internal sealed class WhatsAppContactConfiguration : IEntityTypeConfiguration<Wh
         builder.HasIndex(contact => contact.UserIdentifier).IsUnique();
         builder.HasIndex(contact => contact.UserId).IsUnique();
         builder.HasIndex(contact => contact.WaId);
+        builder.HasIndex(contact => new { contact.LastInboundAtUtc, contact.Id }).IsDescending(true, true);
     }
 }

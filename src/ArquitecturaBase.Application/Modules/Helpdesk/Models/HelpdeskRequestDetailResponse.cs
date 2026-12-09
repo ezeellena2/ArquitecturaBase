@@ -21,7 +21,7 @@ public sealed record HelpdeskRequestDetailResponse(
     string Description,
     IReadOnlyList<HelpdeskCaptureResponse> Captures,
     IReadOnlyList<HelpdeskMessageResponse> Messages,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HelpdeskCaptureResponse? Video = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HelpdeskVideoResponse? Video = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsFollowing = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanJoin = false,
@@ -54,3 +54,6 @@ public sealed record HelpdeskMessageResponse(
 
 /// <summary>El contenido de una captura y su tipo; quien lo recibe cierra el flujo.</summary>
 public sealed record HelpdeskCaptureFileResponse(Stream Content, string ContentType);
+
+/// <summary>El video privado de un pedido, con su tamaño en bytes.</summary>
+public sealed record HelpdeskVideoResponse(Guid Id, string ContentType, long Size);

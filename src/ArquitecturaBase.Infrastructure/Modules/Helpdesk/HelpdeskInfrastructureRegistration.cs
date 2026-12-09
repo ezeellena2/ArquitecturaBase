@@ -30,6 +30,7 @@ public static class HelpdeskInfrastructureRegistration
 {
     public const string JiraHttpClientName = "HelpdeskJira";
     internal const string DispatchQueue = "helpdesk-dispatches";
+    internal const string SyncQueue = "helpdesk-sync";
 
     public static IServiceCollection AddHelpdeskInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,6 +42,7 @@ public static class HelpdeskInfrastructureRegistration
         services.AddScoped<IHelpdeskClassificationReader, HelpdeskClassificationReader>();
         services.AddScoped<IHelpdeskReplyRepository, HelpdeskReplyRepository>();
         services.AddScoped<IHelpdeskSyncRepository, HelpdeskSyncRepository>();
+        services.AddScoped<IHelpdeskSyncReader, HelpdeskSyncReader>();
         services.AddScoped<IHelpdeskSettingsRepository, HelpdeskSettingsRepository>();
         services.AddScoped<IHelpdeskSettingsReader, HelpdeskSettingsReader>();
         services.AddSingleton<IHelpdeskSettingsCache, HelpdeskSettingsCache>();
@@ -71,6 +73,7 @@ public static class HelpdeskInfrastructureRegistration
     {
         services.AddOptions<HelpdeskDispatchWorkerOptions>().BindConfiguration(HelpdeskDispatchWorkerOptions.SectionName);
         services.AddSingleton<HelpdeskDispatchProcessor>();
+        services.AddSingleton<IHelpdeskSyncRoundService, HelpdeskSyncProcessor>();
         services.AddSingleton<IHelpdeskDispatchProcessor>(provider => provider.GetRequiredService<HelpdeskDispatchProcessor>());
         AddDispatchQueue(services, configuration);
         services.AddSingleton<HelpdeskClosedRequestRetentionJob>();
@@ -93,9 +96,15 @@ public static class HelpdeskInfrastructureRegistration
         }
 
         services.AddHostedService<HelpdeskDispatchStartup>();
+        services.AddSingleton<HelpdeskJiraSyncJob>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, HelpdeskJiraSyncJob>(
+            provider => provider.GetRequiredService<HelpdeskJiraSyncJob>()));
         services.ConfigureWolverine(wolverine =>
         {
             wolverine.Discovery.IncludeType<HelpdeskDispatchesPendingHandler>();
+            wolverine.Discovery.IncludeType<HelpdeskSyncPendingHandler>();
+            wolverine.LocalQueue(SyncQueue).Sequential();
+            wolverine.PublishMessage<HelpdeskSyncPending>().ToLocalQueue(SyncQueue);
             wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IHelpdeskDispatchRoundService>();
             wolverine.LocalQueue(DispatchQueue).Sequential();
             wolverine.PublishMessage<HelpdeskDispatchesPending>().ToLocalQueue(DispatchQueue);

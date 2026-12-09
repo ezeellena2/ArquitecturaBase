@@ -16,6 +16,10 @@ internal sealed class HelpdeskSyncRepository(ApplicationDbContext dbContext) : I
     {
         dbContext.RequireTransaction();
 
+        // A round can use several transactions in one scope; the lock must read a fresh snapshot of the singleton.
+        var tracked = dbContext.Set<HelpdeskSync>().Local.SingleOrDefault();
+        if (tracked is not null) dbContext.Entry(tracked).State = EntityState.Detached;
+
         // Sin componer la consulta: el lock tiene que ir en la consulta que se manda tal cual.
         var locked = await dbContext.Set<HelpdeskSync>()
             .FromSql($"""SELECT * FROM "HelpdeskSyncs" WHERE "Id" = {HelpdeskSync.SingletonId} FOR UPDATE""")

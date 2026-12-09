@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Modules.Helpdesk.Services;
@@ -293,7 +294,7 @@ public sealed class HelpdeskRequestQueryServiceTests
         Assert.Null(withoutVideo.Video);
 
         var videoId = Guid.CreateVersion7();
-        reader.Detail = Detail(UserId, news: null) with { Video = new HelpdeskCaptureRow(videoId, "video/mp4") };
+        reader.Detail = Detail(UserId, news: null) with { Video = new HelpdeskVideoDetailRow(videoId, "video/mp4", 16) };
         var withVideo = (await Service().GetAsync(reader.Detail.Id, Ct)).Value;
         Assert.Equal(new HelpdeskCaptureResponse(videoId, "video/mp4"), withVideo.Video);
     }
@@ -483,7 +484,13 @@ public sealed class HelpdeskRequestQueryServiceTests
             new HelpdeskAccessPolicy(permissions), reader, requests, new FakeSettings(() => settings), unitOfWork, time);
 
     private HelpdeskCaptureService Captures() =>
-        new(new FakeCurrentUser { UserId = UserId }, new HelpdeskAccessPolicy(permissions), reader, files, NullLogger<HelpdeskCaptureService>.Instance);
+        new(new FakeCurrentUser { UserId = UserId }, new HelpdeskAccessPolicy(permissions), reader, files,
+            new UnusedPlaybackToken(), NullLogger<HelpdeskCaptureService>.Instance);
+
+    private sealed class UnusedPlaybackToken : IHelpdeskPlaybackToken
+    {
+        public string Issue(Guid actorUserId, Guid requestId, Guid fileId) => throw new NotSupportedException();
+    }
 
     [Fact]
     public async Task My_resolved_problem_asks_whether_it_was_fixed_only_within_the_days_of_the_settings_and_until_answered()

@@ -11,6 +11,7 @@ internal sealed class HelpdeskSyncConfiguration : IEntityTypeConfiguration<Helpd
     {
         builder.ToTable("HelpdeskSyncs");
         builder.HasKey(sync => sync.Id);
+        builder.Property(sync => sync.SyncRevision).HasDefaultValue(0L);
         builder.HasData(new { Id = HelpdeskSync.SingletonId, LastQueryFailed = false });
     }
 }

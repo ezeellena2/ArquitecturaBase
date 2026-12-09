@@ -36,6 +36,11 @@ internal sealed class AiAssistantTurnConfiguration : IEntityTypeConfiguration<Ai
         // I20: the turns that still have content, by expiry: the purge and the measurement read only these, never the purged history.
         builder.HasIndex(turn => new { turn.ContentExpiresAtUtc, turn.Id }, "IX_AiAssistantTurns_Content_ContentExpiresAtUtc_Id")
             .HasFilter("\"ProtectedQuestion\" IS NOT NULL");
+        builder.HasIndex(turn => new { turn.OwnerUserId, turn.ContentExpiresAtUtc, turn.Id }, "IX_AiAssistantTurns_OwnerRetainedContent")
+            .HasFilter("\"ProtectedQuestion\" IS NOT NULL");
+        builder.HasIndex(turn => new { turn.SubmittedAtUtc, turn.Provider, turn.Model }, "IX_AiAssistantTurns_PeriodUsage")
+            .HasFilter("\"ProviderSteps\" > 0")
+            .IncludeProperties(turn => new { turn.UsageUnknown, turn.InputTokens, turn.OutputTokens, turn.AudioSeconds });
         // The private audio of a dictated Home turn is kept while a turn that names it keeps its content.
         builder.HasIndex(turn => turn.AudioRequestId).HasFilter("\"AudioRequestId\" IS NOT NULL");
         // The private copy of a spreadsheet is kept while a turn that has it, own or inherited, keeps its content.

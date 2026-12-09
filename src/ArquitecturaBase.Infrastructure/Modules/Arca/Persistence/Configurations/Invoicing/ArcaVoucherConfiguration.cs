@@ -16,6 +16,12 @@ internal sealed class ArcaVoucherConfiguration : IEntityTypeConfiguration<ArcaVo
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => x.RequestKey).IsUnique();
         builder.HasIndex(x => new { x.Environment, x.Cuit, x.PointOfSale, x.VoucherType, x.Number }).IsUnique().HasFilter("\"Number\" IS NOT NULL");
+        builder.HasIndex(x => new { x.Environment, x.Cuit, x.PointOfSale, x.VoucherType, x.IssuedOn },
+                "IX_ArcaVouchers_Authorized_Sequence_IssuedOn")
+            .IsDescending(false, false, false, false, true).HasFilter("\"State\" = 'Authorized'");
+        builder.HasIndex(x => new { x.Environment, x.Cuit, x.PointOfSale, x.VoucherType, x.CreatedAtUtc, x.Id },
+                "IX_ArcaVouchers_Pending_Sequence_Created")
+            .HasFilter("\"State\" IN ('Queued', 'Uncertain')");
         builder.HasIndex(x => new { x.State, x.NextAttemptAtUtc });
         builder.HasIndex(x => x.CancelsVoucherId);
         // H27: one live credit note per invoice is a rule of the base too, not only of the lock.

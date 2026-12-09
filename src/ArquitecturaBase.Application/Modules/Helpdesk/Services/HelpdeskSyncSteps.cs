@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Notifications;
+using ArquitecturaBase.Application.Models.Notifications;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
@@ -19,7 +21,8 @@ internal sealed partial class HelpdeskSyncSteps(
     IHelpdeskRequestRepository requests,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
-    ILogger<HelpdeskSyncSteps> logger) : IHelpdeskSyncSteps
+    ILogger<HelpdeskSyncSteps> logger,
+    ILiveNoticeOutbox? notices = null) : IHelpdeskSyncSteps
 {
     // Inside the minute it repeats the answer of the last query: an error if it failed, nothing to do if it worked.
     public Task<Result<HelpdeskSyncQueryResponse?>> ReserveAsync(CancellationToken cancellationToken) =>
@@ -53,7 +56,8 @@ internal sealed partial class HelpdeskSyncSteps(
         return unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             // A query that started later already saved: what this one brought is older, so it is dropped.
-            if (!(await syncs.GetLockedAsync(ct)).Complete(query.StartedAtUtc))
+            var sync = await syncs.GetLockedAsync(ct);
+            if (!sync.Complete(query.StartedAtUtc))
             {
                 OlderQueryDropped(logger);
                 return Result.Success();
@@ -62,12 +66,14 @@ internal sealed partial class HelpdeskSyncSteps(
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
             var byKey = tickets.ToDictionary(ticket => ticket.Key, StringComparer.Ordinal);
             var affected = await requests.ListForSyncAsync([.. byKey.Keys], ct);
+            var changed = false;
             foreach (var request in affected)
             {
                 var ticket = byKey[request.TicketKey!];
-                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
+                changed |= request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
             }
 
+            if (changed) RecordChanges(sync);
             Applied(logger, byKey.Count, affected.Count);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
@@ -76,11 +82,14 @@ internal sealed partial class HelpdeskSyncSteps(
     public Task<Result> MarkDeletedAsync(Guid requestId, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
+            var sync = await syncs.GetLockedAsync(ct);
             await requests.LockAsync(requestId, ct);
             var request = await requests.GetAsync(requestId, ct);
             if (request?.TicketKey is not { } ticketKey) return Result.Success();
 
-            request.MarkDeletedInJira(timeProvider.GetUtcNow().UtcDateTime);
+            if (!request.MarkDeletedInJira(timeProvider.GetUtcNow().UtcDateTime)) return Result.Success();
+
+            RecordChanges(sync);
             MarkedDeleted(logger, requestId, ticketKey);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
@@ -115,17 +124,26 @@ internal sealed partial class HelpdeskSyncSteps(
         ArgumentNullException.ThrowIfNull(ticket);
         return unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
+            var sync = await syncs.GetLockedAsync(ct);
             await requests.LockAsync(requestId, ct);
             var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
             var affected = await requests.ListForSyncAsync([ticket.Key], ct);
+            var changed = false;
             foreach (var request in affected)
             {
-                request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
+                changed |= request.SyncTicket(ticket.Status, ticket.Comments, nowUtc, ticket.StatusCategoryChangedAtUtc);
             }
 
+            if (changed) RecordChanges(sync);
             Applied(logger, 1, affected.Count);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
+    private void RecordChanges(HelpdeskSync sync)
+    {
+        sync.RecordChanges();
+        if (sync.PendingRequestId is null) notices?.Publish(LiveNotice.Permitted(HelpdeskLiveNotices.Sync));
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]

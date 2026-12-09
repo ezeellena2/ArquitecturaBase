@@ -20,6 +20,9 @@ public sealed class HelpdeskSync : Entity
     /// <summary>Lo que se mira para atrás de la consulta anterior, porque la búsqueda de Jira tarda en ver lo recién cambiado.</summary>
     public static readonly TimeSpan SearchMargin = TimeSpan.FromMinutes(5);
 
+    /// <summary>La reserva durable se puede reemplazar si no se libera.</summary>
+    public static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(10);
+
     private HelpdeskSync()
         : base(SingletonId)
     {
@@ -28,6 +31,39 @@ public sealed class HelpdeskSync : Entity
     public DateTime? QueriedAtUtc { get; private set; }
     public DateTime? CheckedUpToUtc { get; private set; }
     public bool LastQueryFailed { get; private set; }
+
+    public Guid? PendingRequestId { get; private set; }
+    public DateTime? RequestedAtUtc { get; private set; }
+    public long SyncRevision { get; private set; }
+
+    public bool IsPending(DateTime nowUtc) =>
+        PendingRequestId is not null && IsWithinPendingLifetime(RequestedAtUtc, nowUtc);
+
+    public static bool IsWithinPendingLifetime(DateTime? requestedAtUtc, DateTime nowUtc) =>
+        requestedAtUtc is { } requested && nowUtc < requested + PendingLifetime;
+
+    public bool TryRequest(Guid messageId, DateTime nowUtc, bool targetDue)
+    {
+        if (IsPending(nowUtc) || (!targetDue && !IsDue(nowUtc))) return false;
+
+        PendingRequestId = messageId;
+        RequestedAtUtc = nowUtc;
+        return true;
+    }
+
+    public bool FinishRequest(Guid messageId, bool failed)
+    {
+        if (PendingRequestId != messageId) return false;
+
+        PendingRequestId = null;
+        RequestedAtUtc = null;
+        LastQueryFailed = failed;
+        return true;
+    }
+
+    public void RecordChanges() => SyncRevision++;
+
+    private bool IsDue(DateTime nowUtc) => QueriedAtUtc is not { } last || last + MinimumInterval <= nowUtc;
 
     /// <summary>La fila antes de la primera consulta.</summary>
     public static HelpdeskSync Create() => new();
@@ -39,7 +75,7 @@ public sealed class HelpdeskSync : Entity
     /// </summary>
     public Result<int?> Start(DateTime nowUtc)
     {
-        if (QueriedAtUtc is { } last && last + MinimumInterval > nowUtc) return HelpdeskSyncErrors.NotDue;
+        if (!IsDue(nowUtc)) return HelpdeskSyncErrors.NotDue;
 
         QueriedAtUtc = nowUtc;
         if (CheckedUpToUtc is not { } since) return Result.Success<int?>(null);

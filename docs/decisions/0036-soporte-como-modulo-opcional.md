@@ -111,6 +111,8 @@ derivado puede no tener un soporte en Jira.
 
 ## Enmienda (2026-12-02): la fase 2, ver la respuesta
 
+El [ADR 0045](0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md) enmienda el refresco y la reproducción de video desde EC-8.
+
 Decidida por el titular al diseñar la fase 2 con sus tableros: [JT16 y JT17](#las-decisiones-del-titular), y SO6-A, SO7-A
 y SO8 en el
 [diseño del front](../../../ArquitecturaBaseFront/docs/design/soporte.md). Completa el punto 6 y la consecuencia de la

@@ -5,6 +5,8 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Models;
 /// <summary>Una captura del pedido como la lee el detalle: el id de su archivo guardado y su tipo.</summary>
 public sealed record HelpdeskCaptureRow(Guid FileId, string ContentType);
 
+public sealed record HelpdeskVideoDetailRow(Guid FileId, string ContentType, long Size);
+
 /// <summary>Un comentario del soporte que le llega a quien pidió: su id, el texto sin la marca y cuándo se escribió en Jira.</summary>
 public sealed record HelpdeskSupportCommentRow(Guid Id, string Text, DateTime WrittenAtUtc)
 {
@@ -44,7 +46,7 @@ public sealed record HelpdeskRequestDetailRow(
     IReadOnlyList<HelpdeskCaptureRow> Captures,
     IReadOnlyList<HelpdeskSupportCommentRow> SupportComments,
     IReadOnlyList<HelpdeskReplyRow> Replies,
-    HelpdeskCaptureRow? Video = null,
+    HelpdeskVideoDetailRow? Video = null,
     HelpdeskRequestOrigin Origin = HelpdeskRequestOrigin.App,
     bool IsFollowing = false,
     DateTime? FollowerNewsAtUtc = null,
@@ -62,4 +64,5 @@ public sealed record HelpdeskCaptureFileRow(
     HelpdeskRequestState State = HelpdeskRequestState.Received,
     string? TicketKey = "SOP-1",
     HelpdeskTicketStatus? TicketStatus = null,
-    bool IsFollowing = false);
+    bool IsFollowing = false,
+    bool IsVideo = false);

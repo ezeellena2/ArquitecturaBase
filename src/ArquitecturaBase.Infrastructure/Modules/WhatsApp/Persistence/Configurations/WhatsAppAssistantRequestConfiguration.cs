@@ -28,6 +28,7 @@ internal sealed class WhatsAppAssistantRequestConfiguration : IEntityTypeConfigu
         // H16 (ADR 0030): why it ended without a message is kept encrypted.
         builder.Property(request => request.OutcomeJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.HasIndex(request => new { request.ContactId, request.State, request.CreatedAtUtc, request.Id });
+        builder.HasIndex(request => new { request.ContactId, request.DecidedAtUtc, request.Id }).HasFilter("\"OutcomeJson\" IS NOT NULL");
         builder.HasOne<WhatsAppContact>().WithMany().HasForeignKey(request => request.ContactId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<WhatsAppMessage>().WithMany().HasForeignKey(request => request.SourceMessageId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<WhatsAppOutgoingMessage>().WithMany().HasForeignKey(request => request.OutgoingId).OnDelete(DeleteBehavior.Restrict);

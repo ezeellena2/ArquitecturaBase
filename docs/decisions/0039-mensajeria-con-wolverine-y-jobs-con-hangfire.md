@@ -17,6 +17,8 @@ Siguen vigentes:
 - el contenido de lo que espera, cifrado y dentro de la transacción ([ADR 0015](0015-colas-transaccionales-cifradas.md));
 - la robustez sólo para lo que sale del sistema ([ADR 0018](0018-robustez-proporcional-al-efecto.md)).
 
+El [ADR 0045](0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md) aplica este patrón al refresco de Jira de Soporte.
+
 ## Contexto
 
 Hoy hay 25 workers propios. Unos diez preguntan a la base cada 1 o 2 segundos aunque no haya trabajo, así que la Api se

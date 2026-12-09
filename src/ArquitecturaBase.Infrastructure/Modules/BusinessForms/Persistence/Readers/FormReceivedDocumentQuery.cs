@@ -10,11 +10,18 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 // a topic takes).
 internal static class FormReceivedDocumentQuery
 {
-    public static IQueryable<FormReceivedDocumentStoredRow> Rows(ApplicationDbContext db, IQueryable<FormReceivedDocument> documents) =>
+    public static IQueryable<FormReceivedDocumentStoredRow> ListRows(ApplicationDbContext db, IQueryable<FormReceivedDocument> documents) =>
+        Project(db, documents, includeReading: false);
+
+    public static IQueryable<FormReceivedDocumentStoredRow> DetailRows(ApplicationDbContext db, IQueryable<FormReceivedDocument> documents) =>
+        Project(db, documents, includeReading: true);
+
+    private static IQueryable<FormReceivedDocumentStoredRow> Project(ApplicationDbContext db, IQueryable<FormReceivedDocument> documents,
+        bool includeReading) =>
         documents.Select(document => new FormReceivedDocumentStoredRow(document.Id, document.ChannelId, document.SourceId, document.SenderUserId,
             db.Users.Where(user => user.Id == document.SenderUserId).Select(user => user.DisplayName).FirstOrDefault(),
             document.ReceivedAtUtc, document.StorageKey, document.FileName, document.MediaType, document.Size, document.Sha256, document.Pages,
-            document.ProtectedReading, document.ProtectedProposal, document.DefinitionId, document.VersionId,
+            includeReading ? document.ProtectedReading : null, document.ProtectedProposal, document.DefinitionId, document.VersionId,
             db.Set<BusinessFormVersion>().Where(version => version.Id == document.VersionId).Select(version => version.NameJson).FirstOrDefault(),
             db.Set<BusinessFormDefinition>().Where(definition => definition.Id == document.DefinitionId).Select(definition => definition.Prefix).FirstOrDefault(),
             document.State, document.ReasonCode, document.DocumentType, document.RecordId,

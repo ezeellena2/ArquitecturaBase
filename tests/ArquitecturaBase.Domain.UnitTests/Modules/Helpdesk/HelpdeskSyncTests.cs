@@ -8,6 +8,25 @@ public sealed class HelpdeskSyncTests
     private static readonly DateTime Now = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void A_pending_round_is_coalesced_and_a_stale_completion_cannot_clear_a_replacement()
+    {
+        var sync = HelpdeskSync.Create();
+        var firstId = Guid.CreateVersion7();
+        var renewedId = Guid.CreateVersion7();
+
+        Assert.True(sync.TryRequest(firstId, Now, targetDue: false));
+        Assert.False(sync.TryRequest(Guid.CreateVersion7(), Now.AddMinutes(1), targetDue: true));
+        var renewedAt = Now + HelpdeskSync.PendingLifetime;
+        Assert.True(sync.TryRequest(renewedId, renewedAt, targetDue: true));
+        Assert.False(sync.FinishRequest(firstId, failed: true));
+        Assert.Equal(renewedId, sync.PendingRequestId);
+        Assert.True(sync.FinishRequest(renewedId, failed: false));
+        Assert.Null(sync.PendingRequestId);
+        Assert.False(sync.LastQueryFailed);
+        Assert.Equal(0L, sync.SyncRevision);
+    }
+
+    [Fact]
     public void The_first_query_looks_at_every_ticket()
     {
         var sync = HelpdeskSync.Create();

@@ -45,7 +45,7 @@ persona entra a «Soporte», y ella le responde desde ahí. Las decisiones está
   de propuesta `helpdesk.propose-request@1` por `IAssistantCapabilitySource`. Desde la fase 5 pide la clasificación del
   ticket por el puerto neutral `IAssistantOperations` y aporta `helpdesk.classify@1`
   ([abajo](#la-clasificación-con-ia-fase-5)): la IA tampoco lo nombra.
-- **La consulta a Jira y la clasificación** corren desde un servicio sin límite propio (`HelpdeskSyncService` y
+- **La sincronización de Jira y la clasificación** corren desde un servicio sin límite propio (`HelpdeskSyncService` y
   `HelpdeskClassificationService`) que llama en orden a los límites de su `*Steps` (`HelpdeskSyncSteps` y
   `HelpdeskClassificationSteps`, uno por método), con Jira o la IA entre medio. Son coordinadores de pasos
   ([una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar), ADR 0001, enmienda del 2026-12-06,
@@ -248,7 +248,7 @@ existe sólo con la conexión prendida.
 | `POST api/helpdesk/requests` | `helpdesk.request` | El alta, con el tope por persona; responde 202 con el pedido (`ToAcceptedResult`) |
 | `POST api/helpdesk/videos` | `helpdesk.request` | Permiso SAS de una hora para subir el video directo al Storage (fase 3): 200, 409 sin Storage o 429 |
 | `GET api/helpdesk/limits` | `helpdesk.request` | Los topes de capturas y video, la versión y, con la IA disponible, `classifies` para «Nuevo pedido» (fase 5) |
-| `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional en la fase 3): 204, o 500 con `Helpdesk.Sync.JiraUnavailable` |
+| `POST api/helpdesk/refresh` | `helpdesk.request` | La consulta a Jira, a pedido (fase 2, y con `{ requestId }` opcional): 200 con revisión, ronda pendiente y último fallo |
 | `GET api/helpdesk/requests/{id}` | `helpdesk.request` (propio, seguido o abierto; `helpdesk.readall` para el resto de los ajenos) | El pedido con su conversación y su video (fases 2, 3 y 4) |
 | `GET api/helpdesk/requests/{id}/captures/{fileId}` | Como el detalle | Una captura o el video del pedido, con lectura por rangos (206) |
 | `POST api/helpdesk/requests/{id}/replies` | `helpdesk.request`, quien pidió o quien sigue | La respuesta; 202 con la respuesta «Enviando», o 409 si falta el ticket o fue eliminado en Jira (fases 2 y 4) |
@@ -290,18 +290,22 @@ Un filtro o un orden desconocido, o una página fuera de rango, responden 400 co
 
 ## Ver la respuesta (fase 2)
 
-Decidida el 2026-12-02 (JT16 y JT17,
-la [enmienda del ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md#enmienda-2026-12-02-la-fase-2-ver-la-respuesta)
-y SO6-A, SO7-A y SO8 del diseño del front) y programada en el back con AB-173. No hay webhook, consulta periódica ni avisos
-que lleguen solos: la app consulta a Jira cuando alguien entra a «Soporte», abre un pedido o toca «Actualizar».
+El [ADR 0045](../decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md) actualiza el refresco de
+la fase 2. Al entrar a «Soporte» y al tocar «Actualizar», la pantalla solicita una ronda. Seleccionar otra fila sólo lee
+su detalle. El job `helpdesk-jira-sync` solicita una ronda cada dos minutos si quedan tickets abiertos o pedidos en
+plazo de confirmación.
 
 ### La consulta a Jira
 
-- **`POST api/helpdesk/refresh`** la pide la pantalla. Como mucho hace **una consulta por minuto en cada instalación**,
-  también con varios hosts: la fila única `HelpdeskSyncs` se toma (`FOR UPDATE`) para empezarla, y quien llega dentro del
-  minuto usa lo guardado sin llamar a Jira. Responde 204; si Jira falla, 500 con `Helpdesk.Sync.JiraUnavailable` («No
-  pudimos consultar al soporte: lo que ves puede no estar al día.») y **lo guardado no cambia**. Dentro del minuto de una
-  consulta fallida responde el mismo error.
+- **`POST api/helpdesk/refresh`** responde 200 con `{ syncRevision, syncing, lastSyncFailed }`. Dentro del límite de
+  persistencia, la fila única de `HelpdeskSyncs` permite una ronda pendiente en la cola secuencial `helpdesk-sync`.
+  Jira se consulta por fuera del request HTTP. La ventana global y la de un ticket puntual son de un minuto.
+  El cuerpo opcional `{ requestId }` comprueba también ese ticket si la persona puede abrirlo. `{ statusOnly: true }`
+  devuelve el estado guardado. El aviso SSE `helpdesk.sync` permite leerlo al terminar la ronda. La revisión sube
+  junto con los cambios persistidos del ticket y el front la compara antes de invalidar lista y detalle.
+- Si Jira falla, `lastSyncFailed` lo indica y la pantalla avisa. Una búsqueda o lectura de comentarios incompleta
+  deja lo guardado como estaba.
+
 - **Qué pide:** los tickets de `SOP` con la etiqueta de la instalación que cambiaron desde el comienzo de la consulta
   anterior que se guardó, con 5 minutos de margen, porque la búsqueda de Jira tarda en ver lo recién cambiado
   (`labels = "cliente-<nombre corto>" AND updated >= "-<N>m"`, relativo al reloj de Jira para no depender de la zona
@@ -352,7 +356,7 @@ se recarga: lo ordena el plan de subida de Soporte.
 envío, el estado que se ve, quién pidió (`requesterName`, omitido si la cuenta no tiene nombre), si es de quien lo abre
 (`isMine`), los indicadores aditivos `isFollowing`,
 `canJoin` y `canReply` (omitidos cuando son falsos, fase 4), la descripción, las capturas (`captures`,
-con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType }`, fase 3, omitido en un pedido sin video), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
+con el id del archivo y su tipo, que se abren con `GET api/helpdesk/requests/{id}/captures/{fileId}`), el `video` (`{ id, contentType, size }`, tamaño en bytes, omitido en un pedido sin video), el `origin` (`"whatsapp"` en un pedido creado desde ese canal y omitido en los de la app, fase 7) y la conversación
 (`messages`): los comentarios del soporte (`author` `support`) y los mensajes de la empresa (`author` `requester`, con
 `authorName` si la cuenta tiene nombre, `isMine` cuando es de quien abre, `kind: "meToo"` en las adhesiones y `state`
 `sending`, `sent` o `failed`),
@@ -382,6 +386,11 @@ y SO30-B, SO31-A y SO32 a SO35 del diseño del front) y programada en el back co
 
 ### El video y su permiso
 
+- **Reproducción:** `POST api/helpdesk/requests/{id}/captures/{fileId}/playback` exige una sesión Bearer y acceso
+  al video. Devuelve 204 con una cookie firmada `HttpOnly`, `Secure`, `SameSite=Strict`, de diez minutos y acotada
+  a la ruta de ese archivo. Cada rango HTTP 206 comprueba la cuenta activa, el permiso y la visibilidad del pedido.
+  El contenido viaja por el mismo origen con `Cache-Control: no-store`. Las capturas de imagen y la descarga
+  explícita conservan su acceso normal por Bearer.
 - **`POST api/helpdesk/videos`** emite un permiso temporal de una hora con `IPrivateFileUploadGrantIssuer`, para una clave
   que arma el servidor bajo el id de quien pide (`helpdesk/videos/<userId>/<guid>`). En Azure y sobre HTTPS firma un SAS de
   delegación de usuario sólo con permiso de creación (`sp=c`) y `spr=https`: no deja leer, listar ni sobrescribir. Sin
@@ -441,7 +450,7 @@ sube la revisión. Con el módulo apagado responde 404, como el resto de sus rut
   eliminado o la cuenta ya no lo ve) marca `TicketStatus = Deleted` y `ClosedAtUtc` (si no tenía), cierra el envío del pedido
   (`State = Received`, sin próxima vuelta ni reserva) y deja de reintentar sus respuestas pendientes y de contarlas en
   `/health`, sin contar como falla;
-  si existe y cambió su estado, actualiza su categoría, su fecha de cierre y sus comentarios `#cliente`; si Jira falla, responde 500 `Helpdesk.Sync.JiraUnavailable` sin
+  si existe y cambió su estado, actualiza su categoría, su fecha de cierre y sus comentarios `#cliente`; si Jira falla, la ronda registra `lastSyncFailed` sin
   cambiar lo guardado. Un `requestId` inexistente, sin ticket o que quien consulta no puede abrir se ignora sin llamar a
   Jira.
 - **Borrar a mano (`DELETE api/helpdesk/requests/{id}`):** responde 204. Autoriza primero pertenencia o `helpdesk.delete`

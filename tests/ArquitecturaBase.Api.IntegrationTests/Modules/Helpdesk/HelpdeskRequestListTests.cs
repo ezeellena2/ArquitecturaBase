@@ -6,6 +6,8 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -149,8 +151,13 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         // Advance past the 1-minute sync cooldown so refresh queries Jira.
         factory.Clock.Advance(TimeSpan.FromMinutes(2));
         jira.AddComment(ticket, "#cliente Ya identificamos el problema");
-        using var refreshed = await follower.PostAsJsonAsync("/api/helpdesk/refresh", new { }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, refreshed.StatusCode);
+        using var refreshed = await follower.PostAsJsonAsync("/api/helpdesk/refresh", new { requestId }, Ct);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var pending = await factory.ExecuteScopeAsync(
+            services => services.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(Ct));
+        var messageId = Assert.IsType<Guid>(pending.PendingRequestId);
+        await host.Services.GetRequiredService<IHelpdeskSyncRoundService>()
+            .RunAsync(new HelpdeskSyncPending(messageId, requestId, followerId), Ct);
 
         using var followerAfterSync = await follower.GetAsync($"{Requests}?search={marker}", Ct);
         using var ownerAfterSync = await owner.GetAsync($"{Requests}?search={marker}", Ct);

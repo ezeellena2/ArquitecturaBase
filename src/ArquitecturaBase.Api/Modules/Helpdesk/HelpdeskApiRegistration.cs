@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authentication;
 using System.Threading.RateLimiting;
 using ArquitecturaBase.Api.Modules.Helpdesk.Routing;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -20,6 +22,23 @@ public static class HelpdeskApiRegistration
 
     public static IServiceCollection AddHelpdeskApi(this IServiceCollection services)
     {
+        services.AddSingleton<HelpdeskPlaybackCookieProtector>();
+        services.AddSingleton<IHelpdeskPlaybackToken>(provider => provider.GetRequiredService<HelpdeskPlaybackCookieProtector>());
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, HelpdeskPlaybackAuthenticationHandler>(
+                HelpdeskPlaybackAuthenticationHandler.CookieScheme, _ => { })
+            .AddPolicyScheme(HelpdeskPlaybackAuthenticationHandler.SelectionScheme, null, options =>
+                options.ForwardDefaultSelector = context =>
+                {
+                    if (!context.Request.Headers.ContainsKey("Authorization")
+                        && context.Request.Cookies.ContainsKey(HelpdeskPlaybackCookieProtector.CookieName))
+                    {
+                        return HelpdeskPlaybackAuthenticationHandler.CookieScheme;
+                    }
+
+                    var authentication = context.RequestServices.GetRequiredService<IOptions<AuthenticationOptions>>().Value;
+                    return authentication.DefaultAuthenticateScheme ?? authentication.DefaultScheme;
+                });
         services.AddOptions<MvcOptions>()
             .Configure<IOptions<HelpdeskOptions>>((options, helpdesk) =>
                 options.Conventions.Add(new ConditionalHelpdeskRouteConvention(helpdesk.Value.IsEnabled)));

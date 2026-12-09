@@ -6,6 +6,7 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Application.Modules.Helpdesk.Services;
@@ -42,6 +43,59 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
     private static readonly TimeSpan Silence = TimeSpan.FromMilliseconds(800);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Refresh_confirms_while_Jira_is_held_and_the_durable_worker_advances_the_revision()
+    {
+        var connection = factory.NewDatabaseConnectionString("helpdesk_sync_queue");
+        await ApiFactory.CreateSchemaAsync(connection, Ct);
+        var jira = new SimulatedJira(factory.Clock, HelpdeskTestModule.AccountEmail, HelpdeskTestModule.ApiToken);
+        var assistant = new SimulatedAssistant(factory.Clock) { Availability = "unavailable" };
+
+        await using var host = Host(connection, jira, assistant);
+        await host.Services.SeedDatabaseAsync(Ct);
+        var (client, _, ownerId) = await AccountAsync(host, "Ana Autora");
+        using var person = client;
+        var ticketKey = "SOP-1256031";
+        jira.AddIssue(ticketKey, "cliente-pruebas");
+        jira.SetStatus(ticketKey, "indeterminate");
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda el borrador", "Al tocar guardar.",
+                ownerId, "Ana Autora", "ana@example.test", "Formularios", "/forms", null, "1.0.0", [],
+                factory.Clock.GetUtcNow().UtcDateTime).Value;
+            Assert.True(request.RecordTicket(ticketKey).IsSuccess);
+            Assert.True(request.MarkReceived().IsSuccess);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            {
+                scope.ServiceProvider.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+                return Task.FromResult(Result.Success());
+            }, CommitPolicy.OnSuccess, Ct);
+        }
+
+        jira.Hold();
+        try
+        {
+            using var response = await person.PostAsync("/api/helpdesk/refresh", content: null, Ct).WaitAsync(Promptly, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var status = await response.ReadJsonAsync();
+            Assert.True(status.GetProperty("syncing").GetBoolean());
+            Assert.Equal(0, status.GetProperty("syncRevision").GetInt64());
+            await jira.Arrived.WaitAsync(Promptly, Ct);
+        }
+        finally
+        {
+            jira.Release();
+        }
+
+        await UntilAsync(async () =>
+        {
+            using var response = await person.PostAsJsonAsync("/api/helpdesk/refresh", new { statusOnly = true }, Ct);
+            var status = await response.ReadJsonAsync();
+            return !status.GetProperty("syncing").GetBoolean() && status.GetProperty("syncRevision").GetInt64() == 1;
+        });
+    }
 
     [Fact]
     public async Task Request_reply_and_join_create_a_single_issue_and_single_comments_across_two_hosts_and_uncertain_attempts_waiting_for_classification_without_fixed_delay()
@@ -99,6 +153,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         assistant.Complete(operation.RequestId, new(componentId, "Formularios"), new(priorityId, "Alta"), "Afecta la carga de formularios.");
         await NotifyClassificationCompletedAsync(first.Services, operation.RequestId, requestId);
 
+        await UntilAsync(async () => (await StateAsync(first.Services, requestId)).Uncertain);
         // Quedó programado en Wolverine para reconciliar; avanzamos el reloj de búsqueda y ambos hosts despiertan sobre la misma fila.
         await UntilAsync(async () => await ScheduledCountAsync(connection) > 0);
         factory.Clock.Advance(TimeSpan.FromMinutes(2));
@@ -315,12 +370,12 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
             .SingleOrDefaultAsync(Ct);
     }
 
-    private static async Task<(HelpdeskRequestState State, string? TicketKey)> StateAsync(IServiceProvider services, Guid requestId)
+    private static async Task<(HelpdeskRequestState State, bool Uncertain)> StateAsync(IServiceProvider services, Guid requestId)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var row = await db.Set<HelpdeskRequest>().AsNoTracking().SingleAsync(x => x.Id == requestId, Ct);
-        return (row.State, row.TicketKey);
+        return (row.State, row.LastAttemptUncertain);
     }
 
     private static async Task<bool> AllRepliesSentAsync(IServiceProvider services, Guid requestId, int expectedCount)
@@ -360,7 +415,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
 
     private sealed class NoOpSyncService : IHelpdeskSyncService
     {
-        public Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null) => Task.FromResult(Result.Success());
+        public Task<Result> RefreshAsync(CancellationToken cancellationToken, Guid? requestId = null, Guid? actorUserId = null) => Task.FromResult(Result.Success());
         public Task<Result> RefreshSystemTicketAsync(string fingerprint, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
     }
 

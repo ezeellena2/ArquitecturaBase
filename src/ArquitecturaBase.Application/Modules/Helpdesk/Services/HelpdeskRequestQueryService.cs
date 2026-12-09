@@ -109,7 +109,7 @@ internal sealed class HelpdeskRequestQueryService(
             row.Description,
             [.. row.Captures.Select(capture => new HelpdeskCaptureResponse(capture.FileId, capture.ContentType))],
             messages,
-            row.Video is { } video ? new HelpdeskCaptureResponse(video.FileId, video.ContentType) : null,
+            row.Video is { } video ? new HelpdeskVideoResponse(video.FileId, video.ContentType, video.Size) : null,
             HelpdeskRequestCodes.DetailOrigin(row.Origin),
             row.IsFollowing,
             canJoin,

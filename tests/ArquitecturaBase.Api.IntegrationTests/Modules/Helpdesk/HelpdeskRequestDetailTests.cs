@@ -350,6 +350,42 @@ public sealed class HelpdeskRequestDetailTests(ApiFactory factory) : IAsyncLifet
         Assert.Equal("nosniff", rangeResponse.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal(new ContentRangeHeaderValue(4, 7, mp4.Length), rangeResponse.Content.Headers.ContentRange);
         Assert.Equal("ftyp"u8.ToArray(), await rangeResponse.Content.ReadAsByteArrayAsync(Ct));
+
+        Assert.Equal(mp4.LongLength, video.GetProperty("size").GetInt64());
+        var playbackPath = $"{Requests}/{request.Id}/captures/{videoFile.Id}";
+        using var browser = azuriteHost.CreateClient();
+        using var anonymousGrant = await browser.PostAsync($"{playbackPath}/playback", content: null, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousGrant.StatusCode);
+
+        using var play = await client.PostAsync($"{playbackPath}/playback", content: null, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, play.StatusCode);
+        var setCookie = Assert.Single(play.Headers.GetValues("Set-Cookie"));
+        Assert.Contains($"path={playbackPath}", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("max-age=600", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+        var cookie = setCookie.Split(';', 2)[0];
+
+        using var bareRange = await BrowserRangeAsync(playbackPath, null);
+        Assert.Equal(HttpStatusCode.Unauthorized, bareRange.StatusCode);
+
+        using var browserRange = await BrowserRangeAsync(playbackPath, cookie);
+        Assert.Equal(HttpStatusCode.PartialContent, browserRange.StatusCode);
+        Assert.Equal(new ContentRangeHeaderValue(4, 7, mp4.Length), browserRange.Content.Headers.ContentRange);
+        Assert.Equal("ftyp"u8.ToArray(), await browserRange.Content.ReadAsByteArrayAsync(Ct));
+
+        using var otherPath = await BrowserRangeAsync($"{Requests}/{request.Id}/captures/{Guid.CreateVersion7()}", cookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, otherPath.StatusCode);
+
+        async Task<HttpResponseMessage> BrowserRangeAsync(string path, string? grant)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Get, path);
+            message.Headers.Range = new RangeHeaderValue(4, 7);
+            if (grant is not null) message.Headers.Add("Cookie", grant);
+            return await browser.SendAsync(message, Ct);
+        }
+
     }
 
     [Fact]

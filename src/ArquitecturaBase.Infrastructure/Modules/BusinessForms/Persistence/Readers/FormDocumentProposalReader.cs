@@ -22,7 +22,7 @@ internal sealed class FormDocumentProposalReader(ApplicationDbContext dbContext)
         Rows(dbContext.Set<FormDocumentProposal>().AsNoTracking().Where(proposal => proposal.Id == proposalId)).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListDocumentsAsync(IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken) =>
-        await FormReceivedDocumentQuery.Rows(dbContext, dbContext.Set<FormReceivedDocument>().AsNoTracking().Where(document => documentIds.Contains(document.Id)))
+        await FormReceivedDocumentQuery.DetailRows(dbContext, dbContext.Set<FormReceivedDocument>().AsNoTracking().Where(document => documentIds.Contains(document.Id)))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> ListTopicDocumentIdsAsync(Guid topicId, int maximum, CancellationToken cancellationToken) =>

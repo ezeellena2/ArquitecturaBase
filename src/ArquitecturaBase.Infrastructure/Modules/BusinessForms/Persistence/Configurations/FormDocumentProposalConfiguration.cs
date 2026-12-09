@@ -19,6 +19,7 @@ internal sealed class FormDocumentProposalConfiguration : IEntityTypeConfigurati
         builder.Property(value => value.TimeZoneId).HasMaxLength(FormDocumentProposal.MaxTimeZoneIdLength);
         builder.HasIndex(value => new { value.ActorUserId, value.RequestId }).IsUnique();
         builder.HasIndex(value => value.DefinitionId).HasFilter("\"DefinitionId\" IS NOT NULL");
+        builder.HasIndex(value => value.DocumentIds).HasMethod("GIN");
         builder.HasIndex(value => value.TopicId).HasFilter("\"TopicId\" IS NOT NULL");
         builder.HasOne<BusinessFormDefinition>().WithMany().HasForeignKey(value => value.DefinitionId).OnDelete(DeleteBehavior.Restrict);
     }

@@ -55,6 +55,12 @@ internal sealed class FormReceivedDocumentConfiguration : IEntityTypeConfigurati
         builder.HasIndex(value => new { value.State, value.ReceivedAtUtc });
         builder.HasIndex(value => new { value.DefinitionId, value.Sha256 });
         builder.HasIndex(value => value.Sha256).HasFilter("\"RowNumber\" IS NOT NULL");
+        builder.HasIndex(value => new { value.ExtractionRequestedAtUtc, value.Id }).HasFilter("\"ExtractionRequestId\" IS NOT NULL");
+        builder.HasIndex(value => new { value.SenderUserId, value.ReceivedAtUtc }).IsDescending(false, true);
+        builder.HasIndex(value => new { value.State, value.ReceivedAtUtc, value.Id })
+            .IsDescending(false, true, false)
+            .HasFilter("\"State\" IN ('Proposed', 'Unclassified')")
+            .IncludeProperties(value => new { value.NotSendable, value.ReplyExpiresAtUtc, value.DefinitionId });
         builder.HasIndex(value => value.StorageKey);
         builder.HasIndex(value => value.SearchText).HasMethod("GIN").IsTsVectorExpressionIndex("simple");
         builder.HasIndex(value => value.DeleteAfterUtc).HasFilter("\"DeleteAfterUtc\" IS NOT NULL");

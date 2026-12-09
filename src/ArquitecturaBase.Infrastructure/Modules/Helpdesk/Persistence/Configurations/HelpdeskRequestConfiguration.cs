@@ -58,6 +58,8 @@ internal sealed class HelpdeskRequestConfiguration : IEntityTypeConfiguration<He
         builder.Property(request => request.FailureOccurrences).HasDefaultValue(0);
         builder.HasIndex(request => request.FailureFingerprint).IsUnique().HasFilter("\"FailureFingerprint\" IS NOT NULL");
 
+        builder.HasIndex(request => new { request.CreatedAtUtc, request.Id }).IsDescending();
+        builder.HasIndex(request => new { request.Origin, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.RequesterUserId, request.CreatedAtUtc });
         builder.HasIndex(request => new { request.State, request.NextAttemptAtUtc });
         builder.HasIndex(request => new { request.TicketStatus, request.ClosedAtUtc });

@@ -33,4 +33,16 @@ public sealed record HelpdeskRequestSyncTargetRow(
     HelpdeskRequestState State,
     HelpdeskTicketStatus? TicketStatus,
     bool IsFollowing,
-    DateTime? ClosedAtUtc = null);
+    DateTime? ClosedAtUtc = null,
+    DateTime? TicketCheckedAtUtc = null);
+
+public sealed record HelpdeskSyncStatusRow(long SyncRevision, Guid? PendingRequestId, DateTime? RequestedAtUtc, bool LastQueryFailed);
+
+public sealed record HelpdeskRefreshResponse(long SyncRevision, bool Syncing, bool LastSyncFailed);
+
+public sealed record HelpdeskSyncPending(Guid MessageId, Guid? RequestId, Guid? ActorUserId);
+
+public static class HelpdeskLiveNotices
+{
+    public const string Sync = "helpdesk.sync";
+}

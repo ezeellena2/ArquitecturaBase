@@ -10,7 +10,7 @@ $names = @("helpdesk-request-accepted.json", "helpdesk-video-upload.json", "help
     "helpdesk-request-detail-colleague.json", "helpdesk-request-detail-followed.json", "helpdesk-request-detail-video.json",
     "helpdesk-request-detail-whatsapp.json", "helpdesk-request-detail-unnamed.json", "helpdesk-reply-accepted.json", "helpdesk-join-accepted.json", "helpdesk-settings.json",
     "helpdesk-request-detail-confirm.json", "helpdesk-request-detail-system.json", "helpdesk-confirmation-accepted.json",
-    "helpdesk-requests-all-system.json")
+    "helpdesk-requests-all-system.json", "helpdesk-refresh-requested.json", "helpdesk-refresh-failed.json")
 $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestEndpointsTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskSimilarRequestsTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskRequestListTests.cs",
@@ -19,11 +19,12 @@ $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/H
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskJoinTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskSettingsEndpointsTests.cs",
     "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskConfirmationTests.cs",
-    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskSystemRequestTests.cs")
+    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskSystemRequestTests.cs",
+    "tests/ArquitecturaBase.Api.IntegrationTests/Modules/Helpdesk/HelpdeskSyncTests.cs")
 
 $produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
 if (@(Compare-Object -ReferenceObject $names -DifferenceObject $produced).Count -ne 0) {
-    throw "The Soporte examples in $sourceRoot are not exactly the twenty expected ones."
+    throw "The Soporte examples in $sourceRoot are not exactly the expected ones."
 }
 foreach ($name in $names) { $null = Get-Content -LiteralPath (Join-Path $sourceRoot $name) -Raw | ConvertFrom-Json }
 
@@ -49,10 +50,10 @@ $provenance = [ordered]@{
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
     repositoryHead = (git -C $backendRoot rev-parse HEAD).Trim()
     sourceState = @(git -C $backendRoot status --short -- @testSources)
-    command = "dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSimilarRequestsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestListTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestDetailTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskReplyTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskJoinTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSettingsEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskConfirmationTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSystemRequestTests"
-    producer = "HelpdeskRequestEndpointsTests, HelpdeskSimilarRequestsTests, HelpdeskRequestListTests, HelpdeskRequestDetailTests, HelpdeskReplyTests, HelpdeskJoinTests, HelpdeskSettingsEndpointsTests, HelpdeskConfirmationTests and HelpdeskSystemRequestTests"
+    command = "dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSimilarRequestsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestListTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskRequestDetailTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskReplyTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskJoinTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSettingsEndpointsTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskConfirmationTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSystemRequestTests --filter-class ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk.HelpdeskSyncTests"
+    producer = "HelpdeskRequestEndpointsTests, HelpdeskSimilarRequestsTests, HelpdeskRequestListTests, HelpdeskRequestDetailTests, HelpdeskReplyTests, HelpdeskJoinTests, HelpdeskSettingsEndpointsTests, HelpdeskConfirmationTests, HelpdeskSystemRequestTests and HelpdeskSyncTests"
     sources = $sources
-    transport = "Actual HTTP; PostgreSQL/Redis Testcontainers; Jira not called; synthetic records and private files in memory"
+    transport = "Actual HTTP with PostgreSQL, Redis and Azurite Testcontainers, fixture records and simulated Jira"
     captures = $captures
 }
 $json = ($provenance | ConvertTo-Json -Depth 5).Replace([string][char]13, "") + [char]10

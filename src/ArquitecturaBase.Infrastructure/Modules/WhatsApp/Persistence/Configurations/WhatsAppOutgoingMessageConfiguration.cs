@@ -41,6 +41,7 @@ internal sealed class WhatsAppOutgoingMessageConfiguration : IEntityTypeConfigur
         builder.Property(item => item.SpreadsheetRowsJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.HasIndex(item => new { item.ContactId, item.OperatorUserId, item.RequestId }).IsUnique();
         builder.HasIndex(item => new { item.State, item.IsNotice, item.RequestedAtUtc, item.Id });
+        builder.HasIndex(item => new { item.ContactId, item.WaMessageId }).HasFilter("\"WaMessageId\" IS NOT NULL");
         builder.HasOne<WhatsAppContact>().WithMany().HasForeignKey(item => item.ContactId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(item => item.FlowSession).WithMany().HasForeignKey(item => item.FlowSessionId).OnDelete(DeleteBehavior.Restrict);
     }

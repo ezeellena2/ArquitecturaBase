@@ -2,9 +2,12 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -50,7 +53,7 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_refresh_answers_401_without_a_session_403_without_permission_204_with_it_and_404_when_the_module_is_off()
+    public async Task The_refresh_answers_401_without_a_session_403_without_permission_200_with_it_and_404_when_the_module_is_off()
     {
         using var anonymous = factory.CreateClient();
         using var outsider = await AccountAsync(factory, []);
@@ -67,9 +70,12 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         using var moduleOff = await offPerson.PostAsync(Refresh, null, Ct);
 
         Assert.Equal(
-            (HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NoContent, HttpStatusCode.NotFound),
+            (HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.OK, HttpStatusCode.NotFound),
             (withoutSession.StatusCode, withoutPermission.StatusCode, allowed.StatusCode, moduleOff.StatusCode));
-        Assert.Empty(await allowed.Content.ReadAsStringAsync(Ct));
+        var status = await allowed.ReadJsonAsync();
+        Assert.True(status.GetProperty("syncing").GetBoolean());
+        Assert.Equal(0, status.GetProperty("syncRevision").GetInt64());
+        await ResponseContractCapture.WriteAsync(allowed, "helpdesk-refresh-requested", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
     }
 
     [Fact]
@@ -86,13 +92,17 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         using var sameHost = await one.PostAsync(Refresh, null, Ct);
         using var otherHost = await other.PostAsync(Refresh, null, Ct);
 
-        Assert.All([firstAnswer, sameHost, otherHost], answer => Assert.Equal(HttpStatusCode.NoContent, answer.StatusCode));
+
+        Assert.All([firstAnswer, sameHost, otherHost], answer => Assert.Equal(HttpStatusCode.OK, answer.StatusCode));
+        Assert.Equal(0, jira.SearchCalls - before);
+        await RunPendingAsync(second);
         Assert.Equal(1, jira.SearchCalls - before);
 
         factory.Clock.Advance(HelpdeskSync.MinimumInterval);
         using var later = await other.PostAsync(Refresh, null, Ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, later.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+        await RunPendingAsync(first);
         Assert.Equal(2, jira.SearchCalls - before);
     }
 
@@ -109,7 +119,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
 
         using var response = await person.PostAsync(Refresh, null, Ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await RunPendingAsync(host);
         var request = await StoredAsync(key);
         Assert.Equal(HelpdeskTicketStatus.InProgress, request.TicketStatus);
         var comment = Assert.Single(request.SupportComments);
@@ -127,6 +138,7 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var edited = jira.AddComment(key, "#cliente Primera versión");
         var deleted = jira.AddComment(key, "#cliente Se borra");
         using var first = await person.PostAsync(Refresh, null, Ct);
+        await RunPendingAsync(host);
         Assert.Equal(2, (await StoredAsync(key)).SupportComments.Count);
 
         factory.Clock.Advance(HelpdeskSync.MinimumInterval);
@@ -135,7 +147,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var added = jira.AddComment(key, "#cliente Un comentario nuevo");
         using var second = await person.PostAsync(Refresh, null, Ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        await RunPendingAsync(host);
         var comments = (await StoredAsync(key)).SupportComments.ToDictionary(comment => comment.JiraCommentId, comment => comment.Text);
         Assert.Equal(new Dictionary<string, string> { [edited] = "Segunda versión", [added] = "Un comentario nuevo" }, comments);
     }
@@ -156,12 +169,14 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
 
         using var failed = await person.PostAsync(Refresh, null, Ct);
         answers.Add(await failed.Content.ReadAsStringAsync(Ct));
+        await RunPendingAsync(host);
         using var repeated = await person.PostAsync(Refresh, null, Ct);
         answers.Add(await repeated.Content.ReadAsStringAsync(Ct));
 
-        Assert.Equal((HttpStatusCode.InternalServerError, HttpStatusCode.InternalServerError), (failed.StatusCode, repeated.StatusCode));
-        Assert.Contains("Helpdesk.Sync.JiraUnavailable", answers[0], StringComparison.Ordinal);
-        Assert.Contains("Helpdesk.Sync.JiraUnavailable", answers[1], StringComparison.Ordinal);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (failed.StatusCode, repeated.StatusCode));
+        Assert.False((await failed.ReadJsonAsync()).GetProperty("lastSyncFailed").GetBoolean());
+        Assert.True((await repeated.ReadJsonAsync()).GetProperty("lastSyncFailed").GetBoolean());
+        await ResponseContractCapture.WriteAsync(repeated, "helpdesk-refresh-failed", Ct, environment: HelpdeskTestModule.HttpExamplesOutput);
         // A single call: Jira was down at the first one and the second never went out.
         Assert.Equal(1, jira.CallsReceived - before);
         var untouched = await StoredAsync(key);
@@ -173,7 +188,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         factory.Clock.Advance(HelpdeskSync.MinimumInterval);
         using var recovered = await person.PostAsync(Refresh, null, Ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, recovered.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        await RunPendingAsync(host);
         var saved = await StoredAsync(key);
         Assert.Equal(HelpdeskTicketStatus.Done, saved.TicketStatus);
         Assert.Equal("Listo, probalo", Assert.Single(saved.SupportComments).Text);
@@ -189,13 +205,13 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_openapi_declares_204_and_500_for_the_refresh()
+    public async Task The_openapi_declares_the_refresh_status_and_not_found()
     {
         var document = await OpenApiTests.ReadDocumentAsync(factory);
 
         var post = document.GetProperty("paths").GetProperty(Refresh).GetProperty("post").GetProperty("responses");
-        Assert.True(post.TryGetProperty("204", out _));
-        Assert.True(post.TryGetProperty("500", out _));
+        Assert.True(post.TryGetProperty("200", out _));
+        Assert.True(post.TryGetProperty("404", out _));
     }
 
     [Fact]
@@ -204,7 +220,7 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var jira = NewJira();
         await using var host = Host(jira);
         var (owner, ownerId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
-        var (colleague, _) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
+        var (colleague, colleagueId) = await AccountWithIdAsync(host, [HelpdeskPermissions.Request]);
 
         var doneKey = await SeedForUserAsync(jira, ownerId);
         var doneRequest = await StoredAsync(doneKey);
@@ -217,7 +233,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         factory.Clock.Advance(TimeSpan.FromMinutes(5));
 
         using var firstRefresh = await owner.PostAsync(Refresh, null, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, firstRefresh.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, firstRefresh.StatusCode);
+        await RunPendingAsync(host);
         Assert.Equal(closedInJira, (await StoredAsync(doneKey)).ClosedAtUtc);
 
         // Delete SOP in Jira, then within the same minute: the colleague cannot open the closed request of the owner, so asking for
@@ -226,12 +243,13 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         factory.Clock.Advance(TimeSpan.FromSeconds(5));
         var callsBefore = jira.CallsReceived;
         using var closedByColleague = await colleague.PostAsJsonAsync(Refresh, new { requestId = doneRequest.Id }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, closedByColleague.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, closedByColleague.StatusCode);
         Assert.Equal(callsBefore, jira.CallsReceived);
 
         var deletedMoment = factory.Clock.GetUtcNow().UtcDateTime;
         using var byColleague = await colleague.PostAsJsonAsync(Refresh, new { requestId = deletedRequest.Id }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, byColleague.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, byColleague.StatusCode);
+        await RunPendingAsync(host, deletedRequest.Id, colleagueId);
         var afterDelete = await StoredAsync(deletedKey);
         Assert.Equal(HelpdeskTicketStatus.Deleted, afterDelete.TicketStatus);
         Assert.Equal(deletedMoment, afterDelete.ClosedAtUtc);
@@ -240,7 +258,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         factory.Clock.Advance(HelpdeskSync.MinimumInterval);
         jira.SetStatus(doneKey, "indeterminate");
         using var reopenRefresh = await owner.PostAsync(Refresh, null, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, reopenRefresh.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, reopenRefresh.StatusCode);
+        await RunPendingAsync(host);
         var reopened = await StoredAsync(doneKey);
         Assert.Equal(HelpdeskTicketStatus.InProgress, reopened.TicketStatus);
         Assert.Null(reopened.ClosedAtUtc);
@@ -271,7 +290,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
 
         using var opened = await follower.PostAsJsonAsync(Refresh, new { requestId = request.Id }, Ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, opened.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        await RunPendingAsync(host, request.Id, followerId);
         Assert.Equal(HelpdeskTicketStatus.Deleted, (await StoredAsync(key)).TicketStatus);
     }
 
@@ -285,7 +305,8 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         var request = await StoredAsync(key);
 
         using var initial = await owner.PostAsync(Refresh, null, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, initial.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+        await RunPendingAsync(host);
 
         factory.Clock.Advance(TimeSpan.FromSeconds(10));
         var closedInJira = TruncateToMilliseconds(factory.Clock.GetUtcNow().UtcDateTime);
@@ -294,13 +315,23 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         jira.AddComment(key, "Nota interna");
 
         using var opened = await owner.PostAsJsonAsync(Refresh, new { requestId = request.Id }, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, opened.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        await RunPendingAsync(host, request.Id, ownerId);
 
         var saved = await StoredAsync(key);
         Assert.Equal(HelpdeskTicketStatus.Done, saved.TicketStatus);
         Assert.Equal(closedInJira, saved.ClosedAtUtc);
         Assert.Equal("Quedó corregido", Assert.Single(saved.SupportComments).Text);
         Assert.NotNull(saved.NewsAtUtc);
+    }
+
+    private async Task RunPendingAsync(WebApplicationFactory<Program> host, Guid? requestId = null, Guid? actorId = null)
+    {
+        var pending = await factory.ExecuteScopeAsync(
+            services => services.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(Ct));
+        var messageId = Assert.IsType<Guid>(pending.PendingRequestId);
+        await host.Services.GetRequiredService<IHelpdeskSyncRoundService>()
+            .RunAsync(new HelpdeskSyncPending(messageId, requestId, actorId), Ct);
     }
 
     private static DateTime TruncateToMilliseconds(DateTime utc) =>
@@ -340,7 +371,7 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
 
     // The row of the query is one per database: every test starts and ends with the one the migration seeds. It is not auditable.
     private async Task ResetSyncAsync() => await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlRawAsync(
-        "UPDATE \"HelpdeskSyncs\" SET \"QueriedAtUtc\" = NULL, \"CheckedUpToUtc\" = NULL, \"LastQueryFailed\" = FALSE", Ct));
+        """UPDATE "HelpdeskSyncs" SET "QueriedAtUtc" = NULL, "CheckedUpToUtc" = NULL, "LastQueryFailed" = FALSE, "PendingRequestId" = NULL, "RequestedAtUtc" = NULL, "SyncRevision" = 0""", Ct));
 
     // The account is created in the database of the shared factory, which the hosts made with WithWebHostBuilder also use.
     private async Task<HttpClient> AccountAsync(WebApplicationFactory<Program> api, IReadOnlyCollection<string> permissions) =>
