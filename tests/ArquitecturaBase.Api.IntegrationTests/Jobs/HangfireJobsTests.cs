@@ -12,6 +12,7 @@ using Hangfire.Storage;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -313,22 +314,73 @@ public sealed class HangfireLogSurvivalTests(ApiFactory factory) : IClassFixture
     [Fact]
     public async Task Disposing_a_temporary_host_does_not_silence_Hangfire_logs_on_surviving_hosts()
     {
+        const string category = "Hangfire.SurvivingHostProbe";
+        var marker = "surviving-host-probe-" + Guid.NewGuid().ToString("N");
         var captureA = new HangfireLogCapture();
         await using var hostA = factory.WithWebHostBuilder(builder => builder
             .UseSetting("Logging:LogLevel:Hangfire", "Information")
             .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(captureA)));
         _ = hostA.Services.GetRequiredService<IJobFilterProvider>();
 
-        await using (var hostB = factory.WithWebHostBuilder(builder => builder
-            .UseSetting("Logging:LogLevel:Hangfire", "Information")))
+        var log = LogProvider.GetLogger(category);
+        log.Info(marker + "-before");
+        Assert.Contains(marker + "-before", captureA.Messages);
+
+        var captureB = new HangfireLogCapture();
+        var barrier = new HostDisposalBarrier();
+        await using var hostB = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Logging:LogLevel:Hangfire", "Information")
+            .ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ILoggerProvider>(captureB);
+                services.AddSingleton<IHostedService>(_ => barrier);
+            }));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var disposal = Task.CompletedTask;
+        try
         {
             _ = hostB.Services.GetRequiredService<IJobFilterProvider>();
+            var lifetime = hostB.Services.GetRequiredService<IHostApplicationLifetime>();
+            log.Info(marker + "-during");
+            Assert.Contains(marker + "-during", captureB.Messages);
+            Assert.DoesNotContain(marker + "-during", captureA.Messages);
+
+            disposal = Task.Run(() => hostB.DisposeAsync().AsTask(), cancellationToken);
+            // El host ya se detuvo, pero la barrera mantiene su contenedor en plena disposición.
+            await barrier.Entered.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            Assert.True(lifetime.ApplicationStopped.IsCancellationRequested);
+
+            var after = marker + "-after";
+            log.Info(after);
+            LogProvider.GetLogger(category).Info(after);
+            Assert.DoesNotContain(after, captureB.Messages);
+            Assert.Equal(2, captureA.Messages.Count(message => message == after));
         }
+        finally
+        {
+            barrier.Release();
+            await disposal;
+        }
+    }
 
-        var marker = "surviving-host-probe-" + Guid.NewGuid().ToString("N");
-        LogProvider.GetLogger("Hangfire.SurvivingHostProbe").Info(marker);
+    private sealed class HostDisposalBarrier : IHostedService, IAsyncDisposable
+    {
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        Assert.Contains(captureA.Messages, message => message.Contains(marker, StringComparison.Ordinal));
+        public Task Entered => _entered.Task;
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void Release() => _release.TrySetResult();
+
+        public ValueTask DisposeAsync()
+        {
+            _entered.TrySetResult();
+            return new ValueTask(_release.Task);
+        }
     }
 
     private sealed class HangfireLogCapture : ILoggerProvider

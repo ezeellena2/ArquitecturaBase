@@ -7,7 +7,6 @@ using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -25,12 +24,14 @@ internal static class JobsRegistration
     {
         var connectionString = PersistenceRegistration.GetConnectionString(configuration);
 
-        // Antes de AddHangfire: así TryAddSingletonChecked<JobStorage> e ILogProvider conservan las instancias del contenedor y
-        // nunca tocan JobStorage.Current ni dejan un LoggerFactory dispuesto en el proveedor estático de Hangfire (H2).
-        services.AddSingleton<ResilientHangfireLogProvider>(
-            provider => new ResilientHangfireLogProvider(provider.GetRequiredService<ILoggerFactory>()));
-        services.AddSingleton<ILogProvider>(
-            provider => provider.GetRequiredService<ResilientHangfireLogProvider>());
+        // Cada host registra su fábrica y entrega a Hangfire el mismo proveedor de logs de proceso.
+        // Registrar JobStorage antes de AddHangfire evita recurrir a JobStorage.Current (H2).
+        services.AddSingleton<ResilientHangfireLogProvider>();
+        services.AddSingleton<ILogProvider>(provider =>
+        {
+            _ = provider.GetRequiredService<ResilientHangfireLogProvider>();
+            return ResilientHangfireLogProvider.Shared;
+        });
         services.AddSingleton<JobStorage>(_ =>
         {
             var storageOptions = new PostgreSqlStorageOptions
