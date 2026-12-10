@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -13,7 +14,6 @@ using ArquitecturaBase.Domain.Delivery;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
 using ArquitecturaBase.Domain.ValueObjects;
-using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -22,7 +22,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -184,27 +183,24 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
         var connection = factory.NewDatabaseConnectionString("wa_access_stop");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
 
-        var keyPrefix = factory.Services.GetRequiredService<IOptions<RedisCacheOptions>>().Value.KeyPrefix;
         try
         {
             var firstMeta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
-            IWhatsAppDispatchLease? heldLease = null;
-            var first = factory.WithWebHostBuilder(builder => builder
+            var acquiring = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using (var first = factory.WithWebHostBuilder(builder => builder
                 .UseSetting("ConnectionStrings:appdb", connection)
-                .UseSetting("Caching:KeyPrefix", keyPrefix)
                 .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
                 .ConfigureTestServices(services =>
                 {
                     services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName)
                         .ConfigurePrimaryHttpMessageHandler(() => firstMeta);
+                    services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(
+                        new BlockingWhatsAppDispatchCoordinator(acquiring)));
                     services.RemoveAll<IWhatsAppSendQueue>();
                     services.AddScoped<IWhatsAppSendQueue>(provider => provider.GetRequiredService<WhatsAppSendQueue>());
-                }));
-            try
+                })))
             {
                 await first.Services.SeedDatabaseAsync(Ct);
-                // Otro envío tiene tomada la lease de Redis para este teléfono (desde factory, cuya conexión Redis vive todo el test).
-                heldLease = await factory.Services.GetRequiredService<IWhatsAppDispatchCoordinator>().AcquireAsync(phone, Ct);
 
                 using var client = first.CreateClient();
                 using var response = await client.PostAsJsonAsync(
@@ -213,25 +209,19 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
                     Ct);
                 Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
-                await WaitUntilAsync(async () => (await RowsAsync(connection)).Any(row => row.ClaimedAtUtc != null));
+                // Hold the in-flight turn acquisition until this host begins shutting down.
+                await acquiring.Task.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+                Assert.NotNull(Assert.Single(await RowsAsync(connection)).ClaimedAtUtc);
                 Assert.Equal(0, firstMeta.Calls);
             }
-            finally
-            {
-                await first.DisposeAsync();
-                if (heldLease is not null)
-                {
-                    await heldLease.DisposeAsync();
-                }
-            }
 
+            Assert.Equal(0, firstMeta.Calls);
             var pending = Assert.Single(await RowsAsync(connection));
             Assert.Equal(((DateTime?)null, (DateTime?)null), (pending.ClaimedAtUtc, pending.AvailableAtUtc));
 
             var secondMeta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
             await using var second = factory.WithWebHostBuilder(builder => builder
                 .UseSetting("ConnectionStrings:appdb", connection)
-                .UseSetting("Caching:KeyPrefix", keyPrefix)
                 .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
                 .ConfigureTestServices(services =>
                 {

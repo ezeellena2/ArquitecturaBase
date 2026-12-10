@@ -67,7 +67,7 @@ public sealed class WhatsAppAccessProcessorTests
         var client = new ScriptedCloudClient().Script(Ana, Sent());
         var recorder = new RecordingDeliveryService();
         var acquiring = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var blocking = new BlockingCoordinator(acquiring);
+        var blocking = new BlockingWhatsAppDispatchCoordinator(acquiring);
         await using var harness = CreateHarness(client, clock, recorder: recorder, coordinator: blocking);
         harness.Enqueue(Text(Ana));
 
@@ -544,19 +544,6 @@ public sealed class WhatsAppAccessProcessorTests
             public void MarkProviderInvoked() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
-    }
-
-    private sealed class BlockingCoordinator(TaskCompletionSource acquiring) : IWhatsAppDispatchCoordinator
-    {
-        public async Task<IWhatsAppDispatchLease> AcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken)
-        {
-            acquiring.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            throw new InvalidOperationException("Unreachable.");
-        }
-
-        public async Task<IWhatsAppDispatchLease?> TryAcquireAsync(PhoneNumber recipient, CancellationToken cancellationToken) =>
-            await AcquireAsync(recipient, cancellationToken);
     }
 
     private sealed class HeldRecipientCoordinator(PhoneNumber heldRecipient) : IWhatsAppDispatchCoordinator
