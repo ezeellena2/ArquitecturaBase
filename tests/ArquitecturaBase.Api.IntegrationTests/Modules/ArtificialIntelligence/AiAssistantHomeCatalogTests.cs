@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 
 // What Home offers with the modules the host composes, for a person with every permission: the five queries, what the owners
-// mark OfferedInHome and the terminal. Leaving out what the turn's file does not admit happens before counting the sixteen definitions.
+// mark OfferedInHome and the terminal. External families supply their concrete tools separately.
 [Collection(ApiTestGroup.Name)]
 public sealed class AiAssistantHomeCatalogTests(ApiFactory factory)
 {
@@ -45,10 +45,10 @@ public sealed class AiAssistantHomeCatalogTests(ApiFactory factory)
             Assert.True(without.IsSuccess);
             Assert.True(with.IsSuccess);
             Assert.True(document.IsSuccess);
-            Assert.Equal(12, without.Value.Capabilities.Count + without.Value.Terminals.Count);
-            Assert.Equal(13, with.Value.Capabilities.Count + with.Value.Terminals.Count);
+            Assert.Equal(12, without.Value.Capabilities.Count(definition => !definition.ExternalToolFamily) + without.Value.Terminals.Count);
+            Assert.Equal(13, with.Value.Capabilities.Count(definition => !definition.ExternalToolFamily) + with.Value.Terminals.Count);
             // A document leaves out the import, which needs a spreadsheet; Home offers none of the text registrations.
-            Assert.Equal(12, document.Value.Capabilities.Count + document.Value.Terminals.Count);
+            Assert.Equal(12, document.Value.Capabilities.Count(definition => !definition.ExternalToolFamily) + document.Value.Terminals.Count);
             var offered = with.Value.Capabilities.Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)).ToArray();
             Assert.Contains(new AssistantCapabilityReference("forms.authoring.propose-catalog", 2), offered);
             Assert.DoesNotContain(new AssistantCapabilityReference("forms.authoring.propose-catalog", 1), offered);

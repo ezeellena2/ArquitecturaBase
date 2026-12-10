@@ -242,7 +242,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task When_jira_answers_within_the_wait_the_creation_answers_received_with_its_key()
+    public async Task The_accepted_snapshot_remains_sending_after_jira_receives_the_request()
     {
         var jira = NewJira();
         await using var host = Host(jira, background: true);
@@ -254,19 +254,20 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         {
             jira.Hold();
             var sending = person.PostAsync(Requests, Form(title), Ct);
-            // The worker woke up with the notice and is waiting for Jira, while the creation waits on the stopped clock.
+            // The worker processes the notice independently of the response.
             await jira.Arrived.WaitAsync(Patience, Ct);
             jira.Release();
             requestId = await RequestOfAsync(jira, title);
             await UntilAsync(async () => (await StateAsync(requestId.Value)).State == HelpdeskRequestState.Received);
 
-            using var response = await WhileTheClockRunsAsync(sending, TimeSpan.FromMilliseconds(500));
+            using var response = await sending;
 
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             var body = await response.ReadJsonAsync();
             var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId.Value)));
-            Assert.Equal((requestId.Value, ticket.Key, "received"),
-                (body.GetProperty("id").GetGuid(), body.GetProperty("ticketKey").GetString(), body.GetProperty("state").GetString()));
+            Assert.Equal((requestId.Value, JsonValueKind.Null, "sending"),
+                (body.GetProperty("id").GetGuid(), body.GetProperty("ticketKey").ValueKind, body.GetProperty("state").GetString()));
+            Assert.Equal((HelpdeskRequestState.Received, ticket.Key), await StateAsync(requestId.Value));
         }
         finally
         {
@@ -276,14 +277,13 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task With_its_key_saved_and_its_screenshots_still_uploading_the_creation_keeps_waiting_and_answers_received()
+    public async Task The_creation_is_accepted_while_screenshots_upload_and_the_worker_marks_it_received_afterward()
     {
         var jira = NewJira();
         await using var host = Host(jira, new MemoryBrandFiles(), background: true);
         var (client, _) = await AccountAsync(host, "Capturas En La Espera");
         using var person = client;
         var title = Title("capturas en la espera");
-        var poll = TimeSpan.FromMilliseconds(500);
         Guid? requestId = null;
         try
         {
@@ -291,27 +291,18 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
             var sending = person.PostAsync(Requests, Form(title, [Png, Jpeg]), Ct);
             // Jira created the ticket and the worker saved its key; the screenshots wait in Jira.
             await jira.Arrived.WaitAsync(Patience, Ct);
-            requestId = await RequestOfAsync(jira, title);
+            using var response = await sending.WaitAsync(Patience, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            var body = await response.ReadJsonAsync();
+            requestId = body.GetProperty("id").GetGuid();
+            Assert.Equal((JsonValueKind.Null, "sending"),
+                (body.GetProperty("ticketKey").ValueKind, body.GetProperty("state").GetString()));
             var ticket = Assert.Single(jira.IssuesLabeled(RequestLabel(requestId.Value)));
             Assert.Equal((HelpdeskRequestState.Sending, ticket.Key), await StateAsync(requestId.Value));
 
-            // Within its wait, the creation reads the row with the key and still «Enviando»: it does not answer yet.
-            for (var round = 0; round < 6 && !sending.IsCompleted; round++)
-            {
-                factory.Clock.Advance(poll);
-                await Task.Delay(200, Ct);
-            }
-
-            Assert.False(sending.IsCompleted, "The creation answered before the screenshots reached Jira.");
-
             jira.Release();
             await UntilAsync(async () => (await StateAsync(requestId.Value)).State == HelpdeskRequestState.Received);
-            using var response = await WhileTheClockRunsAsync(sending, poll);
-
-            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-            var body = await response.ReadJsonAsync();
-            Assert.Equal((requestId.Value, ticket.Key, "received"),
-                (body.GetProperty("id").GetGuid(), body.GetProperty("ticketKey").GetString(), body.GetProperty("state").GetString()));
+            Assert.Equal((HelpdeskRequestState.Received, ticket.Key), await StateAsync(requestId.Value));
             Assert.Equal([Png, Jpeg], ticket.Attachments.Select(attachment => attachment.Content));
         }
         finally
@@ -335,7 +326,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
             var sending = person.PostAsync(Requests, Form(Title("lento")), Ct);
             await jira.Arrived.WaitAsync(Patience, Ct);
 
-            using var response = await WhileTheClockRunsAsync(sending, TimeSpan.FromSeconds(1));
+            using var response = await sending.WaitAsync(Patience, Ct);
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             var body = await response.ReadJsonAsync();
             requestId = body.GetProperty("id").GetGuid();
@@ -431,11 +422,11 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
 
     private static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";
 
-    // Without the worker running alone, the creation waits its 5 seconds on the clock and answers «Enviando».
+    // The creation acknowledges the durable request while the worker handles Jira.
     private async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null,
         List<string>? answers = null, string? videoKey = null)
     {
-        using var response = await WhileTheClockRunsAsync(person.PostAsync(Requests, Form(title, files, videoKey), Ct), TimeSpan.FromSeconds(1));
+        using var response = await person.PostAsync(Requests, Form(title, files, videoKey), Ct);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var text = await response.Content.ReadAsStringAsync(Ct);
         answers?.Add(text);
@@ -451,18 +442,6 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         return await response.Content.ReadAsStringAsync(Ct);
-    }
-
-    // The creation waits for the ticket key on the test clock: it moves while the request is in flight.
-    private async Task<HttpResponseMessage> WhileTheClockRunsAsync(Task<HttpResponseMessage> sending, TimeSpan step)
-    {
-        for (var round = 0; round < 600 && !sending.IsCompleted; round++)
-        {
-            factory.Clock.Advance(step);
-            await Task.Delay(50, Ct);
-        }
-
-        return await sending;
     }
 
     private static async Task UntilAsync(Func<Task<bool>> condition)
