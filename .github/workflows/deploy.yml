@@ -139,7 +139,8 @@ jobs:
   backend:
     name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Los grupos completos de WhatsApp y Formularios superan los 30 min del runner.
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
