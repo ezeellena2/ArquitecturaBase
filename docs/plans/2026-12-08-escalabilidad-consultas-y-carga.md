@@ -152,9 +152,9 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md) y [`auditar-documentacion.md`](../gui
 | **EC-2** | Programado (2026-12-08) | Usuarios y Roles a escala: índices `AspNetUsers`, fin de conteos muertos, `PermissionDelegationGuard` liviano y `0 SAVEPOINT` en roles |
 | **EC-3** | Implementado y verificado localmente (2026-12-09) | Formularios: lock por definición (`forms:definition:{id}`), índices base, `NULLS LAST`, `FormSettingsCache` y menú/contadores. El caso de relecturas que también vence antes de EC-3 sigue con MW4 (AB-297). |
 | **EC-4** | Verificado localmente (2026-12-09) | Facetas al abrir, opciones sin conteo, etiquetas por definición, índices parciales por valor, selector de carpetas paginado y aviso del listado. El detalle VF1-A pasa el máximo de seis sentencias en Redis caliente. |
-| **EC-5** | Verificado localmente | Exportación paginada `63e943f9`, ZIP incremental `a28955f7` y multipart `b803de7f`. La exportación de 2.000 respuestas pasó el tope de 20 SQL y omitió las tablas de archivos para esa variante. El escritor emite bytes antes de consumir todas las filas. Las pruebas de multipart confirman el reintento idempotente y la validación previa de obligatorios. Queda sin medir el pico de memoria del proceso. |
+| **EC-5** | Verificado localmente | Exportación paginada `63e943f9`, ZIP incremental `a28955f7` y multipart `b803de7f`. La exportación de 2.000 respuestas pasó el tope de 20 SQL y omitió las tablas de archivos para esa variante. El escritor emite bytes antes de consumir todas las filas. Las pruebas de multipart confirman el reintento idempotente y la validación previa de obligatorios. El aumento máximo observado de RAM residente durante una descarga fue de 5,00 MiB con 2.000 respuestas y de 7,66 MiB con 10.000. |
 | **EC-6** | Verificado localmente | Índice de referencias `beb746db` y nombres en el detalle `76d7a6a2` / `b35a5871`, con el mapeo HTTP en `e8b5869a5`. PostgreSQL verificó backfill repetido y reversión conservando los datos. El listado y detalle pasaron el tope de 4 SQL con 200 formularios y 2.000 respuestas en el fixture integrado. `45c07795` conserva el seguimiento de EF para borrar entidades auditables bajo el lock del catálogo. |
-| **EC-7** | Verificado localmente | Opciones paginadas por pregunta, historiales al abrir, apertura paralela por revisión y diseño PDF en una lectura. `950e4b518` y `af0e0fcdd` aplican el resumen SQL al chequeo de presentación y a la publicación. La consulta nativa de un catálogo de 5.000 filas y dos fuentes de 5.000 devolvió dos filas agregadas. Datos de Personas conserva los totales de faltantes al paginar. |
+| **EC-7** | Verificado localmente | Opciones paginadas por pregunta, historiales al abrir, apertura paralela por revisión y diseño PDF en una lectura. `950e4b518` y `af0e0fcdd` aplican el resumen SQL al chequeo de presentación y a la publicación. `636c47bb` acota la lectura de etiquetas fuente. Las cuatro rutas medidas con 5.000 opciones por catálogo quedaron entre 2 y 24 filas de resultado. Datos de Personas conserva los totales de faltantes al paginar. |
 | **EC-8** | Verificado localmente | Confirmación local `aed5a46f`, capturas por stream `35081c22`, Jira en cola, `syncRevision` y video 206 `1993a0d6` / `53225980`. Pasaron 127 integraciones de Soporte y Documentos recibidos. `de66b34a` verificó el índice de relecturas. El refresco medido con Jira demorado en TestServer, PostgreSQL y Redis quedó por debajo de 50 ms en 240 solicitudes autenticadas calientes. La más lenta tardó 40,34 ms. |
 | **EC-9** | Verificado localmente | `0abd3201` ejecuta un SELECT de recibos por lote de 50. `a9139da1` unifica el resumen de la bandeja. Pasaron la prueba de hasta seis SQL para el hilo de texto caliente, los planes de los índices, la lectura caliente de métodos de ingreso sin SQL y las 102 integraciones de WhatsApp. `dc14f211` ordena el arranque y cierre de la base del asistente en el arnés. Front `727b15e6` verifica el filtro paginado y `0ea06e6b` comparte miniaturas del alcance autorizado. |
 | **EC-10** | Verificado localmente | Candidatas `b9a9bf4e`, de 124 SQL a un máximo de 12 en PostgreSQL para 30 formularios y tres catálogos. IA agrupa borrado y retención (`33091e3b`) y sondea cancelación con tres columnas (`98587766`). ARCA reutiliza puntos de venta (`4b20a42f`) y verificó planes reales. Meta acota concurrencia (`5737cb6d`). Front conserva datos y compositor al recuperar el foco. Pasaron 102 integraciones de IA y ARCA. |
@@ -164,8 +164,44 @@ La verificación conjunta de EC-5 a EC-10 compiló el backend con cero advertenc
 Formularios, Soporte e IA/ARCA se hizo en `af0e0fcd`, y la de WhatsApp con el arnés corregido en `dc14f211`. En el front,
 `4ba74ed8` pasó TypeScript, lint, 65 pruebas de arquitectura, 804 pruebas funcionales y 19 escenas de navegador.
 
-La medición de 5.000 filas de EC-7 cubre el resumen del catálogo. El paginado de opciones y el alta de valores de Personas
-tienen pruebas de integración por separado. Queda pendiente medir el tope de filas de todos esos recorridos con el mismo volumen.
+### Memoria de la exportación Excel (EC-5)
+
+El 10/12/2026 se midieron tres descargas HTTP por tamaño sobre `5ee50617a`, en Release con TestServer, .NET 10.0.11 y
+PostgreSQL/Redis de prueba. La ventana va desde antes del `POST` hasta el fin de la descarga. La preparación de los datos,
+el calentamiento, la recolección previa y la reapertura del XLSX quedan fuera de la muestra. La RAM residente (RSS)
+corresponde al proceso compartido de TestServer y el arnés. PostgreSQL y Redis se ejecutan en sus propios procesos.
+
+| Respuestas | Filas de hoja | Pico de RSS muestreado | Mayor aumento de RSS desde el inicio de una descarga | SQL por descarga |
+|---:|---:|---:|---:|---:|
+| 2.000 | 4.000 | 396,25 MiB | 5,00 MiB | 20 |
+| 10.000 | 20.000 | 410,32 MiB | 7,66 MiB | 60 |
+
+Las seis descargas abrieron correctamente con ClosedXML. En este caso el libro no incluye columnas de archivos y no
+hubo lecturas de las tablas de adjuntos. El arnés, las muestras de cada descarga y el log están en
+`.artifacts/ec-cierre-mediciones/` (`run-ec5.ps1`, `ec5-results/ec5-{2000,10000}.json` y `ec5-run.log`).
+
+### Filas devueltas por las consultas de catálogos (EC-7)
+
+El 10/12/2026 se repitieron los cuatro recorridos HTTP con el mismo catálogo de 5.000 opciones y dos catálogos fuente de
+5.000 cada uno. Cada opción propia apunta a etiquetas distintas de las dos fuentes. `FormEntryCatalogBudgetTests` captura
+los comandos de cada petición que referencian `BusinessFormCatalogItems` y obtiene las filas de resultado con
+`EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF)`. Se incluyen las filas devueltas a .NET por conteos y agregados. Las visitas
+internas de PostgreSQL quedan fuera de esa métrica.
+
+| Recorrido | `5ee50617a` | `636c47bb` | Tope |
+|---|---:|---:|---:|
+| `GET /api/forms/catalogs/{id}` | 3 | 3 | 50 |
+| `GET /api/forms/entries/{formId}` | 8 | 6 | 50 |
+| `GET .../options?page=1&pageSize=20` | 62 | 24 | 50 |
+| `PUT /api/forms/person-data/{userId}` | 2 | 2 | 50 |
+
+El exceso de la página venía de devolver 40 opciones fuente completas para sus textos. La proyección recupera sólo los
+IDs y los textos de ambos idiomas, en una fila por fuente. La prueba comprueba las 20 opciones, sus etiquetas y el valor
+guardado. `CatalogFullLoadBoundaryTests` protege los recorridos de lectura contra cargas completas.
+El commit `636c47bb` compiló sin advertencias y pasó 70 integraciones, 8.837 pruebas unitarias y las 276 de arquitectura.
+Los comandos de ejecución y las salidas están en `.artifacts/ec-cierre-mediciones/` (`run-ec7.ps1`,
+`ec7-filas-baseline.log` y `ec7-results/filas.log`). Para reproducir ambos ensayos sobre los commits históricos, la
+restauración usó `-p:NuGetAudit=false` sólo en los clones de prueba, ante avisos de NuGet publicados después del corte.
 
 ---
 
