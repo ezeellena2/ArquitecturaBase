@@ -8,24 +8,27 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed class FormCatalogUsageQueryTests
 {
     [Fact]
-    public void Catalog_usage_counts_distinct_non_deleted_definitions_and_keeps_deactivated_ones()
+    public void Catalog_usage_reads_distinct_definitions_from_active_reference_rows()
     {
         using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
         var reader = new FormCatalogReader(db);
-        var method = typeof(FormCatalogReader).GetMethod("FindUsageCounts", BindingFlags.NonPublic | BindingFlags.Instance);
+        var catalogId = Guid.NewGuid();
+        var method = typeof(FormCatalogReader).GetMethod("ActiveDefinitions", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(method);
-        var query = Assert.IsAssignableFrom<IQueryable>(method.Invoke(reader, []));
+        var query = Assert.IsAssignableFrom<IQueryable<Guid>>(method.Invoke(reader, [catalogId]));
 
         var sql = query.ToQueryString();
+        var statement = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
 
-        Assert.Contains("COUNT(DISTINCT usage.\"DefinitionId\")", sql, StringComparison.Ordinal);
-        Assert.Contains("UNION", sql, StringComparison.Ordinal);
-        Assert.Contains("definition.\"SchemaJson\" -> 'fields'", sql, StringComparison.Ordinal);
-        Assert.Contains("version.\"SchemaJson\" -> 'questions'", sql, StringComparison.Ordinal);
-        Assert.Contains("version.\"Id\" = definition.\"ActiveVersionId\"", sql, StringComparison.Ordinal);
-        Assert.Contains("version.\"DefinitionId\" = definition.\"Id\"", sql, StringComparison.Ordinal);
-        Assert.Contains("NOT definition.\"IsDeleted\"", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("DeactivatedAtUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("SELECT DISTINCT COALESCE(", statement, StringComparison.Ordinal);
+        Assert.Contains("\"SubTargetId\"", statement, StringComparison.Ordinal);
+        Assert.Contains("\"TargetId\"", statement, StringComparison.Ordinal);
+        Assert.Contains("FROM \"BusinessFormCatalogReferences\"", statement, StringComparison.Ordinal);
+        Assert.Contains("\"CatalogId\" = @", statement, StringComparison.Ordinal);
+        Assert.Contains("\"CountsAsActiveUsage\"", statement, StringComparison.Ordinal);
+        Assert.DoesNotContain("SchemaJson", statement, StringComparison.Ordinal);
+        Assert.DoesNotContain("DeactivatedAtUtc", statement, StringComparison.Ordinal);
+        Assert.Contains(catalogId.ToString("D"), sql, StringComparison.Ordinal);
     }
 }

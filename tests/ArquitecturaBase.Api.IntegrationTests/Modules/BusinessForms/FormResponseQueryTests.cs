@@ -80,16 +80,18 @@ public sealed class FormResponseQueryTests
     [Fact]
     public void Record_hydration_selects_light_rows_without_repeating_version_text_per_record()
     {
-        using var db=new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql("Host=localhost;Database=not-opened;Username=test;Password=test").Options);
-        var reader=new FormRecordReader(db);
-        var method=typeof(FormRecordReader).GetMethod("QueryRows",BindingFlags.NonPublic|BindingFlags.Instance);
-        Assert.NotNull(method);
-        var query=Assert.IsAssignableFrom<IQueryable>(method.Invoke(reader,[new[]{Guid.NewGuid()}]));
-        var sql=query.ToQueryString();
-        Assert.DoesNotContain("NameJson",sql,StringComparison.Ordinal);Assert.DoesNotContain("SchemaJson",sql,StringComparison.Ordinal);
-        Assert.DoesNotContain("BusinessFormVersions",sql,StringComparison.Ordinal);
-        Assert.Contains("ValuesJson",sql,StringComparison.Ordinal);Assert.Contains("VersionId",sql,StringComparison.Ordinal);
+        using var db = Database();
+        var receiptIds = new[] { Guid.NewGuid() };
+        var sql = FormRecordQuery.ByCompletedReceipt(db)
+            .Where(record => receiptIds.Contains(record.SourceReceiptId))
+            .ToQueryString();
+
+        Assert.Contains("\"SourceReceiptId\" = ANY", sql, StringComparison.Ordinal);
+        Assert.Contains("\"ValuesJson\"", sql, StringComparison.Ordinal);
+        Assert.Contains("\"VersionId\"", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("NameJson", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("SchemaJson", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("BusinessFormVersions", sql, StringComparison.Ordinal);
     }
     [Theory]
     [InlineData("es")]

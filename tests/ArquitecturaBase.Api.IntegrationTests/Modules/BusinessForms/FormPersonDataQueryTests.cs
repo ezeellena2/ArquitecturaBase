@@ -34,13 +34,12 @@ public sealed class FormPersonDataQueryTests
         var statement = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
         var order = statement[(statement.LastIndexOf("\nORDER BY ", StringComparison.Ordinal) + 10)..];
 
-        Assert.Contains("IS NULL, (", order, StringComparison.Ordinal);
-        Assert.Contains("\"BusinessFormPersonAttributes\"", order, StringComparison.Ordinal);
-        Assert.Contains("\"IsActive\"", order, StringComparison.Ordinal);
-        Assert.Contains("pg_input_is_valid", order, StringComparison.Ordinal);
-        Assert.Contains("\"BusinessFormCatalogItems\"", order, StringComparison.Ordinal);
-        Assert.Contains("NULLIF", order, StringComparison.Ordinal);
-        Assert.EndsWith("DESC, a.\"DisplayName\", a.\"Id\"", order.Trim(), StringComparison.Ordinal);
+        Assert.Matches("""^(\w+\."Text") IS NULL, \1 DESC, a\."DisplayName", a\."Id"$""", order.Trim());
+        Assert.Equal(1, statement.Split("\"BusinessFormPersonAttributes\"", StringSplitOptions.None).Length - 1);
+        Assert.Contains("\"IsActive\"", statement, StringComparison.Ordinal);
+        Assert.Contains("pg_input_is_valid", statement, StringComparison.Ordinal);
+        Assert.Contains("\"BusinessFormCatalogItems\"", statement, StringComparison.Ordinal);
+        Assert.Contains("NULLIF", statement, StringComparison.Ordinal);
         Assert.DoesNotContain(attribute.ToString("D"), statement, StringComparison.Ordinal);
         Assert.Contains(attribute.ToString("D"), sql, StringComparison.Ordinal);
     }
@@ -83,17 +82,21 @@ public sealed class FormPersonDataQueryTests
         using var command = Query(db, "CountMissingByAttribute", attributes, " 50%_off ").CreateDbCommand();
         var sql = command.CommandText;
         Assert.Contains("UNNEST", sql, StringComparison.Ordinal);
-        Assert.Contains("LEFT JOIN \"AspNetUsers\" AS person ON NOT person.\"IsDeleted\"", sql, StringComparison.Ordinal);
-        Assert.Contains("LEFT JOIN \"BusinessFormPersonData\" AS data", sql, StringComparison.Ordinal);
+        Assert.Contains("WITH people AS MATERIALIZED", sql, StringComparison.Ordinal);
+        Assert.Contains("FROM \"AspNetUsers\" AS person", sql, StringComparison.Ordinal);
+        Assert.Contains("WHERE NOT person.\"IsDeleted\"", sql, StringComparison.Ordinal);
+        Assert.Contains("JOIN \"BusinessFormPersonData\" AS data", sql, StringComparison.Ordinal);
         Assert.Contains("ILIKE", sql, StringComparison.Ordinal);
-        Assert.Contains("COUNT(person.\"Id\") FILTER", sql, StringComparison.Ordinal);
-        Assert.Contains("= 'null'::jsonb", sql, StringComparison.Ordinal);
+        Assert.Contains("CROSS JOIN LATERAL jsonb_each_text", sql, StringComparison.Ordinal);
+        Assert.Contains("value.value <> ''", sql, StringComparison.Ordinal);
         // A catalog value that is not an option of the attribute's current source is missing, as in the table and the send.
         Assert.Contains("LEFT JOIN \"BusinessFormPersonAttributes\" AS attribute", sql, StringComparison.Ordinal);
-        Assert.Contains("NOT EXISTS", sql, StringComparison.Ordinal);
-        Assert.Contains("item.\"CatalogId\" = attribute.\"SourceCatalogId\"", sql, StringComparison.Ordinal);
+        Assert.Contains("OR EXISTS", sql, StringComparison.Ordinal);
+        Assert.Contains("item.\"CatalogId\" = requested.\"SourceCatalogId\"", sql, StringComparison.Ordinal);
         Assert.Contains("pg_input_is_valid", sql, StringComparison.Ordinal);
-        Assert.Contains("GROUP BY requested.key", sql, StringComparison.Ordinal);
+        Assert.Contains("GROUP BY value.key", sql, StringComparison.Ordinal);
+        Assert.Contains("total.count - COALESCE(present.count, 0)", sql, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN present ON present.key = requested.key", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("IsActive", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("Email", sql, StringComparison.Ordinal);
         Assert.Equal(attributes.Select(id => id.ToString("D")), Assert.IsType<string[]>(command.Parameters[0].Value));

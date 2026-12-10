@@ -21,7 +21,10 @@ public sealed class FormCatalogFieldUsageQueryTests
         Assert.Contains("'presentation', 'description'", sql, StringComparison.Ordinal);
         Assert.Contains("'Draft'", sql, StringComparison.Ordinal);
         Assert.Contains("'Active'", sql, StringComparison.Ordinal);
-        Assert.Contains("UNNEST", sql, StringComparison.Ordinal);
+        Assert.Contains("WITH targets AS MATERIALIZED", sql, StringComparison.Ordinal);
+        Assert.Contains("FROM \"BusinessFormCatalogReferences\" AS r", sql, StringComparison.Ordinal);
+        Assert.Contains("r.\"CatalogFieldId\" = ANY(", sql, StringComparison.Ordinal);
+        Assert.Contains("r.\"TargetKind\" IN (1, 2)", sql, StringComparison.Ordinal);
         Assert.Contains("requested.\"FieldId\"", sql, StringComparison.Ordinal);
         Assert.Contains("NOT definition.\"IsDeleted\"", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("DeactivatedAtUtc", sql, StringComparison.Ordinal);
