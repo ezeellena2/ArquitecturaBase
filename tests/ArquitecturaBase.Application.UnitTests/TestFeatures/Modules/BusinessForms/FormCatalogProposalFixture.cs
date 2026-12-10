@@ -86,6 +86,10 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     }
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid id, CancellationToken ct) => Task.FromResult(0);
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

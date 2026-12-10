@@ -9,6 +9,9 @@ public interface IFormCatalogReader
     /// <summary>Only the requested items belonging to one of the source catalogs, including historical inactive items.</summary>
     Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);
+    /// <summary>The translated labels of the chosen items, including inactive items from their original source.</summary>
+    Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);
     Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken);
     /// <summary>The active options within the containment, in order, up to <paramref name="limit"/> (one more than a list takes, to tell it passed).</summary>
     Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken,

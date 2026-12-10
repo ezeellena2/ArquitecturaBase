@@ -215,7 +215,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     {
         var active = items.Where(item => item.IsActive).OrderBy(item => item.Position).ThenBy(item => item.Id).ToArray();
         if (source.Presentation is null)
-            return active.Select(item => ManualOption(source, item, ReadOnlyDictionary<Guid, FormCatalogStoredItemRow>.Empty, culture)).ToArray();
+            return active.Select(item => ManualOption(source, item, ReadOnlyDictionary<Guid, FormCatalogItemLabelRow>.Empty, culture)).ToArray();
         var values = active.Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)).ToArray();
         var sourceItems = await FormCatalogFieldPresentation.ReferencedChoicesAsync(PresentationFields(source), values, catalogs, ct);
         return active.Select((item, index) => ManualOption(source, item, sourceItems, culture, values[index])).ToArray();
@@ -225,7 +225,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         FormCatalogFieldPresentation.FieldsForPresentation(source.Presentation, source.Fields);
 
     internal static StructuredFormCatalogOption ManualOption(FormCatalogQuestionSource source, FormCatalogStoredItemRow item,
-        IReadOnlyDictionary<Guid, FormCatalogStoredItemRow> sourceItems, string culture,
+        IReadOnlyDictionary<Guid, FormCatalogItemLabelRow> sourceItems, string culture,
         IReadOnlyDictionary<string, JsonElement>? stored = null)
     {
         var catalog = source.Catalog!;

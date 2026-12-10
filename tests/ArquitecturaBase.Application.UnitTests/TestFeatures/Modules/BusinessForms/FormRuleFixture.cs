@@ -100,6 +100,10 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
     public void AddRetirementNotice() => throw new NotSupportedException();
     public Task UpdateExpiredResultsAsync(DateTime time,CancellationToken ct,Guid? definitionId = null) => throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request,bool canEdit,bool canRead,CancellationToken ct,bool canReadRecords = false,bool canReadPersonAttributes = false) => throw new NotSupportedException();
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(catalogIds.SelectMany(catalogId =>

@@ -44,6 +44,10 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
     {
         ct.ThrowIfCancellationRequested(); CountReads.Add(id); return Task.FromResult(ActiveItems);
     }
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(catalogIds.SelectMany(id => id == CatalogId ? Items : Sources.GetValueOrDefault(id) ?? []).Where(item => itemIds.Contains(item.Id)).ToArray());
@@ -69,7 +73,7 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
         SummaryReads++;
         var presentation = FormCatalogFieldReader.RequestedPresentation(request);
         var items = catalogId == CatalogId ? Items : Sources.GetValueOrDefault(catalogId) ?? [];
-        var choices = Sources.Values.SelectMany(options => options).ToDictionary(item => item.Id);
+        var choices = Sources.Values.SelectMany(options => options).ToDictionary(item => item.Id, item => item.ToLabel());
         var cultures = request.Cultures.Select(language => language.Culture).ToArray();
         var check = FormCatalogFieldPresentation.Check(presentation, Fields, items, choices, "Text", cultures);
         var invalid = cultures.Where(culture => items.Where(item => item.IsActive)

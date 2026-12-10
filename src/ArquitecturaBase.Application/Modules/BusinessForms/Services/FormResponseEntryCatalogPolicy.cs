@@ -56,7 +56,7 @@ internal sealed class FormResponseEntryCatalogPolicy(FormEntryCatalogPolicy entr
     {
         if (FormEntryCatalogPolicy.DescribeAvailability(question.Question, choice.CappedCount) is { } issue) return issue;
         var option = choice.Option is { } item ? FormEntryCatalogPolicy.Present(FormCatalogOptionsPolicy.ManualOption(question.Source,
-            item, choice.PresentationItems.ToDictionary(label => label.Id), culture)) : null;
+            item, choice.PresentationItems.ToDictionary(label => label.Id, label => label.ToLabel()), culture)) : null;
         return new(choice.CappedCount == 1 ? option : null, null, null)
         {
             Default = choice.CappedCount > 1 ? option : null,

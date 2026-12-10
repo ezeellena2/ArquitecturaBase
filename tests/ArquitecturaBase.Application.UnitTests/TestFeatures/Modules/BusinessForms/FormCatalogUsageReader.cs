@@ -16,6 +16,10 @@ internal sealed class FormCatalogUsageReader(int usageCount) : IFormCatalogReade
         return Task.FromResult(usageCount);
     }
 
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

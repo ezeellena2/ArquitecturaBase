@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -125,6 +126,25 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
                 item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson))
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken)
+    {
+        if (itemIds.Count == 0 || catalogIds.Count == 0) return [];
+
+        // Each source returns its selected labels as a group. The receiving page only needs both texts and their identity.
+        var sources = await dbContext.Database.SqlQueryRaw<CatalogItemLabelGroupRow>("""
+            SELECT "CatalogId", jsonb_agg(jsonb_build_object('id', "Id", 'textEs', "TextEs", 'textEn', "TextEn"))::text AS "Labels"
+            FROM "BusinessFormCatalogItems"
+            WHERE "Id" = ANY({0}) AND "CatalogId" = ANY({1})
+            GROUP BY "CatalogId"
+            """, itemIds.ToArray(), catalogIds.ToArray()).ToListAsync(cancellationToken);
+        return sources.SelectMany(source => JsonSerializer.Deserialize<CatalogItemLabelTextRow[]>(source.Labels, JsonSerializerOptions.Web)!
+            .Select(label => new FormCatalogItemLabelRow(label.Id, source.CatalogId, label.TextEs, label.TextEn))).ToArray();
+    }
+
+    private sealed record CatalogItemLabelGroupRow(Guid CatalogId, string Labels);
+    private sealed record CatalogItemLabelTextRow(Guid Id, string? TextEs, string? TextEn);
 
     public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().AnyAsync(item =>

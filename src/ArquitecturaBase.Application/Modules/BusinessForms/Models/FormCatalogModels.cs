@@ -219,13 +219,26 @@ public sealed record FormCatalogStoredItemRow(
     public string? TextIn(string culture) => Present(culture == "en" ? TextEn : TextEs);
 
     // The text in the requested culture or, without a translation, in the other one: a stored option always has its original.
-    public string TextFor(string culture) => TextIn(culture) ?? TextIn(culture == "en" ? "es" : "en") ?? "";
+    public string TextFor(string culture) => FormCatalogItemLabelRow.TextFor(TextEs, TextEn, culture);
+
+    public FormCatalogItemLabelRow ToLabel() => new(Id, CatalogId, TextEs, TextEn);
 
     public string? DetailIn(string culture) => Present(culture == "en" ? DetailEn : DetailEs);
 
     public string? DetailFor(string culture) => DetailIn(culture) ?? DetailIn(culture == "en" ? "es" : "en");
 
     private static string? Present(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+}
+
+public sealed record FormCatalogItemLabelRow(Guid Id, Guid CatalogId, string? TextEs, string? TextEn)
+{
+    public string TextFor(string culture) => TextFor(TextEs, TextEn, culture);
+
+    internal static string TextFor(string? spanish, string? english, string culture)
+    {
+        var (preferred, alternative) = culture == "en" ? (english, spanish) : (spanish, english);
+        return !string.IsNullOrWhiteSpace(preferred) ? preferred : string.IsNullOrWhiteSpace(alternative) ? "" : alternative;
+    }
 }
 
 public sealed record FormCatalogMaximumOfferRow(int Maximum, string ValuesJson, int? Groups = null, int? LargestGroup = null)

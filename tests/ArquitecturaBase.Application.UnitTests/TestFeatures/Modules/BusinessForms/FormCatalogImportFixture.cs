@@ -216,6 +216,10 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
             LastImportSha256: Catalog.LastImportSha256, LastImportAtUtc: Catalog.LastImportAtUtc, FieldsJson: Catalog.FieldsJson,
             PresentationJson: Catalog.PresentationJson, ProposalId: Catalog.ProposalId));
     }
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

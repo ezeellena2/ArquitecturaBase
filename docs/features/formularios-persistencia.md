@@ -18,6 +18,8 @@ Es el detalle de las guías de persistencia de Formularios en Infrastructure: [P
 
 ## Catálogos
 
+- La presentación de las opciones lee `ListItemLabelsAsync` con los IDs de las opciones fuente que usa la página. PostgreSQL devuelve un grupo con las dos traducciones por catálogo fuente. La composición conserva el texto alternativo y comprueba la pertenencia de cada etiqueta a la fuente configurada. `FormEntryCatalogBudgetTests` verifica las filas devueltas a .NET en cuatro recorridos con 5.000 opciones propias y dos fuentes de 5.000.
+
 El detalle de un catálogo agrega los conteos de claves JSONB y los diagnósticos de texto en PostgreSQL. Incluye valores de opciones inactivas en los conteos de campos y examina sólo las activas para el título y la descripción. Para una presentación personalizada, aplica sus partes en orden, con etiquetas vigentes de cada opción del catálogo fuente declarado y formatos de cada idioma. El detalle recibe los totales y hasta tres ejemplos por idioma y tipo de exceso.
 
 - El conteo de uso une preguntas del borrador y de la versión activa; excluye definiciones eliminadas, cuenta una sola vez cada definición aunque tenga varias preguntas del catálogo e incluye las dadas de baja. Los usos de un campo miran Match y Presentation en ambos esquemas, marcan con `ByMatch` los de Match y proyectan el `fieldId` de la pregunta, que también desempata el orden.

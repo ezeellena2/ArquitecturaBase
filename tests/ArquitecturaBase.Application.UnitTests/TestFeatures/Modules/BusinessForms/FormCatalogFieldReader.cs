@@ -34,6 +34,10 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         CatalogUseReads.Add([.. catalogIds]);
         return Task.FromResult<IReadOnlyList<FormCatalogUsageRow>>(CatalogUses.Where(use => catalogIds.Contains(use.CatalogId)).ToArray());
     }
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(pair => catalogIds.Contains(pair.Key)).SelectMany(pair => pair.Value).Where(item => itemIds.Contains(item.Id)).ToArray());

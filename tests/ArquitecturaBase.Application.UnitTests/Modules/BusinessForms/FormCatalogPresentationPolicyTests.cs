@@ -66,7 +66,7 @@ public sealed class FormCatalogPresentationPolicyTests
         var row = new FormCatalogStoredItemRow(Guid.CreateVersion7(), Guid.CreateVersion7(), "A1", "Equipo", "Team", null, null, 0, true,
             "1500.5", JsonSerializer.Serialize(stored, JsonSerializerOptions.Web));
 
-        var values = FormCatalogFieldPresentation.Values(row, fields, new Dictionary<Guid, FormCatalogStoredItemRow>(), culture, "Decimal");
+        var values = FormCatalogFieldPresentation.Values(row, fields, new Dictionary<Guid, FormCatalogItemLabelRow>(), culture, "Decimal");
 
         Assert.Equal(value, values["value"]);
         Assert.Equal([wholeNumber, exactNumber, date, yesNo], fields.Select(field => values[field.Id.ToString("D")]));

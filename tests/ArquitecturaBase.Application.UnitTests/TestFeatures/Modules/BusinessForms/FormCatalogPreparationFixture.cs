@@ -70,6 +70,10 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
     public int OfferReads { get; private set; }
     public int FullItemReads { get; private set; }
     public List<Guid> Locks { get; } = [];
+    public async Task<IReadOnlyList<FormCatalogItemLabelRow>> ListItemLabelsAsync(IReadOnlyCollection<Guid> itemIds,
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
+        (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(FormCatalogFieldPresentation.ToRows(Items.Where(item => itemIds.Contains(item.Id) && catalogIds.Contains(item.CatalogId)).ToArray()));
