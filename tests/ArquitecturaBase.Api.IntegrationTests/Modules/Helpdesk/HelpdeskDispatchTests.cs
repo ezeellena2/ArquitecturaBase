@@ -423,7 +423,7 @@ public sealed class HelpdeskDispatchTests(ApiFactory factory)
     private static string RequestLabel(Guid requestId) => $"pedido-{requestId:D}";
 
     // The creation acknowledges the durable request while the worker handles Jira.
-    private async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null,
+    private static async Task<Guid> CreateSendingAsync(HttpClient person, string title, IReadOnlyList<byte[]>? files = null,
         List<string>? answers = null, string? videoKey = null)
     {
         using var response = await person.PostAsync(Requests, Form(title, files, videoKey), Ct);

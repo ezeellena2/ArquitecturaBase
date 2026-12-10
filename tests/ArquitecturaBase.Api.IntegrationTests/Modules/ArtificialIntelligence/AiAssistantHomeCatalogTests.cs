@@ -56,8 +56,11 @@ public sealed class AiAssistantHomeCatalogTests(ApiFactory factory)
             Assert.DoesNotContain(new AssistantCapabilityReference("forms.authoring.propose-form", 1), offered);
             Assert.Contains(new AssistantCapabilityReference("forms.authoring.propose-import", 1), offered);
             Assert.Equal(offered.Except([new AssistantCapabilityReference("forms.authoring.propose-import", 1)]),
-                without.Value.Capabilities.Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)));
-            Assert.Equal(without.Value.Capabilities, document.Value.Capabilities);
+                without.Value.Capabilities.Where(definition => !definition.ExternalToolFamily)
+                    .Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)));
+            Assert.Equal(without.Value.Capabilities.Where(definition => !definition.ExternalToolFamily), document.Value.Capabilities);
+            Assert.DoesNotContain(with.Value.Capabilities, definition => definition.ExternalToolFamily);
+            Assert.DoesNotContain(document.Value.Capabilities, definition => definition.ExternalToolFamily);
             return 0;
         });
     }
