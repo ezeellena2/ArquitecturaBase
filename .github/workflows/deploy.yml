@@ -205,8 +205,12 @@ jobs:
           fi
           project=tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests
           assembly="${project%/*}/bin/Release/net10.0/${project##*/}.dll"
-          discovered=$(dotnet "$assembly" -namespace "$TEST_NAMESPACE" -list classes/json)
-          selected=$(jq -er --argjson shard "$CLASS_SHARD" 'sort | to_entries[] | select(.key % 2 == $shard) | .value' <<< "$discovered")
+          discovered=$(dotnet "$assembly" -namespace "$TEST_NAMESPACE" -noAutoReporters -noColor -list classes/json)
+          selected=$(jq -nRer --argjson shard "$CLASS_SHARD" '
+            [inputs | fromjson? | arrays]
+            | if length == 1 then .[0] else error("Se esperaba un listado JSON de clases de xUnit.") end
+            | sort | to_entries[] | select(.key % 2 == $shard) | .value
+          ' <<< "$discovered")
           mapfile -t classes <<< "$selected"
           dotnet test --project "$project.csproj" --configuration Release --no-build -- --filter-class "${classes[@]}"
 
