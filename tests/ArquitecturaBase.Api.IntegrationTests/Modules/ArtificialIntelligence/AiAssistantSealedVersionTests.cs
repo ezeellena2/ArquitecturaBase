@@ -111,10 +111,17 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
     {
         var actor = Guid.Parse(scenario.Client.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader).Single());
         if (permissions.Count == 0) return actor;
+        const string roleName = "Module operator";
+        var created = await scenario.ScopeAsync(services => services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async ct =>
+        {
+            await services.GetRequiredService<IRoleRepository>().CreateAsync(roleName, "Integration module operator", permissions, ct);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, Ct));
+        Assert.True(created.IsSuccess);
+
         var granted = await scenario.ScopeAsync(services => services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async ct =>
         {
-            await services.GetRequiredService<IRoleRepository>().CreateAsync("Module operator", "Integration module operator", permissions.ToArray(), ct);
-            await services.GetRequiredService<IUserRepository>().SetRolesAsync(actor, ["Assistant operator", "Module operator"], ct);
+            await services.GetRequiredService<IUserRepository>().SetRolesAsync(actor, ["Assistant operator", roleName], ct);
             return Result.Success();
         }, CommitPolicy.OnSuccess, Ct));
         Assert.True(granted.IsSuccess);

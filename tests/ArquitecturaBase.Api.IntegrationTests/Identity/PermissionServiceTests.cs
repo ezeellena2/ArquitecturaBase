@@ -196,8 +196,12 @@ public sealed class PermissionServiceTests(ApiFactory factory)
 
         await Assert.ThrowsAsync<RolledBackOnPurpose>(() => factory.InTransactionAsync(async services =>
         {
-            await services.GetRequiredService<IRoleRepository>().UpdateAsync(
-                role.Id, role.Name, null, [Permissions.Users.Read, Permissions.Roles.Read], Ct);
+            // Dejamos el claim visible en PostgreSQL dentro de la transacción, antes del SaveChanges del límite.
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "AspNetRoleClaims" ("RoleId", "ClaimType", "ClaimValue")
+                VALUES ({role.Id}, {Permissions.ClaimType}, {Permissions.Roles.Read})
+                """, Ct);
             captured = await services.GetRequiredService<IPermissionService>().GetPermissionsAsync(userId, Ct);
 
             throw new RolledBackOnPurpose();
