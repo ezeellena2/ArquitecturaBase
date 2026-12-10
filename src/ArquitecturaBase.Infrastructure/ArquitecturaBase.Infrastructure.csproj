@@ -20,6 +20,8 @@
     <!-- Pin de seguridad (GHSA-5crp-9r3c-p9vr) para la dependencia transitiva 11.0.1 de Hangfire.Core. -->
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <!-- Pin de seguridad (GHSA-jhxf-6qff-p2jg) para la dependencia transitiva de Microsoft.IdentityModel.Tokens. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="MailKit" />
     <!-- XLSX acotado a 10.000 respuestas; tipos de celda y textos literales sin automatizar Excel. -->
