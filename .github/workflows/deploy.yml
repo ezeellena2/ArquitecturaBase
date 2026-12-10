@@ -134,8 +134,8 @@ jobs:
           path: tested-frontend-sha.txt
           if-no-files-found: error
 
-  # La integración (un Postgres y un Redis por colección, 2 hilos en el runner) se parte por módulo: WhatsApp y
-  # Formularios son casi tres cuartos del tiempo. «resto» excluye exactamente lo que corren las otras dos.
+  # La integración (un Postgres y un Redis por colección, 2 hilos en el runner) se parte por módulo.
+  # Cada clase de WhatsApp y Formularios va a una de dos mitades. «resto» excluye ambos módulos.
   backend:
     name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
     # La Api usa Ubuntu 24.04, incluidas sus zonas horarias.
@@ -146,16 +146,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: WhatsApp
-            tests: >-
-              --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj
-              --configuration Release --no-build
-              -- --filter-namespace 'ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*'
-          - part: Formularios
-            tests: >-
-              --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj
-              --configuration Release --no-build
-              -- --filter-namespace 'ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*'
+          - part: WhatsApp 1/2
+            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*
+            shard: 0
+          - part: WhatsApp 2/2
+            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*
+            shard: 1
+          - part: Formularios 1/2
+            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*
+            shard: 0
+          - part: Formularios 2/2
+            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*
+            shard: 1
           - part: resto
             tests: >-
               --solution ArquitecturaBase.slnx --configuration Release --no-build
@@ -193,7 +195,20 @@ jobs:
 
       - name: Probar .NET
         working-directory: backend
-        run: dotnet test ${{ matrix.tests }}
+        env:
+          TEST_NAMESPACE: ${{ matrix.namespace }}
+          CLASS_SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ -z "$TEST_NAMESPACE" ]]; then
+            dotnet test ${{ matrix.tests }}
+            exit
+          fi
+          project=tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests
+          assembly="${project%/*}/bin/Release/net10.0/${project##*/}.dll"
+          discovered=$(dotnet "$assembly" -namespace "$TEST_NAMESPACE" -list classes/json)
+          selected=$(jq -er --argjson shard "$CLASS_SHARD" 'sort | to_entries[] | select(.key % 2 == $shard) | .value' <<< "$discovered")
+          mapfile -t classes <<< "$selected"
+          dotnet test --project "$project.csproj" --configuration Release --no-build -- --filter-class "${classes[@]}"
 
   build:
     name: Verificar y preparar el paquete
