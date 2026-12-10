@@ -1,8 +1,9 @@
 param(
     [switch]$Live,
+    [switch]$Mock,
     [switch]$Resume,
     [string]$RunId,
-    [ValidateSet("home-existing", "channel-stage5", "audio-es-en", "stage5-all", "home-authoring", "channel-authoring", "ia-authoring", "channel-dictation", "home-spreadsheets", "channel-spreadsheets", "ia-spreadsheets", "document-reading", "channel-agent", "home-documents", "channel-documents", "forms-documents", "channel-support", "helpdesk-classification")]
+    [ValidateSet("home-existing", "channel-stage5", "audio-es-en", "stage5-all", "home-authoring", "channel-authoring", "ia-authoring", "channel-dictation", "home-spreadsheets", "channel-spreadsheets", "ia-spreadsheets", "document-reading", "channel-agent", "home-documents", "channel-documents", "forms-documents", "channel-support", "helpdesk-classification", "mcp-read")]
     [string]$CaseSet = "stage5-all",
     [string]$OutputDirectory
 )
@@ -10,7 +11,10 @@ $ErrorActionPreference = "Stop"
 $taskProject = Join-Path $PSScriptRoot "AssistantQualification.csproj"
 $taskRepository = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $taskArguments = @("run", "--project", $taskProject, "--")
-if ($Live) {
+if ($Mock -and $Live) { throw "Choose either mock or live qualification." }
+if ($Mock) {
+    $taskArguments += @("--mock", "--case-set", $CaseSet)
+} elseif ($Live) {
     if ([string]::IsNullOrWhiteSpace($RunId) -or [string]::IsNullOrWhiteSpace($OutputDirectory)) {
         throw "Live qualification requires a run identifier and an output directory."
     }

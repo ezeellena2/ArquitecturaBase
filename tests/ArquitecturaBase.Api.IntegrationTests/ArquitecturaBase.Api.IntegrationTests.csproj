@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ArquitecturaBase.Api\ArquitecturaBase.Api.csproj" />
+    <Compile Include="..\..\harnesses\assistant-qualification\Modules\Mcp\McpMockServer.cs" Link="TestFeatures\Modules\Mcp\McpMockServer.cs" />
   </ItemGroup>
 
   <ItemGroup>

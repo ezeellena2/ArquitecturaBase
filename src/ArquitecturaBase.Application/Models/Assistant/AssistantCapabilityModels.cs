@@ -27,6 +27,12 @@ public sealed record AssistantCapabilityDefinition(
     /// <summary>The owner allows Home, the actor's own conversation without a Subject, to offer it; Home offers nothing else beyond its core queries.</summary>
     public bool OfferedInHome { get; init; }
 
+    /// <summary>A read family whose specific offers come from its owner and are restricted to Home.</summary>
+    public bool ExternalToolFamily { get; init; }
+
+    /// <summary>Classify internal reads conservatively unless the owner supplies only public data.</summary>
+    public bool ReadsSensitiveInternalData { get; init; } = Kind == AssistantCapabilityKind.Read;
+
     /// <summary>The file the owner needs: a turn whose file it does not admit does not offer it, in Home or in a channel.</summary>
     public AssistantCapabilityAttachment Attachment { get; init; }
 
@@ -84,7 +90,26 @@ public sealed record AssistantCapabilityRequest(
     public StructuredSpreadsheet? Attachment { get; init; }
     /// <summary>The turn's read document, or null: apart from <see cref="Attachment"/>, so the owners of spreadsheets do not change.</summary>
     public StructuredDocument? Document { get; init; }
+    public AssistantExternalToolOffer? ExternalTool { get; init; }
+    public AssistantCapabilityExecutionState? ExecutionState { get; init; }
     public override string ToString() => "AssistantCapabilityRequest { Content = [REDACTED] }";
+}
+
+/// <summary>An approved tool with an opaque provider alias and an owner-only selection.</summary>
+public sealed record AssistantExternalToolOffer(AssistantCapabilityReference Capability, string Name, string Description,
+    string InputSchemaJson, string RequiredPermission, string Selection)
+{
+    public override string ToString() => "AssistantExternalToolOffer { Content = [REDACTED] }";
+}
+
+/// <summary>Owner-specific data shared only by the sequential calls of the same running turn.</summary>
+public sealed class AssistantCapabilityExecutionState
+{
+    private readonly Dictionary<string, object> entries = new(StringComparer.Ordinal);
+
+    public T? Find<T>(string key) where T : class => entries.GetValueOrDefault(key) as T;
+
+    public void Set<T>(string key, T value) where T : class => entries[key] = value;
 }
 
 /// <summary>Each owner supplies a concrete typed DTO and its closed input/output codecs.</summary>

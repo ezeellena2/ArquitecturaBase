@@ -3919,6 +3919,65 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.ToTable("FormReceivedDocumentEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabaseConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastTestErrorCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("LastTestLatencyMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastTestStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime?>("LastTestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ExternalDatabaseConnections_Code");
+
+                    b.ToTable("ExternalDatabaseConnections", (string)null);
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskReply", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4388,6 +4447,150 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                             Id = new Guid("0193a0c0-0000-7000-8000-000000000001"),
                             LastQueryFailed = false
                         });
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Mcp.McpConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("HeaderName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastDiscoveredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastDiscoveryErrorCode")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)");
+
+                    b.Property<string>("LastDiscoveryStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("ProtectedSecret")
+                        .HasColumnType("text");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("McpConnections", (string)null);
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Mcp.McpConnectionTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminDescription")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ApprovedSchemaJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ApprovedSchemaSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Compatibility")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("RequiredPermissionCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SchemaJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SchemaSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ServerDescription")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State");
+
+                    b.HasIndex("ConnectionId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("McpConnectionTools", (string)null);
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.WhatsApp.WhatsAppAssistantAgent", b =>
@@ -6874,6 +7077,99 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabaseConnection", b =>
+                {
+                    b.OwnsOne("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabasePassword", "Password", b1 =>
+                        {
+                            b1.Property<Guid>("ExternalDatabaseConnectionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<byte[]>("Ciphertext")
+                                .IsRequired()
+                                .HasColumnType("bytea")
+                                .HasColumnName("EncryptedPassword");
+
+                            b1.Property<string>("KeyId")
+                                .IsRequired()
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("PasswordKeyId");
+
+                            b1.Property<byte[]>("Nonce")
+                                .IsRequired()
+                                .HasColumnType("bytea")
+                                .HasColumnName("PasswordNonce");
+
+                            b1.Property<byte[]>("Tag")
+                                .IsRequired()
+                                .HasColumnType("bytea")
+                                .HasColumnName("PasswordTag");
+
+                            b1.HasKey("ExternalDatabaseConnectionId");
+
+                            b1.ToTable("ExternalDatabaseConnections");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ExternalDatabaseConnectionId");
+                        });
+
+                    b.OwnsOne("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabaseTarget", "Target", b1 =>
+                        {
+                            b1.Property<Guid>("ExternalDatabaseConnectionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("CommandTimeoutSeconds")
+                                .HasColumnType("integer")
+                                .HasColumnName("CommandTimeoutSeconds");
+
+                            b1.Property<string>("DatabaseName")
+                                .IsRequired()
+                                .HasMaxLength(128)
+                                .HasColumnType("character varying(128)")
+                                .HasColumnName("DatabaseName");
+
+                            b1.Property<string>("Host")
+                                .IsRequired()
+                                .HasMaxLength(253)
+                                .HasColumnType("character varying(253)")
+                                .HasColumnName("Host");
+
+                            b1.Property<string>("HostNameInCertificate")
+                                .HasMaxLength(253)
+                                .HasColumnType("character varying(253)")
+                                .HasColumnName("HostNameInCertificate");
+
+                            b1.Property<int>("Port")
+                                .HasColumnType("integer")
+                                .HasColumnName("Port");
+
+                            b1.Property<string>("SqlUserName")
+                                .IsRequired()
+                                .HasMaxLength(128)
+                                .HasColumnType("character varying(128)")
+                                .HasColumnName("SqlUserName");
+
+                            b1.Property<string>("TlsMode")
+                                .IsRequired()
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("TlsMode");
+
+                            b1.HasKey("ExternalDatabaseConnectionId");
+
+                            b1.ToTable("ExternalDatabaseConnections");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ExternalDatabaseConnectionId");
+                        });
+
+                    b.Navigation("Password")
+                        .IsRequired();
+
+                    b.Navigation("Target")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskReply", b =>
                 {
                     b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
@@ -6920,6 +7216,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasOne("ArquitecturaBase.Domain.Modules.Helpdesk.HelpdeskRequest", null)
                         .WithMany("SupportComments")
                         .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArquitecturaBase.Domain.Modules.Mcp.McpConnectionTool", b =>
+                {
+                    b.HasOne("ArquitecturaBase.Domain.Modules.Mcp.McpConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

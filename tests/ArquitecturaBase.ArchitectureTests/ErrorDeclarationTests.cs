@@ -22,7 +22,7 @@ public sealed class ErrorDeclarationTests
 
     private static readonly string[] ErrorFactories =
         [nameof(Error.Failure), nameof(Error.Validation), nameof(Error.Unauthorized), nameof(Error.Forbidden),
-         nameof(Error.NotFound), nameof(Error.Conflict), nameof(Error.TooManyRequests)];
+         nameof(Error.NotFound), nameof(Error.Conflict), nameof(Error.TooManyRequests), nameof(Error.ServiceUnavailable)];
 
     // El constructor de Error y la copia de un with: arman un Error igual que las fábricas. Los de ValidationError los
     // mira su propia regla, porque la llamada nombra a ValidationError, no a Error.

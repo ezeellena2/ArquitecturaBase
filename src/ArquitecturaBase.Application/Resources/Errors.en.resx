@@ -319,6 +319,7 @@
   <data name="Forms.Draft.ResultTooLarge" xml:space="preserve"><value>The result exceeds the permitted size for a draft.</value></data>
   <data name="Forms.Draft.TranslationsWouldBeLost" xml:space="preserve"><value>Preserve existing text or explicitly indicate which text you want to clear.</value></data>
   <data name="Title.Gone" xml:space="preserve"><value>Result expired</value></data>
+  <data name="Title.ServiceUnavailable" xml:space="preserve"><value>Service unavailable</value></data>
   <data name="WhatsApp.Flow.NumberAmbiguous" xml:space="preserve"><value>That number can be read two ways. Write it without a thousands separator, like 1500 or 1500.5.</value></data>
   <data name="WhatsApp.Flow.InvalidValue" xml:space="preserve"><value>The value does not match the question type or options.</value></data>
   <data name="Forms.Publication.DraftMustBeSaved" xml:space="preserve"><value>Save the draft before checking publication.</value></data>
@@ -464,6 +465,7 @@
   <data name="WhatsApp.Usage.MonthInvalid" xml:space="preserve"><value>Enter the month as yyyy-mm, for example 2026-11.</value></data>
   <data name="WhatsApp.Usage.MonthOutOfRange" xml:space="preserve"><value>Choose the current month or one of the eleven before it: Meta keeps a year of usage.</value></data>
   <data name="WhatsApp.Usage.Unavailable" xml:space="preserve"><value>Meta did not report the WhatsApp usage. Try again in a few minutes.</value></data>
+  <data name="WhatsApp.Connection.MetaUnavailable" xml:space="preserve"><value>We could not reach Meta.</value></data>
   <data name="Forms.MissingRequest.ContentInvalid" xml:space="preserve">
     <value>The missing form request is invalid.</value>
   </data>
@@ -721,4 +723,27 @@
   <data name="Helpdesk.Settings.RevisionConflict" xml:space="preserve"><value>Another person changed the support settings. Review their changes before saving.</value></data>
   <data name="Helpdesk.Settings.Invalid" xml:space="preserve"><value>Review the support settings.</value></data>
   <data name="Helpdesk.Settings.OutOfRange" xml:space="preserve"><value>Enter a number between {0} and {1}.</value></data>
+  <data name="ExternalDatabases.Connection.NotFound" xml:space="preserve"><value>The connection was not found.</value></data>
+  <data name="ExternalDatabases.Connection.CodeInUse" xml:space="preserve"><value>The connection code is already in use.</value></data>
+  <data name="ExternalDatabases.Connection.RevisionConflict" xml:space="preserve"><value>The connection changed since you opened it.</value></data>
+  <data name="ExternalDatabases.Connection.DestinationNotAllowed" xml:space="preserve"><value>This installation does not allow that destination.</value></data>
+  <data name="ExternalDatabases.Connection.Unavailable" xml:space="preserve"><value>The SQL Server is unavailable.</value></data>
+  <data name="ExternalDatabases.Connection.AuthenticationFailed" xml:space="preserve"><value>The SQL Server rejected the credentials.</value></data>
+  <data name="ExternalDatabases.Connection.WritePrivilegeDetected" xml:space="preserve"><value>The SQL user has write privileges.</value></data>
+  <data name="ExternalDatabases.Connection.ReadOnlyNotVerified" xml:space="preserve"><value>The SQL account could not be verified as read-only.</value></data>
+  <data name="Mcp.Connection.NotFound" xml:space="preserve"><value>The MCP connection was not found.</value></data>
+  <data name="Mcp.Connection.RevisionConflict" xml:space="preserve"><value>Another administrator changed this connection.</value></data>
+  <data name="Mcp.Connection.DestinationNotAllowed" xml:space="preserve"><value>The MCP destination must be a public HTTPS address.</value></data>
+  <data name="Mcp.Connection.Unavailable" xml:space="preserve"><value>The MCP server did not respond.</value></data>
+  <data name="Mcp.Connection.Timeout" xml:space="preserve"><value>The MCP server timed out.</value></data>
+  <data name="Mcp.Connection.ResponseInvalid" xml:space="preserve"><value>The MCP server response is invalid.</value></data>
+  <data name="Mcp.Connection.CredentialUnavailable" xml:space="preserve"><value>Replace the credential for this connection.</value></data>
+  <data name="Mcp.Connection.SecretRequired" xml:space="preserve"><value>Enter the secret for this address and authentication mode.</value></data>
+  <data name="Mcp.Tool.NotFound" xml:space="preserve"><value>The MCP tool was not found.</value></data>
+  <data name="Mcp.Tool.RevisionConflict" xml:space="preserve"><value>Another administrator changed this tool.</value></data>
+  <data name="Mcp.Tool.ToolLimitReached" xml:space="preserve"><value>The installation reached its enabled tool limit. Disable a tool to enable another.</value></data>
+  <data name="Mcp.Tool.NotCompatible" xml:space="preserve"><value>This tool is incompatible with MCP-1.</value></data>
+  <data name="Mcp.Tool.InvalidPermission" xml:space="preserve"><value>Choose a permission from the active catalog.</value></data>
+  <data name="Mcp.Tool.Forbidden" xml:space="preserve"><value>This operation cannot use this tool.</value></data>
+  <data name="Mcp.Tool.InvalidArguments" xml:space="preserve"><value>The parameters do not match the approved schema.</value></data>
 </root>

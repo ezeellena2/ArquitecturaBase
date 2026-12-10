@@ -1,0 +1,146 @@
+using System.Globalization;
+using ArquitecturaBase.Application.Common.Exceptions;
+using ArquitecturaBase.Application.Common.Formatting;
+using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Common.Validation;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.Modules.ExternalDatabases;
+using ArquitecturaBase.Domain.Results;
+
+namespace ArquitecturaBase.Application.Modules.ExternalDatabases.Services;
+
+internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IExternalDatabaseRepository repository,
+    IExternalDatabaseTargetPolicy destinations, IExternalDatabasePasswordProtector passwords, IExternalDatabaseTester tester,
+    IUnitOfWork unitOfWork, IRequestValidator validator, TimeProvider clock) : IExternalDatabaseService
+{
+    public async Task<Result<PagedResult<ExternalDatabaseConnectionResponse>>> ListAsync(ListExternalDatabasesRequest request,
+        CancellationToken cancellationToken) =>
+        await validator.ValidateAsync(request, cancellationToken) is { } invalid
+            ? invalid
+            : await reader.ListAsync(request, cancellationToken);
+
+    public async Task<Result<ExternalDatabaseConnectionResponse>> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        await reader.FindAsync(id, cancellationToken) is { } connection ? connection : ExternalDatabaseErrors.NotFound;
+
+    public async Task<Result<ExternalDatabaseConnectionResponse>> SaveAsync(SaveExternalDatabaseRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var target = request.GetTarget();
+        var allowed = await destinations.ValidateAsync(target, cancellationToken);
+        if (allowed.IsFailure)
+        {
+            if (allowed.Error != ExternalDatabaseErrors.DestinationNotAllowed)
+            {
+                return allowed.Error;
+            }
+
+            if (target.Host == "127.0.0.1")
+            {
+                var (start, end) = destinations.TunnelPortRange;
+                var message = DisplayNumbers.Format(CultureInfo.CurrentUICulture.Name,
+                    ExternalDatabasesText.Get("TunnelPortNotAllowed"),
+                    start.ToString(CultureInfo.InvariantCulture), end.ToString(CultureInfo.InvariantCulture));
+                return ExternalDatabaseErrors.DestinationField("port", message);
+            }
+
+            return ExternalDatabaseErrors.DestinationField("host", ExternalDatabasesText.Get("HostNotAllowed"));
+        }
+
+        try
+        {
+            return await unitOfWork.ExecuteInTransactionAsync(
+                token => SaveCoreAsync(request, target, token), CommitPolicy.OnSuccess, cancellationToken);
+        }
+        catch (UniqueConstraintViolationException exception)
+            when (exception.ConstraintName == IExternalDatabaseRepository.CodeConstraint)
+        {
+            return ExternalDatabaseErrors.CodeInUse;
+        }
+    }
+
+    public async Task<Result<ExternalDatabaseConnectionResponse>> TestAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var snapshot = await reader.FindTestRowAsync(id, cancellationToken);
+        if (snapshot is null)
+        {
+            return ExternalDatabaseErrors.NotFound;
+        }
+
+        // A slow tunnel never holds a PostgreSQL transaction. Only the exact tested revision receives the result.
+        var started = clock.GetTimestamp();
+        var outcome = await tester.TestAsync(snapshot, cancellationToken);
+        var elapsed = (int)clock.GetElapsedTime(started).TotalMilliseconds;
+        var testedAt = clock.GetUtcNow().UtcDateTime;
+
+        return await unitOfWork.ExecuteInTransactionAsync(
+            async Task<Result<ExternalDatabaseConnectionResponse>> (token) =>
+            {
+                await repository.LockAsync(id, token);
+                var current = await repository.GetAsync(id, token);
+                if (current is null)
+                {
+                    return ExternalDatabaseErrors.NotFound;
+                }
+
+                if (current.Revision != snapshot.Revision)
+                {
+                    return ExternalDatabaseErrors.RevisionConflict;
+                }
+
+                current.RecordTest(testedAt, elapsed, outcome.IsFailure ? outcome.Error.Code : null);
+                return ExternalDatabaseConnectionResponse.From(current);
+            }, CommitPolicy.OnSuccess, cancellationToken);
+    }
+
+    public Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(async Task<Result> (token) =>
+        {
+            await repository.LockAsync(id, token);
+            var connection = await repository.GetAsync(id, token);
+            if (connection is null)
+            {
+                return ExternalDatabaseErrors.NotFound;
+            }
+
+            repository.Remove(connection);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, cancellationToken);
+
+    private async Task<Result<ExternalDatabaseConnectionResponse>> SaveCoreAsync(
+        SaveExternalDatabaseRequest request, ExternalDatabaseTarget target, CancellationToken cancellationToken)
+    {
+        if (request.Id is not { } id)
+        {
+            var newId = Guid.CreateVersion7();
+            var connection = new ExternalDatabaseConnection(newId, request.Code.Trim(), request.Name.Trim(),
+                target, passwords.Protect(newId, request.Password!), request.IsEnabled);
+            repository.Add(connection);
+            return ExternalDatabaseConnectionResponse.From(connection);
+        }
+
+        await repository.LockAsync(id, cancellationToken);
+        var current = await repository.GetAsync(id, cancellationToken);
+        if (current is null)
+        {
+            return ExternalDatabaseErrors.NotFound;
+        }
+
+        if (current.Revision != request.ExpectedRevision)
+        {
+            return ExternalDatabaseErrors.RevisionConflict;
+        }
+
+        var password = string.IsNullOrEmpty(request.Password) ? null : passwords.Protect(id, request.Password);
+        current.Update(request.Code.Trim(), request.Name.Trim(), target, password, request.IsEnabled);
+        return ExternalDatabaseConnectionResponse.From(current);
+    }
+}

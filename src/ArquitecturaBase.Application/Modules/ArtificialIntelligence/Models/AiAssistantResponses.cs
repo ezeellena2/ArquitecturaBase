@@ -60,6 +60,7 @@ public sealed record AiAssistantTurnResponse(Guid TurnId, Guid ConversationId, G
     public AiAssistantTurnAttachmentResponse? Attachment { get; init; }
     [JsonIgnore]
     public AssistantObservedProposal? ObservedProposal { get; init; }
+    internal bool? InheritedPrivateContext { get; init; }
 
     /// <summary>Every proposal the turn closed on, in order; the first one is <see cref="ObservedProposal"/>.</summary>
     [JsonIgnore]

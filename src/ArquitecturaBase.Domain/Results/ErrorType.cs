@@ -10,4 +10,5 @@ public enum ErrorType
     Conflict = 5,
     TooManyRequests = 6,
     Gone = 7,
+    ServiceUnavailable = 8,
 }

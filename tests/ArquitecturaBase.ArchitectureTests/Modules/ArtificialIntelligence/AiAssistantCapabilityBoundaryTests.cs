@@ -41,14 +41,20 @@ public sealed class AiAssistantCapabilityBoundaryTests
     }
 
     [Fact]
-    public void Capability_sources_and_their_local_helpers_cannot_receive_writers_or_external_transports()
+    public void Only_the_governed_external_read_source_can_reach_its_approved_external_ports()
     {
         var sources = Application.GetTypes().Where(type => !type.IsAbstract && !type.IsInterface
             && typeof(IAssistantCapabilitySource).IsAssignableFrom(type)).ToArray();
         Assert.NotEmpty(sources);
+        var boundaries = ModuleTestContributions.All.SelectMany(contribution => contribution.ExternalCapabilityBoundaries)
+            .ToDictionary(boundary => boundary.Source, StringComparer.Ordinal);
+        Assert.All(boundaries.Keys, name => Assert.Contains(sources, source => source.FullName == name));
         foreach (var source in sources)
         {
-            var forbidden = LocalDependencies(source, Application).Where(IsForbiddenDependency)
+            // ADR 0042 delegates the schema drift transition to a named use case.
+            var boundary = boundaries.GetValueOrDefault(source.FullName!);
+            var forbidden = LocalDependencies(source, Application, boundary?.ReviewPort)
+                .Where(dependency => IsForbiddenDependency(dependency) && boundary?.Ports.Contains(dependency) != true)
                 .Select(type => type.FullName).Distinct(StringComparer.Ordinal).ToArray();
             Assert.True(forbidden.Length == 0, source.FullName + ": " + string.Join(", ", forbidden));
         }
@@ -135,7 +141,7 @@ public sealed class AiAssistantCapabilityBoundaryTests
         return dependency.Assembly!=localAssembly || dependency.IsInterface || dependency.IsAbstract;
     }
 
-    private static IEnumerable<Type> LocalDependencies(Type source, Assembly application)
+    private static IEnumerable<Type> LocalDependencies(Type source, Assembly application, Type? boundaryPort = null)
     {
         var visited = new HashSet<Type>();
         var pending = new Queue<Type>();
@@ -149,6 +155,7 @@ public sealed class AiAssistantCapabilityBoundaryTests
                 yield return dependency;
                 var localType = dependency.IsGenericType && dependency.GetGenericTypeDefinition() == typeof(IEnumerable<>)
                     ? dependency.GenericTypeArguments[0] : dependency;
+                if (localType == boundaryPort) continue;
                 if (localType.Assembly != application) continue;
                 if (!localType.IsInterface && !localType.IsAbstract) pending.Enqueue(localType);
                 else foreach (var implementation in application.GetTypes().Where(type => !type.IsInterface && !type.IsAbstract

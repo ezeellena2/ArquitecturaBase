@@ -129,12 +129,22 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
             channel = channel with { AllowedCapabilities = channel.AllowedCapabilities.Where(reference => catalog.Find(reference)?.DraftsText != true).ToArray() };
         var offered = await catalog.BuildAsync(channel, attachment, ct);
         if (offered.IsFailure) return offered.Error;
-        channel = channel with { AllowedCapabilities = offered.Value.Capabilities.Select(d => new AssistantCapabilityReference(d.Id, d.Version)).ToArray(),
+        var externalTools = await catalog.ListExternalToolsAsync(channel, offered.Value, null, ct);
+        var reservedExternalTools = externalTools.Select(AiAssistantCapabilityCatalogPolicy.Reserve).ToArray();
+        var externalFamilies = reservedExternalTools.Select(tool => tool.Capability).ToHashSet();
+        var allowed = offered.Value.Capabilities.Where(definition => !definition.ExternalToolFamily ||
+            externalFamilies.Contains(new(definition.Id, definition.Version))).Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)).ToArray();
+        var required = offered.Value.RequiredPermissions with
+        {
+            Actor = offered.Value.RequiredPermissions.Actor.Concat(reservedExternalTools.Select(tool => tool.RequiredPermission))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+        };
+        channel = channel with { AllowedCapabilities = allowed,
             PreloadedCapabilities = offered.Value.Preloaded.Count == 0 ? null
                 : offered.Value.Preloaded.Select(d => new AssistantCapabilityReference(d.Id, d.Version)).ToArray(),
-            RequiredPermissions = offered.Value.RequiredPermissions };
+            RequiredPermissions = required };
         return new AiAssistantExecutionProfileSnapshot(profile.Id, profile.Version, instructionsId, instructionsVersion, channel)
-            { OccurredAtUtc = occurredAtUtc, Attachment = attachment };
+            { OccurredAtUtc = occurredAtUtc, Attachment = attachment, ExternalTools = reservedExternalTools.Length == 0 ? null : reservedExternalTools };
     }
 
     public bool IsProfileQualified(AiAssistantExecutionProfileSnapshot snapshot, AiConnectionRow connection) => snapshot.Purpose switch

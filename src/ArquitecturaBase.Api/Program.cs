@@ -5,6 +5,8 @@ using ArquitecturaBase.Api;
 using ArquitecturaBase.Api.Hosting;
 using ArquitecturaBase.Api.Modules.WhatsApp;            // módulo WhatsApp
 using ArquitecturaBase.Api.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Api.Modules.ExternalDatabases;
+using ArquitecturaBase.Api.Modules.Mcp;
 using ArquitecturaBase.Api.Modules.Arca;                 // módulo ARCA
 using ArquitecturaBase.Api.Modules.Helpdesk;             // módulo Soporte
 using ArquitecturaBase.Api.OpenApi;
@@ -13,15 +15,20 @@ using ArquitecturaBase.Api.RequestContext;
 using ArquitecturaBase.Application;
 using ArquitecturaBase.Application.Modules.WhatsApp;    // módulo WhatsApp
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Application.Modules.ExternalDatabases;
+using ArquitecturaBase.Application.Modules.Mcp;
 using ArquitecturaBase.Application.Modules.Arca;         // módulo ARCA
 using ArquitecturaBase.Application.Modules.Helpdesk;     // módulo Soporte
 using ArquitecturaBase.Infrastructure;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp; // módulo WhatsApp
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases;
+using ArquitecturaBase.Infrastructure.Modules.Mcp;
 using ArquitecturaBase.Infrastructure.Modules.Arca;      // módulo ARCA
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;  // módulo Soporte
 using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,40 +42,77 @@ builder.Services.AddTrustedForwardedHeaders(builder.Configuration, builder.Envir
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
 builder.Services.Configure<HostOptions>(options => options.ServicesStopConcurrently = true); // N8: cada worker frena enseguida, no en fila.
 
+var moduleSwitches = new ModuleSwitches(builder.Configuration);
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration, builder.Environment)
+    .AddInfrastructure(builder.Configuration, builder.Environment, moduleSwitches.BelongsToDisabledModule)
     .AddPresentation();
+
+builder.Services.Configure<MvcOptions>(options => options.Conventions.Add(new DisabledModuleRouteConvention(moduleSwitches)));
 
 // Módulo WhatsApp (ADR 0007). Para quitarlo: este bloque, los tres using marcados y docs/guides/quitar-whatsapp.md.
 // Apagado sin WhatsApp:PhoneNumberId, como Google sin su ClientId: la app arranca igual.
-builder.Services
-    .AddWhatsAppApplication()
-    .AddWhatsAppInfrastructure(builder.Configuration)
-    .AddWhatsAppApi();
+if (moduleSwitches.IsModuleEnabled("WhatsApp"))
+{
+    builder.Services
+        .AddWhatsAppApplication()
+        .AddWhatsAppInfrastructure(builder.Configuration)
+        .AddWhatsAppApi();
+}
 
 // Optional AI connection module. Its external encryption key ring is required; a provider API key is not.
-builder.Services
-    .AddArtificialIntelligenceApplication()
-    .AddArtificialIntelligenceInfrastructure(builder.Configuration)
-    .AddArtificialIntelligenceApi();
+if (moduleSwitches.IsModuleEnabled("ArtificialIntelligence"))
+{
+    builder.Services
+        .AddArtificialIntelligenceApplication()
+        .AddArtificialIntelligenceInfrastructure(builder.Configuration)
+        .AddArtificialIntelligenceApi();
+}
 
 // Módulo ARCA (ADR 0023). Para quitarlo: este bloque, los using marcados y docs/guides/quitar-arca.md.
 // Su anillo externo es obligatorio, como el de IA; el certificado de la empresa no.
-builder.Services
-    .AddArcaApplication()
-    .AddArcaInfrastructure(builder.Configuration)
-    .AddArcaApi();
+if (moduleSwitches.IsModuleEnabled("Arca"))
+{
+    builder.Services
+        .AddArcaApplication()
+        .AddArcaInfrastructure(builder.Configuration)
+        .AddArcaApi();
+}
 
 // Módulo Soporte (ADR 0036). Para quitarlo: este bloque, los using marcados y docs/guides/quitar-soporte.md.
 // Apagado sin Helpdesk:Jira:BaseUrl, como WhatsApp sin su número: la app arranca igual.
-builder.Services
-    .AddHelpdeskApplication()
-    .AddHelpdeskInfrastructure(builder.Configuration)
-    .AddHelpdeskApi();
+if (moduleSwitches.IsModuleEnabled("Helpdesk"))
+{
+    builder.Services
+        .AddHelpdeskApplication()
+        .AddHelpdeskInfrastructure(builder.Configuration)
+        .AddHelpdeskApi();
+}
 
 // Optional business forms module: draft authoring and recovery.
-builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure(builder.Configuration).AddBusinessFormsApi();
+if (moduleSwitches.IsModuleEnabled("BusinessForms"))
+{
+    builder.Services
+        .AddBusinessFormsApplication()
+        .AddBusinessFormsInfrastructure(builder.Configuration)
+        .AddBusinessFormsApi();
+}
+
+if (moduleSwitches.IsModuleEnabled("ExternalDatabases"))
+{
+    builder.Services
+        .AddExternalDatabasesApplication()
+        .AddExternalDatabasesInfrastructure()
+        .AddExternalDatabasesApi();
+}
+
+if (moduleSwitches.IsModuleEnabled("Mcp"))
+{
+    builder.Services
+        .AddMcpApplication()
+        .AddMcpInfrastructure()
+        .AddMcpApi();
+}
 
 var app = builder.Build();
 

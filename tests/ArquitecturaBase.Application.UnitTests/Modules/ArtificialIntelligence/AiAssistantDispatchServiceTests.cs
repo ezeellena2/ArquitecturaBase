@@ -204,13 +204,22 @@ public sealed partial class AiAssistantDispatchServiceTests
         public SystemQueryEvidence Evidence { get; }
         public AiAssistantDispatchService Service { get; }
         public AiAssistantExecutionProfileSnapshot Profile { get; }
-        public Host(bool sealCapabilityPermissions = false, ILogger<AiAssistantDispatchService>? logger = null, AiAssistantLimits? limits = null)
+        public Host(bool sealCapabilityPermissions = false, ILogger<AiAssistantDispatchService>? logger = null, AiAssistantLimits? limits = null,
+            AssistantExternalToolOffer? externalTool = null)
         {
             var users = Users;
             var actor = users.AddUser("fictional@example.test");
             Permissions.Permissions[actor.Id] = [ArtificialIntelligencePermissions.AssistantUse, "users.read", "roles.read"];
             limits ??= new AiAssistantLimits();
-            var catalog = new AiAssistantCapabilityCatalogPolicy([Source], Permissions);
+            var sources = new List<IAssistantCapabilitySource> { Source };
+            if (externalTool is not null)
+            {
+                var family = PreparedAssistantCapabilitySource.Definition(externalTool.Capability.Id, externalTool.Capability.Version)
+                    with { ExternalToolFamily = true, OfferedInHome = true };
+                sources.Add(new PreparedAssistantCapabilitySource([family]));
+                Permissions.Permissions[actor.Id] = [.. Permissions.Permissions[actor.Id], externalTool.RequiredPermission];
+            }
+            var catalog = new AiAssistantCapabilityCatalogPolicy(sources, Permissions);
             var guard = new AiAssistantAccessGuard(users, Permissions, [new(AiProvider.OpenAI, "model", 131072, true, true) {Id="home"}], limits,
                 new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Store = new Store(actor.Id, Clock.GetUtcNow().UtcDateTime);
@@ -218,6 +227,21 @@ public sealed partial class AiAssistantDispatchServiceTests
                 new("home", actor.Id, null, "es", "UTC", new(sealCapabilityPermissions
                         ? [ArtificialIntelligencePermissions.AssistantUse, "users.read", "roles.read"] : [ArtificialIntelligencePermissions.AssistantUse], []),
                     [new("users.summary", 1), new("roles.list", 1)], [new("assistant_answer", 1)]));
+            if (externalTool is not null)
+            {
+                var channel = Profile.ChannelContext;
+                Profile = Profile with
+                {
+                    InstructionsVersion = AiAssistantChannelPolicy.HomeInstructionsVersion,
+                    ExternalTools = [AiAssistantCapabilityCatalogPolicy.Reserve(externalTool)],
+                    ChannelContext = channel with
+                    {
+                        AllowedCapabilities = [.. channel.AllowedCapabilities, externalTool.Capability],
+                        AllowedTerminals = [new("assistant_answer", 2)],
+                        RequiredPermissions = new([.. channel.RequiredPermissions.Actor, externalTool.RequiredPermission], [])
+                    }
+                };
+            }
             Store.Turn.SealExecutionProfile(JsonSerializer.Serialize(Profile, AiAssistantResponsePolicy.JsonOptions));
             Store.Conversation.RequirePermissions(["users.read"]);
             Store.Turn.Claim(Guid.NewGuid(), Clock.GetUtcNow().UtcDateTime.AddSeconds(90));

@@ -7,7 +7,16 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.Artificial
 internal sealed class PreparedAssistantCapabilitySource(IReadOnlyList<AssistantCapabilityDefinition> definitions) : IAssistantCapabilitySource
 {
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = definitions;
+    public IReadOnlyList<AssistantExternalToolOffer> ExternalTools { get; set; } = [];
     public int Calls { get; private set; }
+    public int ListCalls { get; private set; }
+    public Task<IReadOnlyList<AssistantExternalToolOffer>> ListExternalToolsAsync(AssistantCapabilityReference capability,
+        AssistantChannelContext context, CancellationToken cancellationToken)
+    {
+        ListCalls++;
+        return Task.FromResult(ExternalTools);
+    }
+
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
     {
         Calls++;

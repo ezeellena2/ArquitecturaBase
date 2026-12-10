@@ -20,6 +20,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`.github/bot/`](../../.github/bot/AGENTS.md) | El bot de desarrollo: el orquestador de los `bot-*.yml`, que lleva un ticket de AB asignado a su cuenta de «Para planificar» a sus PR con un agente de Claude por paso, sus pedidos y sus tests. |
 | [`.github/workflows/`](../../.github/workflows/AGENTS.md) | Verifica ambos repositorios, empaqueta SPA/API y bundle, y publica con OIDC y comprobación de la revisión: en Azure dev con cada push y en cada cliente con aprobación del titular. También corre el bot de desarrollo y la suite completa de sus tickets. |
 | [`docs/`](../AGENTS.md) | Arquitectura y premisas, reglas funcionales, guías y auditoría documental, ADR, planes pendientes y procedencia recuperable desde Git; diseños y materiales de operación. |
+| [`docs/marketing-automation/`](../marketing-automation/AGENTS.md) | Relevamiento, propuesta técnica y material comercial para el piloto de automatización. |
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |
 | [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | `OpenIdPrincipalFactory` transforma los datos de Application en el principal y destinos de claims que usa OpenIddict. |
@@ -27,7 +28,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.Api/Contracts/`](../../src/ArquitecturaBase.Api/Contracts/AGENTS.md) | Define cuerpos `*HttpRequest` y parámetros `*Query` por área. |
 | [`src/ArquitecturaBase.Api/Controllers/`](../../src/ArquitecturaBase.Api/Controllers/AGENTS.md) | Recibe contratos HTTP, mapea pedidos y devuelve resultados de los servicios de Application. |
 | [`src/ArquitecturaBase.Api/ErrorHandling/`](../../src/ArquitecturaBase.Api/ErrorHandling/AGENTS.md) | Mapea `Result`, validación, excepciones y errores del framework a ProblemDetails. |
-| [`src/ArquitecturaBase.Api/Hosting/`](../../src/ArquitecturaBase.Api/Hosting/AGENTS.md) | Configura headers de seguridad, proxies de confianza y el fallback del SPA; permite reproducción de audio privado por blob sin abrir conexiones externas. |
+| [`src/ArquitecturaBase.Api/Hosting/`](../../src/ArquitecturaBase.Api/Hosting/AGENTS.md) | Captura los interruptores de instalación y aplica el filtro de rutas MVC. Configura headers, proxies y el fallback del SPA; admite reproducción de audio privado por blob. |
 | [`src/ArquitecturaBase.Api/Modules/WhatsApp/`](../../src/ArquitecturaBase.Api/Modules/WhatsApp/AGENTS.md) | Aloja controllers, contratos y convenciones de rutas de webhook, códigos y perfil del canal. |
 | [`src/ArquitecturaBase.Api/RequestContext/`](../../src/ArquitecturaBase.Api/RequestContext/AGENTS.md) | `CurrentUser` y `RequestInfo` implementan puertos de Application sobre `HttpContext`. |
 | [`src/ArquitecturaBase.AppHost/`](../../src/ArquitecturaBase.AppHost/AGENTS.md) | Orquesta PostgreSQL, Redis, Api y el front del repo vecino. |
@@ -129,6 +130,20 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api.IntegrationTests/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Arca/AGENTS.md) | Anillo de prueba, clientes sin red, opciones, composición y persistencia por familia. |
 | [Api.IntegrationTests/TestFeatures/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Arca/AGENTS.md) | Escenario de persistencia y dobles de ARCA, sin red. |
 | [ArchitectureTests/Modules/Arca](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Arca/AGENTS.md) | Frontera entre familias: cada una usa sólo `Connection`; dueño y prefijos de los locks. |
+| [Domain/Modules/ExternalDatabases](../../src/ArquitecturaBase.Domain/Modules/ExternalDatabases/AGENTS.md) | Modelo, estados de prueba y permisos de Bases externas. |
+| [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Casos de uso, contratos y catálogo de permisos de Bases externas. |
+| [Infrastructure/Modules/ExternalDatabases](../../src/ArquitecturaBase.Infrastructure/Modules/ExternalDatabases/AGENTS.md) | Persistencia, política de destino, anillo propio y adaptador SqlClient. |
+| [Api/Modules/ExternalDatabases](../../src/ArquitecturaBase.Api/Modules/ExternalDatabases/AGENTS.md) | Rutas MVC, contratos y límite de pruebas por operador. |
+| [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |
+| [Api.IntegrationTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/AGENTS.md) | Inventario, autorización, persistencia y prueba descartable de SQL Server. |
+| [Domain/Modules/Mcp](../../src/ArquitecturaBase.Domain/Modules/Mcp/AGENTS.md) | Conexiones, estados y esquema canónico escalar. |
+| [Application/Modules/Mcp](../../src/ArquitecturaBase.Application/Modules/Mcp/AGENTS.md) | Administración, descubrimiento y oferta de herramientas propias para Inicio. |
+| [Infrastructure/Modules/Mcp](../../src/ArquitecturaBase.Infrastructure/Modules/Mcp/AGENTS.md) | Persistencia, anillo externo y Streamable HTTP para MCP-1. |
+| [Api/Modules/Mcp](../../src/ArquitecturaBase.Api/Modules/Mcp/AGENTS.md) | Rutas MVC, contratos y límite de descubrimiento. |
+| [Domain.UnitTests/Modules/Mcp](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Mcp/AGENTS.md) | Sellos e invariantes de las herramientas MCP. |
+| [ArchitectureTests/Modules/Mcp](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Mcp/AGENTS.md) | Lock y frontera de la capacidad de lectura externa según ADR 0042. |
+| [Api.IntegrationTests/Modules/Mcp](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Mcp/AGENTS.md) | Contratos HTTP, permisos, descubrimiento y vigencia del catálogo MCP. |
+| [assistant-qualification/Modules/Mcp](../../harnesses/assistant-qualification/Modules/Mcp/AGENTS.md) | Casos de calificación del lector MCP en memoria. |
 
 El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md)) agrega estos ámbitos:
 

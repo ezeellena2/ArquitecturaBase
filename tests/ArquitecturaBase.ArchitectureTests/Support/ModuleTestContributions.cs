@@ -14,6 +14,9 @@ internal interface IModuleArchitectureContribution
     IReadOnlyCollection<string> StepCoordinators => [];
     IReadOnlyCollection<Type> CapabilityReadPorts => [];
 
+    /// <summary>Puertos excepcionales ligados a una fuente externa concreta y a su caso de revisión (ADR 0042).</summary>
+    IReadOnlyCollection<ExternalCapabilityBoundary> ExternalCapabilityBoundaries => [];
+
     /// <summary>Lo que un lector del módulo devuelve sin el sufijo Row ni Response; el aporte dice por qué.</summary>
     IReadOnlyCollection<Type> ReaderOutputExceptions => [];
 
@@ -41,6 +44,8 @@ internal interface IModuleArchitectureContribution
     /// </summary>
     IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes => new Dictionary<string, string>();
 }
+
+internal sealed record ExternalCapabilityBoundary(string Source, IReadOnlyCollection<Type> Ports, Type ReviewPort);
 
 internal static class ModuleTestContributions
 {

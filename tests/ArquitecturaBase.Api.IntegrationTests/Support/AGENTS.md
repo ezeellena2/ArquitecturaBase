@@ -5,6 +5,7 @@ Contiene `ApiFactory`, helpers de autenticación y scopes de prueba. Configura p
 ## Al modificar
 
 - `ApiTestModules` descubre `IApiTestModule` presentes para settings, servicios, inventario y piezas SQL del esquema que EF no modela. Cada aporte vive en Modules/<M>; no agregar partial void con dueño único ni nombres de módulos al núcleo. Ver [ADR 0013](../../../docs/decisions/0013-composicion-de-modulos-en-tests.md).
+- Al probar módulos apagados, `ApiFactory` aplica los dobles de servicios sólo a los módulos que compusieron su fuente de permisos en producción. El modelo y las piezas del esquema siguen completos, como en el [ADR 0040](../../../docs/decisions/0040-modulos-habilitados-por-instalacion.md).
 
 - Conservá las opciones de persistencia registradas por producción; el arnés cambia conexión y tipo de contexto para sus piezas de prueba.
 - Wolverine necesita la base al arrancar y crea su esquema (ADR 0039). `DatabaseBeforeWolverine`, el primero de los servicios del host, crea vacía la base que falte; `EnsureCreated` no cuenta las tablas de Wolverine (`WolverineAwareDatabaseCreator`), y `CreateSchemaAsync` crea el esquema antes de arrancar un host.

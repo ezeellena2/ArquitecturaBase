@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Area.externaldatabases" xml:space="preserve"><value>Bases externas</value></data>
+  <data name="Permission.externaldatabases.read" xml:space="preserve"><value>Ver bases externas</value></data>
+  <data name="Permission.externaldatabases.manage" xml:space="preserve"><value>Administrar bases externas</value></data>
+  <data name="PermissionDescription.externaldatabases.read" xml:space="preserve"><value>Ver las conexiones a bases externas y sus estados.</value></data>
+  <data name="PermissionDescription.externaldatabases.manage" xml:space="preserve"><value>Agregar, editar, probar y eliminar conexiones a bases externas.</value></data>
+  <data name="StatusInvalid" xml:space="preserve"><value>Elegí un estado de la lista.</value></data>
+  <data name="CodeInvalid" xml:space="preserve"><value>Usá letras minúsculas, números y guiones entre palabras.</value></data>
+  <data name="HostInvalid" xml:space="preserve"><value>Ingresá un nombre de host o una dirección IP válida.</value></data>
+  <data name="PortInvalid" xml:space="preserve"><value>Ingresá un puerto entre 1 y 65535.</value></data>
+  <data name="TlsModeInvalid" xml:space="preserve"><value>Elegí un modo TLS de la lista.</value></data>
+  <data name="TimeoutInvalid" xml:space="preserve"><value>Ingresá un tiempo límite entre 3 y 30 segundos.</value></data>
+  <data name="CertificateInvalid" xml:space="preserve"><value>Ingresá un nombre de certificado válido.</value></data>
+  <data name="TunnelCertificateInvalid" xml:space="preserve"><value>Usá este modo sólo para el host 127.0.0.1 y sin nombre de certificado.</value></data>
+  <data name="HostNotAllowed" xml:space="preserve"><value>Ingresá un host autorizado por esta instalación.</value></data>
+  <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Ingresá un puerto entre {0} y {1}, el rango de túneles de esta instalación.</value></data>
+</root>

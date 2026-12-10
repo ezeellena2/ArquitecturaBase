@@ -33,6 +33,7 @@ idioma del navegador (`Accept-Language`); se cambia desde su menú.
 | Subdominio (por ejemplo `acme.midominio.com`) | El origen público; opcional al principio |
 | Correo del administrador del cliente | `SEED_ADMIN_EMAIL`: la única cuenta que se puede crear al empezar (InviteOnly); desde ahí invita al resto |
 | Cuenta SMTP | Por defecto la Gmail del titular; con varias instalaciones comparte el cupo de unos 500 por día, y conviene `EMAIL_DAILY_LIMIT` (más de 50, por la reserva de invitaciones) |
+| Módulos instalados | Indicá las banderas que cambian del valor por defecto, por ejemplo `MODULES_WHATSAPP_ENABLED=false`. Conservá esos valores al volver a correr el script. [Módulos por instalación](../guides/modulos-por-instalacion.md) |
 | Número de WhatsApp del cliente, registrado en la app de Meta del titular | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` y `WHATSAPP_DISPLAY_PHONE_NUMBER`; el token, el App Secret y la palabra de verificación son los de la app |
 | Soporte en el Jira del titular, si el cliente lo tiene | `HELPDESK_JIRA_BASE_URL`, `HELPDESK_JIRA_PROJECT_KEY`, `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID`, `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID`, `HELPDESK_JIRA_ACCOUNT_EMAIL` y `HELPDESK_JIRA_API_TOKEN`: la misma cuenta del soporte y el mismo proyecto para todos los clientes. La etiqueta de cada uno, `cliente-<nombre corto>`, la pone el script |
 

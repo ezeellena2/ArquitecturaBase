@@ -1,6 +1,6 @@
 # Módulos por instalación (`Modules:<Módulo>:Enabled`)
 
-Estado: **especificación operativa del [plan maestro](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md)** (rige a partir de su Etapa 1).
+La Etapa 1 del [plan maestro](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md) instaló los interruptores para los cinco módulos originales. Las Etapas 3 y 4 agregaron sus bloques para [Bases externas](../features/bases-externas.md) y [Conexiones MCP](../features/mcp.md).
 
 Cómo encender o apagar cualquiera de los módulos opcionales de la plantilla **por instalación desplegada**, usando la misma imagen Docker y el mismo bundle de migraciones en todos los entornos ([producción por cliente](../plans/2026-11-27-produccion-por-cliente.md), `PR3`).
 
@@ -27,42 +27,37 @@ Cómo encender o apagar cualquiera de los módulos opcionales de la plantilla **
 
 - **Composición y arranque (`Program.cs`):** no se ejecutan `Add<Módulo>Application()`, `Add<Módulo>Infrastructure()` ni `Add<Módulo>Api()`. No corren sus `ValidateOnStart`, sus `HealthChecks` ni sus `IHostedService` / workers.
 - **Rutas HTTP y OpenAPI:** una convención del núcleo (`DisabledModuleRouteConvention`, [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md)) quita los controllers de `ArquitecturaBase.Api.Modules.<Módulo>.*`. Cualquier llamado a sus rutas devuelve `404 ProblemDetails` y no figuran en `/openapi/v1.json`.
-- **Permisos efectivos ([ADR 0010](../decisions/0010-catalogo-de-permisos-extensible.md)):** al no registrarse su `IPermissionCatalogSource`, sus permisos desaparecen de `Administración › Roles` y de `/api/auth/me` (aunque un rol antiguo conserve filas en `RolePermissions`, no son permisos efectivos).
+- **Permisos efectivos ([ADR 0010](../decisions/0010-catalogo-de-permisos-extensible.md)):** al faltar la fuente `IPermissionCatalogSource` del módulo, sus permisos quedan fuera de `/api/permissions` y de los permisos efectivos de `/api/me`. La base conserva las filas existentes de `RolePermissions` y los permisos vuelven a valer al prender el módulo.
 - **Canales del núcleo:** quedan activos los adaptadores neutros `Disabled*` / `Unavailable*` de `Application/Channels/`. Los demás módulos siguen funcionando sin errores (por ejemplo, `BusinessForms` y el asistente en `Inicio` funcionan completos con `Modules:WhatsApp:Enabled = false`).
-- **Interfaz web (`ArquitecturaBaseFront`):** `/api/presentation` omite el token de `installedFeatures`; el menú lateral, las pestañas de `Configuración`, las menciones transversales (como ingreso/chat de WhatsApp en `Perfil` y `Usuarios`, o zonas de `Consumo`) se ocultan, y entrar a mano por URL a una pantalla del módulo muestra `404` (`NotFoundPage`).
-- **Base de datos y migraciones:** la cadena de migraciones de PostgreSQL es **única** para todas las instalaciones. Apagar un módulo con `Enabled = false` **no borra sus tablas**: quedan vacías e inactivas, de modo que prender el módulo más adelante solo requiere pasar la variable a `true` (y cargar su anillo si corresponde).
+- **Interfaz web (`ArquitecturaBaseFront`):** `/api/settings/presentation` omite el token de `installedFeatures`; el menú lateral, las pestañas de `Configuración`, las menciones transversales (como ingreso/chat de WhatsApp en `Perfil` y `Usuarios`, o zonas de `Consumo`) se ocultan, y entrar a mano por URL a una pantalla del módulo muestra `404` (`NotFoundPage`).
+- **Base de datos y migraciones:** todas las instalaciones usan la misma cadena de migraciones de PostgreSQL. Las tablas conservan los datos que tenían al apagar el módulo y vuelven a usarse al prenderlo (con su anillo si corresponde).
   - Si en cambio estás clonando la plantilla para un **proyecto derivado propio** que nunca va a incluir ese código, usá las guías de retirada física: [quitar WhatsApp](quitar-whatsapp.md), [quitar IA](quitar-ia.md), [quitar ARCA](quitar-arca.md) o [quitar Soporte](quitar-soporte.md).
+- **Trabajo pendiente:** si un mensaje durable vence con el módulo apagado, Wolverine vuelve a programar ese mismo mensaje en su cola. Al prender el módulo, su handler lo procesa cuando el mensaje vence. [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md).
 
 ## 4. Cómo probar combinaciones en local
 
 Usá `dotnet user-secrets` sobre `src/ArquitecturaBase.Api` para no ensuciar archivos versionados:
 
 ```powershell
-# Ejemplo 1: probar una instalación sin WhatsApp y con Formularios, IA y Conexiones MCP
+# Probar una instalación sin WhatsApp, con los demás módulos existentes
 dotnet user-secrets set "Modules:WhatsApp:Enabled" "false" --project src/ArquitecturaBase.Api
-dotnet user-secrets set "Modules:Mcp:Enabled" "true" --project src/ArquitecturaBase.Api
 
 # Volver a los valores por defecto de la plantilla
 dotnet user-secrets remove "Modules:WhatsApp:Enabled" --project src/ArquitecturaBase.Api
-dotnet user-secrets remove "Modules:Mcp:Enabled" --project src/ArquitecturaBase.Api
 ```
-
-Si activás en local `ExternalDatabases` o `Mcp`, cargá también su anillo de prueba en `user-secrets` (con el mismo formato de claves de 256 bits en Base64 que `ArtificialIntelligence:SecretProtection` y `Arca:SecretProtection`).
 
 ## 5. Cómo configurarlo por instalación en Azure
 
 ### Al aprovisionar una instalación (`docs/deploy/provision-azure.sh`)
 
-Definí las banderas de los módulos contratados antes de correr el script (solo hace falta declarar las que cambian respecto del default):
+Definí las banderas que cambian respecto del valor por defecto. Volvé a pasar esas banderas al repetir el aprovisionamiento.
 
 ```bash
-# Ejemplo: instalación con Formularios, IA, ARCA, Bases externas y MCP, pero SIN WhatsApp
+# Instalación con Formularios, IA, ARCA y Soporte, sin WhatsApp
 export MODULES_WHATSAPP_ENABLED=false
-export MODULES_EXTERNAL_DATABASES_ENABLED=true
-export MODULES_MCP_ENABLED=true
 ```
 
-El script configura las variables `Modules__<Modulo>__Enabled` en la Container App y genera/guarda en Container App Secrets únicamente los anillos `SecretProtection` de los módulos habilitados.
+El script configura `Modules__<Modulo>__Enabled` en la Container App y genera los anillos de IA y ARCA cuando se habilitan. El script usa `MODULES_AI_ENABLED` para IA. Las credenciales ya guardadas se conservan al apagar, y la publicación omite el paso de Meta para una instalación sin WhatsApp.
 
 ### Al prender o apagar un módulo en una Container App existente
 

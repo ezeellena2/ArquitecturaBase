@@ -67,6 +67,15 @@ internal static partial class Program
             var moduleSet=ModuleSets().SingleOrDefault(set=>set.Name==selected);
             if(!CaseSets.Contains(selected,StringComparer.Ordinal) && moduleSet is null)
                 throw new InvalidOperationException("Unknown qualification case set.");
+            if (args.Contains("--mock", StringComparer.Ordinal))
+            {
+                var runMock = moduleSet?.RunMockAsync ?? throw new InvalidOperationException("This qualification set has no local mock.");
+                if (args.Contains("--live", StringComparer.Ordinal))
+                    throw new InvalidOperationException("Mock and live qualification must be run separately.");
+                return await runMock(CancellationToken.None) ? 0 : 2;
+            }
+            if (moduleSet?.RunMockAsync is not null && args.Contains("--live", StringComparer.Ordinal))
+                throw new InvalidOperationException("Use the local mock for this qualification set.");
             // IA1-A/IA3-A authoring sets run on their own run and database: other quotas, seeded accounts and contracts.
             var homeAuthoring=selected is "home-authoring" or "ia-authoring";
             var channelAuthoring=selected is "channel-authoring" or "ia-authoring" or "channel-dictation";

@@ -137,13 +137,19 @@ public sealed partial class FormPublicationEndpointsTests
 
     // A version published only in the app seals its languages without a channel profile. Its responses read like any other in
     // the sheet, the detail and an approval; the reader of versions took them from the profiles and gave 500 (2026-11-12).
-    [Fact]
-    public async Task The_responses_of_a_version_published_only_in_the_app_read_in_the_sheet_the_detail_and_an_approval()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_responses_of_a_version_published_only_in_the_app_read_in_the_sheet_the_detail_and_an_approval(bool whatsAppEnabled)
     {
-        using var author = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish,
+        using var authorCredentials = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish,
             BusinessFormsPermissions.RecordsCreate, BusinessFormsPermissions.RecordsRead]);
+        using var deciderCredentials = await OperatorAsync([BusinessFormsPermissions.ApprovalsDecide]);
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Modules:WhatsApp:Enabled", whatsAppEnabled.ToString()));
+        using var author = InHost(host, authorCredentials);
         author.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
-        using var decider = await OperatorAsync([BusinessFormsPermissions.ApprovalsDecide]);
+        using var decider = InHost(host, deciderCredentials);
         decider.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
         var form = Payload("App only responses " + Guid.NewGuid().ToString("N")[..10]); form["draft"]!["appOnly"] = true;
         var saved = await CreateAsync(author, form);

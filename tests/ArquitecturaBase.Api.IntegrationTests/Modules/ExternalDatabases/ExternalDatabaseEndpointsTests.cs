@@ -1,0 +1,271 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.Modules.ExternalDatabases;
+using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
+
+[Collection(ApiTestGroup.Name)]
+public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
+{
+    private const string Route = "/api/external-databases";
+    private const string TestPassword = "integration-test-value";
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_manager_can_save_list_probe_update_and_delete_a_connection_without_exposing_its_password()
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(new RejectingProbe()))));
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+
+        var code = "sql-" + Guid.NewGuid().ToString("N");
+        var body = new SaveBody(code, TestPassword);
+        using var created = await client.PostAsJsonAsync(Route, body, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var row = await created.ReadJsonAsync();
+        var id = row.GetProperty("id").GetGuid();
+        var path = Route + "/" + id;
+        Assert.Equal(path, created.Headers.Location?.AbsolutePath);
+        Assert.Equal("Untested", row.GetProperty("lastTestStatus").GetString());
+        Assert.DoesNotContain("password", row.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(TestPassword, row.GetRawText(), StringComparison.Ordinal);
+        await CaptureAsync(created, "created");
+
+        using var scope = host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var persisted = await context.Set<ExternalDatabaseConnection>().AsNoTracking().SingleAsync(item => item.Id == id, Ct);
+        Assert.NotEqual(Encoding.UTF8.GetBytes(TestPassword), persisted.Password.Ciphertext);
+        Assert.Equal(12, persisted.Password.Nonce.Length);
+        Assert.Equal(16, persisted.Password.Tag.Length);
+
+        using var duplicate = await client.PostAsJsonAsync(Route, body, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(ExternalDatabaseErrors.CodeInUse.Code, (await duplicate.ReadJsonAsync()).GetProperty("code").GetString());
+
+        using var tested = await client.PostAsync(path + "/test", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, tested.StatusCode);
+        var testedRow = await tested.ReadJsonAsync();
+        Assert.Equal("Failed", testedRow.GetProperty("lastTestStatus").GetString());
+        Assert.Equal(ExternalDatabaseErrors.WritePrivilegeDetected.Code, testedRow.GetProperty("lastTestErrorCode").GetString());
+        Assert.True(testedRow.GetProperty("lastTestLatencyMs").GetInt32() >= 0);
+        await CaptureAsync(tested, "test-failed");
+
+        using var list = await client.GetAsync(Route + "?status=failed&search=" + code + "&sort=-destination", Ct);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var listed = Assert.Single((await list.ReadJsonAsync()).GetProperty("items").EnumerateArray());
+        Assert.Equal(id, listed.GetProperty("id").GetGuid());
+        await CaptureAsync(list, "list");
+
+        using var stale = await client.PutAsJsonAsync(path, body with { Password = null, ExpectedRevision = 1 }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        await CaptureAsync(stale, "revision-conflict");
+        using var updated = await client.PutAsJsonAsync(path, body with
+        {
+            Password = null,
+            Name = "Renamed database",
+            IsEnabled = false,
+            ExpectedRevision = testedRow.GetProperty("revision").GetInt64(),
+        }, Ct);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("Failed", (await updated.ReadJsonAsync()).GetProperty("lastTestStatus").GetString());
+        var updatedRecord = await context.Set<ExternalDatabaseConnection>().AsNoTracking().SingleAsync(item => item.Id == id, Ct);
+        Assert.Equal(persisted.Password.Ciphertext, updatedRecord.Password.Ciphertext);
+
+        using var fetched = await client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+        Assert.False((await fetched.ReadJsonAsync()).GetProperty("isEnabled").GetBoolean());
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var gone = await client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "", false)]
+    [InlineData("GET", "/{id}", false)]
+    [InlineData("POST", "", true)]
+    [InlineData("PUT", "/{id}", true)]
+    [InlineData("POST", "/{id}/test", true)]
+    [InlineData("DELETE", "/{id}", true)]
+    public async Task Routes_require_a_session_and_the_corresponding_permission(string method, string suffix, bool writes)
+    {
+        var path = Route + suffix.Replace("{id}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(anonymous, method, path));
+        using var nobody = factory.CreateClient();
+        await AuthenticateAsync(nobody, []);
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(nobody, method, path));
+        if (writes)
+        {
+            using var reader = factory.CreateClient();
+            await AuthenticateAsync(reader, [ExternalDatabasesPermissions.Read]);
+            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(reader, method, path));
+        }
+    }
+
+    [Theory]
+    [InlineData("169.254.169.254", 14330, "Mandatory")]
+    [InlineData("127.0.0.1", 14329, "TrustTunnelServerCertificate")]
+    [InlineData("127.0.0.1", 14400, "TrustTunnelServerCertificate")]
+    [InlineData("localhost", 14330, "Mandatory")]
+    [InlineData("sql.example.com", 14330, "TrustTunnelServerCertificate")]
+    public async Task Destination_policy_rejects_disallowed_addresses_and_tls_combinations(string host, int port, string tlsMode)
+    {
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+        using var response = await client.PostAsJsonAsync(Route, new SaveBody("external-db-rejected", TestPassword)
+        {
+            Host = host,
+            Port = port,
+            TlsMode = tlsMode,
+        }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(TestPassword, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        if (host == "127.0.0.1")
+        {
+            var message = (await response.ReadJsonAsync()).GetProperty("errors").GetProperty("port")[0].GetString();
+            Assert.Contains("14330", message, StringComparison.Ordinal);
+            Assert.Contains("14399", message, StringComparison.Ordinal);
+        }
+
+        if (host == "127.0.0.1" && port == 14329)
+        {
+            await CaptureAsync(response, "port-not-allowed");
+        }
+    }
+
+    [Fact]
+    public async Task A_test_result_cannot_overwrite_an_edit_saved_while_the_probe_is_running()
+    {
+        var probe = new PendingProbe();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(probe))));
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+        var body = new SaveBody("race-" + Guid.NewGuid().ToString("N"), TestPassword);
+        using var created = await client.PostAsJsonAsync(Route, body, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var path = Route + "/" + (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+
+        var pendingResponse = client.PostAsync(path + "/test", null, Ct);
+        try
+        {
+            await probe.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            using var updated = await client.PutAsJsonAsync(path, body with
+            {
+                Port = 14331,
+                Password = "updated-integration-test-value",
+                ExpectedRevision = 1,
+            }, Ct);
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+        finally
+        {
+            probe.Complete.TrySetResult();
+        }
+
+        using var tested = await pendingResponse;
+        Assert.Equal(HttpStatusCode.Conflict, tested.StatusCode);
+        using var fetched = await client.GetAsync(path, Ct);
+        var row = await fetched.ReadJsonAsync();
+        Assert.Equal(14331, row.GetProperty("port").GetInt32());
+        Assert.Equal("Untested", row.GetProperty("lastTestStatus").GetString());
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Connection_tests_are_limited_per_operator()
+    {
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+        var path = Route + "/" + Guid.NewGuid() + "/test";
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            using var response = await client.PostAsync(path, null, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        using var limited = await client.PostAsync(path, null, Ct);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.NotNull(limited.Headers.RetryAfter);
+    }
+
+    private async Task AuthenticateAsync(HttpClient client, IReadOnlyCollection<string> permissions)
+    {
+        var id = await factory.InTransactionAsync(async services =>
+        {
+            var role = "external-db-" + Guid.NewGuid().ToString("N");
+            await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, permissions, Ct);
+            var users = services.GetRequiredService<IUserRepository>();
+            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("external-db")).Value, null, false, null, "es", Ct);
+            await users.SetRolesAsync(user.Id, [role], Ct);
+            return user.Id;
+        });
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, id.ToString());
+    }
+
+    private static async Task<HttpStatusCode> StatusAsync(HttpClient client, string method, string path)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        using var result = await client.SendAsync(request, Ct);
+        return result.StatusCode;
+    }
+
+    private static async Task CaptureAsync(HttpResponseMessage response, string name)
+    {
+        var output = Environment.GetEnvironmentVariable("EXTERNAL_DATABASES_HTTP_OUTPUT");
+        if (!string.IsNullOrWhiteSpace(output))
+        {
+            Directory.CreateDirectory(output);
+            await File.WriteAllBytesAsync(Path.Combine(output, name + ".json"), await response.Content.ReadAsByteArrayAsync(Ct), Ct);
+        }
+    }
+
+    private sealed record SaveBody(string Code, string? Password)
+    {
+        public string Name { get; init; } = "Integration database";
+        public string Host { get; init; } = "127.0.0.1";
+        public int Port { get; init; } = 14330;
+        public string DatabaseName { get; init; } = "erp";
+        public string SqlUserName { get; init; } = "reader";
+        public string TlsMode { get; init; } = "TrustTunnelServerCertificate";
+        public bool IsEnabled { get; init; } = true;
+        public long? ExpectedRevision { get; init; }
+
+        public override string ToString() => "SaveBody { [REDACTED] }";
+    }
+
+    private sealed class RejectingProbe : IExternalDatabaseTester
+    {
+        public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken) =>
+            Task.FromResult<Result>(ExternalDatabaseErrors.WritePrivilegeDetected);
+    }
+
+    private sealed class PendingProbe : IExternalDatabaseTester
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Complete.Task.WaitAsync(cancellationToken);
+            return Result.Success();
+        }
+    }
+}

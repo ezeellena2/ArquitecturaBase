@@ -20,6 +20,7 @@ public sealed partial class ErrorCodeTests
         "Title.Gone",
         "Title.Conflict",
         "Title.TooManyRequests",
+        "Title.ServiceUnavailable",
         "Title.MethodNotAllowed",
 
         // El código común de validación (ValidationError.ErrorCode en Domain).

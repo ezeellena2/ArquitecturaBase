@@ -1,0 +1,95 @@
+using System.Net;
+using ArquitecturaBase.Domain.Common;
+
+namespace ArquitecturaBase.Domain.Modules.ExternalDatabases;
+
+public sealed class ExternalDatabaseConnection : Entity, IAuditable
+{
+    private ExternalDatabaseConnection() { }
+
+    public ExternalDatabaseConnection(Guid id, string code, string name, ExternalDatabaseTarget target,
+        ExternalDatabasePassword password, bool isEnabled) : base(id)
+    {
+        Code = code;
+        Name = name;
+        Target = target;
+        Password = password;
+        IsEnabled = isEnabled;
+    }
+
+    public string Code { get; private set; } = null!;
+    public string Name { get; private set; } = null!;
+    public ExternalDatabaseTarget Target { get; private set; } = null!;
+    public ExternalDatabasePassword Password { get; private set; } = null!;
+    public bool IsEnabled { get; private set; }
+    public DateTime? LastTestedAtUtc { get; private set; }
+    public ExternalDatabaseTestStatus LastTestStatus { get; private set; }
+    public int? LastTestLatencyMs { get; private set; }
+    public string? LastTestErrorCode { get; private set; }
+    public long Revision { get; private set; } = 1;
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedBy { get; private set; }
+    public DateTime? ModifiedAtUtc { get; private set; }
+    public Guid? ModifiedBy { get; private set; }
+
+    public void Update(string code, string name, ExternalDatabaseTarget target, ExternalDatabasePassword? password, bool isEnabled)
+    {
+        if (Code == code && Name == name && Target == target && IsEnabled == isEnabled && password is null)
+        {
+            return;
+        }
+
+        if (Target != target || password is not null)
+        {
+            LastTestedAtUtc = null;
+            LastTestStatus = ExternalDatabaseTestStatus.Untested;
+            LastTestLatencyMs = null;
+            LastTestErrorCode = null;
+        }
+
+        Code = code;
+        Name = name;
+        if (Target != target)
+        {
+            Target = target;
+        }
+        Password = password ?? Password;
+        IsEnabled = isEnabled;
+        Revision++;
+    }
+
+    public void RecordTest(DateTime testedAtUtc, int latencyMs, string? errorCode)
+    {
+        LastTestedAtUtc = testedAtUtc;
+        LastTestLatencyMs = latencyMs;
+        LastTestErrorCode = errorCode;
+        LastTestStatus = errorCode is null ? ExternalDatabaseTestStatus.Succeeded : ExternalDatabaseTestStatus.Failed;
+        Revision++;
+    }
+
+    public static bool IsValidCode(string code) =>
+        code.Length is > 0 and <= 80 &&
+        code.Split('-').All(part => part.Length > 0 && part.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)));
+
+    public static bool IsValidHost(string host)
+    {
+        if (IPAddress.TryParse(host, out var address))
+        {
+            return address.ToString().Equals(host, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return host.Length is > 0 and <= 253 &&
+            host.Split('.').All(label => label.Length is > 0 and <= 63 &&
+                char.IsAsciiLetterOrDigit(label[0]) && char.IsAsciiLetterOrDigit(label[^1]) &&
+                label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) &&
+            host.Any(char.IsAsciiLetter);
+    }
+
+    public static bool CanUseTls(string host, ExternalDatabaseTlsMode mode, string? certificateName) =>
+        mode switch
+        {
+            ExternalDatabaseTlsMode.TrustTunnelServerCertificate => host == "127.0.0.1" && certificateName is null,
+            ExternalDatabaseTlsMode.Mandatory or ExternalDatabaseTlsMode.Strict => certificateName is null || IsValidHost(certificateName),
+            _ => false
+        };
+}

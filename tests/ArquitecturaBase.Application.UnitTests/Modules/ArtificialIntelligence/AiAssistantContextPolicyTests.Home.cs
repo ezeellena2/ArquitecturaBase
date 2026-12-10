@@ -9,6 +9,7 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
+using System.Text.Json;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
@@ -67,6 +68,70 @@ public sealed partial class AiAssistantContextPolicyTests
         var context = guard.HomeContext(host.UserId, "es", "UTC");
         Assert.Contains(new AssistantCapabilityReference("fixture.home-offered", 1), context.AllowedCapabilities);
         Assert.Equal([new AssistantTerminalReference("assistant_answer", 2)], context.AllowedTerminals);
+    }
+
+    [Theory]
+    [InlineData("external", true)]
+    [InlineData("ordinary", true)]
+    [InlineData("sensitive read", false)]
+    [InlineData("inherited private history", false)]
+    [InlineData("legacy follow-up", false)]
+    public async Task External_tool_offers_respect_the_provenance_of_previous_exchanges(string previous, bool expectedOffer)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var family = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        var source = new PreparedAssistantCapabilitySource([.. HomeQueryIds.Select(id => PreparedAssistantCapabilitySource.Definition(id)), family]);
+        var offer = new AssistantExternalToolOffer(new(family.Id, family.Version), "opaque_123", "Read the public catalog.",
+            family.InputSchemaJson, "catalog.read", "owner-only-selection");
+        source.ExternalTools = [offer];
+        var host = new Host("en", sources: [source]);
+        host.Permissions.Permissions[host.UserId] = [ArtificialIntelligencePermissions.AssistantUse, offer.RequiredPermission];
+        var connection = await new ConnectionReader().FindAsync(ct);
+        var captured = await host.Guard.CaptureHomeProfileAsync(connection, host.UserId, "en", "UTC", AssistantAttachmentKind.None, ct);
+        Assert.True(captured.IsSuccess);
+        Assert.Contains(offer.RequiredPermission, captured.Value.ChannelContext.RequiredPermissions.Actor);
+        Assert.Equal(AiAssistantCapabilityCatalogPolicy.Reserve(offer), Assert.Single(captured.Value.ExternalTools!));
+        var current = host.Reader.Row with { ExecutionProfileJson = JsonSerializer.Serialize(captured.Value, AiAssistantResponsePolicy.JsonOptions) };
+        host.Reader.Row = current;
+        host.Protector.Contents["earlier-question"] = "Earlier question";
+        host.Protector.Contents["earlier-answer"] = previous switch
+        {
+            "legacy follow-up" => """{"kind":"answer","text":"Earlier answer","evidenceIds":[]}""",
+            "inherited private history" => """{"kind":"answer","text":"Earlier answer","evidenceIds":[],"inheritedPrivateContext":true}""",
+            _ => """{"kind":"answer","text":"Earlier answer","evidenceIds":[],"inheritedPrivateContext":false}"""
+        };
+        host.Reader.History =
+        [
+            current,
+            current with
+            {
+                Id = Guid.NewGuid(), Ordinal = 2, State = AiAssistantTurnState.Completed, ProtectedQuestion = "earlier-question",
+                ProtectedAnswer = "earlier-answer",
+                ToolResults = previous switch
+                {
+                    "external" => [new(1, family.Id, family.Version, "unread-external")],
+                    "sensitive read" => [new(1, "users.summary", 1, "unread-internal")],
+                    _ => []
+                }
+            }
+        ];
+
+        var prepared = await host.Policy.PrepareAsync(host.Claim, ct);
+        Assert.True(prepared.IsSuccess);
+        var request = prepared.Value.ProviderRequest;
+        Assert.DoesNotContain(request.Tools, tool => tool.Name == family.Id);
+        if (previous == "external") Assert.Single(request.Messages);
+        else Assert.Contains(request.Messages, message => message.Text == "Earlier answer");
+        if (expectedOffer)
+        {
+            var external = Assert.Single(request.Tools, tool => tool.Name == offer.Name);
+            Assert.True(external.ValidatedByOwner);
+            Assert.Equal(offer.Description, external.Description);
+            Assert.Equal(offer.InputSchemaJson, external.ParametersJson);
+            Assert.Contains("external-untrusted", request.SystemPrompt, StringComparison.Ordinal);
+            Assert.DoesNotContain(offer.Selection, JsonSerializer.Serialize(request), StringComparison.Ordinal);
+        }
+        else Assert.DoesNotContain(request.Tools, tool => tool.Name == offer.Name);
     }
 
     // I20: opening Home asks only how many turns are waiting, which the index by state answers; the measurement of the whole table, which

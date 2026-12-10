@@ -21,11 +21,20 @@ namespace ArquitecturaBase.Api.Modules.WhatsApp.Controllers;
 [HasPermission(Permissions.Settings.Manage)]
 [EnableRateLimiting(WhatsAppApiRegistration.ChatReadRateLimitPolicy)]
 [RequestSizeLimit(16384)]
-public sealed class WhatsAppSettingsController(IWhatsAppSettingsService service) : ControllerBase
+public sealed class WhatsAppSettingsController(IWhatsAppSettingsService service, IWhatsAppConnectionService connection) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<WhatsAppSettingsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken cancellationToken) => (await service.GetAsync(cancellationToken)).ToActionResult(this);
+
+    [HttpGet("connection")]
+    [EnableRateLimiting(WhatsAppApiRegistration.ConnectionRateLimitPolicy)]
+    [ResponseCache(NoStore = true)]
+    [ProducesResponseType<WhatsAppConnectionStatusResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status429TooManyRequests)]
+    [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetConnection(CancellationToken cancellationToken) =>
+        (await connection.GetAsync(cancellationToken)).ToActionResult(this);
 
     [HttpPut]
     [EnableRateLimiting(WhatsAppApiRegistration.ChatWriteRateLimitPolicy)]

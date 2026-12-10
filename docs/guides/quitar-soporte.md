@@ -37,13 +37,17 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
 
    ```csharp
    // Módulo Soporte (ADR 0036). Para quitarlo: este bloque, los using marcados y docs/guides/quitar-soporte.md.
-   builder.Services
-       .AddHelpdeskApplication()
-       .AddHelpdeskInfrastructure(builder.Configuration)
-       .AddHelpdeskApi();
+   if (moduleSwitches.IsModuleEnabled("Helpdesk"))
+   {
+       builder.Services
+           .AddHelpdeskApplication()
+           .AddHelpdeskInfrastructure(builder.Configuration)
+           .AddHelpdeskApi();
+   }
    ```
 
 4. Quitá lo que nombra al módulo fuera de sus carpetas:
+   - el caso de Soporte en `DisabledModuleIntegrationTests.cs` y las referencias al interruptor `Modules:Helpdesk:Enabled` en `appsettings.json` y en las variables de `provision-azure.sh`;
    - el arnés de calificación: borrá `harnesses/assistant-qualification/fixtures/helpdesk-classification-cases.json`, sacá
      `"helpdesk-classification"` del `ValidateSet` de `run.ps1` y el set de la clasificación de Soporte de
      `harnesses/assistant-qualification/README.md`, y en `harnesses/assistant-qualification/AGENTS.md` lo que nombra a

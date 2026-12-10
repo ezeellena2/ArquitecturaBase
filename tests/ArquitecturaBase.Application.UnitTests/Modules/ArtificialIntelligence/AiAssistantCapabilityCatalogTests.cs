@@ -36,6 +36,65 @@ public sealed class AiAssistantCapabilityCatalogTests
         Assert.Equal(0, source.Calls);
     }
 
+    [Fact]
+    public async Task External_offers_are_bounded_and_revalidated_against_the_approved_selection_and_actor_permission()
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse, "catalog.read", "warehouse.read"];
+        var definition = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        AssistantCapabilityReference family = new(definition.Id, definition.Version);
+        AssistantExternalToolOffer Offer(int number, string permission) =>
+            new(family, $"external_{number}", $"Read approved public catalog {number}", definition.InputSchemaJson, permission, $"selection_{number}");
+        var source = new PreparedAssistantCapabilitySource([definition])
+        {
+            ExternalTools = [Offer(0, "denied.read"), .. Enumerable.Range(1, 5).Select(number => Offer(number, "catalog.read")),
+                Offer(6, "warehouse.read")]
+        };
+        var catalog = new AiAssistantCapabilityCatalogPolicy([source], permissions);
+        var context = Context(actor, family);
+        var original = await catalog.BuildAsync(context, Ct);
+        var offered = await catalog.ListExternalToolsAsync(context, original.Value, null, Ct);
+        Assert.Equal(["external_1", "external_2", "external_3", "external_4"], offered.Select(tool => tool.Name));
+        var reserved = offered.Select(AiAssistantCapabilityCatalogPolicy.Reserve).ToArray();
+        context = context with { RequiredPermissions = new([ArtificialIntelligencePermissions.AssistantUse, "catalog.read"], []) };
+        var current = await catalog.BuildAsync(context, Ct);
+        source.ExternalTools =
+        [
+            Offer(1, "catalog.read") with { Selection = "changed-selection" },
+            Offer(2, "warehouse.read"), Offer(3, "catalog.read"), Offer(5, "catalog.read"), Offer(6, "warehouse.read")
+        ];
+
+        var resolved = await catalog.ListExternalToolsAsync(context, current.Value, reserved, Ct);
+        Assert.Equal("external_3", Assert.Single(resolved).Name);
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
+        Assert.Empty(await catalog.ListExternalToolsAsync(context, current.Value, reserved, Ct));
+        Assert.Equal(0, source.Calls);
+    }
+
+    [Theory]
+    [InlineData("home", true, AssistantAttachmentKind.None)]
+    [InlineData("home", false, AssistantAttachmentKind.Spreadsheet)]
+    [InlineData("home", false, AssistantAttachmentKind.Document)]
+    [InlineData("some-channel", false, AssistantAttachmentKind.None)]
+    public async Task Other_channels_subjects_and_private_files_never_enumerate_external_tools(string channel, bool hasSubject,
+        AssistantAttachmentKind attachment)
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
+        var definition = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        var source = new PreparedAssistantCapabilitySource([definition]);
+        var catalog = new AiAssistantCapabilityCatalogPolicy([source], permissions);
+        var context = Context(actor, new AssistantCapabilityReference(definition.Id, definition.Version)) with
+            { ChannelId = channel, SubjectUserId = hasSubject ? Guid.NewGuid() : null };
+
+        var offered = await catalog.BuildAsync(context, attachment, Ct);
+        Assert.Empty(offered.Value.Capabilities);
+        Assert.Empty(await catalog.ListExternalToolsAsync(context, offered.Value, null, Ct));
+        Assert.Equal(0, source.ListCalls);
+    }
+
     [Theory]
     [InlineData(15,false,true)]
     [InlineData(16,false,false)]

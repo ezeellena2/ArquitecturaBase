@@ -29,6 +29,11 @@
 #   SEED_ADMIN_EMAIL         el correo del administrador inicial (InviteOnly: es la única cuenta que se puede crear).
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 #                            opcionales: con ellas se prende el ingreso con Google.
+#   MODULES_WHATSAPP_ENABLED, MODULES_BUSINESS_FORMS_ENABLED, MODULES_AI_ENABLED, MODULES_ARCA_ENABLED,
+#   MODULES_HELPDESK_ENABLED, MODULES_EXTERNAL_DATABASES_ENABLED, MODULES_MCP_ENABLED
+#                            true o false. Por defecto, los cinco módulos existentes en true y los dos nuevos en false.
+#   EXTERNAL_DB_TUNNELS      opcional: hostname:puerto separados por coma, dentro de 14330–14399. Usa los secretos
+#                            cf-access-client-id y cf-access-client-secret ya cargados en la Container App.
 #   WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_WABA_ID,
 #   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE
 #                            opcionales: con el número se prende WhatsApp. En dev el webhook de la app de Meta se carga
@@ -55,8 +60,38 @@ if [[ ! "$INSTALLATION" =~ ^[a-z][a-z0-9]{1,11}$ ]]; then
   echo "INSTALLATION va en minúsculas y dígitos, de 2 a 12, empezando con una letra." >&2
   exit 1
 fi
+MODULES_WHATSAPP_ENABLED=${MODULES_WHATSAPP_ENABLED:-true}
+MODULES_BUSINESS_FORMS_ENABLED=${MODULES_BUSINESS_FORMS_ENABLED:-true}
+MODULES_AI_ENABLED=${MODULES_AI_ENABLED:-true}
+MODULES_ARCA_ENABLED=${MODULES_ARCA_ENABLED:-true}
+MODULES_HELPDESK_ENABLED=${MODULES_HELPDESK_ENABLED:-true}
+MODULES_EXTERNAL_DATABASES_ENABLED=${MODULES_EXTERNAL_DATABASES_ENABLED:-false}
+MODULES_MCP_ENABLED=${MODULES_MCP_ENABLED:-false}
+for module_flag in MODULES_WHATSAPP_ENABLED MODULES_BUSINESS_FORMS_ENABLED MODULES_AI_ENABLED MODULES_ARCA_ENABLED \
+  MODULES_HELPDESK_ENABLED MODULES_EXTERNAL_DATABASES_ENABLED MODULES_MCP_ENABLED; do
+  if [[ "${!module_flag}" != true && "${!module_flag}" != false ]]; then
+    echo "$module_flag va con true o false." >&2
+    exit 1
+  fi
+done
+reconcile_external_db_tunnels=false
+external_db_tunnels=""
+external_db_renderer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/external-db-tunnels.py"
+external_db_render() {
+  local python=python3 renderer="$external_db_renderer"
+  if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
+    python=python
+    renderer=$(cygpath -m "$renderer")
+  fi
+  "$python" "$renderer" "$@"
+}
+if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == true && "${EXTERNAL_DB_TUNNELS+x}" == x ]]; then
+  reconcile_external_db_tunnels=true
+  external_db_tunnels="$EXTERNAL_DB_TUNNELS"
+  external_db_render --validate -- "$external_db_tunnels"
+fi
 # Soporte a medias no arranca la Api: se frena antes de tocar Azure, con lo que falta.
-if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
+if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   if [[ ! "$HELPDESK_JIRA_BASE_URL" =~ ^https://[^/[:space:]]+ ]]; then
     echo "HELPDESK_JIRA_BASE_URL va con https, como https://api.atlassian.com/ex/jira/<cloudId>." >&2
     exit 1
@@ -319,6 +354,8 @@ az storage account blob-service-properties cors-rule add --resource-group "$RG" 
 existing_secrets=" $(az containerapp secret list --resource-group "$RG" --name "$APP" --query '[].name' --output tsv | tr '\n' ' ') "
 has_secret() { [[ "$existing_secrets" == *" $1 "* ]]; }
 new_secrets=()
+initialize_external_db_ring=false
+initialize_mcp_ring=false
 
 log "PostgreSQL $PG (B1ms, 32 GB, versión 18, respaldos de $PG_BACKUP_DAYS días) y base appdb"
 if ! has_secret db-connection; then
@@ -390,10 +427,43 @@ if ! has_secret signing-pfx; then
   unset pfx_password
 fi
 # Anillos de IA y ARCA: un ID y una clave propios de esta instalación, que no se comparten con otra (configurar-ia.md).
-has_secret ai-installation-id || new_secrets+=("ai-installation-id=$(random_hex 16)")
-has_secret ai-key-v1 || new_secrets+=("ai-key-v1=$(random_b64 32)")
-has_secret arca-installation-id || new_secrets+=("arca-installation-id=$(random_hex 16)")
-has_secret arca-key-v1 || new_secrets+=("arca-key-v1=$(random_b64 32)")
+if [[ "$MODULES_AI_ENABLED" == true ]]; then
+  has_secret ai-installation-id || new_secrets+=("ai-installation-id=$(random_hex 16)")
+  has_secret ai-key-v1 || new_secrets+=("ai-key-v1=$(random_b64 32)")
+  [[ -z "${GOOGLE_PLACES_API_KEY:-}" ]] || new_secrets+=("google-places-api-key=$GOOGLE_PLACES_API_KEY")
+fi
+if [[ "$MODULES_ARCA_ENABLED" == true ]]; then
+  has_secret arca-installation-id || new_secrets+=("arca-installation-id=$(random_hex 16)")
+  has_secret arca-key-v1 || new_secrets+=("arca-key-v1=$(random_b64 32)")
+fi
+if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == true ]]; then
+  if [[ -n "$external_db_tunnels" ]]; then
+    for name in cf-access-client-id cf-access-client-secret; do
+      if ! has_secret "$name"; then
+        echo "Falta el secreto $name en la Container App." >&2
+        exit 1
+      fi
+    done
+  fi
+  external_db_active_key=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "properties.template.containers[0].env[?name=='ExternalDatabases__SecretProtection__ActiveKeyId'].name | [0]" \
+    --output tsv)
+  if [[ -z "$external_db_active_key" ]]; then
+    initialize_external_db_ring=true
+    has_secret external-db-installation-id || new_secrets+=("external-db-installation-id=$(random_hex 16)")
+    has_secret external-db-key-v1 || new_secrets+=("external-db-key-v1=$(random_b64 32)")
+  fi
+fi
+if [[ "$MODULES_MCP_ENABLED" == true ]]; then
+  mcp_active_key=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "properties.template.containers[0].env[?name=='Mcp__SecretProtection__ActiveKeyId'].name | [0]" \
+    --output tsv)
+  if [[ -z "$mcp_active_key" ]]; then
+    initialize_mcp_ring=true
+    has_secret mcp-installation-id || new_secrets+=("mcp-installation-id=$(random_hex 16)")
+    has_secret mcp-key-v1 || new_secrets+=("mcp-key-v1=$(random_b64 32)")
+  fi
+fi
 if [[ -n "${SMTP_PASSWORD:-}" ]]; then
   new_secrets+=("smtp-password=$SMTP_PASSWORD")
 elif ! has_secret smtp-password; then
@@ -401,15 +471,16 @@ elif ! has_secret smtp-password; then
   exit 1
 fi
 [[ -n "${GOOGLE_CLIENT_SECRET:-}" ]] && new_secrets+=("google-client-secret=$GOOGLE_CLIENT_SECRET")
-[[ -n "${GOOGLE_PLACES_API_KEY:-}" ]] && new_secrets+=("google-places-api-key=$GOOGLE_PLACES_API_KEY")
-if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
+if [[ "$MODULES_WHATSAPP_ENABLED" == true && -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   : "${WHATSAPP_ACCESS_TOKEN:?Con WHATSAPP_PHONE_NUMBER_ID hace falta WHATSAPP_ACCESS_TOKEN}"
   : "${WHATSAPP_APP_SECRET:?El webhook necesita WHATSAPP_APP_SECRET}"
   : "${WHATSAPP_VERIFY_TOKEN:?El webhook necesita WHATSAPP_VERIFY_TOKEN}"
   new_secrets+=("whatsapp-access-token=$WHATSAPP_ACCESS_TOKEN" "whatsapp-app-secret=$WHATSAPP_APP_SECRET"
     "whatsapp-verify-token=$WHATSAPP_VERIFY_TOKEN")
 fi
-[[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]] && new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_API_TOKEN")
+if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
+  new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_API_TOKEN")
+fi
 if ((${#new_secrets[@]})); then
   az containerapp secret set --resource-group "$RG" --name "$APP" --secrets "${new_secrets[@]}" --output none
 fi
@@ -433,12 +504,6 @@ settings=(
   Authentication__Certificates__Encryption__Password=secretref:pfx-password
   Authentication__Certificates__DataProtection__Base64=secretref:dataprotection-pfx
   Authentication__Certificates__DataProtection__Password=secretref:pfx-password
-  ArtificialIntelligence__SecretProtection__InstallationId=secretref:ai-installation-id
-  ArtificialIntelligence__SecretProtection__ActiveKeyId=v1
-  ArtificialIntelligence__SecretProtection__Keys__v1=secretref:ai-key-v1
-  Arca__SecretProtection__InstallationId=secretref:arca-installation-id
-  Arca__SecretProtection__ActiveKeyId=v1
-  Arca__SecretProtection__Keys__v1=secretref:arca-key-v1
   FileStorage__Enabled=true
   FileStorage__CredentialMode=ManagedIdentity
   "FileStorage__ServiceUri=https://$ST.blob.core.windows.net/"
@@ -450,7 +515,27 @@ settings=(
 [[ -n "${SEED_ADMIN_EMAIL:-}" ]] && settings+=("Seed__AdminEmail=$SEED_ADMIN_EMAIL")
 # Varias instalaciones con la misma cuenta de Gmail comparten su cupo: cada una cuenta sólo lo suyo (despliegue.md).
 [[ -n "${EMAIL_DAILY_LIMIT:-}" ]] && settings+=("Email__DailyLimit=$EMAIL_DAILY_LIMIT")
-[[ -n "${GOOGLE_PLACES_API_KEY:-}" ]] && settings+=(ArtificialIntelligence__GooglePlaces__ApiKey=secretref:google-places-api-key)
+if [[ "$MODULES_AI_ENABLED" == true ]]; then
+  settings+=(ArtificialIntelligence__SecretProtection__InstallationId=secretref:ai-installation-id
+    ArtificialIntelligence__SecretProtection__ActiveKeyId=v1
+    ArtificialIntelligence__SecretProtection__Keys__v1=secretref:ai-key-v1)
+  [[ -z "${GOOGLE_PLACES_API_KEY:-}" ]] || settings+=(ArtificialIntelligence__GooglePlaces__ApiKey=secretref:google-places-api-key)
+fi
+if [[ "$MODULES_ARCA_ENABLED" == true ]]; then
+  settings+=(Arca__SecretProtection__InstallationId=secretref:arca-installation-id
+    Arca__SecretProtection__ActiveKeyId=v1
+    Arca__SecretProtection__Keys__v1=secretref:arca-key-v1)
+fi
+if [[ "$initialize_external_db_ring" == true ]]; then
+  settings+=(ExternalDatabases__SecretProtection__InstallationId=secretref:external-db-installation-id
+    ExternalDatabases__SecretProtection__ActiveKeyId=v1
+    ExternalDatabases__SecretProtection__Keys__v1=secretref:external-db-key-v1)
+fi
+if [[ "$initialize_mcp_ring" == true ]]; then
+  settings+=(Mcp__SecretProtection__InstallationId=secretref:mcp-installation-id
+    Mcp__SecretProtection__ActiveKeyId=v1
+    Mcp__SecretProtection__Keys__v1=secretref:mcp-key-v1)
+fi
 if [[ -n "${EXTRA_SETTINGS_FILE:-}" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     line=${line%$'\r'}
@@ -460,8 +545,8 @@ fi
 if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
   settings+=("Authentication__Google__ClientId=$GOOGLE_CLIENT_ID" Authentication__Google__ClientSecret=secretref:google-client-secret)
 fi
-# WhatsApp: PhoneNumberId es el interruptor; el webhook (https://<origen>/webhooks/whatsapp) se carga después en Meta.
-if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
+# Con el módulo instalado, el número configura el transporte y el webhook se carga después en Meta.
+if [[ "$MODULES_WHATSAPP_ENABLED" == true && -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   settings+=(
     "WhatsApp__PhoneNumberId=$WHATSAPP_PHONE_NUMBER_ID"
     WhatsApp__AccessToken=secretref:whatsapp-access-token
@@ -473,8 +558,8 @@ if [[ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]]; then
   [[ -n "${WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE:-}" ]] &&
     settings+=("WhatsApp__SendArgentineMobilesWithoutNine=$WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE")
 fi
-# Soporte: la dirección de Jira es el interruptor; sin ella no se carga nada y el módulo queda apagado.
-if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
+# Soporte usa la dirección de Jira para configurar el módulo instalado.
+if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   settings+=(
     "Helpdesk__Jira__BaseUrl=$HELPDESK_JIRA_BASE_URL"
     "Helpdesk__Jira__ProjectKey=$HELPDESK_JIRA_PROJECT_KEY"
@@ -485,7 +570,33 @@ if [[ -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
     "Helpdesk__CustomerLabel=cliente-$INSTALLATION"
   )
 fi
-az containerapp update --resource-group "$RG" --name "$APP" --set-env-vars "${settings[@]}" --output none
+settings+=(
+  "Modules__WhatsApp__Enabled=$MODULES_WHATSAPP_ENABLED"
+  "Modules__BusinessForms__Enabled=$MODULES_BUSINESS_FORMS_ENABLED"
+  "Modules__ArtificialIntelligence__Enabled=$MODULES_AI_ENABLED"
+  "Modules__Arca__Enabled=$MODULES_ARCA_ENABLED"
+  "Modules__Helpdesk__Enabled=$MODULES_HELPDESK_ENABLED"
+  "Modules__ExternalDatabases__Enabled=$MODULES_EXTERNAL_DATABASES_ENABLED"
+  "Modules__Mcp__Enabled=$MODULES_MCP_ENABLED"
+)
+api_container=$(az containerapp show --resource-group "$RG" --name "$APP" --query 'properties.template.containers[0].name' --output tsv)
+az containerapp update --resource-group "$RG" --name "$APP" --container-name "$api_container" --set-env-vars "${settings[@]}" --output none
+
+if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
+  managed_tunnels=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "length(properties.template.containers[?starts_with(name, 'external-db-tunnel-')])" --output tsv)
+  [[ "$managed_tunnels" == 0 ]] || reconcile_external_db_tunnels=true
+fi
+if [[ "$reconcile_external_db_tunnels" == true ]]; then
+  log "Sidecars de bases externas"
+  az containerapp show --resource-group "$RG" --name "$APP" --query properties.template --output json \
+    | external_db_render -- "$external_db_tunnels" > "$tmp/external-db-template.json"
+  if [[ -s "$tmp/external-db-template.json" ]]; then
+    az rest --method PATCH --url "$apps_url/$APP?api-version=$CONTAINER_APPS_API" \
+      --body "@$tmp/external-db-template.json" --output none
+    wait_for_app "$APP"
+  fi
+fi
 
 log "Identidad de GitHub $DEPLOY_IDENTITY (OIDC, sin contraseña)"
 if ! exists az identity show --resource-group "$RG" --name "$DEPLOY_IDENTITY"; then

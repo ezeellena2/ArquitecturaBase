@@ -17,6 +17,10 @@ public sealed record AiAssistantExecutionContextResponse(AiAssistantClaimRespons
     public AiAssistantExecutionProfileSnapshot? ExecutionProfile { get; init; }
     public IReadOnlyList<AssistantObservedProposal> Proposals { get; init; } = [];
     public IReadOnlyList<AssistantObservedRead> ObservedReads { get; init; } = [];
+    internal IReadOnlyList<AssistantExternalToolOffer> ExternalTools { get; init; } = [];
+    internal bool InheritedPrivateContext { get; init; }
+    internal AssistantCapabilityExecutionState CapabilityState { get; } = new();
+    internal IReadOnlyList<string> SkippedCallIds { get; init; } = [];
     /// <summary>The preloads observed before the first step, recorded with that step's progress or completion.</summary>
     public IReadOnlyList<AiAssistantObservedTool> PreloadedTools { get; init; } = [];
     /// <summary>The turn's prepared spreadsheet, revealed once to build the request; each capability call receives it.</summary>

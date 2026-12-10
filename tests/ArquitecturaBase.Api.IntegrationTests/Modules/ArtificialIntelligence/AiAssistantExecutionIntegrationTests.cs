@@ -16,6 +16,22 @@ public sealed class AiAssistantExecutionIntegrationTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task Home_answers_a_question_when_WhatsApp_is_disabled()
+    {
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary",
+            configureHost: builder => builder.UseSetting("Modules:WhatsApp:Enabled", "false"));
+        var requestId = Guid.NewGuid();
+
+        await scenario.SubmitAsync(requestId, "How many active users are there?");
+
+        Assert.True(await scenario.ProcessNextAsync());
+        var turn = await ReadTurnAsync(scenario, requestId);
+        Assert.Equal("completed", turn.GetProperty("state").GetString());
+        var evidence = Assert.Single(turn.GetProperty("evidences").EnumerateArray());
+        Assert.Equal("users.summary", evidence.GetProperty("sourceId").GetString());
+    }
+
     [Theory]
     [InlineData(AiProvider.OpenAI, "users.summary")]
     [InlineData(AiProvider.Anthropic, "users.summary")]

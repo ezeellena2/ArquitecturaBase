@@ -22,6 +22,7 @@ public static class WhatsAppApiRegistration
     public const string ChatReadRateLimitPolicy = "whatsapp-chat-read";
     public const string ChatWriteRateLimitPolicy = "whatsapp-chat-write";
     public const string UsageRateLimitPolicy = "whatsapp-usage";
+    public const string ConnectionRateLimitPolicy = "whatsapp-connection";
 
     public static IServiceCollection AddWhatsAppApi(this IServiceCollection services)
     {
@@ -52,6 +53,16 @@ public static class WhatsAppApiRegistration
             options.AddPolicy(ChatReadRateLimitPolicy, context => ActorLimit(context, settings => settings.WhatsAppChatReadPermitLimit));
             options.AddPolicy(ChatWriteRateLimitPolicy, context => ActorLimit(context, settings => settings.WhatsAppChatWritePermitLimit));
             options.AddPolicy(UsageRateLimitPolicy, context => ActorLimit(context, settings => settings.WhatsAppUsagePermitLimit));
+            options.AddPolicy(ConnectionRateLimitPolicy, context =>
+            {
+                var actor = context.RequestServices.GetRequiredService<ICurrentUser>().UserId;
+                return actor is { } id
+                    ? RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 2, Window = TimeSpan.FromSeconds(30), QueueLimit = 0,
+                    })
+                    : RateLimitPartition.GetNoLimiter(Guid.Empty);
+            });
         });
 
         return services;

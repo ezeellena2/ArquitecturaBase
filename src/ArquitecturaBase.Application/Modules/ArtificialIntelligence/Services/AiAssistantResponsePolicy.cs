@@ -19,6 +19,11 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
     internal static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web);
     public DateTime ServerNowUtc => timeProvider.GetUtcNow().UtcDateTime;
 
+    public static string EncodeAnswer(AiAssistantAnswer answer, bool inheritedPrivateContext) =>
+        JsonSerializer.Serialize(new StoredAnswer(answer.Kind, answer.Text, answer.EvidenceIds, inheritedPrivateContext), JsonOptions);
+
+    private sealed record StoredAnswer(string Kind, string Text, IReadOnlyList<Guid> EvidenceIds, bool? InheritedPrivateContext);
+
     // I8: content that cannot be read is a state of its row, not of the page: like a blocked one, the generic title and access
     // «unavailable», so the others are seen and this one can be removed. A page leaves one warning, with how many and the first id (I8,
     // review), never the content.
@@ -121,6 +126,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
         var access = !canRead ? "blocked" : row.ContentExpiresAtUtc <= now || row.ProtectedQuestion is null ? "expired" : "allowed";
         string? question = null;
         AiAssistantAnswer? answer = null;
+        bool? inheritedPrivateContext = null;
         AssistantObservedProposal? proposal = null;
         IReadOnlyList<AssistantObservedProposal> proposals = [];
         AssistantNormalizedAudio? normalizedAudio = null;
@@ -189,7 +195,11 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
                     proposals = decoded.Value;
                     proposal = proposals[0];
                 }
-                else answer = JsonSerializer.Deserialize<AiAssistantAnswer>(json, JsonOptions);
+                else if (JsonSerializer.Deserialize<StoredAnswer>(json, JsonOptions) is { } stored)
+                {
+                    answer = new(stored.Kind, stored.Text, stored.EvidenceIds);
+                    inheritedPrivateContext = stored.InheritedPrivateContext;
+                }
             }
             if (row.ProtectedEvidences is { } protectedEvidences)
             {
@@ -210,6 +220,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
             CancelRequestedAtUtc = row.CancelRequestedAtUtc, ObservedProposal = proposal, ObservedProposals = proposals, NormalizedAudio = normalizedAudio, DocumentReading = documentReading,
             ReadDocument = readDocument, NormalizedRecording = normalizedRecording,
             Audio = audio, Attachment = attachment, AttachedDocument = attachedDocument,
+            InheritedPrivateContext = inheritedPrivateContext,
             Proposal = proposal is null ? null : new AiAssistantProposalResponse(proposal.Id, proposal.Capability.Id, proposal.Capability.Version,
                 JsonSerializer.SerializeToElement(proposal.Payload, proposal.Payload.GetType(), JsonOptions)),
         };

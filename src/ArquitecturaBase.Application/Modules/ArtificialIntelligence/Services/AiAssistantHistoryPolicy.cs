@@ -15,7 +15,8 @@ internal static class AiAssistantHistoryPolicy
     // ones are left out. The latest proposal is reserved first; the rest fills from the newest turn to the oldest within the
     // character budget, up to the first that does not fit, and everything goes in chronological order. A latest proposal that alone
     // exceeds the budget fails the turn visibly (B1): the model never receives a request to change a proposal it cannot see.
-    public static Result<IReadOnlyList<LlmConversationMessage>> Messages(IReadOnlyList<AiAssistantTurnResponse> newestFirst, int historyCharacters, string culture)
+    public static Result<IReadOnlyList<LlmConversationMessage>> Messages(IReadOnlyList<AiAssistantTurnResponse> newestFirst,
+        int historyCharacters, string culture, ISet<Guid>? includedTurns = null)
     {
         var latestProposal = newestFirst.FirstOrDefault(turn => turn.ObservedProposal is not null);
         var reserved = latestProposal?.Question is null ? ((string Asked, string Answer)?)null : Exchange(latestProposal, true, culture);
@@ -27,7 +28,11 @@ internal static class AiAssistantHistoryPolicy
         {
             if (ReferenceEquals(turn, latestProposal))
             {
-                if (reserved is { } own) kept.Add(own);
+                if (reserved is { } own)
+                {
+                    kept.Add(own);
+                    includedTurns?.Add(turn.TurnId);
+                }
                 continue;
             }
             if (full || turn.Question is null || turn.Answer is null) continue;
@@ -40,6 +45,7 @@ internal static class AiAssistantHistoryPolicy
             }
             used += length;
             kept.Add(exchange);
+            includedTurns?.Add(turn.TurnId);
         }
         kept.Reverse();
         return Result.Success<IReadOnlyList<LlmConversationMessage>>(

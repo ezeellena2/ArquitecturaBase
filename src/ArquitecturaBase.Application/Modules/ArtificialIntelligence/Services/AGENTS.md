@@ -1,11 +1,10 @@
 # Services: coordinación del motor y configuración de IA
 
-Contiene los casos de uso y sus políticas de conexión, negocio y asistente. Hereda las reglas del [módulo](../AGENTS.md) y la fuente de [inteligencia artificial](../../../../../docs/features/inteligencia-artificial.md). Channels adapta operaciones neutrales; Infrastructure coordina el proveedor y sus scopes.
+Casos de uso y políticas de IA. Ver [módulo](../AGENTS.md) y [reglas de IA](../../../../../docs/features/inteligencia-artificial.md).
 
-## Al modificar
-
-- Dispatch conserva un único límite por escritura y verifica el fence, la vigencia y el acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument por el mismo camino; Fail conserva los fallos conocidos o inciertos. Claim, BeginProviderStep y RecordProgress también pueden cerrar por vigencia, cancelación o acceso y aplican el mismo aviso al quedar terminales.
-- El aviso neutral de cierre va en la UoW del cierre (ADR 0039): el canal publica con el outbox, así sale con el commit y un rollback o un Result fallido lo descarta. Reenvía ChannelId, RequestId y ChannelConversationId sin interpretarlos ni contenido; reiterar un cierre repite el aviso. No cambia aceptación, cuotas, leases, herramientas ni efectos externos.
+- Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
+- El aviso de cierre usa el outbox en la misma UoW (ADR 0039). Reenvía ChannelId, RequestId y ChannelConversationId. Reiterar un cierre repite el aviso.
+- Inicio sella las ofertas externas por alias, selección y permiso. El motor verifica el sello y excluye combinar lecturas externas con propuestas o lecturas internas sensibles, también en precargas y tandas. La observación conserva la referencia versionada de la familia y marca la evidencia externa como no confiable.
 
 ## Referencias
 

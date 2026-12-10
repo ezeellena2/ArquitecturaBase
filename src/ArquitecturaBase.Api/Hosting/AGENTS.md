@@ -4,6 +4,7 @@ Configura headers de seguridad, proxies de confianza y el fallback del SPA. El n
 
 ## Al modificar
 
+- `ModuleSwitches` captura `Modules:<Módulo>:Enabled` al arrancar. `Program.cs` y `DisabledModuleRouteConvention` usan la misma instancia para componer servicios y rutas, según el [ADR 0040](../../../docs/decisions/0040-modulos-habilitados-por-instalacion.md).
 - `BackendPrefixes` es una lista manual. Un prefijo nuevo se agrega junto a sus pruebas y al proxy de Vite para que un 404 técnico no sea HTML con 200.
 - Preservá cookies, issuer y Host público al configurar proxies. No agregar CORS para separar el SPA del backend.
 - Los headers y el fallback tienen comportamiento diferente en Development y Production; verificá archivos estáticos, rutas SPA y rutas técnicas inexistentes.

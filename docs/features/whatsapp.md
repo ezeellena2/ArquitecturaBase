@@ -65,6 +65,7 @@ Todo cuelga de la sección `WhatsApp` y se lee **al arrancar**: cambiar cualquie
 |---|---|---|
 | `PhoneNumberId` | — | **el interruptor.** Sin él, WhatsApp queda apagado; con él y sin `AccessToken`, la Api **no** arranca |
 | `WabaId` | — | cuenta de la conexión, para Flows y el [consumo](#consumo-2026-11-27); sin ella no hay aceptación, pero sí chequeo local |
+| `MetaAppId` | — | ID público para identificar la aplicación en el diagnóstico cuando la WABA no informa una única app suscripta |
 | `AccessToken` | — | secreto: token del usuario del sistema |
 | `AppSecret` y `VerifyToken` | — | secretos que prenden el webhook, **solo juntos**. Sin ninguno, el envío funciona y el webhook queda apagado con un Warning; con uno solo, la Api no arranca |
 | `GraphApiVersion` | `v25.0` | versión de la Graph API |
@@ -123,6 +124,8 @@ Además:
   el de una salida es un número.
 
 ### Configuración › WhatsApp (RC3-A, 2026-11-22)
+
+**Conexión (WC, 2026-12-07).** `GET /api/whatsapp/settings/connection` exige `settings.manage`. La zona consulta el número, la aplicación, el webhook y las dos plantillas en Meta al entrar y al volver a comprobar. Verifica que el número pertenezca a la cuenta configurada y que el token tenga permisos de gestión y mensajería. Comprueba las plantillas de ingreso e invitación en los dos idiomas que usa el emisor. El webhook muestra el origen y la ruta de la URL efectiva de Meta, con precedencia del número, la cuenta y la aplicación. Los parámetros y fragmentos pueden llevar credenciales. La respuesta expone la presencia de los tres secretos y el resultado del diagnóstico. El permiso y la cuota por operador se aplican antes de consultar a Meta. Los casos HTTP se exportan con `WHATSAPP_CONNECTION_HTTP_OUTPUT`.
 
 Tres valores de la instalación que antes estaban en `appsettings` ([reglas a Configuración](../plans/2026-11-22-reglas-a-configuracion.md)),
 en una pantalla propia del menú Configuración, que aparece sólo con el módulo instalado (`installedFeatures` trae `whatsapp`,

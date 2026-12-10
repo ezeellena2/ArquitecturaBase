@@ -30,4 +30,6 @@ Casos del asistente: `WhatsAppAssistantAgentController` (`api/whatsapp/assistant
 
 Configuración › WhatsApp (RC3-A): `WhatsAppSettingsController` (`api/whatsapp/settings`, `settings.manage` como Configuración › General) expone GET y PUT de los tres valores de la instalación (cuerpo cerrado, 400 por ruta y 409 por revisión), con el transporte prendido o apagado: la retención corre igual.
 
+`GET /api/whatsapp/settings/connection` comparte el permiso y usa su propia cuota por operador. Consulta Meta al leer y al volver a comprobar. El contrato público lleva sólo metadatos del diagnóstico y presencia booleana de secretos.
+
 Consumo (T7): `WhatsAppUsageController` (`GET api/whatsapp/usage?month=`, `settings.manage`, con el transporte prendido o apagado) devuelve lo que informa Meta del mes del negocio; sin cuenta o sin número, `configured: false` ([regla](../../../../docs/features/whatsapp.md#consumo-2026-11-27)).

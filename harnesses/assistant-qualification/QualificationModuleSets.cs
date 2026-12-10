@@ -13,18 +13,21 @@ internal sealed record QualificationModuleSet(
     Func<CancellationToken, Task<IReadOnlyList<string>>> ListAsync,
     Func<IHost, QualificationSettings, CancellationToken, Task<bool>> RunAsync,
     Func<QualificationLedgerEntry, AssistantChannelContext?> Resume,
-    IReadOnlyList<Action> OfflineChecks);
+    IReadOnlyList<Action> OfflineChecks)
+{
+    public Func<CancellationToken, Task<bool>>? RunMockAsync { get; init; }
+}
 
 internal static partial class Program
 {
-    // The plug admits a single implementation: a partial method has one body, so only one module can bring its sets through it. A
-    // second module with a set of its own has to change this core first, for instance with a plug of its own.
     static partial void AddModuleSets(List<QualificationModuleSet> sets);
+    static partial void AddExternalReadSets(List<QualificationModuleSet> sets);
 
     internal static IReadOnlyList<QualificationModuleSet> ModuleSets()
     {
         var sets = new List<QualificationModuleSet>();
         AddModuleSets(sets);
+        AddExternalReadSets(sets);
         return sets;
     }
 }

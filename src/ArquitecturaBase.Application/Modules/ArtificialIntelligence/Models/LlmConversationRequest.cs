@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 
@@ -22,7 +23,12 @@ public sealed record LlmConversationMessage(string Role, string Text)
     public override string ToString() => "LlmConversationMessage { content: [REDACTED] }";
 }
 
-public sealed record LlmToolDefinition(string Name, string Description, string ParametersJson);
+public sealed record LlmToolDefinition(string Name, string Description, string ParametersJson)
+{
+    /// <summary>The owner validates arguments against the approved schema, which can contain optional parameters.</summary>
+    [JsonIgnore]
+    public bool ValidatedByOwner { get; init; }
+}
 public sealed record LlmToolResult(string CallId, string Name, string ResultJson)
 {
     public override string ToString() => "LlmToolResult { content: [REDACTED] }";

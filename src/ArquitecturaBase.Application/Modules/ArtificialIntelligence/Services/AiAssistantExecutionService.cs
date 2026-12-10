@@ -23,6 +23,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
 {
     private static readonly Meter _meter = new("ArquitecturaBase.AiAssistant", "1.0");
     private static readonly Histogram<double> _toolLatency = _meter.CreateHistogram<double>("ai.assistant.tool.duration", "s");
+    private const string UnavailableToolResult = """{"state":"unavailable"}""";
     public Task<Result<AiAssistantExecutionContextResponse>> PrepareAsync(AiAssistantClaimResponse claim, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiAssistantExecutionContextResponse>>(logger, "PrepareAssistant", async () =>
         {
@@ -74,13 +75,15 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             if (response.State != "tools" || response.ToolCalls.Count == 0) return AiAssistantErrors.InvalidOutput;
             if (response.Continuation is { } continuation && Encoding.UTF8.GetByteCount(continuation) > limits.ContinuationBytes) return AiAssistantErrors.LimitExceeded;
             var uniqueIds = response.ToolCalls.Select(t => t.CallId).ToHashSet(StringComparer.Ordinal);
-            if (uniqueIds.Count != response.ToolCalls.Count || response.ToolCalls.Any(t => string.IsNullOrWhiteSpace(t.CallId) || t.CallId.Length > 200 || context.ObservedTools.Any(p => p.CallId == t.CallId)))
+            if (uniqueIds.Count != response.ToolCalls.Count || response.ToolCalls.Any(t => string.IsNullOrWhiteSpace(t.CallId) || t.CallId.Length > 200 ||
+                context.ObservedTools.Any(p => p.CallId == t.CallId) || context.SkippedCallIds.Contains(t.CallId, StringComparer.Ordinal)))
                 return AiAssistantErrors.InvalidOutput;
             var profile = context.ExecutionProfile;
             if (profile is null || profile.ChannelContext.ActorUserId != context.Claim.OwnerUserId ||
                 profile.ChannelContext.ChannelId != context.Turn.ChannelId) return AiAssistantErrors.ContentBlocked;
             var actor = await guard.AuthorizeCapturedAsync(profile.ChannelContext, cancellationToken);
             if (actor.IsFailure) return actor.Error;
+            var scope = ScopeOf(context);
             var terminals = response.ToolCalls.Where(t => t.Name is "assistant_answer" or "assistant_proposal").ToArray();
             if (terminals.Length != 0)
             {
@@ -89,6 +92,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 // A terminal can close the first step: the preloads are recorded with it.
                 if (terminals[0].Name == "assistant_proposal")
                 {
+                    if (scope == ToolScope.External) return AiAssistantErrors.ToolRejected;
                     if (profile.ChannelContext.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_proposal", 2)))
                     {
                         var selection = AiAssistantTerminalPolicy.ValidateProposals(profile.ChannelContext, context.Claim.TurnId,
@@ -107,6 +111,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                     AssistantObservedProposal? selected = null;
                     if (closing.Value.ProposalId is { } proposalId)
                     {
+                        if (scope == ToolScope.External) return AiAssistantErrors.ToolRejected;
                         var proposal = AiAssistantTerminalPolicy.SelectObserved(profile.ChannelContext, context.Claim.TurnId, proposalId, context.Proposals);
                         if (proposal.IsFailure) return proposal.Error;
                         selected = proposal.Value;
@@ -128,6 +133,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             var reads = context.ObservedReads.ToList();
             var fresh = context.PreloadedTools.ToList();
             var results = new List<LlmToolResult>();
+            var skipped = context.SkippedCallIds.ToList();
             var bytes = context.ToolBytes;
             var culture = CultureInfo.GetCultureInfo(context.Turn.Culture);
             var previousCulture = CultureInfo.CurrentCulture;
@@ -138,12 +144,28 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 CultureInfo.CurrentUICulture = culture;
                 foreach (var call in response.ToolCalls)
                 {
-                    var reference = profile.ChannelContext.AllowedCapabilities.SingleOrDefault(c => c.Id == call.Name);
+                    if (!context.ProviderRequest.Tools.Any(t => t.Name == call.Name)) return AiAssistantErrors.ToolRejected;
+                    var offer = context.ExternalTools.SingleOrDefault(tool => tool.Name == call.Name);
+                    var reference = offer?.Capability ?? profile.ChannelContext.AllowedCapabilities.SingleOrDefault(c => c.Id == call.Name);
                     var definition = reference is null ? null : catalog.Find(reference);
-                    if (definition is null || !context.ProviderRequest.Tools.Any(t => t.Name == call.Name)) return AiAssistantErrors.ToolRejected;
+                    if (definition is null || definition.ExternalToolFamily != (offer is not null)) return AiAssistantErrors.ToolRejected;
+                    if (offer is not null && (!AiAssistantCapabilityCatalogPolicy.IsExternalToolScope(profile.ChannelContext, profile.Attachment) ||
+                        context.InheritedPrivateContext || context.Turn.AttachmentKey is not null || context.Attachment is not null || context.Document is not null ||
+                        !profile.ChannelContext.AllowedCapabilities.Contains(offer.Capability) ||
+                        !profile.ChannelContext.RequiredPermissions.Actor.Contains(offer.RequiredPermission, StringComparer.Ordinal) ||
+                        profile.ExternalTools?.Contains(AiAssistantCapabilityCatalogPolicy.Reserve(offer)) != true))
+                        return AiAssistantErrors.ToolRejected;
+                    var callScope = ScopeOf(definition);
+                    if (Conflicts(scope, callScope))
+                    {
+                        skipped.Add(call.CallId);
+                        results.Add(new(call.CallId, call.Name, UnavailableToolResult));
+                        continue;
+                    }
+                    if (callScope != ToolScope.Shared) scope = callScope;
                     // Ordinals follow every observed tool, the preloads included; ToolCalls counts only the model's calls.
                     var outcome = await ObserveAsync(context, profile.ChannelContext, reference!, definition, call.CallId, call.ArgumentsJson,
-                        context.ObservedTools.Count + results.Count + 1, bytes, cancellationToken);
+                        observed.Count + 1, bytes, offer, cancellationToken);
                     if (outcome.IsFailure) return outcome.Error;
                     var observation = outcome.Value;
                     bytes += observation.Tool.Bytes;
@@ -157,10 +179,40 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             }
             finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
             var nextRequest = context.ProviderRequest with { Continuation = response.Continuation, ToolResults = results };
-            var next = context with { ProviderRequest = nextRequest, Evidences = evidences, ObservedTools = observed, Proposals = proposals,
-                ObservedReads = reads, ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [] };
+            var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope),
+                Evidences = evidences, ObservedTools = observed, Proposals = proposals, ObservedReads = reads,
+                ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [], SkippedCallIds = skipped };
             return new AiAssistantAdvanceResponse(next, null, fresh, response.Usage);
         });
+
+    private enum ToolScope { Shared, Internal, External }
+
+    private static ToolScope ScopeOf(AssistantCapabilityDefinition definition) => definition.ExternalToolFamily ? ToolScope.External
+        : definition.ReadsSensitiveInternalData || definition.Kind == AssistantCapabilityKind.Proposal ? ToolScope.Internal : ToolScope.Shared;
+
+    private ToolScope ScopeOf(AiAssistantExecutionContextResponse context) =>
+        context.ObservedTools.Select(tool => catalog.Find(new(tool.ToolId, tool.Version)))
+            .Where(definition => definition is not null).Select(definition => ScopeOf(definition!)).FirstOrDefault(scope => scope != ToolScope.Shared);
+
+    private static bool Conflicts(ToolScope current, ToolScope next) =>
+        current != ToolScope.Shared && next != ToolScope.Shared && current != next;
+
+    private LlmConversationRequest WithToolScope(LlmConversationRequest request, AiAssistantExecutionContextResponse context, ToolScope scope)
+    {
+        if (context.ExternalTools.Count == 0 || scope == ToolScope.Shared) return request;
+        var channel = context.ExecutionProfile!.ChannelContext;
+        bool Allowed(LlmToolDefinition tool)
+        {
+            if (context.ExternalTools.Any(offer => offer.Name == tool.Name)) return scope == ToolScope.External;
+            if (scope != ToolScope.External) return true;
+            if (tool.Name == "assistant_proposal") return false;
+            var reference = channel.AllowedCapabilities.SingleOrDefault(reference => reference.Id == tool.Name);
+            return reference is null || catalog.Find(reference) is not { } definition || ScopeOf(definition) != ToolScope.Internal;
+        }
+        var readOnly = scope == ToolScope.External && channel.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_answer", 2));
+        return request with { Tools = request.Tools.Where(Allowed).Select(tool => readOnly && tool.Name == "assistant_answer"
+            ? AiAssistantContextPolicy.ReadOnlyAnswer(tool, context.Turn.Culture) : tool).ToArray() };
+    }
 
     // Casos del asistente: the reads the channel declared run once, in order, before the first step. They are observed reads like any
     // other, numbered from the first ordinal and recorded with the first step, and they go at the start of the request as data, with
@@ -185,10 +237,10 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             CultureInfo.CurrentUICulture = culture;
             foreach (var reference in preloads)
             {
-                if (catalog.Find(reference) is not { Kind: AssistantCapabilityKind.Read } definition) return AiAssistantErrors.ToolRejected;
+                if (catalog.Find(reference) is not { Kind: AssistantCapabilityKind.Read, ExternalToolFamily: false } definition) return AiAssistantErrors.ToolRejected;
                 var ordinal = tools.Count + 1;
                 var outcome = await ObserveAsync(context, profile.ChannelContext, reference, definition, "preload-" + ordinal.ToString(CultureInfo.InvariantCulture),
-                    "{}", ordinal, bytes, cancellationToken);
+                    "{}", ordinal, bytes, null, cancellationToken);
                 if (outcome.IsFailure) return outcome.Error;
                 var observation = outcome.Value;
                 bytes += observation.Tool.Bytes;
@@ -202,7 +254,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         }
         finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
         var block = AssistantTexts.Prompt("Prompt.PreloadedReads", context.Turn.Culture) + "\n" + JsonSerializer.Serialize(blocks, AiAssistantResponsePolicy.JsonOptions);
-        var request = context.ProviderRequest with { Messages = [new("user", block), .. context.ProviderRequest.Messages] };
+        var request = WithToolScope(context.ProviderRequest with { Messages = [new("user", block), .. context.ProviderRequest.Messages] },
+            context, ScopeOf(context with { ObservedTools = tools }));
         if (RequestBytes(request) > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;
         return context with { ProviderRequest = request, ObservedTools = tools, ObservedReads = reads, Evidences = evidences, ToolBytes = bytes,
             PreloadedTools = preloaded };
@@ -212,15 +265,20 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
     // unavailable result, durable progress that never authorizes a proposal or an absence; validation, authorization and cancellation end it.
     private async Task<Result<Observation>> ObserveAsync(AiAssistantExecutionContextResponse context, AssistantChannelContext channelContext,
         AssistantCapabilityReference reference, AssistantCapabilityDefinition definition, string callId, string arguments, int ordinal, int bytes,
-        CancellationToken cancellationToken)
+        AssistantExternalToolOffer? offer, CancellationToken cancellationToken)
     {
-        var channel = channelContext with { RequiredPermissions = definition.RequiredPermissions };
+        var required = offer is null ? definition.RequiredPermissions : new AssistantPermissionRequirements(
+            [.. definition.RequiredPermissions.Actor.Append(offer.RequiredPermission).Distinct(StringComparer.Ordinal)], definition.RequiredPermissions.Subject);
+        var channel = channelContext with { RequiredPermissions = required };
         if ((await guard.AuthorizeAsync(channel, cancellationToken)).IsFailure) return AiAssistantErrors.ToolRejected;
         if (Encoding.UTF8.GetByteCount(arguments) > definition.Budget.InputBytes) return AiAssistantErrors.LimitExceeded;
         // The provider has not observed this batch's fresh reads yet. Only prior confirmed steps, or the preloads, may authorize a proposal.
         if (context.ObservedReads.Any(r => r.TurnId != context.Claim.TurnId)) return AiAssistantErrors.ToolRejected;
-        var request = new AssistantCapabilityRequest(context.Claim.TurnId, channelContext, reference, arguments, context.ObservedReads)
-            { Attachment = context.Attachment, Document = context.Document };
+        var observedReads = offer is not null ? [] : context.ObservedReads
+            .Where(read => catalog.Find(read.Capability)?.ExternalToolFamily != true).ToArray();
+        var request = new AssistantCapabilityRequest(context.Claim.TurnId, channelContext, reference, arguments, observedReads)
+            { Attachment = context.Attachment, Document = context.Document, ExternalTool = offer, ExecutionState = context.CapabilityState };
+        var toolName = offer?.Name ?? reference.Id;
         var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
         var timeoutLimit = TimeSpan.FromSeconds(Math.Min(limits.ToolTimeoutSeconds, definition.Budget.TimeoutSeconds));
@@ -251,9 +309,9 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             if (unavailableBytes > Math.Min(limits.ToolResultBytes, definition.Budget.OutputBytes)
                 || bytes + unavailableBytes > limits.ToolAggregateBytes) return AiAssistantErrors.LimitExceeded;
             var unavailable = new AiAssistantObservedTool(ordinal, callId, reference.Id, definition.Version,
-                definition.RequiredPermissions.Actor, null, unavailableJson, unavailableBytes)
+                required.Actor, null, unavailableJson, unavailableBytes)
             { State = "unavailable", ObservedAtUtc = timeProvider.GetUtcNow().UtcDateTime, Kind = AssistantCapabilityKind.Read };
-            return new Observation(new(callId, reference.Id, unavailableJson), unavailable, [], null, null);
+            return new Observation(new(callId, toolName, unavailableJson), unavailable, [], null, null);
         }
         if (result.IsFailure) return result.Error;
         if (result.Value.ItemCount < 0 || result.Value.ItemCount > definition.Budget.MaximumItems) return AiAssistantErrors.LimitExceeded;
@@ -263,23 +321,25 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         // A rejected proposal goes back to the model with its reasons; it gets no Id, so it can never be selected.
         var proposalId = definition.Kind == AssistantCapabilityKind.Proposal && result.Value.State != "rejected" ? Guid.NewGuid() : (Guid?)null;
         // Home retains its existing state/evidence bytes; other owners expose only their typed payload.
-        var json = result.Value.Payload is AssistantSystemQueryPayload ? payloadJson : proposalId is { } id
+        var json = offer is not null
+            ? JsonSerializer.Serialize(new { result.Value.State, trust = "external-untrusted", payload }, AiAssistantResponsePolicy.JsonOptions)
+            : result.Value.Payload is AssistantSystemQueryPayload ? payloadJson : proposalId is { } id
             ? JsonSerializer.Serialize(new { result.Value.State, proposalId = id, payload }, AiAssistantResponsePolicy.JsonOptions)
             : JsonSerializer.Serialize(new { result.Value.State, payload }, AiAssistantResponsePolicy.JsonOptions);
         var resultBytes = Encoding.UTF8.GetByteCount(json);
         if (resultBytes > Math.Min(limits.ToolResultBytes, definition.Budget.OutputBytes) || bytes + resultBytes > limits.ToolAggregateBytes) return AiAssistantErrors.LimitExceeded;
         foreach (var evidence in result.Value.Evidences)
             if (evidence.SourceId != reference.Id || evidence.SourceVersion != definition.Version || evidence.Id == Guid.Empty ||
-                evidence.RequiredPermissions.Except(definition.RequiredPermissions.Actor, StringComparer.Ordinal).Any()) return AiAssistantErrors.InvalidOutput;
+                evidence.RequiredPermissions.Except(required.Actor, StringComparer.Ordinal).Any()) return AiAssistantErrors.InvalidOutput;
         var tool = new AiAssistantObservedTool(ordinal, callId, reference.Id, definition.Version,
-            definition.RequiredPermissions.Actor, (result.Value.Evidences.Count == 0 ? null : result.Value.Evidences[0]), json, resultBytes)
+            required.Actor, (result.Value.Evidences.Count == 0 ? null : result.Value.Evidences[0]), json, resultBytes)
         { State = result.Value.State, ObservedAtUtc = timeProvider.GetUtcNow().UtcDateTime, Kind = definition.Kind,
-            ProposalId = proposalId, ReadOrdinals = context.ObservedReads.Select(r => r.Ordinal).ToArray() };
+            ProposalId = proposalId, ReadOrdinals = observedReads.Select(r => r.Ordinal).ToArray() };
         AssistantObservedProposal? proposal = proposalId is { } generatedId
-            ? new(context.Claim.TurnId, generatedId, reference, result.Value.Payload) { ObservedReads = context.ObservedReads } : null;
+            ? new(context.Claim.TurnId, generatedId, reference, result.Value.Payload) { ObservedReads = observedReads } : null;
         AssistantObservedRead? read = proposal is null && definition.Kind == AssistantCapabilityKind.Read
             ? new(context.Claim.TurnId, ordinal, reference, result.Value.Payload) : null;
-        return new Observation(new(callId, reference.Id, json), tool, result.Value.Evidences, read, proposal);
+        return new Observation(new(callId, toolName, json), tool, result.Value.Evidences, read, proposal);
     }
 
     private sealed record Observation(LlmToolResult Result, AiAssistantObservedTool Tool, IReadOnlyList<SystemQueryEvidence> Evidences,

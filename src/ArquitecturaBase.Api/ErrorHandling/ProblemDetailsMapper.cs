@@ -27,6 +27,7 @@ internal static class ProblemDetailsMapper
         ErrorType.Gone => StatusCodes.Status410Gone,
         ErrorType.Conflict => StatusCodes.Status409Conflict,
         ErrorType.TooManyRequests => StatusCodes.Status429TooManyRequests,
+        ErrorType.ServiceUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status500InternalServerError,
     };
 

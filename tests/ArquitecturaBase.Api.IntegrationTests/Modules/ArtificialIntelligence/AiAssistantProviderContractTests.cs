@@ -76,9 +76,11 @@ public sealed partial class AiAssistantProviderContractTests
     }
 
     [Theory]
-    [InlineData(AiProvider.OpenAI)]
-    [InlineData(AiProvider.Anthropic)]
-    public async Task Continuation_preserves_all_protocol_items_and_links_results_in_order(AiProvider provider)
+    [InlineData(AiProvider.OpenAI, false)]
+    [InlineData(AiProvider.Anthropic, false)]
+    [InlineData(AiProvider.OpenAI, true)]
+    [InlineData(AiProvider.Anthropic, true)]
+    public async Task Continuation_links_results_even_after_a_definition_is_withdrawn(AiProvider provider, bool withdraw)
     {
         using var handler = new RecordingHandler(provider == AiProvider.OpenAI ? OpenAiTool : AnthropicTool,
             provider == AiProvider.OpenAI
@@ -86,15 +88,18 @@ public sealed partial class AiAssistantProviderContractTests
                 : "{\"type\":\"message\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"call-2\",\"name\":\"assistant_answer\",\"input\":{}}]}");
         using var http = new HttpClient(handler);
         var client = Client(provider, http);
-        var first = await client.SendAsync(Request(provider), Ct);
+        var request = Request(provider);
+        var first = await client.SendAsync(request, Ct);
         Assert.True(first.IsSuccess);
-        var second = await client.SendAsync(Request(provider) with
+        var second = await client.SendAsync(request with
         {
             Continuation = first.Value.Continuation,
+            Tools = withdraw ? [request.Tools[1]] : request.Tools,
             ToolResults = [new("call-1", "users.summary", "{\"active\":4}")]
         }, Ct);
         Assert.True(second.IsSuccess);
         using var body = JsonDocument.Parse(handler.Bodies[1]);
+        Assert.Equal(withdraw ? 1 : 2, body.RootElement.GetProperty("tools").GetArrayLength());
         var items = body.RootElement.GetProperty(provider == AiProvider.OpenAI ? "input" : "messages");
         Assert.Equal(provider == AiProvider.OpenAI ? 4 : 3, items.GetArrayLength());
         if (provider == AiProvider.OpenAI)
@@ -113,6 +118,26 @@ public sealed partial class AiAssistantProviderContractTests
             Assert.Equal("user", items[2].GetProperty("role").GetString());
             Assert.Equal("call-1", items[2].GetProperty("content")[0].GetProperty("tool_use_id").GetString());
         }
+    }
+
+    [Fact]
+    public async Task OpenAi_preserves_optional_parameters_of_an_owner_validated_contract()
+    {
+        const string schema = """{"type":"object","properties":{"filter":{"type":"string"}},"required":[],"additionalProperties":false}""";
+        using var handler = new RecordingHandler(OpenAiTool);
+        using var http = new HttpClient(handler);
+        var request = Request(AiProvider.OpenAI);
+        var result = await Client(AiProvider.OpenAI, http).SendAsync(request with
+        {
+            Tools = [.. request.Tools, new("external_123", "Read approved public catalog.", schema) { ValidatedByOwner = true }]
+        }, Ct);
+
+        Assert.True(result.IsSuccess);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Bodies));
+        using var expected = JsonDocument.Parse(schema);
+        var tool = body.RootElement.GetProperty("tools")[2];
+        Assert.False(tool.GetProperty("strict").GetBoolean());
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, tool.GetProperty("parameters")));
     }
 
     [Theory]

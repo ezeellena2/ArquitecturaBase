@@ -20,7 +20,8 @@ internal static class MessagingRegistration
 {
     internal const string Schema = "wolverine";
 
-    public static IServiceCollection AddMessaging(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddMessaging(this IServiceCollection services, IConfiguration configuration,
+        Func<string?, bool>? belongsToDisabledModule = null)
     {
         var connectionString = PersistenceRegistration.GetConnectionString(configuration);
 
@@ -56,6 +57,12 @@ internal static class MessagingRegistration
         // Una sola instancia por scope: la publica el caso de uso y la guarda, libera o descarta la unidad de trabajo.
         services.AddScoped<MessageOutbox>();
         services.AddScoped<IMessageOutbox>(serviceProvider => serviceProvider.GetRequiredService<MessageOutbox>());
+
+        if (belongsToDisabledModule is not null)
+        {
+            services.AddSingleton<IMissingHandler>(provider =>
+                new DisabledModuleMessageDeferral(belongsToDisabledModule, provider.GetRequiredService<TimeProvider>()));
+        }
 
         // MW7 (ADR 0039, H14): avisa en /health si la cola de errores tiene algo o si la mensajería falla, sin tocar /alive.
         services.AddSingleton(serviceProvider => new WolverineHealthCheck(

@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Widgets;
 using ArquitecturaBase.Application;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
@@ -359,7 +360,18 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     /// <summary>Los reemplazos de los tests para cada módulo (sus colas y clientes sin red).</summary>
     private void ConfigureModuleServices(IServiceCollection services)
     {
-        foreach (var module in ApiTestModules.All) module.ConfigureServices(this, services);
+        var permissionSources = services.Where(service => service.ServiceType == typeof(IPermissionCatalogSource))
+            .Select(service => service.ImplementationType?.Namespace)
+            .ToArray();
+        foreach (var module in ApiTestModules.All)
+        {
+            var moduleName = module.GetType().Namespace!.Split('.')[^1];
+            var namespacePrefix = $"ArquitecturaBase.Application.Modules.{moduleName}.";
+            if (permissionSources.Any(source => source?.StartsWith(namespacePrefix, StringComparison.Ordinal) == true))
+            {
+                module.ConfigureServices(this, services);
+            }
+        }
     }
 
     private static RsaSecurityKey CreateRsaKey()

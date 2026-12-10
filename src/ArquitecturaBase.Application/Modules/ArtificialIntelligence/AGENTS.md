@@ -18,10 +18,12 @@ descifrar, SubmissionPolicy acepta/deduplica bajo locks, ContextPolicy arma hist
 catálogo autorizado y DispatchGuard revalida cuenta, permisos y conexión antes de HTTP
 y publicación. Máximo ocho dependencias por constructor.
 
-El catálogo se reserva en RequiredPermissions antes del paso externo: bloquea historia ante
+El catálogo local se reserva en RequiredPermissions antes del paso externo: bloquea historia ante
 revocación aunque un worker muera entre leer una fuente y
 registrar su resultado. Nunca publicar texto libre: assistant_answer exige schema cerrado e
 IDs de evidencia de ese turno. Las filas críticas se proyectan desde evidencia, no del texto LLM.
+Para una familia de herramientas externas, el sello del turno reserva el permiso de cada oferta.
+La conversación incorpora ese permiso al registrar la observación protegida de una llamada efectiva.
 Historia anterior a un hueco vencido no se envía; no resumirla con otra llamada.
 El prompt v1 y la descripción terminal viven en Assistant.resx/en, con la cultura
 capturada del turno. Retención cancela y oculta conversaciones de cuentas

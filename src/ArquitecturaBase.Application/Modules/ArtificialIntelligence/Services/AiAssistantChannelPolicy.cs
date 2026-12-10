@@ -55,6 +55,16 @@ internal static class AiAssistantChannelPolicy
                 .. context.AllowedTerminals.Select(AiAssistantCapabilityCatalogPolicy.ClassifyTerminal), capabilities?.Invoke(context)];
             if (verdicts.Contains(AiAssistantErrors.ContentUnavailable)) return AiAssistantErrors.ContentUnavailable;
             if (verdicts.Contains(AiAssistantErrors.UnknownVersion)) return AiAssistantErrors.UnknownVersion;
+            if (profile.ExternalTools is { } tools &&
+                (IsTechnical(profile.Purpose) || !AiAssistantCapabilityCatalogPolicy.IsExternalToolScope(context, profile.Attachment) ||
+                    tools.Count is 0 or > AiAssistantCapabilityCatalogPolicy.MaximumExternalTools ||
+                    tools.Any(tool => tool is null || !context.AllowedCapabilities.Contains(tool.Capability) ||
+                        !AiAssistantCapabilityCatalogPolicy.ValidExternalAlias(tool.Name) ||
+                        !AiAssistantCapabilityCatalogPolicy.ValidExternalSelection(tool.Selection) ||
+                        string.IsNullOrWhiteSpace(tool.RequiredPermission) ||
+                        !context.RequiredPermissions.Actor.Contains(tool.RequiredPermission, StringComparer.Ordinal)) ||
+                    tools.Select(tool => tool.Name).Distinct(StringComparer.Ordinal).Count() != tools.Count))
+                return AiAssistantErrors.ContentUnavailable;
             return !IsTechnical(profile.Purpose) || context.ChannelId != "home" && context.AllowedCapabilities.Count == 0 && context.AllowedTerminals.Count == 0
                 ? profile : AiAssistantErrors.ContentUnavailable;
         }

@@ -19,8 +19,9 @@ internal sealed class AiAssistantDispatchGuard(IAiAssistantRepository repository
         var profile = AiAssistantChannelPolicy.Read(turn.ExecutionProfileJson);
         if (profile.IsFailure || conversation is null) return;
         foreach (var reference in profile.Value.ChannelContext.AllowedCapabilities)
-            if (catalog.Find(reference) is { } definition)
+            if (catalog.Find(reference) is { ExternalToolFamily: false } definition)
                 conversation.RequirePermissions(definition.RequiredPermissions.Actor);
+        // External offers require their permissions in the turn seal. The conversation inherits them only with a protected observation.
     }
 
     // I4: a pending turn sealed with a value this version does not know is left for the version that knows it; if none takes it, it expires

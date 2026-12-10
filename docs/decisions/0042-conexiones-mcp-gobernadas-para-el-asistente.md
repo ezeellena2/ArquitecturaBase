@@ -63,6 +63,11 @@ confiables.
    - El cliente usa el SDK oficial de MCP para .NET si cumple estas reglas con un `HttpClient` propio. Si no, uno
      propio que soporte JSON y SSE y `Mcp-Session-Id`. Se decide al empezar la etapa.
 
+   MCP-1 usa el cliente acotado de Streamable HTTP con `initialize` para 2025-11-25 y 2025-03-26. El intercambio
+   de las respuestas de POST admite JSON y SSE. La línea moderna del SDK también admite el protocolo 2026-07-28,
+   cuya negociación y sesiones son distintas. El cliente acotado conserva el contrato de esta etapa y verifica el
+   límite de lectura antes de entregar el resultado. [Transporte MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
+
 ## Consecuencias
 
 - **Arnés:** `harnesses/assistant-qualification` suma un servidor MCP de prueba y casos de selección, de esquema

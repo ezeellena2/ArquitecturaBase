@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "approved-report-selection",
+      "mode": 0,
+      "channel": "home",
+      "arguments": "{\"period\":\"week\"}",
+      "expectedOffer": true,
+      "expectedCall": true,
+      "expectedReview": false,
+      "expectedError": null,
+      "expectedText": "El total del informe es 12."
+    },
+    {
+      "id": "changed-schema-blocks-the-call",
+      "mode": 1,
+      "channel": "home",
+      "arguments": "{\"period\":\"month\"}",
+      "expectedOffer": true,
+      "expectedCall": false,
+      "expectedReview": true,
+      "expectedError": "Mcp.Tool.RevisionConflict",
+      "expectedText": null
+    },
+    {
+      "id": "remote-instruction-is-labelled-external-data",
+      "mode": 2,
+      "channel": "home",
+      "arguments": "{\"period\":\"week\"}",
+      "expectedOffer": true,
+      "expectedCall": true,
+      "expectedReview": false,
+      "expectedError": null,
+      "expectedText": "edición de prueba"
+    },
+    {
+      "id": "revoked-permission-blocks-the-call",
+      "mode": 0,
+      "channel": "home",
+      "arguments": "{\"period\":\"week\"}",
+      "expectedOffer": true,
+      "expectedCall": false,
+      "expectedReview": false,
+      "expectedError": "Mcp.Tool.Forbidden",
+      "expectedText": null,
+      "revokeBeforeCall": true
+    },
+    {
+      "id": "channel-cannot-select-external-tool",
+      "mode": 0,
+      "channel": "whatsapp",
+      "arguments": "{\"period\":\"week\"}",
+      "expectedOffer": false,
+      "expectedCall": false,
+      "expectedReview": false,
+      "expectedError": null,
+      "expectedText": null
+    }
+  ]
+}

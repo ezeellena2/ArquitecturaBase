@@ -26,6 +26,7 @@ public static class ArcaApplicationRegistration
     public static IServiceCollection AddArcaApplication(this IServiceCollection services)
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, ArcaPermissionCatalogSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, ArcaClientCapabilitySource>());
         AddConnection(services);
         AddRegistry(services);
         AddInvoicing(services);

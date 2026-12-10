@@ -12,6 +12,7 @@ internal sealed class QualificationActiveAccounts : IUserReader
 {
     public Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<UserAccount?>(new(userId, null, false, null, false, null, "es", "America/Argentina/Buenos_Aires", true, 1));
+    public Task<UserProfileRow?> FindProfileProjectionAsync(Guid userId, CancellationToken cancellationToken) => throw Unexpected();
     public Task<UserSummaryRow> FindSummaryAsync(CancellationToken cancellationToken) => throw Unexpected();
     public Task<UserAccount?> FindByEmailAsync(Email email, CancellationToken cancellationToken) => throw Unexpected();
     public Task<UserAccount?> FindByExternalLoginAsync(string provider, string providerKey, CancellationToken cancellationToken) => throw Unexpected();
@@ -25,6 +26,5 @@ internal sealed class QualificationActiveAccounts : IUserReader
     public Task<UserDetailRow?> FindDetailAsync(Guid userId, CancellationToken cancellationToken) => throw Unexpected();
     public Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken) => throw Unexpected();
     public Task<PagedResult<UserListRow>> ListUsersAsync(ListUsersRequest request, CancellationToken cancellationToken) => throw Unexpected();
-    public Task<UserFilterCounts> CountByFilterOptionAsync(ListUsersRequest request, CancellationToken cancellationToken) => throw Unexpected();
     private static InvalidOperationException Unexpected() => new("Offline check read another account.");
 }

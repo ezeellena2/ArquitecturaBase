@@ -31,6 +31,7 @@ public static class WhatsAppApplicationRegistration
         services.Replace(ServiceDescriptor.Scoped<IPhoneChannel, WhatsAppPhoneChannel>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, WhatsAppClientCapabilitySource>());
         services.AddScoped<IWhatsAppSettingsService, WhatsAppSettingsService>();
+        services.AddScoped<IWhatsAppConnectionService, WhatsAppConnectionService>();
         services.AddScoped<IWhatsAppUsageService, WhatsAppUsageService>();
         // Con scope: lee el contacto de la operación y publica con el outbox de la unidad de trabajo del cierre (ADR 0039).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantOperationCompletionSignal, WhatsAppAssistantOperationCompletionSignal>());

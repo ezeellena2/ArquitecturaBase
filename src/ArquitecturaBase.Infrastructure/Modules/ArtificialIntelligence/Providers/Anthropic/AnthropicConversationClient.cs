@@ -16,7 +16,7 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
         {
             var names = LlmConversationHttpTransport.ToolNames(request);
             var messages = transport.ReadItems(request, AiProvider.Anthropic);
-            AppendToolResults(messages, request.ToolResults, names);
+            AppendToolResults(messages, request.ToolResults);
             var tools = request.Tools.Select(tool => new
             {
                 name = LlmConversationHttpTransport.ProviderToolName(tool.Name), description = tool.Description,
@@ -35,7 +35,7 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
         catch (JsonException) { return AiAssistantErrors.Invalid; }
     }
 
-    private static void AppendToolResults(List<JsonElement> messages, IReadOnlyList<LlmToolResult> results, Dictionary<string, string> names)
+    private static void AppendToolResults(List<JsonElement> messages, IReadOnlyList<LlmToolResult> results)
     {
         if (messages.Count == 0) throw new JsonException("A conversation needs a user message.");
         var pending = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -47,7 +47,7 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
             {
                 if (LlmConversationHttpTransport.Text(block, "type") != "tool_use") continue;
                 var name = LlmConversationHttpTransport.RequiredText(block, "name");
-                if (!names.TryGetValue(name, out var original) || !pending.TryAdd(LlmConversationHttpTransport.RequiredText(block, "id"), original))
+                if (!pending.TryAdd(LlmConversationHttpTransport.RequiredText(block, "id"), name))
                     throw new JsonException("Invalid prior tool call.");
             }
         }
@@ -56,7 +56,8 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
         var blocks = new List<JsonElement>();
         foreach (var result in results)
         {
-            if (!pending.Remove(result.CallId, out var name) || name != result.Name) throw new JsonException("Tool result does not match its call.");
+            if (!pending.Remove(result.CallId, out var name) || name != LlmConversationHttpTransport.ProviderToolName(result.Name))
+                throw new JsonException("Tool result does not match its call.");
             _ = LlmConversationHttpTransport.ParseObject(result.ResultJson);
             blocks.Add(JsonSerializer.SerializeToElement(new { type = "tool_result", tool_use_id = result.CallId, content = result.ResultJson }));
         }

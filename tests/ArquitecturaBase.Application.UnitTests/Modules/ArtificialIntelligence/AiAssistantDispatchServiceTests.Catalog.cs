@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Channels.SystemQueries;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -32,6 +33,28 @@ public sealed partial class AiAssistantDispatchServiceTests
         Assert.True(result.Value);
         Assert.Equal(new[] { "roles.read", "users.read" }, host.Store.Conversation.RequiredPermissions);
         Assert.Equal(0, foreign.Executions);
+    }
+
+    [Fact]
+    public async Task An_external_offer_requires_its_permission_for_history_only_when_a_result_is_recorded()
+    {
+        var family = new AssistantCapabilityReference("external.family", 1);
+        var offer = new AssistantExternalToolOffer(family, "external_123", "Read the public catalog.",
+            """{"type":"object","properties":{},"required":[],"additionalProperties":false}""", "catalog.read", "approved-selection");
+        var host = new Host(externalTool: offer);
+        var began = await host.Service.BeginProviderStepAsync(host.Claim, Ct);
+        Assert.True(began.Value);
+        Assert.Contains(offer.RequiredPermission, host.Profile.ChannelContext.RequiredPermissions.Actor);
+        Assert.DoesNotContain(offer.RequiredPermission, host.Store.Conversation.RequiredPermissions);
+
+        var observed = new AiAssistantObservedTool(1, "call", family.Id, family.Version, [offer.RequiredPermission], null,
+            """{"state":"complete","trust":"external-untrusted"}""", 48)
+            { ObservedAtUtc = host.Clock.GetUtcNow().UtcDateTime };
+        var context = host.Context() with { ToolCalls = 1, ToolBytes = observed.Bytes };
+        var recorded = await host.Service.RecordProgressAsync(host.Claim, new(context, null, [observed], new(10, 2)), Ct);
+        Assert.True(recorded.IsSuccess);
+        Assert.Contains(offer.RequiredPermission, host.Store.Conversation.RequiredPermissions);
+        Assert.Equal(family.Id, Assert.Single(host.Store.Tools).ToolId);
     }
 
     private sealed class ForeignCatalogSource : IAssistantCapabilitySource

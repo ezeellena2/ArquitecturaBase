@@ -19,11 +19,11 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
         {
             var names = LlmConversationHttpTransport.ToolNames(request);
             var items = transport.ReadItems(request, AiProvider.OpenAI);
-            AppendToolResults(items, request.ToolResults, names);
+            AppendToolResults(items, request.ToolResults);
             var tools = request.Tools.Select(tool => new
             {
                 type = "function", name = LlmConversationHttpTransport.ProviderToolName(tool.Name),
-                description = tool.Description, parameters = LlmConversationHttpTransport.ParseObject(tool.ParametersJson), strict = true
+                description = tool.Description, parameters = LlmConversationHttpTransport.ParseObject(tool.ParametersJson), strict = !tool.ValidatedByOwner
             }).ToArray();
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.openai.com/v1/responses"));
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
@@ -38,7 +38,7 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
         catch (JsonException) { return AiAssistantErrors.Invalid; }
     }
 
-    private static void AppendToolResults(List<JsonElement> items, IReadOnlyList<LlmToolResult> results, Dictionary<string, string> names)
+    private static void AppendToolResults(List<JsonElement> items, IReadOnlyList<LlmToolResult> results)
     {
         var pending = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in items)
@@ -46,7 +46,7 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
             if (LlmConversationHttpTransport.Text(item, "type") == "function_call")
             {
                 var name = LlmConversationHttpTransport.RequiredText(item, "name");
-                if (!names.TryGetValue(name, out var original) || !pending.TryAdd(LlmConversationHttpTransport.RequiredText(item, "call_id"), original))
+                if (!pending.TryAdd(LlmConversationHttpTransport.RequiredText(item, "call_id"), name))
                     throw new JsonException("Invalid prior tool call.");
             }
             else if (LlmConversationHttpTransport.Text(item, "type") == "function_call_output")
@@ -57,7 +57,8 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
         if (pending.Count != results.Count) throw new JsonException("Tool results must answer every pending call exactly once.");
         foreach (var result in results)
         {
-            if (!pending.Remove(result.CallId, out var name) || name != result.Name) throw new JsonException("Tool result does not match its call.");
+            if (!pending.Remove(result.CallId, out var name) || name != LlmConversationHttpTransport.ProviderToolName(result.Name))
+                throw new JsonException("Tool result does not match its call.");
             _ = LlmConversationHttpTransport.ParseObject(result.ResultJson);
             items.Add(JsonSerializer.SerializeToElement(new { type = "function_call_output", call_id = result.CallId, output = result.ResultJson }));
         }

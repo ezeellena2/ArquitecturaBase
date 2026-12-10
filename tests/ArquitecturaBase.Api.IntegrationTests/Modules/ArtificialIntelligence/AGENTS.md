@@ -14,6 +14,7 @@ de 80 s en cuatro carriles: los que vencen sin intentarse devuelven la cuota y s
 quedó incierto la conserva, y lo devuelto vuelve a aceptar (I1).
 Migración prueba Up/Down desde el esquema previo y conserva conexión y hechos del negocio.
 Los helpers/dobles nuevos viven en TestFeatures/Modules/ArtificialIntelligence.
+AiAssistantExecutionIntegrationTests completa y lee una consulta de Inicio con WhatsApp apagado y el proveedor de prueba.
 AiAssistantHttpContractTests recorre Inicio con AiAssistantExecutionScenario y el proveedor
 ficticio (bootstrap con `attachments`, `documents` y `documentReading`, 202, pending, completed, página de turnos, canceled y un turno con planilla,
 con su 202 y el turno con `attachment`; la lectura de un PDF y los turnos con ese PDF y con un Word), fija `state` y

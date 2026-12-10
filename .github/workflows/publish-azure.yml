@@ -185,8 +185,10 @@ jobs:
           mode=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
             --name "$AZURE_CONTAINER_APP" --query properties.configuration.activeRevisionsMode --output tsv)
           [[ "$mode" == "Single" ]] || { echo "::error::La Container App debe usar revisiones Single."; exit 1; }
+          api_container=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_CONTAINER_APP" --query 'properties.template.containers[0].name' --output tsv)
           az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" \
             --name "$AZURE_CONTAINER_APP" \
+            --container-name "$api_container" \
             --image "$IMAGE" \
             --revision-suffix "gh$GITHUB_RUN_ID-a$GITHUB_RUN_ATTEMPT" --output none
           revision=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
@@ -247,9 +249,11 @@ jobs:
           ORIGIN: ${{ steps.smoke.outputs.origin }}
           GRAPH_API_VERSION: v25.0 # la de WhatsApp:GraphApiVersion en appsettings.json
         run: |
-          phone=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_CONTAINER_APP" \
-            --query "properties.template.containers[0].env[?name=='WhatsApp__PhoneNumberId'].value | [0]" --output tsv)
-          if [[ -z "$phone" ]]; then
+          whatsapp=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_CONTAINER_APP" \
+            --query "properties.template.containers[0].env[?name=='Modules__WhatsApp__Enabled' || name=='WhatsApp__PhoneNumberId']" --output json)
+          enabled=$(jq -r '.[] | select(.name == "Modules__WhatsApp__Enabled") | .value' <<< "$whatsapp")
+          phone=$(jq -r '.[] | select(.name == "WhatsApp__PhoneNumberId") | .value // empty' <<< "$whatsapp")
+          if [[ "${enabled,,}" == false || -z "$phone" ]]; then
             echo "WhatsApp está apagado en $ENVIRONMENT: no hay webhook que apuntar."
             exit 0
           fi

@@ -14,12 +14,14 @@ Cómo conectar una instalación en Azure (o tu máquina local de desarrollo) con
 [Container App de la instalación]                        [Servidor Windows externo (LAN o VPS)]
  ┌──────────────────────────────┐                         ┌───────────────────────────────────┐
  │ Api (.NET)                   │                         │ Servicio Windows: cloudflared     │
- │  SqlClient ──► 127.0.0.1:14330 ──► Sidecar cloudflared ═══ TLS saliente (443) ◄═══         │
+ │  SqlClient ──► 127.0.0.1:14330 ──► Sidecar cloudflared ═════ por Cloudflare ═════         │
  │  (solo lectura)              │     (Service Token)     │   └──► 127.0.0.1:1433 (SQL Server)│
  └──────────────────────────────┘                         └───────────────────────────────────┘
 ```
 
-- El servidor Windows del cliente **no abre el puerto `1433` ni ningún otro puerto entrante**: `cloudflared` abre conexiones salientes `443` hacia el borde de Cloudflare y las reconecta solo si cambia la IP o se corta internet.
+- El servidor Windows del cliente mantiene cerrados los puertos entrantes. El conector `cloudflared` llega al
+  borde de Cloudflare con tráfico saliente `7844` por UDP (QUIC) o TCP (HTTP/2). El cliente de Access en la
+  Container App usa HTTPS saliente por `443`. [Configuración del túnel en Cloudflare](https://developers.cloudflare.com/tunnel/configuration/).
 - En Azure Container Apps (plan Consumption, sin dispositivo `/dev/net/tun`), un sidecar liviano ejecuta `cloudflared access tcp` en espacio de usuario, se autentica con un **Service Token** de esa instalación y expone un socket TCP local (`127.0.0.1:14330`) que `Microsoft.Data.SqlClient` consume de forma nativa.
 - Si una empresa tiene **varios SQL Server** (por ejemplo, casa central y sucursales), cada servidor corre su propio túnel (`sql-01.<dominio>`, `sql-02.<dominio>`, …) y la instalación corre un sidecar por servidor, cada uno en su puerto local (`127.0.0.1:14330`, `127.0.0.1:14331`, …).
 
@@ -46,9 +48,14 @@ DENY ALTER, INSERT, UPDATE, DELETE, EXECUTE TO [<usuario_lectura>];
 GO
 ```
 
-**Importante:** no uses `sa` ni cuentas con `sysadmin`, `db_owner`, `db_datawriter` o `db_ddladmin`. Al pulsar **Probar conexión** en `Administración › Configuración › Bases externas`, el backend consulta los roles efectivos en SQL Server y **rechaza la conexión** (`ExternalDatabases.Connection.WritePrivilegeDetected`) si detecta cualquier privilegio de escritura.
+**Importante:** usá una cuenta dedicada con el perfil de la receta. Al pulsar **Probar conexión** en
+**Administración › Configuración › Bases externas**, el backend consulta los permisos efectivos de servidor,
+base y objetos visibles. Si detecta permisos de escritura, ejecución o administración, registra
+`ExternalDatabases.Connection.WritePrivilegeDetected`.
 
 Verificá también que SQL Server escuche TCP/IP localmente en `127.0.0.1:1433` desde *SQL Server Configuration Manager › SQL Server Network Configuration › Protocols › TCP/IP* (no hace falta habilitar acceso externo en el Firewall de Windows).
+Apuntá el túnel al puerto de la instancia que sirve la base. Un listener de Availability Groups con
+enrutamiento de solo lectura puede enviar a SqlClient a otro destino al abrir la conexión.
 
 ---
 
@@ -93,13 +100,16 @@ En tu PC de desarrollo podés levantar la punta cliente del túnel hacia `127.0.
 
 ```powershell
 cloudflared access tcp `
-  --hostname sql-nodo1.<dominio-operativo> `
-  --url 127.0.0.1:14330 `
-  --id "<CF_ACCESS_CLIENT_ID>" `
-  --secret "<CF_ACCESS_CLIENT_SECRET>"
+  --hostname sql-nodo1.example.net `
+  --url 127.0.0.1:14330
 ```
 
-Mientras ese comando esté abierto, levantá la aplicación con `aspire run` (con `Modules:ExternalDatabases:Enabled = true` en `user-secrets`), entrá a `Administración › Configuración › Bases externas`, registrá `Host = 127.0.0.1` y `Puerto = 14330` con el usuario `<usuario_lectura>` y pulsá **Probar conexión**.
+Antes de ejecutar el comando, cargá las credenciales de Access en las variables de entorno
+`TUNNEL_SERVICE_TOKEN_ID` y `TUNNEL_SERVICE_TOKEN_SECRET`. Mientras siga abierto, levantá la aplicación con `aspire run`.
+Configurá `Modules:ExternalDatabases:Enabled=true` y el anillo `ExternalDatabases:SecretProtection` en los
+`user-secrets` de la Api. El anillo usa `InstallationId`, `ActiveKeyId` y `Keys:<ActiveKeyId>` (32 bytes aleatorios
+codificados en Base64). Entrá a **Administración › Configuración › Bases externas**, registrá `127.0.0.1:14330` y pulsá
+**Probar conexión** con las credenciales del usuario de lectura.
 
 ---
 
@@ -110,10 +120,23 @@ Mientras ese comando esté abierto, levantá la aplicación con `aspire run` (co
    - Recursos mínimos: `0.25 vCPU`, `0.5 Gi` RAM.
    - Comando para un túnel:
      ```text
-     access tcp --hostname <hostname> --url 127.0.0.1:14330 --id <secretref:cf-access-client-id> --secret <secretref:cf-access-client-secret>
+     access tcp --hostname sql-nodo1.example.net --url 127.0.0.1:14330
      ```
    - Si la instalación conecta `N` servidores SQL Server (uno por sucursal), corre **un sidecar por túnel**, cada uno con su `cloudflared access tcp` en un puerto correlativo (`127.0.0.1:14330`, `127.0.0.1:14331`, … dentro del rango permitido `14330–14399`); un contenedor corre un solo proceso ([ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md)).
-3. En la web de esa instalación, entrá a `Administración › Configuración › Bases externas`, cargá cada conexión apuntando a `127.0.0.1` y su puerto local, elegí el modo TLS correspondiente (`TrustTunnelServerCertificate` si el SQL Server interno tiene certificado autofirmado detrás del túnel ya cifrado, o `Mandatory`/`Strict` con «Nombre del certificado» (`HostNameInCertificate`) si tiene un certificado válido, porque el host `127.0.0.1` nunca coincide con él) y verificá con **Probar conexión**.
+   - Declaralos como `EXTERNAL_DB_TUNNELS=sql-nodo1.example.net:14330,sql-nodo2.example.net:14331`.
+     El provisionador genera el anillo propio de la instalación, carga referencias a los secretos como variables
+     de entorno de los sidecars y conserva los demás contenedores. Usa Python 3 para armar la actualización.
+     En una segunda ejecución conserva la clave activa del anillo. Mantené las claves anteriores mientras haya
+     contraseñas guardadas con ellas.
+     Si omitís la variable, conserva los túneles declarados anteriormente. Una lista vacía o apagar el módulo
+     retira sus sidecars.
+   - La imagen usa `2026.5.1` por la regresión de autenticación con token de servicio en versiones posteriores.
+     [Seguimiento en Cloudflare](https://github.com/cloudflare/cloudflared/issues/1673).
+   - Sumá los recursos de la API y de todos los sidecars al dimensionar cada réplica. El límite depende del
+     perfil de trabajo de Container Apps. [Recursos de contenedores en Azure](https://learn.microsoft.com/en-us/azure/container-apps/containers).
+3. En la web de esa instalación, entrá a **Administración › Configuración › Bases externas**, cargá cada conexión
+   con `127.0.0.1` y su puerto local. Elegí `Mandatory` o `Strict` con el nombre del certificado si el servidor tiene
+   uno válido. Para un certificado autofirmado detrás del túnel usá `TrustTunnelServerCertificate`. Pulsá **Probar conexión**.
 
 ---
 

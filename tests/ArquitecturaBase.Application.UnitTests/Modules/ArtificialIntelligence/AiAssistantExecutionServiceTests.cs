@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Channels.SystemQueries;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.SystemQueries;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -22,6 +23,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
 public sealed class AiAssistantExecutionServiceTests
 {
+    private const string EmptySchema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -135,6 +137,87 @@ public sealed class AiAssistantExecutionServiceTests
         Assert.Contains(2d, durations);
     }
 
+    [Theory]
+    [InlineData("users.summary", "external_123")]
+    [InlineData("external_123", "users.summary")]
+    [InlineData("draft.note", "external_123")]
+    [InlineData("external_123", "draft.note")]
+    public async Task First_used_tool_prevents_an_incompatible_call_in_the_same_batch(string first, string second)
+    {
+        var host = new Host();
+        var context = host.WithExternalTools();
+        var result = await host.Service.AdvanceAsync(context,
+            new("tools", [new("first", first, "{}"), new("second", second, "{}")], "opaque", null), Ct);
+
+        Assert.True(result.IsSuccess);
+        var step = result.Value;
+        Assert.Single(step.NewTools);
+        Assert.Equal(first == "external_123" ? "external.family" : first, step.NewTools[0].ToolId);
+        Assert.Equal(first, step.Context.ProviderRequest.ToolResults[0].Name);
+        Assert.Equal(second, step.Context.ProviderRequest.ToolResults[1].Name);
+        Assert.Contains("unavailable", step.Context.ProviderRequest.ToolResults[1].ResultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(step.Context.ProviderRequest.Tools, tool => tool.Name == second);
+        Assert.Equal(first == "external_123" ? 1 : 0, host.Queries.ExternalCalls);
+        Assert.Equal(first == "users.summary" ? 1 : 0, host.Queries.Calls);
+        Assert.Equal(first == "draft.note" ? 1 : 0, host.Queries.ProposalCalls);
+        if (first == "external_123")
+        {
+            Assert.Contains("external-untrusted", step.Context.ProviderRequest.ToolResults[0].ResultJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(step.Context.ProviderRequest.Tools, tool => tool.Name == "assistant_proposal");
+            Assert.Equal(["catalog.read"], step.NewTools[0].RequiredPermissions);
+        }
+    }
+
+    [Fact]
+    public async Task A_sensitive_preload_removes_external_tools_before_the_model_sees_the_catalog()
+    {
+        var host = new Host();
+        var context = host.WithExternalTools();
+        var profile = context.ExecutionProfile!;
+        var summary = new AssistantCapabilityReference("users.summary", 1);
+        context = context with
+        {
+            ExecutionProfile = profile with
+            {
+                ChannelContext = profile.ChannelContext with
+                {
+                    AllowedCapabilities = profile.ChannelContext.AllowedCapabilities.Where(capability => capability != summary).ToArray(),
+                    PreloadedCapabilities = [summary]
+                }
+            },
+            ProviderRequest = context.ProviderRequest with { Tools = context.ProviderRequest.Tools.Where(tool => tool.Name != summary.Id).ToArray() }
+        };
+
+        var prepared = await host.Service.PreloadAsync(context, Ct);
+        Assert.True(prepared.IsSuccess);
+        Assert.DoesNotContain(prepared.Value.ProviderRequest.Tools, tool => tool.Name == "external_123");
+        Assert.Single(prepared.Value.ObservedReads);
+        Assert.Equal(1, host.Queries.Calls);
+        Assert.Equal(0, host.Queries.ExternalCalls);
+    }
+
+    [Fact]
+    public async Task An_external_read_carries_evidence_and_never_closes_on_a_proposal()
+    {
+        var host = new Host();
+        var context = host.WithExternalTools(answerVersion: 2);
+        var called = await host.Service.AdvanceAsync(context, new("tools", [new("read", "external_123", "{}")], "opaque", null), Ct);
+        Assert.True(called.IsSuccess);
+        var read = called.Value.Context;
+        var evidence = Assert.Single(read.Evidences);
+        var answerArgs = $$"""{"kind":"answer","text":"The catalog is available.","evidenceIds":["{{evidence.Id}}"],"proposalId":null}""";
+        var answer = await host.Service.AdvanceAsync(read, new("tools", [new("finish", "assistant_answer", answerArgs)], null, null), Ct);
+        Assert.True(answer.IsSuccess);
+
+        var proposalId = Guid.NewGuid();
+        var proposal = new AssistantObservedProposal(read.Claim.TurnId, proposalId, new("draft.note", 1),
+            new FictionalAssistantProposalPayload(Guid.NewGuid(), "Draft to review"));
+        var forbiddenArgs = $$"""{"kind":"proposal","text":"Review the draft.","evidenceIds":[],"proposalId":"{{proposalId}}"}""";
+        var forbidden = await host.Service.AdvanceAsync(read with { Proposals = [proposal] },
+            new("tools", [new("select", "assistant_answer", forbiddenArgs)], null, null), Ct);
+        Assert.Equal(AiAssistantErrors.ToolRejected, forbidden.Error);
+    }
+
     private sealed class Host
     {
         public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 10, 4, 0, 0, 0, TimeSpan.Zero));
@@ -147,7 +230,7 @@ public sealed class AiAssistantExecutionServiceTests
         {
             var users = new InMemoryUserAccounts();
             UserId = users.AddUser("fiction@example.test").Id;
-            Permissions.Permissions[UserId] = [ArtificialIntelligencePermissions.AssistantUse, "users.read"];
+            Permissions.Permissions[UserId] = [ArtificialIntelligencePermissions.AssistantUse, "users.read", "catalog.read"];
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([Queries], Permissions);
             var guard = new AiAssistantAccessGuard(users, Permissions, [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, new FakeCurrentUser { UserId = UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
@@ -173,19 +256,67 @@ public sealed class AiAssistantExecutionServiceTests
                 [new("users.summary", "summary", "{}"), new("assistant_answer", "answer", "{}")], [], null, 1500, 262144, 131072);
             return new(claim, row, provider, [], [], 0, 0) { ExecutionProfile = profile };
         }
+
+        public AiAssistantExecutionContextResponse WithExternalTools(int answerVersion = 1)
+        {
+            var context = Context();
+            var profile = context.ExecutionProfile!;
+            var channel = profile.ChannelContext;
+            AssistantExternalToolOffer offer = new(new("external.family", 1), "external_123", "Read a public catalog",
+                EmptySchema, "catalog.read", "approved-snapshot");
+            return context with
+            {
+                ExecutionProfile = profile with
+                {
+                    ExternalTools = [AiAssistantCapabilityCatalogPolicy.Reserve(offer)],
+                    ChannelContext = channel with
+                    {
+                        AllowedCapabilities = [.. channel.AllowedCapabilities, offer.Capability, new("draft.note", 1)],
+                        AllowedTerminals = [new("assistant_answer", answerVersion), new("assistant_proposal", 1)],
+                        RequiredPermissions = new([.. channel.RequiredPermissions.Actor, offer.RequiredPermission], [])
+                    }
+                },
+                ExternalTools = [offer],
+                ProviderRequest = context.ProviderRequest with
+                {
+                    Tools = [.. context.ProviderRequest.Tools, new(offer.Name, offer.Description, offer.InputSchemaJson),
+                        new("draft.note", "Draft a note", EmptySchema), new("assistant_proposal", "Select a proposal", EmptySchema)]
+                }
+            };
+        }
     }
     private sealed class Queries : IAssistantCapabilitySource, IAssistantCapabilityExecutor
     {
         public int Calls { get; private set; }
+        public int ExternalCalls { get; private set; }
+        public int ProposalCalls { get; private set; }
         public AssistantCapabilityRequest? LastRequest { get; private set; }
         public Action? OnExecute { get; set; }
         public bool WithoutEvidence { get; set; }
         public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = [new("users.summary", 1,
-            AssistantCapabilityKind.Read, "summary",
-            """{"type":"object","properties":{},"required":[],"additionalProperties":false}""",
-            SystemQueryCapabilityCodec.OutputSchemaJson, new(["users.read"], []), new(4096, 16384, 50, 5))];
+            AssistantCapabilityKind.Read, "summary", EmptySchema, SystemQueryCapabilityCodec.OutputSchemaJson,
+            new(["users.read"], []), new(4096, 16384, 50, 5)),
+            PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true },
+            PreparedAssistantCapabilitySource.Definition("draft.note", kind: AssistantCapabilityKind.Proposal)];
         public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
         {
+            if (request.ExternalTool is not null)
+            {
+                ExternalCalls++;
+                Assert.NotNull(request.ExecutionState);
+                Assert.Empty(request.ObservedReads);
+                var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
+                    new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc), null, null, [request.ExternalTool.RequiredPermission],
+                    [new(null, [new("Catalog", "Available")])]);
+                return Task.FromResult<Result<AssistantCapabilityResponse>>(new AssistantCapabilityResponse("complete",
+                    new FictionalExternalPayload(evidence.Id, "Public catalog result"), [evidence], 1));
+            }
+            if (request.Capability.Id == "draft.note")
+            {
+                ProposalCalls++;
+                return Task.FromResult<Result<AssistantCapabilityResponse>>(new AssistantCapabilityResponse("complete",
+                    new FictionalAssistantProposalPayload(Guid.NewGuid(), "Proposed note"), [], 1));
+            }
             using var arguments = JsonDocument.Parse(request.ArgumentsJson);
             if (arguments.RootElement.ValueKind != JsonValueKind.Object || arguments.RootElement.EnumerateObject().Any())
                 return Task.FromResult<Result<AssistantCapabilityResponse>>(AiAssistantErrors.ToolRejected);
@@ -196,9 +327,14 @@ public sealed class AiAssistantExecutionServiceTests
             return Task.FromResult<Result<AssistantCapabilityResponse>>(SystemQueryCapabilityCodec.Response("complete", new(Guid.NewGuid(), "users.summary", 1,
                 new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc), null, "users", ["users.read"], [new(null, [new("Active", "10")])])));
         }
-        public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) =>
-            SystemQueryCapabilityCodec.ParseOutput(capability, outputJson, Definitions, "complete", "notConnected");
+        public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) => capability.Id switch
+        {
+            "users.summary" => SystemQueryCapabilityCodec.ParseOutput(capability, outputJson, Definitions, "complete", "notConnected"),
+            "external.family" => JsonSerializer.Deserialize<FictionalExternalPayload>(outputJson, AiAssistantResponsePolicy.JsonOptions)!,
+            _ => JsonSerializer.Deserialize<FictionalAssistantProposalPayload>(outputJson, AiAssistantResponsePolicy.JsonOptions)!
+        };
     }
+    private sealed record FictionalExternalPayload(Guid EvidenceId, string Text) : AssistantCapabilityPayload;
     private sealed class Client : ILlmConversationClient
     {
         public int Calls { get; private set; }

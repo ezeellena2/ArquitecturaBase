@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
@@ -14,6 +15,10 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
 {
     private const string AnswerSchema = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"kind\",\"text\",\"evidenceIds\"],\"additionalProperties\":false}";
     private const string AnswerSchemaV2 = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\",\"proposal\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"proposalId\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"kind\",\"text\",\"evidenceIds\",\"proposalId\"],\"additionalProperties\":false}";
+    private const string ReadOnlyAnswerSchemaV2 = """{"type":"object","properties":{"kind":{"type":"string","enum":["answer","clarification","unsupported"]},"text":{"type":"string"},"evidenceIds":{"type":"array","items":{"type":"string"}},"proposalId":{"type":"null"}},"required":["kind","text","evidenceIds","proposalId"],"additionalProperties":false}""";
+
+    internal static LlmToolDefinition ReadOnlyAnswer(LlmToolDefinition tool, string culture) =>
+        tool with { Description = AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ParametersJson = ReadOnlyAnswerSchemaV2 };
     public async Task<Result<AiAssistantExecutionContextResponse>> PrepareAsync(AiAssistantClaimResponse claim, CancellationToken cancellationToken)
     {
         var turn = await reader.FindTurnAsync(claim.TurnId, cancellationToken);
@@ -101,21 +106,30 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
         var expiredThroughOrdinal = page.Items.Where(t => t.Ordinal < turn.Ordinal &&
             (t.ContentExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime || t.ProtectedQuestion is null)).Select(t => t.Ordinal).DefaultIfEmpty(0).Max();
         var history = new List<AiAssistantTurnResponse>();
+        var privateTurns = new HashSet<Guid>();
         // A channel conversation has earlier turns only when a message continued its previous operation. Of their spreadsheets, only
         // the one of the turn that brought each comes, to name it when it came without text.
         var earlier = await AiAssistantAttachmentPolicy.WithOwnAttachmentsAsync(reader, claim.OwnerUserId,
             [.. page.Items.Where(t => t.Ordinal < turn.Ordinal && t.Ordinal > expiredThroughOrdinal && t.State == AiAssistantTurnState.Completed)], cancellationToken);
         foreach (var previous in earlier)
         {
+            // The person may read the published answer, but future provider steps must not inherit external data as instructions or draft inputs.
+            if (UsedExternalTool(previous)) continue;
             var mapped = responsePolicy.MapReadable(previous, true, limits.PollingAfterSeconds);
             // I8: a turn that cannot be decrypted is skipped as if it had expired: neither it nor the older history goes (newest first),
             // and the response policy logs its id. Anything else that does not read fails the turn, as before (I8, review).
             if (mapped.IsFailure) return mapped.Error;
             if (mapped.Value.ContentAccess == AiAssistantResponsePolicy.UnavailableAccess) break;
-            if (mapped.Value.ContentAccess == "allowed" && (mapped.Value.Answer is not null || mapped.Value.ObservedProposal is not null)) history.Add(mapped.Value);
+            if (mapped.Value.ContentAccess == "allowed" && (mapped.Value.Answer is not null || mapped.Value.ObservedProposal is not null))
+            {
+                history.Add(mapped.Value);
+                if (UsedPrivateContext(previous, mapped.Value)) privateTurns.Add(previous.Id);
+            }
         }
-        var historyMessages = AiAssistantHistoryPolicy.Messages(history, limits.HistoryCharacters, turn.Culture);
+        var includedTurns = new HashSet<Guid>();
+        var historyMessages = AiAssistantHistoryPolicy.Messages(history, limits.HistoryCharacters, turn.Culture, includedTurns);
         if (historyMessages.IsFailure) return historyMessages.Error;
+        var inheritedPrivateContext = privateTurns.Overlaps(includedTurns);
         var messages = historyMessages.Value.ToList();
         // The message's time goes at the very end, after any file, so the instructions and what precedes it stay the same between turns.
         // A channel seals its original message's instant; Inicio uses the request's, with the zone of the profile (I15).
@@ -125,7 +139,8 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
         messages.Add(new("user", question));
         const string proposalSchema = "{\"type\":\"object\",\"properties\":{\"proposalId\":{\"type\":\"string\"}},\"required\":[\"proposalId\"],\"additionalProperties\":false}";
         const string proposalsSchema = "{\"type\":\"object\",\"properties\":{\"proposalIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":3}},\"required\":[\"proposalIds\"],\"additionalProperties\":false}";
-        var tools = offered.Value.Capabilities.Select(d => new LlmToolDefinition(d.Id, d.Description, d.InputSchemaJson)).ToList();
+        var tools = offered.Value.Capabilities.Where(definition => !definition.ExternalToolFamily)
+            .Select(d => new LlmToolDefinition(d.Id, d.Description, d.InputSchemaJson)).ToList();
         foreach (var terminal in offered.Value.Terminals)
             tools.Add(terminal switch
             {
@@ -136,11 +151,45 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             });
         var system = AssistantTexts.Prompt(profile.Value.InstructionsId != "home-system" ? "Prompt.CapabilitiesV1"
             : profile.Value.InstructionsVersion == AiAssistantChannelPolicy.HomeInstructionsVersion ? "Prompt.SystemV2" : "Prompt.SystemV1", turn.Culture);
+        // Internal follow-ups keep their history, but a model that sees private prior data cannot issue an external call.
+        IReadOnlyList<AssistantExternalToolOffer> externalTools = !inheritedPrivateContext && profile.Value.ExternalTools is { Count: > 0 } approved
+            ? await capabilities.ListExternalToolsAsync(profile.Value.ChannelContext, offered.Value, approved, cancellationToken) : [];
+        if (externalTools.Count > 0)
+        {
+            tools.AddRange(externalTools.Select(offer => new LlmToolDefinition(offer.Name, offer.Description, offer.InputSchemaJson)
+                { ValidatedByOwner = true }));
+            system += "\n\n" + AssistantTexts.Prompt("Prompt.ExternalToolResults", turn.Culture);
+        }
         var request = new LlmConversationRequest(turn.Provider, turn.Model, credential.Value, system, messages, tools, [], null,
             limits.OutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes);
         if (RequestBytes(request) > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;
         return new AiAssistantExecutionContextResponse(claim, turn, request, [], [], 0, 0)
-            { ExecutionProfile = profile.Value, Attachment = spreadsheet, Document = attachedDocument };
+            { ExecutionProfile = profile.Value, Attachment = spreadsheet, Document = attachedDocument, ExternalTools = externalTools,
+                InheritedPrivateContext = inheritedPrivateContext };
+    }
+
+    private bool UsedPrivateContext(AiAssistantTurnRow row, AiAssistantTurnResponse mapped) =>
+        row.AttachmentKey is not null || mapped.ObservedProposal is not null ||
+        // An older follow-up without the provenance flag may itself have seen private data that fell out of today's history window.
+        (mapped.InheritedPrivateContext ?? row.Ordinal > 1) ||
+        row.ToolResults.Any(tool => capabilities.Find(new(tool.ToolId, tool.Version)) is not
+            { ReadsSensitiveInternalData: false, Kind: AssistantCapabilityKind.Read });
+
+    private bool UsedExternalTool(AiAssistantTurnRow previous)
+    {
+        var unknown = new HashSet<AssistantCapabilityReference>();
+        foreach (var tool in previous.ToolResults)
+        {
+            AssistantCapabilityReference reference = new(tool.ToolId, tool.Version);
+            if (capabilities.Find(reference) is { } definition)
+            {
+                if (definition.ExternalToolFamily) return true;
+            }
+            else unknown.Add(reference);
+        }
+        // Even if the owner was disabled or removed, its captured reference distinguishes the earlier external data.
+        return unknown.Count > 0 && AiAssistantChannelPolicy.Read(previous.ExecutionProfileJson) is { IsSuccess: true } sealedTurn &&
+            sealedTurn.Value.ExternalTools?.Any(item => unknown.Contains(item.Capability)) == true;
     }
 
     private static int RequestBytes(LlmConversationRequest request) => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(

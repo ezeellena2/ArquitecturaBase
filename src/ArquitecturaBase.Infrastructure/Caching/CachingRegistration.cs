@@ -1,3 +1,4 @@
+using System.Net;
 using ArquitecturaBase.Application.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,29 @@ public static class CachingRegistration
         "Missing Caching:KeyPrefix: outside Development and Testing each installation and environment sets its own Redis "
         + "key prefix, the same in all its replicas, so that two installations that share a Redis server do not read each "
         + "other's settings. Set it to something like '<installation>:<environment>'.";
+
+    internal static IEnumerable<(string Host, int Port)> GetConfiguredEndpoints(IConfiguration configuration)
+    {
+        var connection = configuration.GetConnectionString(ConnectionName);
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            yield break;
+        }
+
+        var options = ConfigurationOptions.Parse(connection);
+        options.SetDefaultPorts();
+        foreach (var endpoint in options.EndPoints)
+        {
+            if (endpoint is DnsEndPoint dns)
+            {
+                yield return (dns.Host, dns.Port);
+            }
+            else if (endpoint is IPEndPoint ip)
+            {
+                yield return (ip.Address.ToString(), ip.Port);
+            }
+        }
+    }
 
     public static TBuilder AddRedisCaching<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {

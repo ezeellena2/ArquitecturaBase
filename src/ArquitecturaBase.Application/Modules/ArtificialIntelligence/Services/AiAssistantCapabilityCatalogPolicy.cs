@@ -35,6 +35,7 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
 
     public const int MaximumDefinitions = 16;
     public const int MaximumPreloads = 3;
+    public const int MaximumExternalTools = 4;
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; }
     public IReadOnlyList<AssistantCapabilityReference> OfferedInHome { get; }
 
@@ -111,7 +112,7 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
         var preloads = new List<AssistantCapabilityDefinition>();
         foreach (var reference in context.PreloadedCapabilities ?? [])
         {
-            if (Find(reference) is not { Kind: AssistantCapabilityKind.Read } definition) return AiAssistantErrors.ToolRejected;
+            if (Find(reference) is not { Kind: AssistantCapabilityKind.Read, ExternalToolFamily: false } definition) return AiAssistantErrors.ToolRejected;
             preloads.Add(definition);
         }
         if (context.SubjectUserId is null && context.RequiredPermissions.Subject.Count != 0) return AiAssistantErrors.Forbidden;
@@ -123,11 +124,13 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
         // What the turn's file does not admit is left out before counting the sixteen definitions: a spreadsheet or a document only
         // with one, and what never goes with a document. A preload follows the same rule and never counts.
         bool Admitted(AssistantCapabilityDefinition definition) => definition.OfferedWith(attachment) &&
+            (!definition.ExternalToolFamily || IsExternalToolScope(context, attachment)) &&
             definition.RequiredPermissions.Actor.All(actorPermissions.Contains) &&
             definition.RequiredPermissions.Subject.All(subjectPermissions.Contains);
         var offered = selected.Where(Admitted).ToArray();
         var preloaded = preloads.Where(Admitted).ToArray();
-        if (offered.Length + context.AllowedTerminals.Count > MaximumDefinitions) return AiAssistantErrors.ToolRejected;
+        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions)
+            return AiAssistantErrors.ToolRejected;
         var reserved = offered.Concat(preloaded).ToArray();
         var required = new AssistantPermissionRequirements(
             context.RequiredPermissions.Actor.Concat(reserved.SelectMany(definition => definition.RequiredPermissions.Actor)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
@@ -135,8 +138,51 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
         return new AiAssistantCapabilityCatalogResponse(offered, context.AllowedTerminals.ToArray(), required) { Preloaded = preloaded };
     }
 
+    public async Task<IReadOnlyList<AssistantExternalToolOffer>> ListExternalToolsAsync(AssistantChannelContext context,
+        AiAssistantCapabilityCatalogResponse catalog, IReadOnlyList<AiAssistantExternalToolReservation>? reserved, CancellationToken ct)
+    {
+        var families = catalog.Capabilities.Where(definition => definition.ExternalToolFamily).ToArray();
+        var capacity = Math.Min(MaximumExternalTools, MaximumDefinitions - catalog.Terminals.Count - (catalog.Capabilities.Count - families.Length));
+        if (capacity <= 0 || families.Length == 0 || catalog.Preloaded.Any(definition => definition.ReadsSensitiveInternalData)) return [];
+        var actorPermissions = await permissions.GetPermissionsAsync(context.ActorUserId, ct);
+        // Transports normalize static names containing dots. Check aliases against the normalized names before building a request.
+        var names = catalog.Capabilities.Select(definition => definition.Id.Replace('.', '_')).Concat(catalog.Terminals.Select(terminal => terminal.Id))
+            .ToHashSet(StringComparer.Ordinal);
+        var offers = new List<AssistantExternalToolOffer>(capacity);
+        foreach (var family in families)
+        {
+            var reference = new AssistantCapabilityReference(family.Id, family.Version);
+            if (reserved is not null && !reserved.Any(tool => tool.Capability == reference)) continue;
+            var available = await registry[reference].Source.ListExternalToolsAsync(reference, context, ct);
+            foreach (var offer in available)
+            {
+                if (offer.Capability != reference || !ValidExternalAlias(offer.Name) || string.IsNullOrWhiteSpace(offer.Description) ||
+                    !ValidExternalSelection(offer.Selection) || !actorPermissions.Contains(offer.RequiredPermission) ||
+                    reserved is not null && (!context.RequiredPermissions.Actor.Contains(offer.RequiredPermission, StringComparer.Ordinal) ||
+                        !reserved.Contains(Reserve(offer))) ||
+                    !ValidSchema(offer.InputSchemaJson) || !names.Add(offer.Name)) continue;
+                offers.Add(offer);
+                if (offers.Count == capacity) return offers;
+            }
+        }
+        return offers;
+    }
+
+    public static AiAssistantExternalToolReservation Reserve(AssistantExternalToolOffer offer) =>
+        new(offer.Capability, offer.Name, offer.RequiredPermission, offer.Selection);
+
+    public static bool IsExternalToolScope(AssistantChannelContext context, AssistantAttachmentKind attachment) =>
+        context is { ChannelId: "home", SubjectUserId: null } && attachment == AssistantAttachmentKind.None;
+
+    public static bool ValidExternalAlias(string? alias) =>
+        alias is { Length: >= 1 and <= 64 } && alias.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');
+
+    public static bool ValidExternalSelection(string? selection) =>
+        selection is { Length: >= 1 and <= 512 } && !string.IsNullOrWhiteSpace(selection);
+
     private static bool ValidDefinition(AssistantCapabilityDefinition definition) =>
         !string.IsNullOrWhiteSpace(definition.Id) && definition.Version > 0 && Enum.IsDefined(definition.Kind) && Enum.IsDefined(definition.Attachment) &&
+        (!definition.ExternalToolFamily || definition is { Kind: AssistantCapabilityKind.Read, OfferedInHome: true } && definition.RequiredPermissions.Subject.Count == 0) &&
         !string.IsNullOrWhiteSpace(definition.Description) && ValidSchema(definition.InputSchemaJson) && ValidSchema(definition.OutputSchemaJson) &&
         definition.Budget is { InputBytes: > 0, OutputBytes: > 0, MaximumItems: > 0, TimeoutSeconds: > 0 } &&
         definition.RequiredPermissions.Actor.Concat(definition.RequiredPermissions.Subject).All(permission => !string.IsNullOrWhiteSpace(permission));

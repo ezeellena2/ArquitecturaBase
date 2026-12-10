@@ -20,6 +20,16 @@ public sealed record AiAssistantExecutionProfileSnapshot(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DocumentRequestId { get; init; }
+
+    /// <summary>Only the approved selections and their actor permissions. Descriptions and schemas are read from the owner.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AiAssistantExternalToolReservation>? ExternalTools { get; init; }
+}
+
+public sealed record AiAssistantExternalToolReservation(AssistantCapabilityReference Capability, string Name, string RequiredPermission,
+    string Selection)
+{
+    public override string ToString() => "AiAssistantExternalToolReservation { Content = [REDACTED] }";
 }
 
 /// <summary>Sealed as a number: Interpret is omitted. The technical purposes (audio and documents) have no capabilities, terminals or history.</summary>

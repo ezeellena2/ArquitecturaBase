@@ -1,7 +1,7 @@
 # Plan maestro: interruptores de módulos por instalación, diagnóstico de WhatsApp, bases externas por túnel y conexiones MCP
 
 Fecha: **2026-12-07**  
-Estado: **propuesta lista para revisión de diseño (lienzos en Claude) e implementación por etapas**.
+Estado al **2026-12-10**. **ADR aceptados y diseños elegidos. MW7 y EC-10 tienen cierre local verificado. Las Etapas 1 y 2 están implementadas y verificadas en `main` local. Las Etapas 3 y 4 están implementadas localmente y quedan para revisión del titular.**
 
 ## 1. Objetivo y alcance
 
@@ -26,13 +26,12 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md), la [auditoría documental](../guides
 | Tableros visuales (3 lienzos) | Artifact privado de Claude (`Sistema visual — ArquitecturaBase`) → `ArquitecturaBaseFront/docs/design/*.md` + `.artifacts/antigravity/<etapa>/*.png` | **Claude** dibuja los 3 tableros con la biblioteca `ArquitecturaBase UI`, **el usuario elige** cada variante y Claude registra la especificación elegida en `docs/design/`. |
 | Reglas funcionales de área e instrucciones locales | `docs/features/*.md`, `AGENTS.md` / `CLAUDE.md` por carpeta y mapas de instrucciones | **Junto con el código de cada etapa** (nunca antes de implementar, para no mezclar propuestas con reglas vigentes). |
 
-### Orden de ejecución recomendado
+### Orden de ejecución
 
-1. **En paralelo desde hoy:**
-   - **Claude** revisa los 3 ADR propuestos y dibuja en el Artifact los **3 lienzos** especificados en las secciones 5, 6 y 7 (`Lienzo 1: Configuración › WhatsApp · Zona Conexión`, `Lienzo 2: Configuración › Bases externas`, `Lienzo 3: Configuración › Conexiones MCP`).
-   - **Antigravity** programa la **Etapa 1** recién con **MW7 terminado** (AB-300, el cierre; MW8 es el multitenant y no hace falta esperarlo) ([mensajería con Wolverine y Hangfire](2026-11-27-produccion-por-cliente.md#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07)): toca `Program.cs` y los registros de cada módulo, que MW está cambiando, y su «apagado no registra handlers ni jobs» depende de cómo cierre MW. No necesita lienzo: el interruptor `Modules:<Módulo>:Enabled` no introduce ninguna pantalla nueva, sólo apaga lo no instalado.
-2. Una vez elegidos y registrados los tableros en `ArquitecturaBaseFront/docs/design/`:
-   - **Antigravity** programa la **Etapa 2** (zona «Conexión» de WhatsApp), la **Etapa 3** (`Modules/ExternalDatabases` + `src/features/external-databases` + soporte de sidecar en `provision-azure.sh`) y la **Etapa 4** (`Modules/Mcp` + `src/features/mcp` + arnés mock de calificación).
+1. Empezar la **Etapa 1** después de **MW7 y EC-10**, una vez integrados y verificados en `main` local. La composición de `Program.cs` y los registros de cada módulo se apoyan en el cierre de Wolverine y Hangfire ([MW7, AB-300](2026-11-27-produccion-por-cliente.md#cortes)). MW7 ya tiene revalidación local y su publicación y medición en Azure siguen en el plan de producción. El estado de [EC-10](2026-12-08-escalabilidad-consultas-y-carga.md) se sigue en el plan de escalabilidad. La Etapa 1 usa las pantallas existentes.
+2. Revisar la Etapa 1 antes de seguir con la **Etapa 2** (Conexión de WhatsApp), la **Etapa 3** (Bases externas) y la **Etapa 4** (Conexiones MCP). Hacer un corte por etapa y comparar cada pantalla con el diseño elegido de la sección 9 antes de cerrar.
+
+La [verificación de los dos chats y del prompt original](../reviews/2026-12-07-antigravity-verificacion-plan-empresas-tuneles-mcp.md#revalidación-del-09122026) deja el estado de los tickets y el alcance de la discusión previa sobre repositorios privados y código por empresa.
 
 ---
 
@@ -40,7 +39,7 @@ Siguiendo [`docs/AGENTS.md`](../AGENTS.md), la [auditoría documental](../guides
 
 > **Aceptados el 2026-12-07** como [0040](../decisions/0040-modulos-habilitados-por-instalacion.md), [0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md) y [0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md), con los ajustes de la revisión: la convención de rutas en lugar del `IControllerFeatureProvider`, los permisos efectivos de SQL (`fn_my_permissions`), un sidecar por túnel, `HostNameInCertificate`, el puerto hacia el módulo recién con su primer consumidor, el tope de herramientas en Configuración, la comparación del esquema antes de invocar y la exclusión de lecturas sensibles en los dos sentidos. Lo que sigue es el borrador; **mandan los ADR**.
 
-El índice actual llega hasta el [ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md). Antes de tocar código se formalizan tres ADR nuevos con el formato canónico de [`docs/decisions/README.md`](../decisions/README.md):
+Los tres ADR aceptados están en el [índice de decisiones](../decisions/README.md). Las subsecciones siguientes conservan los borradores de la revisión original.
 
 ### ADR 0040 (propuesto) — Habilitación de módulos opcionales por instalación (`Modules:<Módulo>:Enabled`)
 
@@ -88,7 +87,7 @@ El índice actual llega hasta el [ADR 0039](../decisions/0039-mensajeria-con-wol
 
 ## 4. Etapa 1 — Especificación técnica: interruptor uniforme `Modules:<Módulo>:Enabled`
 
-**Requiere lienzo:** **No** (no crea pantallas ni controles nuevos; oculta limpiamente los módulos apagados). Se puede programar de inmediato.
+La Etapa 1 reutiliza las pantallas y controles existentes y oculta lo que pertenece a un módulo apagado.
 
 ### 4.1. Claves de configuración y valores por defecto
 
@@ -106,11 +105,11 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
 }
 ```
 
-- En `Program.cs`, un método local o extensión `builder.Configuration.IsModuleEnabled("<Módulo>", defaultValue)` decide si se ejecuta el bloque `Add<Módulo>Application().Add<Módulo>Infrastructure(...).Add<Módulo>Api()`.
+- `Program.cs` captura las banderas en `ModuleSwitches` al arrancar. `IsModuleEnabled("<Módulo>")` decide si se ejecuta el bloque de registro de las tres capas.
 - Los canales de respaldo del núcleo en `Application/DependencyInjection.cs` (`Disabled*` / `Unavailable*` con `TryAdd*`) quedan activos automáticamente cuando un módulo no se compone:
   - Sin `WhatsApp`: `UnavailableWhatsAppLoginCodeSender`, `DisabledWhatsAppInvitationSender`, `DisabledPhoneNumberVerificationNotifier`; `LoginMethodsService` y `PhoneNumberLinker` reportan canal no disponible sin errores `500`.
   - Sin `BusinessForms`: los puertos `IStructured*` del núcleo conservan sus implementaciones vacías/deshabilitadas; `ArtificialIntelligence` y `WhatsApp` siguen funcionando sin formularios.
-  - Sin `ArtificialIntelligence`: `GET /api/presentation` no incluye `"assistant"` en `installedFeatures` y `AuthenticatedHome` muestra `DashboardPage`.
+  - Sin `ArtificialIntelligence`: `GET /api/settings/presentation` no incluye `"assistant"` en `installedFeatures` y `AuthenticatedHome` muestra `DashboardPage`.
   - Sin `Arca`: no se exige `Arca:SecretProtection`, no corren los workers ni el chequeo de Chromium, y `BusinessForms` opera sin el emisor `ArcaStructuredRecordIssuer` ni los catálogos de padrón.
   - Sin `Helpdesk`: no corren los envíos a Jira ni se ofrece «Reportar el problema» en avisos de error.
 
@@ -125,7 +124,7 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
 
 ### 4.3. Costuras del SPA (`ArquitecturaBaseFront`)
 
-1. **Tokens uniformes en `installedFeatures` (`GET /api/presentation`):**
+1. **Tokens uniformes en `installedFeatures` (`GET /api/settings/presentation`):**
    - Mantener los existentes: `"whatsapp"`, `"forms"`, `"form-library"`, `"assistant"`, `"helpdesk"`.
    - Agregar `ArcaClientCapabilitySource` (`"arca"`) en `Modules/Arca` (y en Etapas 3 y 4 `"external-databases"` y `"mcp"`).
 2. **Guardia de ruta por módulo en `src/auth/ProtectedRoute.tsx` y `src/app/routes.tsx`:**
@@ -157,7 +156,7 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
 ### 4.5. Pruebas de la Etapa 1
 
 - **Backend (`IntegrationTests` + `ArchitectureTests`):**
-  - `DisabledModuleIntegrationTests`: levanta `WebApplicationFactory` apagando de a uno cada módulo (`Modules:<Módulo>:Enabled = false`, sin su anillo `SecretProtection` en los que lo usan) y verifica arranque limpio, `404 ProblemDetails` en sus rutas, ausencia en OpenAPI, ausencia de permisos en `/api/auth/me` y `/api/roles/permissions`, ausencia de su token en `/api/presentation` y ausencia de sus `IHostedService`.
+  - `DisabledModuleIntegrationTests` usa `ApiFactory` y apaga de a uno cada módulo (`Modules:<Módulo>:Enabled = false`, sin su anillo `SecretProtection` en los que lo usan). Comprueba el arranque, `404 ProblemDetails` en sus rutas, su ausencia en OpenAPI, los permisos efectivos en `/api/me`, el catálogo en `/api/permissions`, el token en `/api/settings/presentation` y la ausencia de sus `IHostedService`.
   - Caso combinado clave: `Modules:WhatsApp:Enabled = false` con `BusinessForms` + `ArtificialIntelligence` + `Arca` en `true`, verificando que formularios web y asistente en `Inicio` funcionan de punta a punta.
 - **Frontend (`Vitest` + `Playwright`):**
   - Tests unitarios de `ProtectedRoute`, `navigation`, `AuthenticatedHome`, `FormOverviewShell`, `ProfilePage` y `UsagePage` variando `installedFeatures`.
@@ -172,9 +171,7 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
 ### 5.1. Contrato de backend
 
 - Los secretos (`AccessToken`, `AppSecret`, `WebhookVerifyToken`) **permanecen en secretos de entorno** (un System User de Meta por instalación con alcance exclusivo a su WABA). Nunca se leen desde la base ni se devuelven en respuestas HTTP.
-- Nuevo endpoint de diagnóstico de solo lectura en `src/ArquitecturaBase.Api/Modules/WhatsApp/Controllers/`:
-  - `GET /api/whatsapp/settings/connection` — requiere `[HasPermission(Permissions.SettingsManage)]`.
-  - `POST /api/whatsapp/settings/connection/check` (o parámetro de refresco explícito con cuota de `RateLimiter` por operador) para volver a consultar a Meta a pedido.
+- `GET /api/whatsapp/settings/connection` lee la conexión y vuelve a comprobarla a pedido. Usa el permiso `settings.manage`, dos lecturas por operador cada 30 segundos y el ProblemDetails común con `Retry-After` cuando se agota la cuota.
 - Respuesta `WhatsAppConnectionStatusResponse`:
   - `state`: `"connected"` | `"not_configured"` | `"degraded"`
   - `displayPhoneNumber`: texto formateado o `null`
@@ -182,12 +179,12 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
   - `phoneNumberId`: identificador configurado o `null`
   - `wabaId`: identificador de cuenta comercial o `null`
   - `graphApiVersion`: versión activa (ej. `"v25.0"`)
-  - `metaAppId` y `metaAppName`: obtenidos vía `GET /{version}/debug_token?input_token={token}&access_token={token}` (`data.app_id`, `data.application`), o `null` si falta token
+  - `metaAppId` y `metaAppName` salen de `data.app_id` y `data.application` de `GET /{version}/debug_token`. El token operativo es el que se inspecciona. Meta autentica esa consulta con la credencial de la propia app, armada con su ID público y el `AppSecret` que ya tiene la instalación. El ID se toma de la única app suscripta de la WABA o de `WhatsApp:MetaAppId` si hace falta identificarla. [Referencia de Meta](https://developers.facebook.com/docs/graph-api/reference/debug_token).
   - `webhookCallbackUrl`: URL reportada por `webhook_configuration` del número/WABA en Meta, o `null`
   - `secrets`: presencia booleana (`hasAccessToken`, `hasAppSecret`, `hasWebhookVerifyToken` — jamás valores ni sufijos)
   - `templates`: lista con estado en Meta (`approved`, `pending`, `rejected`, `missing`, `unknown`) para las plantillas configuradas (`LoginCode`, `Invitation`)
-  - `checkedAtUtc`: instante UTC de la comprobación (`TimeProvider`)
-  - `issueCode`: código estable traducible si Meta rechazó el token, venció el permiso o falló la red.
+  - `checkedAtUtc` es el instante UTC de la comprobación y `tokenExpiresAtUtc` es el vencimiento informado por Meta, cuando está disponible.
+  - `issueCode` identifica problemas de credenciales, permisos, aplicación, número o webhook. Una falla transitoria de Meta responde con ProblemDetails 503 para que la pantalla pueda mantener los datos de la comprobación anterior.
 
 ### 5.2. Especificación del Lienzo 1 para Claude (`Configuración › WhatsApp · Zona Conexión`)
 
@@ -202,9 +199,8 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
     - Cuenta de WhatsApp Business (`WABA ID`, como texto)
     - Aplicación de Meta (`Nombre · App ID`, en el mismo valor según regla «nada debajo de otro dato»)
     - Webhook activo en Meta (URL)
-    - Credenciales en el servidor (estado de presencia de token de acceso, secreto de firma y token de webhook: `Cargado` / `Falta`)
-    - Plantillas obligatorias (ingreso e invitación con su estado en Meta)
-    - Última comprobación (fecha y hora numérica en la zona de la instalación: `07/12/2026 14:30`).
+    - Token de acceso, secreto de la app y token del webhook, cada uno en su renglón con `Cargado` o `Falta`.
+    - Plantilla de ingreso y plantilla de invitación, cada una en su renglón con nombre y estado en Meta.
 - **Estados que debe mostrar el tablero en Claude:**
   1. Conectado y completo.
   2. Instalación con el módulo prendido pero sin credenciales cargadas (`Sin configurar`).
@@ -218,15 +214,18 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
 
 **Requiere lienzo:** **Sí — Lienzo 2** (pantalla nueva `Administración › Configuración › Bases externas`, ruta `/configuracion/bases-externas`).
 
+La implementación está documentada en [Bases externas](../features/bases-externas.md). La receta del túnel
+describe las credenciales, el anillo de claves y las opciones de Azure de esta etapa.
+
 ### 6.1. Arquitectura del túnel genérico (`cloudflared`)
 
 Documentada paso a paso para cualquier servidor externo en [`docs/guides/conectar-base-externa-por-tunel.md`](../guides/conectar-base-externa-por-tunel.md):
 
 1. **En el servidor Windows donde vive SQL Server** (sea un servidor físico detrás de una LAN de oficina o un VPS Windows Server en un proveedor cloud):
    - Un login SQL exclusivo de lectura (`db_datareader` sobre la base necesaria; sin `sysadmin`, `db_owner`, `db_datawriter` ni `db_ddladmin`).
-   - Servicio de Windows `cloudflared` con conexión **100 % saliente por HTTPS/QUIC (puerto 443)** que publica `tcp://localhost:1433` bajo un hostname interno protegido por una aplicación Cloudflare Access con **Service Token** (`CF-Access-Client-Id` / `CF-Access-Client-Secret`). No se abre ningún puerto entrante en el router ni en el firewall de Windows.
+   - Servicio de Windows `cloudflared` con conexión **saliente por QUIC o HTTP/2 (puerto 7844)** que publica `tcp://localhost:1433` bajo un hostname interno protegido por una aplicación Cloudflare Access con **Service Token**. Los puertos entrantes del router y del firewall de Windows quedan cerrados.
 2. **En la Container App de la instalación en Azure:**
-   - Sidecar liviano `cloudflare/cloudflared` ejecutando `cloudflared access tcp --hostname <subdominio-tunel> --url 127.0.0.1:<puerto-local> --id <token-id> --secret <token-secret>`.
+   - Sidecar `cloudflare/cloudflared` que ejecuta `access tcp --hostname <subdominio-tunel> --url 127.0.0.1:<puerto-local>` con los secretos de Access en variables de entorno. El cliente sale por HTTPS (puerto 443).
    - Si la empresa tiene **varios servidores SQL Server** (por ejemplo, uno por sucursal), corre un sidecar por túnel, cada uno en su puerto local (`127.0.0.1:14331`, `127.0.0.1:14332`, …) dentro de la misma Container App, y cada uno se da de alta como una fila en `Configuración › Bases externas`.
 
 ### 6.2. Arquitectura del módulo `Modules/ExternalDatabases`
@@ -244,7 +243,7 @@ Documentada paso a paso para cualquier servidor externo en [`docs/guides/conecta
   - `Id` (Guid v7), `Code` (identificador estable único en minúsculas, ej. `erp-central`, `sucursal-norte`), `Name` (nombre visible), `Host`, `Port`, `DatabaseName`, `SqlUserName`, `EncryptedPassword` + metadatos de clave del anillo (`KeyId`, nonce, tag), `TlsMode` (`Strict`, `Mandatory`, `TrustTunnelServerCertificate` permitido únicamente cuando `Host` es `127.0.0.1` porque el tramo de red ya viaja cifrado de punta a punta por `cloudflared` y muchos SQL Server internos usan certificado autofirmado), `CommandTimeoutSeconds` (`3` a `30`, default `10`), `IsEnabled` (`bool`), `LastTestedAtUtc`, `LastTestStatus` (`Untested`, `Succeeded`, `Failed`), `LastTestLatencyMs`, `LastTestErrorCode`, `Revision` (concurrencia optimista → `409 Conflict`), `IAuditable`.
 - **Reglas de seguridad al guardar y al probar (`POST /api/external-databases/{id}/test`):**
   1. **Política de destino:** fuera de `Development`, `Host` solo admite `127.0.0.1` en el rango de puertos locales autorizados para túneles (`ExternalDatabases:AllowedLocalTunnelPortRange`, default `14330–14399`) o hosts incluidos explícitamente en `ExternalDatabases:AllowedHosts` de la configuración del host. Nunca admite `169.254.169.254`, ni el host/puerto de `ConnectionStrings:appdb` ni `ConnectionStrings:cache`.
-  2. **Comprobación activa de solo lectura:** al probar la conexión se abre con `ApplicationIntent=ReadOnly;Connect Timeout=5` y se ejecuta una consulta fija de diagnóstico que verifica `SELECT IS_SRVROLEMEMBER('sysadmin'), IS_SRVROLEMEMBER('serveradmin'), IS_MEMBER('db_owner'), IS_MEMBER('db_datawriter'), IS_MEMBER('db_ddladmin'), IS_MEMBER('db_securityadmin')`. Si cualquiera devuelve `1`, la prueba falla con `ExternalDatabases.Connection.WritePrivilegeDetected` y la conexión no queda habilitada para consultas hasta que se asigne un usuario exclusivamente lector.
+  2. **Comprobación activa de solo lectura:** la conexión abre con `ApplicationIntent=ReadOnly;Connect Timeout=5`. La consulta fija lee permisos efectivos con `fn_my_permissions` y rechaza permisos de escritura, ejecución o administración según el [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
   3. **Resiliencia ante enlaces inestables:** timeouts cortos (`CommandTimeoutSeconds`), `Pooling=true` con `ConnectRetryCount=1` y limpieza de pool ante errores de transporte para que una caída del enlace de internet de la oficina del cliente devuelva `ExternalDatabases.Connection.Unavailable` en pocos segundos sin colgar threads ni afectar al resto de la aplicación.
 - **Rutas HTTP (todas inventariadas en `ExplicitRouteInventoryTests`):**
   - `GET /api/external-databases` (`externaldatabases.read`, paginado/ordenado estándar o tabla con filtros en URL)
@@ -267,12 +266,12 @@ Documentada paso a paso para cualquier servidor externo en [`docs/guides/conecta
     3. `Destino` (`Host:Puerto`, ej. `127.0.0.1:14330`, como texto)
     4. `Base` (`DatabaseName`)
     5. `Estado` (`Activa` / `Pausada`)
-    6. `Última prueba` (`Exitosa · 42 ms`, `Con error`, `Sin probar`)
+    6. `Última prueba` (`Exitosa`, motivo del error o `Sin probar`)
     7. `Probada` (fecha y hora numérica `07/12/2026 14:30` o guión)
-    8. `Acciones` (`⋮` con `Probar conexión`, `Editar`, `Pausar`/`Activar`, y al final separada `Eliminar` con `ConfirmDialog`).
+    8. `Acciones` (íconos de `Probar conexión`, `Editar`, `Pausar` o `Activar` y `Eliminar` con `ConfirmDialog`).
 - **Diálogo de alta / edición (breve y contextual):**
-  - Campos: `Nombre`, `Código`, `Host`, `Puerto`, `Base de datos`, `Usuario SQL`, `Contraseña` (vacía al editar conserva la actual; nunca se precarga), `Modo TLS` (`Picker`, nunca radios), `Tiempo límite (s)`, casilla `Activa`.
-  - Validación junto a cada campo, conflicto `409` conservando el borrador, resultados y errores de prueba en el `Toaster` único abajo a la derecha.
+  - Campos: `Nombre`, `Código`, `Host`, `Puerto`, `Base de datos`, `Usuario SQL`, `Contraseña` (vacía al editar conserva la actual), `Modo TLS` (`Picker`), `Tiempo límite (s)`, `Nombre del certificado` cuando se valida certificado y casilla `Activa`.
+  - Validación junto a cada campo, conflicto `409` conservando el borrador y resultado de la prueba con duración en el `Toaster` único abajo a la derecha.
 - **Estados completos en el tablero:** con datos, carga (esqueleto), vacío inicial («Todavía no hay bases externas»), vacío por búsqueda/filtros, error de carga con reintento, vista de solo lectura (`externaldatabases.read` sin `manage`), sin permiso (`ForbiddenPage`) y diálogo de confirmación de borrado.
 
 ---
@@ -306,7 +305,7 @@ Documentada paso a paso para cualquier servidor externo en [`docs/guides/conecta
    - Guarda el catálogo descubierto en `McpConnectionTools` con `IsEnabled = false` por defecto, calculando `SchemaSha256` sobre la forma canónica de parámetros escalares admitidos (`string`, `number`/`integer`, `boolean` y `enum` acotado; herramientas con objetos anidados arbitrarios o sin esquema válido se marcan como no compatibles con `MCP-1`).
    - Si en un re-descubrimiento posterior cambia el esquema de una herramienta habilitada (`SchemaSha256` distinto), la herramienta pasa automáticamente a estado `Requiere revisión` y no se ofrece ni ejecuta hasta que un administrador verifique el cambio y la vuelva a aprobar.
 3. **Presupuesto y blindaje contra prompt injection:**
-   - Máximo **4 herramientas MCP habilitadas en total por instalación** (constante de política validada en dominio/aplicación) para no degradar la selección de herramientas del asistente.
+   - El tope de herramientas habilitadas por instalación se lee de Configuración. Vale 4 por defecto y admite de 1 a 4.
    - Para habilitar una herramienta, el administrador debe completar obligatoriamente:
      - **Descripción para el asistente** (`AdminDescription`, 10 a 300 caracteres, escrita por el administrador: **el LLM jamás recibe la `description` cruda del servidor MCP externo**);
      - **Permiso requerido** (`RequiredPermissionCode`, elegido del `IPermissionCatalog` activo, por defecto `ai.assistant.use` o un permiso más específico del catálogo para restringir qué operadores pueden consultarla).
@@ -321,12 +320,12 @@ Documentada paso a paso para cualquier servidor externo en [`docs/guides/conecta
 
 - **Ruta y menú:** `/configuracion/mcp`, dentro de `Administración › Configuración`, visible con `permission: "mcp.read"` y `feature: "mcp"`.
 - **Estructura de la pantalla (una tarea clara, piezas de `ArquitecturaBase UI`):**
-  - Encabezado `Page` «Conexiones MCP» con contador o indicador discreto de herramientas activas sobre el máximo de la instalación (`X / 4` en dato, sin leyenda explicativa) y acción primaria `Agregar conexión` (con `mcp.manage`).
-  - Listado de conexiones en tabla (o selección de conexión con su tabla de herramientas descubiertas en vista maestro/detalle o página hija `/configuracion/mcp/:connectionId` — **punto para que Claude proponga la variante más limpia según el estándar visual, evitando modales para elegir o acumular tablas largas**):
-    - **Datos de cada conexión:** `Nombre`, `Dirección HTTPS`, `Autenticación` (`Sin clave` / `Bearer` / `Encabezado`), `Estado` (`Activa` / `Pausada`), `Herramientas activas`, `Última comprobación`, `Acciones` (`⋮`: `Descubrir herramientas`, `Editar conexión`, `Pausar`/`Activar`, `Eliminar`).
-    - **Tabla de herramientas de una conexión:** `Herramienta` (`toolName`), `Compatibilidad` (`Compatible` / `Esquema no escalar` / `Esquema cambió`), `Permiso requerido`, `Descripción para el asistente`, `Estado` (`Habilitada` / `Apagada` / `Requiere revisión`), `Acciones` (`Configurar y habilitar` / `Deshabilitar`).
+  - Encabezado `Page` «Conexiones MCP» con el contador «{n} de {tope} herramientas activas» y la acción primaria `Agregar conexión` (con `mcp.manage`).
+  - Listado de conexiones en tabla y página hija `/configuracion/mcp/:connectionId`.
+    - **Datos de cada conexión:** `Nombre`, `Dirección`, `Autenticación`, `Estado`, `Herramientas activas` y `Comprobada`. Las acciones de fila usan íconos. El menú `⋮` vive en el encabezado del detalle.
+    - **Tabla de herramientas de una conexión:** `Herramienta`, `Compatibilidad` (`Compatible`, `Esquema no escalar`, `Esquema cambió` o `Modifica datos`), `Permiso requerido`, `Descripción para el asistente`, `Estado` y `Acciones`.
   - **Diálogo de conexión:** `Nombre`, `URL HTTPS`, `Autenticación` (`Picker`: Sin autenticación / Token Bearer / Encabezado personalizado), `Nombre del encabezado` (si aplica), `Secreto / Token` (write-only), casilla `Activa`.
-  - **Diálogo de habilitación de herramienta:** muestra el nombre técnico y los parámetros escalares detectados en `DataList` (solo lectura), `Picker` de `Permiso requerido` (del catálogo de permisos), campo obligatorio `Descripción para el asistente` y confirmación de aprobación del esquema actual.
+  - **Diálogo de habilitación de herramienta:** muestra el nombre técnico y los parámetros escalares en `DataList`, el `Picker` de permisos del catálogo y la descripción para el asistente prellenada con la del servidor. Habilitar aprueba el esquema mostrado. El diálogo de revisión compara los parámetros que cambiaron.
 - **Estados completos en el tablero:** carga, vacío sin conexiones, conexión recién creada aún sin descubrir herramientas, herramientas descubiertas con el tope `4/4` alcanzado (motivo de apagado en tooltip sobre el control según regla «el motivo de lo apagado»), herramienta con esquema cambiado (`Requiere revisión`), error de conexión al servidor MCP con reintento, vista solo lectura (`mcp.read`), `ForbiddenPage` y `409`.
 
 ---
@@ -405,10 +404,49 @@ ArquitecturaBaseFront/
 | Etapa | Alcance | Bloqueante previo | Estado |
 |---|---|---|---|
 | **Etapa 0** | Aprobar ADR `0040`, `0041` y `0042` | Revisión del titular / Claude | Aceptados el 2026-12-07 |
-| **Etapa 1** | Interruptor `Modules:<Módulo>:Enabled` en los 5 módulos existentes + tests | ADR `0040` aceptado (sin lienzo) y **MW7 terminado** (AB-300) | Espera a MW7 |
-| **Etapa 2** | Zona «Conexión» en `Configuración › WhatsApp` | Lienzo 1 elegido (WC, 2026-12-07): [`whatsapp-conexion.md`](../../../ArquitecturaBaseFront/docs/design/whatsapp-conexion.md) | Sigue a la Etapa 1 |
-| **Etapa 3** | Módulo `ExternalDatabases` + pantalla `Bases externas` + sidecar en `provision-azure.sh` | ADR `0041` aceptado; Lienzo 2 elegido (BE, 2026-12-07): [`bases-externas.md`](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) | Sigue a la Etapa 1 |
-| **Etapa 4** | Módulo `Mcp` (`MCP-1` en `Inicio`) + pantalla `Conexiones MCP` + arnés mock | ADR `0042` aceptado; Lienzo 3 elegido (MC, ruta hija, 2026-12-07): [`conexiones-mcp.md`](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md) | Sigue a la Etapa 1 |
+| **Etapa 1** | Interruptor `Modules:<Módulo>:Enabled` en los 5 módulos existentes y sus pruebas | ADR `0040`, MW7 (AB-300) y EC-10 integrados y verificados en `main` local | Implementada y verificada localmente el 2026-12-09. Queda para revisión del titular. |
+| **Etapa 2** | Zona «Conexión» en `Configuración › WhatsApp` | Lienzo 1 elegido (WC, 2026-12-07): [`whatsapp-conexion.md`](../../../ArquitecturaBaseFront/docs/design/whatsapp-conexion.md) | Implementada y verificada localmente el 2026-12-09. Queda para revisión del titular. |
+| **Etapa 3** | Módulo `ExternalDatabases` + pantalla `Bases externas` + sidecar en `provision-azure.sh` | ADR `0041` aceptado; Lienzo 2 elegido (BE, 2026-12-07): [`bases-externas.md`](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) | Implementada localmente. Queda para revisión del titular. |
+| **Etapa 4** | Módulo `Mcp` (`MCP-1` en `Inicio`) + pantalla `Conexiones MCP` + arnés mock | ADR `0042` aceptado; Lienzo 3 elegido (MC, ruta hija, 2026-12-07): [`conexiones-mcp.md`](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md) | Implementada en `main` local el 2026-12-10. Queda para revisión del titular. |
+
+**Reactivación con cola pendiente.** El hook `IMissingHandler` de Wolverine vuelve a programar el mismo mensaje durable si vence con su módulo apagado. La integración hace vencer un aviso de WhatsApp y un mensaje del núcleo con WhatsApp apagado. Comprueba que corre el mensaje del núcleo y, al volver a prender el módulo, que se ejecuta el handler de WhatsApp.
+
+**Verificación local de la Etapa 1.** El build del backend quedó sin advertencias y pasaron 8.837 unitarios, 276 pruebas de arquitectura y 131 integraciones. Con WhatsApp apagado pasaron el acceso por correo, la publicación y carga web de un formulario y la lectura de su respuesta en planilla, detalle y aprobación. El asistente en Inicio completó una consulta con el proveedor de prueba y ARCA respondió a la lectura de su conexión. En el frontend pasaron 6.814 tests y 16 escenas de perfil y navegación, incluidas las de WhatsApp apagado en escritorio y celular. La revisión visual ampliada pasó 149 de 155 escenas. Los seis fallos de Soporte también se reprodujeron en el frontend anterior a esta etapa (`4ba74ed8`) y corresponden a dos capturas de Jira sin respuesta y cuatro recorridos móviles de «Sigue pasando». El aprovisionamiento se verificó con una simulación local.
+
+**Verificación local de la Etapa 2.** Pasaron 84 integraciones del área y los 10 casos del diagnóstico final con respuestas controladas de Meta. También pasaron los 8.837 unitarios y las 276 pruebas de arquitectura. En el frontend pasaron 74 pruebas focales, 65 reglas de arquitectura y las 30 escenas de Configuración › WhatsApp. La comprobación de altura mantiene la banda, los once renglones y el inicio de la zona siguiente en español e inglés, a 320, 390 y 1.440 px. La prueba del contrato lee las diez respuestas HTTP exportadas, incluida la conexión con el número fuera de la cuenta configurada.
+
+**Verificación local de la Etapa 3.** Compilación sin advertencias y modelo EF al día. Pasaron 8.858 unitarios y
+27 integraciones, incluidas las pruebas de HTTP, SQL Server 2022, destinos internos, OpenAPI e inventario de rutas
+con el módulo apagado. Las cuatro reglas que fallaron en la primera corrida de arquitectura quedaron verificadas
+al repetir sus 29 casos. Las cinco muestras del contrato HTTP vienen del arnés real de la Api con PostgreSQL y
+Redis.
+
+La compilación de producción, TypeScript, lint y las 169 pruebas focales del front pasaron. La corrida visual
+general registró 1.529 casos correctos de 1.558. Veintiocho diferencias coincidieron con la Etapa 2 y un caso
+intermitente de Formularios pasó al repetirlo aislado. Las 14 escenas BE1–BE5 pasaron en esa corrida.
+La prueba del límite 429 de formularios faltantes también falla en la base anterior a esta etapa.
+
+La plantilla de Azure se probó en seco con varios sidecars, secretos por referencia y conservación de otros
+contenedores. También arrancaron dos procesos de cloudflared con puertos de loopback distintos en una misma
+red aislada. Quedan la prueba de un túnel real y la revisión del control de salida si la instancia SQL redirige
+conexiones durante el login. [Receta operativa](../guides/conectar-base-externa-por-tunel.md).
+
+La restauración normal de NuGet señala dos avisos en dependencias compartidas preexistentes. El build de la
+verificación usó los paquetes restaurados en una ejecución local con `-p:NuGetAudit=false`.
+[ASP.NET Core Identity](https://github.com/advisories/GHSA-47j5-f64q-w7xc),
+[Microsoft.Bcl.Cryptography](https://github.com/advisories/GHSA-jhxf-6qff-p2jg).
+
+La pasada visual general obtuvo 1.514 escenas aprobadas y 30 fallidas. Se reprodujeron 28 fallos en la copia de Etapa 1, repartidos entre Apariencia, Asistente, chat de Formularios, Soporte, Datos de personas, sesión y Flows. Los dos casos de vista previa del borrador pasaron al repetirlos con ambas versiones. Las 30 escenas de Configuración › WhatsApp pasaron también en la corrida general.
+
+**Verificación local de la Etapa 4.** API y proyectos de prueba compilaron sin advertencias. El modelo de EF coincide
+con la migración `McpConnections`. Pasaron 8.885 unitarios, 277 reglas de arquitectura, 23 casos de MCP, 10 de rutas y módulos apagados
+y 67 contratos de proveedores simulados. El arnés MCP pasó sus cinco casos sin conexiones externas. El front consume
+cinco respuestas capturadas de la API con PostgreSQL y Redis, verificadas junto con los permisos y estados del lienzo.
+El build de producción y las 65 reglas de arquitectura del front pasaron.
+
+Las 16 escenas de MCP pasaron en español e inglés. En la pasada visual general pasaron 1.542 de 1.574 casos.
+Se mantienen 28 diferencias registradas en etapas anteriores. Los otros cuatro casos pasaron al repetirlos
+aislados con las mismas referencias. Queda pendiente la validación con un servidor MCP real.
 
 **Tableros elegidos (2026-12-07).** Las especificaciones de las secciones 5.2, 6.3 y 7.3 quedan reemplazadas por los documentos de `ArquitecturaBaseFront/docs/design/` de la tabla; donde difieren, manda el diseño. Las diferencias que cambian el contrato:
 

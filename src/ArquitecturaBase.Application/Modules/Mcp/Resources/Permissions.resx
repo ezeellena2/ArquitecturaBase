@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Area.mcp" xml:space="preserve"><value>Conexiones MCP</value></data>
+  <data name="Permission.mcp.read" xml:space="preserve"><value>Ver conexiones MCP</value></data>
+  <data name="Permission.mcp.manage" xml:space="preserve"><value>Administrar conexiones MCP</value></data>
+  <data name="PermissionDescription.mcp.read" xml:space="preserve"><value>Ver conexiones y herramientas MCP.</value></data>
+  <data name="PermissionDescription.mcp.manage" xml:space="preserve"><value>Configurar conexiones, descubrir y habilitar herramientas MCP.</value></data>
+  <data name="StatusInvalid" xml:space="preserve"><value>Elegí un estado de la lista.</value></data>
+  <data name="NameInvalid" xml:space="preserve"><value>Ingresá un nombre válido.</value></data>
+  <data name="UrlInvalid" xml:space="preserve"><value>Ingresá una dirección HTTPS válida sin credenciales, consulta ni fragmento.</value></data>
+  <data name="AuthModeInvalid" xml:space="preserve"><value>Elegí un modo de autenticación.</value></data>
+  <data name="HeaderInvalid" xml:space="preserve"><value>Ingresá un nombre permitido para el encabezado.</value></data>
+  <data name="SecretInvalid" xml:space="preserve"><value>Ingresá un secreto con caracteres válidos.</value></data>
+  <data name="SecretRequired" xml:space="preserve"><value>Ingresá el secreto para esta dirección y modo de autenticación.</value></data>
+  <data name="DescriptionInvalid" xml:space="preserve"><value>Ingresá una descripción de 10 a 300 caracteres.</value></data>
+  <data name="SchemaInvalid" xml:space="preserve"><value>Volvé a cargar la herramienta para revisar su esquema actual.</value></data>
+  <data name="ExternalEvidence" xml:space="preserve"><value>Dato externo</value></data>
+</root>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Area.mcp" xml:space="preserve"><value>MCP connections</value></data>
+  <data name="Permission.mcp.read" xml:space="preserve"><value>View MCP connections</value></data>
+  <data name="Permission.mcp.manage" xml:space="preserve"><value>Manage MCP connections</value></data>
+  <data name="PermissionDescription.mcp.read" xml:space="preserve"><value>View MCP connections and tools.</value></data>
+  <data name="PermissionDescription.mcp.manage" xml:space="preserve"><value>Configure connections, discover and enable MCP tools.</value></data>
+  <data name="StatusInvalid" xml:space="preserve"><value>Choose a status from the list.</value></data>
+  <data name="NameInvalid" xml:space="preserve"><value>Enter a valid name.</value></data>
+  <data name="UrlInvalid" xml:space="preserve"><value>Enter a valid HTTPS address without credentials, a query or a fragment.</value></data>
+  <data name="AuthModeInvalid" xml:space="preserve"><value>Choose an authentication mode.</value></data>
+  <data name="HeaderInvalid" xml:space="preserve"><value>Enter an allowed header name.</value></data>
+  <data name="SecretInvalid" xml:space="preserve"><value>Enter a secret with valid characters.</value></data>
+  <data name="SecretRequired" xml:space="preserve"><value>Enter the secret for this address and authentication mode.</value></data>
+  <data name="DescriptionInvalid" xml:space="preserve"><value>Enter a description of 10 to 300 characters.</value></data>
+  <data name="SchemaInvalid" xml:space="preserve"><value>Reload the tool to review its current schema.</value></data>
+  <data name="ExternalEvidence" xml:space="preserve"><value>External data</value></data>
+</root>

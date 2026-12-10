@@ -1,0 +1,40 @@
+# Conexiones MCP
+
+**Administración › Configuración › Conexiones MCP** registra servidores Streamable HTTP y gobierna qué herramientas de
+lectura puede usar el asistente de Inicio. El módulo se habilita con `Modules:Mcp:Enabled`. La presentación publica
+`mcp` al habilitarlo. `mcp.read` permite ver las conexiones y sus herramientas. `mcp.manage` incluye ese permiso y
+permite administrarlas.
+
+## Conexiones y herramientas
+
+Cada conexión tiene una dirección HTTPS pública, autenticación opcional y estado. Guardá el secreto en su campo
+correspondiente. La dirección se muestra en la lista y admite el endpoint sin una consulta ni credenciales embebidas.
+Al cambiar el endpoint o el tipo de autenticación de una conexión con clave, la Api pide la credencial de ese destino.
+Pausar la conexión deja sus herramientas fuera del asistente y conserva su configuración.
+
+**Descubrir herramientas** abre una sesión, lista el catálogo y guarda el resultado de la comprobación. Las nuevas
+quedan apagadas. Un esquema con parámetros anidados o restricciones que MCP-1 no puede representar queda fuera de
+las opciones. Las indicaciones de escritura del servidor bloquean la habilitación. El administrador revisa la
+descripción, el esquema y el permiso antes de habilitar. Guardar usa la revisión del registro. Habilitar también
+verifica el sello del esquema mostrado.
+
+El permiso requerido, la descripción aprobada y los parámetros normalizados forman el contrato de cada herramienta.
+El asistente ofrece sólo las herramientas habilitadas para la cuenta en una conexión activa. Compara el sello actual
+con lo que el servidor devuelve en la sesión del turno y consulta de nuevo el permiso justo antes de llamar.
+Si cambió el sello, registra **Requiere revisión** y bloquea la llamada.
+El resultado se trata como dato externo, sin autoridad para una operación de escritura. Dentro de un turno, las
+herramientas externas y las lecturas internas sensibles se excluyen mutuamente según la que se usó primero.
+
+## Configuración y prueba local
+
+- `Mcp:MaxEnabledTools` admite de 1 a 4, con 4 por defecto. Cuenta las herramientas habilitadas en la instalación.
+  Al bajar el tope, Inicio deja de ofrecerlas mientras la cantidad habilitada supere el nuevo máximo.
+- `Mcp:TimeoutSeconds` admite de 5 a 15, con 10 por defecto. El transporte lee hasta 256 KB por respuesta
+  y comparte ese presupuesto entre las páginas del catálogo. El descubrimiento admite hasta ocho páginas y
+  128 herramientas por conexión.
+- `Mcp:SecretProtection` lleva un `InstallationId`, `ActiveKeyId` y `Keys:<ActiveKeyId>` de 32 bytes aleatorios en
+  Base64. El provisionador crea el anillo al habilitar el módulo y conserva la clave activa en las siguientes corridas.
+- La calificación local usa `harnesses/assistant-qualification/run.ps1 -CaseSet mcp-read -Mock` con un servidor simulado.
+
+[ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md) ·
+[Lienzo aprobado](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md).

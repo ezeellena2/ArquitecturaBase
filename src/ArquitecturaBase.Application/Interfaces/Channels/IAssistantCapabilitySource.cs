@@ -3,10 +3,13 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Interfaces.Channels;
 
-/// <summary>Versioned local reads/proposals; no persistence or external effects are allowed.</summary>
+/// <summary>Versioned reads and proposals. Only governed external read families offer dynamic tools.</summary>
 public interface IAssistantCapabilitySource
 {
     IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; }
+    Task<IReadOnlyList<AssistantExternalToolOffer>> ListExternalToolsAsync(AssistantCapabilityReference capability,
+        AssistantChannelContext context, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AssistantExternalToolOffer>>([]);
     Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken);
     Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson);
 }

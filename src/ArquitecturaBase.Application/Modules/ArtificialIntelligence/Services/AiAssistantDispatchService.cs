@@ -196,7 +196,7 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                             ? JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0], explanation.Text, explanation.EvidenceIds }, AiAssistantResponsePolicy.JsonOptions)
                             : JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0] }, AiAssistantResponsePolicy.JsonOptions);
                 }
-                else answerJson = JsonSerializer.Serialize(completion.Answer, AiAssistantResponsePolicy.JsonOptions);
+                else answerJson = AiAssistantResponsePolicy.EncodeAnswer(completion.Answer!, completion.Context.InheritedPrivateContext);
                 var evidenceJson = JsonSerializer.Serialize(completion.Context.Evidences, AiAssistantResponsePolicy.JsonOptions);
                 var answer = protector.Protect(turn.OwnerUserId, turn.ConversationId, turn.Id, "answer", turn.PayloadRevision, answerJson);
                 var evidences = protector.Protect(turn.OwnerUserId, turn.ConversationId, turn.Id, "evidences", turn.PayloadRevision, evidenceJson);
