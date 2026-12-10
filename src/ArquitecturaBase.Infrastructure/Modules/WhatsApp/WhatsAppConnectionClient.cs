@@ -102,13 +102,19 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
             ?? CallbackUrl(Text(subscribedApp, "override_callback_uri"))
             ?? CallbackUrl(Text(webhooks, "application"));
         var display = Text(phone.Body, "display_phone_number");
-        var phoneConnected = HasValue(display) && Text(phone.Body, "status") == "CONNECTED"
-            && Text(health, "can_send_message") == "AVAILABLE";
+        var phoneIssue = HasValue(display) && Text(phone.Body, "status") == "CONNECTED"
+            ? Text(health, "can_send_message") switch
+            {
+                "AVAILABLE" => null,
+                "LIMITED" => HasPendingDisplayName(health)
+                    ? WhatsAppConnectionErrors.PhoneDisplayNamePending : WhatsAppConnectionErrors.PhoneMessagingLimited,
+                _ => WhatsAppConnectionErrors.PhoneUnavailable,
+            }
+            : WhatsAppConnectionErrors.PhoneUnavailable;
         var webhookConnected = subscribedApp.ValueKind != JsonValueKind.Undefined && webhook is not null;
         var accountIssue = HasValue(settings.WabaId) && reportedAccountId is not null && !accountMatches
             ? WhatsAppConnectionErrors.AccountMismatch : null;
-        var issue = accountIssue ?? token.IssueCode ?? snapshot.IssueCode
-            ?? (!phoneConnected ? WhatsAppConnectionErrors.PhoneUnavailable : null)
+        var issue = accountIssue ?? token.IssueCode ?? snapshot.IssueCode ?? phoneIssue
             ?? (!webhookConnected ? WhatsAppConnectionErrors.WebhookMissing : null);
         var connected = issue is null && secrets.HasAppSecret && secrets.HasWebhookVerifyToken
             && snapshot.Templates.All(template => template.Status == Approved);
@@ -257,6 +263,17 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
         return entities.ValueKind == JsonValueKind.Array
             ? Text(entities.EnumerateArray().FirstOrDefault(entity => Text(entity, "entity_type") == "WABA"), "id")
             : null;
+    }
+
+    private static bool HasPendingDisplayName(JsonElement health)
+    {
+        const string pendingDisplayName = "Your display name has not been approved yet.";
+        return Value(health, "entities") is { ValueKind: JsonValueKind.Array } entities
+            && entities.EnumerateArray().Any(entity => Text(entity, "entity_type") == "PHONE_NUMBER"
+                && Text(entity, "can_send_message") == "LIMITED"
+                && Value(entity, "additional_info") is { ValueKind: JsonValueKind.Array } details
+                && details.EnumerateArray().Any(detail => detail.ValueKind == JsonValueKind.String
+                    && detail.GetString()!.StartsWith(pendingDisplayName, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static JsonElement Value(JsonElement item, string name) =>

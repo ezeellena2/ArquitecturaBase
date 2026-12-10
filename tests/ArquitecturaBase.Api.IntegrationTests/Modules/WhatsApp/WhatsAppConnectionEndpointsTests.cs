@@ -199,6 +199,34 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await CaptureAsync(response, "account-mismatch");
     }
 
+    [Theory]
+    [InlineData("PHONE_NUMBER", "Your display name has not been approved yet. Your message limit will increase after the display name is approved.", "PhoneDisplayNamePending")]
+    [InlineData("PHONE_NUMBER", "Private Meta detail.", "PhoneMessagingLimited")]
+    [InlineData("WABA", "Your display name has not been approved yet.", "PhoneMessagingLimited")]
+    public async Task A_connected_number_reports_why_messaging_is_limited(
+        string entityType, string metaDetail, string issue)
+    {
+        using var meta = new MetaStub(request => request.RequestUri!.AbsolutePath.EndsWith($"/{PhoneId}", StringComparison.Ordinal)
+            ? Json($$"""
+                {"display_phone_number":"+54 9 351 555 0100","status":"CONNECTED",
+                 "health_status":{"can_send_message":"LIMITED","entities":[
+                   {"entity_type":"WABA","id":"{{WabaId}}"},
+                   {"entity_type":"{{entityType}}","can_send_message":"LIMITED","additional_info":["{{metaDetail}}"]}]},
+                 "webhook_configuration":{"phone_number":"https://example.test/phone-webhook"} }
+                """)
+            : ConnectedMeta(request));
+        await using var host = Host(meta);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var response = await client.GetAsync(Route, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("degraded", body.GetProperty("state").GetString());
+        Assert.Equal($"WhatsApp.Connection.{issue}", body.GetProperty("issueCode").GetString());
+        Assert.Equal("+54 9 351 555-0100", body.GetProperty("displayPhoneNumber").GetString());
+        Assert.DoesNotContain(metaDetail, body.GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_template_is_missing_when_a_language_used_by_the_issuer_is_absent()
     {

@@ -10,6 +10,8 @@ public static class WhatsAppConnectionErrors
     public const string AppUnverified = "WhatsApp.Connection.AppUnverified";
     public const string AccountMismatch = "WhatsApp.Connection.AccountMismatch";
     public const string PhoneUnavailable = "WhatsApp.Connection.PhoneUnavailable";
+    public const string PhoneMessagingLimited = "WhatsApp.Connection.PhoneMessagingLimited";
+    public const string PhoneDisplayNamePending = "WhatsApp.Connection.PhoneDisplayNamePending";
     public const string WebhookMissing = "WhatsApp.Connection.WebhookMissing";
 
     public static readonly Error MetaUnavailable = Error.ServiceUnavailable(
