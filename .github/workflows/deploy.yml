@@ -138,7 +138,8 @@ jobs:
   # Formularios son casi tres cuartos del tiempo. «resto» excluye exactamente lo que corren las otras dos.
   backend:
     name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
-    runs-on: ubuntu-latest
+    # La Api usa Ubuntu 24.04, incluidas sus zonas horarias.
+    runs-on: ubuntu-24.04
     # Los grupos completos de WhatsApp y Formularios superan los 30 min del runner.
     timeout-minutes: 55
     strategy:
