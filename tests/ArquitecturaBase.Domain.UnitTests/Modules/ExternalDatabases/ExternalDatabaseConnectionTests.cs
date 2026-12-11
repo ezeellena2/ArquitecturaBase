@@ -59,6 +59,63 @@ public class ExternalDatabaseConnectionTests
 
     private static ExternalDatabasePassword Secret(string keyId) => new(keyId, [1], [2], [3]);
 
+    [Theory]
+    [InlineData("host")]
+    [InlineData("port")]
+    [InlineData("database")]
+    [InlineData("user")]
+    [InlineData("tls")]
+    [InlineData("certificate")]
+    public void Changing_the_sql_identity_without_a_password_leaves_the_connection_intact(string field)
+    {
+        var original = new ExternalDatabaseTarget("sql.test", 14330, "catalog", "reader",
+            ExternalDatabaseTlsMode.Mandatory, "one.test", 10);
+        var changed = field switch
+        {
+            "host" => original with { Host = "other-sql.test" },
+            "port" => original with { Port = 14331 },
+            "database" => original with { DatabaseName = "other_catalog" },
+            "user" => original with { SqlUserName = "other_reader" },
+            "tls" => original with { TlsMode = ExternalDatabaseTlsMode.Strict },
+            "certificate" => original with { HostNameInCertificate = "other.test" },
+            _ => throw new ArgumentOutOfRangeException(nameof(field)),
+        };
+        var password = Secret("Original");
+        var connection = new ExternalDatabaseConnection(Guid.CreateVersion7(), "original", "Original", original, password, true);
+        var testedAt = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        connection.RecordTest(testedAt, 12, null);
+
+        var result = connection.Update("changed", "Changed", changed, null, false);
+
+        Assert.Equal(ExternalDatabaseErrors.PasswordRequiredForDestination, result.Error);
+        Assert.Equal(original, connection.Target);
+        Assert.Same(password, connection.Password);
+        Assert.Equal("original", connection.Code);
+        Assert.Equal("Original", connection.Name);
+        Assert.True(connection.IsEnabled);
+        Assert.Equal(2, connection.Revision);
+        Assert.Equal(ExternalDatabaseTestStatus.Succeeded, connection.LastTestStatus);
+        Assert.Equal(testedAt, connection.LastTestedAtUtc);
+        Assert.Equal(12, connection.LastTestLatencyMs);
+    }
+
+    [Fact]
+    public void Changing_the_timeout_reuses_the_password_and_invalidates_the_probe()
+    {
+        var target = new ExternalDatabaseTarget("sql.test", 14330, "catalog", "reader",
+            ExternalDatabaseTlsMode.Mandatory, null, 10);
+        var password = Secret("Original");
+        var connection = new ExternalDatabaseConnection(Guid.CreateVersion7(), "original", "Original", target, password, true);
+        connection.RecordTest(new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc), 12, null);
+
+        connection.Update("original", "Original", target with { CommandTimeoutSeconds = 12 }, null, true);
+
+        Assert.Equal(12, connection.Target.CommandTimeoutSeconds);
+        Assert.Same(password, connection.Password);
+        Assert.Equal(3, connection.Revision);
+        Assert.Equal(ExternalDatabaseTestStatus.Untested, connection.LastTestStatus);
+    }
+
     [Fact]
     public void Saving_identical_settings_keeps_the_revision()
     {

@@ -1,17 +1,16 @@
-name: Publicar en un cliente
+name: Publicar un paquete probado
 
-# Promueve a la instalación de un cliente un paquete que ya pasó por dev: la misma imagen y el mismo bundle, sin volver a
-# compilar. Se corre a mano y espera la aprobación del titular en el environment prod-<cliente>
-# (docs/deploy/produccion-por-cliente.md).
+# Promueve la imagen y el bundle de una corrida verde, sin recompilar. Los clientes esperan aprobación del titular.
+# En dev permite volver a un paquete explícito con el control vigente de main.
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Environment del cliente (prod-<cliente>)
+        description: Environment del cliente (prod-<cliente>) o dev para volver a un paquete elegido
         required: true
         type: string
       package-run-id:
-        description: Corrida verde de «Verificar y desplegar Azure dev» cuyo paquete se publica (vacío = la última de main)
+        description: Corrida verde de «Verificar y desplegar Azure dev» (obligatoria en dev, por defecto la última en clientes)
         required: false
         type: string
 
@@ -39,9 +38,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_ENVIRONMENT: ${{ inputs.environment }}
           REQUESTED_RUN: ${{ inputs.package-run-id }}
+          DEV_DEPLOY_ENABLED: ${{ vars.DEV_DEPLOY_ENABLED }}
         run: |
-          [[ "$TARGET_ENVIRONMENT" =~ ^prod-[a-z][a-z0-9]{1,11}$ ]] ||
-            { echo "::error::El environment de un cliente es prod-<cliente>, como lo crea provision-azure.sh."; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main ]] ||
+            { echo "::error::Usá este workflow desde main."; exit 1; }
+          if [[ "$TARGET_ENVIRONMENT" == dev ]]; then
+            [[ "$DEV_DEPLOY_ENABLED" == true ]] ||
+              { echo "::error::La publicación en Dev está deshabilitada."; exit 1; }
+            [[ -n "$REQUESTED_RUN" ]] ||
+              { echo "::error::Indicá la corrida de dev cuyo paquete querés volver a publicar."; exit 1; }
+          elif [[ ! "$TARGET_ENVIRONMENT" =~ ^prod-[a-z][a-z0-9]{1,11}$ ]]; then
+            echo "::error::El environment debe ser dev o prod-<cliente>, como lo crea provision-azure.sh."
+            exit 1
+          fi
           run_id=$REQUESTED_RUN
           if [[ -z "$run_id" ]]; then
             run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main --status success \
@@ -63,7 +72,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    name: Publicar en el cliente
+    name: Publicar en el destino elegido
     needs: package
     permissions:
       contents: read
@@ -73,5 +82,6 @@ jobs:
     with:
       environment: ${{ inputs.environment }}
       package-run-id: ${{ needs.package.outputs.run-id }}
-      whatsapp-webhook-override: true
+      skip-superseded: false
+      whatsapp-webhook-override: ${{ inputs.environment != 'dev' }}
     secrets: inherit

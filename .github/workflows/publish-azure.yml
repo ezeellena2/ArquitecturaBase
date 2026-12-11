@@ -52,7 +52,14 @@ jobs:
       AZURE_REGISTRY: ${{ vars.AZURE_REGISTRY }}
       AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
       AZURE_POSTGRES_SERVER: ${{ vars.AZURE_POSTGRES_SERVER }}
+      AZURE_LOGIN_CODE_HASH_KEY_SECRET_REF: ${{ vars.AZURE_LOGIN_CODE_HASH_KEY_SECRET_REF }}
+      AZURE_WHATSAPP_CUT_PACKAGE: ${{ vars.AZURE_WHATSAPP_CUT_PACKAGE }}
     steps:
+      - name: Obtener el control de publicación
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - name: Recuperar paquete
         uses: actions/download-artifact@v4
         with:
@@ -119,6 +126,15 @@ jobs:
             fi
           done
 
+      - name: Probar y comprobar la compatibilidad del turno de WhatsApp
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --test .github/workflows/publish-azure.test.mjs
+          bash .github/workflows/publish-azure.test.sh
+          node .github/workflows/publish-azure.mjs check
+
       # La imagen sale del manifest y no de una etiqueta calculada: al repetir sólo este job cambia el intento, no el
       # paquete. En un cliente la imagen ya suele estar en el registry compartido; subirla otra vez no cambia nada.
       - name: Subir imagen al registry
@@ -181,19 +197,8 @@ jobs:
         id: revision
         env:
           IMAGE: ${{ steps.image.outputs.target }}
-        run: |
-          mode=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
-            --name "$AZURE_CONTAINER_APP" --query properties.configuration.activeRevisionsMode --output tsv)
-          [[ "$mode" == "Single" ]] || { echo "::error::La Container App debe usar revisiones Single."; exit 1; }
-          api_container=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_CONTAINER_APP" --query 'properties.template.containers[0].name' --output tsv)
-          az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" \
-            --name "$AZURE_CONTAINER_APP" \
-            --container-name "$api_container" \
-            --image "$IMAGE" \
-            --revision-suffix "gh$GITHUB_RUN_ID-a$GITHUB_RUN_ATTEMPT" --output none
-          revision=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
-            --name "$AZURE_CONTAINER_APP" --query properties.latestRevisionName --output tsv)
-          echo "name=$revision" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/workflows/publish-azure.mjs
 
       - name: Esperar revisión nueva lista
         if: steps.current.outputs.deploy == 'true'

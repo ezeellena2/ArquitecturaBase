@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Security;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -91,6 +92,69 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         using var gone = await client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_probe_only_receives_the_password_saved_for_its_sql_destination()
+    {
+        const string replacementPassword = "replacement-test-value";
+        var probe = new RecordingProbe();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(probe))));
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+        var original = new SaveBody("sql-" + Guid.NewGuid().ToString("N"), TestPassword);
+        using var created = await client.PostAsJsonAsync(Route, original, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+        var path = Route + "/" + id;
+        var changed = original with { Port = 14331, Name = "Changed destination", Password = null, ExpectedRevision = 1 };
+
+        using var stale = await client.PutAsJsonAsync(path, changed with { ExpectedRevision = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(ExternalDatabaseErrors.RevisionConflict.Code, (await stale.ReadJsonAsync()).GetProperty("code").GetString());
+
+        using var rejected = await client.PutAsJsonAsync(path, changed, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        var problem = await rejected.ReadJsonAsync();
+        Assert.Equal("ExternalDatabases.Connection.PasswordRequiredForDestination", problem.GetProperty("code").GetString());
+        Assert.NotEmpty(problem.GetProperty("errors").GetProperty("password").EnumerateArray());
+        Assert.DoesNotContain(TestPassword, problem.GetRawText(), StringComparison.Ordinal);
+        await CaptureAsync(rejected, "password-required-for-destination");
+
+        using var afterRejection = await client.GetAsync(path, Ct);
+        var current = await afterRejection.ReadJsonAsync();
+        Assert.Equal(1, current.GetProperty("revision").GetInt64());
+        Assert.Equal(original.Port, current.GetProperty("port").GetInt32());
+        Assert.Equal(original.Name, current.GetProperty("name").GetString());
+        Assert.Empty(probe.Calls);
+        using var originalTest = await client.PostAsync(path + "/test", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, originalTest.StatusCode);
+        var lastProbe = Assert.Single(probe.Calls);
+        var keyRing = host.Services.GetRequiredService<ExternalDatabasesKeyRing>();
+        using var first = keyRing.Open(id, lastProbe.Password);
+        Assert.NotNull(first);
+        Assert.Equal(TestPassword, new NetworkCredential(string.Empty, first).Password);
+        Assert.Equal(original.Port, lastProbe.Target.Port);
+
+        using var updated = await client.PutAsJsonAsync(path, changed with { Password = replacementPassword, ExpectedRevision = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var updatedRow = await updated.ReadJsonAsync();
+        Assert.Equal(3, updatedRow.GetProperty("revision").GetInt64());
+        Assert.Equal("Untested", updatedRow.GetProperty("lastTestStatus").GetString());
+        Assert.DoesNotContain(replacementPassword, updatedRow.GetRawText(), StringComparison.Ordinal);
+        using var newTest = await client.PostAsync(path + "/test", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, newTest.StatusCode);
+        Assert.Equal(2, probe.Calls.Count);
+        lastProbe = probe.Calls[1];
+        Assert.Equal(changed.Port, lastProbe.Target.Port);
+        using var second = keyRing.Open(id, lastProbe.Password);
+        Assert.NotNull(second);
+        Assert.Equal(replacementPassword, new NetworkCredential(string.Empty, second).Password);
+        Assert.NotEqual(Encoding.UTF8.GetBytes(replacementPassword), lastProbe.Password.Ciphertext);
+
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
     [Theory]
@@ -266,6 +330,17 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
             Started.TrySetResult();
             await Complete.Task.WaitAsync(cancellationToken);
             return Result.Success();
+        }
+    }
+
+    private sealed class RecordingProbe : IExternalDatabaseTester
+    {
+        public List<ExternalDatabaseTestRow> Calls { get; } = [];
+
+        public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken)
+        {
+            Calls.Add(connection);
+            return Task.FromResult(Result.Success());
         }
     }
 }

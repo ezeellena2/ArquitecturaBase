@@ -8,6 +8,7 @@ public static class ExternalDatabaseErrors
     public static readonly Error CodeInUse = Error.Conflict("ExternalDatabases.Connection.CodeInUse", "The connection code is already in use.");
     public static readonly Error RevisionConflict = Error.Conflict("ExternalDatabases.Connection.RevisionConflict", "The connection changed since it was read.");
     public static readonly Error DestinationNotAllowed = Error.Validation("ExternalDatabases.Connection.DestinationNotAllowed", "The connection destination is not allowed.");
+    public static readonly Error PasswordRequiredForDestination = Error.Validation("ExternalDatabases.Connection.PasswordRequiredForDestination", "Enter a password for the new SQL destination.");
     public static readonly Error Unavailable = Error.ServiceUnavailable("ExternalDatabases.Connection.Unavailable", "The SQL Server is unavailable.");
     public static readonly Error AuthenticationFailed = Error.Validation("ExternalDatabases.Connection.AuthenticationFailed", "The SQL Server rejected the credentials.");
     public static readonly Error WritePrivilegeDetected = Error.Validation("ExternalDatabases.Connection.WritePrivilegeDetected", "The SQL account can write or change permissions.");

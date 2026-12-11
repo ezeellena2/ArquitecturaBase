@@ -31,10 +31,19 @@ public sealed class WhatsAppSettingsController(IWhatsAppSettingsService service,
     [EnableRateLimiting(WhatsAppApiRegistration.ConnectionRateLimitPolicy)]
     [ResponseCache(NoStore = true)]
     [ProducesResponseType<WhatsAppConnectionStatusResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
     [ProducesProblem(StatusCodes.Status429TooManyRequests)]
     [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> GetConnection(CancellationToken cancellationToken) =>
-        (await connection.GetAsync(cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> GetConnection([FromQuery] WhatsAppConnectionQuery query, CancellationToken cancellationToken)
+    {
+        var result = await connection.GetAsync(cancellationToken);
+        if (result.IsSuccess && !query.IncludeIssues)
+        {
+            result = result.Value with { Issues = null };
+        }
+
+        return result.ToActionResult(this);
+    }
 
     [HttpPut]
     [EnableRateLimiting(WhatsAppApiRegistration.ChatWriteRateLimitPolicy)]

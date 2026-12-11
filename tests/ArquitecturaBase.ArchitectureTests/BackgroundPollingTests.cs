@@ -41,6 +41,8 @@ public sealed class BackgroundPollingTests
     {
         ["ArquitecturaBase.Infrastructure.Caching.RedisCache"] =
             "Reintento corto acotado dentro de una operación activa de caché en Redis, nunca en reposo.",
+        ["ArquitecturaBase.Infrastructure.Jobs.HangfireRecurringJobRegistrar"] =
+            "Reintentos acotados de la sincronización de recurrentes al arrancar, sólo tras una falla transitoria.",
         ["ArquitecturaBase.Infrastructure.LiveNotices.LiveNoticeHub"] =
             "Keepalive SSE atado a una conexión HTTP abierta (ADR 0043); sin clientes conectados no corre nada.",
     };

@@ -2,6 +2,7 @@ using Hangfire;
 using Hangfire.Storage;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -9,20 +10,34 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 /// Sincroniza en el <see cref="IRecurringJobManager"/> de este host los jobs por reloj registrados en DI, sin pasar por las
 /// estáticas globales <c>RecurringJob.*</c> ni <c>JobStorage.Current</c> (ADR 0039, H2).
 /// </summary>
-internal sealed class HangfireRecurringJobRegistrar(
+internal sealed partial class HangfireRecurringJobRegistrar(
     IRecurringJobManager manager,
     JobStorage storage,
-    IEnumerable<IHangfireRecurringJob> jobs)
+    IEnumerable<IHangfireRecurringJob> jobs,
+    TimeProvider clock,
+    ILogger<HangfireRecurringJobRegistrar> logger)
 {
+    private static readonly TimeSpan[] RetryDelays =
+    [
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(15),
+        TimeSpan.FromSeconds(30),
+        TimeSpan.FromMinutes(1),
+    ];
+
     public IReadOnlyList<IHangfireRecurringJob> Jobs { get; } = [.. jobs];
 
-    public void RegisterAll()
+    public void RegisterAll() => RegisterAll(CancellationToken.None);
+
+    private void RegisterAll(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var activeIds = Jobs.Select(job => job.JobId).ToHashSet(StringComparer.Ordinal);
         using (var connection = storage.GetConnection())
         {
             foreach (var stored in connection.GetRecurringJobs())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!activeIds.Contains(stored.Id))
                 {
                     manager.RemoveIfExists(stored.Id);
@@ -32,15 +47,61 @@ internal sealed class HangfireRecurringJobRegistrar(
 
         foreach (var job in Jobs)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             job.Register(manager);
         }
     }
+
+    public async Task RegisterAtStartupAsync(CancellationToken cancellationToken)
+    {
+        for (var retry = 0; retry <= RetryDelays.Length; retry++)
+        {
+            try
+            {
+                RegisterAll(cancellationToken);
+                if (retry > 0)
+                {
+                    LogRegistrationRecovered(logger, retry + 1);
+                }
+
+                return;
+            }
+            catch (Exception exception)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var exceptionType = exception.GetType().Name;
+                if (retry == RetryDelays.Length || !IsTransient(exception))
+                {
+                    LogRegistrationIncomplete(logger, retry + 1, exceptionType);
+                    return;
+                }
+
+                var delay = RetryDelays[retry];
+                LogRegistrationRetry(logger, retry + 1, exceptionType, delay.TotalSeconds);
+                await Task.Delay(delay, clock, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsTransient(Exception exception) =>
+        exception is TimeoutException or DistributedLockTimeoutException or NpgsqlException { IsTransient: true };
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Hangfire recurring job registration attempt {Attempt} failed with {ExceptionType}. Retrying in {DelaySeconds} seconds.")]
+    private static partial void LogRegistrationRetry(ILogger logger, int attempt, string exceptionType, double delaySeconds);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Hangfire recurring job registration remains incomplete after {Attempt} attempt(s) ({ExceptionType}). Check the Hangfire schedule and restart the host once the cause is resolved.")]
+    private static partial void LogRegistrationIncomplete(ILogger logger, int attempt, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Hangfire recurring job registration recovered on attempt {Attempt}.")]
+    private static partial void LogRegistrationRecovered(ILogger logger, int attempt);
 }
 
-internal sealed partial class HangfireRecurringJobsStartup(
+internal sealed class HangfireRecurringJobsStartup(
     HangfireRecurringJobRegistrar registrar,
-    IHostApplicationLifetime lifetime,
-    ILogger<HangfireRecurringJobsStartup> logger)
+    IHostApplicationLifetime lifetime)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -52,11 +113,11 @@ internal sealed partial class HangfireRecurringJobsStartup(
 
         try
         {
-            registrar.RegisterAll();
+            await registrar.RegisterAtStartupAsync(stoppingToken);
         }
-        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            LogRegistrationFailed(logger, exception.GetType().Name);
+            // The host stopped before registration completed.
         }
     }
 
@@ -75,7 +136,4 @@ internal sealed partial class HangfireRecurringJobsStartup(
             return false;
         }
     }
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Hangfire recurring job registration failed with {ExceptionType}.")]
-    private static partial void LogRegistrationFailed(ILogger logger, string exceptionType);
 }

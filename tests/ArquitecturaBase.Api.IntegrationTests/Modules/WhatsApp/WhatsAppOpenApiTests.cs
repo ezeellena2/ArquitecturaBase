@@ -10,6 +10,30 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 public sealed class WhatsAppOpenApiTests(ApiFactory factory)
 {
     [Fact]
+    public async Task The_connection_documents_opt_in_row_diagnoses_and_the_published_issue_code()
+    {
+        var document = await OpenApiTests.ReadDocumentAsync(factory);
+        var connection = document.GetProperty("paths").GetProperty("/api/whatsapp/settings/connection").GetProperty("get");
+        var includeIssues = Assert.Single(connection.GetProperty("parameters").EnumerateArray(),
+            parameter => string.Equals(parameter.GetProperty("name").GetString(), "includeIssues", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("query", includeIssues.GetProperty("in").GetString());
+        Assert.False(includeIssues.TryGetProperty("required", out var required) && required.GetBoolean());
+        var responses = connection.GetProperty("responses");
+        Assert.True(responses.TryGetProperty("400", out _));
+        Assert.True(responses.TryGetProperty("429", out _));
+        Assert.True(responses.TryGetProperty("503", out _));
+        Assert.Equal("#/components/schemas/WhatsAppConnectionStatusResponse", responses.GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        var properties = schemas.GetProperty("WhatsAppConnectionStatusResponse").GetProperty("properties");
+        Assert.True(properties.TryGetProperty("issueCode", out _));
+        Assert.True(properties.TryGetProperty("issues", out _));
+        var rows = schemas.GetProperty("WhatsAppConnectionIssues").GetProperty("properties");
+        Assert.Equal(["accessToken", "businessAccount", "metaApp", "number", "webhook"],
+            rows.EnumerateObject().Select(row => row.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task The_module_operations_are_documented_with_their_tags_bodies_and_responses()
     {
         var paths = (await OpenApiTests.ReadDocumentAsync(factory)).GetProperty("paths");

@@ -119,10 +119,12 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var initialName = UniqueName("escala-antes");
         var updatedName = UniqueName("escala-despues");
+        const string inactivePermission = "legacy.removed";
         var roleId = await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
-            .CreateAsync(initialName, "Antes", ["legacy.removed"], ct));
-        var allPermissions = factory.Services.GetRequiredService<IPermissionCatalog>().All.Order(StringComparer.Ordinal).ToArray();
-        Assert.True(allPermissions.Length + 1 >= 35);
+            .CreateAsync(initialName, "Antes", [Permissions.Settings.Manage, inactivePermission], ct));
+        var requestedPermissions = factory.Services.GetRequiredService<IPermissionCatalog>().All
+            .Where(permission => permission != Permissions.Settings.Manage).ToArray();
+        Assert.True(requestedPermissions.Length + 1 >= 35);
 
         var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
         using var client = factory.CreateClient();
@@ -136,7 +138,7 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
                 {
                     name = updatedName,
                     description = "Con todos los permisos",
-                    permissions = allPermissions,
+                    permissions = requestedPermissions,
                     expectedRevision = 1L,
                 }),
                 userId: adminId.ToString("D", CultureInfo.InvariantCulture));
@@ -150,7 +152,7 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
         var updated = await FindAsync(client, tokens.AccessToken, roleId);
         Assert.Equal(updatedName, updated.GetProperty("name").GetString());
         Assert.Equal("Con todos los permisos", updated.GetProperty("description").GetString());
-        Assert.Equal(allPermissions, Strings(updated, "permissions"));
+        Assert.Equal(requestedPermissions.Append(inactivePermission).Order(StringComparer.Ordinal), Strings(updated, "permissions"));
     }
 
     [Fact]

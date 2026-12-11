@@ -184,7 +184,7 @@ En `src/ArquitecturaBase.Api/appsettings.json`:
   - `secrets`: presencia booleana (`hasAccessToken`, `hasAppSecret`, `hasWebhookVerifyToken` — jamás valores ni sufijos)
   - `templates`: lista con estado en Meta (`approved`, `pending`, `rejected`, `missing`, `unknown`) para las plantillas configuradas (`LoginCode`, `Invitation`)
   - `checkedAtUtc` es el instante UTC de la comprobación y `tokenExpiresAtUtc` es el vencimiento informado por Meta, cuando está disponible.
-  - `issueCode` identifica problemas de credenciales, permisos, aplicación, número o webhook. Una falla transitoria de Meta responde con ProblemDetails 503 para que la pantalla pueda mantener los datos de la comprobación anterior.
+  - `issueCode` conserva el motivo principal del cuerpo publicado. El parámetro opcional `includeIssues=true` agrega `issues`, con un código por fila (`businessAccount`, `accessToken`, `metaApp`, `number`, `webhook`), o `null` en esa fila si la comprobación no aportó un motivo. Las plantillas conservan sus propios estados. Una falla transitoria de Meta responde con ProblemDetails 503 para que la pantalla pueda mantener los datos de la comprobación anterior.
 
 ### 5.2. Especificación del Lienzo 1 para Claude (`Configuración › WhatsApp · Zona Conexión`)
 

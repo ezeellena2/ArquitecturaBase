@@ -15,7 +15,7 @@ procedimiento con el skill [`publicar-en-azure`](../../.claude/skills/publicar-e
 - **Región:** Central US, la más barata con PostgreSQL B1ms disponible para la suscripción
   ([por qué](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)).
 - **Publicar:** un push a `main` del back o del front corre `deploy.yml`, que compila, prueba, arma el paquete (imagen y
-  bundle de migraciones) y lo publica en dev. Un cliente recibe ese mismo paquete con **«Publicar en un cliente»** y la
+  bundle de migraciones) y lo publica en dev. Un cliente recibe ese mismo paquete con **«Publicar un paquete probado»** y la
   aprobación del titular; nada se compila para producción ([despliegue](../guides/despliegue.md)).
 - **La infraestructura** no la crea el pipeline: la crea [`provision-azure.sh`](provision-azure.sh), que se puede volver a
   correr sin regenerar contraseñas, certificados ni anillos.
@@ -66,7 +66,7 @@ Atlassian, `SOP` y los ids de sus dos tipos, que están en el [skill](../../.cla
 2. Correr `provision-azure.sh` con los valores de arriba (tarda 15 a 20 minutos).
 3. Agregar `https://<origen>/signin-google` al cliente OAuth de Google.
 4. Con dominio: crear los dos registros DNS y volver a correr el script; el redirect de Google pasa al dominio.
-5. **Actions › Publicar en un cliente** con `prod-<cliente>` (o
+5. **Actions › Publicar un paquete probado** con `prod-<cliente>` (o
    `gh workflow run deploy-production.yml -f environment=prod-<cliente>`) y aprobarlo en «Review deployments».
 6. Comprobar (abajo), entrar con el administrador, cargar la clave de IA con «Probar conexión» y la información del negocio.
 7. Anotar la instalación fuera del repo ([producción por cliente](produccion-por-cliente.md#las-instalaciones)).
@@ -74,7 +74,7 @@ Atlassian, `SOP` y los ids de sus dos tipos, que están en el [skill](../../.cla
 ### Publicar una versión
 
 - **Dev:** un push a `main` publica solo. Se sigue en Actions › «Verificar y desplegar Azure dev» (20 a 30 minutos).
-- **Un cliente:** «Publicar en un cliente», que por defecto toma la última corrida de dev en verde; el paquete dura 30 días.
+- **Un cliente:** «Publicar un paquete probado», que por defecto toma la última corrida de dev en verde. El paquete dura 30 días.
 
 ### Cambiar una configuración
 

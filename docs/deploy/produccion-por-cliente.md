@@ -6,7 +6,7 @@ su grupo de recursos, su entorno con la Api y Redis, su PostgreSQL, su Storage, 
 y su número de WhatsApp. Lo único compartido es el registry, porque todos corren la misma imagen. [Azure dev](azure-dev.md)
 sigue siendo donde se prueba y se rompe.
 
-Un push a `main` publica sólo en dev. Un cliente cambia cuando el titular corre **«Publicar en un cliente»**
+Un push a `main` publica sólo en dev. Un cliente cambia cuando el titular corre **«Publicar un paquete probado»**
 (`deploy-production.yml`) y lo aprueba: recibe la imagen y el bundle de una corrida de dev que terminó en verde, sin volver a
 compilar.
 
@@ -90,7 +90,7 @@ Para el ingreso con Google, `https://<subdominio>/signin-google` va a los redire
 
 ### 4. Primera publicación
 
-En GitHub: **Actions › Publicar en un cliente › Run workflow**, con el environment `prod-<cliente>`. Sin corrida elegida,
+En GitHub: **Actions › Publicar un paquete probado › Run workflow** desde `main`, con el environment `prod-<cliente>`. Sin corrida elegida,
 toma la última de dev en verde (su paquete se guarda 30 días). El job espera la aprobación del titular («Review
 deployments»), y después:
 1. comprueba los probes, sube la imagen si falta y aplica las migraciones con el acceso temporal del runner;

@@ -1,6 +1,6 @@
 # Workflows: build y despliegue
 
-`deploy.yml` obtiene ambos repositorios, verifica React y .NET, genera una imagen conjunta y el bundle EF, y despliega a Azure dev solo con DEV_DEPLOY_ENABLED=true. `publish-azure.yml` es el paso que publica un paquete en una instalación, compartido por dev y por `deploy-production.yml`, que promueve a un cliente (`prod-<cliente>`, con aprobación del titular) el paquete de una corrida verde de dev, sin compilar. Es configuración de operación del backend; el workflow del front solo solicita `deploy.yml`. Los `bot-*.yml` son el [bot de desarrollo](../bot/AGENTS.md): planifican, programan una subtarea por corrida y siguen la suite y el despliegue, sin publicar.
+`deploy.yml` obtiene ambos repositorios, verifica React y .NET, genera una imagen conjunta y el bundle EF, y despliega a Azure dev solo con DEV_DEPLOY_ENABLED=true. `publish-azure.yml` es el paso que publica un paquete en una instalación, compartido por dev y por `deploy-production.yml`. Este último promueve desde main el paquete de una corrida verde de dev, sin compilar, a un cliente (`prod-<cliente>`, con aprobación del titular) o a `dev` con la corrida elegida expresamente. Es configuración de operación del backend; el workflow del front solo solicita `deploy.yml`. Los `bot-*.yml` son el [bot de desarrollo](../bot/AGENTS.md): planifican, programan una subtarea por corrida y siguen la suite y el despliegue, sin publicar.
 
 ## Al modificar
 
@@ -10,6 +10,7 @@
 - Incluí todo dist en wwwroot, verificá la integridad del publicado y registrá ambos commits. Un paquete superado por main se omite; no uses latest para elegir la revisión.
 - Antes de subir la imagen, el deploy exige los probes Startup y Liveness en `/alive` y Readiness en `/health`, sin configurarlos.
 - Conservá la exclusión entre despliegues (una publicación por environment) y la espera de la revisión concreta antes de probar salud, SPA y discovery en el issuer configurado. La pipeline no resetea la base ni crea infraestructura: la crea `docs/deploy/provision-azure.sh`.
+- Un cambio de formato o alias de los turnos, incluida la reversión desde Dev, sigue el [corte de WhatsApp](../../docs/guides/despliegue.md#cambio-de-clave-de-los-turnos-de-whatsapp) del workflow compartido.
 - Un cliente sólo recibe paquetes de `deploy.yml` en main terminados en verde; nada se compila para producción. Su número de WhatsApp recibe un webhook propio hacia su origen; el de dev no se toca.
 - Los secretos salen de GitHub/Azure; no escribir conexiones o credenciales reales en YAML ni logs. La identidad de Azure usa OIDC. Las migraciones leen el secreto `db-connection` de la Container App (el mismo de la Api) y lo enmascaran; GitHub no guarda la conexión.
 - Un agente del bot puede escribir en el caché de Actions de `main` (AB-128), y lo restaurado corre en el trabajo: `build`, que arma el paquete, no usa caché (`package-manager-cache: false`), y tampoco los trabajos con credenciales. Las pruebas lo conservan: no publican ni tienen más credencial que un `GITHUB_TOKEN` de lectura.

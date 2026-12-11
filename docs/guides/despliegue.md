@@ -174,7 +174,62 @@ Para un Redis externo al entorno dedicado, configurá acceso privado y `ssl=true
 
 Redis guarda valores reconstruibles. Dimensioná la memoria y la política de expulsión para sus TTL y monitoreá las métricas del caché. Los tokens, los códigos y las claves de Data Protection se conservan en sus almacenes propios. Cada proyección usa su propia versión al final de la clave lógica para convivir con revisiones anteriores. Para el padrón de ARCA, una vez detenida la última revisión que escribía en claro, esperá sus 10 minutos de TTL antes de dar por vencidas las entradas anteriores.
 
-**Cambio de clave de los turnos de WhatsApp.** Para el paso inicial de SHA-256 a HMAC, y cada vez que se rote `Authentication__LoginCode__HashKey`, programá una ventana sin solapamiento de los workers de acceso y salida. Apagá ordenadamente los workers de la revisión anterior y esperá a que terminen sus envíos y venza su último turno o espera de destinatario antes de habilitar los de la nueva. La lease puede durar hasta 60 segundos desde la última renovación y la espera tras liberarla dura 6 segundos si el envío llegó a invocar a Meta. Container Apps Single prepara la revisión nueva mientras la anterior sigue activa y Wolverine Solo retoma avisos al arrancar. Los workers de ambas revisiones tienen que usar la misma clave para coordinarse durante un despliegue gradual.
+### Cambio de clave de los turnos de WhatsApp
+
+Container Apps en modo Single mantiene la revisión anterior atendiendo HTTP mientras la nueva arranca. En ese
+intervalo Wolverine Solo puede retomar avisos desde ambas. La publicación gradual exige que compartan el formato y
+la referencia a una misma clave de turno. El workflow determina el formato a partir del commit del paquete y compara
+la compatibilidad registrada en las revisiones. La migración de SHA-256 a HMAC, una rotación, la reversión a un formato
+o clave anterior y la primera publicación sobre una Api sin registro de compatibilidad requieren un corte. La imagen
+de ejemplo de una instalación nueva puede reemplazarse directamente cuando todo su historial es de esa imagen.
+
+1. Elegí la corrida y anotá la imagen, el commit de backend y la revisión sana anterior. Verificá que un rollback
+   de imagen pueda trabajar con el esquema que va a quedar migrado. En el environment de la instalación, configurá
+   `AZURE_WHATSAPP_CUT_PACKAGE` con el SHA completo de backend del paquete aprobado. Para rotar, prepará otro secreto
+   de Azure con un nombre nuevo y poné sólo su nombre en `AZURE_LOGIN_CODE_HASH_KEY_SECRET_REF`. Conservá el secreto
+   anterior para el rollback. Cada nombre identifica una clave fija. Si va a Key Vault, fijá su versión.
+   Coordiná la ventana para evitar cambios simultáneos a la Container App mediante el portal o el aprovisionador.
+2. Creá una revisión de pausa con la imagen activa y la misma clave. Guardá el identificador de número actual de
+   `WhatsApp__PhoneNumberId` como `WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID` y dejá `WhatsApp__PhoneNumberId` explícitamente
+   vacío. Si la instalación carece de número, dejá ambos valores vacíos. En la pausa siguen disponibles las rutas
+   ajenas a WhatsApp. La pausa deshabilita los procesadores de acceso y salida y el webhook, cuyo POST recibe 404.
+   Los eventos ya aceptados quedan en la bandeja durable. Los rechazados dependen de la reentrega de Meta en su
+   ventana de reintentos. Programá la pausa breve y verificá la recuperación del webhook al cerrar la ventana.
+
+   ```bash
+   number_id=$(az containerapp show --resource-group "$RG" --name "$APP" \
+     --query "properties.template.containers[0].env[?name=='WhatsApp__PhoneNumberId'].value | [0]" --output tsv)
+   if [[ -z "$number_id" ]]; then
+     number_id=$(az containerapp show --resource-group "$RG" --name "$APP" \
+       --query "properties.template.containers[0].env[?name=='WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID'].value | [0]" --output tsv)
+   fi
+   az containerapp update --resource-group "$RG" --name "$APP" --set-env-vars \
+     WhatsApp__PhoneNumberId= "WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID=$number_id" --output none
+   ```
+
+3. Esperá a que la pausa sea la última revisión lista y publicá el paquete seleccionado con el workflow vigente.
+   Antes de migrar, el job verifica la revisión de pausa y que las demás estén inactivas y sin réplicas. Antes de
+   habilitar los emisores vuelve a comprobarlo, espera 60 s desde ese control y repite el inventario. Esa espera
+   cubre el máximo de 60 s del turno y la espera de 6 s tras un envío que llegó a invocar a Meta. Guarda el commit y
+   la revisión de pausa como evidencia en el resumen de la corrida. La revisión nueva recupera el número y Wolverine
+   vuelve a publicar los pendientes de acceso y salida, con sus vencimientos y reservas existentes.
+4. Verificá la revisión esperada, salud pública, recuperación del webhook y avance de las colas. Un acceso que venció
+   se descarta, y una reserva cuyo resultado pudo llegar a Meta se concilia como incierta. Si falla antes de crear la
+   revisión nueva, corregí la causa y repetí la publicación con la pausa verificada. Si la revisión nueva llegó a
+   arrancar, creá otra pausa con la clave y la imagen que quedaron activas antes de promover el paquete de rollback.
+   Seleccioná el SHA y la referencia anterior en el mismo circuito, con la misma comprobación de réplicas y espera.
+   En Dev, ejecutá **Publicar un paquete probado** (`deploy-production.yml`) desde `main`, con `environment=dev` y
+   `package-run-id` de la corrida verde anterior cuyo paquete todavía exista. Dev requiere `DEV_DEPLOY_ENABLED=true`.
+   El mismo workflow usa `prod-<cliente>` para volver a publicar en un cliente, con la aprobación del environment.
+   Al rotar la clave, pedí un código de ingreso nuevo. Los emitidos con la clave anterior pierden validez aunque una
+   entrega pendiente se reanude después del corte.
+   Retirá la autorización del paquete cuando cierres la ventana. Conservá en el registro de promoción las dos
+   revisiones, el resumen del corte, el resultado del webhook y de las colas después de la reanudación.
+
+El aprovisionamiento inicial usa `login-code-hash-key` y las reaplicaciones conservan la referencia vigente.
+`EXTRA_SETTINGS_FILE` reserva la clave y los dos marcadores del corte al control de publicación. Una edición directa
+del contenido de un secreto bajo el mismo nombre elude la comparación de referencias y puede reiniciar réplicas
+fuera de la ventana. El workflow de publicación usa nombres de secreto.
 
 `/health` incluye Redis y `/alive` lo excluye. `/health` guarda su resultado 2 s. Sin Redis, el chequeo queda en Degraded, responde 200 y deja la copia en el tráfico (N9). El arranque, el ingreso, los permisos y la lectura de la configuración desde la base siguen operando. En modo Solo, el proceso de WhatsApp coordina en memoria los turnos de acceso y salida por destinatario durante la caída. El padrón de terceros de ARCA consulta el servicio SOAP directamente mientras Redis no responde. Cuando Redis no responde al descartar Ajustes después del commit, se registra un aviso y se conserva el resultado de la escritura confirmada. La instantánea anterior vence con su TTL de 300 segundos. La transición entre revisiones se describe en el [ADR 0032](../decisions/0032-sin-redis-la-app-sigue.md) y la configuración en [agregar-cache.md](agregar-cache.md).
 

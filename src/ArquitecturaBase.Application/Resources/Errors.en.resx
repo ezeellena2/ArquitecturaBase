@@ -727,6 +727,7 @@
   <data name="ExternalDatabases.Connection.CodeInUse" xml:space="preserve"><value>The connection code is already in use.</value></data>
   <data name="ExternalDatabases.Connection.RevisionConflict" xml:space="preserve"><value>The connection changed since you opened it.</value></data>
   <data name="ExternalDatabases.Connection.DestinationNotAllowed" xml:space="preserve"><value>This installation does not allow that destination.</value></data>
+  <data name="ExternalDatabases.Connection.PasswordRequiredForDestination" xml:space="preserve"><value>Enter a password for the new SQL destination.</value></data>
   <data name="ExternalDatabases.Connection.Unavailable" xml:space="preserve"><value>The SQL Server is unavailable.</value></data>
   <data name="ExternalDatabases.Connection.AuthenticationFailed" xml:space="preserve"><value>The SQL Server rejected the credentials.</value></data>
   <data name="ExternalDatabases.Connection.WritePrivilegeDetected" xml:space="preserve"><value>The SQL user has write privileges.</value></data>

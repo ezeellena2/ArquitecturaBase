@@ -87,6 +87,9 @@ infraestructura propia:
      (`JobStorage.Current`) se pisa entre los hosts de los tests en paralelo.
    - Servidor mínimo: la agenda se revisa cada 1 minuto, y la cola también (`QueuePollInterval` viene en 15 s), con pocos
      trabajadores y un latido largo.
+   - Al arrancar, el registro reconcilia los recurrentes por ID con lo que aporta cada módulo. Si PostgreSQL falla de
+     forma transitoria, reintenta con esperas acotadas y cancelables. La sincronización termina al completar el catálogo
+     y registra un error sanitizado si queda incompleto (AB-318).
    - El panel queda detrás de un permiso. Nuestro ingreso usa tokens, así que el acceso al panel se resuelve en su corte.
    - Los jobs no reciben datos personales: Hangfire guarda sus argumentos y sus excepciones en claro.
 

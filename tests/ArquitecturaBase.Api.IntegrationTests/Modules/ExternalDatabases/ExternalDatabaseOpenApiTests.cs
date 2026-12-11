@@ -19,6 +19,7 @@ public sealed class ExternalDatabaseOpenApiTests(ApiFactory factory)
             .TryGetProperty("application/json", out _));
         Assert.True(collection.GetProperty("post").GetProperty("responses").TryGetProperty("201", out _));
         Assert.True(item.GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(item.GetProperty("put").GetProperty("responses").TryGetProperty("400", out _));
         Assert.True(item.GetProperty("put").GetProperty("responses").TryGetProperty("409", out _));
         Assert.True(item.GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));
         Assert.True(test.GetProperty("responses").TryGetProperty("200", out _));

@@ -18,8 +18,8 @@ namespace ArquitecturaBase.Application.Services.Roles;
 /// la base (N9 y N33, 2026-11-16). Quien pide sólo da o quita los permisos que tiene, y los de User sólo los cambia Admin
 /// (<see cref="PermissionDelegationGuard"/>, que sabe quién pide y lee sus permisos de la base adentro del límite). Cada
 /// alta, edición o borrado deja su historia en el mismo límite (<see cref="AdministrativeChangeRecorder"/>, N13). Un rol
-/// se guarda con lo que incluye cada permiso pedido (<see cref="IPermissionCatalog.Effective"/>): lo guardado es lo que
-/// permite.
+/// se guarda con lo que incluye cada permiso pedido (<see cref="IPermissionCatalog.Effective"/>). Al editar, conserva
+/// las asignaciones que quedaron fuera del catálogo activo.
 /// </summary>
 internal sealed class RoleService(
     IRoleReader roles,
@@ -236,9 +236,16 @@ internal sealed class RoleService(
             return RoleErrors.AlreadyExists;
         }
 
-        // RoleManager autoguarda el rol y cada claim: dentro de la transacción, o se guarda todo o no se guarda nada.
-        await repository.UpdateAsync(role.Id, name, request.Description, permissions, cancellationToken);
-        changes.RoleUpdated(role, name, request.Description, permissions);
+        // Una fuente apagada deja sus permisos inactivos. Conservá sólo las asignaciones que ya estaban guardadas.
+        string[] permissionsToSave =
+        [
+            .. permissions
+                .Concat(role.Permissions.Where(permission => permission is not null && !catalog.Contains(permission)))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        await repository.UpdateAsync(role.Id, name, request.Description, permissionsToSave, cancellationToken);
+        changes.RoleUpdated(role, name, request.Description, permissionsToSave);
         return Result.Success();
     }
 

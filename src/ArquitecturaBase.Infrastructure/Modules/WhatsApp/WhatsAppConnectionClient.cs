@@ -27,7 +27,7 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
             new WhatsAppConnectionTemplate("invitation", TemplateName(settings.Templates?.Invitation, "invitacion_acceso"), Unknown),
         };
         var snapshot = new WhatsAppConnectionStatusResponse("not_configured", null, null, null, null, settings.GraphApiVersion,
-            null, null, null, secrets, templates, clock.GetUtcNow(), null, null);
+            null, null, null, secrets, templates, clock.GetUtcNow(), null, null, new());
         if (!HasValue(settings.PhoneNumberId) || !secrets.HasAccessToken)
         {
             return snapshot;
@@ -51,10 +51,11 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
             {
                 return WhatsAppConnectionErrors.MetaUnavailable;
             }
+            var primary = inspection.IssueCode == WhatsAppConnectionErrors.TokenExpired ? inspection.IssueCode : phone.IssueCode;
             return WithInspection(snapshot, inspection) with
             {
-                IssueCode = inspection.IssueCode == WhatsAppConnectionErrors.TokenExpired
-                    ? inspection.IssueCode : phone.IssueCode,
+                IssueCode = primary,
+                Issues = RowIssues(primary, phone.IssueCode, appId is not null ? inspection.IssueCode : null),
             };
         }
 
@@ -63,6 +64,7 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
         var accountMatches = reportedAccountId is not null && reportedAccountId == settings.WabaId;
         var webhooks = Value(phone.Body, "webhook_configuration");
         var subscriptions = new GraphRead();
+        string? templateIssue = null;
         if (accountMatches)
         {
             var account = Uri.EscapeDataString(settings.WabaId!);
@@ -76,15 +78,13 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
                 return WhatsAppConnectionErrors.MetaUnavailable;
             }
 
-            snapshot = snapshot with
-            {
-                Templates = reads.Select(read => read.Template).ToArray(),
-                IssueCode = subscriptions.IssueCode ?? reads.Select(read => read.IssueCode).FirstOrDefault(issue => issue is not null),
-            };
+            snapshot = snapshot with { Templates = reads.Select(read => read.Template).ToArray() };
+            templateIssue = reads.Select(read => read.IssueCode).FirstOrDefault(issue => issue is not null);
         }
 
         var apps = Items(subscriptions.Body);
-        if (appId is null && apps.Length == 1 && !HasValue(Text(Value(subscriptions.Body, "paging"), "next")))
+        var hasMoreApps = HasValue(Text(Value(subscriptions.Body, "paging"), "next"));
+        if (appId is null && apps.Length == 1 && !hasMoreApps)
         {
             appId = AppIdOf(Text(Value(apps[0], "whatsapp_business_api_data"), "id"));
         }
@@ -111,10 +111,15 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
                 _ => WhatsAppConnectionErrors.PhoneUnavailable,
             }
             : WhatsAppConnectionErrors.PhoneUnavailable;
-        var webhookConnected = subscribedApp.ValueKind != JsonValueKind.Undefined && webhook is not null;
+        var isSubscribed = subscribedApp.ValueKind != JsonValueKind.Undefined;
+        var webhookConnected = isSubscribed && webhook is not null;
+        // An incomplete subscription list cannot establish that this app is absent.
+        var webhookIssue = !webhookConnected && accountMatches && Value(subscriptions.Body, "data").ValueKind == JsonValueKind.Array
+            && (isSubscribed || !hasMoreApps && (appId is not null || apps.Length == 0))
+            ? WhatsAppConnectionErrors.WebhookMissing : null;
         var accountIssue = HasValue(settings.WabaId) && reportedAccountId is not null && !accountMatches
             ? WhatsAppConnectionErrors.AccountMismatch : null;
-        var issue = accountIssue ?? token.IssueCode ?? snapshot.IssueCode ?? phoneIssue
+        var issue = accountIssue ?? token.IssueCode ?? subscriptions.IssueCode ?? templateIssue ?? phoneIssue
             ?? (!webhookConnected ? WhatsAppConnectionErrors.WebhookMissing : null);
         var connected = issue is null && secrets.HasAppSecret && secrets.HasWebhookVerifyToken
             && snapshot.Templates.All(template => template.Status == Approved);
@@ -126,7 +131,29 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
             VerifiedBusinessName = Text(phone.Body, "verified_name"),
             WebhookCallbackUrl = webhook,
             IssueCode = issue,
+            Issues = RowIssues(accountIssue, appId is not null || accountMatches ? token.IssueCode : null,
+                subscriptions.IssueCode, templateIssue, phoneIssue, webhookIssue),
         };
+    }
+
+    private static WhatsAppConnectionIssues RowIssues(params string?[] codes)
+    {
+        var issues = new WhatsAppConnectionIssues();
+        foreach (var code in codes)
+        {
+            issues = code switch
+            {
+                WhatsAppConnectionErrors.AccountMismatch when issues.BusinessAccount is null => issues with { BusinessAccount = code },
+                WhatsAppConnectionErrors.TokenExpired or WhatsAppConnectionErrors.TokenRejected or WhatsAppConnectionErrors.PermissionDenied
+                    when issues.AccessToken is null => issues with { AccessToken = code },
+                WhatsAppConnectionErrors.AppUnverified when issues.MetaApp is null => issues with { MetaApp = code },
+                WhatsAppConnectionErrors.PhoneUnavailable or WhatsAppConnectionErrors.PhoneMessagingLimited or WhatsAppConnectionErrors.PhoneDisplayNamePending
+                    when issues.Number is null => issues with { Number = code },
+                WhatsAppConnectionErrors.WebhookMissing when issues.Webhook is null => issues with { Webhook = code },
+                _ => issues,
+            };
+        }
+        return issues;
     }
 
     private async Task<TokenRead> ReadTokenAsync(WhatsAppOptions settings, string? appId, CancellationToken cancellationToken)

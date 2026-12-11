@@ -236,6 +236,16 @@ JSON
   create_app "$REDIS_APP" "$tmp/redis.json"
   rm -f "$tmp/redis.json"
 fi
+
+# La Api conecta al nombre de Redis por el puerto 6379. Si ya hay deriva, detenerse sin tocar su configuración.
+redis_ingress=$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" \
+  --query "properties.configuration.ingress | @ && join(':', [to_string(external), to_string(transport), to_string(targetPort), to_string(not_null(exposedPort, targetPort))])" \
+  --output tsv)
+if [[ "${redis_ingress,,}" != false:tcp:6379:6379 ]]; then
+  echo "La Container App $REDIS_APP requiere ingress TCP interno (external=false, targetPort=6379, exposedPort=6379). Corregí el ingress antes de reaplicar." >&2
+  exit 1
+fi
+
 redis_identity=$(az containerapp show --resource-group "$RG" --name "$REDIS_APP" --query identity.principalId --output tsv)
 az role assignment create --assignee-object-id "$redis_identity" --assignee-principal-type ServicePrincipal \
   --role AcrPull --scope "$ACR_ID" --output none
@@ -403,12 +413,27 @@ if ! exists az postgres flexible-server firewall-rule show --resource-group "$RG
 fi
 
 log "Secretos de la Api"
+# La publicación controla los cambios de clave. Al reaplicar, usá la misma referencia de la revisión.
+dispatch_resume_number=$(az containerapp show --resource-group "$RG" --name "$APP" \
+  --query "properties.template.containers[0].env[?name=='WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID'].value | [0]" \
+  --output tsv)
+[[ -z "$dispatch_resume_number" ]] || { echo "Esperá a cerrar la pausa de WhatsApp antes de reaplicar." >&2; exit 1; }
+login_code_hash_ref=$(az containerapp show --resource-group "$RG" --name "$APP" \
+  --query "properties.template.containers[0].env[?name=='Authentication__LoginCode__HashKey'].secretRef | [0]" \
+  --output tsv)
+if [[ -z "$login_code_hash_ref" ]]; then
+  login_code_hash_setting=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "properties.template.containers[0].env[?name=='Authentication__LoginCode__HashKey'].name | [0]" \
+    --output tsv)
+  [[ -z "$login_code_hash_setting" ]] || { echo "La clave de códigos debe ser una referencia a un secreto." >&2; exit 1; }
+  login_code_hash_ref=login-code-hash-key
+  has_secret "$login_code_hash_ref" || new_secrets+=("$login_code_hash_ref=$(random_b64 48)")
+fi
 if ! has_secret redis-connection; then
   redis_password=$(az containerapp secret show --resource-group "$RG" --name "$REDIS_APP" --secret-name redis-password --query value --output tsv)
   new_secrets+=("redis-connection=$REDIS_APP:6379,password=$redis_password,abortConnect=false")
   unset redis_password
 fi
-has_secret login-code-hash-key || new_secrets+=("login-code-hash-key=$(random_b64 48)")
 # Tres PFX autofirmados: firma y cifrado de OpenIddict, y el que cifra las claves de Data Protection. Comparten una
 # contraseña, que se genera con ellos. Respaldo: `az containerapp secret show`, guardado aparte de la base.
 if ! has_secret signing-pfx; then
@@ -497,7 +522,7 @@ settings=(
   "Authentication__Clients__Web__RedirectUris__0=$ORIGIN/auth/callback"
   "Authentication__Clients__Web__RedirectUris__1=$ORIGIN/silent-renew.html"
   "Authentication__Clients__Web__PostLogoutRedirectUris__0=$ORIGIN/login"
-  Authentication__LoginCode__HashKey=secretref:login-code-hash-key
+  "Authentication__LoginCode__HashKey=secretref:$login_code_hash_ref"
   Authentication__Certificates__Signing__Base64=secretref:signing-pfx
   Authentication__Certificates__Signing__Password=secretref:pfx-password
   Authentication__Certificates__Encryption__Base64=secretref:encryption-pfx
@@ -539,7 +564,15 @@ fi
 if [[ -n "${EXTRA_SETTINGS_FILE:-}" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     line=${line%$'\r'}
-    [[ "$line" == *=* && "$line" != \#* ]] && settings+=("$line")
+    [[ "$line" == *=* && "$line" != \#* ]] || continue
+    key=${line%%=*}
+    key=${key//__/:}
+    case "${key,,}" in
+      authentication:logincode:hashkey|whatsapp_dispatch_compatibility|whatsapp_dispatch_resume_phone_number_id)
+        echo "EXTRA_SETTINGS_FILE contiene una opción reservada al control de publicación." >&2
+        exit 1 ;;
+    esac
+    settings+=("$line")
   done < "$EXTRA_SETTINGS_FILE"
 fi
 if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
@@ -684,5 +717,5 @@ printf '  %s\n' "${github_variables[@]}"
 if [[ "$GITHUB_ENVIRONMENT" == dev ]]; then
   echo "Después: DEV_DEPLOY_ENABLED=true como variable de repositorio y correr deploy.yml en main."
 else
-  echo "Después: Actions > «Publicar en un cliente» > Run workflow, con el environment $GITHUB_ENVIRONMENT, y aprobarlo."
+  echo "Después: Actions > «Publicar un paquete probado» > Run workflow, con el environment $GITHUB_ENVIRONMENT, y aprobarlo."
 fi

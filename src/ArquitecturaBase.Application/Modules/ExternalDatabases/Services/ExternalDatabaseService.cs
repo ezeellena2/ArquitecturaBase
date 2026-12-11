@@ -139,8 +139,13 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
             return ExternalDatabaseErrors.RevisionConflict;
         }
 
-        var password = string.IsNullOrEmpty(request.Password) ? null : passwords.Protect(id, request.Password);
-        current.Update(request.Code.Trim(), request.Name.Trim(), target, password, request.IsEnabled);
+        var password = string.IsNullOrWhiteSpace(request.Password) ? null : passwords.Protect(id, request.Password);
+        var updated = current.Update(request.Code.Trim(), request.Name.Trim(), target, password, request.IsEnabled);
+        if (updated.IsFailure)
+        {
+            return FieldErrors.On(updated.Error, "password");
+        }
+
         return ExternalDatabaseConnectionResponse.From(current);
     }
 }

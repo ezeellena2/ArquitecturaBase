@@ -1,5 +1,6 @@
 using System.Net;
 using ArquitecturaBase.Domain.Common;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Domain.Modules.ExternalDatabases;
 
@@ -32,11 +33,16 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
     public DateTime? ModifiedAtUtc { get; private set; }
     public Guid? ModifiedBy { get; private set; }
 
-    public void Update(string code, string name, ExternalDatabaseTarget target, ExternalDatabasePassword? password, bool isEnabled)
+    public Result Update(string code, string name, ExternalDatabaseTarget target, ExternalDatabasePassword? password, bool isEnabled)
     {
+        if (password is null && !Target.HasSameIdentity(target))
+        {
+            return ExternalDatabaseErrors.PasswordRequiredForDestination;
+        }
+
         if (Code == code && Name == name && Target == target && IsEnabled == isEnabled && password is null)
         {
-            return;
+            return Result.Success();
         }
 
         if (Target != target || password is not null)
@@ -56,6 +62,7 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
         Password = password ?? Password;
         IsEnabled = isEnabled;
         Revision++;
+        return Result.Success();
     }
 
     public void RecordTest(DateTime testedAtUtc, int latencyMs, string? errorCode)

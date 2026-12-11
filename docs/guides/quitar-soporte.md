@@ -89,8 +89,8 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
 
    Aplicala con el bundle antes de la imagen nueva ([despliegue](despliegue.md#el-orden-bundle-después-imagen)), con
    las rutas y los workers de Soporte de la versión vieja detenidos. Los permisos `helpdesk.*` quedan sin efecto, porque el
-   catálogo ya no los tiene, pero siguen guardados en los roles: si después volvés a agregar el módulo, revisá los roles,
-   porque en los que nadie guardó mientras tanto esos permisos vuelven a valer solos.
+   catálogo ya no los tiene. Siguen guardados aunque edites el rol. Si volvés a agregar el módulo, revisá los roles
+   porque esos permisos vuelven a valer.
 
 ## Front
 

@@ -5,9 +5,11 @@ El módulo se habilita con `Modules:ExternalDatabases:Enabled`. La presentación
 al habilitarlo. `externaldatabases.read` permite ver las conexiones. `externaldatabases.manage` incluye
 ese permiso y permite guardar, probar y eliminar.
 
-La lista admite búsqueda por nombre, código, host y base, filtros de estado y orden paginado. La edición
-conserva la clave guardada cuando el campo queda vacío y devuelve 409 si la revisión cambió. Cambiar el
-destino, los parámetros de conexión o la credencial deja la conexión sin probar.
+La lista admite búsqueda por nombre, código, host y base, filtros de estado y orden paginado. Si cambiás
+el host, el puerto, la base, el usuario SQL, el modo TLS o el nombre del certificado, ingresá una contraseña
+para el nuevo destino. Con la misma identidad, dejar el campo vacío conserva la contraseña guardada.
+Una revisión desactualizada devuelve 409. Cambiar el destino, el tiempo límite o la credencial deja la
+conexión sin probar.
 
 **Probar conexión** abre SQL Server, lee sus permisos efectivos y guarda el resultado con fecha, duración
 y código de error si falla. Cada operador puede hacer seis pruebas por minuto. Una revisión nueva impide que

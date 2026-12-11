@@ -17,6 +17,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
 {
     private const string Route = "/api/whatsapp/settings/connection";
+    private const string ExpandedRoute = Route + "?includeIssues=true";
     private const string PhoneId = "100000000000001";
     private const string WabaId = "200000000000002";
     private const string AppId = "300000000000003";
@@ -49,13 +50,27 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_connection_rejects_an_invalid_expansion_without_calling_Meta()
+    {
+        using var meta = new MetaStub(_ => throw new InvalidOperationException("Meta must not be called."));
+        await using var host = Host(meta);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var response = await client.GetAsync(Route + "?includeIssues=invalid", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(meta.Paths);
+        await CaptureAsync(response, "invalid-inclusion");
+    }
+
+    [Fact]
     public async Task A_module_without_a_number_reports_its_configuration_without_calling_Meta()
     {
         using var meta = new MetaStub(_ => throw new InvalidOperationException("Meta must not be called."));
         await using var host = Host(meta, configured: false);
         using var client = await OperatorAsync(host, Permissions.Settings.Manage);
 
-        using var response = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
@@ -76,8 +91,8 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         using var anotherOperator = await OperatorAsync(host, Permissions.Settings.Manage);
 
         using var first = await client.GetAsync(Route, Ct);
-        using var recheck = await client.GetAsync(Route, Ct);
-        using var limited = await client.GetAsync(Route, Ct);
+        using var recheck = await client.GetAsync(ExpandedRoute, Ct);
+        using var limited = await client.GetAsync(ExpandedRoute, Ct);
         using var independent = await anotherOperator.GetAsync(Route, Ct);
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -102,7 +117,7 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         Assert.True(int.Parse(Assert.Single(limited.Headers.GetValues("Retry-After")), CultureInfo.InvariantCulture) > 0);
         Assert.True((await limited.ReadJsonAsync()).GetProperty("retryAfter").GetInt32() > 0);
         Assert.Equal(3, meta.Paths.Count(path => path.EndsWith("/debug_token", StringComparison.Ordinal)));
-        await CaptureAsync(first, "connected");
+        await CaptureAsync(recheck, "connected");
         await CaptureAsync(limited, "too-many-requests");
     }
 
@@ -137,12 +152,14 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await using var host = Host(meta, metaAppId: AppId);
         using var client = await OperatorAsync(host, Permissions.Settings.Manage);
 
-        using var response = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
         Assert.Equal("degraded", body.GetProperty("state").GetString());
         Assert.Equal("WhatsApp.Connection.TokenExpired", body.GetProperty("issueCode").GetString());
+        Assert.Equal("WhatsApp.Connection.TokenExpired", body.GetProperty("issues").GetProperty("accessToken").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("issues").GetProperty("webhook").ValueKind);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1710000000), body.GetProperty("tokenExpiresAtUtc").GetDateTimeOffset());
         Assert.True(body.GetProperty("secrets").GetProperty("hasAccessToken").GetBoolean());
         Assert.DoesNotContain("private provider detail", body.GetRawText(), StringComparison.Ordinal);
@@ -188,12 +205,14 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await using var host = Host(meta, wabaIdOverride: "400000000000004");
         using var client = await OperatorAsync(host, Permissions.Settings.Manage);
 
-        using var response = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
         Assert.Equal("degraded", body.GetProperty("state").GetString());
         Assert.Equal("WhatsApp.Connection.AccountMismatch", body.GetProperty("issueCode").GetString());
+        Assert.Equal("WhatsApp.Connection.AccountMismatch", body.GetProperty("issues").GetProperty("businessAccount").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("issues").GetProperty("webhook").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("webhookCallbackUrl").ValueKind);
         Assert.Single(meta.Paths);
         await CaptureAsync(response, "account-mismatch");
@@ -218,13 +237,68 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await using var host = Host(meta);
         using var client = await OperatorAsync(host, Permissions.Settings.Manage);
 
-        using var response = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
         Assert.Equal("degraded", body.GetProperty("state").GetString());
         Assert.Equal($"WhatsApp.Connection.{issue}", body.GetProperty("issueCode").GetString());
+        Assert.Equal($"WhatsApp.Connection.{issue}", body.GetProperty("issues").GetProperty("number").GetString());
         Assert.Equal("+54 9 351 555-0100", body.GetProperty("displayPhoneNumber").GetString());
         Assert.DoesNotContain(metaDetail, body.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Confirmed_phone_and_webhook_problems_are_reported_together()
+    {
+        using var meta = new MetaStub(request => request.RequestUri!.AbsolutePath.Split('/')[^1] switch
+        {
+            PhoneId => Json($$"""
+                {"display_phone_number":"+54 9 351 555 0100","status":"DISCONNECTED",
+                 "health_status":{"entities":[{"entity_type":"WABA","id":"{{WabaId}}"}]} }
+                """),
+            "subscribed_apps" => Json("""{"data":[]}"""),
+            _ => ConnectedMeta(request),
+        });
+        await using var host = Host(meta, metaAppId: AppId);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var publishedResponse = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, publishedResponse.StatusCode);
+        var publishedBody = await publishedResponse.ReadJsonAsync();
+        Assert.Equal("WhatsApp.Connection.PhoneUnavailable", publishedBody.GetProperty("issueCode").GetString());
+        Assert.False(publishedBody.TryGetProperty("issues", out _));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("degraded", body.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("webhookCallbackUrl").ValueKind);
+        Assert.Contains(meta.Paths, path => path.EndsWith("/subscribed_apps", StringComparison.Ordinal));
+        Assert.Contains(meta.Paths, path => path.EndsWith("/debug_token", StringComparison.Ordinal));
+        Assert.True(body.TryGetProperty("issues", out var issues), $"Expected both row diagnoses. Response: {body}");
+        Assert.Equal("WhatsApp.Connection.PhoneUnavailable", issues.GetProperty("number").GetString());
+        Assert.Equal("WhatsApp.Connection.WebhookMissing", issues.GetProperty("webhook").GetString());
+        await CaptureAsync(publishedResponse, "phone-and-webhook-default");
+        await CaptureAsync(response, "phone-and-webhook");
+    }
+
+    [Fact]
+    public async Task An_incomplete_subscription_page_does_not_confirm_a_missing_webhook()
+    {
+        using var meta = new MetaStub(request => request.RequestUri!.AbsolutePath.EndsWith("/subscribed_apps", StringComparison.Ordinal)
+            ? Json("""{"data":[],"paging":{"next":"https://graph.facebook.com/next?secret=private-cursor"}}""")
+            : ConnectedMeta(request));
+        await using var host = Host(meta, metaAppId: AppId);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("degraded", body.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("issues").GetProperty("webhook").ValueKind);
+        Assert.DoesNotContain("private-cursor", body.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(meta.Paths, path => path.EndsWith("/next", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -236,7 +310,7 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await using var host = Host(meta);
         using var client = await OperatorAsync(host, Permissions.Settings.Manage);
 
-        using var response = await client.GetAsync(Route, Ct);
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
