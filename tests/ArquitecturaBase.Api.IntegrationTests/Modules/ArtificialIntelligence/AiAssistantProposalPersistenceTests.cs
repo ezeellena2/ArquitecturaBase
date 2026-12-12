@@ -49,14 +49,16 @@ public sealed class AiAssistantProposalPersistenceTests(ApiFactory factory)
             Assert.Equal("home", profile.ChannelContext.ChannelId);
             Assert.Equal(actor, profile.ChannelContext.ActorUserId);
             Assert.Null(profile.ChannelContext.SubjectUserId);
-            Assert.Equal(1, profile.ModelProfileVersion);
-            Assert.Equal("fixture-model", profile.ModelProfileId);
+            // ADR 0046: the neutral profile seals the connection, not a listed profile.
+            Assert.Equal(("connection", 1), (profile.ModelProfileId, profile.ModelProfileVersion));
+            Assert.Equal(("OpenAI", "fictional-model"), (profile.Connection!.Provider, profile.Connection.Model));
             return row.ExecutionProfileJson;
         });
         Assert.NotNull(configuredOptions);
         Assert.Single(configuredOptions.ModelProfiles);
-        // Change the current registered profile without rewriting the already accepted durable row.
-        configuredOptions.ModelProfiles[0] = configuredOptions.ModelProfiles[0] with { Version = 2 };
+        // Change the saved connection (another model, a new revision) without rewriting the already accepted durable row.
+        await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database
+            .ExecuteSqlAsync($"""UPDATE "AiConnections" SET "Model" = 'fictional-other-model', "Revision" = "Revision" + 1""", Ct));
         // The failed claim is persisted without handing an executable claim to the coordinator.
         Assert.False(await scenario.ProcessNextAsync());
         Assert.Empty(scenario.Handler.Requests);
@@ -178,7 +180,7 @@ public sealed class AiAssistantProposalPersistenceTests(ApiFactory factory)
         Assert.Equal("completed", completed.Value.State);
         Assert.NotNull(completed.Value.Proposal);
         Assert.Equal(new RoundtripAssistantPayload(source.ResourceId, source.PrivateText), completed.Value.Proposal.Payload);
-        Assert.Equal(new AssistantOperationProvenance("fixture-model", 1, "capabilities-v1", 1, occurredAtUtc, context.ChannelId), completed.Value.Provenance);
+        Assert.Equal(new AssistantOperationProvenance("connection", 1, "capabilities-v1", 1, occurredAtUtc, context.ChannelId), completed.Value.Provenance);
         await scenario.ScopeAsync(async services =>
         {
             var row = await services.GetRequiredService<IAiAssistantReader>().FindTurnByRequestAsync(actor, request.RequestId, Ct);
