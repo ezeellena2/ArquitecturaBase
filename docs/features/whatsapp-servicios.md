@@ -88,8 +88,9 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/WhatsApp/Se
 
 ## Respuestas de Flow
 
-`WhatsAppFlowReplyService`, `WhatsAppFlowReplyStateService`, `WhatsAppFlowMediaPolicy`, `WhatsAppFlowMediaRecorder`, `WhatsAppFlowRejectionPolicy`.
+`WhatsAppFlowReplyService`, `WhatsAppFlowReplyRoundService`, `WhatsAppFlowReplyStateService`, `WhatsAppFlowMediaPolicy`, `WhatsAppFlowMediaRecorder`, `WhatsAppFlowRejectionPolicy`.
 
+- `WhatsAppFlowReplyRoundService`, la vuelta (ADR 0039, MW2a), devuelve el plazo hasta la próxima respuesta que vence, también la que espera su reintento (`FindNextFlowReplyAttemptAtAsync`, con la escala de `WhatsAppAcquisitionRetry`); un lote lleno sigue enseguida y lo ya vencido sin lote lleno vuelve a los 30 s, sin girar en el acto. `WhatsAppFlowRepliesStartup` publica el aviso al arrancar si quedó alguna pendiente.
 - H25: una proyección que escribió otra versión (un formato nuevo, un miembro que ésta no conoce o una forma que no sabe leer) deja la respuesta pendiente como una falla recuperable (`RegisterFailureAsync`), con su envío abierto; una que no se descifra no es otra versión y queda sin reconocer.
 
 - Verifica token, cabecera (Conversation con operador y formato 1; Assistant sin operador y formato 2), sesión y proyección, y decodifica con el mapping sellado y la oferta antes del sink neutral. El Actor es quien completa; origen y cultura de sesión viajan intactos.

@@ -52,6 +52,7 @@ internal sealed class WhatsAppAssistantDispatchFixture
         public Task<WhatsAppFormBindingRow?> FindBindingAsync(Guid definitionId,Guid versionId,string culture,CancellationToken ct) => throw new NotSupportedException();
         public Task<WhatsAppFlowReplySessionRow?> FindReplySessionAsync(Guid contactId,string tokenHash,CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit,CancellationToken ct) => throw new NotSupportedException();
+        public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc,CancellationToken ct) => throw new NotSupportedException();
     }
 
     public static async Task<WhatsAppAssistantDispatchFixture> CreateAsync()

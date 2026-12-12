@@ -170,6 +170,7 @@ public sealed class WhatsAppFormActionDispatchTests
         public Task<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppFormBindingRow?> FindBindingAsync(Guid definitionId,Guid versionId,string culture,CancellationToken ct) => throw new NotSupportedException();
         public Task<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppFlowReplySessionRow?> FindReplySessionAsync(Guid id,string hash,CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit,CancellationToken ct) => throw new NotSupportedException();
+        public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc,CancellationToken ct) => throw new NotSupportedException();
     }
     private sealed class Repository : IWhatsAppConversationRepository
     {

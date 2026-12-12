@@ -366,16 +366,18 @@ public static class WhatsAppInfrastructureRegistration
             });
         }
 
-        // ADR 0039: las respuestas de Flow se procesan cuando llega su aviso, que el webhook guarda con ellas. Con los Flows
-        // apagados en segundo plano (los tests, que avanzan a mano) no hay handler y el aviso no va a ninguna cola.
+        // ADR 0039: las respuestas de Flow se procesan cuando llega su aviso, que el webhook guarda con ellas, y al arrancar, si
+        // quedó alguna pendiente (MW2a). Con los Flows apagados en segundo plano (los tests, que avanzan a mano) no hay handler y el
+        // aviso no va a ninguna cola.
         if (section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true))
         {
+            services.AddHostedService<WhatsAppFlowRepliesStartup>();
             services.ConfigureWolverine(wolverine =>
             {
                 wolverine.Discovery.IncludeType<WhatsAppFlowRepliesPendingHandler>();
 
                 // La implementación es interna: el código de Wolverine la pide al scope del mensaje en lugar de armarla.
-                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowReplyService>();
+                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowReplyRoundService>();
             });
         }
     }

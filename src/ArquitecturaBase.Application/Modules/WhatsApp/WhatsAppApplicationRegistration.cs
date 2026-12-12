@@ -109,6 +109,7 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppOutgoingRoundService, WhatsAppOutgoingRoundService>();
         services.AddScoped<IWhatsAppAccessRoundService, WhatsAppAccessRoundService>();
         services.AddScoped<IWhatsAppFlowRoundService, WhatsAppFlowRoundService>();
+        services.AddScoped<IWhatsAppFlowReplyRoundService, WhatsAppFlowReplyRoundService>();
         services.AddScoped<IWhatsAppFlowDeprecationRoundService, WhatsAppFlowDeprecationRoundService>();
         services.AddScoped<WhatsAppAudioAccessPolicy>();
         services.AddScoped<WhatsAppAudioStoragePolicy>();

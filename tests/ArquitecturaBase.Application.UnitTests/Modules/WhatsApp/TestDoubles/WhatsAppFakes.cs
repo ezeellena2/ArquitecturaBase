@@ -113,7 +113,11 @@ internal sealed class InMemoryWhatsAppContactReader(InMemoryWhatsAppContactRepos
     }
 }
 
-internal sealed class InMemoryWhatsAppMessageRepository(LockLog locks) : IWhatsAppMessageRepository
+/// <summary>
+/// Los mensajes guardados en memoria. Las respuestas de Flow pendientes vencen con el reloj del test (<paramref name="clock"/>), con la
+/// espera escalonada después de fallar, como en el lector real.
+/// </summary>
+internal sealed class InMemoryWhatsAppMessageRepository(LockLog locks, TimeProvider? clock = null) : IWhatsAppMessageRepository
 {
     public Task<IReadOnlyList<WhatsAppMessage>> ListLocationAnswersAsync(Guid contactId, DateTime sinceUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<WhatsAppMessage>>([]);
     private readonly List<WhatsAppDeliveryReceipt> receipts = [];
@@ -176,11 +180,26 @@ internal sealed class InMemoryWhatsAppMessageRepository(LockLog locks) : IWhatsA
             .ToList());
     }
 
-    public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<WhatsAppPendingFlowReplyRow>>(PendingFlowReplies().Where(message => message.Kind == WhatsAppMessageKind.FlowReply
-            && message.ContactId != null && message.ProtectedFlowResponse != null).Take(limit)
+    /// <summary>Como el lector real: sólo las que vencen, también las que esperan su reintento después de fallar (H11).</summary>
+    public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit, CancellationToken cancellationToken)
+    {
+        var nowUtc = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
+        return Task.FromResult<IReadOnlyList<WhatsAppPendingFlowReplyRow>>(PendingFlowReplies()
+            .Where(message => WhatsAppAcquisitionRetry.NextAttemptAtUtc(message.FlowReplyFirstFailureAtUtc, message.FlowReplyFailureCount, nowUtc) <= nowUtc)
+            .Take(limit)
             .Select(message => new WhatsAppPendingFlowReplyRow(message.WaMessageId, message.ContactId!.Value,
                 message.OccurredAtUtc, message.ProtectedFlowResponse!)).ToArray());
+    }
+
+    /// <summary>Como el lector real: cuándo vence la próxima pendiente, también la que espera su reintento.</summary>
+    public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var pending = PendingFlowReplies().ToArray();
+
+        return Task.FromResult<DateTime?>(pending.Length == 0 ? null : pending.Min(message =>
+            WhatsAppAcquisitionRetry.NextAttemptAtUtc(message.FlowReplyFirstFailureAtUtc, message.FlowReplyFailureCount, nowUtc)));
+    }
 
     public Task<WhatsAppMessage?> GetInboundAsync(string waMessageId, CancellationToken cancellationToken) =>
         Task.FromResult(Messages.Concat(Added).SingleOrDefault(message => message.WaMessageId == waMessageId
@@ -194,7 +213,8 @@ internal sealed class InMemoryWhatsAppMessageRepository(LockLog locks) : IWhatsA
 
     private IEnumerable<WhatsAppMessage> PendingFlowReplies() =>
         Messages.Where(message => message.Direction == WhatsAppMessageDirection.Inbound
-            && message.Kind == WhatsAppMessageKind.FlowReply && message.ProcessedAtUtc is null);
+            && message.Kind == WhatsAppMessageKind.FlowReply && message.ProcessedAtUtc is null
+            && message.ContactId != null && message.ProtectedFlowResponse != null);
 }
 
 internal sealed record FakeAppName(string Value) : IAppName

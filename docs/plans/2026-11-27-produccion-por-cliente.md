@@ -352,8 +352,10 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
    la salida pasó de 2,18 a 0,40 s y del proveedor de audio al envío, de 1,78 a 0,66 s.
 
    - **MW2a, las respuestas de Flows, hecho el 2026-12-07.** El guardado del webhook publica el aviso en su unidad de
-     trabajo, y `WhatsAppFlowRepliesPendingHandler` corre el servicio, que dice si hace falta otra vuelta: enseguida si el
-     lote vino lleno, a los 30 s si una quedó pendiente después de fallar. Se borraron el worker y su señal.
+     trabajo, y `WhatsAppFlowRepliesPendingHandler` corre la vuelta, que dice si hace falta otra: enseguida si el
+     lote vino lleno y, si no, cuando vence la próxima respuesta, también la que espera su reintento después de fallar
+     (`WhatsAppFlowReplyRoundService`). `WhatsAppFlowRepliesStartup` avisa al arrancar si quedó alguna pendiente (ajuste del 2026-12-12, A1 de la revisión
+     integral: antes, una que fallaba esperaba a la próxima respuesta). Se borraron el worker y su señal.
    - **MW2b, la entrada, hecho el 2026-12-07.** `WhatsAppInboundPending(ContactId)` va en 64 colas secuenciales por
      contacto. Lo publican en su unidad de trabajo el guardado del webhook, el cierre de una operación de la IA (el puerto
      neutral pasa a la UoW del cierre y el canal encuentra el contacto por el pedido), aceptar una sugerencia, pedir una

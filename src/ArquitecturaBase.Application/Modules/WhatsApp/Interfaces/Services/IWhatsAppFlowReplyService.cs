@@ -3,8 +3,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 public interface IWhatsAppFlowReplyService
 {
     /// <summary>
-    /// Procesa un lote de respuestas de Flow guardadas y dice cuándo hace falta otra vuelta (ADR 0039): null si no queda
-    /// nada, cero si el lote vino lleno y hay más, o un plazo si una quedó pendiente después de fallar.
+    /// Procesa un lote de las respuestas de Flow guardadas que vencen y devuelve cuántas leyó. Cuándo hace falta otra vuelta lo
+    /// dice <see cref="IWhatsAppFlowReplyRoundService"/> (ADR 0039).
     /// </summary>
-    Task<TimeSpan?> ProcessPendingAsync(CancellationToken cancellationToken);
+    Task<int> ProcessPendingAsync(CancellationToken cancellationToken);
 }

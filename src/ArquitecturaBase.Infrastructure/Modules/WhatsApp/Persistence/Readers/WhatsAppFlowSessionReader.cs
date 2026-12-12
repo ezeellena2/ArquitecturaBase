@@ -8,15 +8,29 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 internal sealed class WhatsAppFlowSessionReader(ApplicationDbContext dbContext, TimeProvider timeProvider) : IWhatsAppFlowSessionReader
 {
     public async Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit, CancellationToken cancellationToken) =>
-        await dbContext.Set<WhatsAppMessage>().AsNoTracking()
-            .Where(message => message.Direction == WhatsAppMessageDirection.Inbound
-                && message.Kind == WhatsAppMessageKind.FlowReply && message.ProcessedAtUtc == null
-                && message.ContactId != null && message.ProtectedFlowResponse != null)
+        await PendingFlowReplies()
             .Where(RetryDueAt(timeProvider.GetUtcNow().UtcDateTime))
             .OrderBy(message => message.OccurredAtUtc).ThenBy(message => message.Id).Take(limit)
             .Select(message => new WhatsAppPendingFlowReplyRow(message.WaMessageId, message.ContactId!.Value,
                 message.OccurredAtUtc, message.ProtectedFlowResponse!))
             .ToListAsync(cancellationToken);
+
+    // ADR 0039 (MW2a): the pending replies are of every contact, so they come grouped by failures (a few rows whatever the backlog),
+    // and the scale of WhatsAppAcquisitionRetry says when the oldest first failure of each group is due, as RetryDueAt asks in SQL.
+    public async Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var waiting = await PendingFlowReplies()
+            .GroupBy(message => new { message.FlowReplyFailureCount, Failed = message.FlowReplyFirstFailureAtUtc != null })
+            .Select(group => new { group.Key.FlowReplyFailureCount, FirstFailureAtUtc = group.Min(message => message.FlowReplyFirstFailureAtUtc) })
+            .ToListAsync(cancellationToken);
+        return waiting.Count == 0 ? null
+            : waiting.Min(row => WhatsAppAcquisitionRetry.NextAttemptAtUtc(row.FirstFailureAtUtc, row.FlowReplyFailureCount, nowUtc));
+    }
+
+    private IQueryable<WhatsAppMessage> PendingFlowReplies() => dbContext.Set<WhatsAppMessage>().AsNoTracking()
+        .Where(message => message.Direction == WhatsAppMessageDirection.Inbound
+            && message.Kind == WhatsAppMessageKind.FlowReply && message.ProcessedAtUtc == null
+            && message.ContactId != null && message.ProtectedFlowResponse != null);
 
     internal static Expression<Func<WhatsAppMessage, bool>> RetryDueAt(DateTime nowUtc) => message =>
         message.FlowReplyFirstFailureAtUtc == null || message.FlowReplyFirstFailureAtUtc.Value.AddSeconds(

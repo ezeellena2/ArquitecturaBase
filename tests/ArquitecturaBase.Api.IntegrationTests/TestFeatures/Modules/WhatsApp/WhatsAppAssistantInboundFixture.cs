@@ -122,6 +122,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<Result<int>> ProcessAsync(Guid contactId,CancellationToken cancellationToken)=>Task.FromResult(Result.Success(0));
         public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit,CancellationToken cancellationToken)=>throw new NotSupportedException();
+        public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<WhatsAppFormBindingRow?> FindBindingAsync(Guid definitionId,Guid versionId,string culture,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<WhatsAppFormDispatchRow?> FindDispatchAsync(Guid outgoingId,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<WhatsAppFlowReplySessionRow?> FindReplySessionAsync(Guid contactId,string tokenHash,CancellationToken cancellationToken)=>throw new NotSupportedException();

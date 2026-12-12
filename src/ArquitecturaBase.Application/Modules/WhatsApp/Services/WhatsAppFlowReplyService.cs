@@ -24,10 +24,7 @@ internal sealed partial class WhatsAppFlowReplyService(IWhatsAppFlowSessionReade
 {
     internal const int BatchSize = 50;
 
-    /// <summary>Cuándo se mira de nuevo una respuesta que quedó pendiente después de fallar: la revisión de Wolverine.</summary>
-    internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
-
-    public async Task<TimeSpan?> ProcessPendingAsync(CancellationToken cancellationToken)
+    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
     {
         OperationLog.Handling(logger, "ProcessWhatsAppFlowReplies");
         var pending = await sessions.ListPendingFlowRepliesAsync(BatchSize, cancellationToken);
@@ -49,16 +46,7 @@ internal sealed partial class WhatsAppFlowReplyService(IWhatsAppFlowSessionReade
             }
         }
         OperationLog.Handled(logger, "ProcessWhatsAppFlowReplies");
-
-        if (pending.Count == 0)
-        {
-            return null;
-        }
-
-        // ADR 0039: sin un bucle que vuelva a pasar, la vuelta dice si hace falta otra. Un lote lleno sigue enseguida; lo que
-        // quedó pendiente después de fallar se mira de nuevo más tarde, hasta el tope de fallas de cada respuesta.
-        var left = await sessions.ListPendingFlowRepliesAsync(1, cancellationToken);
-        return left.Count == 0 ? null : pending.Count >= BatchSize ? TimeSpan.Zero : RetryDelay;
+        return pending.Count;
     }
 
     private async Task ProcessOneAsync(WhatsAppPendingFlowReplyRow message, CancellationToken cancellationToken)

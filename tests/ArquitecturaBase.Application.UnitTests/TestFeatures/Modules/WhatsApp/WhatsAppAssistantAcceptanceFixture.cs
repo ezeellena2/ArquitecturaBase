@@ -92,6 +92,7 @@ internal static class WhatsAppAssistantAcceptanceFixture
         public Task<WhatsAppFormDispatchRow?> FindDispatchAsync(Guid outgoingId,CancellationToken ct)=>Task.FromResult(Dispatch);
         public Task<WhatsAppFlowReplySessionRow?> FindReplySessionAsync(Guid contactId,string tokenHash,CancellationToken ct)=>throw new NotSupportedException();
         public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc,CancellationToken ct)=>throw new NotSupportedException();
     }
     private sealed class Projection(FakeAssistantForms forms) : IWhatsAppFlowProtector
     {

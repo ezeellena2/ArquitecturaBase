@@ -341,19 +341,21 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         var fixture = new Fixture();
         var reply = fixture.AddReply("wamid.short-outage", fixture.ValidAnswers("answer"));
         fixture.Sink.AlwaysThrow = true;
-        for (var attempt = 0; attempt < 6; attempt++)
+        var recoversAt = fixture.Clock.GetUtcNow().AddMinutes(3);
+        // ADR 0039: each round says when it comes back, and its handler schedules it (H11: 30, 90 and 210 s after the first failure).
+        while (fixture.Clock.GetUtcNow() < recoversAt)
         {
-            await fixture.Service.ProcessPendingAsync(CancellationToken.None);
-            fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+            var wait = await fixture.Rounds.ProcessPendingAsync(CancellationToken.None);
             Assert.Null(reply.ProcessedAtUtc);
             Assert.Null(reply.FlowCaptureState);
+            fixture.Clock.Advance(Assert.NotNull(wait));
         }
         fixture.Sink.AlwaysThrow = false;
         await fixture.Service.ProcessPendingAsync(CancellationToken.None);
         Assert.Equal(WhatsAppFlowCaptureState.Completed, reply.FlowCaptureState);
-        Assert.Equal(7, fixture.Sink.CaptureCount);
+        Assert.Equal(4, fixture.Sink.CaptureCount);
         await fixture.Service.ProcessPendingAsync(CancellationToken.None);
-        Assert.Equal(7, fixture.Sink.CaptureCount);
+        Assert.Equal(4, fixture.Sink.CaptureCount);
     }
 
     [Fact]
@@ -364,6 +366,8 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         fixture.Sink.ThrowOnNextCapture = true;
         await fixture.Service.ProcessPendingAsync(CancellationToken.None);
         Assert.Null(reply.ProcessedAtUtc);
+        // H11: it is tried again 30 s after its first failure.
+        fixture.Clock.Advance(WhatsAppFlowReplyRoundService.RetryDelay);
         await fixture.Service.ProcessPendingAsync(CancellationToken.None);
         Assert.Equal(WhatsAppFlowCaptureState.Completed, reply.FlowCaptureState);
         Assert.Equal(2, fixture.Sink.CaptureCount);
@@ -514,11 +518,11 @@ public sealed partial class WhatsAppFlowReplyServiceTests
                 _versionId, _bindingId, _operationId, "es", [2], "VIS", tokenHash, [1], Now.AddMinutes(20), true,
                 WhatsAppFlowCaptureState.Pending, null, Session.OperatorUserId)
             { Origin = Session.Origin };
-            Messages = new InMemoryWhatsAppMessageRepository(_locks);
+            Clock = new FakeTimeProvider(Now);
+            Messages = new InMemoryWhatsAppMessageRepository(_locks, Clock);
             Sessions = new FakeSessionReader(replySession, Messages, Session);
             var sessionRepository = new FakeSessionRepository(Session);
             Sink = new FakeSink();
-            Clock = new FakeTimeProvider(Now);
             Outbox = new(UnitOfWork);
             Contact = _context.Contact;
             Contact.RecordInbound(Contact.WaId, Contact.UserIdentifier, Contact.ProfileName, WhatsAppAssistantContextFixture.Now.UtcDateTime);
@@ -544,6 +548,7 @@ public sealed partial class WhatsAppFlowReplyServiceTests
             Service = new WhatsAppFlowReplyService(Sessions, new FakeReplyProtector(_responses), new WhatsAppFlowSessionVerifier(SessionProtector, Clock),
                 ProjectionProtector, Sink, stateService,
                 NullLogger<WhatsAppFlowReplyService>.Instance, new WhatsAppFlowMediaRecorder(Media, Clock, Files));
+            Rounds = new WhatsAppFlowReplyRoundService(Service, Sessions, Clock);
         }
 
         public FakeUnitOfWork UnitOfWork { get; } = new();
@@ -565,6 +570,8 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         public FakeSessionReader Sessions { get; }
         public FakeTimeProvider Clock { get; }
         public WhatsAppFlowReplyService Service { get; }
+        /// <summary>ADR 0039: la vuelta que corre el handler, con el mismo lector y el mismo reloj.</summary>
+        public WhatsAppFlowReplyRoundService Rounds { get; }
         public FakeSessionProtector SessionProtector { get; }
         public FakeProjectionProtector ProjectionProtector { get; }
 
@@ -626,6 +633,8 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         public WhatsAppFlowReplySessionRow Row { get; set; } = session;
         public Task<IReadOnlyList<WhatsAppPendingFlowReplyRow>> ListPendingFlowRepliesAsync(int limit, CancellationToken cancellationToken) =>
             messages.ListPendingFlowRepliesAsync(limit, cancellationToken);
+        public Task<DateTime?> FindNextFlowReplyAttemptAtAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+            messages.FindNextFlowReplyAttemptAtAsync(nowUtc, cancellationToken);
         public Task<WhatsAppFlowReplySessionRow?> FindReplySessionAsync(Guid contactId, string tokenHash, CancellationToken cancellationToken) =>
             Task.FromResult<WhatsAppFlowReplySessionRow?>(contactId == Row.ContactId && tokenHash == Row.TokenHash
                 ? Row with { IsCurrentActiveRecipient = IsCurrentActiveRecipient,
