@@ -247,10 +247,9 @@ del cierre dio verde el 17/11 sobre `02c60e91` (11.656/11.656; el detalle está 
 [revisión de Formularios](../reviews/2026-11-14-arquitectura-formularios.md) dice qué commit arregló cada hallazgo y qué se hizo
 distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-11-18.
 
-- [ ] **B2, para el núcleo.** Una cuenta borrada conserva los permisos de sus roles: `PermissionReader.cs:14-19` lee
-  `UserRoles` sin mirar si la cuenta está borrada, y el borrado lógico deja los roles. El test en rojo
-  (`A_deleted_account_keeps_no_permissions_of_its_roles`) está en `.artifacts/pruebas/nucleo-B2-DeleteUserEndpointTests.cs`,
-  fuera de Git. Se cierra con ese test commiteado y un lector que no le conceda nada a una cuenta borrada o inactiva.
+- [x] **B2, para el núcleo (AB-10, 2026-12-12).** `PermissionReader` excluye las cuentas borradas e inactivas en la
+  misma consulta de permisos. `PermissionServiceTests` comprueba que los permisos dejan de ser efectivos después de
+  borrar o desactivar una cuenta desde la API.
 - [ ] **Menores de la segunda revisión adversarial (2026-11-16), sin decisión nueva:**
   - F4: quien corrigió una versión anterior puede aprobar. `FormApprovalReader.cs:21-23` mira sólo el `CorrectedByUserId` de
     la respuesta de la tarea y el `ReviewedByUserId` del documento que apunta a ella, sin recorrer `ReplacesRecordId`.

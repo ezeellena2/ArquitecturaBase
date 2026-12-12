@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
@@ -55,6 +56,25 @@ public sealed class PermissionServiceTests(ApiFactory factory)
 
         Assert.Empty(await WithPermissionsAsync(service => service.GetPermissionsAsync(userId, Ct)));
         Assert.False(await WithPermissionsAsync(service => service.HasPermissionAsync(userId, Permissions.Users.Read, Ct)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_deleted_or_inactive_account_has_no_effective_permissions(bool delete)
+    {
+        var role = await CreateRoleAsync(Permissions.Users.Read);
+        var userId = await CreateUserAsync(role.Name);
+        Assert.True(await HasUsersReadAsync(userId));
+
+        using var admin = factory.CreateClient();
+        var tokens = await admin.LoginAsync(factory, ApiFactory.AdminEmail);
+        using var response = delete
+            ? await admin.SendWithTokenAsync(HttpMethod.Delete, $"/api/users/{userId}", tokens.AccessToken)
+            : await admin.SendWithTokenAsync(HttpMethod.Post, $"/api/users/{userId}/deactivate", tokens.AccessToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await WithPermissionsAsync(service => service.GetPermissionsAsync(userId, Ct)));
     }
 
     /// <summary>
