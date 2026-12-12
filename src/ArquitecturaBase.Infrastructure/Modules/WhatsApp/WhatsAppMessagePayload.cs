@@ -35,6 +35,15 @@ internal static class WhatsAppMessagePayload
                 if (flow.Account.WabaId != settings.WabaId || flow.Account.PhoneNumberId != settings.PhoneNumberId
                     || flow.Account.GraphApiVersion != settings.GraphApiVersion)
                     throw new InvalidOperationException("The verified Flow account does not match the active WhatsApp configuration.");
+                if (flow.Template is { } flowTemplate)
+                {
+                    // Meta takes the start screen from the approved template's bound Flow button. Only its
+                    // initial data and the existing correlating session token are supplied with this send.
+                    var action = new JsonObject { ["flow_token"] = flow.FlowToken };
+                    if (FlowNavigation(flow)["data"] is { } data) action["flow_action_data"] = data.DeepClone();
+                    SetButtonTemplate(payload, flowTemplate, "flow", new JsonObject { ["type"] = "action", ["action"] = action });
+                    break;
+                }
                 payload["type"] = "interactive";
                 payload["interactive"] = new JsonObject
                 {
@@ -165,6 +174,11 @@ internal static class WhatsAppMessagePayload
                 };
                 break;
 
+            case WhatsAppResumeTemplateMessage resume:
+                SetButtonTemplate(payload, resume.Template, "quick_reply",
+                    new JsonObject { ["type"] = "payload", ["payload"] = resume.ReplyPayload });
+                break;
+
             default:
                 throw new ArgumentException($"There is no WhatsApp payload for {message.GetType().Name}.", nameof(message));
         }
@@ -174,6 +188,23 @@ internal static class WhatsAppMessagePayload
 
     private static JsonObject FlowNavigation(WhatsAppFlowMessageResponse flow) =>
         WhatsAppFlowNavigation.Build(flow.StartScreen, flow.Catalogs, flow.InitialValues, flow.Texts, flow.Flags);
+
+    private static void SetButtonTemplate(JsonObject payload, WhatsAppApprovedChatTemplate template, string kind, JsonObject parameter)
+    {
+        payload["type"] = "template";
+        payload["template"] = new JsonObject
+        {
+            ["name"] = template.Name,
+            ["language"] = new JsonObject { ["code"] = template.Language },
+            ["components"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "button",
+                ["sub_type"] = kind,
+                ["index"] = "0",
+                ["parameters"] = new JsonArray(parameter),
+            }),
+        };
+    }
 
     private static JsonObject Interactive(string type, string body, string? footer, JsonObject action)
     {

@@ -44,6 +44,10 @@ internal sealed class WhatsAppAssistantWorkerFixture : IAsyncDisposable
     public async ValueTask DisposeAsync(){Shutdown.Dispose();await _services.DisposeAsync();}
     private sealed class Dispatch(WhatsAppAssistantWorkerFixture host):IWhatsAppChatDispatchService
     {
+        public Task<Result> RevalidateTemplateAsync(Guid contactId, Guid operationId,
+            ArquitecturaBase.Domain.ValueObjects.PhoneNumber expectedDestination, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Result<WhatsAppDispatchReservationResponse>> ReserveAsync(Guid contactId, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

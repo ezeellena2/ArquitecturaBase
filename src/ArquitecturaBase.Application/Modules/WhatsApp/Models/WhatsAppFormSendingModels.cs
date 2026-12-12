@@ -23,7 +23,8 @@ public sealed record WhatsAppFormPreparationSummary(IReadOnlyList<WhatsAppFormCa
     public bool CanSend => Issues.Count == 0;
 }
 public sealed record SendWhatsAppFormRequest(Guid ContactId, Guid RequestId, Guid DefinitionId, Guid VersionId,
-    long ExpectedModeRevision, string? ExpectedRecipientContextRevision, string? Message)
+    long ExpectedModeRevision, string? ExpectedRecipientContextRevision, string? Message,
+    bool TemplateConsent = false, string? ExpectedTemplateRevision = null)
 {
     public override string ToString() => "SendWhatsAppFormRequest { Content and Context = [REDACTED] }";
 }
@@ -51,6 +52,9 @@ public sealed record WhatsAppFlowSessionPayload(int Format, Guid ContactId, Guid
     WhatsAppFlowAccountContext Account, IReadOnlyList<StructuredFormCatalogOffer>? Catalogs = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] WhatsAppMessageOrigin Origin = WhatsAppMessageOrigin.Conversation)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WhatsAppApprovedChatTemplate? Template { get; init; }
+
     public override string ToString() => "WhatsAppFlowSessionPayload { Content = [REDACTED] }";
 }
 public sealed record WhatsAppFormBindingRow(Guid BindingId, Guid OperationId, Guid NeutralOperationId, Guid DefinitionId,
@@ -72,6 +76,7 @@ public sealed record WhatsAppFormDispatchRow(Guid OutgoingId, Guid SessionId, st
     /// form again after a reply Meta could not deliver, which carries what the send took, if anything.
     /// </summary>
     public bool IsResend { get; init; }
+    public bool IsTemplate { get; init; }
     /// <summary>W3: the send took something shared (<c>SharedContentJson</c>), so its resend goes out only with what was written.</summary>
     public bool TookShared { get; init; }
     /// <summary>VC1-A (task 29): the footer of the Flow of a load, only for Meta.</summary>
@@ -134,6 +139,7 @@ public sealed record WhatsAppFlowMessageResponse : WhatsAppOutboundMessage
     public string FlowToken { get; }
     public string StartScreen { get; }
     public WhatsAppFlowAccountContext Account { get; }
+    public WhatsAppApprovedChatTemplate? Template { get; init; }
     public IReadOnlyList<StructuredFormCatalogOffer> Catalogs { get; }
     public IReadOnlyDictionary<string,IReadOnlyDictionary<string,string>> InitialValues { get; }
     /// <summary>r14 (task 9b): the texts of the first screen's data (the notice and each help); empty for another Flow.</summary>

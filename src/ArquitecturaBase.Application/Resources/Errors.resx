@@ -91,6 +91,7 @@
   <data name="WhatsApp.Chat.RevisionConflict" xml:space="preserve"><value>Otra persona cambió el modo. Actualizá el chat y revisalo.</value></data>
   <data name="WhatsApp.Chat.SendPending" xml:space="preserve"><value>Hay una respuesta pendiente o un envío que necesita revisión.</value></data>
   <data name="WhatsApp.Chat.WindowClosed" xml:space="preserve"><value>La ventana para responder terminó. Esperá un mensaje nuevo del contacto.</value></data>
+  <data name="WhatsApp.Chat.WindowOpen" xml:space="preserve"><value>El contacto volvió a escribir. Ya podés responder desde el chat.</value></data>
   <data name="WhatsApp.Chat.DestinationMissing" xml:space="preserve"><value>Este contacto no tiene un número válido para responder.</value></data>
   <data name="WhatsApp.Chat.RequestConflict" xml:space="preserve"><value>Este pedido ya corresponde a otro texto. Revisá el envío.</value></data>
   <data name="WhatsApp.Chat.ReadPositionInvalid" xml:space="preserve"><value>La posición de lectura no corresponde al historial guardado.</value></data>
@@ -473,6 +474,9 @@
   <data name="WhatsApp.Usage.MonthOutOfRange" xml:space="preserve"><value>Elegí el mes actual o uno de los once anteriores: Meta guarda el consumo de un año.</value></data>
   <data name="WhatsApp.Usage.Unavailable" xml:space="preserve"><value>Meta no informó el consumo de WhatsApp. Probá de nuevo en unos minutos.</value></data>
   <data name="WhatsApp.Connection.MetaUnavailable" xml:space="preserve"><value>No pudimos consultar a Meta.</value></data>
+  <data name="WhatsApp.Template.Unavailable" xml:space="preserve"><value>No hay una plantilla aprobada compatible con este envío.</value></data>
+  <data name="WhatsApp.Template.Changed" xml:space="preserve"><value>La plantilla aprobada cambió. Revisala antes de enviar.</value></data>
+  <data name="WhatsApp.Template.LookupUnavailable" xml:space="preserve"><value>No pudimos verificar la plantilla en Meta. Volvé a intentar.</value></data>
   <data name="Forms.MissingRequest.ContentInvalid" xml:space="preserve">
     <value>El pedido de formulario no es válido.</value>
   </data>

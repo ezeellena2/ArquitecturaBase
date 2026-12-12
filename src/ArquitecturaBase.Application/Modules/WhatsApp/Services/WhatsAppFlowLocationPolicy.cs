@@ -33,6 +33,10 @@ internal static class WhatsAppFlowLocationPolicy
             FlowTexts.Get("LocationOptional", culture), FlowTexts.Get("LocationSkip", culture), session.Id, SkipRequestedAt(nowUtc)), session)];
     }
 
+    public static IReadOnlyList<WhatsAppOutgoingMessage> OpenTemplate(WhatsAppFlowSession session, Guid actor,
+        Guid requestId, string body, DateTime nowUtc) =>
+        [Attached(WhatsAppOutgoingMessage.CreateFlowTemplate(actor, session.ContactId, requestId, body, session.Id, nowUtc), session)];
+
     /// <summary>
     /// The messages that open a send by the assistant (asked by the user on 2026-11-11), like a person's: its Flow, or the location
     /// request before it. They are the assistant's, for the send's account, with the link, number and mode revision it sealed.
@@ -99,7 +103,8 @@ internal static class WhatsAppFlowLocationPolicy
     /// </summary>
     public static WhatsAppOutgoingMessage Resend(WhatsAppFlowSession session, WhatsAppOutgoingMessage first, string body, DateTime nowUtc)
     {
-        if (first.FlowSessionId != session.Id || first.IsResend || first.Kind is not (WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.LocationRequest))
+        if (first.FlowSessionId != session.Id || first.IsResend
+            || first.Kind is not (WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate or WhatsAppOutgoingMessageKind.LocationRequest))
             throw new InvalidOperationException("A resend continues the first message of its own send.");
         var resend = Continue(session, first, body, nowUtc);
         resend.MarkResend();

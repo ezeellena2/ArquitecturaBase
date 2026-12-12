@@ -5,34 +5,37 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
-using ArquitecturaBase.Application.Modules.WhatsApp.Resources;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppFormSendPolicy(
-    IWhatsAppFormRecipientReader recipients, IStructuredFormSource forms, IWhatsAppFlowSessionReader bindings,
-    IWhatsAppFlowProtector flowProtector, IWhatsAppFlowEnvironment environment,
+    IWhatsAppFormRecipientReader recipients, IStructuredFormSource forms, WhatsAppFormBindingPolicy bindingPolicy,
+    IWhatsAppChatTemplates templates,
     IPermissionService permissions, IPhoneNumberParser phoneNumbers, TimeProvider timeProvider)
 {
-    public async Task<Result<WhatsAppFormSendContext>> ResolveAsync(SendWhatsAppFormRequest request, Guid actor,
-        CancellationToken cancellationToken)
+    public Task<Result<WhatsAppFormSendContext>> ResolveAsync(SendWhatsAppFormRequest request, Guid actor,
+        CancellationToken cancellationToken) => ResolveSelectionAsync(request.ContactId, request.DefinitionId,
+            request.VersionId, actor, request.ExpectedRecipientContextRevision, cancellationToken);
+
+    public async Task<Result<WhatsAppFormSendContext>> ResolveSelectionAsync(Guid contactId, Guid definitionId, Guid versionId,
+        Guid actor, string? expectedRecipientRevision, CancellationToken cancellationToken)
     {
-        var recipient = await recipients.FindAsync(request.ContactId, cancellationToken);
+        var recipient = await recipients.FindAsync(contactId, cancellationToken);
         if (recipient is null) return WhatsAppChatErrors.NotFound;
         if (recipient.UserId is not { } userId || !recipient.IsActive || recipient.Culture is not ("es" or "en"))
             return FlowErrors.RecipientContextChanged;
         var recipientRevision = WhatsAppFormRecipientRevision.Create(actor, recipient);
-        if (!string.Equals(recipientRevision, request.ExpectedRecipientContextRevision, StringComparison.Ordinal))
+        if (expectedRecipientRevision is not null && !string.Equals(recipientRevision, expectedRecipientRevision, StringComparison.Ordinal))
             return FlowErrors.RecipientContextChanged;
         if (!await HasSenderPermissionsAsync(actor, cancellationToken)) return WhatsAppChatErrors.NotFound;
-        var form = await forms.FindAsync(userId, recipient.Culture, request.DefinitionId, request.VersionId, cancellationToken);
+        var form = await forms.FindAsync(userId, recipient.Culture, definitionId, versionId, cancellationToken);
         if (form is null) return FlowErrors.FormUnavailable;
-        var prepared = await forms.PrepareAsync(userId, recipient.Culture, request.DefinitionId, request.VersionId, false, cancellationToken);
+        var prepared = await forms.PrepareAsync(userId, recipient.Culture, definitionId, versionId, false, cancellationToken);
         if (!prepared.CanSend) return FlowErrors.CatalogPreparationBlocked;
         if (prepared.Culture is not ("es" or "en") || !form.SubmitLabel.ContainsKey(prepared.Culture)) return FlowErrors.FormUnavailable;
-        return await ResolveBindingAsync(recipient, recipientRevision, form, prepared.Culture, cancellationToken);
+        return await bindingPolicy.ResolveAsync(recipient, recipientRevision, form, prepared.Culture, cancellationToken);
     }
 
     public async Task<Result<WhatsAppFormSendContext>> ResolveProposedAsync(Guid contactId, StructuredFormPrefillResponse prefill,
@@ -44,30 +47,14 @@ internal sealed class WhatsAppFormSendPolicy(
             || prefill.Culture is not ("es" or "en")) return FlowErrors.RecipientContextChanged;
         if (actor is {} sender && !await HasSenderPermissionsAsync(sender, ct)) return WhatsAppAssistantErrors.Forbidden;
         if (!prefill.Form.SubmitLabel.ContainsKey(prefill.Culture)) return FlowErrors.FormUnavailable;
-        return await ResolveBindingAsync(recipient, WhatsAppFormRecipientRevision.Create(actor ?? userId, recipient),
+        return await bindingPolicy.ResolveAsync(recipient, WhatsAppFormRecipientRevision.Create(actor ?? userId, recipient),
             prefill.Form, prefill.Culture, ct);
     }
 
-    private async Task<Result<WhatsAppFormSendContext>> ResolveBindingAsync(WhatsAppFormRecipientRow recipient,
-        string recipientRevision, StructuredFormSelectionRow form, string culture, CancellationToken cancellationToken)
-    {
-        var buttonText = FlowTexts.Get("OpenForm", culture);
-        var binding = await bindings.FindBindingAsync(form.DefinitionId, form.VersionId, culture, cancellationToken);
-        if (binding is null) return FlowErrors.FormUnavailable;
-        var projection = flowProtector.ReadProjection(binding.OperationId, binding.BindingId, binding.VersionId,
-            binding.Culture, binding.ProtectedProjection);
-        var startScreen = WhatsAppFlowStartScreen.Of(projection);
-        if (startScreen is null) return FlowErrors.FormUnavailable;
-        // H33: the request and the proposal compare the manifest with the configured account without asking Meta; the dispatch
-        // worker is the one that verifies the number with Meta before sending.
-        var account = environment.ConfiguredAccount();
-        if (account.IsFailure) return account.Error;
-        var manifest = flowProtector.ReadManifest(binding.OperationId, binding.NeutralOperationId,
-            binding.VersionId, binding.ProtectedManifest);
-        if (!account.Value.HasSameIdentity(manifest.Account)) return FlowErrors.AccountMismatch;
-        return new WhatsAppFormSendContext(recipient, recipientRevision, form, binding, projection, buttonText, startScreen,
-            account.Value, await environment.FindSessionLifetimeAsync(cancellationToken));
-    }
+    public Task<Result<WhatsAppApprovedChatTemplate>> FindApprovedTemplateAsync(WhatsAppFormSendContext context, CancellationToken ct) =>
+        WhatsAppFlowLocationPolicy.Question(context.Projection) is not null
+            ? Task.FromResult(Result.Failure<WhatsAppApprovedChatTemplate>(WhatsAppTemplateErrors.Unavailable))
+            : templates.FindFlowAsync(context.Binding.MetaFlowId, context.Binding.Culture, context.StartScreen, ct);
 
     public async Task<Result<WhatsAppFormRecipientRow>> RevalidateAsync(WhatsAppFormSendContext context,
         SendWhatsAppFormRequest request, Guid actor, CancellationToken cancellationToken)
@@ -80,8 +67,7 @@ internal sealed class WhatsAppFormSendPolicy(
             return FlowErrors.RecipientContextChanged;
         var form = await forms.FindAsync(recipient.UserId!.Value, recipient.Culture!, request.DefinitionId, request.VersionId, cancellationToken);
         if (form is null) return FlowErrors.FormUnavailable;
-        var binding = await bindings.FindBindingAsync(request.DefinitionId, request.VersionId, context.Binding.Culture, cancellationToken);
-        return binding?.BindingId == context.Binding.BindingId ? recipient : FlowErrors.FormUnavailable;
+        return await bindingPolicy.IsCurrentAsync(context, cancellationToken) ? recipient : FlowErrors.FormUnavailable;
     }
 
     public async Task<Result<WhatsAppFormRecipientRow>> RevalidateProposedAsync(WhatsAppFormSendContext context, Guid? actor, CancellationToken ct)
@@ -105,17 +91,16 @@ internal sealed class WhatsAppFormSendPolicy(
             || actor is {} sender && !await HasSenderPermissionsAsync(sender, ct)) return FlowErrors.RecipientContextChanged;
         if (await forms.FindAsync(userId, recipient.Culture!, context.Form.DefinitionId, context.Form.VersionId, ct) is null)
             return FlowErrors.FormUnavailable;
-        var binding = await bindings.FindBindingAsync(context.Form.DefinitionId, context.Form.VersionId, context.Binding.Culture, ct);
-        return binding?.BindingId == context.Binding.BindingId ? recipient : FlowErrors.FormUnavailable;
+        return await bindingPolicy.IsCurrentAsync(context, ct) ? recipient : FlowErrors.FormUnavailable;
     }
 
     public Task<ArquitecturaBase.Application.Models.StructuredData.StructuredFormPreparationResponse> PrepareAsync(
         WhatsAppFormSendContext context, CancellationToken ct) => forms.PrepareAsync(context.Recipient.UserId!.Value,
             context.Recipient.Culture!, context.Form.DefinitionId, context.Form.VersionId, true, ct);
 
-    public Result<ArquitecturaBase.Domain.ValueObjects.PhoneNumber> ValidateContact(WhatsAppContact contact)
+    public Result<ArquitecturaBase.Domain.ValueObjects.PhoneNumber> ValidateContact(WhatsAppContact contact, bool usingTemplate = false)
     {
-        if (!WhatsAppChatService.IsReplyWindowOpen(contact, timeProvider.GetUtcNow().UtcDateTime))
+        if (!usingTemplate && !WhatsAppChatService.IsReplyWindowOpen(contact, timeProvider.GetUtcNow().UtcDateTime))
             return WhatsAppChatErrors.WindowClosed;
         return WhatsAppIds.Parse(phoneNumbers, contact.WaId);
     }

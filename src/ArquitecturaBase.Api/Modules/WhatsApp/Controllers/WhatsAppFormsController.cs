@@ -43,15 +43,26 @@ public sealed class WhatsAppFormsController(IWhatsAppFormService service, IWhats
         CancellationToken cancellationToken) =>
         (await service.PrepareAsync(id, definitionId, versionId, cancellationToken)).ToActionResult(this);
 
+    [HttpGet("{id:guid}/forms/{definitionId:guid}/versions/{versionId:guid}/template")]
+    [HasPermission(WhatsAppPermissions.Send)]
+    [ProducesResponseType<WhatsAppChatTemplatePreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Template([FromRoute] Guid id, [FromRoute] Guid definitionId, [FromRoute] Guid versionId,
+        CancellationToken cancellationToken) =>
+        (await sendService.FindTemplateAsync(id, definitionId, versionId, cancellationToken)).ToActionResult(this);
+
     [HttpPost("{id:guid}/form-messages")]
     [HasPermission(WhatsAppPermissions.Send)]
     [EnableRateLimiting(WhatsAppApiRegistration.ChatWriteRateLimitPolicy)]
     [ProducesResponseType<WhatsAppOutgoingMessageResponse>(StatusCodes.Status202Accepted)]
     [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Send([FromRoute] Guid id, [FromBody] SendWhatsAppFormHttpRequest request, CancellationToken cancellationToken)
     {
         var result = await sendService.SendAsync(new(id, request.RequestId, request.DefinitionId, request.VersionId,
-            request.ExpectedModeRevision, request.ExpectedRecipientContextRevision, request.Message), cancellationToken);
+            request.ExpectedModeRevision, request.ExpectedRecipientContextRevision, request.Message,
+            request.TemplateConsent, request.ExpectedTemplateRevision), cancellationToken);
         if (result.IsFailure) return result.ToActionResult(this);
         var response = result.Value with
         {

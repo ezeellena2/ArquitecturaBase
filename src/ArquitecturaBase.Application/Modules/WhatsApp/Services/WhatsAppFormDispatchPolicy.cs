@@ -32,7 +32,8 @@ internal sealed class WhatsAppFormDispatchPolicy(IWhatsAppFormRecipientReader re
         if (initial.IsFailure) return initial.Error;
         // r14 (task 9b): the marks and the notice the server sealed, as data of the first screen; nothing for another Flow.
         var marks = initial.Value.Marks;
-        var account = await environment.VerifyAccountAsync(ct);
+        // The template catalog verifies phone membership before querying the account's templates.
+        var account = row.IsTemplate ? environment.ConfiguredAccount() : await environment.VerifyAccountAsync(ct);
         if (account.IsFailure) return account.Error;
         if (!account.Value.HasSameIdentity(payload.Account)) return FlowErrors.AccountMismatch;
         var phone = WhatsAppIds.Parse(phoneNumbers,row.WaId);

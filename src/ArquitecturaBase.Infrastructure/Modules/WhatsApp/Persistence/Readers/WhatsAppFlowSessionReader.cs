@@ -37,7 +37,8 @@ internal sealed class WhatsAppFlowSessionReader(ApplicationDbContext dbContext, 
          join contact in dbContext.Set<WhatsAppContact>() on outgoing.ContactId equals contact.Id
          join binding in dbContext.Set<WhatsAppFlowBinding>() on session.BindingId equals binding.Id
          // The Flow of a send, and since W1-A also its location request and «Seguir sin ubicación», which the guard checks alike.
-         where outgoing.Id == outgoingId && (outgoing.Kind == WhatsAppOutgoingMessageKind.Flow || outgoing.Kind == WhatsAppOutgoingMessageKind.LocationRequest
+         where outgoing.Id == outgoingId && (outgoing.Kind == WhatsAppOutgoingMessageKind.Flow || outgoing.Kind == WhatsAppOutgoingMessageKind.FlowTemplate
+                 || outgoing.Kind == WhatsAppOutgoingMessageKind.LocationRequest
                  || outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies)
              && outgoing.ContactId == session.ContactId && outgoing.OperatorUserId == session.OperatorUserId && outgoing.Origin == session.Origin && binding.VersionId == session.VersionId
          select new WhatsAppFormDispatchRow(outgoing.Id, session.Id, session.TokenHash, session.ContactId, contact.WaId, session.UserId, session.OperatorUserId,
@@ -45,7 +46,8 @@ internal sealed class WhatsAppFlowSessionReader(ApplicationDbContext dbContext, 
              outgoing.State, outgoing.Body, contact.Mode, contact.ModeRevision, contact.LastInboundAtUtc)
          { Origin=session.Origin, ProtectedAssistantContent=session.ProtectedAssistantContent, AssistantContentExpiresAtUtc=session.AssistantContentExpiresAtUtc,
            BindingOperationId=binding.OperationId, ProtectedProjection=binding.ProtectedProjection,
-           IsResend=outgoing.IsResend, ProtectedSharedValues=session.ProtectedSharedValues, TookShared=session.SharedContentJson != null,
+           IsResend=outgoing.IsResend, IsTemplate=outgoing.Kind == WhatsAppOutgoingMessageKind.FlowTemplate,
+           ProtectedSharedValues=session.ProtectedSharedValues, TookShared=session.SharedContentJson != null,
            CaptureState=session.CaptureState, Footer=outgoing.Footer,
            HasReply=dbContext.Set<WhatsAppMessage>().Any(reply=>reply.FlowSessionId==session.Id && reply.Direction==WhatsAppMessageDirection.Inbound
                && reply.Kind==WhatsAppMessageKind.FlowReply) })

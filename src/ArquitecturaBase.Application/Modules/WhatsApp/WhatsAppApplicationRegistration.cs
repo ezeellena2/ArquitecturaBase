@@ -128,9 +128,12 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppReceivedDocumentDispatchService, WhatsAppReceivedDocumentDispatchService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPrivateFileRetentionSource, WhatsAppReceivedDocumentRetentionSource>());
         services.AddScoped<IWhatsAppChatService, WhatsAppChatService>();
+        services.AddScoped<IWhatsAppChatResumeService, WhatsAppChatResumeService>();
+        services.AddScoped<WhatsAppChatResumePolicy>();
         services.AddScoped<IWhatsAppChatModeService, WhatsAppChatModeService>();
         services.AddScoped<IWhatsAppChatQueryService, WhatsAppChatQueryService>();
         services.AddScoped<IWhatsAppFormService, WhatsAppFormService>();
+        services.AddScoped<WhatsAppFormBindingPolicy>();
         services.AddScoped<WhatsAppFormSendPolicy>();
         services.AddScoped<WhatsAppFlowSessionIssuer>();
         services.AddScoped<WhatsAppFlowRejectionPolicy>();

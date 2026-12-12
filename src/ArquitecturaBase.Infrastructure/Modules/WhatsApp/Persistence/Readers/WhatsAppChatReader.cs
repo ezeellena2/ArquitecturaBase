@@ -122,7 +122,7 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
             .Select(OutgoingProjection).ToListAsync(cancellationToken);
         // Review of task 9: the queued forms the assistant sent for a file the person sent, by their send as in the messages: also the Flow
         // that follows its location request, which is what the reference keeps.
-        var flowIds = outgoing.Where(item => item.Kind == WhatsAppOutgoingMessageKind.Flow).Select(item => item.Id).ToArray();
+        var flowIds = outgoing.Where(item => item.Kind is WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate).Select(item => item.Id).ToArray();
         var loading = flowIds.Length == 0 ? [] : await Outgoing()
             .Where(flow => flowIds.Contains(flow.Id) && flow.FlowSessionId != null && dbContext.Set<WhatsAppOutgoingMessage>().Any(opening =>
                 opening.FlowSessionId == flow.FlowSessionId && dbContext.Set<WhatsAppAssistantRequest>().Any(reference =>
@@ -222,7 +222,7 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
 
     private static readonly Expression<Func<WhatsAppOutgoingMessage,WhatsAppOutgoingMessageRow>> OutgoingProjection =
         item => new(item.Id,item.RequestId,item.OperatorUserId,item.Body,item.RequestedAtUtc,item.State,item.WaMessageId,item.Kind,
-            (item.Kind == WhatsAppOutgoingMessageKind.Flow || item.Kind == WhatsAppOutgoingMessageKind.LocationRequest) && item.FlowSession != null
+            (item.Kind == WhatsAppOutgoingMessageKind.Flow || item.Kind == WhatsAppOutgoingMessageKind.FlowTemplate || item.Kind == WhatsAppOutgoingMessageKind.LocationRequest) && item.FlowSession != null
                 ? new WhatsAppFormPresentationRow(item.FlowSession.DefinitionId,item.FlowSession.VersionId,item.FlowSession.VersionNumber,item.FlowSession.NameJson,item.FlowSession.Culture)
                     { Location = item.Kind == WhatsAppOutgoingMessageKind.LocationRequest ? new WhatsAppFlowLocationRow(item.FlowSession.LocationState, item.FlowSession.ExpiresAtUtc) : null } : null,item.Origin)
         { Assistant = item.FlowSession != null && item.FlowSession.ProtectedAssistantContent != null && item.FlowSession.AssistantContentExpiresAtUtc != null

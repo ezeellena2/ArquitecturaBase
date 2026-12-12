@@ -95,8 +95,8 @@ public sealed partial class WhatsAppChatTests
             .Select(item => item.TraceParent).SingleAsync(Ct));
         Assert.StartsWith($"00-{sendTrace.ToHexString()}-", outgoing, StringComparison.Ordinal);
         var worker = new WhatsAppOutgoingDriver(host.Services);
-        await worker.ProcessNextAsync(Ct);
-        await worker.ProcessNextAsync(Ct);
+        await worker.ProcessContactAsync(contactId, Ct);
+        await worker.ProcessContactAsync(contactId, Ct);
         Assert.Equal(1, meta.Calls);
         var dispatch = Assert.Single(stopped, activity => activity.OperationName == "whatsapp.outgoing" && activity.TraceId == sendTrace);
         Assert.Equal(outgoing!.Split('-')[2], dispatch.ParentSpanId.ToHexString());

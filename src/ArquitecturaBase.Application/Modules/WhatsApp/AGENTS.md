@@ -14,7 +14,7 @@ Antes de tocar esto, leé [`docs/features/whatsapp.md`](../../../../docs/feature
 - `Interfaces/Persistence`: repositorios y lectores del módulo.
 - `Interfaces/Services`: contratos de los casos de uso que consumen Api, Infrastructure y `Channels`.
 - `Models`: requests, respuestas, filas y payloads sellados; `WhatsAppAccessActions` guarda los IDs de botón de las plantillas de Meta.
-- `Resources`: textos de acceso, Flows, asistente y permisos, cada uno con su `.en.resx`.
+- `Resources`: textos de acceso, Flows, asistente, validación de plantillas (`TemplateValidation`) y permisos, cada uno con su `.en.resx`.
 - `Services`: casos de uso y helpers ([guía](Services/AGENTS.md)).
 - `Validation`: validadores de los requests del módulo.
 

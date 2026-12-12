@@ -56,11 +56,13 @@ internal sealed partial class WhatsAppOutgoingProcessor(
         var waitingForTurn = false;
         var notPrepared = false;
         string? failureCode = null;
+        var flowSend = operation.Kind is WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate;
+        var resumeSend = operation.Kind == WhatsAppOutgoingMessageKind.ResumeTemplate;
         try
         {
             WhatsAppOutboundMessage? message = operation.Kind switch
             {
-                WhatsAppOutgoingMessageKind.Flow => null,
+                WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate or WhatsAppOutgoingMessageKind.ResumeTemplate => null,
                 WhatsAppOutgoingMessageKind.QuickReplies => new WhatsAppReplyButtonsMessage(operation.To, operation.Body,
                     (operation.QuickReplies ?? []).Select(reply => new WhatsAppReplyButton(reply.Id, reply.Title)).ToArray()),
                 WhatsAppOutgoingMessageKind.LocationRequest => new WhatsAppLocationRequestMessage(operation.To, operation.Body),
@@ -100,7 +102,7 @@ internal sealed partial class WhatsAppOutgoingProcessor(
                 }
                 if (mediaId is not null) message = new WhatsAppDocumentMessage(operation.To, mediaId, document.Name, operation.Body);
             }
-            if (message is not null || operation.Kind == WhatsAppOutgoingMessageKind.Flow)
+            if (message is not null || flowSend || resumeSend)
             {
                 // H8: waiting for the turn to write to this person stops with the host; once it is taken, the send ends within its
                 // own deadline (the client's timeouts or a lost lease) instead of being cut by the shutdown.
@@ -109,7 +111,7 @@ internal sealed partial class WhatsAppOutgoingProcessor(
                 waitingForTurn = false;
                 using var sending = CancellationTokenSource.CreateLinkedTokenSource(lease.LostOwnership);
                 await using var scope = scopes.CreateAsyncScope();
-                if (operation.Kind == WhatsAppOutgoingMessageKind.Flow)
+                if (flowSend)
                 {
                     if (operation.FlowSessionId is null) throw new InvalidOperationException("A Flow send has no session.");
                     var prepared = await scope.ServiceProvider.GetRequiredService<IWhatsAppFormMessageDispatchService>()
@@ -117,8 +119,28 @@ internal sealed partial class WhatsAppOutgoingProcessor(
                     if (prepared.IsSuccess) message = prepared.Value;
                     else { failureCode = prepared.Error.Code; notPrepared = true; }
                 }
+                else if (resumeSend)
+                {
+                    var approved = await scope.ServiceProvider.GetRequiredService<IWhatsAppChatTemplates>().FindResumeAsync(sending.Token);
+                    if (approved.IsFailure) failureCode = approved.Error.Code;
+                    else if (operation.QuickReplies is [var reply] && reply.Id == WhatsAppResumeTemplateReply.Id(approved.Value.Revision)
+                        && reply.Title == approved.Value.ButtonText && operation.Body == approved.Value.Body)
+                        message = new WhatsAppResumeTemplateMessage(operation.To, approved.Value, reply.Id);
+                    else failureCode = WhatsAppTemplateErrors.Changed.Code;
+                    notPrepared = message is null;
+                }
                 if (message is null) throw new InvalidOperationException("The outgoing message could not be prepared.");
                 var dispatch = scope.ServiceProvider.GetRequiredService<IWhatsAppChatDispatchService>();
+                if (resumeSend || operation.Kind == WhatsAppOutgoingMessageKind.FlowTemplate)
+                {
+                    var valid = await dispatch.RevalidateTemplateAsync(operation.ContactId, operation.Id, message.To, sending.Token);
+                    if (valid.IsFailure)
+                    {
+                        notPrepared = true;
+                        failureCode = valid.Error.Code;
+                        throw new InvalidOperationException("The reserved template can no longer be sent.");
+                    }
+                }
                 if (operation.Origin is WhatsAppMessageOrigin.FormAction or WhatsAppMessageOrigin.Assistant)
                 {
                     var started = operation.Origin == WhatsAppMessageOrigin.Assistant
@@ -186,7 +208,12 @@ internal sealed partial class WhatsAppOutgoingProcessor(
             uncertain = providerInvoked;
             // H9: the log says which send and why: a Flow that did not prepare says its code; anything else, its exception.
             if (providerInvoked) LogDispatchUnknown(logger, operation.Id, exception);
-            else if (notPrepared) LogDispatchNotPrepared(logger, operation.Id, failureCode!);
+            else if (notPrepared)
+            {
+                LogDispatchNotPrepared(logger, operation.Id, failureCode!);
+                retry = failureCode == WhatsAppTemplateErrors.LookupUnavailable.Code
+                    && operation.DispatchRetries < WhatsAppDispatchPacing.MaxRetries;
+            }
             else LogDispatchFailedBeforeProvider(logger, operation.Id, exception);
             if (operation.Origin == WhatsAppMessageOrigin.FormAction)
                 failureCode ??= operation.Kind == WhatsAppOutgoingMessageKind.Document ? WhatsAppFormActionErrors.DocumentUnavailable.Code : WhatsAppFormActionErrors.SendRejected.Code;

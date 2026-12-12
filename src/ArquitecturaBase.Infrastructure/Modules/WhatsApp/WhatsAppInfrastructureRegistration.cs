@@ -38,6 +38,7 @@ public static class WhatsAppInfrastructureRegistration
     public const string FlowHttpClientName = "WhatsAppFlows";
     public const string UsageHttpClientName = "WhatsAppUsage";
     public const string ConnectionHttpClientName = "WhatsAppConnection";
+    public const string ChatTemplatesHttpClientName = "WhatsAppChatTemplates";
 
     /// <summary>
     /// ADR 0039 (H7): cada contacto cae siempre en la misma de estas colas secuenciales, así sus avisos van de a uno y en orden; con
@@ -113,6 +114,15 @@ public static class WhatsAppInfrastructureRegistration
             })
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
+        services.AddHttpClient<IWhatsAppChatTemplates, WhatsAppChatTemplatesClient>(ChatTemplatesHttpClientName, client =>
+            {
+                client.BaseAddress = WhatsAppCloudClient.GraphApiAddress;
+                client.Timeout = TimeSpan.FromSeconds(8);
+                client.MaxResponseContentBufferSize = 256 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers()
+            .RemoveAllResilienceHandlers();
         var enabled = !string.IsNullOrWhiteSpace(section[nameof(WhatsAppOptions.PhoneNumberId)]);
 
         // El webhook necesita además sus dos secretos. Con uno solo, el validador de las opciones frena el arranque.

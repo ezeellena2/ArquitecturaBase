@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Domain.ValueObjects;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 
@@ -7,6 +8,7 @@ public interface IWhatsAppChatDispatchService
 {
     /// <summary>ADR 0039 (MW2d): reserva la cabeza del chat del contacto de un aviso, si puede salir.</summary>
     Task<Result<WhatsAppDispatchReservationResponse>> ReserveAsync(Guid contactId, CancellationToken cancellationToken);
+    Task<Result> RevalidateTemplateAsync(Guid contactId, Guid operationId, PhoneNumber expectedDestination, CancellationToken cancellationToken);
     Task<Result> CompleteAsync(Guid contactId, Guid operationId, string? waMessageId, bool uncertain, CancellationToken cancellationToken, Guid? reservationId = null, string? failureCode = null);
     Task<Result<bool>> MarkAssistantMessageEffectAsync(Guid contactId, Guid operationId, Guid reservationId, CancellationToken cancellationToken);
     Task<Result<bool>> RecordFormActionMediaAsync(Guid operationId, Guid reservationId, string mediaId, CancellationToken cancellationToken);

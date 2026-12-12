@@ -14,7 +14,8 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
     WhatsAppFormActionPolicy formActions, WhatsAppAssistantAccessPolicy assistants, IWhatsAppAssistantReader references,
     IWhatsAppFlowSessionReader sessions, IStructuredFormSource forms, TimeProvider clock)
 {
-    public async Task<Result<PhoneNumber>> ValidateAsync(WhatsAppContact? contact, WhatsAppOutgoingMessage outgoing, CancellationToken ct)
+    public async Task<Result<PhoneNumber>> ValidateAsync(WhatsAppContact? contact, WhatsAppOutgoingMessage outgoing, CancellationToken ct,
+        bool requiresReplyWindow = false)
     {
         // W3: a resend goes out only while its send has no reply, captured or attached by the reply worker, since the first reply is
         // the one kept (A7); then, as any message of its sender, below.
@@ -48,7 +49,13 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
         else if (contact is null || contact.Mode != WhatsAppConversationMode.Manual
             || !await manualSends.IsAllowedAsync(outgoing.OperatorUserId, ct)) return WhatsAppChatErrors.ManualRequired;
         // H9: the 24-hour window closed while the send waited: it says so, as when Meta refuses it for the window.
-        else if (!WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)) return WhatsAppSendErrors.WindowClosed;
+        else if (outgoing.Kind == WhatsAppOutgoingMessageKind.ResumeTemplate)
+        {
+            if (outgoing.RecipientWaId != contact.WaId) return WhatsAppChatErrors.DestinationMissing;
+            if (WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)) return WhatsAppChatErrors.WindowOpen;
+        }
+        else if ((requiresReplyWindow || outgoing.Kind != WhatsAppOutgoingMessageKind.FlowTemplate)
+            && !WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)) return WhatsAppSendErrors.WindowClosed;
         if (string.IsNullOrWhiteSpace(outgoing.Body)) return WhatsAppAssistantErrors.InvalidRequest;
         return WhatsAppIds.Parse(phoneNumbers, contact?.WaId);
     }

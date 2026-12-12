@@ -51,13 +51,15 @@ internal static class WhatsAppAssistantAcceptanceFixture
         return new(sending,host.Forms,host.Sessions,host.Conversation,new(host.Protector,host.Context.Clock),host.Context.Clock,host.Presentation,CreateHandoffs(host));
     }
     public static WhatsAppFormSendPolicy CreateSending(WhatsAppAssistantSuggestionFixture host) =>
-        new(host.Context.Recipients, host.Forms, new Bindings(host.Forms), new Projection(host.Forms),
-            new Environment(host.UnitOfWork), host.Context.Permissions, new FakePhoneNumberParser(), host.Context.Clock);
+        new(host.Context.Recipients, host.Forms,
+            new(new Bindings(host.Forms), new Projection(host.Forms), new Environment(host.UnitOfWork)),
+            new UnusedWhatsAppChatTemplates(), host.Context.Permissions, new FakePhoneNumberParser(), host.Context.Clock);
     public static WhatsAppFormMessageDispatchService CreateDispatch(WhatsAppAssistantSuggestionFixture host, WhatsAppFormDispatchRow row)
     {
         var sessions = new Bindings(host.Forms) { Dispatch = row };
         return new(sessions,new(host.Protector,host.Context.Clock),new(host.Context.Recipients,host.Forms,new Environment(host.UnitOfWork),
             host.Context.Permissions,new FakePhoneNumberParser(),new Projection(host.Forms),host.Context.Users,host.Context.Clock),
+            new UnusedWhatsAppChatTemplates(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<WhatsAppFormMessageDispatchService>.Instance);
     }
     public static WhatsAppFormDispatchRow DispatchRow(WhatsAppAssistantSuggestionFixture host)

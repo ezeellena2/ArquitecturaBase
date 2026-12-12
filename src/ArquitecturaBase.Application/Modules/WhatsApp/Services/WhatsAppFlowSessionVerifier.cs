@@ -47,7 +47,7 @@ internal sealed class WhatsAppFlowSessionVerifier(IWhatsAppFlowSessionProtector 
         if (row.State != WhatsAppOutgoingMessageState.Sending || row.Body is null
             || row.Origin is not (WhatsAppMessageOrigin.Conversation or WhatsAppMessageOrigin.Assistant)
             || row.Mode != (row.Origin == WhatsAppMessageOrigin.Assistant ? WhatsAppConversationMode.Assistant : WhatsAppConversationMode.Manual)
-            || row.LastInboundAtUtc <= now.AddHours(-24) || row.LastInboundAtUtc > now.AddMinutes(5)
+            || !row.IsTemplate && !WhatsAppChatService.IsReplyWindowOpen(row.LastInboundAtUtc, now)
             || row.ExpiresAtUtc <= now)
             return FlowErrors.StateConflict;
 
@@ -59,6 +59,14 @@ internal sealed class WhatsAppFlowSessionVerifier(IWhatsAppFlowSessionProtector 
             || payload.OperatorUserId != row.OperatorUserId || payload.DefinitionId != row.DefinitionId
             || payload.BindingId != row.BindingId || payload.Culture != row.Culture
             || payload.ModeRevision != row.ModeRevision || payload.MetaFlowId.Length == 0)
+            return FlowErrors.StateConflict;
+        if (row.IsTemplate)
+        {
+            if (row.Origin != WhatsAppMessageOrigin.Conversation || row.IsResend || payload.Template is not { } template
+                || template.Body != row.Body || template.Language != payload.Culture)
+                return FlowErrors.StateConflict;
+        }
+        else if (!row.IsResend && payload.Template is not null)
             return FlowErrors.StateConflict;
 
         var tokenBytes = Encoding.UTF8.GetBytes(payload.Token);

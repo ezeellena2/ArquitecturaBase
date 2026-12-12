@@ -21,7 +21,7 @@ namespace ArquitecturaBase.Api.Modules.WhatsApp.Controllers;
 [HasPermission(WhatsAppPermissions.Read)]
 [EnableRateLimiting(WhatsAppApiRegistration.ChatReadRateLimitPolicy)]
 [ProducesProblem(StatusCodes.Status404NotFound)]
-public sealed class WhatsAppChatsController(IWhatsAppChatService service, ISystemSettingsService settings) : ControllerBase
+public sealed class WhatsAppChatsController(IWhatsAppChatService service, IWhatsAppChatResumeService resume, ISystemSettingsService settings) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<WhatsAppChatsResponse>(StatusCodes.Status200OK)]
@@ -51,6 +51,30 @@ public sealed class WhatsAppChatsController(IWhatsAppChatService service, ISyste
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Send([FromRoute] Guid id, [FromBody] SendWhatsAppTextHttpRequest request, CancellationToken cancellationToken) =>
         (await service.SendTextAsync(new(id, request.RequestId, request.Body), cancellationToken)).ToAcceptedResult(this);
+
+    [HttpGet("{id:guid}/resume-template")]
+    [HasPermission(WhatsAppPermissions.Send)]
+    [ProducesResponseType<WhatsAppChatTemplatePreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ResumeTemplate([FromRoute] Guid id, CancellationToken cancellationToken) =>
+        (await resume.PreviewAsync(id, cancellationToken)).ToActionResult(this);
+
+    [HttpPost("{id:guid}/resume-template")]
+    [HasPermission(WhatsAppPermissions.Send)]
+    [EnableRateLimiting(WhatsAppApiRegistration.ChatWriteRateLimitPolicy)]
+    [ProducesResponseType<WhatsAppOutgoingMessageResponse>(StatusCodes.Status202Accepted)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Resume([FromRoute] Guid id, [FromBody] ResumeWhatsAppChatHttpRequest request, CancellationToken cancellationToken)
+    {
+        var result = await resume.SendAsync(new(id, request.RequestId, request.ConsentConfirmed, request.ExpectedTemplateRevision), cancellationToken);
+        if (result.IsFailure) return result.ToActionResult(this);
+        return Result.Success(result.Value with
+        {
+            RecoveryPath = Url.Action(nameof(Outgoing), "WhatsAppChats", new { id, requestId = request.RequestId }),
+        }).ToAcceptedResult(this);
+    }
 
     [HttpGet("{id:guid}/outgoing/{requestId:guid}")]
     [ProducesResponseType<WhatsAppOutgoingMessageResponse>(StatusCodes.Status200OK)]

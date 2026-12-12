@@ -24,7 +24,8 @@ internal sealed partial class WhatsAppSharedContentGuard(IWhatsAppFlowProtector 
     {
         var usable = new List<WhatsAppSharedContentSend>();
         foreach (var send in open)
-            if (Readable(send) is { } readable && (await reservation.ValidateAsync(contact, send.First, cancellationToken)).IsSuccess)
+            if (Readable(send) is { } readable
+                && (await reservation.ValidateAsync(contact, send.First, cancellationToken, requiresReplyWindow: true)).IsSuccess)
                 usable.Add(readable);
         return usable;
     }

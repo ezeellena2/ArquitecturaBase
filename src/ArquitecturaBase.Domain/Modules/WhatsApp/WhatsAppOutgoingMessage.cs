@@ -170,6 +170,31 @@ public sealed partial class WhatsAppOutgoingMessage : Entity
         return outgoing;
     }
 
+    public static WhatsAppOutgoingMessage CreateFlowTemplate(Guid actor, Guid contactId, Guid requestId, string body, Guid sessionId, DateTime nowUtc)
+    {
+        var outgoing = CreateFlow(actor, contactId, requestId, body, sessionId, nowUtc);
+        outgoing.Kind = WhatsAppOutgoingMessageKind.FlowTemplate;
+        return outgoing;
+    }
+
+    public static WhatsAppOutgoingMessage CreateResumeTemplate(Guid actor, Guid contactId, Guid requestId, string waId,
+        string body, string approvedRevision, string buttonText, DateTime nowUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(waId);
+        if (body.Length > 1024 || !IsVisibleBody(body))
+            throw new ArgumentException("The template body must be visible and fit the provider limit.", nameof(body));
+        if (buttonText.Length > 25 || !IsVisibleBody(buttonText))
+            throw new ArgumentException("The template button must be visible and fit the provider limit.", nameof(buttonText));
+        var outgoing = Create(actor, contactId, requestId, body, nowUtc);
+        outgoing.Kind = WhatsAppOutgoingMessageKind.ResumeTemplate;
+        outgoing.RecipientWaId = waId;
+        outgoing.QuickRepliesJson = JsonSerializer.Serialize(new[]
+        {
+            new WhatsAppOutgoingQuickReply(WhatsAppResumeTemplateReply.Id(approvedRevision), buttonText, 0),
+        });
+        return outgoing;
+    }
+
     /// <summary>W1-A: the location_request_message that goes before the Flow of its send.</summary>
     public static WhatsAppOutgoingMessage CreateLocationRequest(Guid actor, Guid contactId, Guid requestId, string body, Guid sessionId, DateTime nowUtc)
     {
@@ -195,7 +220,7 @@ public sealed partial class WhatsAppOutgoingMessage : Entity
     public void AttachFlowSession(WhatsAppFlowSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (Kind is not (WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.LocationRequest or WhatsAppOutgoingMessageKind.QuickReplies)
+        if (Kind is not (WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate or WhatsAppOutgoingMessageKind.LocationRequest or WhatsAppOutgoingMessageKind.QuickReplies)
             || FlowSessionId != session.Id || FlowSession is not null)
             throw new InvalidOperationException("A Flow outgoing message must reference its one matching session.");
         FlowSession = session;

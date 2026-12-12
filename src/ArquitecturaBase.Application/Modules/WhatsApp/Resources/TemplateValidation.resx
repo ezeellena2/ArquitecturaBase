@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="BodyFixed" xml:space="preserve"><value>Usá el texto de la plantilla aprobada.</value></data>
+  <data name="RevisionInvalid" xml:space="preserve"><value>Volvé a revisar la plantilla aprobada antes de enviarla.</value></data>
+  <data name="ConsentRequired" xml:space="preserve"><value>Confirmá que la persona aceptó recibir mensajes por WhatsApp.</value></data>
+</root>

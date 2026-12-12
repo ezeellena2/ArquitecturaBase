@@ -93,13 +93,13 @@ Para confirmar qué claves quedaron cargadas, sin mostrar los valores:
 
 ## El túnel, para recibir los webhooks
 
-**Desde el 2026-11-27, un número para cada lado, en la misma app de Meta.** El webhook de la app (el del paso 4) apunta a
-Azure dev ([Azure dev](../deploy/azure-dev.md#comprobaciones-todavía-externas)). El número de prueba (+1 555 163 2662, el
-`PhoneNumberId` de estos user-secrets) tiene además un **webhook propio** con la URL del túnel. Meta busca primero el del
-número y, si no tiene, usa el de la app ([webhook overrides](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override)).
-Así, lo que le escriben al número de prueba llega a la PC con el túnel prendido, y lo que le escriben al número de Azure,
-a Azure. Con la PC apagada, lo del número de prueba no llega a ningún lado. El del número no se ve en el panel; se lee y se
-cambia por la Graph API, con el token de la app:
+**El webhook de la app (el del paso 4) apunta a Azure dev** ([Azure dev](../deploy/azure-dev.md#comprobaciones-todavía-externas)).
+Meta busca primero el webhook propio del número y, si no tiene, usa el de la app
+([webhook overrides](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override)). Al
+2026-12-12, Azure dev usa el mismo número de prueba (+1 555 163 2662, el `PhoneNumberId` de estos user-secrets) y el número
+no tiene webhook propio: lo que le escriben llega a Azure dev, no a la PC. Para recibirlo en la PC hay que ponerle un
+**webhook propio** con la URL del túnel. Mientras lo tenga, Azure dev no recibe nada de ese número, así que al terminar se
+vacía. El del número no se ve en el panel; se lee y se cambia por la Graph API, con el token de la app:
 
 ```bash
 curl -H "Authorization: Bearer <token>" "https://graph.facebook.com/v25.0/<PhoneNumberId>?fields=webhook_configuration"
@@ -139,7 +139,7 @@ Para que `aspire run` deje de levantar el túnel: `dotnet user-secrets remove "D
 
 ## Las plantillas de Meta
 
-Un mensaje que abre una conversación tiene que salir de una plantilla aprobada. Hay dos, cada una en `es` y en `en` (el panel las muestra como "Spanish" y "English"), y se eligen por la cultura del perfil. Se administran en [Administrador de WhatsApp](https://business.facebook.com/wa/manage/home/) › Plantillas, y sus nombres son configurables (`WhatsApp:Templates:*`).
+Para escribir fuera de la ventana de 24 horas hace falta una plantilla aprobada. Se administran en [Administrador de WhatsApp](https://business.facebook.com/wa/manage/home/) › Plantillas, dentro de la cuenta de WhatsApp de cada instalación. Las dos de acceso existen en `es` y `en` (el panel las muestra como "Spanish" y "English") y se eligen por la cultura del perfil.
 
 | Nombre | Categoría | Qué manda |
 |---|---|---|
@@ -149,3 +149,12 @@ Un mensaje que abre una conversación tiene que salir de una plantilla aprobada.
 **`invitacion_acceso` es Marketing a propósito.** Se intentó como Utilidad y Meta no la aceptó: Utilidad pide un mensaje que la persona haya pedido, y una invitación que manda un administrador no lo es. Dos consecuencias: cada invitación cuesta más, y Meta limita cuántos mensajes de marketing recibe cada persona, así que **una invitación puede no llegar**. El respaldo es reenviarla o invitar por correo.
 
 La cuenta de prueba no necesita medio de pago para mandar plantillas. Al pasar a un número real se crea una cuenta de WhatsApp nueva, así que **las plantillas se cargan de nuevo ahí**.
+
+### Plantillas del chat de atención
+
+1. Elegí la cuenta que corresponde a `WhatsApp:WabaId` y contiene `WhatsApp:PhoneNumberId`. El token de la instalación necesita `whatsapp_business_management` para leer las plantillas y `whatsapp_business_messaging` para enviarlas. Configurá el webhook de `messages` para recibir el toque de **Continuar** y las respuestas de los formularios.
+2. **Retomar conversación.** Creá `retomar_conversacion` en el idioma «Spanish» (`es`; «Spanish (ARG)» es `es_AR`), con un cuerpo fijo y un solo botón de respuesta rápida **Continuar**. Por ejemplo, «Hola. Te escribimos para dar seguimiento a tu consulta. Si querés continuar por acá, tocá Continuar». Si la instalación usa otro nombre o idioma, configurá `WhatsApp:Templates:Resume` y `WhatsApp:Templates:ResumeLanguage` y reiniciá la Api.
+3. **Enviar un formulario desde un chat con la ventana cerrada.** Cada versión publicada tiene un Flow por idioma, con el nombre «formulario · vN · idioma · …». Para cada uno, creá `form_<id de Meta del Flow>` en el idioma de ese Flow: «Spanish» (`es`) o «English» (`en`), sin variante regional. Usá un cuerpo fijo y un único botón **Flow** hacia ese Flow, con acción `navigate` y primera pantalla `FORM`, que es la primera de todo Flow que compila la app. Una publicación nueva crea Flows nuevos, y la plantilla de cada uno necesita su propia aprobación. Los formularios que piden ubicación antes de abrirse no usan plantilla: siguen el envío dentro de la ventana.
+4. Para ambas plantillas usá un cuerpo sin variables, un solo botón con título de hasta 20 caracteres y ninguna cabecera ni pie. Elegí la categoría que corresponda al propósito e iniciá la revisión en Meta. Una vez aprobada, el operador ve el texto real en el chat y confirma que el contacto autorizó el envío. [Política de mensajería de WhatsApp](https://whatsappbusiness.com/policy/)
+
+Probalo con un número interno que tenga la ventana cerrada. **Retomar conversación** debe entregar la plantilla y mantener deshabilitado el texto libre hasta que el contacto toque **Continuar** o escriba. Para el formulario, verificá en el teléfono que el botón abra la versión elegida y que la respuesta quede en el mismo chat. La aprobación y los mensajes del piloto corresponden a la cuenta configurada en ese ambiente. La lista completa del piloto y de cada instalación está en el [plan de habilitación](../plans/2026-10-01-bandeja-whatsapp.md#habilitación-por-instalación).

@@ -3,7 +3,7 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 namespace ArquitecturaBase.Api.IntegrationTests.Contracts;
 
 /// <summary>
-/// La parte del módulo WhatsApp de ExplicitRouteInventoryTests: sus treinta y tres combinaciones verbo/ruta, siete de ellas sólo
+/// La parte del módulo WhatsApp de ExplicitRouteInventoryTests: sus treinta y seis combinaciones verbo/ruta, ocho de ellas sólo
 /// con el módulo de formularios. Lleva el namespace de la clase del núcleo, no el de su carpeta, para ser otra parte de la
 /// misma clase.
 /// </summary>
@@ -24,11 +24,14 @@ public sealed partial class ExplicitRouteInventoryTests
         "POST /api/whatsapp/chats/{id:guid}/assistant-suggestions/{requestid:guid}/send",
         "GET /api/whatsapp/chats",
         "GET /api/whatsapp/chats/{id:guid}/messages",
+        "GET /api/whatsapp/chats/{id:guid}/resume-template",
+        "POST /api/whatsapp/chats/{id:guid}/resume-template",
         "POST /api/whatsapp/chats/{contactid:guid}/messages/{messageid:guid}/audio-transcription",
         "GET /api/whatsapp/chats/{contactid:guid}/messages/{messageid:guid}/audio",
         "GET /api/whatsapp/chats/{id:guid}/forms",
         "POST /api/whatsapp/chats/{id:guid}/form-messages",
         "GET /api/whatsapp/chats/{id:guid}/forms/{definitionid:guid}/versions/{versionid:guid}/preparation",
+        "GET /api/whatsapp/chats/{id:guid}/forms/{definitionid:guid}/versions/{versionid:guid}/template",
         "PUT /api/whatsapp/chats/{id:guid}/read",
         "PUT /api/whatsapp/chats/{id:guid}/mode",
         "POST /api/whatsapp/chats/{id:guid}/messages",
@@ -59,6 +62,7 @@ public sealed partial class ExplicitRouteInventoryTests
         "GET /api/whatsapp/chats/{id:guid}/forms",
         "POST /api/whatsapp/chats/{id:guid}/form-messages",
         "GET /api/whatsapp/chats/{id:guid}/forms/{definitionid:guid}/versions/{versionid:guid}/preparation",
+        "GET /api/whatsapp/chats/{id:guid}/forms/{definitionid:guid}/versions/{versionid:guid}/template",
     ];
 
     internal static IReadOnlyCollection<string> InstalledWhatsAppRoutes => typeof(ExplicitRouteInventoryTests).Assembly.GetTypes()
@@ -67,13 +71,13 @@ public sealed partial class ExplicitRouteInventoryTests
         : [.. WhatsAppRoutes.Except(WhatsAppFormRoutes)];
 
     [Fact]
-    public void The_whatsapp_module_adds_its_thirty_two_routes_and_the_form_ones_only_with_the_forms_publisher()
+    public void The_whatsapp_module_adds_its_routes_and_the_form_ones_only_with_the_forms_publisher()
     {
         List<string> routes = [];
 
         AddModuleRoutes(routes);
 
-        Assert.Equal(33, WhatsAppRoutes.Length);
+        Assert.Equal(36, WhatsAppRoutes.Length);
         Assert.Subset(WhatsAppRoutes.ToHashSet(), WhatsAppFormRoutes.ToHashSet());
         Assert.Equal(InstalledWhatsAppRoutes, routes.Where(WhatsAppRoutes.Contains));
     }

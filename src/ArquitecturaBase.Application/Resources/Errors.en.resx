@@ -91,6 +91,7 @@
   <data name="WhatsApp.Chat.RevisionConflict" xml:space="preserve"><value>Someone changed the mode. Refresh the chat and review it.</value></data>
   <data name="WhatsApp.Chat.SendPending" xml:space="preserve"><value>A reply is pending or a send needs review.</value></data>
   <data name="WhatsApp.Chat.WindowClosed" xml:space="preserve"><value>The reply window has closed. Wait for a new message from the contact.</value></data>
+  <data name="WhatsApp.Chat.WindowOpen" xml:space="preserve"><value>The contact sent a new message. You can reply directly from chat.</value></data>
   <data name="WhatsApp.Chat.DestinationMissing" xml:space="preserve"><value>This contact has no supported number for replies.</value></data>
   <data name="WhatsApp.Chat.RequestConflict" xml:space="preserve"><value>This request already belongs to different content. Review the send.</value></data>
   <data name="WhatsApp.Send.NotAllowed" xml:space="preserve"><value>This number is not allowed to receive messages from the WhatsApp account.</value></data>
@@ -473,6 +474,9 @@
   <data name="WhatsApp.Usage.MonthOutOfRange" xml:space="preserve"><value>Choose the current month or one of the eleven before it: Meta keeps a year of usage.</value></data>
   <data name="WhatsApp.Usage.Unavailable" xml:space="preserve"><value>Meta did not report the WhatsApp usage. Try again in a few minutes.</value></data>
   <data name="WhatsApp.Connection.MetaUnavailable" xml:space="preserve"><value>We could not reach Meta.</value></data>
+  <data name="WhatsApp.Template.Unavailable" xml:space="preserve"><value>There is no compatible approved template for this message.</value></data>
+  <data name="WhatsApp.Template.Changed" xml:space="preserve"><value>The approved template changed. Review it before sending.</value></data>
+  <data name="WhatsApp.Template.LookupUnavailable" xml:space="preserve"><value>We couldn't verify the template with Meta. Try again.</value></data>
   <data name="Forms.MissingRequest.ContentInvalid" xml:space="preserve">
     <value>The missing form request is invalid.</value>
   </data>

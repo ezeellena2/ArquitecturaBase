@@ -1,6 +1,6 @@
 # Persistence: modelo y consultas de WhatsApp
 
-Configuraciones EF, repositorios, lectores y claves de lock del módulo, sobre `Set<T>()` del contexto único. Se registran siempre, aun sin transporte: los usan la retención, las invitaciones y el estado de formularios. Rigen además las guías de [persistencia del núcleo](../../../Persistence/AGENTS.md).
+Configuraciones EF, repositorios, lectores y locks sobre `Set<T>()` del contexto único. Se registran aun sin transporte para retención, invitaciones y estado de formularios. Aplican las [guías de persistencia del núcleo](../../../Persistence/AGENTS.md).
 
 - **Contactos:** `WhatsAppContacts`; `WhatsAppContactRepository`, `WhatsAppFormRecipientReader` (cuenta, idioma y huella de roles del destinatario) y `WhatsAppContactReader` (el chat vinculado a una cuenta y si un número ya tiene chat, para el perfil).
 - **Historial:** mensajes, receipts y lecturas por operador; `WhatsAppMessageRepository`, `WhatsAppMessageReader`, `WhatsAppChatReader` (bandeja, no leídos, previews e hilo) y `WhatsAppMessageRetentionRepository`.

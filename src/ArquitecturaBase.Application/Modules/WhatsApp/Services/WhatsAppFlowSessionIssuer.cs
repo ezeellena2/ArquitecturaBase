@@ -11,8 +11,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppFlowSessionIssuer(IWhatsAppFlowSessionProtector protector, TimeProvider timeProvider)
 {
     public WhatsAppFlowSessionIssue Create(WhatsAppFormSendContext context, SendWhatsAppFormRequest request,
-        Guid actor, string fingerprint, string token, IReadOnlyList<StructuredFormCatalogOffer>? catalogs = null) =>
-        Issue(context, request, actor, fingerprint, token, catalogs, null, null, null);
+        Guid actor, string fingerprint, string token, IReadOnlyList<StructuredFormCatalogOffer>? catalogs = null,
+        WhatsAppApprovedChatTemplate? template = null) =>
+        Issue(context, request, actor, fingerprint, token, catalogs, null, null, null, template);
 
     /// <summary>
     /// A send proposed by the assistant. A received document's send (task 9 of the documents) expires when the inbox stops waiting for
@@ -51,7 +52,8 @@ internal sealed class WhatsAppFlowSessionIssuer(IWhatsAppFlowSessionProtector pr
                 rejected.VersionNumber, rejected.BindingId, rejected.Culture, rejected.NameJson, rejected.Prefix, tokenHash, rejected.RequestFingerprint,
                 rejected.ExpiresAtUtc);
         session.ContinueLocation(rejected);
-        session.SealPayload(protector.Protect(session.Id, rejected.ContactId, rejected.UserId, rejected.VersionId, payload with { Token = token }));
+        session.SealPayload(protector.Protect(session.Id, rejected.ContactId, rejected.UserId, rejected.VersionId,
+            payload with { Token = token, Template = null }));
         if (!session.SealAssistantContent(protector.ProtectAssistant(session.Id, rejected.ContactId, rejected.UserId, rejected.VersionId, content),
             contentExpiresAtUtc))
             throw new InvalidOperationException("The content of a new send must be sealed exactly once.");
@@ -60,7 +62,8 @@ internal sealed class WhatsAppFlowSessionIssuer(IWhatsAppFlowSessionProtector pr
 
     private WhatsAppFlowSessionIssue Issue(WhatsAppFormSendContext context, SendWhatsAppFormRequest request, Guid? actor,
         string fingerprint, string token, IReadOnlyList<StructuredFormCatalogOffer>? catalogs,
-        WhatsAppFlowAssistantContent? content, DateTime? sourceExpiresAtUtc, DateTime? fixedExpiresAtUtc)
+        WhatsAppFlowAssistantContent? content, DateTime? sourceExpiresAtUtc, DateTime? fixedExpiresAtUtc,
+        WhatsAppApprovedChatTemplate? template = null)
     {
         var recipient = context.Recipient;
         var userId = recipient.UserId!.Value;
@@ -100,7 +103,8 @@ internal sealed class WhatsAppFlowSessionIssuer(IWhatsAppFlowSessionProtector pr
         var payload = new WhatsAppFlowSessionPayload(automatic ? 2 : 1, request.ContactId, userId, actor, request.DefinitionId,
             request.VersionId, context.Binding.BindingId, culture, context.RecipientRevision, request.ExpectedModeRevision,
             context.Binding.MetaFlowId, context.Binding.TechnicalName, context.Projection.Hash, token, context.ButtonText,
-            context.StartScreen, context.Account, catalogs, automatic ? WhatsAppMessageOrigin.Assistant : WhatsAppMessageOrigin.Conversation);
+            context.StartScreen, context.Account, catalogs, automatic ? WhatsAppMessageOrigin.Assistant : WhatsAppMessageOrigin.Conversation)
+        { Template = template };
         session.SealPayload(protector.Protect(session.Id, request.ContactId, userId, request.VersionId, payload));
         if (content is not null && !session.SealAssistantContent(
             protector.ProtectAssistant(session.Id, request.ContactId, userId, request.VersionId, content), sourceExpiresAtUtc!.Value))

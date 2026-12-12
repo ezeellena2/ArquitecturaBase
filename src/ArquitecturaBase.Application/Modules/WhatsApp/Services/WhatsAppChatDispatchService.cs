@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Domain.ValueObjects;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
@@ -70,26 +71,28 @@ internal sealed class WhatsAppChatDispatchService(
                 {
                     var kind = operation.Kind switch
                     {
-                        WhatsAppOutgoingMessageKind.Flow => WhatsAppMessageKind.Flow,
+                        WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate => WhatsAppMessageKind.Flow,
                         WhatsAppOutgoingMessageKind.Document => WhatsAppMessageKind.Document,
-                        WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List => WhatsAppMessageKind.Interactive,
+                        WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List or WhatsAppOutgoingMessageKind.ResumeTemplate => WhatsAppMessageKind.Interactive,
                         WhatsAppOutgoingMessageKind.LocationRequest => WhatsAppMessageKind.LocationRequest,
                         _ => WhatsAppMessageKind.Text,
                     };
                     var message = WhatsAppMessage.Outbound(contactId, waMessageId, kind,
                         operation.Body!, timeProvider.GetUtcNow().UtcDateTime);
                     // W1-A: the Flow and the location request keep their send in the chat; «Seguir sin ubicación» only keeps its button.
-                    if (operation.FlowSessionId is { } sessionId && operation.Kind is WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.LocationRequest)
+                    if (operation.FlowSessionId is { } sessionId && operation.Kind is WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.FlowTemplate or WhatsAppOutgoingMessageKind.LocationRequest)
                         message.AttachFlowSession(sessionId);
                     // W3: the resend keeps its mark in the chat.
                     if (operation.IsResend) message.MarkResend();
                     if (operation.OperatorUserId is { } operatorId) message.AttributeOperator(operatorId);
-                    // W1-A: «Seguir sin ubicación» keeps its button in the chat.
-                    if (operation.Origin == WhatsAppMessageOrigin.Conversation && operation.Kind == WhatsAppOutgoingMessageKind.QuickReplies
-                        && operation.FlowSessionId is not null) message.RecordReplyTitles(operation.QuickReplies.Select(reply => reply.Title).ToArray());
+                    if (operation.Origin == WhatsAppMessageOrigin.Conversation
+                        && (operation.Kind == WhatsAppOutgoingMessageKind.ResumeTemplate
+                            || operation.Kind == WhatsAppOutgoingMessageKind.QuickReplies && operation.FlowSessionId is not null))
+                        message.RecordReplyTitles(operation.QuickReplies.Select(reply => reply.Title).ToArray());
                     if (operation.Origin == WhatsAppMessageOrigin.FormAction) message.AttributeFormAction();
                     if (operation.Origin == WhatsAppMessageOrigin.Assistant) message.AttributeAssistant(
-                        operation.Kind is WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List ? operation.QuickReplies.Select(reply => reply.Title).ToArray() : null,
+                        operation.Kind is WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List
+                            ? operation.QuickReplies.Select(reply => reply.Title).ToArray() : null,
                         operation.AssistantReplyJson, list: operation.Kind == WhatsAppOutgoingMessageKind.List);
                     // VC1-A (task 29): the notice of the loads of a spreadsheet keeps «Por qué lo propuso» in the chat.
                     if (!message.RecordSpreadsheetRows(operation.SpreadsheetRowsJson))
@@ -146,6 +149,20 @@ internal sealed class WhatsAppChatDispatchService(
             operation.ReturnUnsent(reservationId, wait is { } delay ? timeProvider.GetUtcNow().UtcDateTime + delay : null);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken));
+
+    public Task<Result> RevalidateTemplateAsync(Guid contactId, Guid operationId, PhoneNumber expectedDestination, CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result>(logger, "RevalidateWhatsAppTemplate", () =>
+            unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                var contact = await repository.GetForUpdateAsync(contactId, ct);
+                var operation = await repository.GetOutgoingAsync(operationId, ct);
+                if (operation is null || operation.ContactId != contactId || operation.State != WhatsAppOutgoingMessageState.Sending
+                    || operation.Kind is not (WhatsAppOutgoingMessageKind.ResumeTemplate or WhatsAppOutgoingMessageKind.FlowTemplate))
+                    return Result.Failure(WhatsAppChatErrors.SendPending);
+                var validation = await sends.ValidateAsync(contact, operation, ct);
+                if (validation.IsFailure) return Result.Failure(validation.Error);
+                return validation.Value == expectedDestination ? Result.Success() : Result.Failure(WhatsAppChatErrors.DestinationMissing);
+            }, CommitPolicy.OnSuccess, cancellationToken));
 
     public Task<Result<bool>> MarkAssistantMessageEffectAsync(Guid contactId, Guid operationId, Guid reservationId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<bool>>(logger, "StartWhatsAppAssistantMessage", () =>

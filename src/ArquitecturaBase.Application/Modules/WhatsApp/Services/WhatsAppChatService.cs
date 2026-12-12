@@ -50,7 +50,7 @@ internal sealed class WhatsAppChatService(
                 var existing = await repository.GetByRequestAsync(contact.Id, Actor, request.RequestId, ct);
                 if (existing is not null)
                 {
-                    return string.Equals(existing.Body, body, StringComparison.Ordinal)
+                    return existing.Kind == WhatsAppOutgoingMessageKind.Text && string.Equals(existing.Body, body, StringComparison.Ordinal)
                         ? Result.Success(ToResponse(existing))
                         : Result.Failure<WhatsAppOutgoingMessageResponse>(WhatsAppChatErrors.RequestConflict);
                 }

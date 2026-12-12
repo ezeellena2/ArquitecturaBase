@@ -25,8 +25,10 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Form_send_uses_neutral_selection_and_creates_one_private_durable_outgoing_session()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Form_send_uses_neutral_selection_and_creates_one_private_durable_outgoing_session(bool useTemplate)
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
@@ -34,7 +36,8 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         var provider = new CapturingFlowProvider(clock);
         var cloud = new CapturingWhatsAppCloudClient();
         var source = new CapturingStructuredFormSource();
-        await using var host = FormsHost(provider, cloud, source, clock, flowSessionLifetimeHours: 6);
+        var templates = new CapturingApprovedFormTemplates();
+        await using var host = FormsHost(provider, cloud, source, clock, flowSessionLifetimeHours: 6, templates: templates);
         using var author = await OperatorAsync(host, WhatsAppPermissions.Read, WhatsAppPermissions.Send, "formtemplates.publish");
         using var employee = await OperatorAsync(host, "formrecords.create");
         using var unownedEmployee = await OperatorAsync(host, "formrecords.create");
@@ -75,7 +78,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         var contactId = await factory.InTransactionAsync(services =>
         {
             var contact = WhatsAppContact.Create(TestPhones.Unique().Value.TrimStart('+'), null,
-                "Form employee", clock.GetUtcNow().UtcDateTime);
+                "Form employee", clock.GetUtcNow().UtcDateTime.AddHours(useTemplate ? -25 : 0));
             contact.LinkUser(employeeId);
             services.GetRequiredService<IWhatsAppContactRepository>().Add(contact);
             return Task.FromResult(contact.Id);
@@ -90,6 +93,9 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
         var preparedJson = await prepared.ReadJsonAsync();
         Assert.Equal(context, preparedJson.GetProperty("recipientContextRevision").GetString());
+        using var missingTemplateVersion = await client.GetAsync(
+            $"/api/whatsapp/chats/{contactId}/forms/{definitionId}/versions/{Guid.NewGuid()}/template", Ct);
+        Assert.Equal(HttpStatusCode.Conflict, missingTemplateVersion.StatusCode);
         var preparedCatalog = preparedJson.GetProperty("preparation").GetProperty("catalogs")[0];
         Assert.Equal(1, preparedCatalog.GetProperty("count").GetInt32());
         Assert.Equal(3, preparedCatalog.EnumerateObject().Count());
@@ -99,33 +105,93 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, deniedPreparation.StatusCode);
         using var missingVersion = await client.GetAsync($"/api/whatsapp/chats/{contactId}/forms/{definitionId}/versions/{Guid.NewGuid()}/preparation", Ct);
         Assert.Equal(HttpStatusCode.Conflict, missingVersion.StatusCode);
+        var templateUrl = $"/api/whatsapp/chats/{contactId}/forms/{definitionId}/versions/{versionId}/template";
+        using var forbiddenTemplate = await denied.GetAsync(templateUrl, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenTemplate.StatusCode);
+        using var noTemplate = await client.GetAsync(templateUrl, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, noTemplate.StatusCode);
+        Assert.Equal(WhatsAppTemplateErrors.Unavailable.Code, (await noTemplate.ReadJsonAsync()).GetProperty("code").GetString());
+        var messageUrl = $"/api/whatsapp/chats/{contactId}/form-messages";
+        var outgoingWorker = new WhatsAppOutgoingDriver(host.Services);
+        if (useTemplate)
+        {
+            using var outsideWindow = await client.PostAsJsonAsync(messageUrl,
+                new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0, expectedRecipientContextRevision = context }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, outsideWindow.StatusCode);
+            Assert.Equal(WhatsAppChatErrors.WindowClosedCode, (await outsideWindow.ReadJsonAsync()).GetProperty("code").GetString());
+            var approved = new WhatsAppApprovedChatTemplate("form_" + binding.MetaFlowId, "es",
+                "Tenemos un formulario para que completes.", "Abrir");
+            templates.Template = approved;
+            using var available = await client.GetAsync(templateUrl, Ct);
+            Assert.Equal(HttpStatusCode.OK, available.StatusCode);
+            var preview = await available.ReadJsonAsync();
+            Assert.Equal(approved.Body, preview.GetProperty("body").GetString());
+            Assert.Equal(approved.ButtonText, preview.GetProperty("buttonText").GetString());
+            Assert.Equal(approved.Revision, preview.GetProperty("revision").GetString());
+            Assert.Equal(binding.MetaFlowId, templates.FlowId);
+            using var customBody = await client.PostAsJsonAsync(messageUrl,
+                new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
+                    expectedRecipientContextRevision = context, templateConsent = true,
+                    expectedTemplateRevision = approved.Revision, message = "Texto que no pasó por Meta" }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, customBody.StatusCode);
+            using var changed = await client.PostAsJsonAsync(messageUrl,
+                new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
+                    expectedRecipientContextRevision = context, templateConsent = true, expectedTemplateRevision = new string('0', 64) }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+            Assert.Equal(WhatsAppTemplateErrors.Changed.Code, (await changed.ReadJsonAsync()).GetProperty("code").GetString());
+
+            // A refusal before contacting Meta leaves this recipient's next turn free.
+            using var pending = await client.PostAsJsonAsync(messageUrl,
+                new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
+                    expectedRecipientContextRevision = context, templateConsent = true, expectedTemplateRevision = approved.Revision }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, pending.StatusCode);
+            var pendingPath = (await pending.ReadJsonAsync()).GetProperty("recoveryPath").GetString();
+            templates.Template = approved with { Body = "El cuerpo aprobado cambió." };
+            await outgoingWorker.ProcessContactAsync(contactId, Ct);
+            using var failed = await client.GetAsync(pendingPath, Ct);
+            var failedJson = await failed.ReadJsonAsync();
+            Assert.Equal("Failed", failedJson.GetProperty("state").GetString());
+            Assert.Equal(WhatsAppTemplateErrors.Changed.Code, failedJson.GetProperty("failureCode").GetString());
+            Assert.Empty(cloud.Messages);
+            templates.Template = approved;
+        }
         var sendStartedAtUtc = clock.GetUtcNow().UtcDateTime;
         var request = new { requestId = Guid.NewGuid(), definitionId, versionId, expectedModeRevision = 0,
-            expectedRecipientContextRevision = context, message = "Completá este formulario" };
+            expectedRecipientContextRevision = context, message = useTemplate ? null : "Completá este formulario",
+            templateConsent = useTemplate, expectedTemplateRevision = templates.Template?.Revision };
         using var accepted = await client.PostAsJsonAsync($"/api/whatsapp/chats/{contactId}/form-messages", request, Ct);
         Assert.True(accepted.StatusCode == HttpStatusCode.Accepted, await accepted.Content.ReadAsStringAsync(Ct));
-        var sessionExpiry = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppFlowSession>()
-            .Where(session => session.ContactId == contactId).Select(session => session.ExpiresAtUtc).SingleAsync(Ct));
-        Assert.Equal(sendStartedAtUtc.AddHours(6), sessionExpiry);
         var queued = await accepted.ReadJsonAsync();
+        var outgoingId = queued.GetProperty("id").GetGuid();
+        var sessionExpiry = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppOutgoingMessage>()
+            .Where(outgoing => outgoing.Id == outgoingId).Select(outgoing => outgoing.FlowSession!.ExpiresAtUtc).SingleAsync(Ct));
+        Assert.Equal(sendStartedAtUtc.AddHours(6), sessionExpiry);
         Assert.Equal("Flow", queued.GetProperty("kind").GetString());
         using var replay = await client.PostAsJsonAsync($"/api/whatsapp/chats/{contactId}/form-messages", request, Ct);
         Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
         Assert.Equal(queued.GetProperty("id").GetGuid(), (await replay.ReadJsonAsync()).GetProperty("id").GetGuid());
         source.Preparation = new([], []);
-        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
+        await outgoingWorker.ProcessContactAsync(contactId, Ct);
         var sentFlow = Assert.IsType<WhatsAppFlowMessageResponse>(Assert.Single(cloud.Messages));
+        Assert.Equal(templates.Template, sentFlow.Template);
+        if (templates.Template is { } template)
+            Assert.Equal(template.Body, sentFlow.Body);
         Assert.Equal("Abrir formulario", sentFlow.ButtonText);
         Assert.Equal(offeredItem, Assert.Single(Assert.Single(sentFlow.Catalogs).Options).Id);
         Assert.Equal("Texto recibido", sentFlow.Catalogs[0].Options[0].Text);
         var payload = WhatsAppMessagePayload.Build(sentFlow, new WhatsAppOptions { WabaId = sentFlow.Account.WabaId,
             PhoneNumberId = sentFlow.Account.PhoneNumberId, GraphApiVersion = sentFlow.Account.GraphApiVersion });
-        var initial = payload["interactive"]!["action"]!["parameters"]!["flow_action_payload"]!["data"]![question.Key + "_options"]![0]!;
+        var action = useTemplate
+            ? payload["template"]!["components"]![0]!["parameters"]![0]!["action"]
+            : payload["interactive"]!["action"]!["parameters"];
+        Assert.NotNull(action);
+        Assert.Equal(sentFlow.FlowToken, action["flow_token"]!.GetValue<string>());
+        var initialData = useTemplate ? action["flow_action_data"] : action["flow_action_payload"]!["data"];
+        var initial = initialData![question.Key + "_options"]![0]!;
         Assert.Equal(offeredItem.ToString("D"), initial["id"]!.GetValue<string>());
         Assert.Equal("Texto recibido", initial["title"]!.GetValue<string>());
         Assert.Equal("Detalle recibido", initial["description"]!.GetValue<string>());
         Assert.Null(initial["code"]);
-
         var unownedContactId = await CreateLinkedContactAsync(unownedEmployeeId, clock);
         using var unownedChoices = await client.GetAsync($"/api/whatsapp/chats/{unownedContactId}/forms", Ct);
         var unownedContext = (await unownedChoices.ReadJsonAsync()).GetProperty("recipientContextRevision").GetString();
@@ -134,7 +200,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         using var unownedAccepted = await client.PostAsJsonAsync($"/api/whatsapp/chats/{unownedContactId}/form-messages", unownedRequest, Ct);
         Assert.True(unownedAccepted.StatusCode == HttpStatusCode.Accepted, await unownedAccepted.Content.ReadAsStringAsync(Ct));
         provider.OwnsPhone = false;
-        await new WhatsAppOutgoingDriver(host.Services).ProcessNextAsync(Ct);
+        await outgoingWorker.ProcessContactAsync(unownedContactId, Ct);
         Assert.Single(cloud.Messages);
         var path = (await unownedAccepted.ReadJsonAsync()).GetProperty("recoveryPath").GetString();
         using var outcome = await client.GetAsync(path, Ct);
@@ -154,7 +220,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
 
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> FormsHost(CapturingFlowProvider provider,
         CapturingWhatsAppCloudClient cloud, CapturingStructuredFormSource? source, FakeTimeProvider clock,
-        int flowSessionLifetimeHours = 24) =>
+        int flowSessionLifetimeHours = 24, IWhatsAppChatTemplates? templates = null) =>
         factory.WithWebHostBuilder(builder => builder.UseSetting("WhatsApp:WabaId", "222")
             .ConfigureTestServices(services =>
         {
@@ -163,6 +229,11 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
             services.AddScoped<IWhatsAppSettingsReader>(_ => new FixedWhatsAppSettingsReader(flowSessionLifetimeHours: flowSessionLifetimeHours));
             services.RemoveAll<IWhatsAppFlowProvider>(); services.AddSingleton<IWhatsAppFlowProvider>(provider);
             services.RemoveAll<IWhatsAppCloudClient>(); services.AddSingleton<IWhatsAppCloudClient>(cloud);
+            if (templates is not null)
+            {
+                services.RemoveAll<IWhatsAppChatTemplates>();
+                services.AddSingleton(templates);
+            }
             if (source is not null)
             {
                 services.RemoveAll<IStructuredFormSource>(); services.AddSingleton<IStructuredFormSource>(source);

@@ -92,8 +92,8 @@ internal sealed class WhatsAppOptions
 }
 
 /// <summary>
-/// Los nombres de las plantillas aprobadas en Meta. Cada una existe en "es" y "en". Los usa WhatsAppMessagePayload: los
-/// mensajes de Application dicen qué mandar y en qué idioma, nunca con qué plantilla.
+/// Los nombres de las plantillas de Meta. Ingreso e invitación existen en "es" y "en"; la plantilla de atención se
+/// consulta en el idioma configurado de la instalación.
 /// </summary>
 internal sealed class WhatsAppTemplateOptions
 {
@@ -106,4 +106,7 @@ internal sealed class WhatsAppTemplateOptions
     /// cada persona.
     /// </summary>
     public string Invitation { get; init; } = "invitacion_acceso";
+
+    public string Resume { get; init; } = "retomar_conversacion";
+    public string ResumeLanguage { get; init; } = "es";
 }
