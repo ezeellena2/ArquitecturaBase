@@ -2,7 +2,7 @@
 
 ## Estado
 
-**Aceptada**, 2026-10-21, por decisión del usuario. Rige desde [Casos del asistente](../plans/2026-10-21-casos-del-asistente.md). Cambia una regla de los ofrecimientos automáticos de WhatsApp: hasta ahora, «no se envía texto libre del modelo».
+**Aceptada**, 2026-10-21, por decisión del usuario. Rige desde [Casos del asistente](../plans/2026-10-21-casos-del-asistente.md). Cambia una regla de los ofrecimientos automáticos de WhatsApp: hasta ahora, «no se envía texto libre del modelo». **Enmendada el 2026-12-12 por el [ADR 0046](0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md):** el punto 8 ya no rige; el redactado se ofrece con el modelo que elige cada instalación y lo protegen los controles del servidor de los puntos 1 a 7.
 
 ## Contexto
 
@@ -23,7 +23,7 @@ El asistente puede **redactar una respuesta de texto** cuando un caso configurad
    - se guarda el texto, el caso y lo que usó, visibles en «Por qué respondió esto»;
    - los logs no llevan el contenido.
 7. **Configurable:** cada negocio puede quedarse solo con textos exactos, apagando «Responder con la información del negocio» en las acciones permitidas.
-8. **Calificación:** un perfil de modelo responde texto solo si está calificado con casos que incluyan:
+8. **Calificación (reemplazada por el ADR 0046):** un perfil de modelo responde texto solo si está calificado con casos que incluyan:
    - consultas con y sin información cargada;
    - fuera de tema, saludo y hora;
    - derivación;
