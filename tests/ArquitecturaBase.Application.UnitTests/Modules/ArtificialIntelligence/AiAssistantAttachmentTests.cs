@@ -450,7 +450,7 @@ public sealed partial class AiAssistantAttachmentTests
             this.limits = limits ?? new AiAssistantLimits();
             Fixture.Permissions.Permissions[ActorId] = [ArtificialIntelligencePermissions.AssistantUse, "fictional.channel.read", "fictional.channel.send"];
             catalog = new AiAssistantCapabilityCatalogPolicy([new HomeQuerySource(), Fixture.Source, new PreparedAssistantCapabilitySource(extra ?? [])], Fixture.Permissions);
-            guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, Fixture.Profiles, this.limits,
+            guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, this.limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Responses = new(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
             submissions = new(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, this.limits, Fixture.Settings), Fixture.Store, guard,
@@ -515,9 +515,9 @@ public sealed partial class AiAssistantAttachmentTests
 
     private sealed class PlainSecretProtector : IAiSecretProtector
     {
-        public string Protect(AiProvider provider, string apiKey) => throw new NotSupportedException();
-        public string? Unprotect(AiProvider provider, string protectedApiKey) => "fictional-key";
-        public bool CanUnprotect(AiProvider provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
+        public string Protect(AiCredentialScope provider, string apiKey) => throw new NotSupportedException();
+        public string? Unprotect(AiCredentialScope provider, string protectedApiKey) => "fictional-key";
+        public bool CanUnprotect(AiCredentialScope provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
     }
 
     // The five core Home queries, as metadata only: accepting a turn never runs or parses a capability.

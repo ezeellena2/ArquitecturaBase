@@ -53,6 +53,6 @@ public sealed class AiAssistantChannelAccessTests
     private static AssistantChannelContext Context(Guid actor, Guid subject) => new("owner-channel", actor, subject, "es", "UTC",
         new(["fictional.channel.read", "fictional.channel.send"], ["fictional.records.create"]), [new("fictional.propose", 1)], [new("assistant_proposal", 1)]);
     private static AiAssistantAccessGuard Guard(InMemoryUserAccounts users, FakePermissionService permissions, Guid ambientActor) =>
-        new(users, permissions, [], new AiAssistantLimits(), new FakeCurrentUser { UserId = ambientActor },
+        new(users, permissions, new AiAssistantTextProfilePolicy([], new AiAssistantLimits(), NoConnectionChecks.Instance), new FakeCurrentUser { UserId = ambientActor },
             new AiAssistantCapabilityCatalogPolicy([], permissions), new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
 }

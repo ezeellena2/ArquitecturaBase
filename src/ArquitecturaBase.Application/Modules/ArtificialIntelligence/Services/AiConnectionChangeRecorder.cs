@@ -15,5 +15,5 @@ internal sealed class AiConnectionChangeRecorder(IAiChangeFingerprint fingerprin
             fingerprint.ActiveKeyId, connection, timeProvider.GetUtcNow().UtcDateTime);
     public AiConnectionChangeResponse Response(AiConnectionChange change) => new(change.RequestId,
         AiConnectionResponse.Of(change.Provider, change.Model, change.HasCredential, change.Enabled, change.Revision,
-            change.ConversationRetentionDays, RetentionCeilingDays));
+            change.ConversationRetentionDays, RetentionCeilingDays, change.Endpoint));
 }

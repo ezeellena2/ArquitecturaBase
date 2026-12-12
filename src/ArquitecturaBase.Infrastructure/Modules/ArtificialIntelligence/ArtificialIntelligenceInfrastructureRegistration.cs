@@ -11,6 +11,9 @@ using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.OpenAI;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Anthropic;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.ChatCompletions;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Gemini;
+using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Security;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Places;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
@@ -25,6 +28,7 @@ public static class ArtificialIntelligenceInfrastructureRegistration
 {
     public const string OpenAiHttpClientName = "AiOpenAI";
     public const string AnthropicHttpClientName = "AiAnthropic";
+    public const string GeminiHttpClientName = "AiGemini";
     public const string GooglePlacesHttpClientName = "AiGooglePlaces";
 
     /// <summary>ADR 0039: la cola de los turnos del asistente, que corre tantos a la vez como lugares tiene (sus carriles de antes).</summary>
@@ -50,6 +54,8 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddScoped<IAiBusinessInformationRepository, AiBusinessInformationRepository>();
         services.AddScoped<IAiBusinessInformationReader, AiBusinessInformationReader>();
         services.AddScoped<IAiConnectionRepository, AiConnectionRepository>();
+        services.AddScoped<IAiConnectionCheckRepository, AiConnectionCheckRepository>();
+        services.AddScoped<IAiConnectionCheckReader, AiConnectionCheckReader>();
         services.AddScoped<AiConnectionReader>();
         services.AddScoped<IAiConnectionReader>(provider => provider.GetRequiredService<AiConnectionReader>());
         services.AddScoped<IAiConnectionMetadataReader>(provider => provider.GetRequiredService<AiConnectionReader>());
@@ -89,6 +95,12 @@ public static class ArtificialIntelligenceInfrastructureRegistration
             client => { client.BaseAddress = new Uri("https://api.openai.com/"); client.Timeout = Timeout.InfiniteTimeSpan; }));
         ConfigureClient(services.AddHttpClient<ILlmProviderClient, AnthropicMessagesClient>(AnthropicHttpClientName,
             client => { client.BaseAddress = new Uri("https://api.anthropic.com/"); client.Timeout = Timeout.InfiniteTimeSpan; }));
+        // ADR 0046: the catalogs of the other providers; the Chat Completions ones share the assistant's fixed and public-only clients.
+        ConfigureClient(services.AddHttpClient<ILlmProviderClient, GeminiModelsClient>(GeminiHttpClientName,
+            client => { client.BaseAddress = AiProviderDestinations.Gemini; client.Timeout = Timeout.InfiniteTimeSpan; }));
+        foreach (var provider in new[] { AiProvider.DeepSeek, AiProvider.AlibabaModelStudio, AiProvider.OpenAICompatible })
+            services.AddSingleton<ILlmProviderClient>(services => new ChatCompletionsModelsClient(provider,
+                services.GetRequiredService<IHttpClientFactory>(), services.GetRequiredService<LlmHttpTransport>()));
         return services;
     }
     /// <summary>

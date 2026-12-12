@@ -35,6 +35,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<AiAssistantRetentionPolicy>();
         services.TryAddScoped<AiAssistantCapabilityCatalogPolicy>();
         services.TryAddScoped<AiAssistantAccessGuard>();
+        services.TryAddScoped<AiAssistantTextProfilePolicy>();
         services.TryAddScoped<AiAssistantTechnicalProfilePolicy>();
         services.TryAddScoped<AiAssistantResponsePolicy>();
         services.TryAddScoped<AiAssistantBootstrapPolicy>();
@@ -56,15 +57,19 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<IAiUsageService, AiUsageService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.AiUsageRequest>, AiUsageRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.UpdateAiModelPriceRequest>, UpdateAiModelPriceRequestValidator>());
-        services.TryAddScoped<IAiConnectionTestService, AiConnectionTestService>();
+        services.TryAddScoped<IAiModelCatalogService, AiModelCatalogService>();
+        services.TryAddScoped<IAiConnectionCheckService, AiConnectionCheckService>();
+        services.TryAddScoped<IAiConnectionCheckSteps, AiConnectionCheckSteps>();
+        services.TryAddScoped<AiConnectionProbePolicy>();
+        services.TryAddScoped<AiConnectionLastCheckPolicy>();
         services.TryAddScoped<AiConnectionCandidatePolicy>();
         services.TryAddScoped<AiConnectionChangeRecorder>();
         services.TryAddScoped<AiConnectionUpdatePolicy>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, AiPermissionCatalogSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, AiAssistantClientCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.UpdateAiConnectionRequest>, UpdateAiConnectionRequestValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.CheckAiConnectionRequest>, CheckAiConnectionRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.UpdateAiBusinessInformationRequest>, UpdateAiBusinessInformationRequestValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.TestAiConnectionRequest>, TestAiConnectionRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.ListAiModelsRequest>, ListAiModelsRequestValidator>());
         return services;
     }

@@ -24,8 +24,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var source = new BootstrapCatalogSource([.. HomeQueryIds, "fixture.foreign-proposal"]);
         var catalog = new AiAssistantCapabilityCatalogPolicy([source], host.Permissions);
         var limits = new AiAssistantLimits();
-        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,
-            [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits,
+        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = host.UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var reads = Bootstrap(host, guard, catalog, limits);
         var result = await reads.BootstrapAsync(TestContext.Current.CancellationToken);
@@ -42,8 +41,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var source = new BootstrapCatalogSource(HomeQueryIds);
         var catalog = new AiAssistantCapabilityCatalogPolicy([source], host.Permissions);
         var limits = new AiAssistantLimits();
-        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,
-            [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits,
+        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = host.UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var reads = Bootstrap(host, guard, catalog, limits);
         var result = await reads.BootstrapAsync(TestContext.Current.CancellationToken);
@@ -58,8 +56,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var source = new BootstrapCatalogSource([.. HomeQueryIds, "fixture.home-offered"], ["fixture.home-offered"]);
         var catalog = new AiAssistantCapabilityCatalogPolicy([source], host.Permissions);
         var limits = new AiAssistantLimits();
-        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,
-            [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits,
+        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = host.UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var reads = Bootstrap(host, guard, catalog, limits);
         var result = await reads.BootstrapAsync(TestContext.Current.CancellationToken);
@@ -146,8 +143,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var source = new BootstrapCatalogSource(HomeQueryIds);
         var catalog = new AiAssistantCapabilityCatalogPolicy([source], host.Permissions);
         var limits = new AiAssistantLimits { PendingCapacity = 4 };
-        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,
-            [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits,
+        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = host.UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
 
         var result = await Bootstrap(host, guard, catalog, limits).BootstrapAsync(TestContext.Current.CancellationToken);

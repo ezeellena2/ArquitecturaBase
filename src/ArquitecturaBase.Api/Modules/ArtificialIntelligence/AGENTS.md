@@ -1,6 +1,6 @@
 # Inteligencia artificial: módulo opcional
 
-Controller MVC y contratos redacted; mapeo manual a servicios propios. Conexión exige ai.read, y escritura/catálogo/prueba/comprobantes también ai.manage. Catálogo usa POST /connection/models para mantener claves fuera de URL y el rate limit de escritura; no persiste. Información del negocio exige ai.business.read, y escritura/comprobantes también ai.business.manage. Rate limit por operador después de autenticación, cuerpo acotado, inventario/OpenAPI y ProblemDetails.
+Controller MVC y contratos redacted; mapeo manual a servicios propios. Conexión exige ai.read, y escritura/catálogo/prueba/comprobantes también ai.manage. La prueba voluntaria es POST /connection/checks y GET /connection/checks/{requestId} (ADR 0046), con el límite de pruebas; ya no hay /connection/test. Catálogo usa POST /connection/models para mantener claves fuera de URL y el rate limit de escritura; no persiste. Información del negocio exige ai.business.read, y escritura/comprobantes también ai.business.manage. Rate limit por operador después de autenticación, cuerpo acotado, inventario/OpenAPI y ProblemDetails.
 
 Consumo: GET /api/ai/usage?month= exige ai.read; PUT /api/ai/usage/prices, también ai.manage.
 

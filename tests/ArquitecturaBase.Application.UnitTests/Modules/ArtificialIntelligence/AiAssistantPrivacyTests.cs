@@ -29,7 +29,7 @@ public sealed class AiAssistantPrivacyTests
         var clock = new FakeTimeProvider();
         var limits = new AiAssistantLimits();
         var catalog = new AiAssistantCapabilityCatalogPolicy([], permissions);
-        var guard = new AiAssistantAccessGuard(users, permissions, [], limits, current, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        var guard = new AiAssistantAccessGuard(users, permissions, new AiAssistantTextProfilePolicy([], limits, NoConnectionChecks.Instance), current, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var reader = new Reader(actor.Id, clock.GetUtcNow().UtcDateTime);
         var policy = new AiAssistantReadPolicy(reader, RequestValidators.For(), permissions, guard,
             new AiAssistantResponsePolicy(new NeverDecrypt(), clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance), limits, null!);
@@ -50,7 +50,7 @@ public sealed class AiAssistantPrivacyTests
         var clock = new FakeTimeProvider();
         var limits = new AiAssistantLimits();
         var catalog = new AiAssistantCapabilityCatalogPolicy([], permissions);
-        var guard = new AiAssistantAccessGuard(users, permissions, [], limits, new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        var guard = new AiAssistantAccessGuard(users, permissions, new AiAssistantTextProfilePolicy([], limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var reader = new Reader(actor.Id, clock.GetUtcNow().UtcDateTime);
         var policy = new AiAssistantReadPolicy(reader, RequestValidators.For(), permissions, guard,
             new AiAssistantResponsePolicy(new NeverDecrypt(), clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance), limits, null!);

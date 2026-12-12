@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Caching
 internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory scopes, AiAssistantLimits limits,
     ILogger<AiConnectionCache> logger) : IAiConnectionCache
 {
-    private static readonly RedisCacheKey MetadataKey = new("ai:connection:meta:v1");
+    private static readonly RedisCacheKey MetadataKey = new("ai:connection:meta:v2");
     private static readonly TimeSpan MetadataLifetime = TimeSpan.FromSeconds(300);
     private static readonly TimeSpan ModelLifetime = TimeSpan.FromMinutes(15);
     private readonly AiCacheFallbackLog fallback = new(logger);
@@ -24,7 +24,7 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
     {
         var metadata = await ReadMetadataAsync(cancellationToken);
         return AiConnectionResponse.Of(metadata.Provider, metadata.Model, metadata.HasCredential, metadata.Enabled,
-            metadata.Revision, metadata.ConversationRetentionDays, limits.RetentionDays);
+            metadata.Revision, metadata.ConversationRetentionDays, limits.RetentionDays, metadata.Endpoint);
     }
 
     private async Task<AiConnectionMetadataRow> ReadMetadataAsync(CancellationToken cancellationToken)
@@ -44,14 +44,14 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
         return await scope.ServiceProvider.GetRequiredService<IAiConnectionMetadataReader>().FindMetadataAsync(cancellationToken);
     }
 
-    public async Task<Result<IReadOnlyList<AiModelResponse>>> ListSavedModelsAsync(AiProvider provider, long revision,
+    public async Task<Result<AiModelCatalog>> ListSavedModelsAsync(AiProvider provider, long revision,
         CancellationToken cancellationToken)
     {
-        var key = new RedisCacheKey(string.Create(CultureInfo.InvariantCulture, $"ai:models:saved:{provider}:{revision}:v1"));
+        var key = new RedisCacheKey(string.Create(CultureInfo.InvariantCulture, $"ai:models:saved:{provider}:{revision}:v2"));
         var lookup = new SavedModelsLookup(provider, revision);
         try
         {
-            var models = await cache.GetOrCreateInOwnScopeAsync<SavedModelsReader, SavedModelsLookup, IReadOnlyList<AiModelResponse>?>(
+            var models = await cache.GetOrCreateInOwnScopeAsync<SavedModelsReader, SavedModelsLookup, AiModelCatalog?>(
                 key, lookup, static (reader, state, ct) => reader.ReadForCacheAsync(state, ct),
                 ModelLifetime, static models => models is not null, cancellationToken);
             if (models is not null) return Result.Success(models);
@@ -84,24 +84,24 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
 
     internal sealed class SavedModelsReader(IAiConnectionReader reader, IAiSecretProtector secrets, ILlmClient client)
     {
-        public async Task<IReadOnlyList<AiModelResponse>?> ReadForCacheAsync(SavedModelsLookup lookup, CancellationToken cancellationToken)
+        public async Task<AiModelCatalog?> ReadForCacheAsync(SavedModelsLookup lookup, CancellationToken cancellationToken)
         {
             var result = await ReadAsync(lookup, cancellationToken);
             lookup.Response = result;
             return result.IsSuccess ? result.Value : null;
         }
 
-        public async Task<Result<IReadOnlyList<AiModelResponse>>> ReadAsync(SavedModelsLookup lookup, CancellationToken cancellationToken)
+        public async Task<Result<AiModelCatalog>> ReadAsync(SavedModelsLookup lookup, CancellationToken cancellationToken)
         {
             // An edit may commit between the request's validation and this independent scope.
             var saved = await reader.FindAsync(cancellationToken);
             if (saved.Revision != lookup.Revision) return AiConnectionErrors.RevisionConflict;
             if (!AiProviders.IsSupported(saved.Provider) || saved.ProtectedApiKey is null) return AiConnectionErrors.CredentialRequired;
             if (saved.Provider != lookup.Provider) return AiConnectionErrors.ProviderChanged;
-            if (secrets.Unprotect(saved.Provider, saved.ProtectedApiKey) is not { } apiKey) return AiConnectionErrors.CredentialUnavailable;
+            if (secrets.Unprotect(saved.Scope, saved.ProtectedApiKey) is not { } apiKey) return AiConnectionErrors.CredentialUnavailable;
 
             lookup.ProviderStarted = true;
-            return await client.ListModelsAsync(new(lookup.Provider, apiKey), cancellationToken);
+            return await client.ListModelsAsync(new(lookup.Provider, apiKey) { Endpoint = saved.Endpoint }, cancellationToken);
         }
     }
 
@@ -110,6 +110,6 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
         public AiProvider Provider { get; } = provider;
         public long Revision { get; } = revision;
         public bool ProviderStarted { get; set; }
-        public Result<IReadOnlyList<AiModelResponse>>? Response { get; set; }
+        public Result<AiModelCatalog>? Response { get; set; }
     }
 }

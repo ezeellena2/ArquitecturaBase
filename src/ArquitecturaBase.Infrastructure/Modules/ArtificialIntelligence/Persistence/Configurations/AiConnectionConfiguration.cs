@@ -11,6 +11,7 @@ internal sealed class AiConnectionConfiguration : IEntityTypeConfiguration<AiCon
         builder.HasIndex(x => x.Scope).IsUnique();
         builder.Property(x => x.Provider).HasConversion(new AiProviderConverter()).HasMaxLength(20);
         builder.Property(x => x.Model).HasMaxLength(150);
+        builder.Property(x => x.Endpoint).HasMaxLength(AiProviderEndpoint.MaximumLength);
         builder.Property(x => x.ProtectedApiKey).HasMaxLength(6000);
         builder.Property(x => x.Revision).IsConcurrencyToken();
         // RC1-A: a connection saved before keeps Home conversations the 30 days it always did.

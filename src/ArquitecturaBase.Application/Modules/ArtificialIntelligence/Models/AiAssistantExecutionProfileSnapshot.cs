@@ -21,10 +21,23 @@ public sealed record AiAssistantExecutionProfileSnapshot(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DocumentRequestId { get; init; }
 
+    /// <summary>
+    /// ADR 0046: the neutral text profile (<c>connection@1</c>) seals the connection it was accepted with: adapter, provider, model and
+    /// revision, and whether tool calling was observed by a check of that revision. Omitted in seals of the older, listed profiles.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AiAssistantSealedConnection? Connection { get; init; }
+
     /// <summary>Only the approved selections and their actor permissions. Descriptions and schemas are read from the owner.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AiAssistantExternalToolReservation>? ExternalTools { get; init; }
 }
+
+/// <summary>
+/// ADR 0046: the provider by name, as stored; <see cref="Tools"/> is <c>observed</c> when a check of this same revision saw the model call a
+/// tool and read its result, and <c>unknown</c> otherwise: nothing claims a capability nobody saw.
+/// </summary>
+public sealed record AiAssistantSealedConnection(string Adapter, string Provider, string Model, long Revision, string Tools);
 
 public sealed record AiAssistantExternalToolReservation(AssistantCapabilityReference Capability, string Name, string RequiredPermission,
     string Selection)

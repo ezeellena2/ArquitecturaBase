@@ -14,8 +14,12 @@ internal sealed class UpdateAiConnectionRequestValidator : AbstractValidator<Upd
         RuleFor(x => x.ConversationRetentionDays).InclusiveBetween(1, limits.RetentionDays).When(x => x.ConversationRetentionDays.HasValue)
             .WithMessage(_ => ValidationMessages.NumberBetween);
         RuleFor(x => x.Provider).IsInEnum().WithMessage(_ => ValidationMessages.AiProviderInvalid);
-        RuleFor(x => x.Model).Cascade(CascadeMode.Stop).Required().Matches(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,149}$")
+        RuleFor(x => x.Model).Cascade(CascadeMode.Stop).Required()
+            .Must((x, model) => AiModelIdentifier.IsValid(AiModelIdentifier.Normalize(x.Provider, model)))
             .WithMessage(_ => ValidationMessages.AiModelInvalid);
+        // ADR 0046: the region or URL the provider needs; none for a fixed destination.
+        RuleFor(x => x.Endpoint).Must((x, endpoint) => AiProviderEndpoint.Normalize(x.Provider, endpoint).IsSuccess)
+            .When(x => Enum.IsDefined(x.Provider)).WithMessage(_ => ValidationMessages.AiEndpointInvalid);
         RuleFor(x => x.ExpectedRevision).GreaterThanOrEqualTo(0).WithMessage(_ => ValidationMessages.AiRevisionInvalid);
         RuleFor(x => x.RequestId).NotEmpty().WithMessage(_ => ValidationMessages.Required);
         RuleFor(x => x.CredentialChange).IsInEnum().WithMessage(_ => ValidationMessages.AiCredentialInvalid);

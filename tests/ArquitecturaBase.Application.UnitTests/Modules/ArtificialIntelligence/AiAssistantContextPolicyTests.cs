@@ -94,7 +94,7 @@ public sealed partial class AiAssistantContextPolicyTests
             Claim = new(row.Id, actor.Id, row.ConversationId, row.RequestId, row.Fence, row.AttemptId!.Value, row.DeadlineAtUtc!.Value, culture);
             var profiles = (profileVersions ?? [1]).Select(version => new AiAssistantModelProfile(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "home", Version = version }).ToArray();
             var catalog = new AiAssistantCapabilityCatalogPolicy(sources ?? [], permissions);
-            var guard = new AiAssistantAccessGuard(users, permissions, profiles, limits,
+            var guard = new AiAssistantAccessGuard(users, permissions, new AiAssistantTextProfilePolicy(profiles, limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Guard = guard;
             Policy = new(Reader, new ConnectionReader(), guard, new AiAssistantResponsePolicy(Protector, clock, catalog, Log),
@@ -126,9 +126,9 @@ public sealed partial class AiAssistantContextPolicyTests
     {
         // I7, review: false stands for a saved key the installation can no longer decrypt.
         public bool Readable { get; set; } = true;
-        public string Protect(AiProvider provider, string apiKey) => throw new NotSupportedException();
-        public string? Unprotect(AiProvider provider, string protectedApiKey) => Readable ? "fictional-key" : null;
-        public bool CanUnprotect(AiProvider provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
+        public string Protect(AiCredentialScope provider, string apiKey) => throw new NotSupportedException();
+        public string? Unprotect(AiCredentialScope provider, string protectedApiKey) => Readable ? "fictional-key" : null;
+        public bool CanUnprotect(AiCredentialScope provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
     }
     private sealed class ConnectionReader : IAiConnectionReader
     {

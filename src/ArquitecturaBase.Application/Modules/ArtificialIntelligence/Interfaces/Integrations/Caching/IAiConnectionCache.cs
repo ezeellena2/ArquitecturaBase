@@ -7,6 +7,6 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces
 public interface IAiConnectionCache
 {
     Task<AiConnectionResponse> FindMetadataAsync(CancellationToken cancellationToken);
-    Task<Result<IReadOnlyList<AiModelResponse>>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken);
+    Task<Result<AiModelCatalog>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken);
     Task InvalidateAsync(CancellationToken cancellationToken);
 }

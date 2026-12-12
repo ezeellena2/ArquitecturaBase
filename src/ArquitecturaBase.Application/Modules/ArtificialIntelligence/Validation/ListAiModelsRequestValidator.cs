@@ -8,6 +8,9 @@ internal sealed class ListAiModelsRequestValidator : AbstractValidator<ListAiMod
     public ListAiModelsRequestValidator()
     {
         RuleFor(x => x.Provider).IsInEnum().WithMessage(_ => ValidationMessages.AiProviderInvalid);
+        // ADR 0046: the destination of the provider, normalized like the connection's.
+        RuleFor(x => x.Endpoint).Must((x, endpoint) => AiProviderEndpoint.Normalize(x.Provider, endpoint).IsSuccess)
+            .When(x => Enum.IsDefined(x.Provider)).WithMessage(_ => ValidationMessages.AiEndpointInvalid);
         RuleFor(x => x.ExpectedRevision).GreaterThanOrEqualTo(0).WithMessage(_ => ValidationMessages.AiRevisionInvalid);
         RuleFor(x => x.CredentialChange).Must(x => x is AiCredentialChange.Keep or AiCredentialChange.Replace)
             .WithMessage(_ => ValidationMessages.AiCredentialInvalid);

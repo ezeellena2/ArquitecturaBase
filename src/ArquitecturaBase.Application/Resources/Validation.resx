@@ -45,7 +45,8 @@
   <data name="SettingsPieceContrast" xml:space="preserve"><value>Elegí un color con más contraste: así no se lee.</value></data>
   <data name="NumberBetween" xml:space="preserve"><value>Elegí un número entre {From:N0} y {To:N0}.</value></data>
   <data name="AiProviderInvalid" xml:space="preserve"><value>Elegí un proveedor admitido.</value></data>
-  <data name="AiModelInvalid" xml:space="preserve"><value>Ingresá un identificador de modelo válido, de hasta 150 caracteres.</value></data>
+  <data name="AiModelInvalid" xml:space="preserve"><value>Ingresá un identificador de modelo válido, de hasta 150 caracteres y sin espacios.</value></data>
+  <data name="AiEndpointInvalid" xml:space="preserve"><value>Elegí una región de la lista o ingresá una URL HTTPS pública, sin usuario, clave ni parámetros.</value></data>
   <data name="AiRevisionInvalid" xml:space="preserve"><value>Consultá la revisión actual antes de guardar.</value></data>
   <data name="AiCredentialInvalid" xml:space="preserve"><value>Ingresá una clave válida solo al reemplazarla; no incluyas espacios ni saltos de línea.</value></data>
   <data name="AiPlaceSearchInvalid" xml:space="preserve"><value>Ingresá entre 3 y 200 caracteres, sin caracteres de control.</value></data>

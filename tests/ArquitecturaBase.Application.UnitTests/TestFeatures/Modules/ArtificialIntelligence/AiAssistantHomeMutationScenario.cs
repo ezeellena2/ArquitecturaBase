@@ -28,7 +28,7 @@ internal sealed class AiAssistantHomeMutationScenario
         permissions.Permissions[actor.Id] = [ArtificialIntelligencePermissions.AssistantUse];
         Store = createStore(actor.Id, clock.GetUtcNow().UtcDateTime, "fixture-neutral");
         var catalog = new AiAssistantCapabilityCatalogPolicy([], permissions);
-        var guard = new AiAssistantAccessGuard(users, permissions, [], new AiAssistantLimits(),
+        var guard = new AiAssistantAccessGuard(users, permissions, new AiAssistantTextProfilePolicy([], new AiAssistantLimits(), NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         Service = new(Store.Repository, new FakeUnitOfWork(), RequestValidators.For(new CancelAiAssistantTurnRequestValidator()),
             guard, new AiAssistantReadPolicy(new MissingReader(), null!, permissions, guard, null!, new AiAssistantLimits(), null!),

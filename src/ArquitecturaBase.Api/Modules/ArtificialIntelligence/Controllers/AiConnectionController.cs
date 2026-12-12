@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Api.Modules.ArtificialIntelligence.Controllers;
 [HasPermission(ArtificialIntelligencePermissions.Read)]
 [EnableRateLimiting(ArtificialIntelligenceApiRegistration.ReadPolicy)]
 [RequestSizeLimit(32768)]
-public sealed class AiConnectionController(IAiConnectionService service, IAiConnectionTestService tester) : ControllerBase
+public sealed class AiConnectionController(IAiConnectionService service, IAiModelCatalogService catalog, IAiConnectionCheckService checks) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<AiConnectionResponse>(StatusCodes.Status200OK)]
@@ -26,26 +26,33 @@ public sealed class AiConnectionController(IAiConnectionService service, IAiConn
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update([FromBody] UpdateAiConnectionHttpRequest request, CancellationToken cancellationToken) =>
         (await service.UpdateAsync(new(request.Provider, request.Model, request.CredentialChange, request.ApiKey,
-            request.Enabled, request.ExpectedRevision, request.RequestId, request.ConversationRetentionDays), cancellationToken)).ToActionResult(this);
+            request.Enabled, request.ExpectedRevision, request.RequestId, request.ConversationRetentionDays) { Endpoint = request.Endpoint },
+            cancellationToken)).ToActionResult(this);
     [HttpGet("changes/{requestId:guid}")]
     [HasPermission(ArtificialIntelligencePermissions.Manage)]
     [ProducesResponseType<AiConnectionChangeResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChange([FromRoute] Guid requestId, CancellationToken cancellationToken) =>
         (await service.GetChangeAsync(requestId, cancellationToken)).ToActionResult(this);
-    [HttpPost("test")]
+    // ADR 0046: the voluntary check of the saved connection, with fictional data. It may consume the account's balance; the same requestId
+    // never calls twice, and GET recovers it.
+    [HttpPost("checks")]
     [HasPermission(ArtificialIntelligencePermissions.Manage)]
     [EnableRateLimiting(ArtificialIntelligenceApiRegistration.TestPolicy)]
-    [ProducesResponseType<AiConnectionTestResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<AiConnectionCheckResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Test([FromBody] TestAiConnectionHttpRequest request, CancellationToken cancellationToken) =>
-        (await tester.TestAsync(new(request.Provider, request.Model, request.CredentialChange, request.ApiKey,
-            request.ExpectedRevision), cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> Check([FromBody] CheckAiConnectionHttpRequest request, CancellationToken cancellationToken) =>
+        (await checks.CheckAsync(new(request.RequestId, request.ExpectedRevision), cancellationToken)).ToActionResult(this);
+    [HttpGet("checks/{requestId:guid}")]
+    [HasPermission(ArtificialIntelligencePermissions.Manage)]
+    [ProducesResponseType<AiConnectionCheckResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetCheck([FromRoute] Guid requestId, CancellationToken cancellationToken) =>
+        (await checks.GetAsync(requestId, cancellationToken)).ToActionResult(this);
     [HttpPost("models")]
     [HasPermission(ArtificialIntelligencePermissions.Manage)]
     [EnableRateLimiting(ArtificialIntelligenceApiRegistration.WritePolicy)]
     [ProducesResponseType<AiModelsResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ListModels([FromBody] ListAiModelsHttpRequest request, CancellationToken cancellationToken) =>
-        (await tester.ListModelsAsync(new(request.Provider, request.CredentialChange, request.ApiKey,
-            request.ExpectedRevision), cancellationToken)).ToActionResult(this);
+        (await catalog.ListModelsAsync(new(request.Provider, request.CredentialChange, request.ApiKey,
+            request.ExpectedRevision) { Endpoint = request.Endpoint }, cancellationToken)).ToActionResult(this);
 }

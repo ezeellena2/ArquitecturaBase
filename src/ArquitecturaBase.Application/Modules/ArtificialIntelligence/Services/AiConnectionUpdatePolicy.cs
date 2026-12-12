@@ -15,16 +15,17 @@ internal sealed class AiConnectionUpdatePolicy(IAiConnectionRepository repositor
             return recorder.Matches(request, previous) ? Result.Success(recorder.Response(previous)) : AiConnectionErrors.RequestConflict;
         var connection = await repository.GetAsync(ct);
         var current = connection is null ? new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0)
-            : new AiConnectionRow(connection.Provider, connection.Model, connection.ProtectedApiKey, connection.Enabled, connection.Revision);
+            : new AiConnectionRow(connection.Provider, connection.Model, connection.ProtectedApiKey, connection.Enabled, connection.Revision)
+                { Endpoint = connection.Endpoint };
         if (current.Revision != request.ExpectedRevision) return AiConnectionErrors.RevisionConflict;
-        var credential = policy.Resolve(current, request.Provider, request.CredentialChange, request.ApiKey);
+        var credential = policy.Resolve(current, request.Provider, request.CredentialChange, request.ApiKey, request.Endpoint);
         if (credential.IsFailure) return credential.Error;
         var created = connection is null;
         connection ??= AiConnection.Create();
         // RC1-A: without the days in the request, the saved ones stay, never beyond the installation's ceiling.
         var retentionDays = request.ConversationRetentionDays ?? Math.Min(connection.ConversationRetentionDays, recorder.RetentionCeilingDays);
         var result = connection.Update(request.Provider, request.Model, credential.Value,
-            request.CredentialChange != AiCredentialChange.Remove && request.Enabled, retentionDays, recorder.RetentionCeilingDays);
+            request.CredentialChange != AiCredentialChange.Remove && request.Enabled, retentionDays, recorder.RetentionCeilingDays, request.Endpoint);
         if (result.IsFailure) return result.Error;
         if (created) repository.Add(connection);
         await repository.DeleteExpiredChangesAsync(ct);

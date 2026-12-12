@@ -7,11 +7,14 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Anthropic;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.ChatCompletions;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Gemini;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.OpenAI;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers;
 
-internal sealed class LlmConversationClient(OpenAiConversationClient openAi, AnthropicConversationClient anthropic,
+internal sealed class LlmConversationClient(OpenAiConversationClient openAi, AnthropicConversationClient anthropic, GeminiConversationClient gemini,
+    ChatCompletionsConversationClient chatCompletions,
     ILlmAudioTranscriptionClient audio, ILlmDocumentReadingClient documents, IPrivateFileStore files, AiAssistantLimits limits,
     TimeProvider timeProvider) : ILlmConversationClient
 {
@@ -22,6 +25,8 @@ internal sealed class LlmConversationClient(OpenAiConversationClient openAi, Ant
         {
             AiProvider.OpenAI => openAi.SendAsync(request, cancellationToken),
             AiProvider.Anthropic => anthropic.SendAsync(request, cancellationToken),
+            AiProvider.Gemini => gemini.SendAsync(request, cancellationToken),
+            AiProvider.DeepSeek or AiProvider.AlibabaModelStudio or AiProvider.OpenAICompatible => chatCompletions.SendAsync(request, cancellationToken),
             _ => Task.FromResult<Result<LlmConversationResponse>>(AiAssistantErrors.Invalid)
         };
 

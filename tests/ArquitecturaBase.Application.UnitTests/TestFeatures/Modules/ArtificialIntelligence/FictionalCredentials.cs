@@ -1,6 +1,6 @@
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
-using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
 
@@ -23,9 +23,9 @@ internal static class FictionalCredentials
     internal sealed class Protector : IAiSecretProtector
     {
         public int Probes { get; private set; }
-        public string Protect(AiProvider provider, string apiKey) => "protected:" + apiKey;
-        public string? Unprotect(AiProvider provider, string protectedApiKey) => protectedApiKey == UnreadableKey ? null : "fictional-key";
-        public bool CanUnprotect(AiProvider provider, string protectedApiKey)
+        public string Protect(AiCredentialScope provider, string apiKey) => "protected:" + apiKey;
+        public string? Unprotect(AiCredentialScope provider, string protectedApiKey) => protectedApiKey == UnreadableKey ? null : "fictional-key";
+        public bool CanUnprotect(AiCredentialScope provider, string protectedApiKey)
         {
             Probes++;
             return Unprotect(provider, protectedApiKey) is not null;

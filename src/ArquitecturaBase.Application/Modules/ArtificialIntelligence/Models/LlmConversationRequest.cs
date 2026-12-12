@@ -9,6 +9,8 @@ public sealed record LlmConversationRequest(AiProvider Provider, string Model, s
     IReadOnlyList<LlmToolResult> ToolResults, string? Continuation, int MaxOutputTokens,
     int MaxResponseBytes, int MaxContinuationBytes)
 {
+    /// <summary>ADR 0046: the saved connection's region or URL, the one its key belongs to; null for a fixed destination.</summary>
+    public string? Endpoint { get; init; }
     public AssistantAudioInput? Audio { get; init; }
     public int AudioMaximumBytes { get; init; }
     /// <summary>ReadDocument: the private document, the bytes its sealed profile takes and whether it asks for a low reasoning effort.</summary>

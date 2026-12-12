@@ -12,6 +12,8 @@ public sealed class AiConnection : Entity, IAuditable
     public int Scope { get; private set; } = 1;
     public AiProvider Provider { get; private set; }
     public string Model { get; private set; } = string.Empty;
+    /// <summary>ADR 0046: the region (Model Studio) or the HTTPS URL (compatible service) the key belongs to; null for the others.</summary>
+    public string? Endpoint { get; private set; }
     public string? ProtectedApiKey { get; private set; }
     public bool Enabled { get; private set; }
     public long Revision { get; private set; }
@@ -27,15 +29,20 @@ public sealed class AiConnection : Entity, IAuditable
     /// (ArtificialIntelligence:Assistant:Limits:RetentionDays), which only Application knows.
     /// </summary>
     public Result Update(AiProvider provider, string model, string? protectedApiKey, bool enabled,
-        int conversationRetentionDays = InitialConversationRetentionDays, int conversationRetentionCeilingDays = InitialConversationRetentionDays)
+        int conversationRetentionDays = InitialConversationRetentionDays, int conversationRetentionCeilingDays = InitialConversationRetentionDays,
+        string? endpoint = null)
     {
-        if (!Enum.IsDefined(provider) || string.IsNullOrWhiteSpace(model) || model.Trim().Length > 150)
-            return AiConnectionErrors.Invalid;
+        if (!Enum.IsDefined(provider) || model is null) return AiConnectionErrors.Invalid;
+        var identifier = AiModelIdentifier.Normalize(provider, model);
+        if (!AiModelIdentifier.IsValid(identifier)) return AiConnectionErrors.Invalid;
+        var destination = AiProviderEndpoint.Normalize(provider, endpoint);
+        if (destination.IsFailure) return destination.Error;
         if (conversationRetentionDays < 1 || conversationRetentionDays > conversationRetentionCeilingDays)
             return AiConnectionErrors.RetentionInvalid;
         if (enabled && string.IsNullOrEmpty(protectedApiKey)) return AiConnectionErrors.CredentialRequired;
         Provider = provider;
-        Model = model.Trim();
+        Model = identifier;
+        Endpoint = destination.Value;
         ProtectedApiKey = protectedApiKey;
         Enabled = enabled;
         ConversationRetentionDays = conversationRetentionDays;

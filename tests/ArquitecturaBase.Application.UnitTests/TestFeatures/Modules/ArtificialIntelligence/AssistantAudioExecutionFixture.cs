@@ -45,7 +45,7 @@ internal sealed class AssistantAudioExecutionFixture
         Inner.Store.Turns.Add(Turn);
         Claim = new(Turn.Id, Inner.ActorId, conversation.Id, Turn.RequestId, Turn.Fence, Turn.AttemptId!.Value, Turn.DeadlineAtUtc!.Value, "en");
         Catalog = new([Inner.Source], Inner.Permissions);
-        Guard = new(Inner.Users, Inner.Permissions, [], Limits, new FakeCurrentUser(), Catalog, new(Inner.AudioProfiles, [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        Guard = new(Inner.Users, Inner.Permissions, new AiAssistantTextProfilePolicy([], Limits, NoConnectionChecks.Instance), new FakeCurrentUser(), Catalog, new(Inner.AudioProfiles, [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses = new AiAssistantResponsePolicy(Inner.Protector, Inner.Clock, Catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
         ContextPolicy = new(Inner.Store, Inner.Store, Guard, responses, new AiConnectionCandidatePolicy(new AudioSecret(), new FictionalCredentials.KeyRing()), Catalog, Limits, Inner.Clock);
         Execution = new(ContextPolicy, Guard, Catalog, null!, Client, Limits, Inner.Clock, NullLogger<AiAssistantExecutionService>.Instance);
@@ -62,9 +62,9 @@ internal sealed class AssistantAudioExecutionFixture
     }
     private sealed class AudioSecret : IAiSecretProtector
     {
-        public string Protect(AiProvider provider, string key) => throw new NotSupportedException();
-        public string? Unprotect(AiProvider provider, string key) => "fixture-audio-key";
-        public bool CanUnprotect(AiProvider provider, string key) => Unprotect(provider, key) is not null;
+        public string Protect(AiCredentialScope provider, string key) => throw new NotSupportedException();
+        public string? Unprotect(AiCredentialScope provider, string key) => "fixture-audio-key";
+        public bool CanUnprotect(AiCredentialScope provider, string key) => Unprotect(provider, key) is not null;
     }
 }
 internal sealed class AudioConversationClient : ILlmConversationClient

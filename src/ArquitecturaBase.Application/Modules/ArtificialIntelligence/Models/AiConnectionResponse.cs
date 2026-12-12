@@ -7,8 +7,17 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 public sealed record AiConnectionResponse(AiProvider Provider, string Model, bool HasCredential, bool Enabled, long Revision,
     int ConversationRetentionDays, int ConversationRetentionCeilingDays)
 {
-    private static IReadOnlyCollection<AiProvider> SupportedProviders { get; } = [AiProvider.OpenAI, AiProvider.Anthropic];
+    private static IReadOnlyCollection<AiProvider> SupportedProviders { get; } = Enum.GetValues<AiProvider>();
     public IReadOnlyCollection<AiProvider> Providers { get; } = SupportedProviders;
+
+    /// <summary>ADR 0046: the region (Model Studio) or the HTTPS URL (compatible service) of the saved connection; null for the others.</summary>
+    public string? Endpoint { get; init; }
+
+    /// <summary>ADR 0046: the last voluntary check of this revision, if any; never a permission.</summary>
+    public AiConnectionCheckResponse? LastCheck { get; init; }
+
+    /// <summary>The regions Model Studio admits, in the order the screen offers them.</summary>
+    public IReadOnlyList<string> ModelStudioRegions { get; } = AiProviderEndpoint.ModelStudioRegions;
 
     /// <summary>I4: the saved provider is one this version does not know; the connection reads empty and paused, with its revision.</summary>
     public bool UnsupportedProvider { get; init; }
@@ -18,10 +27,10 @@ public sealed record AiConnectionResponse(AiProvider Provider, string Model, boo
     /// what applies, the saved days never beyond the ceiling, so the screen starts from a valid value if the ceiling was lowered.
     /// </summary>
     public static AiConnectionResponse Of(AiProvider provider, string model, bool hasCredential, bool enabled, long revision,
-        int conversationRetentionDays, int retentionCeilingDays)
+        int conversationRetentionDays, int retentionCeilingDays, string? endpoint = null)
     {
         var days = Math.Clamp(conversationRetentionDays, 1, retentionCeilingDays);
-        return AiProviders.IsSupported(provider) ? new(provider, model, hasCredential, enabled, revision, days, retentionCeilingDays)
+        return AiProviders.IsSupported(provider) ? new(provider, model, hasCredential, enabled, revision, days, retentionCeilingDays) { Endpoint = endpoint }
             : new(AiProvider.OpenAI, "", false, false, revision, days, retentionCeilingDays) { UnsupportedProvider = true };
     }
 }

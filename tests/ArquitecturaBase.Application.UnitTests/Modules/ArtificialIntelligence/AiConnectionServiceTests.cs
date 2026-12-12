@@ -20,7 +20,7 @@ public sealed class AiConnectionServiceTests
     public async Task Listing_models_uses_a_candidate_key_without_requiring_a_model_or_saving()
     {
         using var host = new Host();
-        var service = host.Provider.GetRequiredService<IAiConnectionTestService>();
+        var service = host.Provider.GetRequiredService<IAiModelCatalogService>();
         var result = await service.ListModelsAsync(new(AiProvider.Anthropic, AiCredentialChange.Replace, "fake-key", 0), Ct);
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.Revision);
@@ -37,7 +37,7 @@ public sealed class AiConnectionServiceTests
     {
         using var host = new Host();
         await host.Service.UpdateAsync(Request(), Ct);
-        var service = host.Provider.GetRequiredService<IAiConnectionTestService>();
+        var service = host.Provider.GetRequiredService<IAiModelCatalogService>();
         Assert.True((await service.ListModelsAsync(new(AiProvider.OpenAI, AiCredentialChange.Keep, null, 1), Ct)).IsSuccess);
         Assert.Equal("fake-key", host.Client.ModelsRequest!.ApiKey);
         Assert.Equal(AiConnectionErrors.ProviderChanged, (await service.ListModelsAsync(new(AiProvider.Anthropic, AiCredentialChange.Keep, null, 1), Ct)).Error);
@@ -54,22 +54,10 @@ public sealed class AiConnectionServiceTests
     public async Task Invalid_catalog_credentials_are_rejected_before_calling_the_provider(AiCredentialChange change, string? key)
     {
         using var host = new Host();
-        var result = await host.Provider.GetRequiredService<IAiConnectionTestService>()
+        var result = await host.Provider.GetRequiredService<IAiModelCatalogService>()
             .ListModelsAsync(new(AiProvider.OpenAI, change, key, 0), Ct);
         Assert.IsType<ArquitecturaBase.Domain.Results.ValidationError>(result.Error);
         Assert.Equal(0, host.Client.ModelCalls);
-    }
-
-    [Fact]
-    public async Task Testing_a_candidate_does_not_encrypt_or_persist_it()
-    {
-        using var host = new Host();
-        var test = host.Provider.GetRequiredService<IAiConnectionTestService>();
-        var result = await test.TestAsync(new(AiProvider.OpenAI, "model", AiCredentialChange.Replace, "fake-key", 0), Ct);
-        Assert.True(result.IsSuccess);
-        Assert.Equal(0, host.Secrets.Encryptions);
-        Assert.Equal(0, host.Work.Transactions);
-        Assert.Null(host.Store.Connection);
     }
 
     [Fact]
@@ -119,15 +107,15 @@ public sealed class AiConnectionServiceTests
         using var host = new Host();
         await host.Service.UpdateAsync(Request(), Ct);
         typeof(AiConnection).GetProperty(nameof(AiConnection.Provider))!.SetValue(host.Store.Connection, AiProviders.Unsupported);
-        var test = host.Provider.GetRequiredService<IAiConnectionTestService>();
+        var catalog = host.Provider.GetRequiredService<IAiModelCatalogService>();
 
-        // The test, like the save, finds no key to keep: it is never sent to another provider.
-        var probe = await test.TestAsync(new(AiProvider.OpenAI, "model", AiCredentialChange.Keep, null, 1), Ct);
+        // The catalog, like the save, finds no key to keep: it is never sent to another provider.
+        var probe = await catalog.ListModelsAsync(new(AiProvider.OpenAI, AiCredentialChange.Keep, null, 1), Ct);
         var result = await host.Service.UpdateAsync(Request() with
             { ExpectedRevision = 1, CredentialChange = AiCredentialChange.Keep, ApiKey = null, Enabled = false }, Ct);
 
         Assert.Equal(AiConnectionErrors.CredentialRequired, probe.Error);
-        Assert.Equal(0, host.Client.Calls);
+        Assert.Equal(0, host.Client.ModelCalls);
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
         Assert.Equal((AiProvider.OpenAI, (string?)null, false, 2L), (host.Store.Connection!.Provider, host.Store.Connection.ProtectedApiKey,
             host.Store.Connection.Enabled, host.Store.Connection.Revision));
@@ -142,18 +130,74 @@ public sealed class AiConnectionServiceTests
         Assert.Equal(0, host.Work.Transactions);
     }
 
+    // ADR 0046: a compatible service's key goes only to the URL it was entered for; another URL needs it entered again.
     [Fact]
-    public async Task Testing_does_not_save_and_does_not_send_a_saved_secret_to_another_provider()
+    public async Task A_saved_key_is_never_sent_to_another_destination()
     {
         using var host = new Host();
-        await host.Service.UpdateAsync(Request(), Ct);
-        var test = host.Provider.GetRequiredService<IAiConnectionTestService>();
-        var result = await test.TestAsync(new(AiProvider.OpenAI, "model", AiCredentialChange.Keep, null, 1), Ct);
+        var saved = await host.Service.UpdateAsync(Request() with { Provider = AiProvider.OpenAICompatible, Endpoint = "https://LLM.example.com/v1/" }, Ct);
+        var catalog = host.Provider.GetRequiredService<IAiModelCatalogService>();
+
+        var same = await catalog.ListModelsAsync(new(AiProvider.OpenAICompatible, AiCredentialChange.Keep, null, 1) { Endpoint = "https://llm.example.com/v1" }, Ct);
+        var other = await catalog.ListModelsAsync(new(AiProvider.OpenAICompatible, AiCredentialChange.Keep, null, 1) { Endpoint = "https://other.example.com/v1" }, Ct);
+        var moved = await host.Service.UpdateAsync(Request() with
+            { Provider = AiProvider.OpenAICompatible, Endpoint = "https://other.example.com/v1", CredentialChange = AiCredentialChange.Keep, ApiKey = null, ExpectedRevision = 1 }, Ct);
+
+        Assert.True(saved.IsSuccess, saved.IsFailure ? saved.Error.Code : null);
+        Assert.Equal("https://llm.example.com/v1", saved.Value.Connection.Endpoint);
+        Assert.True(same.IsSuccess);
+        Assert.Equal(("https://llm.example.com/v1", "fake-key"), (host.Client.ModelsRequest!.Endpoint, host.Client.ModelsRequest.ApiKey));
+        Assert.Equal(AiConnectionErrors.EndpointChanged, other.Error);
+        Assert.Equal(AiConnectionErrors.EndpointChanged, moved.Error);
+        Assert.Equal(1, host.Client.ModelCalls);
+        Assert.Equal(new AiCredentialScope(AiProvider.OpenAICompatible, "https://llm.example.com/v1"), host.Secrets.LastScope);
+    }
+
+    [Fact]
+    public async Task A_candidate_key_travels_with_the_normalized_destination_without_being_saved()
+    {
+        using var host = new Host();
+        var catalog = host.Provider.GetRequiredService<IAiModelCatalogService>();
+
+        var result = await catalog.ListModelsAsync(new(AiProvider.AlibabaModelStudio, AiCredentialChange.Replace, "fake-key", 0) { Endpoint = " cn-beijing " }, Ct);
+
         Assert.True(result.IsSuccess);
-        Assert.Equal(1, host.Work.Transactions);
-        result = await test.TestAsync(new(AiProvider.Anthropic, "model", AiCredentialChange.Keep, null, 1), Ct);
-        Assert.Equal(AiConnectionErrors.ProviderChanged, result.Error);
-        Assert.Equal(1, host.Client.Calls);
+        Assert.Equal((AiProvider.AlibabaModelStudio, "cn-beijing"), (host.Client.ModelsRequest!.Provider, host.Client.ModelsRequest.Endpoint));
+        Assert.Equal(0, host.Secrets.Encryptions);
+    }
+
+    [Theory]
+    [InlineData(AiProvider.OpenAICompatible, null)]
+    [InlineData(AiProvider.OpenAICompatible, "http://llm.example.com")]
+    [InlineData(AiProvider.OpenAICompatible, "https://10.0.0.1/v1")]
+    [InlineData(AiProvider.AlibabaModelStudio, "mars-1")]
+    [InlineData(AiProvider.Gemini, "https://generativelanguage.googleapis.com")]
+    public async Task A_destination_that_does_not_fit_its_provider_is_rejected_before_any_call(AiProvider provider, string? endpoint)
+    {
+        using var host = new Host();
+        var catalog = host.Provider.GetRequiredService<IAiModelCatalogService>();
+
+        var listed = await catalog.ListModelsAsync(new(provider, AiCredentialChange.Replace, "fake-key", 0) { Endpoint = endpoint }, Ct);
+        var saved = await host.Service.UpdateAsync(Request() with { Provider = provider, Endpoint = endpoint }, Ct);
+
+        Assert.IsType<ArquitecturaBase.Domain.Results.ValidationError>(listed.Error);
+        Assert.IsType<ArquitecturaBase.Domain.Results.ValidationError>(saved.Error);
+        Assert.Equal(0, host.Client.ModelCalls);
+        Assert.Equal(0, host.Work.Transactions);
+    }
+
+    [Fact]
+    public async Task A_catalog_the_provider_does_not_publish_is_answered_as_unavailable()
+    {
+        using var host = new Host();
+        host.Client.Catalog = AiModelCatalog.Unavailable;
+
+        var result = await host.Provider.GetRequiredService<IAiModelCatalogService>()
+            .ListModelsAsync(new(AiProvider.AlibabaModelStudio, AiCredentialChange.Replace, "fake-key", 0) { Endpoint = "ap-southeast-1" }, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.CatalogAvailable);
+        Assert.Empty(result.Value.Models);
     }
 
     private static UpdateAiConnectionRequest Request() => new(AiProvider.OpenAI, "model", AiCredentialChange.Replace,
@@ -173,6 +217,7 @@ public sealed class AiConnectionServiceTests
             services.AddSingleton<ArquitecturaBase.Application.Interfaces.Persistence.IUnitOfWork>(Work);
             services.AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
             services.AddSingleton<IAiConnectionRepository>(Store);
+            services.AddSingleton<IAiConnectionCheckReader>(new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence.NoConnectionChecks());
             services.AddSingleton<IAiConnectionReader>(Store);
             services.AddSingleton<IAiConnectionCache>(new Cache(Store, Secrets, Client));
             services.AddSingleton<IAiSecretProtector>(Secrets);
@@ -193,32 +238,28 @@ public sealed class AiConnectionServiceTests
     private sealed class Protector : IAiSecretProtector
     {
         public int Encryptions { get; private set; }
-        public string Protect(AiProvider provider, string apiKey) { Encryptions++; return "protected:" + apiKey; }
-        public string? Unprotect(AiProvider provider, string protectedApiKey) => protectedApiKey[10..];
-        public bool CanUnprotect(AiProvider provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
+        public AiCredentialScope? LastScope { get; private set; }
+        public string Protect(AiCredentialScope provider, string apiKey) { Encryptions++; LastScope = provider; return "protected:" + apiKey; }
+        public string? Unprotect(AiCredentialScope provider, string protectedApiKey) => protectedApiKey[10..];
+        public bool CanUnprotect(AiCredentialScope provider, string protectedApiKey) => Unprotect(provider, protectedApiKey) is not null;
     }
     private sealed class Fingerprint : IAiChangeFingerprint
     {
         public string ActiveKeyId => "test";
         public string Create(UpdateAiConnectionRequest request, string keyId) =>
-            string.Join('|', request.Provider, request.Model, request.CredentialChange, request.ApiKey, request.Enabled, request.ExpectedRevision, request.RequestId);
+            string.Join('|', request.Provider, request.Model, request.Endpoint, request.CredentialChange, request.ApiKey, request.Enabled, request.ExpectedRevision, request.RequestId);
         public bool Matches(UpdateAiConnectionRequest request, string keyId, string fingerprint) => Create(request, keyId) == fingerprint;
     }
     private sealed class Client : ILlmClient
     {
-        public int Calls { get; private set; }
         public int ModelCalls { get; private set; }
         public LlmModelsRequest? ModelsRequest { get; private set; }
-        public Task<ArquitecturaBase.Domain.Results.Result<IReadOnlyList<AiModelResponse>>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
+        public AiModelCatalog Catalog { get; set; } = new(true, [new("model", "Model")]);
+        public Task<Result<AiModelCatalog>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
         {
             ModelCalls++;
             ModelsRequest = request;
-            return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success<IReadOnlyList<AiModelResponse>>([new("model", "Model")]));
-        }
-        public Task<ArquitecturaBase.Domain.Results.Result<LlmTestResponse>> TestAsync(LlmTestRequest request, CancellationToken cancellationToken)
-        {
-            Calls++;
-            return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success(new LlmTestResponse(4, 1)));
+            return Task.FromResult(Result.Success(Catalog));
         }
     }
     private sealed class Cache(Store store, Protector secrets, Client client) : IAiConnectionCache
@@ -226,11 +267,11 @@ public sealed class AiConnectionServiceTests
         public async Task<AiConnectionResponse> FindMetadataAsync(CancellationToken cancellationToken) =>
             (await store.FindAsync(cancellationToken)).ToResponse(AiConnection.InitialConversationRetentionDays);
 
-        public async Task<Result<IReadOnlyList<AiModelResponse>>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken)
+        public async Task<Result<AiModelCatalog>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken)
         {
             var saved = await store.FindAsync(cancellationToken);
             Assert.Equal(revision, saved.Revision);
-            return await client.ListModelsAsync(new(provider, secrets.Unprotect(provider, saved.ProtectedApiKey!)!), cancellationToken);
+            return await client.ListModelsAsync(new(provider, secrets.Unprotect(saved.Scope, saved.ProtectedApiKey!)!) { Endpoint = saved.Endpoint }, cancellationToken);
         }
 
         public Task InvalidateAsync(CancellationToken cancellationToken)
@@ -257,7 +298,7 @@ public sealed class AiConnectionServiceTests
         public void AddChange(AiConnectionChange change) { Assert.True(InTransaction()); Changes.Add(change); }
         public Task DeleteExpiredChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<AiConnectionRow> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Connection is { } c
-            ? new AiConnectionRow(c.Provider, c.Model, c.ProtectedApiKey, c.Enabled, c.Revision)
+            ? new AiConnectionRow(c.Provider, c.Model, c.ProtectedApiKey, c.Enabled, c.Revision) { Endpoint = c.Endpoint }
             : new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0));
         public Task<AiConnectionChangeResponse?> FindChangeAsync(Guid operatorId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult<AiConnectionChangeResponse?>(null);

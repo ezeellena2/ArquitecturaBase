@@ -11,7 +11,7 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
 internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionService permissions,
-    IReadOnlyCollection<AiAssistantModelProfile> profiles, AiAssistantLimits limits, ICurrentUser currentUser, AiAssistantCapabilityCatalogPolicy catalog,
+    AiAssistantTextProfilePolicy text, ICurrentUser currentUser, AiAssistantCapabilityCatalogPolicy catalog,
     AiAssistantTechnicalProfilePolicy technical, AiConnectionCandidatePolicy credentials)
 {
     // I7: what needs the saved key (the assistant, the audio and the documents) is offered and accepted only while it can be read here,
@@ -121,12 +121,10 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
     private async Task<Result<AiAssistantExecutionProfileSnapshot>> CaptureProfileAsync(AiConnectionRow connection, AssistantChannelContext channel,
         string instructionsId, int instructionsVersion, DateTime? occurredAtUtc, AssistantAttachmentKind attachment, CancellationToken ct)
     {
-        var profile = profiles.Where(p => p.Provider == connection.Provider && p.Model == connection.Model && p.SupportsTools &&
-            p.SupportsTerminalAnswer && p.ContextBytes >= limits.ContextBytes).OrderByDescending(p => p.Version).ThenBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
-        if (profile is null) return AiAssistantErrors.Unavailable;
-        // A capability that drafts text goes only with a profile qualified to draft (ADR 0021), so it neither counts nor reserves otherwise.
-        if (!profile.QualifiedToDraft)
-            channel = channel with { AllowedCapabilities = channel.AllowedCapabilities.Where(reference => catalog.Find(reference)?.DraftsText != true).ToArray() };
+        // ADR 0046: the model the installation chose, with no list or qualification; what drafts text is offered with any of them, and the
+        // channel's server checks it before it goes out (ADR 0021, points 1 to 7).
+        if (!AiAssistantTextProfilePolicy.Serves(connection)) return AiAssistantErrors.Unavailable;
+        var sealedConnection = await text.SealAsync(connection, ct);
         var offered = await catalog.BuildAsync(channel, attachment, ct);
         if (offered.IsFailure) return offered.Error;
         var externalTools = await catalog.ListExternalToolsAsync(channel, offered.Value, null, ct);
@@ -143,8 +141,10 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
             PreloadedCapabilities = offered.Value.Preloaded.Count == 0 ? null
                 : offered.Value.Preloaded.Select(d => new AssistantCapabilityReference(d.Id, d.Version)).ToArray(),
             RequiredPermissions = required };
-        return new AiAssistantExecutionProfileSnapshot(profile.Id, profile.Version, instructionsId, instructionsVersion, channel)
-            { OccurredAtUtc = occurredAtUtc, Attachment = attachment, ExternalTools = reservedExternalTools.Length == 0 ? null : reservedExternalTools };
+        return new AiAssistantExecutionProfileSnapshot(AiAssistantTextProfilePolicy.ProfileId, AiAssistantTextProfilePolicy.ProfileVersion,
+            instructionsId, instructionsVersion, channel)
+            { OccurredAtUtc = occurredAtUtc, Attachment = attachment, ExternalTools = reservedExternalTools.Length == 0 ? null : reservedExternalTools,
+                Connection = sealedConnection };
     }
 
     public bool IsProfileQualified(AiAssistantExecutionProfileSnapshot snapshot, AiConnectionRow connection) => snapshot.Purpose switch
@@ -155,17 +155,15 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
             snapshot.InstructionsVersion == AiAssistantDocumentPolicy.InstructionsVersion && connection.Provider == AiProvider.OpenAI &&
             DocumentProfile(snapshot, connection) is not null,
         _ => AiAssistantChannelPolicy.KnownInstructions(snapshot.InstructionsId, snapshot.InstructionsVersion) &&
-            profiles.Any(p => p.Id == snapshot.ModelProfileId && p.Version == snapshot.ModelProfileVersion && p.Provider == connection.Provider &&
-                p.Model == connection.Model && p.SupportsTools && p.SupportsTerminalAnswer && p.ContextBytes >= limits.ContextBytes &&
-                (p.QualifiedToDraft || !snapshot.ChannelContext.AllowedCapabilities.Any(capability => catalog.Find(capability)?.DraftsText == true))),
+            text.Matches(snapshot, connection, capability => catalog.Find(capability)?.DraftsText == true),
     };
 
     public string Availability(AiConnectionRow connection)
     {
         if (connection.ProtectedApiKey is null || string.IsNullOrWhiteSpace(connection.Model)) return "notConfigured";
         if (!connection.Enabled) return "paused";
-        if (!profiles.Any(p => p.Provider == connection.Provider && p.Model == connection.Model && p.SupportsTools &&
-            p.SupportsTerminalAnswer && p.ContextBytes >= limits.ContextBytes)) return "modelNotQualified";
+        // ADR 0046: any model of a provider this version knows is available; whether it answers is the provider's, and a turn says why not.
+        if (!AiAssistantTextProfilePolicy.Serves(connection)) return "notConfigured";
         // A key that cannot be read is as good as none (I7): the connection needs it replaced, and no turn is accepted meanwhile. It is
         // the last check, the only one that decrypts (I7, review).
         return credentials.CanReveal(connection) ? "available" : "notConfigured";

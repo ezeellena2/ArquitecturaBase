@@ -1,3 +1,5 @@
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.ChatCompletions;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Gemini;
 using System.Security.Cryptography;
 using System.Text;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
@@ -30,7 +32,8 @@ public sealed class AiAssistantDocumentProviderDispatchTests
     {
         var limits = new AiAssistantLimits();
         var transport = new LlmConversationHttpTransport(limits, clock);
-        return new(new OpenAiConversationClient(http, transport), new AnthropicConversationClient(http, transport), new AudioNormalizationClient(),
+        return new(new OpenAiConversationClient(http, transport), new AnthropicConversationClient(http, transport),
+            new GeminiConversationClient(http, transport), new ChatCompletionsConversationClient(new SingleHttpClientFactory(http), transport), new AudioNormalizationClient(),
             documents, files, limits, clock);
     }
 

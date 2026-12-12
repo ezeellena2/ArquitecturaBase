@@ -7,20 +7,16 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialI
 internal sealed class CountingLlmClient : ILlmClient
 {
     public int Listings { get; private set; }
-    public int Tests { get; private set; }
     public Error? ListingError { get; set; }
 
-    public Task<Result<IReadOnlyList<AiModelResponse>>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
+    public LlmModelsRequest? Last { get; private set; }
+
+    public Task<Result<AiModelCatalog>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
     {
         Listings++;
+        Last = request;
         return Task.FromResult(ListingError is { } error
-            ? Result.Failure<IReadOnlyList<AiModelResponse>>(error)
-            : Result.Success<IReadOnlyList<AiModelResponse>>([new("fictional-model", "Fictional model")]));
-    }
-
-    public Task<Result<LlmTestResponse>> TestAsync(LlmTestRequest request, CancellationToken cancellationToken)
-    {
-        Tests++;
-        return Task.FromResult(Result.Success(new LlmTestResponse(17, 3)));
+            ? Result.Failure<AiModelCatalog>(error)
+            : Result.Success(new AiModelCatalog(true, [new("fictional-model", "Fictional model")])));
     }
 }

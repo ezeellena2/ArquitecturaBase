@@ -28,15 +28,14 @@ public sealed class AiConnectionUnsupportedProviderTests(ApiFactory factory)
         await scenario.ScopeAsync(async services =>
         {
             var db = services.GetRequiredService<ApplicationDbContext>().Database;
-            await db.ExecuteSqlAsync($"""UPDATE "AiConnections" SET "Provider" = 'Gemini'""", Ct);
-            return await db.ExecuteSqlAsync($"""UPDATE "AiAssistantTurns" SET "Provider" = 'Gemini' WHERE "RequestId" = {requestId}""", Ct);
+            await db.ExecuteSqlAsync($"""UPDATE "AiConnections" SET "Provider" = 'FutureProvider'""", Ct);
+            return await db.ExecuteSqlAsync($"""UPDATE "AiAssistantTurns" SET "Provider" = 'FutureProvider' WHERE "RequestId" = {requestId}""", Ct);
         });
 
         using var connection = await scenario.Client.GetAsync("/api/ai/connection", Ct);
         using var bootstrap = await scenario.Client.GetAsync("/api/ai/assistant/bootstrap", Ct);
         var availability = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().GetAvailabilityAsync(Ct));
-        using var probe = await scenario.Client.PostAsJsonAsync("/api/ai/connection/test", new
-            { provider = "OpenAI", model = "fictional-model", credentialChange = "Keep", apiKey = (string?)null, expectedRevision = scenario.ConnectionRevision }, Ct);
+        using var probe = await scenario.Client.PostAsJsonAsync("/api/ai/connection/checks", new { requestId = Guid.NewGuid(), expectedRevision = scenario.ConnectionRevision }, Ct);
         var claimed = await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantDispatchService>().ClaimAsync(Ct));
         using var turn = await scenario.Client.GetAsync($"/api/ai/assistant/turns/{requestId}", Ct);
 
@@ -50,7 +49,7 @@ public sealed class AiConnectionUnsupportedProviderTests(ApiFactory factory)
         Assert.Equal("paused", availability.State);
         // The saved key is never sent to a provider this version knows: for it there is no key to keep (I4, review).
         Assert.Equal(HttpStatusCode.BadRequest, probe.StatusCode);
-        Assert.Equal(AiConnectionErrors.CredentialRequired.Code, (await probe.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.Equal(AiConnectionCheckErrors.ModelRequired.Code, (await probe.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.True(claimed.IsSuccess);
         Assert.Null(claimed.Value);
         Assert.Equal(HttpStatusCode.OK, turn.StatusCode);
@@ -76,7 +75,7 @@ public sealed class AiConnectionUnsupportedProviderTests(ApiFactory factory)
     {
         await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary");
         await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database
-            .ExecuteSqlAsync($"""UPDATE "AiConnections" SET "Provider" = 'Gemini'""", Ct));
+            .ExecuteSqlAsync($"""UPDATE "AiConnections" SET "Provider" = 'FutureProvider'""", Ct));
 
         using var saved = await scenario.Client.PutAsJsonAsync("/api/ai/connection", new { provider = "OpenAI", model = "fictional-model",
             credentialChange = "Keep", apiKey = (string?)null, enabled = false, expectedRevision = scenario.ConnectionRevision, requestId = Guid.NewGuid() }, Ct);

@@ -373,7 +373,7 @@ public sealed class AiAssistantHomeAudioTests
     private static AiAssistantAccessGuard Guard(AiAssistantAudioModelProfile[] audioProfiles, MemoryPrivateFileStore files)
     {
         var permissions = new FakePermissionService();
-        return new(new InMemoryUserAccounts(), permissions, [], new AiAssistantLimits(), new FakeCurrentUser(),
+        return new(new InMemoryUserAccounts(), permissions, new AiAssistantTextProfilePolicy([], new AiAssistantLimits(), NoConnectionChecks.Instance), new FakeCurrentUser(),
             new AiAssistantCapabilityCatalogPolicy([], permissions), new(audioProfiles, [], files), FictionalCredentials.Policy);
     }
 
@@ -399,7 +399,7 @@ public sealed class AiAssistantHomeAudioTests
             var current = new FakeCurrentUser { UserId = ActorId };
             var catalog = new AiAssistantCapabilityCatalogPolicy([], Permissions);
             AiAssistantAudioModelProfile[] hears = transcribes ? [new(AiProvider.OpenAI, "audio-model", "fixture-audio", 1, ["audio/webm", "audio/mp4"], 25000000)] : [];
-            var guard = new AiAssistantAccessGuard(Users, Permissions, [], limits, current, catalog, new(hears, [], Files), FictionalCredentials.Policy);
+            var guard = new AiAssistantAccessGuard(Users, Permissions, new AiAssistantTextProfilePolicy([], limits, NoConnectionChecks.Instance), current, catalog, new(hears, [], Files), FictionalCredentials.Policy);
             var responses = new AiAssistantResponsePolicy(Fixture.Protector, clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
             var submissions = new AiAssistantSubmissionPolicy(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),
                 Fixture.Store, guard, Fixture.Protector, new OperationsFingerprint(), limits, responses);
@@ -427,7 +427,7 @@ public sealed class AiAssistantHomeAudioTests
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([], Fixture.Permissions);
             AiAssistantAudioModelProfile[] hears = [new(AiProvider.OpenAI, "audio-model", "fixture-audio", 1, ["audio/webm", "audio/mp4"], 25000000)];
-            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, Fixture.Profiles, limits, Current, catalog,
+            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, limits, NoConnectionChecks.Instance), Current, catalog,
                 new(hears, [], Files), FictionalCredentials.Policy);
             var responses = new AiAssistantResponsePolicy(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
             var submissions = new AiAssistantSubmissionPolicy(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),

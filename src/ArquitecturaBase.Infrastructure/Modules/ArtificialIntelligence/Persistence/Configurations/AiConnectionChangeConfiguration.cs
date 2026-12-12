@@ -12,6 +12,7 @@ internal sealed class AiConnectionChangeConfiguration : IEntityTypeConfiguration
         builder.HasIndex(x => x.CreatedAtUtc);
         builder.Property(x => x.Provider).HasConversion(new AiProviderConverter()).HasMaxLength(20);
         builder.Property(x => x.Model).HasMaxLength(150);
+        builder.Property(x => x.Endpoint).HasMaxLength(AiProviderEndpoint.MaximumLength);
         builder.Property(x => x.Fingerprint).HasMaxLength(44);
         builder.Property(x => x.KeyId).HasMaxLength(32);
         builder.Property(x => x.ConversationRetentionDays).HasDefaultValue(AiConnection.InitialConversationRetentionDays);

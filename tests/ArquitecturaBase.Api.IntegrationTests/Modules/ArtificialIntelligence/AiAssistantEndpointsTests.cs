@@ -160,7 +160,7 @@ public sealed class AiAssistantEndpointsTests(ApiFactory factory)
             manager.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
             foreach (var (path, payload) in new (string, object)[] {
                 ("/api/ai/connection/models", new { provider = "OpenAI", credentialChange = "Keep", expectedRevision = revision }),
-                ("/api/ai/connection/test", new { provider = "OpenAI", model = "fictional-model", credentialChange = "Keep", expectedRevision = revision }) })
+                ("/api/ai/connection/checks", new { requestId = Guid.NewGuid(), expectedRevision = revision }) })
             {
                 using var response = await manager.PostAsJsonAsync(path, payload, Ct);
                 Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);

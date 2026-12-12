@@ -190,10 +190,25 @@ Documentación oficial verificada durante esta entrega:
 - [Claude Haiku 4.5](https://platform.claude.com/docs/en/models/haiku-4-5/migration-guide):
   ejemplo `claude-haiku-4-5-20251001`.
 
+Los demás proveedores (ADR 0046), con su documentación oficial revisada el 2026-12-12:
+
+- [Gemini API](https://ai.google.dev/api/generate-content): `generateContent` y
+  [modelos](https://ai.google.dev/api/models) con `x-goog-api-key`; la clave sale de Google AI Studio.
+- [DeepSeek](https://api-docs.deepseek.com/): Chat Completions en `https://api.deepseek.com` y
+  [modelos](https://api-docs.deepseek.com/api/list-models); con herramientas en modo pensamiento, el
+  `reasoning_content` vuelve en cada pedido.
+- [Alibaba Cloud Model Studio](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope):
+  modo compatible por región ([regiones y hosts](https://www.alibabacloud.com/help/en/model-studio/base-url)); la clave
+  es de una región y no sirve en otra. No documenta un listado de modelos: el modelo se escribe a mano (por ejemplo
+  `qwen-plus`) y, si el host lo lista, se muestra.
+- Un **servicio compatible con la API de OpenAI**: una URL HTTPS pública que atienda `chat/completions` y, si lo tiene,
+  `models`. Es una vía de extensión, no una garantía: cada servidor implementa su parte del formato.
+
 Son ejemplos documentados, no defaults obligatorios ni prueba de acceso de tu cuenta.
 Los tests automáticos usan proveedores simulados. OpenAI tiene la calificación real acotada que
 se registra [abajo](#evidencia-para-habilitar-perfiles); no acredita Anthropic, otra cuenta ni la
-latencia de un despliegue. Anthropic sigue pendiente de una prueba real. Nunca agregues claves
+latencia de un despliegue. Anthropic, Gemini, DeepSeek, Model Studio y un servicio compatible siguen pendientes de
+una prueba real con datos ficticios ([plan](../plans/2026-10-04-panel-conversaciones-inicio.md#proveedores-y-modelos-elegidos-por-cada-instalación--2026-12-12)). Nunca agregues claves
 reales a fixtures ni suites. La [revisión inicial](../reviews/2026-10-02-configuracion-llm.md)
 conserva el alcance de las pruebas de conexión.
 
@@ -203,6 +218,10 @@ anterior, nada responde 500: la pantalla de la conexión la muestra vacía y Pau
 asistente queda no disponible (`paused`, o `notConfigured` si le falta la clave o el modelo), la clave guardada nunca va a otro proveedor (guardar sin tocarla la descarta, y la prueba y el catálogo piden una) y los
 turnos sellados con ese proveedor quedan para la versión que lo conoce. Para seguir con esta versión, elegí un proveedor,
 cargá su clave y guardá; si no, volvé a la versión que lo conoce.
+
+Los proveedores del ADR 0046 (`Gemini`, `DeepSeek`, `AlibabaModelStudio` y `OpenAICompatible`) se escriben en la misma
+versión que los lee: la anterior ya los trata como desconocidos con esta regla, así que volver a ella deja la conexión
+pausada sin errores. La columna `Endpoint` y la tabla `AiConnectionChecks` son agregados que la versión anterior ignora.
 
 ## Habilitar el asistente
 
@@ -214,28 +233,30 @@ revalidan cuentas activas: ni heredan permisos entre personas ni exigen Inicio p
 Admin recibe los permisos del catálogo al seed, sin habilitar una credencial. El permiso
 ai.read sólo habilita el enlace a configuración; no es necesario para consultar.
 
-No hay perfiles habilitados por defecto. Calificá el modelo de la conexión guardada con el motor
-real: las cinco fuentes y la terminal de Inicio, las capacidades y propuestas de los canales,
-argumentos, continuación, límites, contexto y latencia. Un alias, Cargar modelos o Probar
-conexión no acreditan ese comportamiento. Sin coincidencia exacta, la disponibilidad de texto
-informa `modelNotQualified` y no acepta generación.
+Desde el [ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md) no hay perfiles de texto
+que declarar: el administrador elige en Configuración → IA el proveedor, su clave, el destino cuando hace falta y el
+modelo, y el asistente lo usa. No se agregan variables ni se publica una versión para un modelo nuevo. La prueba
+voluntaria de esa pantalla informa si el modelo llamó una herramienta y leyó su resultado con datos ficticios; avisa que
+consume saldo y no habilita nada. Una falla del modelo en un turno (no admite herramientas, formato, cuota, clave) termina
+el turno con su motivo y sin efectos.
 
-Después de la evidencia, un perfil de texto se declara bajo
-`ArtificialIntelligence:Assistant:ModelProfiles:<índice>`:
+**Perfiles listados de antes (a retirar).** `ArtificialIntelligence:Assistant:ModelProfiles:<índice>` sólo sirve ya para
+terminar los turnos sellados con esos perfiles; un despliegue después de esta versión, y pasados los plazos de los turnos
+pendientes (dos minutos), se borran las variables `ArtificialIntelligence__Assistant__ModelProfiles__*` de cada
+instalación. Mientras existan, su forma es:
 
 | Campo | Criterio |
 | --- | --- |
-| `Provider` / `Model` | OpenAI o Anthropic y modelo exacto de la conexión guardada. |
+| `Provider` / `Model` | Proveedor y modelo exacto de la conexión con que se sellaron los turnos. |
 | `Id` / `Version` | Identidad explícita y versión positiva de la configuración calificada. |
 | `ContextBytes` | Debe cubrir el presupuesto de contexto configurado en el motor. |
 | `SupportsTools` / `SupportsTerminalAnswer` | Ambos true y comprobados con llamadas reales. |
-| `QualifiedToDraft` | True sólo después de calificar el redactado con los casos del [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md) (punto 8). Sin él, el asistente de WhatsApp no redacta: responde con los textos fijos de sus casos. |
+| `QualifiedToDraft` | Lo que exigía el punto 8 del [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md), reemplazado por el 0046: sólo cuenta para un turno sellado con ese perfil. |
 
-La aceptación fija perfil e instrucciones por Id/versión. Inicio usa `home-system@2` (los turnos
-sellados con la 1 se siguen leyendo); los canales usan `capabilities-v1@1`. El worker exige la versión capturada y no cambia una operación
-pendiente al perfil nuevo. Para modificar un perfil o instrucciones, calificá y declará otra
-versión; no reescribas la versión que conservan turnos anteriores. Reiniciá las réplicas después
-de configurar: los perfiles no se recargan en caliente y la revisión de conexión protege cada paso.
+La aceptación sella el perfil neutral `connection@1` (adaptador, proveedor, modelo y revisión de la conexión) y las
+instrucciones por Id/versión. Inicio usa `home-system@2` (los turnos sellados con la 1 se siguen leyendo); los canales usan
+`capabilities-v1@1`. Cambiar la conexión avanza su revisión: un turno sellado con la anterior termina sin seguir con otra
+clave ni otro modelo. Unas instrucciones nuevas llevan otra versión; no reescribas la que conservan turnos anteriores.
 
 El contexto ofrece únicamente capacidades aplicables: las sugerencias de continuación requieren
 una captura fijada por el servidor. El transporte admite hasta dieciséis definiciones entre capacidades

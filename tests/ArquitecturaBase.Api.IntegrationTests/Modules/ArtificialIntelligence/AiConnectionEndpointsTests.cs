@@ -9,6 +9,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Domain.Results;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 
@@ -23,7 +27,7 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         using var read = await reader.GetAsync("/api/ai/connection", Ct);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         using var write = await reader.PutAsJsonAsync("/api/ai/connection", new { }, Ct);
-        using var test = await reader.PostAsJsonAsync("/api/ai/connection/test", new { }, Ct);
+        using var test = await reader.PostAsJsonAsync("/api/ai/connection/checks", new { requestId = Guid.NewGuid(), expectedRevision = 0 }, Ct);
         using var models = await reader.PostAsJsonAsync("/api/ai/connection/models", new { }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, test.StatusCode);
@@ -53,13 +57,14 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         first.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, firstOperator.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
         second.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, secondOperator.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
         var revision = (await ReadAsync(first)).GetProperty("revision").GetInt64();
-        var body = new { provider = "OpenAI", model = "fictional-model", credentialChange = "Replace", apiKey = "fictional-key", expectedRevision = revision };
-        using var allowed = await first.PostAsJsonAsync("/api/ai/connection/test", body, Ct);
-        using var limited = await first.PostAsJsonAsync("/api/ai/connection/test", body, Ct);
-        using var otherAllowed = await second.PostAsJsonAsync("/api/ai/connection/test", body, Ct);
-        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        // A stale revision answers without calling anyone: what is counted is the request, per operator.
+        var body = new { requestId = Guid.NewGuid(), expectedRevision = revision + 1 };
+        using var allowed = await first.PostAsJsonAsync("/api/ai/connection/checks", body, Ct);
+        using var limited = await first.PostAsJsonAsync("/api/ai/connection/checks", body, Ct);
+        using var otherAllowed = await second.PostAsJsonAsync("/api/ai/connection/checks", body, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, allowed.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, otherAllowed.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, otherAllowed.StatusCode);
         Assert.True((await limited.ReadJsonAsync()).TryGetProperty("retryAfter", out _));
     }
 
@@ -83,7 +88,8 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
     [Theory]
     [InlineData("GET", "/api/ai/connection")]
     [InlineData("PUT", "/api/ai/connection")]
-    [InlineData("POST", "/api/ai/connection/test")]
+    [InlineData("POST", "/api/ai/connection/checks")]
+    [InlineData("GET", "/api/ai/connection/checks/00000000-0000-0000-0000-000000000003")]
     [InlineData("POST", "/api/ai/connection/models")]
     [InlineData("GET", "/api/ai/connection/changes/00000000-0000-0000-0000-000000000002")]
     public async Task Every_route_requires_a_session_and_module_permissions(string method, string path)
@@ -194,11 +200,7 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         var stored = await factory.ExecuteDbContextAsync(db => db.Set<AiConnection>().SingleAsync(Ct));
         Assert.DoesNotContain("fictional-private-key", stored.ProtectedApiKey!, StringComparison.Ordinal);
         Assert.NotEqual(Guid.Empty, stored.CreatedBy);
-        var before = await ReadAsync(client);
-        using var tested = await client.PostAsJsonAsync("/api/ai/connection/test", new { provider = "OpenAI", model = "fictional-model", credentialChange = "Keep", expectedRevision = revision + 1 }, Ct);
-        Assert.Equal(HttpStatusCode.OK, tested.StatusCode);
-        Assert.Equal(before.GetRawText(), (await ReadAsync(client)).GetRawText());
-        using var invalid = await client.PostAsJsonAsync("/api/ai/connection/test", new { provider = "Anthropic", model = "fictional-model", credentialChange = "Keep", expectedRevision = revision + 1 }, Ct);
+        using var invalid = await client.PostAsJsonAsync("/api/ai/connection/models", new { provider = "Anthropic", credentialChange = "Keep", expectedRevision = revision + 1 }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal("Ai.Connection.ProviderChanged", (await invalid.ReadJsonAsync()).GetProperty("code").GetString());
     }
@@ -243,6 +245,96 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         Assert.Equal((7, 30), (afterSave.GetProperty("conversationRetentionDays").GetInt32(), afterSave.GetProperty("conversationRetentionCeilingDays").GetInt32()));
         Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
         Assert.Equal(7, afterKeep.GetProperty("conversationRetentionDays").GetInt32());
+    }
+
+    // ADR 0046: a compatible service keeps its normalized URL, and its key goes only there; a private or plain-HTTP URL is rejected.
+    [Fact]
+    public async Task A_compatible_service_keeps_its_destination_and_rejects_private_urls()
+    {
+        using var client = await AdminAsync();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
+        var revision = (await ReadAsync(client)).GetProperty("revision").GetInt64();
+
+        using var privateUrl = await client.PutAsJsonAsync("/api/ai/connection", Compatible(revision, "https://192.168.0.10/v1"), Ct);
+        using var plain = await client.PutAsJsonAsync("/api/ai/connection", Compatible(revision, "http://llm.example.com/v1"), Ct);
+        using var fixedWithUrl = await client.PutAsJsonAsync("/api/ai/connection", new
+            { provider = "Gemini", model = "gemini-2.5-flash", credentialChange = "Replace", apiKey = "fictional-key", enabled = true, expectedRevision = revision,
+                requestId = Guid.NewGuid(), endpoint = "https://generativelanguage.googleapis.com" }, Ct);
+        using var saved = await client.PutAsJsonAsync("/api/ai/connection", Compatible(revision, "https://LLM.example.com/v1/"), Ct);
+        using var moved = await client.PutAsJsonAsync("/api/ai/connection", new
+            { provider = "OpenAICompatible", model = "local-model", credentialChange = "Keep", enabled = true, expectedRevision = revision + 1,
+                requestId = Guid.NewGuid(), endpoint = "https://other.example.com/v1" }, Ct);
+        var shown = await ReadAsync(client);
+
+        foreach (var rejected in new[] { privateUrl, plain, fixedWithUrl })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.True((await rejected.ReadJsonAsync()).GetProperty("errors").TryGetProperty("endpoint", out _));
+        }
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        Assert.Equal("Ai.Connection.EndpointChanged", (await moved.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.Equal(("OpenAICompatible", "https://llm.example.com/v1"), (shown.GetProperty("provider").GetString(), shown.GetProperty("endpoint").GetString()));
+        Assert.Equal(6, shown.GetProperty("providers").GetArrayLength());
+        Assert.Equal(["ap-southeast-1", "cn-beijing", "cn-hongkong"], shown.GetProperty("modelStudioRegions").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    // ADR 0046: the voluntary check of the saved connection, with fictional data: recorded with its revision, never repeated for the same
+    // request, shown with the connection only while the revision lasts and private to its operator.
+    [Fact]
+    public async Task A_check_of_the_saved_connection_is_recorded_once_and_shown_while_its_revision_lasts()
+    {
+        using var admin = await AdminAsync();
+        var revision = (await ReadAsync(admin)).GetProperty("revision").GetInt64();
+        using var saved = await admin.PutAsJsonAsync("/api/ai/connection", Compatible(revision, "https://llm.example.com/v1"), Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var provider = new ScriptedConversationClient();
+        provider.Answers.Enqueue(new LlmConversationResponse("tools", [new("call-1", "probe_lookup", "{\"code\":\"ABC-123\"}")], "{}", new(10, 2)));
+        provider.Answers.Enqueue(new LlmConversationResponse("tools", [new("call-2", "probe_answer", "{\"value\":42}")], "{}", new(12, 3)));
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Transient<ILlmConversationClient>(_ => provider))));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, admin.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
+        var request = new { requestId = Guid.NewGuid(), expectedRevision = revision + 1 };
+
+        using var checkedOnce = await client.PostAsJsonAsync("/api/ai/connection/checks", request, Ct);
+        using var retried = await client.PostAsJsonAsync("/api/ai/connection/checks", request, Ct);
+        using var recovered = await client.GetAsync($"/api/ai/connection/checks/{request.requestId}", Ct);
+        var shown = await ReadAsync(client);
+        using var manager = await OperatorAsync(ArtificialIntelligencePermissions.All);
+        using var foreign = await manager.GetAsync($"/api/ai/connection/checks/{request.requestId}", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, checkedOnce.StatusCode);
+        var body = await checkedOnce.ReadJsonAsync();
+        Assert.Equal(("Passed", "Passed", "Passed", "Passed"), (body.GetProperty("state").GetString(), body.GetProperty("connection").GetString(),
+            body.GetProperty("toolCall").GetString(), body.GetProperty("toolResult").GetString()));
+        Assert.Equal(body.GetRawText(), (await retried.ReadJsonAsync()).GetRawText());
+        Assert.Equal(body.GetRawText(), (await recovered.ReadJsonAsync()).GetRawText());
+        Assert.Equal(2, provider.Requests.Count);
+        Assert.All(provider.Requests, sent => Assert.Equal(("https://llm.example.com/v1", "local-model"), (sent.Endpoint, sent.Model)));
+        Assert.Equal("Passed", shown.GetProperty("lastCheck").GetProperty("state").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+
+        using var changed = await client.PutAsJsonAsync("/api/ai/connection", Compatible(revision + 1, "https://llm.example.com/v1", "Keep"), Ct);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.False((await ReadAsync(client)).TryGetProperty("lastCheck", out var last) && last.ValueKind != JsonValueKind.Null);
+    }
+
+    private static object Compatible(long revision, string endpoint, string change = "Replace") => new
+    {
+        provider = "OpenAICompatible", model = "local-model", credentialChange = change, apiKey = change == "Replace" ? "fictional-key" : null,
+        enabled = true, expectedRevision = revision, requestId = Guid.NewGuid(), endpoint,
+    };
+
+    private sealed class ScriptedConversationClient : ILlmConversationClient
+    {
+        public Queue<LlmConversationResponse> Answers { get; } = new();
+        public List<LlmConversationRequest> Requests { get; } = [];
+        public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(Result.Success(Answers.Dequeue()));
+        }
     }
 
     private async Task<HttpClient> AdminAsync()

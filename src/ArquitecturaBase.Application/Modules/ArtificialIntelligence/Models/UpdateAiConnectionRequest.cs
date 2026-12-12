@@ -7,5 +7,8 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 public sealed record UpdateAiConnectionRequest(AiProvider Provider, string Model, AiCredentialChange CredentialChange, string? ApiKey, bool Enabled, long ExpectedRevision, Guid RequestId,
     int? ConversationRetentionDays = null)
 {
+    /// <summary>ADR 0046: the region (Model Studio) or HTTPS URL (compatible service); null for the others.</summary>
+    public string? Endpoint { get; init; }
+
     public override string ToString() => "UpdateAiConnectionRequest { credential: [REDACTED] }";
 }

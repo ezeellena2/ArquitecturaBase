@@ -19,7 +19,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var request = fixture.Request() with { Text = "Fictitious change to the proposal", PreviousRequestId = previous.RequestId };
         Assert.True((await fixture.Service.SubmitAsync(request, ct)).IsSuccess);
         var catalog = new AiAssistantCapabilityCatalogPolicy([fixture.Source], fixture.Permissions);
-        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, fixture.Profiles, limits, new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, new AiAssistantTextProfilePolicy(fixture.Profiles, limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses = new AiAssistantResponsePolicy(fixture.Protector, fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
         var dispatch = new AiAssistantDispatchService(fixture.Store, fixture.Work, new(fixture.Store, fixture.Store, fixture.Store, guard, catalog), fixture.Protector,
             limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);
@@ -47,7 +47,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var request = fixture.Request();
         Assert.True((await fixture.Service.SubmitAsync(request, ct)).IsSuccess);
         var catalog = new AiAssistantCapabilityCatalogPolicy([fixture.Source], fixture.Permissions);
-        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, fixture.Profiles, limits, new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, new AiAssistantTextProfilePolicy(fixture.Profiles, limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = fixture.ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses = new AiAssistantResponsePolicy(fixture.Protector, fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
         var dispatch = new AiAssistantDispatchService(fixture.Store, fixture.Work, new(fixture.Store, fixture.Store, fixture.Store, guard, catalog), fixture.Protector,
             limits, fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);

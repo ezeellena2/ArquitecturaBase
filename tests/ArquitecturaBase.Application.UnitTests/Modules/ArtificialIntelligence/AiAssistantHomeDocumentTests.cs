@@ -756,7 +756,7 @@ public sealed class AiAssistantHomeDocumentTests
             var catalog = new AiAssistantCapabilityCatalogPolicy([new PreparedAssistantCapabilitySource(
                 new[] { "users.summary", "roles.list", "roles.permissions", "system.help", "business.information" }
                     .Select(id => PreparedAssistantCapabilitySource.Definition(id)).ToArray())], Fixture.Permissions);
-            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, Fixture.Profiles, limits, Current, catalog,
+            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, limits, NoConnectionChecks.Instance), Current, catalog,
                 new(Fixture.AudioProfiles, Fixture.DocumentProfiles, Files), FictionalCredentials.Policy);
             Responses = new(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
             submissions = new(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings), Fixture.Store, guard,

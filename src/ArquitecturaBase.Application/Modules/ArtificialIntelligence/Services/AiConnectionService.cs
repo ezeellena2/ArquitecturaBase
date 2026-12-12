@@ -11,12 +11,12 @@ using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 internal sealed class AiConnectionService(IAiConnectionReader reader, IUnitOfWork unitOfWork, IAiConnectionCache cache,
-    IRequestValidator validator, AiConnectionUpdatePolicy update,
+    IRequestValidator validator, AiConnectionUpdatePolicy update, AiConnectionLastCheckPolicy lastCheck,
     ICurrentUser currentUser, ILogger<AiConnectionService> logger) : IAiConnectionService
 {
     public Task<Result<AiConnectionResponse>> GetAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiConnectionResponse>>(logger, "GetAiConnection", async () =>
-            await cache.FindMetadataAsync(cancellationToken));
+            await lastCheck.WithLastCheckAsync(await cache.FindMetadataAsync(cancellationToken), cancellationToken));
     public Task<Result<AiConnectionChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<AiConnectionChangeResponse>>(logger, "GetAiConnectionChange", async () =>
         {

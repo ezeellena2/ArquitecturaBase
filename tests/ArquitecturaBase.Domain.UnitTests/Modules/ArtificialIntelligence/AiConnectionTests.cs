@@ -63,6 +63,45 @@ public sealed class AiConnectionTests
     }
 
     [Fact]
+    public void A_connection_keeps_the_normalized_destination_its_provider_needs()
+    {
+        var connection = AiConnection.Create();
+
+        Assert.True(connection.Update(AiProvider.OpenAICompatible, "local-model", "ciphertext", true, endpoint: "https://LLM.example.com/v1/").IsSuccess);
+        Assert.Equal("https://llm.example.com/v1", connection.Endpoint);
+
+        Assert.True(connection.Update(AiProvider.Gemini, "models/gemini-2.5-flash", null, false).IsSuccess);
+        Assert.Null(connection.Endpoint);
+        Assert.Equal("gemini-2.5-flash", connection.Model);
+        Assert.Equal(2, connection.Revision);
+    }
+
+    [Theory]
+    [InlineData(AiProvider.OpenAICompatible, null)]
+    [InlineData(AiProvider.OpenAICompatible, "http://llm.example.com")]
+    [InlineData(AiProvider.AlibabaModelStudio, null)]
+    [InlineData(AiProvider.DeepSeek, "https://api.deepseek.com")]
+    public void A_missing_or_misplaced_destination_keeps_the_connection(AiProvider provider, string? endpoint)
+    {
+        var connection = AiConnection.Create();
+
+        var result = connection.Update(provider, "model", null, false, endpoint: endpoint);
+
+        Assert.Equal(AiConnectionErrors.EndpointInvalid, result.Error);
+        Assert.Equal(0, connection.Revision);
+    }
+
+    [Theory]
+    [InlineData("model name")]
+    [InlineData("-model")]
+    public void An_ambiguous_model_identifier_keeps_the_connection(string model)
+    {
+        var connection = AiConnection.Create();
+        Assert.Equal(AiConnectionErrors.Invalid, connection.Update(AiProvider.DeepSeek, model, null, false).Error);
+        Assert.Equal(0, connection.Revision);
+    }
+
+    [Fact]
     public void Diagnostic_strings_do_not_expose_protected_credentials()
     {
         var connection = AiConnection.Create();

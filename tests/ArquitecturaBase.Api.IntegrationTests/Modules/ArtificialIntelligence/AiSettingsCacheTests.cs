@@ -55,7 +55,7 @@ public sealed class AiSettingsCacheTests(ApiFactory factory)
         var protectedKey = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<AiConnection>().AsNoTracking()
             .Select(row => row.ProtectedApiKey).SingleAsync(Ct));
         var database = other.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-        var connectionKey = new RedisCacheKey("ai:connection:meta:v1").DataKey(prefix);
+        var connectionKey = new RedisCacheKey("ai:connection:meta:v2").DataKey(prefix);
         var businessKey = new RedisCacheKey("ai:business-info:v1").DataKey(prefix);
         var payload = (string?)await database.StringGetAsync(connectionKey);
         Assert.False(string.IsNullOrEmpty(payload));
@@ -96,12 +96,7 @@ public sealed class AiSettingsCacheTests(ApiFactory factory)
         using var candidate = await client.PostAsJsonAsync(ModelsPath,
             new { provider = "OpenAI", credentialChange = "Replace", expectedRevision = revision, apiKey = "fictional-candidate" }, Ct);
         Assert.Equal(HttpStatusCode.OK, candidate.StatusCode);
-        using var tested = await client.PostAsJsonAsync(ConnectionPath + "/test",
-            new { provider = "OpenAI", model = "fictional-model", credentialChange = "Keep", expectedRevision = revision }, Ct);
-        Assert.Equal(HttpStatusCode.OK, tested.StatusCode);
-        var testedBody = await tested.ReadJsonAsync();
-        Assert.Equal((17, 3), (testedBody.GetProperty("inputTokens").GetInt32(), testedBody.GetProperty("outputTokens").GetInt32()));
-        Assert.Equal((1, 1), (otherLlm.Listings, otherLlm.Tests));
+        Assert.Equal(1, otherLlm.Listings);
         Assert.Empty(await ModelKeysAsync(connection, prefix));
 
         var keep = new { provider = "OpenAI", credentialChange = "Keep", expectedRevision = revision };

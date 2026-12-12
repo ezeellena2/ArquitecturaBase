@@ -57,8 +57,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var catalog = new AiAssistantCapabilityCatalogPolicy([new BootstrapCatalogSource(HomeQueryIds)], host.Permissions);
         var limits = new AiAssistantLimits();
         AiAssistantAudioModelProfile[] audioProfiles = profile ? [new(AiProvider.OpenAI, "audio-model", "browser-audio", 1, ["audio/webm", "audio/mp4"], 1_000_000)] : [];
-        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,
-            [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "home" }], limits,
+        var guard = new AiAssistantAccessGuard(host.Users, host.Permissions,new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "home" }], limits, NoConnectionChecks.Instance),
             new FakeCurrentUser { UserId = host.UserId }, catalog, new(audioProfiles, [], new MemoryPrivateFileStore(storage)), FictionalCredentials.Policy);
         var reads = Bootstrap(host, guard, catalog, limits);
         var result = await reads.BootstrapAsync(TestContext.Current.CancellationToken);

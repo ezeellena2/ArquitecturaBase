@@ -29,13 +29,20 @@ public sealed class AiAssistantCapabilityBoundaryTests
         const string router = providers + "LlmConversationClient";
         const string openAi = providers + "OpenAI.OpenAiConversationClient";
         const string anthropic = providers + "Anthropic.AnthropicConversationClient";
+        // ADR 0046: Gemini by its own protocol, and DeepSeek, Model Studio and a compatible service by Chat Completions.
+        const string gemini = providers + "Gemini.GeminiConversationClient";
+        const string chatCompletions = providers + "ChatCompletions.ChatCompletionsConversationClient";
+        // ADR 0046: besides the engine, only the voluntary check, with fictional data and no capability, business data or channel.
         AssertOnlyCallers(calls, typeof(ILlmConversationClient).FullName!,
-            "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiAssistantExecutionService");
+            "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiAssistantExecutionService",
+            "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiConnectionProbePolicy");
         AssertOnlyCallers(calls, openAi, router);
         AssertOnlyCallers(calls, anthropic, router);
-        AssertOnlyCallers(calls, providers + "LlmConversationHttpTransport", openAi, anthropic);
+        AssertOnlyCallers(calls, gemini, router);
+        AssertOnlyCallers(calls, chatCompletions, router);
+        AssertOnlyCallers(calls, providers + "LlmConversationHttpTransport", openAi, anthropic, gemini, chatCompletions);
         Assert.DoesNotContain(calls, call => call.DeclaringType == router && call.Method == "SendAsync");
-        Assert.Equal([anthropic, router, openAi], Infrastructure.GetTypes()
+        Assert.Equal([anthropic, chatCompletions, gemini, router, openAi], Infrastructure.GetTypes()
             .Where(type => !type.IsAbstract && !type.IsInterface && typeof(ILlmConversationClient).IsAssignableFrom(type))
             .Select(type => type.FullName).Order(StringComparer.Ordinal));
     }

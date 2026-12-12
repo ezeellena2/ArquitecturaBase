@@ -64,9 +64,7 @@ internal sealed class ObservedReadAssistantScenario
             Profile = Profile with { ChannelContext = Profile.ChannelContext with { AllowedTerminals = [new("assistant_proposal", proposalTerminal)] } };
         var catalog = new AiAssistantCapabilityCatalogPolicy([Source], Permissions);
         var limits = new AiAssistantLimits();
-        var guard = new AiAssistantAccessGuard(users, Permissions,
-            [new AiAssistantModelProfile(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "observed-fixture", Version = 1 }],
-            limits, new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+        var guard = new AiAssistantAccessGuard(users, Permissions,new AiAssistantTextProfilePolicy([new AiAssistantModelProfile(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "observed-fixture", Version = 1 }], limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         Guard = guard;
         if (Store.Turn.SealExecutionProfile(JsonSerializer.Serialize(Profile, AiAssistantResponsePolicy.JsonOptions)).IsFailure)
             throw new InvalidOperationException("The observed-read fixture profile must be sealed before claiming.");

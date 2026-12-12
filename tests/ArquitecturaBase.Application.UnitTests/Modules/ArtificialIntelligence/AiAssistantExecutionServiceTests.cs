@@ -233,7 +233,7 @@ public sealed class AiAssistantExecutionServiceTests
             Permissions.Permissions[UserId] = [ArtificialIntelligencePermissions.AssistantUse, "users.read", "catalog.read"];
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([Queries], Permissions);
-            var guard = new AiAssistantAccessGuard(users, Permissions, [new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, new FakeCurrentUser { UserId = UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+            var guard = new AiAssistantAccessGuard(users, Permissions, new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Service = new AiAssistantExecutionService(null!, guard, catalog, Queries, Client, limits, Clock,
                 NullLogger<AiAssistantExecutionService>.Instance);
         }

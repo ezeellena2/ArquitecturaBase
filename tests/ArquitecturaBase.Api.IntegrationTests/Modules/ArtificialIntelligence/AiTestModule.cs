@@ -12,7 +12,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 internal sealed class AiTestModule : IApiTestModule
 {
     public IReadOnlyCollection<string> Routes => ["GET /api/ai/connection", "PUT /api/ai/connection", "GET /api/ai/usage", "PUT /api/ai/usage/prices",
-        "GET /api/ai/connection/changes/{requestid:guid}", "POST /api/ai/connection/test", "POST /api/ai/connection/models",
+        "GET /api/ai/connection/changes/{requestid:guid}", "POST /api/ai/connection/checks", "GET /api/ai/connection/checks/{requestid:guid}", "POST /api/ai/connection/models",
         "GET /api/ai/business-information", "PUT /api/ai/business-information", "GET /api/ai/business-information/changes/{requestid:guid}", "POST /api/ai/business-information/places/search",
         "GET /api/ai/assistant/bootstrap", "GET /api/ai/assistant/conversations", "GET /api/ai/assistant/conversations/{conversationid:guid}",
         "GET /api/ai/assistant/conversations/{conversationid:guid}/turns", "POST /api/ai/assistant/turns", "GET /api/ai/assistant/turns/{requestid:guid}",
@@ -66,10 +66,8 @@ internal sealed class AiTestModule : IApiTestModule
     }
     private sealed class FictionalLlmClient : ILlmClient
     {
-        public Task<Result<IReadOnlyList<AiModelResponse>>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success<IReadOnlyList<AiModelResponse>>([new("fictional-model", "Fictional model")]));
-        public Task<Result<LlmTestResponse>> TestAsync(LlmTestRequest request, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(new LlmTestResponse(4, 1)));
+        public Task<Result<AiModelCatalog>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new AiModelCatalog(true, [new("fictional-model", "Fictional model")])));
     }
     private sealed class FictionalPlacesClient : IBusinessPlacesClient
     {

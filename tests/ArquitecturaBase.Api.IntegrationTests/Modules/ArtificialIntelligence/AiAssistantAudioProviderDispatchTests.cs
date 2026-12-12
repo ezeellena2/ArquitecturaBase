@@ -1,3 +1,5 @@
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.ChatCompletions;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers.Gemini;
 using System.Security.Cryptography;
 using System.Text;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
@@ -21,7 +23,8 @@ public sealed class AiAssistantAudioProviderDispatchTests
     {
         var limits = new AiAssistantLimits();
         var transport = new LlmConversationHttpTransport(limits, clock);
-        return new(new OpenAiConversationClient(http, transport), new AnthropicConversationClient(http, transport), audio, new DocumentReadingClient(), files, limits, clock);
+        return new(new OpenAiConversationClient(http, transport), new AnthropicConversationClient(http, transport),
+            new GeminiConversationClient(http, transport), new ChatCompletionsConversationClient(new SingleHttpClientFactory(http), transport), audio, new DocumentReadingClient(), files, limits, clock);
     }
     [Fact]
     public async Task The_existing_provider_adapter_reads_verified_private_bytes_and_dispatches_STT_once()

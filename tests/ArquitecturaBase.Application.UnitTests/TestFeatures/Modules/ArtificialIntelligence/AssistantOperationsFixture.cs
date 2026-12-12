@@ -68,7 +68,7 @@ internal sealed class AssistantOperationsFixture
             ? [new(AiProvider.OpenAI, "vision-model", "fixture-document", 4, ["application/pdf", "image/jpeg", "image/png"], 10 * 1024 * 1024, 10)] : [];
         var catalog = Catalog = new AiAssistantCapabilityCatalogPolicy(
             extraCapabilities is null ? [Source] : [Source, new PreparedAssistantCapabilitySource(extraCapabilities)], Permissions);
-        var guard = Guard = new AiAssistantAccessGuard(Users, Permissions, Profiles, limits, new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog,
+        var guard = Guard = new AiAssistantAccessGuard(Users, Permissions, new AiAssistantTextProfilePolicy(Profiles, limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog,
             new(AudioProfiles, DocumentProfiles, new MemoryPrivateFileStore()), new AiConnectionCandidatePolicy(Secrets, KeyRing));
         var responses = Responses = new AiAssistantResponsePolicy(Protector, Clock, catalog, ResponseLog);
         var submissions = new AiAssistantSubmissionPolicy(Store, new AiAssistantAdmissionPolicy(Store, Store, limits, Settings), Store, guard, Protector,

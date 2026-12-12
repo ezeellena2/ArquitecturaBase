@@ -127,7 +127,7 @@ public sealed partial class AiAssistantDispatchServiceTests
         fixture.Permissions.Permissions[fixture.ActorId] = [];
         var limits = new AiAssistantLimits();
         var catalog = new AiAssistantCapabilityCatalogPolicy([fixture.Source], fixture.Permissions);
-        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, fixture.Profiles, limits,
+        var guard = new AiAssistantAccessGuard(fixture.Users, fixture.Permissions, new AiAssistantTextProfilePolicy(fixture.Profiles, limits, NoConnectionChecks.Instance),
             new FakeCurrentUser(), catalog, new(fixture.AudioProfiles, [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var signal = new RecordingAssistantOperationCompletionSignal();
         var dispatch = new AiAssistantDispatchService(fixture.Store, fixture.Work,

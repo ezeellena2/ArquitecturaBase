@@ -14,6 +14,8 @@ internal sealed class HmacAiChangeFingerprint(AiKeyRing ring) : IAiChangeFingerp
             request.ApiKey, request.Enabled, request.ExpectedRevision, request.RequestId];
         // RC1-A: without the Home days the payload is the deployed one, so a retry across the deployment still finds its receipt.
         if (request.ConversationRetentionDays is { } days) { values.Add("home-days:v1"); values.Add(days); }
+        // ADR 0046: likewise, the destination joins only when there is one.
+        if (request.Endpoint is { } endpoint) { values.Add("endpoint:v1"); values.Add(endpoint.Trim()); }
         var payload = JsonSerializer.SerializeToUtf8Bytes(values);
         try { return Convert.ToBase64String(HMACSHA256.HashData(key, payload)); }
         finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(payload); }

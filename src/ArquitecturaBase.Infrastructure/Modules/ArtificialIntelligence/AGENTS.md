@@ -1,7 +1,7 @@
 
 # Inteligencia artificial: módulo opcional
 
-EF sólo en repositorios/lectores propios. AES-GCM y HMAC con anillo externo, ID y propósito. Clientes HTTP fijos sin redirects, loggers, retries ni hedging; respuesta/tope/timeout acotados y semáforo sin cola compartido por catálogo/prueba. Modelos por GET autenticado; Anthropic recorre páginas con plazo total y límites, rechazando catálogos parciales. Sólo ID/nombre validados, nunca cuerpo crudo del proveedor. Opciones/DI en el registro del módulo, migraciones en la cadena única.
+EF sólo en repositorios/lectores propios. AES-GCM y HMAC con anillo externo, ID y propósito. Clientes HTTP fijos sin redirects, loggers, retries ni hedging; respuesta/tope/timeout acotados y semáforo sin cola compartido por catálogo/prueba. Modelos por GET autenticado; Anthropic y Gemini recorren páginas con plazo total y límites, rechazando catálogos parciales; Model Studio y el compatible sin ruta de modelos dan catálogo no disponible. ADR 0046: un adaptador por protocolo (Responses, Messages, `generateContent` y Chat Completions), destinos fijos en `AiProviderDestinations` y la URL del compatible sólo por `PublicDestinationHandler` (DNS validado en cada conexión, sin redirects). Sólo ID/nombre validados, nunca cuerpo crudo del proveedor. Opciones/DI en el registro del módulo, migraciones en la cadena única.
 
 [Caching](Caching/AGENTS.md) comparte las proyecciones administrativas y el catálogo exitoso de una credencial guardada. Las consultas de credenciales y los hechos que usa el asistente vienen de PostgreSQL.
 

@@ -260,7 +260,7 @@ public sealed partial class AiAssistantDispatchServiceTests
                     [new("fixture.proposal", 1)], [new(answerTerminal ? "assistant_answer" : "assistant_proposal", 1)]));
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([Source], Permissions);
-            var guard = new AiAssistantAccessGuard(users, Permissions, [new AiAssistantModelProfile(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "fixture-model", Version = 1 }], limits,
+            var guard = new AiAssistantAccessGuard(users, Permissions, new AiAssistantTextProfilePolicy([new AiAssistantModelProfile(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) { Id = "fixture-model", Version = 1 }], limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Store = new Store(ActorId, Clock.GetUtcNow().UtcDateTime, channel, "en",
                 ownerExpirySeconds is { } seconds ? Clock.GetUtcNow().UtcDateTime.AddSeconds(seconds) : null);

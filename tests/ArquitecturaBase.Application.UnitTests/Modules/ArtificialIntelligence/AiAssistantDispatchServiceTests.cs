@@ -220,7 +220,7 @@ public sealed partial class AiAssistantDispatchServiceTests
                 Permissions.Permissions[actor.Id] = [.. Permissions.Permissions[actor.Id], externalTool.RequiredPermission];
             }
             var catalog = new AiAssistantCapabilityCatalogPolicy(sources, Permissions);
-            var guard = new AiAssistantAccessGuard(users, Permissions, [new(AiProvider.OpenAI, "model", 131072, true, true) {Id="home"}], limits,
+            var guard = new AiAssistantAccessGuard(users, Permissions, new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", 131072, true, true) {Id="home"}], limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Store = new Store(actor.Id, Clock.GetUtcNow().UtcDateTime);
             Profile = new("home", 1, "home-system", 1,

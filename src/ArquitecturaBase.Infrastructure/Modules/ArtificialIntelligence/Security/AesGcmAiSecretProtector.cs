@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
-using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Security;
 internal sealed class AesGcmAiSecretProtector(AiKeyRing ring) : IAiSecretProtector
 {
-    public string Protect(AiProvider provider, string apiKey)
+    public string Protect(AiCredentialScope scope, string apiKey)
     {
         var keyId = ring.ActiveKeyId;
         var key = ring.Find(keyId) ?? throw new InvalidOperationException("The active encryption key is unavailable.");
@@ -16,17 +16,17 @@ internal sealed class AesGcmAiSecretProtector(AiKeyRing ring) : IAiSecretProtect
             var tag = new byte[16];
             var cipher = new byte[plain.Length];
             using var aes = new AesGcm(key, 16);
-            aes.Encrypt(nonce, plain, cipher, tag, AssociatedData(keyId, provider));
+            aes.Encrypt(nonce, plain, cipher, tag, AssociatedData(keyId, scope));
             return string.Join('.', "1", keyId, Convert.ToBase64String(nonce), Convert.ToBase64String(tag), Convert.ToBase64String(cipher));
         }
         finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(plain); }
     }
-    public string? Unprotect(AiProvider provider, string protectedApiKey) => Decrypt(provider, protectedApiKey, plain => Encoding.UTF8.GetString(plain));
+    public string? Unprotect(AiCredentialScope scope, string protectedApiKey) => Decrypt(scope, protectedApiKey, plain => Encoding.UTF8.GetString(plain));
 
     // I7, review: probing decrypts into a buffer that is cleared, without building a string with the key that could not be.
-    public bool CanUnprotect(AiProvider provider, string protectedApiKey) => Decrypt(provider, protectedApiKey, _ => true);
+    public bool CanUnprotect(AiCredentialScope scope, string protectedApiKey) => Decrypt(scope, protectedApiKey, _ => true);
 
-    private T? Decrypt<T>(AiProvider provider, string protectedApiKey, Func<byte[], T> read)
+    private T? Decrypt<T>(AiCredentialScope scope, string protectedApiKey, Func<byte[], T> read)
     {
         byte[]? key = null;
         byte[]? plain = null;
@@ -39,7 +39,7 @@ internal sealed class AesGcmAiSecretProtector(AiKeyRing ring) : IAiSecretProtect
             var cipher = Convert.FromBase64String(parts[4]);
             plain = new byte[cipher.Length];
             using var aes = new AesGcm(key, 16);
-            aes.Decrypt(Convert.FromBase64String(parts[2]), cipher, Convert.FromBase64String(parts[3]), plain, AssociatedData(parts[1], provider));
+            aes.Decrypt(Convert.FromBase64String(parts[2]), cipher, Convert.FromBase64String(parts[3]), plain, AssociatedData(parts[1], scope));
             return read(plain);
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { return default; }
@@ -49,5 +49,12 @@ internal sealed class AesGcmAiSecretProtector(AiKeyRing ring) : IAiSecretProtect
             if (plain is not null) CryptographicOperations.ZeroMemory(plain);
         }
     }
-    private byte[] AssociatedData(string keyId, AiProvider provider) => Encoding.UTF8.GetBytes($"ArquitecturaBase.AI|1|{ring.InstallationId}|{keyId}|api-key|{provider}");
+    // ADR 0046: a key with a destination (a region or a URL) is bound to it too; one without keeps the data it always had, so the keys
+    // saved before still read.
+    private byte[] AssociatedData(string keyId, AiCredentialScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        var destination = scope.Endpoint is null ? "" : $"|endpoint:{scope.Endpoint}";
+        return Encoding.UTF8.GetBytes($"ArquitecturaBase.AI|1|{ring.InstallationId}|{keyId}|api-key|{scope.Provider}{destination}");
+    }
 }

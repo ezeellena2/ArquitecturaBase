@@ -8,6 +8,9 @@ internal sealed class AiTransactionContribution : IModuleArchitectureContributio
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Persistence.AiAdvisoryLockKeys"];
     public IReadOnlyCollection<string> LockPrefixes => ["ai-connection:", "ai-business-information:", "ai-key-ring:", "ai-assistant-budget:", "ai-assistant-actor:", "ai-assistant-conversation:"];
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
+    // ADR 0046: the voluntary check reserves (AiConnectionCheckSteps), calls the provider outside any transaction and records what it saw.
+    public IReadOnlyCollection<string> StepCoordinators =>
+        ["ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiConnectionCheckService"];
     public IReadOnlyCollection<string> AdditionalUseCaseEntryPoints =>
         ["ArquitecturaBase.Application.Modules.ArtificialIntelligence.Channels.AiAssistantOperations"];
 

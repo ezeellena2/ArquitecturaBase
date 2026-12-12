@@ -13,11 +13,10 @@ public sealed class AiAssistantOperationsTests
     [Theory]
     [InlineData("notConfigured")]
     [InlineData("paused")]
-    [InlineData("modelNotQualified")]
     [InlineData("available")]
     public async Task Availability_is_local_and_does_not_require_the_Home_permission(string state)
     {
-        var fixture = new AssistantOperationsFixture(qualified: state != "modelNotQualified");
+        var fixture = new AssistantOperationsFixture();
         if (state == "notConfigured") fixture.Store.Connection = fixture.Store.Connection with { ProtectedApiKey = null };
         if (state == "paused") fixture.Store.Connection = fixture.Store.Connection with { Enabled = false };
         var response = await fixture.Service.GetAvailabilityAsync(Ct);
@@ -85,9 +84,14 @@ public sealed class AiAssistantOperationsTests
         Assert.Equal(("available", true), (available.State, available.ReadsDocuments));
         Assert.Equal(1, fixture.Secrets.Probes);
 
-        var unqualified = new AssistantOperationsFixture(qualified: false);
-        Assert.Equal("modelNotQualified", (await unqualified.Service.GetAvailabilityAsync(Ct)).State);
-        Assert.Equal(0, unqualified.Secrets.Probes);
+        // ADR 0046: a model without a listed profile is as available as any other; the key is probed once, after the checks in memory.
+        var unlisted = new AssistantOperationsFixture(qualified: false);
+        Assert.Equal("available", (await unlisted.Service.GetAvailabilityAsync(Ct)).State);
+        Assert.Equal(1, unlisted.Secrets.Probes);
+        var paused = new AssistantOperationsFixture();
+        paused.Store.Connection = paused.Store.Connection with { Enabled = false };
+        Assert.Equal("paused", (await paused.Service.GetAvailabilityAsync(Ct)).State);
+        Assert.Equal(0, paused.Secrets.Probes);
     }
 
     // Task 8 of the documents: a channel reads a PDF or a photo only where Home would (documentReading), without the person's part.

@@ -48,7 +48,7 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
         if (offered.IsFailure) return offered.Error;
         if (offered.Value.Capabilities.Count != profile.Value.ChannelContext.AllowedCapabilities.Count ||
             offered.Value.Preloaded.Count != (profile.Value.ChannelContext.PreloadedCapabilities?.Count ?? 0)) return AiAssistantErrors.ContentBlocked;
-        var credential = credentialPolicy.Reveal(connection.Provider, connection.ProtectedApiKey);
+        var credential = credentialPolicy.Reveal(connection.Scope, connection.ProtectedApiKey);
         // I7, review: a key that became unreadable after acceptance closes the turn as unavailable, a text the person can act on; the one
         // that sends to «Reemplazar clave» is for the models catalog and the connection test.
         if (credential.IsFailure) return AiAssistantErrors.Unavailable;

@@ -6,7 +6,6 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Providers;
 internal sealed class LlmHttpTransport(IOptions<AiTransportOptions> options, TimeProvider timeProvider)
 {
-    public const string TestPrompt = "Reply with the single word OK.";
     public int MaxOutputTokens => options.Value.MaxOutputTokens;
     public async Task<Result<T>> SendAsync<T>(HttpClient client, HttpRequestMessage request,
         Func<JsonElement, Result<T>> parse, CancellationToken cancellationToken)
@@ -17,7 +16,8 @@ internal sealed class LlmHttpTransport(IOptions<AiTransportOptions> options, Tim
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return LlmErrors.CredentialInvalid;
-            if (response.StatusCode == HttpStatusCode.NotFound) return LlmErrors.ModelUnavailable;
+            // Only catalogs travel here (GET): a missing or refused list route says the provider publishes none for this destination.
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return LlmErrors.ModelUnavailable;
             if (response.StatusCode == HttpStatusCode.PaymentRequired) return LlmErrors.QuotaExceeded;
             if ((int)response.StatusCode >= 500) return LlmErrors.Unavailable;
             if (response.Content.Headers.ContentLength > options.Value.MaxResponseBytes) return LlmErrors.ResponseInvalid;

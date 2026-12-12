@@ -65,7 +65,7 @@ public sealed class AiAssistantHomeAudioSubmissionTests
             Fixture.Permissions.Permissions[ActorId] = [ArtificialIntelligencePermissions.AssistantUse];
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([new HomeQuerySource()], Fixture.Permissions);
-            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, Fixture.Profiles, limits,
+            var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = ActorId }, catalog, new(Fixture.AudioProfiles, [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             submissions = new(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings), Fixture.Store, guard,
                 Fixture.Protector, new OperationsFingerprint(), limits,
