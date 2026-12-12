@@ -101,6 +101,39 @@ public sealed class PermissionServiceTests(ApiFactory factory)
         Assert.Equal(2, recorder.Commands.Count);
     }
 
+    /// <summary>
+    /// M14: al editar un rol, el hub relee a todos los conectados en una sola consulta, y cada cuenta queda con lo suyo: la de
+    /// varios roles con la suma, la que no tiene permisos y la inactiva, vacías. El scope las recuerda como a las de a una.
+    /// </summary>
+    [Fact]
+    public async Task Many_accounts_are_read_in_one_query_each_with_its_own_permissions()
+    {
+        var catalog = factory.Services.GetRequiredService<IPermissionCatalog>();
+        var role = await CreateRoleAsync(Permissions.Users.Read);
+        var reader = await CreateUserAsync(role.Name);
+        var admin = await CreateUserAsync(SystemRoles.Admin, SystemRoles.User);
+        var plain = await CreateUserAsync(SystemRoles.User);
+        var inactive = await CreateUserAsync(role.Name);
+        await factory.InTransactionAsync(async services =>
+            await services.GetRequiredService<IUserRepository>().SetActiveAsync(inactive, isActive: false, Ct));
+        var recorder = new ReaderCommandRecorder();
+        await using var scope = factory.Services.CreateAsyncScope();
+        await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
+            scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
+        var service = new PermissionService(new PermissionReader(db), catalog);
+
+        var permissions = await service.GetPermissionsForUsersAsync([reader, admin, plain, inactive, reader], Ct);
+
+        Assert.Single(recorder.Commands);
+        Assert.Equal(4, permissions.Count);
+        Assert.Equal(catalog.Effective([Permissions.Users.Read]).Order(StringComparer.Ordinal), permissions[reader]);
+        Assert.Equal(catalog.All.Order(StringComparer.Ordinal), permissions[admin]);
+        Assert.Empty(permissions[plain]);
+        Assert.Empty(permissions[inactive]);
+        Assert.Equal(permissions[reader], await service.GetPermissionsAsync(reader, Ct));
+        Assert.Single(recorder.Commands);
+    }
+
     /// <summary>Sin caché, un cambio de claims que no pasa por Identity también vale desde el próximo pedido.</summary>
     [Fact]
     public async Task An_out_of_band_claim_change_is_visible_to_the_next_scope()

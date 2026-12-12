@@ -22,9 +22,16 @@ internal sealed class LiveNoticeService(
     ILiveNoticeHub hub,
     ILogger<LiveNoticeService> logger) : ILiveNoticeService
 {
-    public Task<Result<LiveNoticeStreamResponse>> OpenAsync(CancellationToken cancellationToken) =>
+    public Task<Result<LiveNoticeStreamResponse>> OpenAsync(LiveNoticeResumePoint? resumeFrom, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<LiveNoticeStreamResponse>>(logger, "OpenLiveNotices", async () =>
         {
+            // M14: checking the room is in memory; reading the account and its permissions is not, and every attempt the hub
+            // turned away paid for it.
+            if (currentUser.UserId is { } candidate && hub.CheckCapacity(candidate) is { IsFailure: true } full)
+            {
+                return full.Error;
+            }
+
             var user = currentUser.UserId is { } userId
                 ? await users.FindByIdAsync(userId, cancellationToken)
                 : null;
@@ -37,6 +44,6 @@ internal sealed class LiveNoticeService(
             var granted = await permissionService.GetPermissionsAsync(user.Id, cancellationToken);
             var effectivePermissions = new HashSet<string>(granted, StringComparer.Ordinal);
 
-            return hub.TryOpen(user.Id, effectivePermissions, currentUser.SessionExpiresAtUtc);
+            return hub.TryOpen(user.Id, effectivePermissions, currentUser.SessionExpiresAtUtc, resumeFrom);
         });
 }

@@ -23,4 +23,8 @@ public sealed class LiveNoticesOptions
 
     [Range(1, 60)]
     public int LimitExceededRetryAfterSeconds { get; set; } = 5;
+
+    /// <summary>M14: cuántos avisos recuerda el hub para que una pestaña que se reconecta se ponga al día sin resincronizar.</summary>
+    [Range(0, 100_000)]
+    public int ReplayBufferSize { get; set; } = 1024;
 }

@@ -73,3 +73,16 @@ los avisos por `(tipo, id)` en una ventana de 300 ms (`LIVE_NOTICE_WINDOW_MS`) y
 ventana con `cancelRefetch: false`; si la consulta ya estaba leyendo, la espera y lee una vez más, para no quedarse con
 una lectura anterior al cambio. Lo prueban `WhatsAppLiveNoticesTests`, `liveNotices.test.ts` y el contador de
 `GET /api/whatsapp/chats` ante diez avisos (`WhatsAppChatLiveNotices.test.tsx`).
+
+**Enmienda (2026-12-12, M14 de la revisión integral del 12/12):** reconectar y cambiar permisos deja de multiplicar el
+trabajo. Al vencer el token (cada 15 minutos) la pestaña ya no relee todas sus consultas: el hub recuerda los últimos avisos
+(`LiveNoticesOptions.ReplayBufferSize`, 1024) con una época por proceso, la pestaña vuelve con `Last-Event-ID`
+(`<época>.<id>`) y recibe lo que se perdió, filtrado por sus permisos de ahora; el `ready` dice si reanudó
+(`{ v, epoch, resumed, last }`) y sólo si no reanudó (otra época o más de lo que el hub recuerda) relee todo, como antes.
+Para que el último id leído alcance, cada stream recibe sus avisos en el orden de sus ids. Un intento rechazado por el tope
+ya no lee la cuenta ni sus permisos (`ILiveNoticeHub.CheckCapacity`), y la pestaña rechazada espera Retry-After o más, con
+el backoff de cualquier falla y repartida entre pestañas. Editar un rol relee los permisos de todos los conectados en una
+sola consulta (`IPermissionService.GetPermissionsForUsersAsync`) y `system.permissions` le llega sólo a quien le cambiaron; a
+quien no tenía un stream para comparar (una pestaña que estaba reconectando) el hub se lo guarda y le llega al reanudar.
+Lo prueban `LiveNoticeHubTests`, `LiveNoticesEndpointsTests`, `LiveNoticeServiceTests`, `PermissionServiceTests` y
+`liveNotices.test.ts`.

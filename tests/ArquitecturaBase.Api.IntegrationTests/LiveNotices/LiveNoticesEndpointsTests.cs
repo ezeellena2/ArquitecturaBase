@@ -58,7 +58,37 @@ public sealed class LiveNoticesEndpointsTests(ApiFactory factory)
         var ready = await reader.ReadNextEventAsync(Ct);
         Assert.Equal("ready", ready.Event);
         Assert.Equal("3000", ready.Retry);
-        Assert.Equal("{\"v\":1}", ready.Data);
+        // M14: where the tab resumes on its next reconnection, and that this one started from scratch.
+        using var readyJson = JsonDocument.Parse(ready.Data);
+        Assert.Equal(1, readyJson.RootElement.GetProperty("v").GetInt32());
+        Assert.Matches("^[0-9a-f]{32}$", readyJson.RootElement.GetProperty("epoch").GetString());
+        Assert.False(readyJson.RootElement.GetProperty("resumed").GetBoolean());
+        Assert.True(readyJson.RootElement.GetProperty("last").GetInt64() >= 0);
+    }
+
+    [Fact]
+    public async Task A_tab_that_reconnects_with_last_event_id_resumes_instead_of_starting_over()
+    {
+        var userId = await CreateUserWithPermissionsAsync(Permissions.Users.Read);
+        using var client = factory.CreateClient();
+
+        string resumeFrom;
+        using (var firstCts = CancellationTokenSource.CreateLinkedTokenSource(Ct))
+        using (var firstReq = AuthenticatedGet("/api/live-notices", userId))
+        using (var firstRes = await client.SendAsync(firstReq, HttpCompletionOption.ResponseHeadersRead, firstCts.Token))
+        {
+            await using var reader = await SseStreamReader.OpenAsync(firstRes, Ct, firstCts);
+            using var ready = JsonDocument.Parse((await reader.ReadNextEventAsync(Ct)).Data);
+            resumeFrom = $"{ready.RootElement.GetProperty("epoch").GetString()}.{ready.RootElement.GetProperty("last").GetInt64()}";
+        }
+
+        using var secondCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var secondReq = AuthenticatedGet("/api/live-notices", userId);
+        secondReq.Headers.Add("Last-Event-ID", resumeFrom);
+        using var secondRes = await client.SendAsync(secondReq, HttpCompletionOption.ResponseHeadersRead, secondCts.Token);
+        await using var second = await SseStreamReader.OpenAsync(secondRes, Ct, secondCts);
+        using var resumed = JsonDocument.Parse((await second.ReadNextEventAsync(Ct)).Data);
+        Assert.True(resumed.RootElement.GetProperty("resumed").GetBoolean());
     }
 
     [Fact]
@@ -192,13 +222,8 @@ public sealed class LiveNoticesEndpointsTests(ApiFactory factory)
         var afterRevoke = await permittedReader.ReadNextEventAsync(Ct);
         Assert.Contains(directMarkerId.ToString("D", CultureInfo.InvariantCulture), afterRevoke.Data, StringComparison.OrdinalIgnoreCase);
 
-        // El usuario sin permiso nunca recibió firstTarget ni forbiddenId: sólo el aviso global system.permissions y luego directMarkerId.
-        var unpermittedPermNotice = await unpermittedReader.ReadNextEventAsync(Ct);
-        using (var unpermittedPermJson = JsonDocument.Parse(unpermittedPermNotice.Data))
-        {
-            Assert.Equal(SystemLiveNotices.Permissions, unpermittedPermJson.RootElement.GetProperty("type").GetString());
-        }
-
+        // El usuario sin permiso nunca recibió firstTarget ni forbiddenId, y tampoco system.permissions: el rol cambió, pero sus
+        // permisos no, así que no relee /api/me (M14). Su primer aviso es directMarkerId.
         var unpermittedFirst = await unpermittedReader.ReadNextEventAsync(Ct);
         Assert.Contains(directMarkerId.ToString("D", CultureInfo.InvariantCulture), unpermittedFirst.Data, StringComparison.OrdinalIgnoreCase);
 

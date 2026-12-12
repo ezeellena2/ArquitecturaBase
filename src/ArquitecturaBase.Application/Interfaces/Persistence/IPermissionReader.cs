@@ -11,4 +11,11 @@ public interface IPermissionReader
     /// otro tipo. Sin filtrar por el catálogo, que es de <c>IPermissionService</c>.
     /// </summary>
     Task<IReadOnlyCollection<string>> ListPermissionsForUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lo mismo para varias cuentas en una sola consulta (M14): cada cuenta pedida tiene su entrada, vacía si no tiene roles
+    /// con permisos o ya no está activa.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyCollection<string>>> ListPermissionsForUsersAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }

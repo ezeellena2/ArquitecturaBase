@@ -80,7 +80,26 @@ public sealed record LiveNoticeFrame(
     LiveNoticeFrameKind Kind,
     LiveNoticeResponse? Notice = null,
     long? EventId = null,
-    TimeSpan? ReconnectionInterval = null);
+    TimeSpan? ReconnectionInterval = null,
+    Guid? Epoch = null,
+    bool Resumed = false);
+
+/// <summary>
+/// Desde dónde reanuda una pestaña que se reconecta (M14): la época del hub que la atendía y el último aviso que leyó, como lo
+/// manda en <c>Last-Event-ID</c> (<c>&lt;época&gt;.&lt;id&gt;</c>). Lo que no se lee así es una pestaña que empieza de cero.
+/// </summary>
+public sealed record LiveNoticeResumePoint(Guid Epoch, long LastEventId)
+{
+    public static LiveNoticeResumePoint? Parse(string? value)
+    {
+        var separator = string.IsNullOrWhiteSpace(value) ? -1 : value.IndexOf('.', StringComparison.Ordinal);
+        return separator > 0
+            && Guid.TryParseExact(value![..separator], "N", out var epoch)
+            && long.TryParse(value[(separator + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var lastEventId)
+            ? new LiveNoticeResumePoint(epoch, lastEventId)
+            : null;
+    }
+}
 
 /// <summary>Suscripción abierta sobre <c>ILiveNoticeHub</c>; al descartarse libera el cupo de conexión.</summary>
 public sealed class LiveNoticeStreamResponse(

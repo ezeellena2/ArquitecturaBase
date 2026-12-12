@@ -5,5 +5,5 @@ namespace ArquitecturaBase.Application.Interfaces.Services;
 
 public interface ILiveNoticeService
 {
-    Task<Result<LiveNoticeStreamResponse>> OpenAsync(CancellationToken cancellationToken);
+    Task<Result<LiveNoticeStreamResponse>> OpenAsync(LiveNoticeResumePoint? resumeFrom, CancellationToken cancellationToken);
 }

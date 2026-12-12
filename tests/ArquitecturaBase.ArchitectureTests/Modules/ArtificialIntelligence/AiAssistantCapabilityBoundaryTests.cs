@@ -81,7 +81,7 @@ public sealed class AiAssistantCapabilityBoundaryTests
 
     [Fact]
     public void The_permission_port_allowed_for_capabilities_exposes_only_read_operations() =>
-        Assert.Equal(["GetPermissionsAsync", "HasPermissionAsync"], typeof(IPermissionService).GetMethods()
+        Assert.Equal(["GetPermissionsAsync", "GetPermissionsForUsersAsync", "HasPermissionAsync"], typeof(IPermissionService).GetMethods()
             .Select(method => method.Name).Order(StringComparer.Ordinal));
 
     [Fact]

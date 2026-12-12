@@ -27,7 +27,7 @@ public sealed class LiveNoticesController(
     ILiveNoticeService liveNotices,
     IHostApplicationLifetime hostLifetime) : ControllerBase
 {
-    private const string ReadyJson = "{\"v\":1}";
+    private const string LastEventIdHeader = "Last-Event-ID";
     private const string EmptyJson = "{}";
     private const string ReplacedJson = "{\"reason\":\"connection-limit\"}";
 
@@ -35,7 +35,8 @@ public sealed class LiveNoticesController(
     [ProducesResponseType<LiveNoticeResponse>(StatusCodes.Status200OK, "text/event-stream")]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
-        var opened = await liveNotices.OpenAsync(cancellationToken);
+        // M14: a tab that reconnects says where it was, so it catches up on what it missed instead of reading every screen again.
+        var opened = await liveNotices.OpenAsync(LiveNoticeResumePoint.Parse(Request.Headers[LastEventIdHeader].ToString()), cancellationToken);
         if (opened.IsFailure)
         {
             return opened.ToActionResult(this);
@@ -63,7 +64,9 @@ public sealed class LiveNoticesController(
 
     private static SseItem<string> ToSseItem(LiveNoticeFrame frame) => frame.Kind switch
     {
-        LiveNoticeFrameKind.Ready => new SseItem<string>(ReadyJson, "ready")
+        LiveNoticeFrameKind.Ready => new SseItem<string>(
+            JsonSerializer.Serialize(new ReadyPayload(1, frame.Epoch?.ToString("N"), frame.Resumed, frame.EventId ?? 0), JsonSerializerOptions.Web),
+            "ready")
         {
             ReconnectionInterval = frame.ReconnectionInterval,
         },
@@ -78,6 +81,9 @@ public sealed class LiveNoticesController(
         LiveNoticeFrameKind.Replaced => new SseItem<string>(ReplacedJson, "replaced"),
         _ => new SseItem<string>(EmptyJson, "ping"),
     };
+
+    // M14: the epoch and the last id published when the stream opened are where the tab resumes on its next reconnection.
+    private sealed record ReadyPayload(int V, string? Epoch, bool Resumed, long Last);
 
     private sealed class SseStreamActionResult(LiveNoticeStreamResponse stream, IResult inner) : IActionResult
     {

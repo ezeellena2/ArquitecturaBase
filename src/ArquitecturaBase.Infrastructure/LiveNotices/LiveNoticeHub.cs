@@ -28,6 +28,11 @@ internal sealed partial class LiveNoticeHub(
     private int _totalConnections;
     private long _nextEventId;
 
+    // M14: a tab that reconnects (every 15 minutes, when its token expires) catches up on what it missed instead of reading
+    // every screen again. The epoch tells ids of this process from those of a previous one.
+    private readonly Guid _epoch = Guid.CreateVersion7();
+    private readonly Queue<BufferedNotice> _recent = new();
+
     public int TotalConnections
     {
         get
@@ -39,10 +44,28 @@ internal sealed partial class LiveNoticeHub(
         }
     }
 
+    public Result CheckCapacity(Guid userId)
+    {
+        var settings = options.Value;
+        lock (_sync)
+        {
+            _connectionsByUser.TryGetValue(userId, out var userSlots);
+            if (HasRoomFor(userSlots, settings))
+            {
+                return Result.Success();
+            }
+
+            LogConnectionRejectedTotalLimit(logger, userId, _totalConnections);
+        }
+
+        return LiveNoticeErrors.TooManyConnections(settings.LimitExceededRetryAfterSeconds);
+    }
+
     public Result<LiveNoticeStreamResponse> TryOpen(
         Guid userId,
         IReadOnlySet<string> effectivePermissions,
-        DateTimeOffset? sessionExpiresAtUtc)
+        DateTimeOffset? sessionExpiresAtUtc,
+        LiveNoticeResumePoint? resumeFrom = null)
     {
         ArgumentNullException.ThrowIfNull(effectivePermissions);
 
@@ -57,7 +80,7 @@ internal sealed partial class LiveNoticeHub(
             _connectionsByUser.TryGetValue(userId, out var userSlots);
             var evictsOwnOldest = userSlots is not null && userSlots.Count >= settings.MaxConnectionsPerUser;
 
-            if (!evictsOwnOldest && _totalConnections >= settings.MaxConnectionsTotal)
+            if (!HasRoomFor(userSlots, settings))
             {
                 LogConnectionRejectedTotalLimit(logger, userId, _totalConnections);
                 return LiveNoticeErrors.TooManyConnections(settings.LimitExceededRetryAfterSeconds);
@@ -86,6 +109,7 @@ internal sealed partial class LiveNoticeHub(
             _totalConnections++;
             userCount = userSlots.Count;
             totalCount = _totalConnections;
+            Resume(slot, resumeFrom);
         }
 
         if (evicted is not null)
@@ -100,6 +124,10 @@ internal sealed partial class LiveNoticeHub(
         return new LiveNoticeStreamResponse(ReadFramesAsync(slot, settings), lease);
     }
 
+    // An account at its own limit displaces its oldest stream; any other new stream needs room under the total limit.
+    private bool HasRoomFor(List<ConnectionSlot>? userSlots, LiveNoticesOptions settings) =>
+        (userSlots is not null && userSlots.Count >= settings.MaxConnectionsPerUser) || _totalConnections < settings.MaxConnectionsTotal;
+
     internal void Publish(IReadOnlyList<LiveNotice> notices)
     {
         if (notices.Count == 0)
@@ -107,15 +135,12 @@ internal sealed partial class LiveNoticeHub(
             return;
         }
 
-        List<(ConnectionSlot Slot, LiveNoticeResponse Response, long EventId)> deliveries = [];
+        List<ConnectionSlot> overflowed = [];
 
+        // M14: enqueued under the lock, so every stream gets its notices in the order of their ids and the last id a tab read
+        // is where it resumes. Enqueuing never blocks.
         lock (_sync)
         {
-            if (_totalConnections == 0)
-            {
-                return;
-            }
-
             foreach (var notice in notices)
             {
                 if (!catalog.Contains(notice.Type))
@@ -126,6 +151,8 @@ internal sealed partial class LiveNoticeHub(
                 var requiredPermissions = catalog.RequiredPermissions(notice.Type);
                 var eventId = Interlocked.Increment(ref _nextEventId);
                 var payload = new LiveNoticeResponse(notice.Type, notice.Id);
+                // Also while nobody is connected: a tab that comes back after a gap catches up on it too.
+                Remember(new BufferedNotice(eventId, payload, notice.AudienceKind, notice.TargetUserIds, requiredPermissions));
 
                 foreach (var (connectedUserId, slots) in _connectionsByUser)
                 {
@@ -133,78 +160,131 @@ internal sealed partial class LiveNoticeHub(
 
                     foreach (var slot in slots)
                     {
-                        if (MatchesAudience(notice.AudienceKind, isExplicitTarget, requiredPermissions, slot.Permissions))
+                        if (MatchesAudience(notice.AudienceKind, isExplicitTarget, requiredPermissions, slot.Permissions)
+                            && slot.EnqueueNotice(payload, eventId))
                         {
-                            deliveries.Add((slot, payload, eventId));
+                            overflowed.Add(slot);
                         }
                     }
                 }
             }
         }
 
-        foreach (var (slot, response, eventId) in deliveries)
+        foreach (var slot in overflowed)
         {
-            if (slot.EnqueueNotice(response, eventId))
-            {
-                LogConnectionBufferOverflowed(logger, slot.UserId);
-            }
+            LogConnectionBufferOverflowed(logger, slot.UserId);
         }
     }
 
     internal async Task RefreshPermissionsAsync(bool allUsers, IReadOnlyCollection<Guid> userIds)
     {
-        Guid[] affectedUsers;
+        Guid[] connectedUsers;
         lock (_sync)
         {
-            if (_totalConnections == 0)
-            {
-                return;
-            }
-
-            affectedUsers = allUsers
+            connectedUsers = allUsers
                 ? [.. _connectionsByUser.Keys]
                 : [.. userIds.Where(_connectionsByUser.ContainsKey).Distinct()];
         }
 
-        if (affectedUsers.Length == 0)
+        // M14: one read for every connected account, inside the administrator's request, instead of one per account.
+        IReadOnlyDictionary<Guid, IReadOnlyCollection<string>> granted = new Dictionary<Guid, IReadOnlyCollection<string>>();
+        if (connectedUsers.Length > 0)
         {
-            return;
-        }
-
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var permissionService = scope.ServiceProvider.GetRequiredService<IPermissionService>();
-        var refreshed = new Dictionary<Guid, HashSet<string>>(affectedUsers.Length);
-
-        foreach (var affectedUserId in affectedUsers)
-        {
-            var granted = await permissionService.GetPermissionsAsync(affectedUserId, CancellationToken.None);
-            refreshed[affectedUserId] = new HashSet<string>(granted, StringComparer.Ordinal);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var permissionService = scope.ServiceProvider.GetRequiredService<IPermissionService>();
+            granted = await permissionService.GetPermissionsForUsersAsync(connectedUsers, CancellationToken.None);
         }
 
         var systemPayload = new LiveNoticeResponse(SystemLiveNotices.Permissions, null);
-        List<(ConnectionSlot Slot, long EventId)> targets = [];
+        List<ConnectionSlot> overflowed = [];
 
         lock (_sync)
         {
-            foreach (var (affectedUserId, freshSet) in refreshed)
+            HashSet<Guid> compared = [];
+            foreach (var (affectedUserId, permissions) in granted)
             {
                 if (!_connectionsByUser.TryGetValue(affectedUserId, out var slots))
                 {
                     continue;
                 }
 
+                compared.Add(affectedUserId);
+
+                // Only an account whose permissions changed hears it, and reads /api/me again: the others keep their screens.
+                var freshSet = new HashSet<string>(permissions, StringComparer.Ordinal);
+                if (slots.All(slot => slot.Permissions.SetEquals(freshSet)))
+                {
+                    continue;
+                }
+
                 var eventId = Interlocked.Increment(ref _nextEventId);
+                Remember(new BufferedNotice(eventId, systemPayload, LiveNoticeAudienceKind.OnlyUsers, [affectedUserId], []));
                 foreach (var slot in slots)
                 {
                     slot.Permissions = freshSet;
-                    targets.Add((slot, eventId));
+                    if (slot.EnqueueNotice(systemPayload, eventId))
+                    {
+                        overflowed.Add(slot);
+                    }
                 }
             }
+
+            RememberForTabsAway(allUsers, userIds, compared, systemPayload);
         }
 
-        foreach (var (slot, eventId) in targets)
+        foreach (var slot in overflowed)
         {
-            if (slot.EnqueueNotice(systemPayload, eventId))
+            LogConnectionBufferOverflowed(logger, slot.UserId);
+        }
+    }
+
+    // Under _sync. A tab away at this moment (reconnecting after its token expired) could not be compared: whoever the change
+    // may reach and had no stream to compare hears system.permissions when a tab resumes, and reads /api/me again. It is only
+    // remembered, so no connected stream receives it.
+    private void RememberForTabsAway(bool allUsers, IReadOnlyCollection<Guid> userIds, HashSet<Guid> compared, LiveNoticeResponse payload)
+    {
+        if (allUsers)
+        {
+            Remember(new BufferedNotice(
+                Interlocked.Increment(ref _nextEventId), payload, LiveNoticeAudienceKind.OnlyUsers, compared, [], ExceptTargets: true));
+            return;
+        }
+
+        Guid[] away = [.. userIds.Where(userId => !compared.Contains(userId)).Distinct()];
+        if (away.Length > 0)
+        {
+            Remember(new BufferedNotice(Interlocked.Increment(ref _nextEventId), payload, LiveNoticeAudienceKind.OnlyUsers, away, []));
+        }
+    }
+
+    // Under _sync.
+    private void Remember(BufferedNotice notice)
+    {
+        _recent.Enqueue(notice);
+        while (_recent.Count > options.Value.ReplayBufferSize)
+        {
+            _recent.Dequeue();
+        }
+    }
+
+    // Under _sync, right after the slot joined: what it missed goes first, before anything published later. It resumes when
+    // the tab comes from this process and every id after the last one it read is still remembered; otherwise its ready says
+    // it did not, and the tab reads its screens again as before.
+    private void Resume(ConnectionSlot slot, LiveNoticeResumePoint? resumeFrom)
+    {
+        slot.LastEventIdAtOpen = _nextEventId;
+        if (resumeFrom is not { } point || point.Epoch != _epoch || point.LastEventId > _nextEventId
+            || (point.LastEventId < _nextEventId && (_recent.Count == 0 || _recent.Peek().EventId > point.LastEventId + 1)))
+        {
+            return;
+        }
+
+        slot.Resumed = true;
+        foreach (var missed in _recent)
+        {
+            if (missed.EventId > point.LastEventId
+                && missed.Reaches(slot.UserId, slot.Permissions)
+                && slot.EnqueueNotice(missed.Payload, missed.EventId))
             {
                 LogConnectionBufferOverflowed(logger, slot.UserId);
             }
@@ -284,7 +364,10 @@ internal sealed partial class LiveNoticeHub(
     {
         yield return new LiveNoticeFrame(
             LiveNoticeFrameKind.Ready,
-            ReconnectionInterval: TimeSpan.FromMilliseconds(settings.ReconnectRetryMilliseconds));
+            EventId: slot.LastEventIdAtOpen,
+            ReconnectionInterval: TimeSpan.FromMilliseconds(settings.ReconnectRetryMilliseconds),
+            Epoch: _epoch,
+            Resumed: slot.Resumed);
 
         var heartbeat = TimeSpan.FromSeconds(settings.HeartbeatSeconds);
 
@@ -366,6 +449,20 @@ internal sealed partial class LiveNoticeHub(
     private static bool HasAnyPermission(IReadOnlyCollection<string> requiredPermissions, HashSet<string> userPermissions) =>
         requiredPermissions.Count > 0 && requiredPermissions.Any(userPermissions.Contains);
 
+    // ExceptTargets: everyone but the targets, for the accounts a permission refresh could not compare (M14).
+    private sealed record BufferedNotice(
+        long EventId,
+        LiveNoticeResponse Payload,
+        LiveNoticeAudienceKind Audience,
+        IReadOnlyCollection<Guid> Targets,
+        IReadOnlyCollection<string> RequiredPermissions,
+        bool ExceptTargets = false)
+    {
+        public bool Reaches(Guid userId, HashSet<string> permissions) => ExceptTargets
+            ? !Targets.Contains(userId)
+            : MatchesAudience(Audience, Targets.Contains(userId), RequiredPermissions, permissions);
+    }
+
     private sealed class ConnectionLease(LiveNoticeHub hub, ConnectionSlot slot) : IAsyncDisposable
     {
         private int _disposed;
@@ -401,6 +498,11 @@ internal sealed partial class LiveNoticeHub(
         public DateTimeOffset? SessionExpiresAtUtc { get; } = sessionExpiresAtUtc;
 
         public bool DetachedFromHub { get; set; }
+
+        /// <summary>M14: whether this stream caught up on what its tab missed, and the last id published when it opened.</summary>
+        public bool Resumed { get; set; }
+
+        public long LastEventIdAtOpen { get; set; }
 
         public HashSet<string> Permissions
         {

@@ -31,6 +31,22 @@ internal sealed class PermissionService(IPermissionReader reader, IPermissionCat
         return permissions;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyCollection<string>>> GetPermissionsForUsersAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        Guid[] missing = [.. userIds.Distinct().Where(userId => !_byUser.ContainsKey(userId))];
+        if (missing.Length > 0)
+        {
+            foreach (var (userId, granted) in await reader.ListPermissionsForUsersAsync(missing, cancellationToken))
+            {
+                _byUser[userId] = [.. catalog.Effective(granted).Order(StringComparer.Ordinal)];
+            }
+        }
+
+        return userIds.Distinct().ToDictionary(userId => userId, userId => _byUser[userId]);
+    }
+
     public async Task<bool> HasPermissionAsync(Guid userId, string permission, CancellationToken cancellationToken) =>
         (await GetPermissionsAsync(userId, cancellationToken)).Contains(permission);
 }

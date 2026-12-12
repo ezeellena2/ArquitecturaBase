@@ -27,7 +27,7 @@ public sealed class LiveNoticeServiceTests
         var expiresAt = new DateTimeOffset(2026, 12, 8, 16, 0, 0, TimeSpan.Zero);
         _permissions.Permissions[user.Id] = ["users.read", "roles.read"];
 
-        var result = await Service(user.Id, expiresAt).OpenAsync(Ct);
+        var result = await Service(user.Id, expiresAt).OpenAsync(null, Ct);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(user.Id, _hub.LastUserId);
@@ -43,13 +43,27 @@ public sealed class LiveNoticeServiceTests
     {
         var inactive = _accounts.AddUser("inactivo@example.com", isActive: false);
 
-        var anonymousResult = await Service(userId: null).OpenAsync(Ct);
-        var unknownResult = await Service(Guid.CreateVersion7()).OpenAsync(Ct);
-        var inactiveResult = await Service(inactive.Id).OpenAsync(Ct);
+        var anonymousResult = await Service(userId: null).OpenAsync(null, Ct);
+        var unknownResult = await Service(Guid.CreateVersion7()).OpenAsync(null, Ct);
+        var inactiveResult = await Service(inactive.Id).OpenAsync(null, Ct);
 
         Assert.Equal(UserErrors.NotFoundCode, anonymousResult.Error.Code);
         Assert.Equal(UserErrors.NotFoundCode, unknownResult.Error.Code);
         Assert.Equal(UserErrors.NotFoundCode, inactiveResult.Error.Code);
+        Assert.Null(_hub.LastUserId);
+    }
+
+    [Fact]
+    public async Task A_full_hub_answers_before_reading_the_account_or_its_permissions()
+    {
+        _hub.Full = LiveNoticeErrors.TooManyConnections(5);
+
+        // M14: every attempt the hub turned away used to read the account and its permissions first. Now an unknown account
+        // at a full hub gets 429, not 404: nothing was read before checking the room.
+        var result = await Service(Guid.CreateVersion7()).OpenAsync(null, Ct);
+
+        Assert.Equal(LiveNoticeErrors.ConnectionLimitExceededCode, result.Error.Code);
+        Assert.Equal(0, _permissions.Reads);
         Assert.Null(_hub.LastUserId);
     }
 
@@ -59,7 +73,7 @@ public sealed class LiveNoticeServiceTests
         var user = _accounts.AddUser("operador@example.com");
         _hub.NextFailure = LiveNoticeErrors.TooManyConnections(5);
 
-        var result = await Service(user.Id).OpenAsync(Ct);
+        var result = await Service(user.Id).OpenAsync(null, Ct);
 
         Assert.True(result.IsFailure);
         Assert.Equal(LiveNoticeErrors.ConnectionLimitExceededCode, result.Error.Code);
@@ -78,9 +92,13 @@ public sealed class LiveNoticeServiceTests
     private sealed class StubPermissionService : IPermissionService
     {
         public Dictionary<Guid, IReadOnlyCollection<string>> Permissions { get; } = [];
+        public int Reads { get; private set; }
 
-        public Task<IReadOnlyCollection<string>> GetPermissionsAsync(Guid userId, CancellationToken cancellationToken) =>
-            Task.FromResult(Permissions.TryGetValue(userId, out var granted) ? granted : (IReadOnlyCollection<string>)[]);
+        public Task<IReadOnlyCollection<string>> GetPermissionsAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(Permissions.TryGetValue(userId, out var granted) ? granted : (IReadOnlyCollection<string>)[]);
+        }
 
         public async Task<bool> HasPermissionAsync(Guid userId, string permission, CancellationToken cancellationToken) =>
             (await GetPermissionsAsync(userId, cancellationToken)).Contains(permission, StringComparer.Ordinal);
@@ -92,11 +110,15 @@ public sealed class LiveNoticeServiceTests
         public IReadOnlySet<string>? LastPermissions { get; private set; }
         public DateTimeOffset? LastExpiresAtUtc { get; private set; }
         public Error? NextFailure { get; set; }
+        public Error? Full { get; set; }
+
+        public Result CheckCapacity(Guid userId) => Full is { } error ? error : Result.Success();
 
         public Result<LiveNoticeStreamResponse> TryOpen(
             Guid userId,
             IReadOnlySet<string> effectivePermissions,
-            DateTimeOffset? sessionExpiresAtUtc)
+            DateTimeOffset? sessionExpiresAtUtc,
+            LiveNoticeResumePoint? resumeFrom = null)
         {
             LastUserId = userId;
             LastPermissions = effectivePermissions;
