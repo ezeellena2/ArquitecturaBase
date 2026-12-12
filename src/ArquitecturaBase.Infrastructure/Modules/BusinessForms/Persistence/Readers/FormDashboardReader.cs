@@ -12,7 +12,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 /// filtered response ids without running it, checks its shape (<see cref="FormRecordNavigationSql.Ids"/>), keeps its typed
 /// parameters and adds up in fixed SQL, one statement per family. The measures, the period, the zone, the first buckets, the labels
 /// and the cap of named options go as parameters, never as text. Every sum, average, minimum and maximum goes through
-/// <see cref="Fit"/>: what a C# decimal cannot hold comes back null with its mark, so one value never breaks the rest.
+/// <see cref="Fit"/>: what a C# decimal cannot hold comes back null with its mark, so one value never breaks the rest. Every join
+/// to the responses and their values also names the form (<c>@dashboard_definition</c>), so PostgreSQL reads the form's rows by an
+/// index that starts with <c>DefinitionId</c> and never the other forms' (A4 of the review of 2026-12-12).
 /// </summary>
 internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFormDashboardReader
 {
@@ -28,7 +30,7 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
                 MIN(record."SubmittedAtUtc") AS "FirstAtUtc", MAX(record."SubmittedAtUtc") AS "LastAtUtc", NULL::numeric AS "Total",
                 NULL::numeric AS "Average", NULL::numeric AS "Minimum", NULL::numeric AS "Maximum", false AS "Overflow",
                 NULL::date AS "FirstDate", NULL::date AS "LastDate"
-            FROM matching JOIN "BusinessFormRecords" AS record ON record."Id" = matching."Id"
+            FROM matching {RecordJoin("matching.\"Id\"")}
             UNION ALL
             SELECT 'measure', measured."FieldId", measured."CurrencyId", measured."Count", NULL, NULL, {Fit(total)}, {Fit(average)},
                 {Fit(minimum)}, {Fit(maximum)}, {Over(total)} OR {Over(average)} OR {Over(minimum)} OR {Over(maximum)}, NULL, NULL
@@ -42,7 +44,7 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
             UNION ALL
             SELECT 'date', answer."FieldId", NULL, COUNT(*)::integer, NULL, NULL, NULL, NULL, NULL, NULL, false,
                 MIN(answer."DateValue"), MAX(answer."DateValue")
-            FROM matching JOIN "BusinessFormRecordValues" AS answer ON answer."RecordId" = matching."Id"
+            FROM matching {AnswerJoin("matching.\"Id\"")}
             WHERE answer."FieldId" = ANY(@dashboard_dates) AND answer."DateValue" IS NOT NULL
             GROUP BY answer."FieldId"
             """, [.. Measures(measures), Uuids("dashboard_dates", dateFieldIds)]).ToListAsync(cancellationToken);
@@ -62,7 +64,7 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
         var rows = await Query<BucketSqlRow>(definition, filter, $"""
             , bucketed AS (
                 SELECT record."Id", (date_trunc(@dashboard_period, record."SubmittedAtUtc" AT TIME ZONE @dashboard_zone))::date AS "Start"
-                FROM matching JOIN "BusinessFormRecords" AS record ON record."Id" = matching."Id")
+                FROM matching {RecordJoin("matching.\"Id\"")})
             SELECT bucketed."Start", NULL::uuid AS "MeasureId", NULL::uuid AS "CurrencyId", COUNT(*)::integer AS "Count", NULL::numeric AS "Total",
                 false AS "Overflow"
             FROM bucketed
@@ -94,7 +96,7 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
             , dated AS (
                 SELECT answer."RecordId", answer."FieldId", (date_trunc(@dashboard_period, answer."DateValue"::timestamp))::date AS "Start"
                 FROM matching
-                JOIN "BusinessFormRecordValues" AS answer ON answer."RecordId" = matching."Id"
+                {AnswerJoin("matching.\"Id\"")}
                 JOIN UNNEST(@dashboard_dates, @dashboard_firsts) AS shown("FieldId", "First") ON shown."FieldId" = answer."FieldId"
                 WHERE answer."DateValue" IS NOT NULL AND (date_trunc(@dashboard_period, answer."DateValue"::timestamp))::date >= shown."First")
             SELECT dated."FieldId", dated."Start", NULL::uuid AS "MeasureId", NULL::uuid AS "CurrencyId", COUNT(*)::integer AS "Count",
@@ -133,7 +135,7 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
             , picked AS (
                 SELECT DISTINCT answer."FieldId", COALESCE(answer."ChoiceId"::text, CASE WHEN answer."BooleanValue" THEN 'true' ELSE 'false' END) AS "Key",
                     answer."RecordId"
-                FROM matching JOIN "BusinessFormRecordValues" AS answer ON answer."RecordId" = matching."Id"
+                FROM matching {AnswerJoin("matching.\"Id\"")}
                 WHERE answer."FieldId" = ANY(@dashboard_fields) AND (answer."ChoiceId" IS NOT NULL OR answer."BooleanValue" IS NOT NULL)),
             labeled AS (
                 SELECT named."FieldId", named."Key", MIN(named."Label") AS "Label"
@@ -176,7 +178,6 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
                 new("dashboard_labels", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(labels.Select(label =>
                     new { fieldId = label.FieldId, key = label.Key, label = label.Label }), JsonSerializerOptions.Web) },
                 new("dashboard_presentations", NpgsqlDbType.Jsonb) { Value = FormResponseQuery.Presentations(definition, filter.DisplayCulture) },
-                new("dashboard_definition", NpgsqlDbType.Uuid) { Value = definition.Id },
                 new("dashboard_owner", NpgsqlDbType.Uuid) { Value = (object?)filter.OwnerUserId ?? DBNull.Value }])
             .ToListAsync(cancellationToken);
         return rows.GroupBy(row => row.FieldId).Select(question => new FormDashboardDistributionRow(question.Key,
@@ -206,10 +207,10 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
         CancellationToken cancellationToken)
     {
         // A tie at the cut goes by name; a deleted account keeps its responses without a name, as in the sheet.
-        var rows = await Query<ActorSqlRow>(definition, filter, """
+        var rows = await Query<ActorSqlRow>(definition, filter, $"""
             , counted AS (
                 SELECT record."ActorUserId", COUNT(*)::integer AS "Count"
-                FROM matching JOIN "BusinessFormRecords" AS record ON record."Id" = matching."Id"
+                FROM matching {RecordJoin("matching.\"Id\"")}
                 GROUP BY record."ActorUserId"),
             ranked AS (
                 SELECT counted."ActorUserId", person."DisplayName", counted."Count",
@@ -236,24 +237,34 @@ internal sealed class FormDashboardReader(ApplicationDbContext dbContext) : IFor
     /// <summary>
     /// A statement over the filtered responses: <c>matching</c> holds their ids, from the sheet's filter compiled by EF (its shape
     /// checked) with its parameters cloned, and <paramref name="sql"/> follows it (with <c>, name AS (…)</c> it adds its own common
-    /// table expressions).
+    /// table expressions). <c>@dashboard_definition</c> is the form, for the joins of <see cref="RecordJoin"/> and
+    /// <see cref="AnswerJoin"/> and the labels.
     /// </summary>
     private IQueryable<TRow> Query<TRow>(FormResponseDefinitionRow definition, ListFormRecordsRequest filter, string sql, params NpgsqlParameter[] parameters)
     {
         using var command = FormResponseQuery.Filter(dbContext, definition, filter).Select(record => record.Id).CreateDbCommand();
         var matching = FormRecordNavigationSql.Ids(command.CommandText);
-        var arguments = command.Parameters.Cast<NpgsqlParameter>().Select(parameter => (object)parameter.Clone()).Concat(parameters).ToArray();
+        var arguments = command.Parameters.Cast<NpgsqlParameter>().Select(parameter => (object)parameter.Clone())
+            .Append(new NpgsqlParameter("dashboard_definition", NpgsqlDbType.Uuid) { Value = definition.Id }).Concat(parameters).ToArray();
         // EF reads the text as a format string: the braces of the compiled filter are escaped, as in the sheet's navigation.
         var text = ("WITH matching (\"Id\") AS (\n" + matching + "\n)\n" + sql).ReplaceLineEndings("\n")
             .Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
         return dbContext.Database.SqlQueryRaw<TRow>(text, arguments);
     }
 
+    // The response of a matching id and the answers of a response, by the form and the id: with the form first, PostgreSQL reads them
+    // by an index of the form (its key, its dates or its values by question) and never walks the other forms' rows.
+    private static string RecordJoin(string recordId) =>
+        $"""JOIN "BusinessFormRecords" AS record ON record."DefinitionId" = @dashboard_definition AND record."Id" = {recordId}""";
+
+    private static string AnswerJoin(string recordId) =>
+        $"""JOIN "BusinessFormRecordValues" AS answer ON answer."DefinitionId" = @dashboard_definition AND answer."RecordId" = {recordId}""";
+
     // The answers of the measures of each response with its currency: null without a currency question or with it left empty. The
     // currency is one index probe by response and question (LIMIT 1 keeps it a lookup of its own; without a currency question it
     // finds nothing at once).
     private static string MeasureJoin(string recordId) => $"""
-        JOIN "BusinessFormRecordValues" AS answer ON answer."RecordId" = {recordId}
+        {AnswerJoin(recordId)}
         JOIN UNNEST(@dashboard_measures, @dashboard_currencies) AS measure("FieldId", "CurrencyFieldId") ON measure."FieldId" = answer."FieldId"
         LEFT JOIN LATERAL (
             SELECT chosen."ChoiceId" FROM "BusinessFormRecordValues" AS chosen

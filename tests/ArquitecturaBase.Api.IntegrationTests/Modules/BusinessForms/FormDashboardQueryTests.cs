@@ -2,6 +2,7 @@ using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -21,6 +22,8 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
 {
     private const string Zone = "America/Argentina/Buenos_Aires";
     private const int CatalogResponses = 72;
+    private const int OwnResponses = 2_000;
+    private const int OtherResponses = 20_000;
     private static readonly DateTime October = new(2026, 10, 1, 3, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime November = new(2026, 11, 1, 3, 0, 0, DateTimeKind.Utc);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -93,6 +96,28 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
         Assert.Matches("""WHERE reference\."DefinitionId" = @dashboard_definition\s+AND record\."DefinitionId" = @dashboard_definition""", distributions.Sql);
         Assert.Equal(large, Assert.Single(distributions.Parameters, parameter => parameter.ParameterName == "dashboard_definition").Value);
         await ExplainAsync(statements.MaxBy(command => command.Sql.Length)!);
+    }
+
+    // EC-4 (A4 of the review of 2026-12-12): while another form grows from 10.000 to 20.000 responses, every statement of the
+    // dashboard (with the period's range and without it, as the front asks by default) and of the sheet's text search reads only
+    // this form's rows: no scan of the responses, their values or their references is sequential or reads, in one execution, more
+    // rows than the form has there. With 10.000 beside it, joining without the form made PostgreSQL scan every form, as the review
+    // measured; with 20.000 it picked lookups by key on its own. Rows and plans, never times: the test PostgreSQL runs with JIT on.
+    [Fact]
+    public async Task The_dashboard_and_the_text_search_read_only_the_rows_of_the_form_while_another_form_grows_to_twenty_thousand()
+    {
+        var publisher = await FormDashboardScenario.PersonAsync(factory, "Volumen del tablero", [BusinessFormsPermissions.RecordsRead], Ct);
+        var catalogId = await FormDashboardScenario.CatalogAsync(factory, Ct);
+        var items = Enumerable.Range(0, 30)
+            .Select(index => new FormDashboardItem(catalogId, Guid.NewGuid(), $"Opción {index:00}", $"Option {index:00}")).ToArray();
+        var own = await VolumeFormAsync(publisher, items);
+        await AddVolumeAsync(own, publisher, items, 0, OwnResponses);
+        var other = await VolumeFormAsync(publisher, items);
+        foreach (var (from, to) in new[] { (0, OtherResponses / 2), (OtherResponses / 2, OtherResponses) })
+        {
+            await AddVolumeAsync(other, publisher, items, from, to);
+            await AssertReadsOnlyTheFormAsync(own);
+        }
     }
 
     [Fact]
@@ -207,8 +232,93 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
         return definitionId;
     }
 
-    // The reads of FormDashboardService, in its order, for October by day: each one recorded as PostgreSQL received it.
-    private Task<IReadOnlyList<FormResponseRecordedCommand>> DashboardCommandsAsync(Guid definitionId) => factory.ExecuteScopeAsync(async services =>
+    // A form like the one the review measured: two numbers, a choice, a date, a catalog question and a note.
+    private async Task<VolumeForm> VolumeFormAsync(Guid publisher, FormDashboardItem[] items)
+    {
+        var choices = new[] { FormDashboardScenario.Choice("Uno", "One"), FormDashboardScenario.Choice("Dos", "Two"), FormDashboardScenario.Choice("Tres", "Three") };
+        CanonicalFormField[] fields =
+        [
+            FormDashboardScenario.Field("decimal", "Monto", "Amount"),
+            FormDashboardScenario.Field("decimal", "Cantidad", "Quantity"),
+            FormDashboardScenario.Field("choice", "Tipo", "Kind", choices),
+            FormDashboardScenario.Field("date", "Fecha", "Date"),
+            FormDashboardScenario.Field("choice", "Banco", "Bank", catalog: items[0].CatalogId),
+            FormDashboardScenario.Field("longText", "Nota", "Note"),
+        ];
+        return new(await FormDashboardScenario.FormAsync(factory, publisher, fields, Ct), fields, choices);
+    }
+
+    // Its responses from one index to another, a minute apart from October 1 on, saved by thousands so each save tracks few entities;
+    // every question answered and a third of the notes saying «nota».
+    private async Task AddVolumeAsync(VolumeForm form, Guid publisher, FormDashboardItem[] items, int from, int to)
+    {
+        for (var offset = from; offset < to; offset += 5_000)
+            await FormDashboardScenario.AddAsync(factory, form.DefinitionId, [.. Enumerable.Range(offset, Math.Min(5_000, to - offset)).Select(index =>
+                new FormDashboardRecord(publisher, October.AddMinutes(index), [
+                    new(form.Fields[0], Number: index % 997),
+                    new(form.Fields[1], Number: index % 13),
+                    new(form.Fields[2], Choice: form.Choices[index % 3].ChoiceId),
+                    new(form.Fields[3], Date: new DateOnly(2026, 9, 1).AddDays(index % 30)),
+                    new(form.Fields[4], Item: items[index % items.Length]),
+                    new(form.Fields[5], Text: Noted(index) ? $"Una nota del día {index}" : $"Sin novedades {index}"),
+                ]))], Ct);
+    }
+
+    private static bool Noted(int index) => index % 3 == 0;
+
+    // After ANALYZE, each read of the dashboard (by day for October and without a range) and of the sheet's text search: none scans
+    // the responses, their values or their references, nor reads in one execution more rows than the form has there.
+    private async Task AssertReadsOnlyTheFormAsync(VolumeForm form)
+    {
+        await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlRawAsync("""
+            ANALYZE "BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences"
+            """, Ct));
+        var ranged = await DashboardCommandsAsync(form.DefinitionId, OwnResponses, readsOnly: true);
+        Assert.Equal(6, ranged.Count(command => command.Sql.Contains("WITH matching", StringComparison.Ordinal)));
+        var unranged = await DashboardCommandsAsync(form.DefinitionId, OwnResponses, ranged: false, readsOnly: true);
+        var search = await SearchCommandsAsync(form.DefinitionId, "nota", Enumerable.Range(0, OwnResponses).Count(Noted));
+        var scope = new Dictionary<string, long>
+        {
+            ["BusinessFormRecords"] = OwnResponses,
+            ["BusinessFormRecordValues"] = OwnResponses * (long)form.Fields.Length,
+            ["BusinessFormRecordReferences"] = OwnResponses,
+        };
+        // Every statement of the dashboard and of the sheet's page that reads them.
+        var statements = ranged.Concat(unranged).Concat(search)
+            .Where(command => scope.Keys.Any(table => command.Sql.Contains($"\"{table}\"", StringComparison.Ordinal))).ToArray();
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            await db.Database.OpenConnectionAsync(Ct);
+            var connection = db.Database.GetDbConnection();
+            foreach (var statement in statements)
+                await ExplainPlanAssert.AssertReadsWithinScopeAsync(connection, statement.Sql, statement.Parameters, scope, Ct);
+        });
+    }
+
+    private sealed record VolumeForm(Guid DefinitionId, CanonicalFormField[] Fields, CanonicalFormChoice[] Choices);
+
+    // The sheet's first page with a text search, as FormResponseReader reads it: each statement recorded as PostgreSQL received it.
+    private Task<IReadOnlyList<FormResponseRecordedCommand>> SearchCommandsAsync(Guid definitionId, string search, int expected) =>
+        factory.ExecuteScopeAsync(async services =>
+        {
+            var recorder = new FormResponseCommandRecorder();
+            await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
+                services.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
+            var reader = new FormResponseReader(db, new FormRecordReader(db));
+            var definition = await reader.FindDefinitionAsync(definitionId, Ct);
+            Assert.NotNull(definition);
+            recorder.Commands.Clear();
+            var page = await reader.ListAsync(definition, new ListFormRecordsRequest { DisplayCulture = "es", Search = search }, Ct);
+            Assert.Equal(expected, page.TotalCount);
+            Assert.Equal(PagedRequest.DefaultPageSize, page.Items.Count);
+            return (IReadOnlyList<FormResponseRecordedCommand>)recorder.Commands.ToArray();
+        });
+
+    // The reads of FormDashboardService, in its order, by day for October or, without a range (the front's default), for every
+    // response and without the totals of the range before: each one recorded as PostgreSQL received it, from the reading of the
+    // form on or, with readsOnly, only the dashboard's.
+    private Task<IReadOnlyList<FormResponseRecordedCommand>> DashboardCommandsAsync(Guid definitionId, int count = 40, bool ranged = true,
+        bool readsOnly = false) => factory.ExecuteScopeAsync(async services =>
     {
         var recorder = new FormResponseCommandRecorder();
         await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
@@ -217,24 +327,29 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
         var reader = new FormDashboardReader(db);
         var definition = await responses.FindDefinitionAsync(definitionId, Ct);
         Assert.NotNull(definition);
+        if (readsOnly) recorder.Commands.Clear();
         var plan = FormDashboardPolicy.Plan(definition, "es", new Dictionary<Guid, Guid>());
-        var filter = new ListFormRecordsRequest { DisplayCulture = "es", ReceivedFromUtc = October, ReceivedToUtc = November };
+        var filter = ranged ? new ListFormRecordsRequest { DisplayCulture = "es", ReceivedFromUtc = October, ReceivedToUtc = November }
+            : new ListFormRecordsRequest { DisplayCulture = "es" };
         var totals = await reader.FindTotalsAsync(definition, filter, plan.Measures, plan.Dates.Select(date => date.FieldId).ToArray(), Ct);
-        await reader.FindTotalsAsync(definition, filter with { ReceivedFromUtc = new DateTime(2026, 9, 1, 3, 0, 0, DateTimeKind.Utc), ReceivedToUtc = October },
-            plan.Measures, [], Ct);
+        if (ranged)
+            await reader.FindTotalsAsync(definition, filter with { ReceivedFromUtc = new DateTime(2026, 9, 1, 3, 0, 0, DateTimeKind.Utc), ReceivedToUtc = October },
+                plan.Measures, [], Ct);
         var buckets = await reader.ListBucketsAsync(definition, filter, new("day", Zone, new DateOnly(2026, 10, 1)), plan.Measures, Ct);
         var dated = await reader.ListDateBucketsAsync(definition, filter, "day",
             totals.Dates.Select(date => new FormDashboardDateWindow(date.FieldId, date.First)).ToArray(), plan.Measures, Ct);
         var distributions = await reader.ListDistributionsAsync(definition, filter, plan.Questions.Select(question => question.FieldId).ToArray(),
             FormDashboardPolicy.ChoiceLabels(plan), plan.Measures, FormDashboardPolicy.Top, Ct);
+        var items = FormDashboardPolicy.CatalogItems(plan, distributions, totals);
+        if (items.ItemIds.Count > 0) await reader.ListCatalogLabelsAsync(definition, filter, items.FieldIds, items.ItemIds, Ct);
         var actors = await reader.FindActorsAsync(definition, filter, FormDashboardPolicy.Top, Ct);
         await reader.ListStatesAsync(definition, filter, Ct);
         // Everything was read: every number by its own, every choice and every date.
-        Assert.Equal((40, plan.Numbers.Count, plan.Dates.Count), (totals.Count, totals.Measures.Count, totals.Dates.Count));
-        Assert.Equal(40, buckets.Sum(bucket => bucket.Count));
-        Assert.Equal(40 * plan.Dates.Count, dated.Sum(bucket => bucket.Count));
+        Assert.Equal((count, plan.Numbers.Count, plan.Dates.Count), (totals.Count, totals.Measures.Count, totals.Dates.Count));
+        Assert.Equal(count, buckets.Sum(bucket => bucket.Count));
+        Assert.Equal(count * plan.Dates.Count, dated.Sum(bucket => bucket.Count));
         Assert.Equal(plan.Questions.Count, distributions.Count);
-        Assert.Equal(40, Assert.Single(actors.People).Count);
+        Assert.Equal(count, Assert.Single(actors.People).Count);
         return (IReadOnlyList<FormResponseRecordedCommand>)recorder.Commands.ToArray();
     });
 

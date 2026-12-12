@@ -137,6 +137,70 @@ public static class ExplainPlanAssert
             $"Expected no Seq Scan on '{tableName}', but PostgreSQL planned a Seq Scan:{Environment.NewLine}{json}");
     }
 
+    /// <summary>
+    /// EC-4: ejecuta la sentencia con <c>EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)</c>, con sus parámetros exactos y el JIT apagado como
+    /// en Azure (cuentan el plan y sus filas, no los tiempos), y exige que ningún recorrido de las tablas de <paramref name="scopeRows"/>
+    /// sea secuencial ni lea en una ejecución más filas que las que el alcance tiene en esa tabla. Así lo que crece con otro alcance (las
+    /// respuestas de otro formulario) queda fuera del plan. Devuelve el plan.
+    /// </summary>
+    public static async Task<string> AssertReadsWithinScopeAsync(
+        DbConnection connection,
+        string sql,
+        IEnumerable<NpgsqlParameter> parameters,
+        IReadOnlyDictionary<string, long> scopeRows,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentNullException.ThrowIfNull(scopeRows);
+
+        string json;
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            await using (var jit = connection.CreateCommand())
+            {
+                jit.Transaction = transaction;
+                jit.CommandText = "SET LOCAL jit = off";
+                await jit.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using var explain = connection.CreateCommand();
+            explain.Transaction = transaction;
+            explain.CommandText = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql;
+            foreach (var parameter in parameters)
+            {
+                explain.Parameters.Add(parameter.Clone());
+            }
+
+            json = (string?)await explain.ExecuteScalarAsync(cancellationToken)
+                ?? throw new InvalidOperationException("PostgreSQL EXPLAIN returned no plan.");
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        using var document = JsonDocument.Parse(json);
+        var scans = FlattenNodes(document.RootElement[0].GetProperty("Plan"))
+            .Where(node => node.TryGetProperty("Relation Name", out var relation) && scopeRows.ContainsKey(relation.GetString()!))
+            .ToArray();
+        Assert.True(scans.Length > 0, $"EXPLAIN plan did not read any of {string.Join(", ", scopeRows.Keys)}. Plan:{Environment.NewLine}{json}");
+
+        foreach (var scan in scans)
+        {
+            var relation = scan.GetProperty("Relation Name").GetString()!;
+            var nodeType = scan.GetProperty("Node Type").GetString();
+            Assert.True(nodeType != "Seq Scan", $"Expected no Seq Scan on '{relation}', but PostgreSQL planned one:{Environment.NewLine}{json}");
+            // Per execution: PostgreSQL reports the rows of a node that runs in a loop as an average per loop.
+            var read = Rows(scan, "Actual Rows") + Rows(scan, "Rows Removed by Filter") + Rows(scan, "Rows Removed by Index Recheck");
+            Assert.True(read <= scopeRows[relation],
+                $"A {nodeType} on '{relation}' read {read} rows in one execution, more than the {scopeRows[relation]} of its scope:{Environment.NewLine}{json}");
+        }
+
+        return json;
+    }
+
+    private static double Rows(JsonElement node, string property) =>
+        node.TryGetProperty(property, out var value) ? value.GetDouble() : 0;
+
     private static IEnumerable<JsonElement> FlattenNodes(JsonElement node)
     {
         yield return node;

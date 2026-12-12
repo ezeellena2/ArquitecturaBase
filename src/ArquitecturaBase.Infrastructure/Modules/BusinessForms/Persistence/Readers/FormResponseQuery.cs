@@ -39,9 +39,11 @@ internal static class FormResponseQuery
         if (request.ReceivedToUtc is { } to) query = query.Where(record => record.SubmittedAtUtc < to);
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
+            // The form's values only (A4 of the review of 2026-12-12): with DefinitionId, PostgreSQL reads them by an index of the form.
             var pattern = LikePatterns.Contains(request.Search.Trim());
-            query = query.Where(record => dbContext.Set<BusinessFormRecordValue>().Any(value => value.RecordId == record.Id && value.Type == "longText"
-                && value.TextValue != null && EF.Functions.ILike(value.TextValue, pattern, LikePatterns.EscapeCharacter)));
+            var definitionId = definition.Id;
+            query = query.Where(record => dbContext.Set<BusinessFormRecordValue>().Any(value => value.DefinitionId == definitionId && value.RecordId == record.Id
+                && value.Type == "longText" && value.TextValue != null && EF.Functions.ILike(value.TextValue, pattern, LikePatterns.EscapeCharacter)));
         }
         foreach (var condition in request.Conditions.Where(condition => condition.FieldId != ignoredField))
         {

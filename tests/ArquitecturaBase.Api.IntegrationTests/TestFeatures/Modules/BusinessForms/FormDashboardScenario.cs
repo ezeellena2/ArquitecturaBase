@@ -97,7 +97,8 @@ internal static class FormDashboardScenario
                 var values = JsonSerializer.Serialize(seed.Answers.Select(answer => new
                 {
                     fieldId = answer.Field.FieldId,
-                    value = (object?)answer.Number ?? (object?)answer.Choice ?? (object?)answer.Flag ?? (object?)answer.Date ?? (object?)answer.Choices ?? answer.Item!.ItemId,
+                    value = (object?)answer.Number ?? (object?)answer.Choice ?? (object?)answer.Flag ?? (object?)answer.Date ?? (object?)answer.Choices
+                        ?? (object?)answer.Text ?? answer.Item!.ItemId,
                 }), SerializerOptions);
                 var record = BusinessFormRecord.Create(definitionId, versionId, definition.AllocateRecordNumber(), seed.Actor, receiptId, seed.SubmittedAtUtc, values);
                 ids.Add(record.Id);
@@ -112,7 +113,8 @@ internal static class FormDashboardScenario
                                 choiceId: choices[position], position: position));
                     else
                         db.Set<BusinessFormRecordValue>().Add(BusinessFormRecordValue.Create(record.Id, definitionId, answer.Field.FieldId, answer.Field.Type,
-                            decimalValue: answer.Number, dateValue: answer.Date, booleanValue: answer.Flag, choiceId: answer.Choice ?? answer.Item?.ItemId));
+                            textValue: answer.Text, decimalValue: answer.Number, dateValue: answer.Date, booleanValue: answer.Flag,
+                            choiceId: answer.Choice ?? answer.Item?.ItemId));
                     if (answer.Item is { } item)
                         db.Set<BusinessFormRecordReference>().Add(BusinessFormRecordReference.Create(record.Id, definitionId, answer.Field.FieldId, item.CatalogId, 1,
                             item.ItemId, item.Es, null, "Bancos", JsonSerializer.Serialize(new Dictionary<string, object>
@@ -145,6 +147,6 @@ internal sealed record FormDashboardRecord(Guid Actor, DateTime SubmittedAtUtc, 
     FormRecordState State = FormRecordState.Received);
 
 internal sealed record FormDashboardAnswer(CanonicalFormField Field, decimal? Number = null, Guid? Choice = null, bool? Flag = null, FormDashboardItem? Item = null,
-    DateOnly? Date = null, IReadOnlyList<Guid>? Choices = null);
+    DateOnly? Date = null, IReadOnlyList<Guid>? Choices = null, string? Text = null);
 
 internal sealed record FormDashboardItem(Guid CatalogId, Guid ItemId, string Es, string En);
