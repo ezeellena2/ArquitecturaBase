@@ -137,7 +137,7 @@ public sealed partial class WhatsAppFormSendingTests
         {
             var inbox = await CaptureAsync("reply-inbox-" + suffix,
                 client.GetAsync("/api/whatsapp/chats?pageSize=100", Ct), HttpStatusCode.OK);
-            var contact = inbox.GetProperty("page").GetProperty("items").EnumerateArray()
+            var contact = inbox.GetProperty("items").EnumerateArray()
                 .Single(item => item.GetProperty("id").GetGuid() == contactId);
             Assert.Equal(culture == "en" ? "Form response" : "Respuesta del formulario",
                 contact.GetProperty("preview").GetString());

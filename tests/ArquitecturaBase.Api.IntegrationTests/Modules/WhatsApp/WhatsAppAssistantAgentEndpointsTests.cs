@@ -260,8 +260,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         using var list = await host.SendAsync("GET", "/api/whatsapp/chats?page=1&pageSize=20&needsPerson=true", manager);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var chats = await list.ReadJsonAsync();
-        Assert.Equal(1, chats.GetProperty("needsPersonCount").GetInt32());
-        var chat = Assert.Single(chats.GetProperty("page").GetProperty("items").EnumerateArray());
+        Assert.False(chats.GetProperty("hasNext").GetBoolean());
+        var chat = Assert.Single(chats.GetProperty("items").EnumerateArray());
         Assert.Equal(("case", "Pide una persona"), (chat.GetProperty("needsPerson").GetProperty("reasonCode").GetString(),
             chat.GetProperty("needsPerson").GetProperty("reason").GetString()));
         await WhatsAppAssistantAgentContractCapture.WriteAsync(list, "chats-needs-person", Ct);

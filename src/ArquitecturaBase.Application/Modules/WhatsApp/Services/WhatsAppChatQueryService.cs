@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Globalization;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Common.Logging;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -22,10 +21,10 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
     public Task<Result<WhatsAppChatsResponse>> ListAsync(ListWhatsAppChatsRequest request, Guid actor, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<WhatsAppChatsResponse>>(logger, "ListWhatsAppChatsQuery", async () =>
     {
-        var page = await reader.ListChatsAsync(request, actor, cancellationToken);
-        var counts = await reader.CountChatsAsync(request, actor, cancellationToken);
-        return new WhatsAppChatsResponse(new PagedResult<WhatsAppChatResponse>(
-            [.. page.Items.Select(ToResponse)], page.Page, page.PageSize, page.TotalCount), counts.AllCount, counts.UnreadCount, counts.NeedsPersonCount);
+        // The reader reads one row more than the page: that row says another page follows, and it is not shown (A2).
+        var rows = await reader.ListChatsAsync(request, actor, cancellationToken);
+        return new WhatsAppChatsResponse([.. rows.Take(request.PageSize).Select(ToResponse)], request.Page, request.PageSize,
+            rows.Count > request.PageSize);
     });
 
     public Task<Result<WhatsAppThreadResponse>> GetThreadAsync(ListWhatsAppMessagesRequest request, Guid actor,

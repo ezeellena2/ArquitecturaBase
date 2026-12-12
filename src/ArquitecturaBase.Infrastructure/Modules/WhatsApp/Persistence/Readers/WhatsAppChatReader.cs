@@ -19,29 +19,19 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
             ["profileName"] = item => item.Contact.ProfileName,
         };
 
-    public async Task<PagedResult<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
     {
         var query = ChatContacts(request.Search, operatorUserId);
         if (request.UnreadOnly) { query = query.Where(item => item.Contact.LastInboundSequence > item.LastReadSequence); }
         if (request.NeedsPersonOnly) { query = query.Where(item => item.Contact.HandoffAtUtc != null); }
-        var total = await query.CountAsync(cancellationToken);
         var sort = SortDescriptor.Parse(request.Sort);
         var ordered = sort is null
             ? query.OrderByDescending(item => item.Contact.LastInboundAtUtc).ThenByDescending(item => item.Contact.Id)
             : query.ApplySort(sort, SortMap, new SortDescriptor("lastInboundAtUtc", true), item => item.Contact.Id);
-        var page = ordered.Skip(checked((request.Page - 1) * request.PageSize)).Take(request.PageSize);
-        var rows = await WithPreview(page).ToListAsync(cancellationToken);
-        return new PagedResult<WhatsAppChatRow>(rows, request.Page, request.PageSize, total);
-    }
-
-    public async Task<WhatsAppChatCounts> CountChatsAsync(ListWhatsAppChatsRequest request, Guid operatorUserId, CancellationToken cancellationToken)
-    {
-        // The counts remain available to existing clients. One aggregate reads contacts once for all three.
-        return await ChatContacts(request.Search, operatorUserId).GroupBy(_ => 1)
-            .Select(group => new WhatsAppChatCounts(group.Count(),
-                group.Count(item => item.Contact.LastInboundSequence > item.LastReadSequence),
-                group.Count(item => item.Contact.HandoffAtUtc != null)))
-            .SingleOrDefaultAsync(cancellationToken) ?? new WhatsAppChatCounts(0, 0, 0);
+        // One row more than the page says whether another one follows, without counting every contact (A2): every operator's
+        // inbox is read again on every notice.
+        var page = ordered.Skip(checked((request.Page - 1) * request.PageSize)).Take(request.PageSize + 1);
+        return await WithPreview(page).ToListAsync(cancellationToken);
     }
 
     public async Task<WhatsAppThreadRow?> FindThreadAsync(ListWhatsAppMessagesRequest request, Guid operatorUserId, CancellationToken cancellationToken)

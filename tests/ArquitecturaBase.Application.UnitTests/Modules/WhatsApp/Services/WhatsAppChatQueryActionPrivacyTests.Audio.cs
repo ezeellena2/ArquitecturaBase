@@ -32,6 +32,6 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
     {
         var host=new Host();host.Reader.AudioPreview=true;
         var result=await host.Service.ListAsync(new(),Guid.NewGuid(),Ct);
-        Assert.True(result.IsSuccess);Assert.Equal("Audio",Assert.Single(result.Value.Page.Items).Preview);
+        Assert.True(result.IsSuccess);Assert.Equal("Audio",Assert.Single(result.Value.Items).Preview);
     }
 }

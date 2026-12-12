@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -12,7 +13,9 @@ using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -23,7 +26,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
     private DateTime Now => MetaWebhook.TruncatedToSeconds(factory.Clock.GetUtcNow().UtcDateTime);
 
     [Fact]
-    public async Task The_first_inbox_page_and_delivered_message_lookup_use_indexes()
+    public async Task The_first_inbox_page_of_ten_thousand_contacts_reads_one_page_by_index_without_counting_them()
     {
         var now = Now;
         var actor = await OperatorAsync(WhatsAppPermissions.Read);
@@ -34,7 +37,7 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
             var db = services.GetRequiredService<ApplicationDbContext>();
             await using var transaction = await db.Database.BeginTransactionAsync(Ct);
             db.Add(contact);
-            for (var index = 1; index <= 2_000; index++)
+            for (var index = 1; index < 10_000; index++)
                 db.Add(WhatsAppContact.Create("5491100000002", null, "Older contact", now.AddSeconds(-index)));
             for (var index = 0; index < 2_000; index++)
             {
@@ -48,17 +51,55 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
             CapturedSqlCommand pageCommand;
             using (var sql = factory.CaptureSqlCommands())
             {
-                var page = await services.GetRequiredService<IWhatsAppChatReader>()
+                var rows = await services.GetRequiredService<IWhatsAppChatReader>()
                     .ListChatsAsync(new ListWhatsAppChatsRequest { Page = 1, PageSize = 20 }, actor, Ct);
-                Assert.Equal(20, page.Items.Count);
-                pageCommand = Assert.Single(sql.Commands, command => command.CommandText.Contains("ORDER BY", StringComparison.Ordinal));
+                // A2 (2026-12-12): the page alone, without a count of every contact; one row more says another page follows.
+                Assert.Equal(21, rows.Count);
+                pageCommand = Assert.Single(sql.Commands);
             }
             await ExplainPlanAssert.AssertNoSeqScanAsync(db, pageCommand, "WhatsAppContacts", Ct);
+            await AssertReadsAtMostAsync(db, pageCommand, "WhatsAppContacts", 21);
             await ExplainPlanAssert.AssertNoSeqScanOnTableAsync(db, db.Set<WhatsAppOutgoingMessage>().AsNoTracking()
                 .Where(item => item.ContactId == contact.Id && item.WaMessageId == providerId).Select(item => item.Id), "WhatsAppOutgoingMessages", Ct);
             await transaction.RollbackAsync(Ct);
             return true;
         });
+    }
+
+    [Fact]
+    public async Task An_inbox_page_says_whether_another_follows_in_two_sql_commands_without_counting_the_contacts()
+    {
+        var actor = await OperatorAsync(WhatsAppPermissions.Read);
+        var token = Guid.NewGuid().ToString("N")[..12];
+        // Older than any other test's contacts, so they never move another test's first page.
+        var since = new DateTime(2001, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        await factory.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            for (var index = 0; index < 21; index++)
+                db.Add(WhatsAppContact.Create(MetaWebhook.UniqueWaId(), null, $"Paginado {token} {index:00}", since.AddMinutes(index)));
+            await Task.CompletedTask;
+        });
+        using var client = factory.CreateClient();
+        var route = $"/api/whatsapp/chats?search={token}&pageSize=20";
+        using (var warm = await client.SendAsync(HttpMethod.Get, route, userId: actor.ToString()))
+            Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+
+        using var sql = factory.CaptureSqlCommands();
+        using var first = await client.SendAsync(HttpMethod.Get, route, userId: actor.ToString());
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        sql.AssertMaxCommands(2);
+        Assert.DoesNotContain(sql.Commands, command => System.Text.RegularExpressions.Regex.IsMatch(command.CommandText, @"^\s*SELECT\s+count\(",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        var page = await first.ReadJsonAsync();
+        Assert.Equal(["hasNext", "items", "page", "pageSize"], page.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(20, page.GetProperty("items").GetArrayLength());
+        Assert.True(page.GetProperty("hasNext").GetBoolean());
+
+        using var second = await client.SendAsync(HttpMethod.Get, route + "&page=2", userId: actor.ToString());
+        var last = await second.ReadJsonAsync();
+        Assert.Equal($"Paginado {token} 00", Assert.Single(last.GetProperty("items").EnumerateArray()).GetProperty("profileName").GetString());
+        Assert.False(last.GetProperty("hasNext").GetBoolean());
     }
 
     [Fact]
@@ -95,9 +136,14 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
         using var other = await client.SendAsync(HttpMethod.Get, $"/api/whatsapp/chats/{contactId}/messages", userId: second.ToString());
         Assert.Equal(0, (await after.ReadJsonAsync()).GetProperty("contact").GetProperty("unreadCount").GetInt32());
         Assert.Equal(1, (await other.ReadJsonAsync()).GetProperty("contact").GetProperty("unreadCount").GetInt32());
-        using var list = await client.SendAsync(HttpMethod.Get, "/api/whatsapp/chats?unreadOnly=true&pageSize=10", userId: second.ToString());
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.True((await list.ReadJsonAsync()).GetProperty("unreadCount").GetInt32() > 0);
+        // «Sin leer» is per operator too: the conversation is unread only for whoever did not read it.
+        var phone = await factory.ExecuteDbContextAsync(db => db.Set<WhatsAppContact>().Where(contact => contact.Id == contactId).Select(contact => contact.WaId).SingleAsync(Ct));
+        var unread = $"/api/whatsapp/chats?unreadOnly=true&search={phone}";
+        using var secondList = await client.SendAsync(HttpMethod.Get, unread, userId: second.ToString());
+        using var firstList = await client.SendAsync(HttpMethod.Get, unread, userId: first.ToString());
+        Assert.Equal(HttpStatusCode.OK, secondList.StatusCode);
+        Assert.Equal(contactId, Assert.Single((await secondList.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Empty((await firstList.ReadJsonAsync()).GetProperty("items").EnumerateArray());
     }
 
     [Fact]
@@ -394,6 +440,41 @@ public sealed partial class WhatsAppChatTests(ApiFactory factory)
         var olderIds = older.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("id").GetGuid()).ToArray();
         Assert.Equal(2, olderIds.Length);
         Assert.Empty(recentIds.Intersect(olderIds));
+    }
+
+    // What a statement reads of a table in one execution: what it returns plus what its filters discard, never by a Seq Scan. Run
+    // inside the test's own transaction, with the JIT off as in Azure, so it measures the rows the test seeded and then discards.
+    private static async Task AssertReadsAtMostAsync(ApplicationDbContext db, CapturedSqlCommand command, string table, long rows)
+    {
+        var connection = db.Database.GetDbConnection();
+        var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        await using (var jit = connection.CreateCommand())
+        {
+            jit.Transaction = transaction;
+            jit.CommandText = "SET LOCAL jit = off";
+            await jit.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var explain = connection.CreateCommand();
+        explain.Transaction = transaction;
+        explain.CommandText = "EXPLAIN (ANALYZE, FORMAT JSON) " + command.CommandText;
+        foreach (var parameter in command.Parameters)
+            explain.Parameters.Add(new NpgsqlParameter { ParameterName = parameter.ParameterName, DbType = parameter.DbType, Value = parameter.Value ?? DBNull.Value });
+        var json = (string)(await explain.ExecuteScalarAsync(Ct))!;
+        using var plan = JsonDocument.Parse(json);
+        var scans = Nodes(plan.RootElement[0].GetProperty("Plan"))
+            .Where(node => node.TryGetProperty("Relation Name", out var name) && name.GetString() == table).ToArray();
+        Assert.NotEmpty(scans);
+        foreach (var scan in scans)
+        {
+            Assert.NotEqual("Seq Scan", scan.GetProperty("Node Type").GetString());
+            var read = scan.GetProperty("Actual Rows").GetDouble()
+                + (scan.TryGetProperty("Rows Removed by Filter", out var removed) ? removed.GetDouble() : 0);
+            Assert.True(read <= rows, $"The page read {read} rows of {table}, more than {rows}:{Environment.NewLine}{json}");
+        }
+
+        static IEnumerable<JsonElement> Nodes(JsonElement node) =>
+            node.TryGetProperty("Plans", out var children) ? [node, .. children.EnumerateArray().SelectMany(Nodes)] : [node];
     }
 
     private async Task<(Guid ContactId, byte[] Payload)> ReceiveAsync()

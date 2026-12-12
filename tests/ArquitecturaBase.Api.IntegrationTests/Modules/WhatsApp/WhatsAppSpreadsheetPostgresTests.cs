@@ -72,7 +72,7 @@ public sealed class WhatsAppSpreadsheetPostgresTests(ApiFactory factory)
         Assert.Equal(("Spreadsheet", "Armame un catálogo con esta planilla", "clientes.csv"),
             (shown.GetProperty("kind").GetString(), shown.GetProperty("body").GetString(), shown.GetProperty("spreadsheetName").GetString()));
         using var listResponse = await client.GetAsync("/api/whatsapp/chats?pageSize=100", Ct);
-        var chat = (await listResponse.ReadJsonAsync()).GetProperty("page").GetProperty("items").EnumerateArray()
+        var chat = (await listResponse.ReadJsonAsync()).GetProperty("items").EnumerateArray()
             .Single(item => item.GetProperty("id").GetGuid() == person.ContactId);
         var preview = chat.GetProperty("preview").GetString();
         Assert.False(string.IsNullOrWhiteSpace(preview));

@@ -26,6 +26,6 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
     {
         var host=new Host();host.Reader.AssistantPreview=true;
         var result=await host.Service.ListAsync(new(),host.Presentation.Context.Operator.Id,Ct);
-        Assert.Equal("Mensaje del asistente",Assert.Single(result.Value.Page.Items).Preview);
+        Assert.Equal("Mensaje del asistente",Assert.Single(result.Value.Items).Preview);
     }
 }

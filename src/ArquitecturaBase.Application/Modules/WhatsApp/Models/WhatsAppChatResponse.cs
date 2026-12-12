@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -17,7 +16,11 @@ public record WhatsAppChatResponse(
 /// </summary>
 public sealed record WhatsAppNeedsPersonResponse(string ReasonCode, string? Reason, DateTime AtUtc);
 
-public sealed record WhatsAppChatsResponse(PagedResult<WhatsAppChatResponse> Page, int AllCount, int UnreadCount, int NeedsPersonCount = 0);
+/// <summary>
+/// A page of the inbox and whether another one follows (A2, 2026-12-12): every operator's inbox is read again on every notice, so it
+/// is read without counting every contact.
+/// </summary>
+public sealed record WhatsAppChatsResponse(IReadOnlyList<WhatsAppChatResponse> Items, int Page, int PageSize, bool HasNext);
 
 public sealed record WhatsAppMessageResponse(
     Guid Id, WhatsAppMessageDirection Direction, WhatsAppMessageKind Kind, string? Body, DateTime OccurredAtUtc,

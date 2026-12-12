@@ -24,7 +24,6 @@ public sealed record WhatsAppChatRow
     public string? HandoffReason { get; init; }
     public DateTime? HandoffAtUtc { get; init; }
 }
-public sealed record WhatsAppChatCounts(int AllCount, int UnreadCount, int NeedsPersonCount = 0);
 public sealed record WhatsAppMessageRow(
     Guid Id, WhatsAppMessageDirection Direction, WhatsAppMessageKind Kind, string? Body, DateTime OccurredAtUtc,
     long InboundSequence, Guid? OperatorUserId, WhatsAppMessageStatus? Status, int? ErrorCode,

@@ -45,6 +45,6 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
         host.Reader.SpreadsheetPreview = true;
         var result = await host.Service.ListAsync(new(), Guid.NewGuid(), Ct);
         Assert.True(result.IsSuccess);
-        Assert.Equal(preview, Assert.Single(result.Value.Page.Items).Preview);
+        Assert.Equal(preview, Assert.Single(result.Value.Items).Preview);
     }
 }

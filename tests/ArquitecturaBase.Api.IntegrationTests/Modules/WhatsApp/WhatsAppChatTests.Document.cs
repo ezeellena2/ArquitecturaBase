@@ -55,7 +55,7 @@ public sealed partial class WhatsAppChatTests
             using var list = await client.SendAsync(HttpMethod.Get, $"/api/whatsapp/chats?search={Uri.EscapeDataString(name)}", language: language,
                 userId: actor.ToString());
             Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-            var chat = Assert.Single((await list.ReadJsonAsync()).GetProperty("page").GetProperty("items").EnumerateArray());
+            var chat = Assert.Single((await list.ReadJsonAsync()).GetProperty("items").EnumerateArray());
             Assert.Equal(preview, chat.GetProperty("preview").GetString());
         }
     }

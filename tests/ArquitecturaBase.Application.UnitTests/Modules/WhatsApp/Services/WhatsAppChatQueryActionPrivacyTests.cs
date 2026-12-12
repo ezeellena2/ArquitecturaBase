@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -25,7 +24,7 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
         var host = new Host();
         var result = await host.Service.ListAsync(new(), Guid.NewGuid(), Ct);
         Assert.True(result.IsSuccess);
-        Assert.DoesNotContain(PrivateBody, Assert.Single(result.Value.Page.Items).Preview, StringComparison.Ordinal);
+        Assert.DoesNotContain(PrivateBody, Assert.Single(result.Value.Items).Preview, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -68,9 +67,10 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
         public string? TitlesJson { get; set; }
         public string? ReplyJson { get; set; }
         public IReadOnlyList<WhatsAppAssistantEventRow> Events { get; set; } = [];
+        // A2: the rows the inbox's reader returns, when a test needs more than the one contact.
+        public IReadOnlyList<WhatsAppChatRow>? Rows { get; set; }
         public WhatsAppChatRow Contact { get; } = new() { Id = Guid.NewGuid(), ProfileName = "Ana", PhoneNumber = "5493413654813", LastInboundAtUtc = Now, Preview = PrivateBody, PreviewIsFormAction = true };
-        public Task<PagedResult<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid actor, CancellationToken ct) => Task.FromResult(new PagedResult<WhatsAppChatRow>([PreviewKind is { } kind ? Contact with {PreviewIsFormAction=false,PreviewKind=kind}:AssistantPreview ? Contact with {PreviewIsFormAction=false,PreviewIsAssistant=true}:AudioPreview ? Contact with {PreviewIsFormAction=false,PreviewKind=WhatsAppMessageKind.Audio}:SpreadsheetPreview ? Contact with {PreviewIsFormAction=false,PreviewKind=WhatsAppMessageKind.Spreadsheet}:Contact], 1, 25, 1));
-        public Task<WhatsAppChatCounts> CountChatsAsync(ListWhatsAppChatsRequest request, Guid actor, CancellationToken ct) => Task.FromResult(new WhatsAppChatCounts(1, 0));
+        public Task<IReadOnlyList<WhatsAppChatRow>> ListChatsAsync(ListWhatsAppChatsRequest request, Guid actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<WhatsAppChatRow>>(Rows ?? [PreviewKind is { } kind ? Contact with {PreviewIsFormAction=false,PreviewKind=kind}:AssistantPreview ? Contact with {PreviewIsFormAction=false,PreviewIsAssistant=true}:AudioPreview ? Contact with {PreviewIsFormAction=false,PreviewKind=WhatsAppMessageKind.Audio}:SpreadsheetPreview ? Contact with {PreviewIsFormAction=false,PreviewKind=WhatsAppMessageKind.Spreadsheet}:Contact]);
         public Task<WhatsAppThreadRow?> FindThreadAsync(ListWhatsAppMessagesRequest request, Guid actor, CancellationToken ct) => Task.FromResult<WhatsAppThreadRow?>(Missing ? null : new(Contact,
             [Audio ?? new(Guid.NewGuid(), WhatsAppMessageDirection.Outbound, WhatsAppMessageKind.Text, PrivateBody, Now, 0, null, null, null, Origin: AssistantRow is null ? WhatsAppMessageOrigin.FormAction : WhatsAppMessageOrigin.Assistant) { Assistant=AssistantRow,QuickReplyTitlesJson=TitlesJson,AssistantReplyJson=ReplyJson }],
             [Outgoing ?? new(Guid.NewGuid(), Guid.NewGuid(), null, PrivateBody, Now, WhatsAppOutgoingMessageState.Pending, null, Origin: AssistantRow is null ? WhatsAppMessageOrigin.FormAction : WhatsAppMessageOrigin.Assistant) { Assistant=AssistantRow,QuickRepliesJson=TitlesJson is null?null:"[]",AssistantReplyJson=ReplyJson }], null, null) { AssistantEvents=Events });
