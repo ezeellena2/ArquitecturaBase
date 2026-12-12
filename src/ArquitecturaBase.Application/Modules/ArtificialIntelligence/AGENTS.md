@@ -1,6 +1,6 @@
 # Inteligencia artificial: módulo opcional
 
-Servicios independientes de conexión y de información del negocio; lectura, cambio, catálogo de modelos (`AiModelCatalogService`, no guarda) y prueba voluntaria (`AiConnectionCheckService`, coordinador de pasos con `AiConnectionCheckSteps` y `AiConnectionProbePolicy`, ADR 0046); helpers CandidatePolicy/ChangeRecorder. PUT usa un único OnSuccess con lock, deduplicación y comprobante atómico. La clave se cifra y se revela por su `AiCredentialScope` (proveedor y destino): nunca va a otro proveedor ni a otro destino. Logs sin payload. Puertos propios; el núcleo no lo nombra.
+Conexión e información del negocio: lectura, cambio (un OnSuccess con lock, deduplicación y comprobante), catálogo de modelos (no guarda) y prueba voluntaria (coordinador de pasos, ADR 0046). La clave se cifra por `AiCredentialScope`: nunca va a otro proveedor ni destino. Logs sin payload. Puertos propios; el núcleo no lo nombra.
 
 Las reglas de casos de uso y del aviso neutral postcommit están en [Services](Services/AGENTS.md).
 
@@ -53,7 +53,7 @@ ReadDocument (`document-read-v1@1`) es el otro propósito técnico: se acepta, e
 
 El cupo del actor se separa por canal y propósito capturados; instalación y capacidad siguen globales. Claim sólo necesita capacidad, no infiere un propósito y toma el primer pendiente que entiende (I4).
 
-El perfil de texto es `connection@1` (`AiAssistantTextProfilePolicy`, ADR 0046): sella adaptador, proveedor, modelo, revisión y `tools` observado o desconocido, y se revalida contra la conexión; un perfil listado viejo sólo termina sus turnos. Al capturar, el catálogo valida hasta dieciséis herramientas con las terminales, después de filtrar permisos y antes de aceptar trabajo.
+El perfil de texto es `connection@1` (ADR 0046): sella la conexión y se revalida; un perfil listado viejo sólo termina sus turnos. Al capturar, el catálogo valida hasta dieciséis herramientas con las terminales, después de filtrar permisos y antes de aceptar trabajo.
 
 AiAssistantProposalLookup (Channels) adapta IAssistantProposalLookup: busca el turno completo por el RequestId del actor, de Inicio o de su conversación propia en un canal (modo Asistente con Actor igual a Subject; otra conversación de canal conserva su regla de «la última»), revalida sello, acceso y reserva de permisos antes de descifrar y compara el Id de la propuesta observada. IsCurrent recorre los turnos posteriores de la conversación por página, del más nuevo al más viejo: la reemplaza una propuesta posterior de la misma capacidad o, si la propuesta es de su grupo, de cualquiera del grupo (un catálogo pedido después de un formulario no lo reemplaza). La procedencia usa SubmittedAtUtc del turno en Inicio y el instante sellado en un canal (sin él, ContentUnavailable). Devuelve el descriptor del archivo del turno, propio o heredado (clave, nombre, media type, tamaño y SHA-256): sólo ese turno, y sólo si tiene uno, pide lo sellado (ilegible: ContentUnavailable); los posteriores nunca.
 
