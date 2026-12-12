@@ -13,19 +13,22 @@ public sealed class WhatsAppLiveNoticeTypeSourceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public void Declares_whatsapp_chat_requiring_whatsapp_read_and_composes_with_permission_catalog()
+    [Theory]
+    [InlineData(WhatsAppLiveNotices.Chat)]
+    [InlineData(WhatsAppLiveNotices.Thread)]
+    [InlineData(WhatsAppLiveNotices.ReadState)]
+    public void Declares_each_chat_notice_requiring_whatsapp_read_and_composes_with_permission_catalog(string type)
     {
         var permissionCatalog = new PermissionCatalog([new WhatsAppPermissionCatalogSource()]);
         var source = new WhatsAppLiveNoticeTypeSource();
         var catalog = new LiveNoticeCatalog(permissionCatalog, [source]);
 
-        Assert.True(catalog.Contains(WhatsAppLiveNotices.Chat));
-        Assert.Equal([WhatsAppPermissions.Read], catalog.RequiredPermissions(WhatsAppLiveNotices.Chat));
+        Assert.True(catalog.Contains(type));
+        Assert.Equal([WhatsAppPermissions.Read], catalog.RequiredPermissions(type));
     }
 
     [Fact]
-    public async Task Completion_signal_publishes_whatsapp_chat_live_notice_alongside_wolverine_inbound_pending()
+    public async Task Completion_signal_publishes_a_thread_live_notice_alongside_wolverine_inbound_pending()
     {
         var contactId = Guid.CreateVersion7();
         var requestId = Guid.CreateVersion7();
@@ -41,8 +44,9 @@ public sealed class WhatsAppLiveNoticeTypeSourceTests
         var wolverine = Assert.Single(outbox.Published);
         Assert.Equal(new WhatsAppInboundPending(contactId), wolverine);
 
+        // Closing an operation changes the conversation's content, not its row in the inbox: only the open thread reads again.
         var live = Assert.Single(liveOutbox.Published);
-        Assert.Equal(WhatsAppLiveNotices.Chat, live.Type);
+        Assert.Equal(WhatsAppLiveNotices.Thread, live.Type);
         Assert.Equal(contactId, live.Id);
         Assert.Equal(LiveNoticeAudienceKind.Permitted, live.AudienceKind);
     }

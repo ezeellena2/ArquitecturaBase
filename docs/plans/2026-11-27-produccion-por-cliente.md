@@ -355,7 +355,8 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      trabajo, y `WhatsAppFlowRepliesPendingHandler` corre la vuelta, que dice si hace falta otra: enseguida si el
      lote vino lleno y, si no, cuando vence la próxima respuesta, también la que espera su reintento después de fallar
      (`WhatsAppFlowReplyRoundService`). `WhatsAppFlowRepliesStartup` avisa al arrancar si quedó alguna pendiente (ajuste del 2026-12-12, A1 de la revisión
-     integral: antes, una que fallaba esperaba a la próxima respuesta). Se borraron el worker y su señal.
+     integral: antes, una que fallaba esperaba a la próxima respuesta). Los avisos van de a uno, en la cola secuencial
+     `whatsapp-flow-replies`. Se borraron el worker y su señal.
    - **MW2b, la entrada, hecho el 2026-12-07.** `WhatsAppInboundPending(ContactId)` va en 64 colas secuenciales por
      contacto. Lo publican en su unidad de trabajo el guardado del webhook, el cierre de una operación de la IA (el puerto
      neutral pasa a la UoW del cierre y el canal encuentra el contacto por el pedido), aceptar una sugerencia, pedir una

@@ -48,6 +48,7 @@ public static class WhatsAppInfrastructureRegistration
     internal const string AccessQueue = "whatsapp-access";
     internal const string FlowsQueue = "whatsapp-flows";
     internal const string FlowDeprecationsQueue = "whatsapp-flow-deprecations";
+    internal const string FlowRepliesQueue = "whatsapp-flow-replies";
     internal const string InboundQueue = "whatsapp-inbound";
     internal const string OutgoingQueue = "whatsapp-outgoing";
 
@@ -378,6 +379,10 @@ public static class WhatsAppInfrastructureRegistration
 
                 // La implementación es interna: el código de Wolverine la pide al scope del mensaje en lugar de armarla.
                 wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowReplyRoundService>();
+
+                // De a uno: dos vueltas a la vez tomarían las mismas respuestas vencidas.
+                wolverine.LocalQueue(FlowRepliesQueue).Sequential();
+                wolverine.PublishMessage<WhatsAppFlowRepliesPending>().ToLocalQueue(FlowRepliesQueue);
             });
         }
     }

@@ -11,6 +11,8 @@ internal sealed class WhatsAppLiveNoticeTypeSource : ILiveNoticeTypeSource
         new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal)
         {
             [WhatsAppLiveNotices.Chat] = [WhatsAppPermissions.Read],
+            [WhatsAppLiveNotices.Thread] = [WhatsAppPermissions.Read],
+            [WhatsAppLiveNotices.ReadState] = [WhatsAppPermissions.Read],
         };
 
     public IReadOnlyDictionary<string, IReadOnlyCollection<string>> NoticePermissions => Declarations;

@@ -61,3 +61,15 @@ demora artificial entre el commit del servidor y lo que ve la persona.
   y acopla el canal común a los DTO de cada módulo.
 - **WebSockets / SignalR bidireccional:** innecesario para invalidaciones unidireccionales servidor → navegador; suma
   protocolo de negociación y estado que HTTP + SSE estándar resuelven con menos piezas.
+
+## Enmiendas
+
+**Enmienda (2026-12-12, A2 de la revisión integral del 12/12):** cada aviso le llega sólo a quien le cambia la pantalla, y
+el cliente los entrega juntos, una vez por ventana. Con diez mil contactos, cada aviso de WhatsApp hacía releer la bandeja a todos los
+operadores, y un turno del asistente suma de cinco a diez. En WhatsApp, `whatsapp.chat` (cambió la fila de la bandeja)
+llega a todos los que leen el chat; `whatsapp.thread` (estados de entrega, salidas en cola, formularios, el asistente) sólo
+refresca la conversación abierta; y `whatsapp.read-state`, lo leído, le llega sólo al operador que leyó. El cliente junta
+los avisos por `(tipo, id)` en una ventana de 300 ms (`LIVE_NOTICE_WINDOW_MS`) y vuelve a leer cada consulta una vez por
+ventana con `cancelRefetch: false`; si la consulta ya estaba leyendo, la espera y lee una vez más, para no quedarse con
+una lectura anterior al cambio. Lo prueban `WhatsAppLiveNoticesTests`, `liveNotices.test.ts` y el contador de
+`GET /api/whatsapp/chats` ante diez avisos (`WhatsAppChatLiveNotices.test.tsx`).

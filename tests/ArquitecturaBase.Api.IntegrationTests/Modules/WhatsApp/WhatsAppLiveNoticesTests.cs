@@ -27,23 +27,28 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
     private DateTime Now => MetaWebhook.TruncatedToSeconds(factory.Clock.GetUtcNow().UtcDateTime);
 
     [Fact]
-    public async Task Inbound_webhook_mark_read_outbound_send_and_delivery_status_emit_whatsapp_chat_only_to_permitted_operators()
+    public async Task An_inbound_message_reaches_every_permitted_operator_a_read_only_its_reader_and_sends_and_delivery_states_only_the_thread()
     {
-        var operatorWithRead = await CreateOperatorAsync(WhatsAppPermissions.Read, WhatsAppPermissions.Send);
+        var reader = await CreateOperatorAsync(WhatsAppPermissions.Read, WhatsAppPermissions.Send);
+        var colleague = await CreateOperatorAsync(WhatsAppPermissions.Read);
         var operatorWithoutRead = await CreateOperatorAsync(WhatsAppPermissions.ConfigureAssistant);
 
-        using var permittedCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var readerCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var colleagueCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         using var unpermittedCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         using var client = factory.CreateClient();
-        using var permittedRes = await client.SendAsync(AuthenticatedGet("/api/live-notices", operatorWithRead), HttpCompletionOption.ResponseHeadersRead, permittedCts.Token);
+        using var readerRes = await client.SendAsync(AuthenticatedGet("/api/live-notices", reader), HttpCompletionOption.ResponseHeadersRead, readerCts.Token);
+        using var colleagueRes = await client.SendAsync(AuthenticatedGet("/api/live-notices", colleague), HttpCompletionOption.ResponseHeadersRead, colleagueCts.Token);
         using var unpermittedRes = await client.SendAsync(AuthenticatedGet("/api/live-notices", operatorWithoutRead), HttpCompletionOption.ResponseHeadersRead, unpermittedCts.Token);
 
-        await using var permittedReader = await SseStreamReader.OpenAsync(permittedRes, Ct, permittedCts);
-        await using var unpermittedReader = await SseStreamReader.OpenAsync(unpermittedRes, Ct, unpermittedCts);
-        Assert.Equal("ready", (await permittedReader.ReadNextEventAsync(Ct)).Event);
-        Assert.Equal("ready", (await unpermittedReader.ReadNextEventAsync(Ct)).Event);
+        await using var readerStream = await SseStreamReader.OpenAsync(readerRes, Ct, readerCts);
+        await using var colleagueStream = await SseStreamReader.OpenAsync(colleagueRes, Ct, colleagueCts);
+        await using var unpermittedStream = await SseStreamReader.OpenAsync(unpermittedRes, Ct, unpermittedCts);
+        Assert.Equal("ready", (await readerStream.ReadNextEventAsync(Ct)).Event);
+        Assert.Equal("ready", (await colleagueStream.ReadNextEventAsync(Ct)).Event);
+        Assert.Equal("ready", (await unpermittedStream.ReadNextEventAsync(Ct)).Event);
 
-        // 1. Mensaje entrante por webhook.
+        // 1. An inbound message changes the conversation's row in the inbox: every operator with whatsapp.read hears it.
         var phone = MetaWebhook.UniqueWaId();
         var bsuid = MetaWebhook.UniqueBsuid();
         var inboundPayload = MetaWebhook.Build(
@@ -54,52 +59,77 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
         var contactId = await factory.ExecuteDbContextAsync(db =>
             db.Set<WhatsAppContact>().Where(contact => contact.WaId == phone).Select(contact => contact.Id).SingleAsync(Ct));
 
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.Chat, contactId);
+        await AssertNextNoticeAsync(colleagueStream, WhatsAppLiveNotices.Chat, contactId);
 
-        // 2. Marcar como leído.
+        // 2. A read changes only the unread count of whoever read: nobody else hears it.
         using var readResponse = await client.SendAsync(
             HttpMethod.Put,
             $"/api/whatsapp/chats/{contactId}/read",
             JsonContent.Create(new { throughSequence = 1 }),
-            userId: operatorWithRead.ToString("D", CultureInfo.InvariantCulture));
+            userId: reader.ToString("D", CultureInfo.InvariantCulture));
         Assert.Equal(HttpStatusCode.NoContent, readResponse.StatusCode);
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.ReadState, contactId);
 
-        // 3. Encolar respuesta manual del operador.
+        // 3. A queued reply and the start of its send are the conversation's content: only the open thread reads again.
         using var sentResponse = await client.SendAsync(
             HttpMethod.Post,
             $"/api/whatsapp/chats/{contactId}/messages",
             JsonContent.Create(new { requestId = Guid.NewGuid(), body = "Respuesta en vivo" }),
-            userId: operatorWithRead.ToString("D", CultureInfo.InvariantCulture));
+            userId: reader.ToString("D", CultureInfo.InvariantCulture));
         Assert.Equal(HttpStatusCode.Accepted, sentResponse.StatusCode);
         var operationId = (await sentResponse.ReadJsonAsync()).GetProperty("id").GetGuid();
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.Thread, contactId);
+        // The colleague's next notice is this one: the read never reached them.
+        await AssertNextNoticeAsync(colleagueStream, WhatsAppLiveNotices.Thread, contactId);
 
-        // 4. Confirmar salida a Meta y recibir estado "delivered".
         var reserved = await factory.ExecuteScopeAsync(async services =>
             (await services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(contactId, Ct)).Value.Operation);
         Assert.NotNull(reserved);
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.Thread, contactId);
+        await AssertNextNoticeAsync(colleagueStream, WhatsAppLiveNotices.Thread, contactId);
 
+        // 4. What went out is the conversation's newest message: its row in the inbox changes for everyone.
         var waMessageId = MetaWebhook.UniqueWaMessageId();
         await factory.ExecuteScopeAsync(services =>
             services.GetRequiredService<IWhatsAppChatDispatchService>()
                 .CompleteAsync(contactId, operationId, waMessageId, uncertain: false, Ct));
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.Chat, contactId);
+        await AssertNextNoticeAsync(colleagueStream, WhatsAppLiveNotices.Chat, contactId);
 
+        // 5. Meta's delivery state is shown only in the thread.
         await PostWebhookAsync(client, MetaWebhook.Build(statuses: [MetaWebhook.Status(waMessageId, "delivered", Now.AddSeconds(1))]));
-        await AssertNextChatNoticeAsync(permittedReader, contactId);
+        await AssertNextNoticeAsync(readerStream, WhatsAppLiveNotices.Thread, contactId);
+        await AssertNextNoticeAsync(colleagueStream, WhatsAppLiveNotices.Thread, contactId);
 
-        // El operador sin whatsapp.read nunca recibió ningún whatsapp.chat: al desactivarlo su stream cierra limpio sin avisos previos.
+        // The operator without whatsapp.read never heard any of them: deactivating them closes the stream with nothing before.
         await factory.InTransactionAsync(async services =>
         {
             await services.GetRequiredService<IUserRepository>().SetActiveAsync(operatorWithoutRead, isActive: false, Ct);
         });
-        Assert.Null(await unpermittedReader.TryReadNextEventAsync(Ct));
+        Assert.Null(await unpermittedStream.TryReadNextEventAsync(Ct));
     }
 
     [Fact]
-    public async Task Audio_transcription_and_manual_assistant_completion_emit_whatsapp_chat_and_rollback_emits_nothing()
+    public async Task A_message_whose_inbox_preview_changes_reaches_every_permitted_operator()
+    {
+        var operatorId = await CreateOperatorAsync(WhatsAppPermissions.Read);
+        var (contactId, messageId) = await AddStoredAudioAsync(Now);
+
+        using var sseCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var client = factory.CreateClient();
+        using var sseRes = await client.SendAsync(AuthenticatedGet("/api/live-notices", operatorId), HttpCompletionOption.ResponseHeadersRead, sseCts.Token);
+        await using var reader = await SseStreamReader.OpenAsync(sseRes, Ct, sseCts);
+        Assert.Equal("ready", (await reader.ReadNextEventAsync(Ct)).Event);
+
+        // Classifying the newest message as an access message hides it from the inbox's preview: the row changes, not only
+        // the thread (its delivery state, which the preview never reads, reaches only the thread).
+        await ChangeMessageAsync(messageId, message => message.Classify(WhatsAppMessagePurpose.Access, WhatsAppAccessEventKind.SignInCode));
+        await AssertNextNoticeAsync(reader, WhatsAppLiveNotices.Chat, contactId);
+    }
+
+    [Fact]
+    public async Task An_audio_transcription_request_and_a_manual_assistant_completion_refresh_only_the_thread_and_rollback_emits_nothing()
     {
         var operatorId = await CreateOperatorAsync(WhatsAppPermissions.Read);
         var (contactId, messageId) = await AddStoredAudioAsync(Now);
@@ -116,7 +146,7 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
             $"/api/whatsapp/chats/{contactId}/messages/{messageId}/audio-transcription",
             userId: operatorId.ToString("D", CultureInfo.InvariantCulture));
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        await AssertNextChatNoticeAsync(reader, contactId);
+        await AssertNextNoticeAsync(reader, WhatsAppLiveNotices.Thread, contactId);
 
         // 2. Completar transcripción del audio.
         await factory.InTransactionAsync(async services =>
@@ -126,7 +156,8 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
                 .SingleAsync(item => item.Id == messageId, Ct);
             Assert.True(message.CompleteAudio(message.AudioRequestId!.Value, "Texto transcripto del audio.", Now).IsSuccess);
         });
-        await AssertNextChatNoticeAsync(reader, contactId);
+        // Completing writes the message's text, a column the inbox's preview reads: the rule goes by column, so it reaches the inbox.
+        await AssertNextNoticeAsync(reader, WhatsAppLiveNotices.Chat, contactId);
 
         // 3. Rollback de cierre de operación Manual de IA: no emite ningún aviso.
         var rolledBackContactId = Guid.CreateVersion7();
@@ -146,7 +177,7 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
             Assert.True(failed.IsFailure);
         }
 
-        // 4. Commit de cierre de operación Manual de IA: emite whatsapp.chat con el contactId confirmado.
+        // 4. Commit de cierre de operación Manual de IA: emite whatsapp.thread con el contactId confirmado.
         await using (var commitScope = factory.Services.CreateAsyncScope())
         {
             var uow = commitScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
@@ -163,17 +194,25 @@ public sealed class WhatsAppLiveNoticesTests(ApiFactory factory)
             Assert.True(succeeded.IsSuccess);
         }
 
-        await AssertNextChatNoticeAsync(reader, contactId);
+        await AssertNextNoticeAsync(reader, WhatsAppLiveNotices.Thread, contactId);
     }
 
-    private static async Task AssertNextChatNoticeAsync(SseStreamReader reader, Guid expectedContactId)
+    private static async Task AssertNextNoticeAsync(SseStreamReader reader, string expectedType, Guid expectedContactId)
     {
         var evt = await reader.ReadNextEventAsync(Ct);
         Assert.Equal("notice", evt.Event);
         using var doc = JsonDocument.Parse(evt.Data);
-        Assert.Equal(WhatsAppLiveNotices.Chat, doc.RootElement.GetProperty("type").GetString());
+        Assert.Equal(expectedType, doc.RootElement.GetProperty("type").GetString());
         Assert.Equal(expectedContactId, doc.RootElement.GetProperty("id").GetGuid());
     }
+
+    private Task ChangeMessageAsync(Guid messageId, Action<WhatsAppMessage> change) =>
+        factory.InTransactionAsync(async services =>
+        {
+            var message = await services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppMessage>()
+                .SingleAsync(item => item.Id == messageId, Ct);
+            change(message);
+        });
 
     private static HttpRequestMessage AuthenticatedGet(string url, Guid userId)
     {

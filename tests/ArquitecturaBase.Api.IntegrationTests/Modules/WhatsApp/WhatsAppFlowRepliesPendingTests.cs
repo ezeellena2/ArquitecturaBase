@@ -18,7 +18,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
 /// ADR 0039 (MW2): una respuesta de Flow que guarda el webhook despierta a su handler de Wolverine, sin un worker que la
-/// busque cada 30 s, aunque la entrada de texto esté apagada; y si la vuelta pide otra enseguida, la hay. La vuelta es una
+/// busque cada 30 s, aunque la entrada de texto esté apagada; si la vuelta pide otra enseguida, la hay, y dos avisos no corren sus
+/// vueltas a la vez (van en una cola secuencial). La vuelta es una
 /// sonda: lo que hace con cada respuesta lo prueban sus tests. Al arrancar (A1), una respuesta que quedó pendiente se procesa sin
 /// un webhook nuevo, con el servicio real y en una base propia.
 /// </summary>
@@ -50,6 +51,23 @@ public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
         await PostFlowReplyAsync(api);
 
         Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
+    }
+
+    [Fact]
+    public async Task Two_notices_never_run_their_rounds_at_the_same_time()
+    {
+        var probe = new FlowReplyProbe([null, null]) { Hold = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        await using var api = Api(probe);
+
+        await PostFlowReplyAsync(api);
+        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+        await PostFlowReplyAsync(api);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+
+        Assert.Equal(1, probe.Rounds);
+        probe.Hold.SetResult();
+        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+        Assert.Equal(1, probe.MostAtOnce);
     }
 
     [Fact]
@@ -163,17 +181,44 @@ public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
         await db.Database.EnsureDeletedAsync(Ct);
     }
 
-    /// <summary>Cuenta las vueltas y devuelve, en orden, lo que el test pide que diga cada una.</summary>
+    /// <summary>
+    /// Cuenta las vueltas y cuántas corren a la vez, y devuelve, en orden, lo que el test pide que diga cada una; la primera puede
+    /// quedar retenida hasta que el test la suelte.
+    /// </summary>
     private sealed class FlowReplyProbe(TimeSpan?[] answers) : IWhatsAppFlowReplyRoundService
     {
         private readonly Channel<int> _rounds = Channel.CreateUnbounded<int>();
         private int _count;
+        private int _running;
+        private int _mostAtOnce;
 
-        public Task<TimeSpan?> ProcessPendingAsync(CancellationToken cancellationToken)
+        public TaskCompletionSource? Hold { get; init; }
+        public int Rounds => Volatile.Read(ref _count);
+        public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
+
+        public async Task<TimeSpan?> ProcessPendingAsync(CancellationToken cancellationToken)
         {
             var round = Interlocked.Increment(ref _count);
+            var running = Interlocked.Increment(ref _running);
+            InterlockedMax(ref _mostAtOnce, running);
             _rounds.Writer.TryWrite(round);
-            return Task.FromResult(round <= answers.Length ? answers[round - 1] : null);
+            try
+            {
+                if (round == 1 && Hold is { } hold) await hold.Task.WaitAsync(cancellationToken);
+                return round <= answers.Length ? answers[round - 1] : null;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _running);
+            }
+        }
+
+        private static void InterlockedMax(ref int target, int value)
+        {
+            int current;
+            while ((current = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, current) != current)
+            {
+            }
         }
 
         public async Task<bool> WaitForRoundsAsync(int count, TimeSpan patience, CancellationToken cancellationToken)
