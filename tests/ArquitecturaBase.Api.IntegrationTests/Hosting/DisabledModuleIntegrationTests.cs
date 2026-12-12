@@ -1,6 +1,8 @@
 using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Infrastructure.Jobs;
+using Hangfire;
+using Hangfire.Storage;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -74,6 +76,49 @@ public sealed class DisabledModuleIntegrationTests(ApiFactory factory)
         {
             using var result = await client.GetWithTokenAsync(route, tokens.AccessToken);
             Assert.True(result.StatusCode == HttpStatusCode.OK, $"{route}: {result.StatusCode}");
+        }
+    }
+
+    public static TheoryData<string, string[]> RecurringJobsByModule => new()
+    {
+        { "WhatsApp", ["whatsapp-message-retention"] },
+        { "BusinessForms", ["form-catalog-feeds", "form-draft-retention", "form-received-document-retention"] },
+        { "ArtificialIntelligence", ["ai-assistant-retention"] },
+        { "Arca", ["arca-certificate-notice"] },
+        { "Helpdesk", ["helpdesk-jira-sync", "helpdesk-closed-request-retention"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(RecurringJobsByModule))]
+    public async Task Disabling_a_module_removes_its_jobs_and_reenabling_restores_them_in_the_same_database(
+        string module, string[] moduleJobs)
+    {
+        var database = factory.NewDatabaseConnectionString("ab314_job_switch");
+        await ApiFactory.CreateSchemaAsync(database, Ct);
+
+        var initial = await ReadRegisteredJobsAsync(enabled: true);
+        Assert.All(moduleJobs, job => Assert.Contains(job, initial));
+        Assert.Equal(initial.Except(moduleJobs, StringComparer.Ordinal), await ReadRegisteredJobsAsync(enabled: false));
+        Assert.Equal(initial, await ReadRegisteredJobsAsync(enabled: true));
+
+        async Task<string[]> ReadRegisteredJobsAsync(bool enabled)
+        {
+            await using var host = factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("ConnectionStrings:appdb", database)
+                    .UseSetting("Hangfire:RunServerInBackground", "true");
+                foreach (var registration in ApiTestModules.All)
+                {
+                    registration.EnableBackgroundProcessing(builder);
+                }
+                builder.UseSetting($"Modules:{module}:Enabled", enabled ? "true" : "false");
+            });
+            var services = host.Services;
+            var startup = services.GetServices<IHostedService>().OfType<HangfireRecurringJobsStartup>().Single();
+            await startup.ExecuteTask!.WaitAsync(Ct);
+
+            using var connection = services.GetRequiredService<JobStorage>().GetConnection();
+            return connection.GetRecurringJobs().Select(job => job.Id).Order(StringComparer.Ordinal).ToArray();
         }
     }
 
