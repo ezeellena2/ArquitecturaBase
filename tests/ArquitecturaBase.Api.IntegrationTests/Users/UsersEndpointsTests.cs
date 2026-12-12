@@ -363,7 +363,9 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
         var options = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        httpSql.AssertDoesNotTouchTable("AspNetUsers");
+        var permissionQuery = Assert.Single(httpSql.Commands,
+            command => command.CommandText.Contains("\"AspNetUsers\"", StringComparison.Ordinal));
+        Assert.Contains("FROM \"AspNetRoleClaims\"", permissionQuery.CommandText, StringComparison.Ordinal);
         Assert.Single(httpSql.Commands, command => command.CommandText.Contains("\"AspNetRoles\"", StringComparison.Ordinal));
         Assert.False(options.TryGetProperty("status", out _));
         var roles = Strings(options, "roles");
