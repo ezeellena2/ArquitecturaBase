@@ -14,7 +14,7 @@ habilita. El piloto con modelos y cuentas reales está en [verificación y produ
 
 ## Proveedores y modelos elegidos por cada instalación — 2026-12-12
 
-**Estado (2026-12-12):** P1 a P5 programados y en `main` (back `2e481fa1c` y `ac75c71cc`, front `19e264f7`, AB-323); P6 hecho con OpenAI y pendiente con los demás proveedores (ver [cierre de P6](#cierre-de-p6-2026-12-12)). Reemplaza íntegramente la propuesta del 11/12, que seguía exigiendo que nosotros cargáramos un perfil por modelo en cada instalación. El titular quiere elegir proveedor, usar su propia clave, leer los modelos disponibles y seleccionar cualquiera para el asistente, sin habilitación manual ni una variable por modelo. Inicio y el agente de WhatsApp usan el motor común. No confundir modelo y proveedor: Qwen es una familia disponible a través de servicios como Alibaba Cloud Model Studio; una clave de un servicio no habilita los demás.
+**Estado (2026-12-12):** P1 a P5 programados y en `main` (back `3a65982c1` y `ed95c655d`, front `19e264f7`, AB-323); P6 hecho con OpenAI y pendiente con los demás proveedores (ver [cierre de P6](#cierre-de-p6-2026-12-12)). Reemplaza íntegramente la propuesta del 11/12, que seguía exigiendo que nosotros cargáramos un perfil por modelo en cada instalación. El titular quiere elegir proveedor, usar su propia clave, leer los modelos disponibles y seleccionar cualquiera para el asistente, sin habilitación manual ni una variable por modelo. Inicio y el agente de WhatsApp usan el motor común. No confundir modelo y proveedor: Qwen es una familia disponible a través de servicios como Alibaba Cloud Model Studio; una clave de un servicio no habilita los demás.
 
 ### Comportamiento buscado
 
@@ -29,7 +29,7 @@ habilita. El piloto con modelos y cuentas reales está en [verificación y produ
 
 - El enum `AiProvider` y los transportes existentes admiten OpenAI y Anthropic. `AiAssistantAccessGuard` exige coincidencia exacta con `ModelProfiles`, y `QualifiedToDraft` condiciona el redactado; `AiAssistantOptions` carga perfiles en la configuración de instalación. La conexión y la clave cifrada se guardan separadamente. El selector existente de conexión y modelos vive en `../ArquitecturaBaseFront/src/features/artificial-intelligence/`.
 - El proveedor puede publicar un catálogo sin certificar que cada cuenta pueda ejecutar cada operación: hacer una llamada y tratar su resultado sigue siendo necesario. Las APIs oficiales describen [modelos de Anthropic](https://platform.claude.com/docs/en/api/typescript/models), [modelos de DeepSeek](https://api-docs.deepseek.com/api/list-models/), [compatibilidad de Alibaba Model Studio](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope.md) y [capacidades de Gemini](https://ai.google.dev/gemini-api/docs). Sus diferencias y disponibilidad concreta se verifican al implementar cada adaptador.
-- En La Clementina se observaron perfiles de OpenAI `gpt-6.1-sol` en variables, el 11/12. Es una configuración de esa instalación, no una restricción intrínseca de la IA.
+- En la instalación de un cliente se observaron perfiles de OpenAI `gpt-6.1-sol` en variables, el 11/12. Es una configuración de esa instalación, no una restricción intrínseca de la IA.
 
 ### Contratos y archivos de partida
 
