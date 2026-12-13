@@ -19,6 +19,8 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
     private const string ModulePermission = "whatsapp.read";
     private const string OtherModulePermission = "whatsapp.send";
     private const string RoleName = "Reviewers";
+    private const string ChatReaders = "Chat readers";
+    private const string AccountManagers = "Account managers";
     private const string UpdatedName = "Account reviewers";
     private const string Description = "Reviews account settings.";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -29,16 +31,12 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
         var connection = factory.NewDatabaseConnectionString("role_module_lifecycle");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
 
-        WebApplicationFactory<Program> Start(bool enabled) => factory.WithWebHostBuilder(builder => builder
-            .UseSetting("ConnectionStrings:appdb", connection)
-            .UseSetting("Modules:WhatsApp:Enabled", enabled ? "true" : "false"));
-
         try
         {
             Guid roleId;
             Guid editorId;
             long originalRevision;
-            await using (var enabled = Start(true))
+            await using (var enabled = StartWith(connection, enabled: true))
             {
                 await enabled.Services.SeedDatabaseAsync(Ct);
                 using var client = enabled.CreateClient();
@@ -59,7 +57,7 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
             }
 
             long changedRevision;
-            await using (var disabled = Start(false))
+            await using (var disabled = StartWith(connection, enabled: false))
             {
                 await disabled.Services.SeedDatabaseAsync(Ct);
                 using var client = disabled.CreateClient();
@@ -113,7 +111,7 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
                 Assert.Equal([Permissions.Users.Read], permissionsChanged.Removed);
             }
 
-            await using var reenabled = Start(true);
+            await using var reenabled = StartWith(connection, enabled: true);
             await reenabled.Services.SeedDatabaseAsync(Ct);
             using var restoredClient = reenabled.CreateClient();
             var restored = await ReadRoleAsync(restoredClient, roleId, editorId);
@@ -125,12 +123,67 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
         }
         finally
         {
-            var options = new DbContextOptionsBuilder<ApplicationDbContext>();
-            options.UseNpgsql(connection);
-            options.UseOpenIddict<Guid>();
-            await using var db = new ApplicationDbContext(options.Options);
-            await db.Database.EnsureDeletedAsync(CancellationToken.None);
+            await DropAsync(connection);
         }
+    }
+
+    [Fact]
+    public async Task Giving_a_role_with_only_permissions_of_a_disabled_module_needs_them_kept()
+    {
+        // M5: con WhatsApp apagado, un rol con sólo whatsapp.read no es un rol vacío: vuelve a valer al prenderlo.
+        var connection = factory.NewDatabaseConnectionString("role_module_delegation");
+        await ApiFactory.CreateSchemaAsync(connection, Ct);
+
+        try
+        {
+            Guid managerId;
+            await using (var enabled = StartWith(connection, enabled: true))
+            {
+                await enabled.Services.SeedDatabaseAsync(Ct);
+                using var client = enabled.CreateClient();
+                var admin = await AdminUsersApi.SignInAsync(factory, client);
+                using var chatReaders = await admin.SendAsync(HttpMethod.Post, "/api/roles", new
+                {
+                    name = ChatReaders,
+                    permissions = new[] { ModulePermission },
+                });
+                Assert.Equal(HttpStatusCode.Created, chatReaders.StatusCode);
+                using var managers = await admin.SendAsync(HttpMethod.Post, "/api/roles", new
+                {
+                    name = AccountManagers,
+                    permissions = new[] { Permissions.Users.Manage },
+                });
+                Assert.Equal(HttpStatusCode.Created, managers.StatusCode);
+                managerId = await admin.CreateOkAsync(new { email = TestEmails.Unique("manager"), roles = new[] { AccountManagers } });
+            }
+
+            await using var disabled = StartWith(connection, enabled: false);
+            await disabled.Services.SeedDatabaseAsync(Ct);
+            using var disabledClient = disabled.CreateClient();
+            using var created = await disabledClient.SendAsync(HttpMethod.Post, "/api/users",
+                JsonContent.Create(new { email = TestEmails.Unique("reader"), roles = new[] { ChatReaders } }),
+                userId: managerId.ToString("D"));
+
+            Assert.Equal(HttpStatusCode.Forbidden, created.StatusCode);
+            Assert.Equal(UserErrors.RolesNotHeldCode, (await created.ReadJsonAsync()).GetProperty("code").GetString());
+        }
+        finally
+        {
+            await DropAsync(connection);
+        }
+    }
+
+    private WebApplicationFactory<Program> StartWith(string connection, bool enabled) => factory.WithWebHostBuilder(builder => builder
+        .UseSetting("ConnectionStrings:appdb", connection)
+        .UseSetting("Modules:WhatsApp:Enabled", enabled ? "true" : "false"));
+
+    private static async Task DropAsync(string connection)
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(connection);
+        options.UseOpenIddict<Guid>();
+        await using var db = new ApplicationDbContext(options.Options);
+        await db.Database.EnsureDeletedAsync(CancellationToken.None);
     }
 
     private static Task<HttpResponseMessage> UpdateAsync(

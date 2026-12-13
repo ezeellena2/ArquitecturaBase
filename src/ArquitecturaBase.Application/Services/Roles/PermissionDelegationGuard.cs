@@ -20,9 +20,10 @@ namespace ArquitecturaBase.Application.Services.Roles;
 /// roles se comparan por id, así un rol renombrado entre dos lecturas no se confunde con otro.</item>
 /// <item>Quien pide tiene los permisos de sus roles más los de User, que recibe toda cuenta nueva y sólo edita Admin.</item>
 /// <item>La cuenta de <c>Seed:AdminEmail</c> cuenta con Admin aunque hoy no lo tenga, porque el arranque se lo da.</item>
-/// <item>Como en <c>PermissionService</c>, sólo cuentan los permisos del catálogo, más lo que incluyen
-/// (<see cref="IPermissionCatalog.Effective"/>): el claim de un módulo quitado no da ni pide nada, y quien tiene
-/// «Administrar usuarios» tiene «Ver usuarios» aunque su rol no lo guarde.</item>
+/// <item>Como en <c>PermissionService</c>, cuentan los permisos del catálogo, más lo que incluyen
+/// (<see cref="IPermissionCatalog.Effective"/>): quien tiene «Administrar usuarios» tiene «Ver usuarios» aunque su rol no
+/// lo guarde. Lo guardado de un módulo apagado o quitado también cuenta, tal cual (M5): no permite nada, pero vuelve a
+/// valer al prenderlo, así que sólo lo da o lo quita quien lo tiene guardado.</item>
 /// </list>
 /// </summary>
 internal sealed class PermissionDelegationGuard(
@@ -135,7 +136,7 @@ internal sealed class PermissionDelegationGuard(
 
     // Los de sus roles más los de User en una sola consulta: User lo recibe toda cuenta nueva, también las que da de alta
     // quien administra cuentas, y sólo lo edita Admin, así que lo que tiene lo tiene cualquiera.
-    private async Task<IReadOnlySet<string>> ListHeldPermissionsAsync(CancellationToken cancellationToken)
+    private async Task<HashSet<string>> ListHeldPermissionsAsync(CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } actorId)
         {
@@ -167,6 +168,15 @@ internal sealed class PermissionDelegationGuard(
         && Email.Create(email) is { IsSuccess: true } parsed
         && initialAdmin.IsInitialAdmin(parsed.Value);
 
-    private IReadOnlySet<string> PermissionsOf(IEnumerable<RolePermissionsRow> held) =>
-        catalog.Effective(held.SelectMany(role => role.Permissions));
+    // Lo que permiten, con lo incluido, más lo guardado fuera del catálogo tal cual (M5): un permiso de un módulo apagado
+    // o quitado no permite nada, pero vuelve a valer al prenderlo o volver a agregarlo (ADR 0040), así que para darlo,
+    // quitarlo o actuar sobre quien lo tiene hay que tenerlo guardado igual.
+    private HashSet<string> PermissionsOf(IEnumerable<RolePermissionsRow> held)
+    {
+        string[] stored = [.. held.SelectMany(role => role.Permissions)];
+        var permissions = new HashSet<string>(catalog.Effective(stored), StringComparer.Ordinal);
+        permissions.UnionWith(stored.Where(code => !catalog.Contains(code)));
+
+        return permissions;
+    }
 }

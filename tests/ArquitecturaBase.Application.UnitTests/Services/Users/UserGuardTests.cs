@@ -14,6 +14,10 @@ public sealed class UserGuardTests
     private const string HelpDesk = "Mesa de ayuda";
     private const string Readers = "Lectores";
     private const string RoleManagers = "Roles";
+    private const string ChatReaders = "Lectores de chats";
+
+    // El catálogo de la prueba no tiene la fuente de WhatsApp: es un módulo apagado.
+    private const string DisabledModulePermission = "whatsapp.read";
 
     private readonly InMemoryUserAccounts _accounts = new();
     private readonly UserServiceTestHost.FakeRoleReader _roles;
@@ -238,17 +242,37 @@ public sealed class UserGuardTests
     }
 
     [Fact]
-    public async Task A_permission_outside_the_catalog_neither_gives_nor_asks_for_anything()
+    public async Task Nobody_gives_or_takes_away_a_role_with_a_permission_of_a_disabled_module_they_do_not_keep()
     {
-        // El claim de un módulo quitado no cuenta: quitar ese rol no pide un permiso que ya no existe.
-        _roles.RoleNames.Add("Viejo");
-        _roles.Permissions["Viejo"] = ["retired.manage", Permissions.Users.Read];
+        // M5: fuera del catálogo no permite nada, pero vuelve a valer al prender su módulo (ADR 0040).
         var target = AddUser("beto@example.com");
-        _accounts.SetRoles(target.Id, SystemRoles.User, "Viejo");
+        _accounts.SetRoles(target.Id, SystemRoles.User, ChatReaders);
+        var guards = GuardsFor(ActorWith(HelpDesk));
 
-        var result = await GuardsFor(ActorWith(HelpDesk)).EnsureRolesCanChangeAsync(target, [SystemRoles.User], Ct);
+        Assert.Equal(UserErrors.RolesNotHeld, (await guards.EnsureRolesCanBeGivenAsync([ChatReaders], email: null, Ct)).Error);
+        Assert.Equal(UserErrors.RolesNotHeld, (await guards.EnsureRolesCanChangeAsync(target, [SystemRoles.User], Ct)).Error);
+    }
 
-        Assert.True(result.IsSuccess);
+    [Fact]
+    public async Task Whoever_keeps_a_permission_of_a_disabled_module_can_give_and_take_away_its_role()
+    {
+        var target = AddUser("beto@example.com");
+        _accounts.SetRoles(target.Id, SystemRoles.User, ChatReaders);
+        var guards = GuardsFor(ActorWith(HelpDesk, ChatReaders));
+
+        Assert.True((await guards.EnsureRolesCanBeGivenAsync([ChatReaders], email: null, Ct)).IsSuccess);
+        Assert.True((await guards.EnsureRolesCanChangeAsync(target, [SystemRoles.User], Ct)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Nobody_acts_on_an_account_with_a_permission_of_a_disabled_module_they_do_not_keep()
+    {
+        var target = AddUser("beto@example.com");
+        _accounts.SetRoles(target.Id, SystemRoles.User, ChatReaders);
+
+        var result = await GuardsFor(ActorWith(HelpDesk)).EnsureCanBeRemovedAsync(target, Ct);
+
+        Assert.Equal(UserErrors.HasMorePermissions, result.Error);
     }
 
     [Fact]
@@ -380,10 +404,11 @@ public sealed class UserGuardTests
     private static UserServiceTestHost.FakeRoleReader NewRoles(InMemoryUserAccounts accounts)
     {
         var roles = new UserServiceTestHost.FakeRoleReader(accounts);
-        roles.RoleNames.AddRange([HelpDesk, Readers, RoleManagers]);
+        roles.RoleNames.AddRange([HelpDesk, Readers, RoleManagers, ChatReaders]);
         roles.Permissions[HelpDesk] = [Permissions.Users.Read, Permissions.Users.Manage];
         roles.Permissions[Readers] = [Permissions.Users.Read];
         roles.Permissions[RoleManagers] = [Permissions.Roles.Read, Permissions.Roles.Manage];
+        roles.Permissions[ChatReaders] = [DisabledModulePermission];
 
         return roles;
     }
