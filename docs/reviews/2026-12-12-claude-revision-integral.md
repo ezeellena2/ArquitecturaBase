@@ -46,7 +46,7 @@ clientes, después.
 | 8 | M9, M10 | Arreglado en la Api y subido; la redirección la frena la red | `c4870705e` y `17c958922` (AB-320) | `ExternalDatabaseLoginRedirectTests`, con un servidor TDS falso: SqlClient 6.1.8 sigue el enrutamiento siempre, así que lo contiene la salida de red de Azure. `ExternalDatabaseSqlServerTests`, contra SQL Server 2022 real y ahora en el CI: el chequeo recorre todo el servidor con una lista cerrada de permisos de lectura, y sin `VIEW ANY DATABASE` la prueba queda «sin verificar». Faltan la salida de red, fijar el certificado del túnel (el titular lo decidió el 13/12, con tablero primero: AB-353) y un túnel real |
 | 9 | M11 | Arreglado y subido | `e7ddcf4a1` y la consecuencia escrita en `f46c786d4` (AB-339) | `AiAssistantExecutionServiceTests`, en rojo primero: después de un resultado MCP el turno no ofrece ni acepta otra herramienta externa. Con Anthropic y OpenAI eso es una sola llamada MCP por turno ([ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md#enmiendas)) |
 | 10 | M12 | Arreglado y subido; el titular confirmó el 13/12 que el dueño renueve la lease de llenado | `8f88d6126`, `26b95e7ec` y `4689844c8` (AB-340) | Con Jira lento y dos hosts, cinco lecturas llaman a lo sumo dos veces, sin el aviso de Redis (en HEAD, seis). Integración de las nueve clases, 55/55. `ArcaInvoicingCacheTests`, en rojo primero: los cachés de WSFEv1 no vuelven a leer cuando vence la espera |
-| 11 | M3, M13 | Pendiente, en Azure (sesión coordinadora) | — | — |
+| 11 | M3, M13 | Redis de dev reaplicado el 13/12; la prueba del provisionador, en el CI sin subir; faltan los dos clientes | `117af310d` (AB-316) | En dev, `INFO` da 256 MB y `allkeys-lru`, `CONFIG` responde «unknown command» y la Api conecta; `/health` da Healthy. `redis-deployment-script.test.sh` corre en «resto» y falla si se quita el control del ingress |
 | 12 | M2 | Arreglado y subido | `3d93438e7` y `e1ad562d9` (AB-318) | Con una fila vieja real en `hangfire.lock` el registro espera su vencimiento y reintenta hasta completar. `/health` muestra `hangfire-registration` en Degraded desde el arranque hasta registrar todos los recurrentes, sólo donde corre el servidor |
 | 13 | M1, MW7 | Código arreglado y subido; el perfilado y la medición de 24 h, en Azure, y con ellos la decisión de H3 | `1a9b758ca` (AB-300, AB-328) | La prueba de reposo dispara cada job como si llegara su hora y exige cero líneas en `Information`; el sync de Jira sin actividad reciente corre una vez por hora |
 | 14 | M5, M6 | Arreglado y subido | M5: `c91f233a5`, `e29b4b51c` y la regla escrita en `c0622d1b3` (AB-342). M6: `5cb86ccd2` (AB-343) | `UserGuardTests` y `RolePermissionsModuleLifecycleTests`: quien administra cuentas recibe 403 al dar un rol con sólo `whatsapp.read` con WhatsApp apagado. `WhatsAppConnectionEndpointsTests`: un webhook de otra instalación ya no sale «Conectado». Las dos, en rojo primero |
@@ -277,6 +277,12 @@ toda la base con el lock global**
 - **Riesgo al aplicarlo, descartado:** el cliente de la Api no declara `CommandMap` para los comandos renombrados
   (`CachingRegistration.cs:58-65`). Se descartó en ejecución: con `redis:8.6` y los argumentos exactos del provisionador (`CONFIG`, `FLUSHALL`, `FLUSHDB`, `DEBUG`, `REPLICAOF`, `SLAVEOF` y `MODULE` deshabilitados), el cliente con las opciones de la Api conecta en 0,5 s y SET, GET, SET NX y EVAL funcionan; el autoconfigurado usa `INFO` y no falla. No hace falta `CommandMap`.
 - **Estado:** confirmado en Dev.
+- **Arreglado en dev el 13/12:** se reaplicó el provisionador. `ca-redis-dev--0000002` corre con 256 MB, `allkeys-lru` y
+  los siete comandos deshabilitados: `INFO` da `maxmemory_human:256.00M` y `maxmemory_policy:allkeys-lru`, `CONFIG GET`
+  responde «unknown command» y `evicted_keys` es 0. La revisión nueva de la Api (`--0000008`) conecta a Redis en 141 ms
+  y `/health` da Healthy. El script se cortó por la red local después de que Azure aplicó la configuración de la Api; lo
+  que seguía (la identidad y el environment de GitHub) ya estaba y no cambiaba nada. Las dos instalaciones de clientes
+  tienen la configuración vieja (`noeviction`, sin comandos deshabilitados): falta reaplicar ahí, con el sí del titular.
 
 **M4 · H10 en MW2, MW5 y EC-8 · Hay handlers de Wolverine que dejan salir excepciones de terceros con su texto**
 - **Dónde:** `HelpdeskSyncRoundService.cs:8-14` (handler de `helpdesk-sync`, agregado en EC-8 después del arreglo de V3),
@@ -368,6 +374,8 @@ toda la base con el lock global**
   `tests/ArquitecturaBase.ArchitectureTests/redis-deployment-script.test.sh:59-74`, que no invoca ningún workflow ni test
   .NET; `RedisDeploymentScriptTests.cs` revisa texto.
 - **Estado:** confirmado en código. Si alguien quita el control, nada falla.
+- **Arreglado el 13/12 (`117af310d`, sin subir):** `deploy.yml` corre la simulación una vez por corrida, en la tanda
+  «resto». Con el control del ingress quitado, falla con «Incompatible ingress accepted with a current template».
 
 **M14 · LV1 (AB-305) · Reconexiones y refrescos que multiplican el trabajo**
 - Al llegar al tope de streams, el front reintenta cada 5 s fijos, sin jitter (`liveNotices.ts:424`), y cada rechazo lee
