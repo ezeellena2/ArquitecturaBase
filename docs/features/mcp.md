@@ -25,7 +25,11 @@ Si cambió el sello, registra **Requiere revisión** y bloquea la llamada.
 El resultado se trata como dato externo, sin autoridad para una operación de escritura. Dentro de un turno, las
 herramientas externas y las lecturas internas sensibles se excluyen mutuamente según la que se usó primero. Las
 herramientas externas se usan en una sola tanda por turno: después de ver un resultado, el asistente no llama a otra,
-de esa conexión ni de otra, así un resultado no puede mandar datos ni la pregunta a otro servidor.
+de esa conexión ni de otra, así un resultado no puede mandar datos ni la pregunta a otro servidor. Con Anthropic y
+OpenAI, que piden una sola herramienta por respuesta, eso es una única llamada MCP por turno, sólo como primera acción
+y sin reintento (un timeout la deja no disponible): el asistente no puede encadenar una búsqueda con su detalle ni
+paginar. Varias llamadas en la misma tanda sólo se dan con Gemini o Chat Completions
+([ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md#enmiendas)).
 
 ## Configuración y prueba local
 

@@ -102,6 +102,14 @@ escribe (`readOnlyHint` es sólo una pista).
   siguiente ya no las ofrece, de esa conexión ni de otra, y una llamada a una que no se ofreció es `ToolRejected`.
 - **Las llamadas de una misma tanda corren todas:** el modelo las pide juntas, antes de ver ningún resultado, así que
   ninguna lleva datos de otra.
+- **Consecuencia con Anthropic y OpenAI:** Anthropic manda `disable_parallel_tool_use = true`
+  (`AnthropicConversationClient.cs`) y OpenAI `parallel_tool_calls = false` (`OpenAiConversationClient.cs`), así que con
+  esos dos proveedores una tanda trae una sola llamada. El asistente hace entonces una única llamada MCP por turno, y ya
+  no puede encadenar (buscar y después pedir el detalle) ni paginar:
+  - sólo como primera acción, porque una lectura interna (todas son sensibles) o una propuesta antes saca las externas;
+  - sin reintento: un timeout deja el resultado `unavailable` y cierra lo externo del turno.
+- **Varias llamadas en la misma tanda**, como en la prueba de dos conexiones, sólo se dan con Gemini o con Chat
+  Completions, que no limitan las llamadas en paralelo.
 - **Se descartó un ámbito externo por conexión:** el motor no sabe de qué conexión es cada oferta. Habría que sellar la
   conexión en el turno (un valor nuevo del sello, que se escribe un despliegue después del que lo lee) y recordarla en
   cada observación. Además, seguiría dejando que un resultado dirigiera otra llamada al mismo servidor.
