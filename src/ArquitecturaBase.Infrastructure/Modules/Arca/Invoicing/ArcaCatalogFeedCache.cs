@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Invoicing;
+using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Infrastructure.Caching;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,11 @@ internal sealed partial class ArcaCatalogFeedCache(RedisCache cache, IServiceSco
             return await cache.GetOrCreateInOwnScopeAsync<IArcaCatalogFeedSource, CatalogLookup, StructuredFeedReadResponse>(
                 key, lookup, static (source, state, token) => state.ReadAsync(source, token),
                 Expiration, static response => response.Items is not null, cancellationToken);
+        }
+        catch (RedisCache.FillWaitTimeoutException)
+        {
+            // M12: Redis answered. Another read of WSFEv1 was in progress, or this one, which the wait cut: it is not read again.
+            return lookup.Outcome ?? StructuredFeedReadResponse.Failed(ArcaConnectionErrors.Unavailable.Code);
         }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
         {

@@ -38,6 +38,8 @@ internal sealed partial class ArcaRegistryCache(RedisCache cache, ArcaKeyRing ri
         }
         catch (RedisCache.FillWaitTimeoutException)
         {
+            // M12: another lookup was in progress, or this one, which the wait cut after ARCA may have answered.
+            if (attempt.Response is { } answered) return answered;
             return ArcaServiceReply.Failed<ArcaRegistryPerson>(ArcaServiceCheckStatus.Unavailable);
         }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))

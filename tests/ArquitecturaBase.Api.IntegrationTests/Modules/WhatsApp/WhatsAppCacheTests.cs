@@ -10,10 +10,12 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Caching;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Testcontainers.Redis;
@@ -115,6 +117,41 @@ public sealed class WhatsAppCacheTests(ApiFactory factory)
         Assert.InRange(Assert.IsType<TimeSpan>(await database.KeyTimeToLiveAsync(closedKey)), TimeSpan.FromHours(5), TimeSpan.FromHours(6));
     }
 
+    // M12: a wait that runs out while another host reads the month from Meta is not Redis down: Meta is not called again and the
+    // cache does not report Redis.
+    [Fact]
+    public async Task Usage_whose_wait_runs_out_is_unavailable_without_calling_Meta_again()
+    {
+        var connection = await CreateDatabaseAsync();
+        using var firstMeta = new FakeMetaHandler(_ => Pricing());
+        using var secondMeta = new FakeMetaHandler(_ => Pricing());
+        await using var first = Host(connection, firstMeta);
+        await using var second = Host(connection, secondMeta, waitSeconds: 1);
+        await first.Services.SeedDatabaseAsync(Ct);
+        var manager = await ManagerAsync(first);
+        var route = await UsageRouteAsync(first);
+        using var filled = await SendAsync(first, HttpMethod.Get, route, manager);
+        Assert.Equal(HttpStatusCode.OK, filled.StatusCode);
+
+        // The month is read again by another host, which holds its fill.
+        var redis = second.Services.GetRequiredService<IConnectionMultiplexer>();
+        var prefix = second.Services.GetRequiredService<IOptions<RedisCacheOptions>>().Value.KeyPrefix;
+        var database = redis.GetDatabase();
+        var server = redis.GetServer(Assert.Single(redis.GetEndPoints()));
+        List<RedisKey> keys = [];
+        await foreach (var key in server.KeysAsync(database.Database, $"{prefix}:v1:{{whatsapp:usage:*}}:data").WithCancellation(Ct))
+            keys.Add(key);
+        var data = Assert.Single(keys).ToString();
+        await database.KeyDeleteAsync(data);
+        await database.StringSetAsync(data[..^":data".Length] + ":lease", "another-host", TimeSpan.FromMinutes(1));
+
+        using var waited = await SendAsync(second, HttpMethod.Get, route, manager);
+
+        Assert.Equal(0, secondMeta.Calls);
+        Assert.Equal(WhatsAppUsageErrors.Unavailable.Code, (await waited.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.DoesNotContain(second.Services.GetFakeLogCollector().GetSnapshot(), log => log.Category == typeof(WhatsAppUsageCache).FullName);
+    }
+
     [Fact]
     public async Task When_redis_stops_both_projections_and_usage_are_read_from_their_sources()
     {
@@ -159,14 +196,18 @@ public sealed class WhatsAppCacheTests(ApiFactory factory)
         return connection;
     }
 
-    private WebApplicationFactory<Program> Host(string connection, FakeMetaHandler meta, string? redis = null) =>
+    private WebApplicationFactory<Program> Host(string connection, FakeMetaHandler meta, string? redis = null, int waitSeconds = 30) =>
         factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("ConnectionStrings:cache", redis ?? factory.RedisConnectionString)
+            .UseSetting("Caching:WaitSeconds", waitSeconds.ToString(CultureInfo.InvariantCulture))
             .UseSetting("WhatsApp:WabaId", WabaId)
             .UseSetting("WhatsApp:DisplayPhoneNumber", DisplayNumber)
-            .ConfigureTestServices(services => services.AddHttpClient(WhatsAppInfrastructureRegistration.UsageHttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => meta)));
+            .ConfigureTestServices(services =>
+            {
+                services.AddHttpClient(WhatsAppInfrastructureRegistration.UsageHttpClientName).ConfigurePrimaryHttpMessageHandler(() => meta);
+                services.AddLogging(logging => logging.AddFakeLogging());
+            }));
 
     private static object SettingsBody(string route, long revision) => route == SettingsRoute
         ? new { expectedRevision = revision, flowSessionLifetimeHours = 48, allowedCountries = new[] { "AR", "UY" }, messageRetentionDays = 90 }

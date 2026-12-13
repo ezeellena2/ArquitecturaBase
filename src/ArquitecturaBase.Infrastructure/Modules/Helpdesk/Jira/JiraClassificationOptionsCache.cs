@@ -33,6 +33,11 @@ internal sealed partial class JiraClassificationOptionsCache(RedisCache cache, I
                 Expiration, static value => value is not null, cancellationToken);
             return options is not null ? new HelpdeskClassificationOptionsResult.Listed(options) : attempt.Outcome!;
         }
+        catch (RedisCache.FillWaitTimeoutException)
+        {
+            // M12: Redis answered. Another read of Jira was in progress, or this one, which the wait cut: Jira is not called again.
+            return attempt.Outcome ?? new HelpdeskClassificationOptionsResult.Unavailable();
+        }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();

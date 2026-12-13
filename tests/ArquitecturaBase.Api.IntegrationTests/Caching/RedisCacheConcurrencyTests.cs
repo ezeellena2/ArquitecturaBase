@@ -141,6 +141,76 @@ public sealed class RedisCacheConcurrencyTests(ApiFactory factory)
         Assert.Equal(0, host.Probe.Calls);
     }
 
+    // M12: the wait cut this caller's own fill after the source may have been called. Redis answered: it is a fill wait timeout,
+    // not Redis down, and the lease stays until it expires, so nobody repeats right away a read that took that long.
+    [Fact]
+    public async Task A_fill_its_wait_cuts_is_a_fill_wait_timeout_and_keeps_its_lease_until_it_expires()
+    {
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var host = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix, async ct =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return "unreachable";
+        }, Ct, waitSeconds: 1);
+
+        await Assert.ThrowsAsync<RedisCache.FillWaitTimeoutException>(() => RedisCacheTests.ReadAsync(host));
+        Assert.Equal(1, host.Probe.Calls);
+        Assert.True(await host.Connection.GetDatabase().KeyExistsAsync(RedisCacheTests.Key.LeaseKey(prefix)));
+    }
+
+    // M12: a source that gives up its own read fails on its own; the cache does not turn it into Redis not answering.
+    [Fact]
+    public async Task A_source_that_cancels_its_own_read_is_not_reported_as_Redis_not_answering()
+    {
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var host = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix,
+            _ => Task.FromException<string?>(new OperationCanceledException("The source gave up its own read.")), Ct);
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => RedisCacheTests.ReadAsync(host));
+
+        Assert.IsType<OperationCanceledException>(failure);
+        Assert.False(RedisCache.IsUnavailable(failure));
+    }
+
+    // M12: the owner renews its lease while its factory runs. A fill slower than the lease keeps it, and the other host reads its
+    // value instead of reading the source again.
+    [Fact]
+    public async Task A_fill_slower_than_its_lease_keeps_it_and_the_other_host_reads_its_value()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var slow = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix, async ct =>
+        {
+            started.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(2.5), ct);
+            return "slow";
+        }, Ct, waitSeconds: 10, leaseSeconds: 1);
+        await using var other = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix,
+            _ => Task.FromResult<string?>("again"), Ct, waitSeconds: 10, leaseSeconds: 1);
+
+        var first = RedisCacheTests.ReadAsync(slow);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var second = RedisCacheTests.ReadAsync(other);
+
+        Assert.Equal("slow", await first);
+        Assert.Equal("slow", await second);
+        Assert.Equal((1, 0), (slow.Probe.Calls, other.Probe.Calls));
+    }
+
+    // A dead owner renews nothing: its lease expires and the next caller takes it over.
+    [Fact]
+    public async Task A_dead_owners_lease_is_taken_over_when_it_expires()
+    {
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var host = await CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix,
+            _ => Task.FromResult<string?>("filled"), Ct, waitSeconds: 2, leaseSeconds: 1);
+        await host.Connection.GetDatabase().StringSetAsync(RedisCacheTests.Key.LeaseKey(prefix), "dead-owner",
+            TimeSpan.FromMilliseconds(400));
+
+        Assert.Equal("filled", await RedisCacheTests.ReadAsync(host));
+        Assert.Equal(1, host.Probe.Calls);
+    }
+
     private Task<CacheTestHost> HostAsync(string prefix, Func<CancellationToken, Task<string?>> read) =>
         CacheTestHost.CreateAsync(factory.RedisConnectionString, prefix, read, Ct);
 }

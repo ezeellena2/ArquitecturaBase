@@ -60,6 +60,12 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
     /// <summary>Caído: cada llamada responde 503 sin hacer nada, hasta que vuelve.</summary>
     public bool Down { get; set; }
 
+    /// <summary>
+    /// Lo que tarda en contestar cada llamada, en tiempo real: el caché de Redis coordina sus esperas y sus leases con el reloj
+    /// del sistema, no con el de los tests. La llamada cuenta al llegar.
+    /// </summary>
+    public TimeSpan ResponseDelay { get; set; }
+
     /// <summary>Cuántos campos devuelve como mucho cada página de la metadata del alta, aunque se pidan más (50, como Jira).</summary>
     public int FieldPageLimit { get; set; } = 50;
 
@@ -272,6 +278,7 @@ internal sealed partial class SimulatedJira(TimeProvider clock, string accountEm
         }
 
         if (waiting is not null) await waiting.WaitAsync(cancellationToken);
+        if (ResponseDelay > TimeSpan.Zero) await Task.Delay(ResponseDelay, TimeProvider.System, cancellationToken);
         if (!string.Equals(request.Headers.Authorization?.ToString(), expectedAuthorization, StringComparison.Ordinal))
         {
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);

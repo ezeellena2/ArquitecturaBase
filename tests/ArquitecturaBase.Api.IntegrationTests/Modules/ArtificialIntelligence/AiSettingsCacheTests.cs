@@ -7,10 +7,12 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Int
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Caching;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Caching;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 using Testcontainers.Redis;
 
@@ -129,6 +131,33 @@ public sealed class AiSettingsCacheTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Conflict, unreadable.StatusCode);
         Assert.Equal(AiConnectionErrors.CredentialUnavailable.Code, (await unreadable.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.Equal(2, otherLlm.Listings);
+    }
+
+    // M12: a wait that runs out while another host reads the saved catalog is not Redis down: the provider is not called again
+    // and the cache does not report Redis.
+    [Fact]
+    public async Task A_saved_catalog_whose_wait_runs_out_is_unavailable_without_calling_the_provider_or_reporting_Redis()
+    {
+        var prefix = NewPrefix();
+        var llm = new CountingLlmClient();
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary",
+            services =>
+            {
+                ReplaceLlm(services, llm);
+                services.AddLogging(logging => logging.AddFakeLogging());
+            },
+            host => host.UseSetting("Caching:KeyPrefix", prefix).UseSetting("Caching:WaitSeconds", "1"));
+        var lease = new RedisCacheKey($"ai:models:saved:OpenAI:{scenario.ConnectionRevision}:v2").LeaseKey(prefix);
+        await scenario.ScopeAsync(services => services.GetRequiredService<IConnectionMultiplexer>().GetDatabase()
+            .StringSetAsync(lease, "another-host", TimeSpan.FromMinutes(1)));
+
+        using var read = await scenario.Client.PostAsJsonAsync(ModelsPath,
+            new { provider = "OpenAI", credentialChange = "Keep", expectedRevision = scenario.ConnectionRevision }, Ct);
+
+        Assert.Equal(0, llm.Listings);
+        Assert.Equal(LlmErrors.Unavailable.Code, (await read.ReadJsonAsync()).GetProperty("code").GetString());
+        var logs = await scenario.ScopeAsync(services => Task.FromResult(services.GetFakeLogCollector().GetSnapshot()));
+        Assert.DoesNotContain(logs, log => log.Category == typeof(AiConnectionCache).FullName);
     }
 
     [Fact]

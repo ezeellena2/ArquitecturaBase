@@ -57,6 +57,11 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
             if (models is not null) return Result.Success(models);
             if (lookup.Response is { } response) return response;
         }
+        catch (RedisCache.FillWaitTimeoutException)
+        {
+            // M12: Redis answered. Another read from the provider was in progress, or this one, which the wait cut: it is not called again.
+            return lookup.Response ?? Result.Failure<AiModelCatalog>(LlmErrors.Unavailable);
+        }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();

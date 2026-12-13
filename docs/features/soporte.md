@@ -218,7 +218,8 @@ espera 30 s por llamada, devuelve el resultado sin excepciones y no lleva el tok
 como incierta, porque no asegura que no haya ticket. El cuerpo de un rechazo sólo lo lee el alta, para reconocer
 `ClassificationRejected`, y no sale del cliente. Las opciones leídas con éxito se cachean 30 minutos por sitio, proyecto,
 tipo de incidencia y cuenta de soporte, identificados con un HMAC de la instalación que excluye el token. Si Redis no responde,
-se consulta a Jira.
+se consulta a Jira. Si la espera de 30 s vence mientras otra lectura consulta a Jira, o corta la propia, la lectura responde
+no disponible sin volver a llamarlo ni avisar de Redis, que respondió (M12).
 
 ### Los estados del envío
 

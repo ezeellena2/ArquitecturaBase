@@ -158,7 +158,7 @@ cambiaron), y el estado se recalcula en el mismo guardado.
 ### Invoicing: facturación electrónica
 
 - `wsfe` (WSFEv1). La prueba responde a `FEDummy`: una parte distinta de «OK» la deja sin respuesta.
-- Los puntos de venta salen de `FEParamGetPtosVenta`. Las respuestas válidas se comparten por conexión durante tres minutos entre el listado y la elección. Si Redis no responde, se consulta WSFEv1.
+- Los puntos de venta salen de `FEParamGetPtosVenta`. Las respuestas válidas se comparten por conexión durante tres minutos entre el listado y la elección. Si Redis no responde, se consulta WSFEv1. Si la espera vence mientras otra lectura consulta WSFEv1, o corta la propia, responde no disponible sin volver a consultarlo (M12).
   En el listado, quedan afuera los dados de baja y se marcan los bloqueados. Elegir
   uno bloqueado, dado de baja o que ARCA ya no devuelve da `Arca.Invoicing.PointOfSaleUnavailable`.
 - La configuración de la familia está completa con el punto de venta elegido. Guarda además ingresos brutos e inicio de
@@ -189,7 +189,8 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   descripción de más de 30 caracteres, lo que admite una opción, se corta con «…»; una clave que ARCA no mantiene devuelve
   `Arca.Invoicing.CatalogUnknown`. Las tablas respondidas con éxito se comparten en Redis durante seis horas por conexión,
   catálogo y día de negocio. Cada lectura valida la sesión de la conexión, incluso si la tabla está cacheada. Cuando Redis
-  no responde, se lee WSFEv1 con una sesión del scope de respaldo.
+  no responde, se lee WSFEv1 con una sesión del scope de respaldo. Si la espera vence mientras otra lectura consulta la
+  tabla, o corta la propia, responde `Arca.Connection.Unavailable` sin volver a leerla (M12).
 - **El emisor de formularios** (`ArcaStructuredRecordIssuer`): la fuente y la clave del estándar son `arca.invoice`. Lee los
   datos atados de la «Factura» (el cliente de «Clientes» con `tax_id`, `legal_name`, `vat_condition` y `address`, o consumidor
   final sin CUIT; el nombre del receptor es `legal_name` cuando viene y no está vacío y, si no, el texto de la opción, así que un

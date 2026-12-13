@@ -31,6 +31,11 @@ internal sealed class WhatsAppUsageCache(RedisCache cache, IWhatsAppPricingAnaly
                 request.IsCurrent ? CurrentMonthExpiration : ClosedMonthExpiration, keep: static value => value is not null, cancellationToken);
             return attempt.Response ?? (result is null ? Result.Failure<WhatsAppPricingAnalytics>(WhatsAppUsageErrors.Unavailable) : Result.Success(result));
         }
+        catch (RedisCache.FillWaitTimeoutException)
+        {
+            // M12: Redis answered. Another read from Meta was in progress, or this one, which the wait cut: Meta is not called again.
+            return attempt.Response ?? Result.Failure<WhatsAppPricingAnalytics>(WhatsAppUsageErrors.Unavailable);
+        }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -1,6 +1,6 @@
 # Caching tests: garantías de Redis
 
-Prueba lectura, expiración, payloads (también los que no se guardan, por tamaño o por `keep`), invalidación, leases, concurrencia, fallas y seed. Los hosts independientes comparten una instancia Redis real.
+Prueba lectura, expiración, payloads (también los que no se guardan, por tamaño o por `keep`), invalidación, leases, concurrencia, fallas y seed. Una espera vencida, ajena o la del llenado propio, es `FillWaitTimeoutException` y no una caída; el llenado más lento que su lease la conserva, el cortado por la espera también, y la cancelación de la propia fuente sale tal cual (M12). Los hosts independientes comparten una instancia Redis real.
 
 ## Al modificar
 

@@ -175,7 +175,8 @@ que informa Meta, que es lo que cobra. `GET /api/whatsapp/usage?month=yyyy-MM` (
   cuenta (`currency`) y sin redondear. El número se muestra con el formato internacional (`+54 9 3406 40-1234`).
 - **Caché de consumo.** Redis comparte las respuestas válidas durante 10 minutos para el mes actual y 6 horas para un mes
   cerrado. La clave distingue WABA, HMAC del número normalizado, mes, zona y si el mes está abierto o cerrado. Si Redis no
-  responde, se consulta Meta. Si la respuesta llegó antes de fallar su publicación, se devuelve esa misma respuesta.
+  responde, se consulta Meta. Si la respuesta llegó antes de fallar su publicación, se devuelve esa misma respuesta. Si la
+  espera vence mientras otra lectura consulta Meta, o corta la propia, responde no disponible sin volver a consultarla (M12).
 - **Plazo de Meta.** La consulta espera 15 s y no reintenta.
   Una respuesta que no es 2xx, el plazo vencido, una falla de red o un cuerpo que no se entiende (más de 1 MiB, sin `currency` o un
   punto sin categoría, `volume` entero o `cost`) son `WhatsApp.Usage.Unavailable`, que sale como 500 con su código, como los demás

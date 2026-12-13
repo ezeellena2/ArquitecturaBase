@@ -25,6 +25,11 @@ internal sealed partial class ArcaPointsOfSaleCache(RedisCache cache, IServiceSc
                 key, lookup, static (client, state, token) => state.ReadAsync(client, token),
                 Expiration, static reply => reply is { Status: ArcaServiceCheckStatus.Ready, Value: not null }, cancellationToken);
         }
+        catch (RedisCache.FillWaitTimeoutException)
+        {
+            // M12: Redis answered. Another read of WSFEv1 was in progress, or this one, which the wait cut: it is not read again.
+            return lookup.Outcome ?? ArcaServiceReply.Failed<IReadOnlyList<ArcaPointOfSale>>(ArcaServiceCheckStatus.Unavailable);
+        }
         catch (Exception exception) when (RedisCache.IsUnavailable(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();

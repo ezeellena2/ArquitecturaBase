@@ -29,9 +29,11 @@ internal sealed partial class RedisCache(
     /// <see cref="TimeoutException"/>), a server error, or the fill wait running out. Only callers that can go on without
     /// the cache catch it (N9): the settings read the database and the seed keeps starting. A cancellation the caller's
     /// token did not cause (the client cancels the pending commands when it drops a hung socket) is Redis not answering
-    /// too: every public operation turns it into a <see cref="TimeoutException"/>. A command the client fails with its
-    /// pipe's exception when it drops that socket is too: <c>CommandAsync</c> turns it into a
-    /// <see cref="RedisConnectionException"/>.
+    /// too: every public operation turns it into a <see cref="TimeoutException"/>, except one a fill's own source throws,
+    /// which comes out as it is. A command the client fails with its pipe's exception when it drops that socket is too:
+    /// <c>CommandAsync</c> turns it into a <see cref="RedisConnectionException"/>. The fill wait running out is a
+    /// <see cref="FillWaitTimeoutException"/>, with Redis answering: a reader of an external provider catches it first and
+    /// does not call the provider again (M12).
     /// </summary>
     internal static bool IsUnavailable(Exception exception) => exception is RedisException or TimeoutException;
 
@@ -151,6 +153,7 @@ internal sealed partial class RedisCache(
         var started = Stopwatch.GetTimestamp();
         var missed = false;
         var waitingForFill = false;
+        var filling = false;
         var retryMilliseconds = settings.RetryMilliseconds;
         var owner = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         var leaseMilliseconds = (long)TimeSpan.FromSeconds(settings.LeaseSeconds).TotalMilliseconds;
@@ -184,7 +187,7 @@ internal sealed partial class RedisCache(
                     try
                     {
                         WaitDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
-                        var value = await ReadInOwnScopeAsync(state, read, token);
+                        var value = await FillAsync();
                         if (lifetime(value) is not { } expiration || expiration <= TimeSpan.Zero)
                         {
                             return value;
@@ -193,18 +196,20 @@ internal sealed partial class RedisCache(
                         var payload = JsonSerializer.SerializeToUtf8Bytes(new CacheValue<TValue>(value));
                         PayloadSize.Record(payload.Length);
 
-                        // Large results are returned without storing them; the lease is still released.
+                        // Large results are returned without storing them; the lease is still released. The value is read: publishing
+                        // it is bounded by the caller and by Redis's own timeout, not by the wait (M12).
                         if (payload.Length <= maximumPayloadBytes)
                         {
                             published = (long)await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.Publish,
-                                [dataKey, leaseKey], [owner, payload, (long)Math.Ceiling(expiration.TotalMilliseconds)]), token) == 1;
+                                [dataKey, leaseKey], [owner, payload, (long)Math.Ceiling(expiration.TotalMilliseconds)]), cancellationToken) == 1;
                         }
 
                         return value;
                     }
                     finally
                     {
-                        if (!published)
+                        // M12: a fill the wait cut keeps its lease until it expires: nobody repeats right away a read that took that long.
+                        if (!published && !(filling && timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested))
                         {
                             await ReleaseFillLeaseAsync(database, leaseKey, owner);
                         }
@@ -219,8 +224,32 @@ internal sealed partial class RedisCache(
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            if (waitingForFill && timeout.IsCancellationRequested) throw new FillWaitTimeoutException(exception);
+            // M12: the wait ran out with a fill in progress, another caller's or this one's, which it cut after the source may
+            // have been called. Redis answered: it is not an outage.
+            if (timeout.IsCancellationRequested && (waitingForFill || filling)) throw new FillWaitTimeoutException(exception);
+            // The source cancelled its own read: its failure, not Redis's.
+            if (filling) throw;
             throw NotAnswered(exception);
+        }
+
+        // M12: the owner renews its lease while its factory runs, so a source slower than the lease is not read again by another
+        // caller. If the owner dies, its lease expires a lease after its last renewal and another caller takes it over.
+        async Task<TValue> FillAsync()
+        {
+            using var renewal = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var renewing = RenewFillLeaseAsync(database, leaseKey, owner, leaseMilliseconds, renewal.Token);
+            try
+            {
+                filling = true;
+                var value = await ReadInOwnScopeAsync(state, read, token);
+                filling = false;
+                return value;
+            }
+            finally
+            {
+                await renewal.CancelAsync();
+                await renewing;
+            }
         }
 
         async Task<TValue> ReadCachedOrBypassAsync(RedisValue cached)
@@ -238,7 +267,29 @@ internal sealed partial class RedisCache(
             }
             WarnAboutInvalidPayload();
             // An older revision may still be able to read this entry.
+            filling = true;
             return await ReadInOwnScopeAsync(state, read, token);
+        }
+    }
+
+    // A lease that is no longer this owner's (an invalidation removed it) is not renewed: that fill can no longer publish. A renewal
+    // that fails leaves the lease to expire on its own.
+    private async Task RenewFillLeaseAsync(IDatabase database, RedisKey leaseKey, string owner, long leaseMilliseconds,
+        CancellationToken cancellationToken)
+    {
+        var period = TimeSpan.FromMilliseconds(Math.Max(1, leaseMilliseconds / 3));
+        try
+        {
+            // A fast fill ends before the first renewal: it costs no Redis command.
+            do
+            {
+                await Task.Delay(period, timeProvider, cancellationToken);
+            }
+            while ((long)await CommandAsync(database.ScriptEvaluateAsync(RedisCacheScripts.RenewExclusiveLease,
+                [leaseKey], [owner, leaseMilliseconds]), cancellationToken) == 1);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or RedisException or TimeoutException)
+        {
         }
     }
 
@@ -292,9 +343,14 @@ internal sealed partial class RedisCache(
     private static TimeoutException NotAnswered(OperationCanceledException exception) =>
         new("Timed out waiting for the Redis cache operation.", exception);
 
-    /// <summary>The wait budget expired while another caller held the fill lease.</summary>
+    /// <summary>
+    /// The wait budget ran out with a fill in progress: another caller's, or this caller's own factory, which the budget cut
+    /// after it may have called its source. Redis answered, so it is not an outage (M12): a reader of an external provider
+    /// catches it before <see cref="IsUnavailable"/> and returns what its factory read, or unavailable, without calling the
+    /// provider again; a reader of the database may read the database.
+    /// </summary>
     internal sealed class FillWaitTimeoutException(OperationCanceledException innerException)
-        : TimeoutException("Timed out waiting for another Redis cache fill.", innerException)
+        : TimeoutException("Timed out waiting for a Redis cache fill.", innerException)
     {
     }
 
