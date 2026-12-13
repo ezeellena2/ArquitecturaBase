@@ -100,35 +100,51 @@ MCP queda para servidores de terceros en internet ([ADR 0042](../decisions/0042-
 
 **Qué resuelve.** Las listas que ya viven en el ERP de la empresa llegan solas a un catálogo, sin pasar por un Excel. La app
 las lee de su base por el túnel y las copia como un catálogo `External`, igual que hoy copia las tablas de ARCA. La decisión
-está en propuesta en el [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md). Ticket: AB-351.
+está en propuesta en el [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md). Ticket: AB-351. La
+[revisión independiente del 2026-12-13](../reviews/2026-12-13-codex-lecturas-definidas-bx-cq.md) se verificó contra el
+código y está incorporada.
 
 **Recorrido:**
 1. El administrador abre una conexión probada en Administración › Configuración › Bases externas y, en su pestaña
    «Lecturas», agrega una:
-   - elige la tabla o vista y las columnas;
+   - elige la tabla o vista y las columnas, de los tipos que pasan sin pérdida;
    - suma filtros fijos, por ejemplo «activo = sí»;
    - marca el uso «Catálogo» y dice qué columna es el código, cuál el texto, cuál el valor y cuáles van como campos;
    - ve las primeras 20 filas antes de guardar.
-2. Al guardar, el catálogo aparece solo en Catálogos, en la carpeta «Bases externas», y no se edita a mano.
+2. El catálogo aparece en Catálogos, en la carpeta «Bases externas», en la próxima pasada de la lectura programada (hasta
+   5 minutos): nace con la primera lectura que funciona. No se edita a mano.
 3. Se actualiza una vez por día y con «Actualizar ahora». Lo que deja de venir queda inactivo; una falla deja lo que había y
    muestra el motivo.
 4. Se usa como cualquier catálogo: en una pregunta, como fuente de un campo, con filtros por persona y eligiendo primero por
    un campo.
 
+**Reglas que fija el ADR 0047:**
+- **Una lectura es completa o es una falla.** Se pide una fila más que el tope; si llega, o si se pasa el tope de bytes o una
+  conversión no entra, la lectura falla y no se desactiva nada. Hoy `ApplyFeed` trata toda lista como entera
+  ([punto 2](../decisions/0047-lecturas-definidas-sobre-bases-externas.md#decisión)).
+- **El tope de 10.000 cuenta las opciones inactivas.** Al aplicar se borran las inactivas que nunca se usaron, con el
+  índice de referencias del [ADR 0044](../decisions/0044-indice-de-referencias-de-catalogos-y-locks-por-definicion.md); si
+  con las usadas no entra, falla con `TooManyItems` y la copia queda igual.
+- **La clave** es `extdb.` más 16 caracteres hexadecimales (22 en total), única y fija desde que se crea la lectura.
+- **El ciclo de vida:** una falla, una lectura desactivada o una conexión pausada conservan la copia y muestran el motivo;
+  una lectura borrada o el módulo apagado dejan el catálogo «Sin origen», calculado al leer, con la última copia.
+- **«Actualizar ahora»** es `POST /api/forms/catalogs/{id}/refresh`, con `formcatalogs.manage`, 409 si otra lectura tiene
+  la reserva y la reserva como ficha: una lectura que perdió su reserva no aplica.
+
 **Piezas:**
 
 | Pieza | Dónde | Patrón | Trabajo |
 | --- | --- | --- | --- |
-| `ExternalDatabaseRead` | Domain del módulo | Query Object | la lectura y sus reglas: objeto, columnas, filtros fijos, uso y tope |
-| `IExternalDatabaseSchemaReader` | puerto en Application, SqlClient en Infrastructure | Adapter | las tablas, vistas y columnas que el login puede leer |
-| `IExternalDatabaseReadRunner` y `SqlServerReadCommandBuilder` | puerto en Application, SqlClient en Infrastructure | Builder | compilar la lectura a un `SELECT` parametrizado y correrlo con sus topes |
+| `ExternalDatabaseRead` | Domain del módulo | Query Object | la lectura y sus reglas: objeto, columnas y tipos, filtros fijos, uso, tope y clave |
+| `IExternalDatabaseSchemaReader` | puerto en `Modules/ExternalDatabases/Interfaces`, SqlClient en Infrastructure | Adapter | las tablas, vistas y columnas que el login puede leer |
+| `IExternalDatabaseReadRunner` y `SqlServerReadCommandBuilder` | puerto en `Modules/ExternalDatabases/Interfaces`, SqlClient en Infrastructure | Builder | compilar la lectura a un `SELECT` parametrizado y correrlo completo o fallar |
 | `ExternalDatabaseReadService` | Application del módulo | caso de uso | guardar con revisión y 409, ver las primeras filas, borrar |
 | `ExternalDatabaseCatalogFeed` | `Modules/ExternalDatabases/Channels` | Adapter de `IStructuredCatalogFeed` | ofrecer cada lectura de uso catálogo |
-| `IStructuredCatalogFeed` ampliado | `Application/Interfaces/Channels` | puerto del núcleo | `ListCatalogsAsync` y campos opcionales en el catálogo y en cada opción |
-| `FormCatalogFeedService` | BusinessForms | caso de uso | guardar los campos de un `External` y «Actualizar ahora» |
+| `IStructuredCatalogFeed` ampliado | `Application/Interfaces/Channels` | puerto del núcleo | `ListCatalogsAsync`, campos opcionales y el contrato de lista completa |
+| `FormCatalogFeedService` y `BusinessFormCatalog.ApplyFeed` | BusinessForms | caso de uso y dominio | campos en `External`, borrar inactivas sin uso, «Sin origen», la reserva como ficha y «Actualizar ahora» |
 
 Formularios no conoce al módulo, que entra por el puerto de listas como ARCA. El `SELECT` lo arma el servidor con
-identificadores tomados de los metadatos y valores como parámetros; nadie escribe SQL ([ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md)).
+identificadores tomados de los metadatos y valores como parámetros; nadie escribe SQL.
 
 **Para decidir** (la recomendada primero). Van a un tablero de decisiones antes de dibujar las pantallas:
 
@@ -146,19 +162,25 @@ identificadores tomados de los metadatos y valores como parámetros; nadie escri
   - **A (recomendada): se corta con «…»,** como hace ARCA, y el texto entero puede ir como campo.
   - **B: se rechaza la lectura entera,** como hoy (`Forms.Catalog.FeedTextTooLong`). No hay opciones a medias, pero una sola
     fila larga frena toda la lista.
+- **BX4. Qué pasa al borrar una lectura que ya tiene catálogo.**
+  - **A (recomendada): el catálogo queda «Sin origen»** con su última copia, que se sigue usando, y se puede dar de baja a
+    mano. Es la misma regla que cuando se apaga el módulo.
+  - **B: no se deja borrar la lectura mientras exista su catálogo.** Nada queda huérfano, pero el módulo tendría que
+    preguntarle a Formularios, con un puerto nuevo en sentido contrario.
 
 **Etapas.** Cada una lleva su ticket, encadenado con «Blocks», y se cierra con el build, sus pruebas y la comparación con su
 tablero:
 
 | Etapa | Qué incluye | Cómo se prueba |
 | --- | --- | --- |
-| BX0 | El tablero de decisiones BX1 a BX3 y, con lo elegido, el de la pestaña «Lecturas» (amplía el [tablero BE](../../../ArquitecturaBaseFront/docs/design/bases-externas.md)) y el detalle de un `External` con «Actualizar ahora» | se elige en el tablero |
-| BX1 | Lecturas definidas: entidad y migración, metadatos, constructor, guardar con revisión, primeras filas y «No se puede usar» cuando el objeto cambió | unitarias del constructor y del dominio; integración con SQL Server en un contenedor, como `ExternalDatabaseSqlServerTests` |
-| BX2 | Puerto de listas: `ListCatalogsAsync` y campos en el catálogo y en cada opción; `External` con campos, filtros por persona y elegir primero; «Actualizar ahora» para todo `External` | unitarias de Formularios; integración con un origen de prueba en `TestFeatures/`; ARCA sigue igual |
-| BX3 | `ExternalDatabaseCatalogFeed`: el catálogo aparece solo, se actualiza y desactiva lo que deja de venir | integración de punta a punta con SQL Server en un contenedor; prueba a mano con una base real por túnel |
-| BX4 | La IA propone la lectura y el mapeo a partir de las columnas, como con un Excel, y la persona confirma | después de BX3, si hace falta |
+| BX-E0 | El tablero de decisiones BX1 a BX4 y, con lo elegido, el de la pestaña «Lecturas» (amplía el [tablero BE](../../../ArquitecturaBaseFront/docs/design/bases-externas.md)) y el detalle de un `External` con «Sin origen» y «Actualizar ahora» | se elige en el tablero |
+| BX-E1 | Lecturas definidas: entidad, clave y migración, metadatos y tipos, constructor con escape y lectura completa o falla, guardar con revisión, primeras filas y «No se puede usar» | unitarias del constructor (nombres con `]`, inyección, comodines, tope) y del dominio; integración con SQL Server en un contenedor, como `ExternalDatabaseSqlServerTests`: una vista, permisos negados, un objeto que cambió, 10.001 filas |
+| BX-E2 | Formularios: `ListCatalogsAsync`, campos y contrato de lista completa en el puerto; `External` con campos, filtros por persona y elegir primero; borrar inactivas sin uso; «Sin origen»; la reserva como ficha; «Actualizar ahora» para todo `External` | unitarias del dominio y del servicio; integración con un origen de prueba en `TestFeatures/` (10.000, 10.001 y recambio de códigos; permiso, límite, reserva ocupada y una lectura vencida que no aplica); ARCA sigue igual |
+| BX-E3 | `ExternalDatabaseCatalogFeed`: el catálogo aparece, se actualiza, desactiva lo que deja de venir y queda «Sin origen» al borrar la lectura | integración de punta a punta con SQL Server en un contenedor; prueba a mano con una base real por túnel |
+| BX-E4 | La IA propone la lectura y el mapeo a partir de las columnas, como con un Excel, y la persona confirma | después de BX-E3, si hace falta |
 
-I4: BX2 lee los campos nuevos un despliegue antes de que BX3 los escriba.
+I4: BX-E2 lee los campos en `External` (lo guardado, las ofertas, los filtros y el front) un despliegue antes de que BX-E3
+los escriba, y una vez escritos no se vuelve a una imagen anterior a BX-E2.
 
 **Fuera de alcance:** joins y SQL (si hace falta, una vista en la base del cliente), escribir en esa base, otros motores y
 editar opciones de un `External` (sólo se ocultan; [pregunta abierta 3](#preguntas-abiertas)).
@@ -186,7 +208,7 @@ recepción por API y la lectura de APIs (orígenes 2 y 4).
 | **4** | El asistente arma catálogos y mapea el Excel | Implementada en las etapas 1 y 2 de la IA ([reglas](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11)) |
 | **5** | Recepción por API, conector para un ERP conocido y plantillas de origen | Por diseñar |
 | **6** | Lectura de APIs | Por diseñar |
-| **BX** | [Origen base externa](#origen-base-externa-bx-2026-12-13): lecturas definidas, listas con campos y catálogos desde la base del cliente | Propuesta del 2026-12-13, [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md); faltan BX1 a BX3 en el tablero |
+| **BX** | [Origen base externa](#origen-base-externa-bx-2026-12-13): lecturas definidas, listas con campos y catálogos desde la base del cliente | Propuesta del 2026-12-13, [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md), revisada; faltan las decisiones BX1 a BX4 en el tablero |
 
 ## Dos bases reales del mismo ERP (2026-11-19)
 

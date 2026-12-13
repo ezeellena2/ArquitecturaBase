@@ -32,7 +32,8 @@ Quedan dos cosas, que se deciden junto con ese circuito:
 [origen base externa](2026-10-21-catalogos-con-origenes-externos.md#origen-base-externa-bx-2026-12-13) de los catálogos.
 Las dos cosas usan la misma lectura definida del [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md), en
 propuesta, sobre la conexión por túnel del [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
-Ticket: AB-352.
+Ticket: AB-352. La [revisión independiente del 2026-12-13](../reviews/2026-12-13-codex-lecturas-definidas-bx-cq.md) se
+verificó contra el código y está incorporada.
 
 **Un motor, dos puertas.** El chat de Inicio y el asistente de WhatsApp son canales del mismo motor ([ADR 0020][0020]), con
 reglas distintas porque del otro lado hay alguien distinto:
@@ -49,30 +50,41 @@ reglas distintas porque del otro lado hay alguien distinto:
    - el tope de filas, hasta 50;
    - la descripción para el asistente, de 10 a 300 caracteres;
    - el permiso que hace falta.
-2. Antes de habilitarla, la prueba con valores de ejemplo muestra lo que vería el modelo.
+2. Antes de habilitarla, la prueba con valores de ejemplo muestra lo que vería el modelo, y la pantalla avisa que los
+   valores de esas columnas se mandan al proveedor de IA de la instalación y quedan en la conversación según su retención.
+   Metadatos y filas de ejemplo los ve sólo quien tiene `externaldatabases.manage`, y sólo de las columnas elegidas.
 3. Habilitada, el chat de Inicio la ofrece a quien tenga ese permiso. El modelo elige la consulta y completa los parámetros.
 4. La respuesta cita la consulta como fuente. Si la base no responde, lo dice y el turno sigue.
 
-**Piezas.** El motor no cambia: la familia de lecturas externas ya existe para MCP.
+**Piezas.** La familia de lecturas externas ya existe para MCP; el motor sólo cambia en cómo reparte el cupo (abajo).
 
 | Pieza | Dónde | Patrón | Trabajo |
 | --- | --- | --- | --- |
 | `ExternalDatabaseRead` de uso asistente | Domain del módulo, la misma de BX | Query Object | parámetros tipados, descripción aprobada y permiso |
 | `ExternalDatabaseAssistantCapabilitySource` | `Modules/ExternalDatabases/Channels` | Adapter de `IAssistantCapabilitySource`, con `ExternalToolFamily` | `externaldb.read@1`, una oferta por lectura habilitada, como `McpAssistantCapabilitySource` |
 | `IExternalDatabaseReadRunner` | el de BX | Builder | corre la lectura con los valores como parámetros y sus topes |
+| `AiAssistantCapabilityCatalogPolicy.ListExternalToolsAsync` | motor de la IA | — | alternar entre familias al llenar el cupo, sin nombrar a ninguna |
+
+Antes de ejecutar, como `McpAssistantCapabilitySource`, la fuente vuelve a leer la lectura (activa y con la revisión que se
+ofreció), la conexión con su prueba vigente, el permiso efectivo de la persona y la selección sellada.
 
 Hereda las reglas del [ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md):
 - sólo en Inicio;
 - descripción aprobada y esquema plano;
 - permiso sellado en el turno;
-- resultado truncado y marcado como dato externo no confiable;
+- resultado truncado y marcado como dato externo no confiable (baja el riesgo de una fila con instrucciones, no lo elimina);
 - una sola tanda externa por turno;
 - exclusión con las lecturas internas sensibles y las propuestas;
-- un tope de herramientas en Configuración.
+- un máximo de lecturas habilitadas en Configuración, que es administración y no el cupo de ofertas.
 
-**A verificar antes de CQ2:** el motor ofrece hasta dieciséis definiciones por pedido, y cada familia externa aporta hasta
-cuatro. Hay que contar si en Inicio entran las cinco consultas fijas, las propuestas de autoría, la terminal y las dos
-familias (MCP y esta). Si no entran, las dos familias comparten un solo tope.
+**El cupo de ofertas es uno solo, y ya está lleno.** El motor da a las familias externas, juntas, como mucho
+`min(4, 16 − terminales − capacidades no externas)` ofertas. En Inicio, con todo prendido, hay 5 consultas fijas, 6 de
+Formularios (dos lecturas y dos propuestas de autoría, más la lectura y la propuesta de filtros) y la terminal: quedan justo
+4 lugares para MCP y esta familia juntas. Importar una planilla no cuenta, porque exige un adjunto, y con un adjunto no se
+ofrecen externas. Hoy el motor llena el cupo en el orden del Id, así que `externaldb.read` dejaría afuera a `mcp.tool`: por
+eso pasa a alternar entre familias, una oferta de cada una por vuelta. Contado en el código el 2026-12-13
+(`AiAssistantChannelPolicy`, `BusinessFormAuthoringAssistantCapabilitySource`,
+`BusinessFormCatalogAssistantCapabilitySource` y `AiAssistantCapabilityCatalogPolicy`).
 
 **Para decidir** (la recomendada primero), en un tablero de decisiones:
 
@@ -81,18 +93,19 @@ familias (MCP y esta). Si no entran, las dos familias comparten un solo tope.
     permiso y esquema a la vista).
   - **B: en la configuración de la IA, junto a MCP.** Queda una sola lista de herramientas, pero la pantalla de la IA tendría
     que conocer otro módulo.
-- **CQ2. WhatsApp.**
+- **CQ2. WhatsApp** (el [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md) lo deja afuera mientras
+  tanto).
   - **A (recomendada): sólo con los datos del propio contacto,** con su ADR en la etapa de agentes.
   - **B: nunca por WhatsApp.**
 
-**Etapas.** Arrancan después de BX1, la lectura definida, y pueden ir en paralelo con BX2 y BX3:
+**Etapas.** Arrancan después de BX-E1, la lectura definida, y pueden ir en paralelo con BX-E2 y BX-E3:
 
 | Etapa | Qué incluye | Cómo se prueba |
 | --- | --- | --- |
-| CQ0 | Tablero de decisiones CQ1 y CQ2 y, con lo elegido, la pantalla de una lectura de uso asistente (amplía el [tablero BE](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) y toma el diálogo del [tablero MC](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md)) | se elige en el tablero |
-| CQ1 | Lectura de uso asistente: parámetros tipados con operadores cerrados, descripción, permiso, prueba con valores de ejemplo y tope en Configuración | unitarias del constructor con parámetros y del escape de comodines; integración con SQL Server en un contenedor |
-| CQ2 | `externaldb.read@1` registrada en un despliegue y ofrecida en Inicio en el siguiente (I4) | `AiAssistantExecutionServiceTests` con una familia de prueba; arnés `assistant-qualification` con selección entre consultas, un permiso que falta e instrucciones dentro de una fila; prueba a mano con una base real |
-| CQ3 | WhatsApp con la clave del contacto | ADR propio, después de la etapa de agentes |
+| CQ-E0 | Tablero de decisiones CQ1 y CQ2 y, con lo elegido, la pantalla de una lectura de uso asistente (amplía el [tablero BE](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) y toma el diálogo del [tablero MC](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md)) | se elige en el tablero |
+| CQ-E1 | Lectura de uso asistente: parámetros tipados con operadores de su tipo, descripción, permiso, prueba con valores de ejemplo, aviso del proveedor y máximo en Configuración | unitarias del constructor con parámetros, del escape de comodines y del carácter de escape; integración con SQL Server en un contenedor |
+| CQ-E2 | La alternancia de familias en el motor; `externaldb.read@1` registrada en un despliegue y ofrecida en Inicio en el siguiente (I4), con la revalidación antes de ejecutar | `AiAssistantExecutionServiceTests` con dos familias de prueba y el cupo lleno en los dos órdenes, permiso que falta, revocación y cambio de la lectura entre la oferta y la ejecución, y turnos sellados; arnés `assistant-qualification` con selección entre consultas e instrucciones dentro de una fila; prueba a mano con una base real |
+| CQ-E3 | WhatsApp con la clave del contacto | ADR propio, después de la etapa de agentes, si en CQ2 se elige A |
 
 ## Tercera etapa: agentes
 
