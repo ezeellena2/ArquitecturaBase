@@ -18,21 +18,21 @@
 
 ## Seguimiento al 13/12: lo arreglado y lo publicado
 
-**Dev corre todo lo subido; los clientes, el paquete del 12/12.** Desde el 13/12 a las 16:23 UTC, dev corre
-`dev-49122468317-1`, con back `c0937e1fc` y front `77944659`: suma los pasos 2 y 7 y los arreglos de AB-334 a AB-336. Las
-dos instalaciones de clientes siguen con `dev-49047456619-1` (back `6081e9e55` y el mismo front), publicado la noche del
-12/12.
-- **CI:** la corrida `49122468317`, la primera con HangDump, pasó sus 17 trabajos: las 15 tandas de pruebas (.NET en
-  cinco grupos, Vitest en seis y Playwright en cuatro), el paquete y la publicación en dev. El paquete de los clientes
-  salió de la corrida verde `49047456619`; dev lo había recibido con «Publicar un paquete probado» (`49057359500`) porque
-  la corrida siguiente se colgó (ver abajo).
-- **Revisiones:** dev en `gh49122468317-a1`, con 0,5 vCPU y 1 GiB; los clientes en `gh49052391144-a1` y
-  `gh49052397304-a1`.
-- **Comprobación del 13/12:** las tres responden `/health` y la web con 200, sin errores ni excepciones de la Api en los
-  últimos 300 renglones de log, también en el arranque de dev con el paquete nuevo.
+**Dev y los dos clientes corren el mismo paquete.** Es `dev-49150375477-2`, con back `4717803da` y front `20cbe465`.
+Dev lo recibió el 13/12 a las 21:18 UTC; los clientes, a las 22:30 UTC, con «Publicar un paquete probado» (`49165405575`
+y `49165409301`, aprobadas por el titular), y con él la migración `AddBusinessFormCatalogResponseCounts`.
+- **CI:** la corrida `49150375477` pasó sus 17 trabajos al segundo intento. En el primero falló una prueba de
+  Formularios 2/2 que dependía del orden de dos Guid v7 creados en el mismo milisegundo; la arregló `99ccc6d47`
+  (AB-337). La corrida anterior, `49145373540`, pasó las pruebas pero no armó el paquete: el front cambió a mitad de
+  camino.
+- **Revisiones:** dev en `gh49150375477-a2`, con 0,5 vCPU y 1 GiB. En los clientes, la publicación creó
+  `gh49165405575-a1` y `gh49165409301-a1`, y el provisionador del paso 11, `--0000005` y `--0000004`.
+- **Comprobación del 13/12:** las tres responden `/health` y la web con 200. El arranque no muestra errores ni
+  excepciones de la Api, sólo los avisos conocidos (`libgssapi`, EF 10102 y 10103, el puerto de HTTPS) y
+  `hangfire-registration` en Degraded al arrancar, como dice el paso 12. En el cliente con WhatsApp, la
+  publicación confirmó que su número entrega en su propia instalación.
 
-Lo que dice «subido» entró a `origin/main` el 13/12, hasta `4717803da`: dev lo recibe con la corrida `49150375477`, y los
-clientes, después.
+Lo que dice «subido» entró a `origin/main` el 13/12, hasta `4717803da`, y corre en dev y en los dos clientes.
 
 | Paso (sección 7) | Hallazgo | Estado | Commits | Prueba que lo protege |
 |---|---|---|---|---|
@@ -42,11 +42,11 @@ clientes, después.
 | 4 | A2, M14 | Arreglado y publicado | Back: avisos acotados (`whatsapp.chat`, `whatsapp.read-state`, `whatsapp.thread`) en `26d9804e4`, bandeja con `hasNext` y sin conteos en `d4eb3d455` y M14 en `49bcfd333`. Front: `bbaf194f`, el paginado de `b4645ad7`, las 29 cohortes de `16200b24` y `23b8fb21` | `WhatsAppChatTests`: la primera página de 10.000 contactos sale por índice y en dos SQL, sin contarlos. `LiveNoticeHubTests`: la pestaña reanuda con `Last-Event-ID` y los permisos de todos se leen de una vez. En el front, `WhatsAppChatLiveNotices.test.tsx`, `liveNotices.test.ts` y `useChatThread.test.tsx` |
 | 5 | M4 | Arreglado y publicado | `6081e9e55` | `MessageHandlerFailureTests`: recorre por reflexión todos los `*Handler` y exige que ni la cola de errores ni el log guarden el texto de terceros |
 | 6 | A4 | Arreglado y publicado | `46550b69b` y `8d9609bb6` (AB-327); front `9172a6e7` | `FormDashboardQueryTests` con `ExplainPlanAssert`: el tablero y la búsqueda de texto leen sólo las filas de su formulario mientras otro crece a 20.000. En el front, `FormDashboard.test.tsx` |
-| 7 | A5, EC-7 | Arreglado, publicado en dev | `c4f69086c` (AB-337) | `FormCatalogDeletionIntegrationTests` con `ExplainPlanAssert`: los usos no leen más filas del índice que las del catálogo fuera de respuestas con 10 y 100 respuestas por formulario, y las cuentas siguen al índice cuando cada formulario pierde una respuesta, sin depender de cuál nombran primero. `FormCatalogEndpointsTests.SaveScope`: el guardado carga sólo opciones por id. `FormCatalogItemDeletionIntegrationTests`: el borrado de una opción termina con el lock de definiciones tomado. `CatalogFullLoadBoundaryTests`, también por llamadores indirectos |
+| 7 | A5, EC-7 | Arreglado y publicado | `c4f69086c` y `99ccc6d47` (AB-337) | `FormCatalogDeletionIntegrationTests` con `ExplainPlanAssert`: los usos no leen más filas del índice que las del catálogo fuera de respuestas con 10 y 100 respuestas por formulario, y las cuentas siguen al índice cuando cada formulario pierde una respuesta, sin depender de cuál nombran primero. `FormCatalogEndpointsTests.SaveScope`: el guardado carga sólo opciones por id. `FormCatalogItemDeletionIntegrationTests`: el borrado de una opción termina con el lock de definiciones tomado. `CatalogFullLoadBoundaryTests`, también por llamadores indirectos |
 | 8 | M9, M10 | Arreglado en la Api y subido; la redirección la frena la red | `c4870705e` y `17c958922` (AB-320) | `ExternalDatabaseLoginRedirectTests`, con un servidor TDS falso: SqlClient 6.1.8 sigue el enrutamiento siempre, así que lo contiene la salida de red de Azure. `ExternalDatabaseSqlServerTests`, contra SQL Server 2022 real y ahora en el CI: el chequeo recorre todo el servidor con una lista cerrada de permisos de lectura, y sin `VIEW ANY DATABASE` la prueba queda «sin verificar». Faltan la salida de red, fijar el certificado del túnel (el titular lo decidió el 13/12, con tablero primero: AB-353) y un túnel real |
 | 9 | M11 | Arreglado y subido | `e7ddcf4a1` y la consecuencia escrita en `f46c786d4` (AB-339) | `AiAssistantExecutionServiceTests`, en rojo primero: después de un resultado MCP el turno no ofrece ni acepta otra herramienta externa. Con Anthropic y OpenAI eso es una sola llamada MCP por turno ([ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md#enmiendas)) |
 | 10 | M12 | Arreglado y subido; el titular confirmó el 13/12 que el dueño renueve la lease de llenado | `8f88d6126`, `26b95e7ec` y `4689844c8` (AB-340) | Con Jira lento y dos hosts, cinco lecturas llaman a lo sumo dos veces, sin el aviso de Redis (en HEAD, seis). Integración de las nueve clases, 55/55. `ArcaInvoicingCacheTests`, en rojo primero: los cachés de WSFEv1 no vuelven a leer cuando vence la espera |
-| 11 | M3, M13 | Redis de dev reaplicado el 13/12; la prueba del provisionador, en el CI sin subir; faltan los dos clientes | `117af310d` (AB-316) | En dev, `INFO` da 256 MB y `allkeys-lru`, `CONFIG` responde «unknown command» y la Api conecta; `/health` da Healthy. `redis-deployment-script.test.sh` corre en «resto» y falla si se quita el control del ingress |
+| 11 | M3, M13 | Arreglado y aplicado: Redis reaplicado el 13/12 en dev y en los dos clientes | `117af310d` (AB-316) | En las tres, `INFO` da 256 MB y `allkeys-lru`, `CONFIG` responde «unknown command» y la Api conecta; `/health` da Healthy. `redis-deployment-script.test.sh` corre en «resto», pasó en `49172332292` y falla si se quita el control del ingress |
 | 12 | M2 | Arreglado y subido | `3d93438e7` y `e1ad562d9` (AB-318) | Con una fila vieja real en `hangfire.lock` el registro espera su vencimiento y reintenta hasta completar. `/health` muestra `hangfire-registration` en Degraded desde el arranque hasta registrar todos los recurrentes, sólo donde corre el servidor |
 | 13 | M1, MW7 | Código arreglado y subido; el perfilado y la medición de 24 h, en Azure, y con ellos la decisión de H3 | `1a9b758ca` (AB-300, AB-328) | La prueba de reposo dispara cada job como si llegara su hora y exige cero líneas en `Information`; el sync de Jira sin actividad reciente corre una vez por hora |
 | 14 | M5, M6 | Arreglado y subido | M5: `c91f233a5`, `e29b4b51c` y la regla escrita en `c0622d1b3` (AB-342). M6: `5cb86ccd2` (AB-343) | `UserGuardTests` y `RolePermissionsModuleLifecycleTests`: quien administra cuentas recibe 403 al dar un rol con sólo `whatsapp.read` con WhatsApp apagado. `WhatsAppConnectionEndpointsTests`: un webhook de otra instalación ya no sale «Conectado». Las dos, en rojo primero |
@@ -281,8 +281,12 @@ toda la base con el lock global**
   los siete comandos deshabilitados: `INFO` da `maxmemory_human:256.00M` y `maxmemory_policy:allkeys-lru`, `CONFIG GET`
   responde «unknown command» y `evicted_keys` es 0. La revisión nueva de la Api (`--0000008`) conecta a Redis en 141 ms
   y `/health` da Healthy. El script se cortó por la red local después de que Azure aplicó la configuración de la Api; lo
-  que seguía (la identidad y el environment de GitHub) ya estaba y no cambiaba nada. Las dos instalaciones de clientes
-  tienen la configuración vieja (`noeviction`, sin comandos deshabilitados): falta reaplicar ahí, con el sí del titular.
+  que seguía (la identidad y el environment de GitHub) ya estaba y no cambiaba nada.
+- **Aplicado en los clientes el 13/12:** con el sí del titular, después de publicarles el paquete. El script corrió
+  entero en los dos, sin errores. Redis quedó en `--0000002` con la misma evidencia que dev, y la Api, con una revisión
+  nueva que conecta en 141 y 180 ms. De la configuración de la Api sólo se sumaron las banderas de los cinco módulos,
+  con el valor que ya tenían por defecto; los secretos, los respaldos de la base (14 días) y el revisor del environment
+  de GitHub siguieron iguales.
 
 **M4 · H10 en MW2, MW5 y EC-8 · Hay handlers de Wolverine que dejan salir excepciones de terceros con su texto**
 - **Dónde:** `HelpdeskSyncRoundService.cs:8-14` (handler de `helpdesk-sync`, agregado en EC-8 después del arreglo de V3),
@@ -374,8 +378,9 @@ toda la base con el lock global**
   `tests/ArquitecturaBase.ArchitectureTests/redis-deployment-script.test.sh:59-74`, que no invoca ningún workflow ni test
   .NET; `RedisDeploymentScriptTests.cs` revisa texto.
 - **Estado:** confirmado en código. Si alguien quita el control, nada falla.
-- **Arreglado el 13/12 (`117af310d`, sin subir):** `deploy.yml` corre la simulación una vez por corrida, en la tanda
-  «resto». Con el control del ingress quitado, falla con «Incompatible ingress accepted with a current template».
+- **Arreglado el 13/12 (`117af310d`):** `deploy.yml` corre la simulación una vez por corrida, en la tanda «resto». Con
+  el control del ingress quitado, falla con «Incompatible ingress accepted with a current template». La primera corrida
+  que la trae, `49172332292`, la pasó.
 
 **M14 · LV1 (AB-305) · Reconexiones y refrescos que multiplican el trabajo**
 - Al llegar al tope de streams, el front reintenta cada 5 s fijos, sin jitter (`liveNotices.ts:424`), y cada rechazo lee
