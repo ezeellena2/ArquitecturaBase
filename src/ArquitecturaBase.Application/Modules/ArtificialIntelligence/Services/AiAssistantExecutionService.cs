@@ -203,7 +203,10 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         var channel = context.ExecutionProfile!.ChannelContext;
         bool Allowed(LlmToolDefinition tool)
         {
-            if (context.ExternalTools.Any(offer => offer.Name == tool.Name)) return scope == ToolScope.External;
+            // M11 (ADR 0042): external tools answer in a single batch per turn. Once the model saw an external result, no external
+            // tool is offered again, of that connection or another, so an untrusted result cannot send data or the question to a
+            // server. The calls of one batch were chosen together, before any result.
+            if (context.ExternalTools.Any(offer => offer.Name == tool.Name)) return false;
             if (scope != ToolScope.External) return true;
             if (tool.Name == "assistant_proposal") return false;
             var reference = channel.AllowedCapabilities.SingleOrDefault(reference => reference.Id == tool.Name);

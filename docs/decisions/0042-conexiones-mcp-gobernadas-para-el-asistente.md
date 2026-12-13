@@ -54,6 +54,8 @@ confiables.
    - **Lectura interna sensible:** cada capacidad declara en su definición si lee datos internos sensibles. Dentro de un
      mismo turno, una capacidad MCP y una de esas lecturas se excluyen en los dos sentidos: lo primero que se usa saca a
      lo otro del turno.
+   - **Una sola tanda externa por turno** ([enmienda del 2026-12-13](#enmiendas)): después de ver un resultado externo,
+     el modelo ya no recibe ninguna herramienta MCP, de esa conexión ni de otra, y el motor rechaza la llamada.
 7. **Transporte cerrado.**
    - Sólo `https://` y `AllowAutoRedirect = false`.
    - Un `ConnectCallback` resuelve el DNS una vez por conexión y rechaza: loopback, privadas (`10/8`, `172.16/12`,
@@ -88,3 +90,20 @@ confiables.
 - **Una casilla «Apruebo el esquema» en el diálogo:** habilitar ya aprueba el esquema que se ve.
 - **Ofrecerlo en WhatsApp o con escrituras en la primera etapa:** amplía el riesgo a interlocutores externos y a efectos
   sin confirmación.
+
+## Enmiendas
+
+**Enmienda (2026-12-13, M11 de la [revisión integral del 12/12](../reviews/2026-12-12-claude-revision-integral.md),
+AB-339): una sola tanda externa por turno.** El punto 6 separaba lo externo de lo interno sensible, pero dos llamadas
+externas convivían en un turno, aun de conexiones distintas. Un resultado con instrucciones del servidor A podía hacer
+que el modelo mandara datos de A, o la pregunta, como argumentos a una herramienta de B, o que llamara a una que
+escribe (`readOnlyHint` es sólo una pista).
+- **Regla:** las herramientas MCP se usan en una sola tanda del turno. Después de ver un resultado externo, el pedido
+  siguiente ya no las ofrece, de esa conexión ni de otra, y una llamada a una que no se ofreció es `ToolRejected`.
+- **Las llamadas de una misma tanda corren todas:** el modelo las pide juntas, antes de ver ningún resultado, así que
+  ninguna lleva datos de otra.
+- **Se descartó un ámbito externo por conexión:** el motor no sabe de qué conexión es cada oferta. Habría que sellar la
+  conexión en el turno (un valor nuevo del sello, que se escribe un despliegue después del que lo lee) y recordarla en
+  cada observación. Además, seguiría dejando que un resultado dirigiera otra llamada al mismo servidor.
+- **Prueba:** `AiAssistantExecutionServiceTests`, con dos conexiones: después de leer de A, ni A ni B se ofrecen y una
+  llamada a cualquiera de las dos queda rechazada; las dos pedidas en la misma tanda corren.

@@ -23,7 +23,9 @@ El asistente ofrece sólo las herramientas habilitadas para la cuenta en una con
 con lo que el servidor devuelve en la sesión del turno y consulta de nuevo el permiso justo antes de llamar.
 Si cambió el sello, registra **Requiere revisión** y bloquea la llamada.
 El resultado se trata como dato externo, sin autoridad para una operación de escritura. Dentro de un turno, las
-herramientas externas y las lecturas internas sensibles se excluyen mutuamente según la que se usó primero.
+herramientas externas y las lecturas internas sensibles se excluyen mutuamente según la que se usó primero. Las
+herramientas externas se usan en una sola tanda por turno: después de ver un resultado, el asistente no llama a otra,
+de esa conexión ni de otra, así un resultado no puede mandar datos ni la pregunta a otro servidor.
 
 ## Configuración y prueba local
 

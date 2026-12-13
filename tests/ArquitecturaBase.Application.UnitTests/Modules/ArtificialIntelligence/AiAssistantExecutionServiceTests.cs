@@ -168,6 +168,39 @@ public sealed class AiAssistantExecutionServiceTests
         }
     }
 
+    // M11: a result of one connection could carry instructions to send its data, or the question, to another connection's tool.
+    [Theory]
+    [InlineData("external_b")]
+    [InlineData("external_a")]
+    public async Task After_reading_an_external_result_no_external_tool_runs_again_in_the_turn(string next)
+    {
+        var host = new Host();
+        var context = host.WithExternalTools(aliases: ["external_a", "external_b"]);
+        var read = await host.Service.AdvanceAsync(context, new("tools", [new("read", "external_a", "{}")], "opaque", null), Ct);
+        Assert.True(read.IsSuccess);
+        Assert.DoesNotContain(read.Value.Context.ProviderRequest.Tools, tool => tool.Name.StartsWith("external_", StringComparison.Ordinal));
+
+        var chained = await host.Service.AdvanceAsync(read.Value.Context, new("tools", [new("send", next, "{}")], null, null), Ct);
+
+        Assert.Equal(AiAssistantErrors.ToolRejected, chained.Error);
+        Assert.Equal(["external_a"], host.Queries.ExternalNames);
+    }
+
+    [Fact]
+    public async Task Two_connections_chosen_in_the_same_batch_run_because_neither_saw_the_other_result()
+    {
+        var host = new Host();
+        var context = host.WithExternalTools(aliases: ["external_a", "external_b"]);
+        var step = await host.Service.AdvanceAsync(context,
+            new("tools", [new("first", "external_a", "{}"), new("second", "external_b", "{}")], "opaque", null), Ct);
+
+        Assert.True(step.IsSuccess);
+        Assert.Equal(["external_a", "external_b"], host.Queries.ExternalNames);
+        Assert.Equal(2, step.Value.NewTools.Count);
+        Assert.DoesNotContain(step.Value.Context.ProviderRequest.Tools, tool => tool.Name.StartsWith("external_", StringComparison.Ordinal));
+        Assert.Contains(step.Value.Context.ProviderRequest.Tools, tool => tool.Name == "assistant_answer");
+    }
+
     [Fact]
     public async Task A_sensitive_preload_removes_external_tools_before_the_model_sees_the_catalog()
     {
@@ -257,29 +290,30 @@ public sealed class AiAssistantExecutionServiceTests
             return new(claim, row, provider, [], [], 0, 0) { ExecutionProfile = profile };
         }
 
-        public AiAssistantExecutionContextResponse WithExternalTools(int answerVersion = 1)
+        // Each alias stands for an approved tool of its own connection: the same family, another selection.
+        public AiAssistantExecutionContextResponse WithExternalTools(int answerVersion = 1, IReadOnlyList<string>? aliases = null)
         {
             var context = Context();
             var profile = context.ExecutionProfile!;
             var channel = profile.ChannelContext;
-            AssistantExternalToolOffer offer = new(new("external.family", 1), "external_123", "Read a public catalog",
-                EmptySchema, "catalog.read", "approved-snapshot");
+            AssistantExternalToolOffer[] offers = [.. (aliases ?? ["external_123"]).Select(alias => new AssistantExternalToolOffer(
+                new("external.family", 1), alias, "Read a public catalog", EmptySchema, "catalog.read", "approved-snapshot-" + alias))];
             return context with
             {
                 ExecutionProfile = profile with
                 {
-                    ExternalTools = [AiAssistantCapabilityCatalogPolicy.Reserve(offer)],
+                    ExternalTools = [.. offers.Select(AiAssistantCapabilityCatalogPolicy.Reserve)],
                     ChannelContext = channel with
                     {
-                        AllowedCapabilities = [.. channel.AllowedCapabilities, offer.Capability, new("draft.note", 1)],
+                        AllowedCapabilities = [.. channel.AllowedCapabilities, offers[0].Capability, new("draft.note", 1)],
                         AllowedTerminals = [new("assistant_answer", answerVersion), new("assistant_proposal", 1)],
-                        RequiredPermissions = new([.. channel.RequiredPermissions.Actor, offer.RequiredPermission], [])
+                        RequiredPermissions = new([.. channel.RequiredPermissions.Actor, offers[0].RequiredPermission], [])
                     }
                 },
-                ExternalTools = [offer],
+                ExternalTools = offers,
                 ProviderRequest = context.ProviderRequest with
                 {
-                    Tools = [.. context.ProviderRequest.Tools, new(offer.Name, offer.Description, offer.InputSchemaJson),
+                    Tools = [.. context.ProviderRequest.Tools, .. offers.Select(offer => new LlmToolDefinition(offer.Name, offer.Description, offer.InputSchemaJson)),
                         new("draft.note", "Draft a note", EmptySchema), new("assistant_proposal", "Select a proposal", EmptySchema)]
                 }
             };
@@ -289,6 +323,7 @@ public sealed class AiAssistantExecutionServiceTests
     {
         public int Calls { get; private set; }
         public int ExternalCalls { get; private set; }
+        public List<string> ExternalNames { get; } = [];
         public int ProposalCalls { get; private set; }
         public AssistantCapabilityRequest? LastRequest { get; private set; }
         public Action? OnExecute { get; set; }
@@ -303,6 +338,7 @@ public sealed class AiAssistantExecutionServiceTests
             if (request.ExternalTool is not null)
             {
                 ExternalCalls++;
+                ExternalNames.Add(request.ExternalTool.Name);
                 Assert.NotNull(request.ExecutionState);
                 Assert.Empty(request.ObservedReads);
                 var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
