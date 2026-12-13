@@ -18,7 +18,7 @@ internal sealed class CacheTestHost(IHost host, CacheReadProbe probe, string pre
 
     public static async Task<CacheTestHost> CreateAsync(string connectionString, string prefix,
         Func<CancellationToken, Task<string?>> read, CancellationToken cancellationToken,
-        int waitSeconds = 30, int? maximumPayloadBytes = null, int leaseSeconds = 15)
+        int waitSeconds = 30, int? maximumPayloadBytes = null, int leaseSeconds = 15, Action<IServiceCollection>? services = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Testing" });
         builder.Logging.ClearProviders();
@@ -39,6 +39,7 @@ internal sealed class CacheTestHost(IHost host, CacheReadProbe probe, string pre
         var probe = new CacheReadProbe(read);
         builder.Services.AddSingleton(probe);
         builder.Services.AddScoped<ControlledCacheReader>();
+        services?.Invoke(builder.Services);
         var host = builder.Build();
         try
         {
