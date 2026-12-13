@@ -81,7 +81,7 @@ Estos archivos preparan el despliegue. El árbol de código de almacenamiento si
 
 El workflow del backend puede compilar y probar sin credenciales de Azure. Si DEV_DEPLOY_ENABLED falta o vale false, deploy se omite. No hace falta crear el environment para correr build.
 
-Build descarga el commit del backend que inició la corrida y main del front. Ejecuta lint, tests y build de React, copia todo dist a wwwroot, compila y prueba .NET con PostgreSQL/Redis de Testcontainers, genera la imagen y el bundle y compara cada archivo del front publicado por SHA-256. El manifest identifica los dos commits realmente usados.
+Build descarga el commit del backend que inició la corrida y main del front. Ejecuta lint, tests y build de React, copia todo dist a wwwroot, compila y prueba .NET con PostgreSQL/Redis de Testcontainers, corre el bloque de Redis del provisionador con un `az` simulado, genera la imagen y el bundle y compara cada archivo del front publicado por SHA-256. El manifest identifica los dos commits realmente usados.
 
 La pipeline debe llegar a GitHub para ejecutarse: los cambios locales no aparecen en Actions. Primero se revisan y se suben ambos workflows; esta preparación no hace commit ni push por cuenta del titular.
 
