@@ -31,6 +31,10 @@ internal sealed class BusinessFormDefinitionConfiguration : IEntityTypeConfigura
             .HasComputedColumnSql("COALESCE(NULLIF(\"NameJson\" ->> 'es', ''), \"Name\")", stored: true);
         builder.Property<string>("DisplayNameEn").HasMaxLength(120)
             .HasComputedColumnSql("COALESCE(NULLIF(\"NameJson\" ->> 'en', ''), \"Name\")", stored: true);
+        // «Diseñar formularios», its facets and the choices of a folder read the forms not deleted by name, in the language of
+        // whoever reads (R1); the active ones or the deactivated ones are a filter over the same order.
+        builder.HasIndex("DisplayNameEs", "Id").HasDatabaseName("IX_FormDefinitions_NotDeleted_DisplayNameEs_Id").HasFilter("NOT \"IsDeleted\"");
+        builder.HasIndex("DisplayNameEn", "Id").HasDatabaseName("IX_FormDefinitions_NotDeleted_DisplayNameEn_Id").HasFilter("NOT \"IsDeleted\"");
         builder.Property(x => x.SchemaJson).HasColumnType("jsonb");
         builder.Property(x => x.SubmitLabelJson).HasColumnType("jsonb");
         // DOC1: the reading of documents of the draft, null without one.

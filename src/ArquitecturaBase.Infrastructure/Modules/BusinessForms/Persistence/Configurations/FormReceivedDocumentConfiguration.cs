@@ -65,6 +65,8 @@ internal sealed class FormReceivedDocumentConfiguration : IEntityTypeConfigurati
         builder.HasIndex(value => value.SearchText).HasMethod("GIN").IsTsVectorExpressionIndex("simple");
         builder.HasIndex(value => value.DeleteAfterUtc).HasFilter("\"DeleteAfterUtc\" IS NOT NULL");
         builder.HasIndex(value => value.RecordId).IsUnique().HasFilter("\"RecordId\" IS NOT NULL");
+        // Approvals leave out what the actor passed from a document (F4): every open task asks for the documents they reviewed (R1).
+        builder.HasIndex(value => value.ReviewedByUserId).HasFilter("\"ReviewedByUserId\" IS NOT NULL");
         builder.HasOne<BusinessFormDefinition>().WithMany().HasForeignKey(value => value.DefinitionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BusinessFormVersion>().WithMany().HasForeignKey(value => new { value.DefinitionId, value.VersionId })
             .HasPrincipalKey(value => new { value.DefinitionId, value.Id }).OnDelete(DeleteBehavior.Restrict);

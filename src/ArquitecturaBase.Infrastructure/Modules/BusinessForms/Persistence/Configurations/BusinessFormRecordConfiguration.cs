@@ -29,6 +29,8 @@ internal sealed class BusinessFormRecordConfiguration : IEntityTypeConfiguration
             .HasFilter("\"ReplacedByRecordId\" IS NULL");
         // Whoever only loads sees their own responses, and the person facet counts each actor's.
         builder.HasIndex(value => new { value.DefinitionId, value.ActorUserId, value.Number });
+        // Approvals leave out what the actor corrected (F4): every open task asks for the corrections of whoever reads (R1).
+        builder.HasIndex(value => value.CorrectedByUserId).HasFilter("\"CorrectedByUserId\" IS NOT NULL");
         builder.HasIndex(value => value.ReplacesRecordId).IsUnique().HasFilter("\"ReplacesRecordId\" IS NOT NULL");
         builder.HasIndex(value => value.ReplacedByRecordId).IsUnique().HasFilter("\"ReplacedByRecordId\" IS NOT NULL");
         builder.HasOne<BusinessFormRecord>().WithMany().HasForeignKey(value => value.ReplacesRecordId).OnDelete(DeleteBehavior.Restrict);

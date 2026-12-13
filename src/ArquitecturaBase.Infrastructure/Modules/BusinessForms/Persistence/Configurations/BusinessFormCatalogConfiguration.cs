@@ -54,5 +54,9 @@ internal sealed class BusinessFormCatalogConfiguration : IEntityTypeConfiguratio
         builder.Property(value => value.LastImportAtUtc);
         builder.Property(value => value.Revision).IsConcurrencyToken();
         builder.Property(value => value.FeedFailureCode).HasMaxLength(64);
+        // «Catálogos» counts by origin and lists by name, in the language of whoever reads (R1).
+        builder.HasIndex(value => value.Kind);
+        builder.HasIndex("DisplayNameEs", "Id");
+        builder.HasIndex("DisplayNameEn", "Id");
     }
 }

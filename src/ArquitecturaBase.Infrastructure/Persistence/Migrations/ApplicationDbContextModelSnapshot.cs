@@ -2028,12 +2028,18 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("Key")
                         .IsUnique();
 
+                    b.HasIndex("Kind");
+
                     b.HasIndex("ProposalId")
                         .IsUnique();
 
                     b.HasIndex("CreatedBy", "CreationRequestId")
                         .IsUnique()
                         .HasFilter("\"CreationRequestId\" IS NOT NULL");
+
+                    b.HasIndex("DisplayNameEn", "Id");
+
+                    b.HasIndex("DisplayNameEs", "Id");
 
                     b.ToTable("BusinessFormCatalogs", null, t =>
                         {
@@ -2309,6 +2315,14 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("StandardKey");
+
+                    b.HasIndex("DisplayNameEn", "Id")
+                        .HasDatabaseName("IX_FormDefinitions_NotDeleted_DisplayNameEn_Id")
+                        .HasFilter("NOT \"IsDeleted\"");
+
+                    b.HasIndex("DisplayNameEs", "Id")
+                        .HasDatabaseName("IX_FormDefinitions_NotDeleted_DisplayNameEs_Id")
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.HasIndex("Id", "ActivePdfDesignId");
 
@@ -2989,6 +3003,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CorrectedByUserId")
+                        .HasFilter("\"CorrectedByUserId\" IS NOT NULL");
 
                     b.HasIndex("OriginRecordId");
 
@@ -3920,6 +3937,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordId")
                         .IsUnique()
                         .HasFilter("\"RecordId\" IS NOT NULL");
+
+                    b.HasIndex("ReviewedByUserId")
+                        .HasFilter("\"ReviewedByUserId\" IS NOT NULL");
 
                     b.HasIndex("SearchText")
                         .HasAnnotation("Npgsql:TsVectorConfig", "simple");
