@@ -179,6 +179,10 @@ una validación.
      2. Formularios captura con ese recibo y vuelve a comprobar permiso y vigencia dentro de su transacción.
      3. La carga pasa a confirmada con el número, o vuelve a «en curso» con el motivo.
 
+     Una propuesta sin problemas no es una respuesta completa: el modo propuesta no informa lo obligatorio que falta ni los
+     ítems por debajo del mínimo, y deja lo calculado en las respuestas. Lo que se guarda pasa siempre por la captura
+     (`Normalize`).
+
      Qué cubre:
      - Un mensaje que encuentra la carga «confirmando», después de un reinicio o de una falla, repite primero la captura con
        el mismo recibo, que devuelve el mismo resultado. Recién después se atiende.
@@ -327,6 +331,9 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - otro formulario y atención manual;
   - la vista del operador (CC8) con sus permisos y su revocación;
   - los topes.
+
+  Hoy cada problema estructural sale como `Forms.Record.InvalidResponse`. Para decir por qué no se tomó un dato («no es
+  una opción», «no es una fecha»), E4 suma los códigos que use, en `FormRecordErrors`.
 
   Pruebas de respuestas ambiguas, fallas del motor, modo manual y continuidad con el asistente, sin que la IA confirme por la
   persona.

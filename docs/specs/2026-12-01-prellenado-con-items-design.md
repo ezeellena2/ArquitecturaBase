@@ -130,6 +130,13 @@ Los esquemas para el modelo (`FormAssistantCapabilityCodec.ScalarTypes`, `FormDo
 sugerencias) **no cambian**: son contrato versionado, escrito a mano (punto 7 del ADR). Quedan como excepciones con motivo de
 la prueba de listas.
 
+**Cómo quedó (2026-12-13),** donde se aparta del árbol de arriba:
+
+- `FormAnswerTypeIndex` es estático, no inyectado: los manejadores son puros y las políticas estáticas los usan, así que no
+  se registra nada en `BusinessFormsApplicationRegistration`.
+- No hay `FormProposalScope`: en la etapa 1 había un solo alcance. Lo suma la etapa que necesite el segundo.
+- Un tipo desconocido no es un bug que lanza: `Normalize` da `InvalidResponse`, como antes.
+
 **Pruebas nuevas.**
 
 - Unitarias, en `tests/ArquitecturaBase.Application.UnitTests/Modules/BusinessForms/`:
