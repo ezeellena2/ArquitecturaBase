@@ -33,5 +33,5 @@ internal static class FormProposabilityPolicy
         schema.Questions.Where(field => Exclusion(field) is null);
 
     /// <summary>Whether answers of this type are single values: what a suggestion carries over and shows.</summary>
-    public static bool IsScalar(string type) => FormAnswerTypeIndex.Find(type)?.IsScalar == true;
+    public static bool IsScalar(string? type) => FormAnswerTypeIndex.Find(type)?.IsScalar == true;
 }

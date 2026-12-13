@@ -40,10 +40,16 @@ public sealed partial class FormAnswerTypeListTests
     public void The_files_of_the_proposal_and_the_capture_keep_no_list_of_types_beyond_the_exceptions()
     {
         var folder = Path.Combine(SolutionRoot.FullPath, "src", "ArquitecturaBase.Application", "Modules", "BusinessForms");
-        var found = Directory.EnumerateFiles(Path.Combine(folder, "Services"), "*.cs")
+        var services = Path.Combine(folder, "Services");
+        // The handlers and the rule, in subfolders of Services, are all in scope: they are what replaced the lists.
+        var replacements = Directory.EnumerateDirectories(services, "Answer*")
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)).ToArray();
+        Assert.NotEmpty(replacements);
+        var found = Directory.EnumerateFiles(services, "*.cs")
             .Concat(Directory.EnumerateFiles(Path.Combine(folder, "Channels"), "*.cs"))
+            .Where(path => Scope().IsMatch(Path.GetFileName(path)))
+            .Concat(replacements)
             .Select(path => (Name: Path.GetFileNameWithoutExtension(path).Split('.')[0], Path: path))
-            .Where(file => Scope().IsMatch(file.Name))
             .SelectMany(file => TypeList().Matches(File.ReadAllText(file.Path))
                 .Select(match => $"{file.Name}: {Regex.Replace(match.Value, @"\s+", " ")}"))
             .Order(StringComparer.Ordinal).ToArray();

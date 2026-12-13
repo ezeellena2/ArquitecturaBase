@@ -109,6 +109,7 @@ public sealed class FormCaptureGoldenTests
         { "repeated choice", 8, "[\"00000000-0000-7000-8000-000000000064\",\"00000000-0000-7000-8000-000000000064\"]" },
         { "too many choices", 8, "[\"00000000-0000-7000-8000-000000000064\",\"00000000-0000-7000-8000-000000000065\",\"00000000-0000-7000-8000-000000000999\"]" },
         { "choices that are not an array", 8, "{}" },
+        { "optional multiple choice sent as an empty text", 8, "" },
         { "latitude out of range", 9, """{"latitude":-91,"longitude":0}""" },
         { "supplied calculation", 10, "1" },
         { "block that is not an array", 13, "{}" },

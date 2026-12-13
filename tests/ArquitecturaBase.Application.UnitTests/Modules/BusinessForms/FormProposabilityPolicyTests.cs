@@ -18,6 +18,15 @@ public sealed class FormProposabilityPolicyTests
     public void A_plain_scalar_question_is_proposed() => Assert.Null(FormProposabilityPolicy.Exclusion(Field()));
 
     [Fact]
+    public void A_text_without_a_limit_is_not_proposed()
+    {
+        var text = Field("longText", null);
+
+        Assert.Equal(FormProposalErrors.TextWithoutLimit, FormProposabilityPolicy.Exclusion(text));
+        Assert.Empty(FormProposabilityPolicy.Proposable(new FormVersionSchema(1, [text])));
+    }
+
+    [Fact]
     public void Each_rule_says_why()
     {
         Assert.Equal(FormProposalErrors.TypeNotProposable, FormProposabilityPolicy.Exclusion(Field("location", null)));

@@ -28,7 +28,8 @@ internal static class FormRecordAnswerPolicy
     }
 
     /// <summary>
-    /// The answers that could be read and every problem, fixed validations included. A capture keeps an answer that fails a fixed
+    /// The answers that could be read and every problem, fixed validations included, once each and in the order of the version's
+    /// questions and, in the block, of its items. A capture keeps an answer that fails a fixed
     /// validation, as it was written; a proposal leaves it out.
     /// </summary>
     public static FormRecordAnswerCheck Check(FormVersionSchema schema, IReadOnlyDictionary<string, string> answers,
@@ -37,7 +38,25 @@ internal static class FormRecordAnswerPolicy
         var (result, problems) = Read(schema, answers, offers, mode);
         var failed = FixedFailures(schema, result).ToArray();
         problems.AddRange(failed);
-        return new(mode == FormAnswerCheckMode.Proposal && failed.Length > 0 ? Without(result, failed) : result, problems);
+        return new(mode == FormAnswerCheckMode.Proposal && failed.Length > 0 ? Without(result, failed) : result,
+            InVersionOrder(schema.Questions, problems.Distinct()));
+    }
+
+    // A problem of no question goes first; a problem of the block, before those of its items, which go item by item.
+    private static List<FormRecordAnswerFailure> InVersionOrder(IReadOnlyList<CanonicalFormField> questions,
+        IEnumerable<FormRecordAnswerFailure> problems)
+    {
+        var places = new Dictionary<Guid, (int Block, int Question)>();
+        var group = 0;
+        for (var index = 0; index < questions.Count; index++)
+        {
+            var question = questions[index];
+            if (question.Type == "group") group = index;
+            places.TryAdd(question.FieldId, (question.Repeated == true ? group : index, index));
+        }
+        return problems.Select(problem => (Problem: problem, Place: places.GetValueOrDefault(problem.FieldId, (Block: -1, Question: -1))))
+            .OrderBy(item => item.Place.Block).ThenBy(item => item.Problem.Row ?? -1).ThenBy(item => item.Place.Question)
+            .Select(item => item.Problem).ToList();
     }
 
     /// <summary>
@@ -207,11 +226,18 @@ internal static class FormRecordAnswerPolicy
             return null;
         }
         var item = new Dictionary<string, string>(StringComparer.Ordinal);
+        var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
             var question = block.FirstOrDefault(question => question.Key == property.Name);
-            if (question is null || property.Value.ValueKind != JsonValueKind.String || !item.TryAdd(property.Name, property.Value.GetString()!))
-                problems.Add(Invalid(question?.FieldId ?? group.FieldId, row));
+            if (question is null) problems.Add(Invalid(group.FieldId, row));
+            // A question written twice has no value to take: neither the first nor the next one.
+            else if (!written.Add(property.Name) || property.Value.ValueKind != JsonValueKind.String)
+            {
+                item.Remove(property.Name);
+                problems.Add(Invalid(question.FieldId, row));
+            }
+            else item[property.Name] = property.Value.GetString()!;
         }
         return item;
     }

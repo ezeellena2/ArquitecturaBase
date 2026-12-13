@@ -106,6 +106,39 @@ public sealed class FormRecordAnswerCheckTests
         Assert.Equal(2, proposal.Answers.Single(answer => answer.FieldId == Block).Rows!.Count);
     }
 
+    [Fact]
+    public void A_proposal_takes_fewer_items_than_the_minimum()
+    {
+        var check = Check(FormAnswerCheckMode.Proposal, (7, "[]"));
+
+        Assert.Equal(None, check.Problems);
+        Assert.Empty(Assert.Single(check.Answers).Rows!);
+    }
+
+    [Theory]
+    [InlineData("1", "2")]
+    [InlineData("1", "2", "3")]
+    public void A_question_repeated_inside_an_item_stays_out_of_it_with_one_problem(params string[] quantities)
+    {
+        var item = "[{" + string.Join(",", quantities.Select(quantity => $"\"{Key(8)}\":\"{quantity}\"")) + "}]";
+
+        foreach (var mode in new[] { FormAnswerCheckMode.Capture, FormAnswerCheckMode.Proposal })
+        {
+            var check = Check(mode, (1, "a"), (7, item));
+
+            Assert.Equal([Invalid(Quantity, 0)], check.Problems);
+            Assert.Empty(Assert.Single(check.Answers.Single(answer => answer.FieldId == Block).Rows!));
+        }
+    }
+
+    [Fact]
+    public void Problems_come_in_the_order_of_the_version_and_of_the_items()
+    {
+        var check = Check(FormAnswerCheckMode.Proposal, (1, "a"), (2, "3,5"), (6, "20123456787"), (7, Items("1", "x")));
+
+        Assert.Equal([Invalid(Number), new(FormRecordErrors.TaxIdInvalid, Account, null), Invalid(Quantity, 1)], check.Problems);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("[")]

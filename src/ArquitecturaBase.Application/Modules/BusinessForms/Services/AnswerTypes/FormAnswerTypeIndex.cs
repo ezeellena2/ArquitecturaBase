@@ -19,7 +19,8 @@ internal static class FormAnswerTypeIndex
 
     private static readonly Dictionary<string, IFormAnswerType> ByType = All.ToDictionary(type => type.Type, StringComparer.Ordinal);
 
-    public static IFormAnswerType? Find(string type) => ByType.GetValueOrDefault(type);
+    /// <summary>The handler of a type; null for an unknown one, also a payload's missing type.</summary>
+    public static IFormAnswerType? Find(string? type) => type is null ? null : ByType.GetValueOrDefault(type);
 
     /// <summary>A proposed value as its canonical text; an unknown type takes none.</summary>
     public static Result<string> Normalize(StructuredFormQuestion question, string value, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
