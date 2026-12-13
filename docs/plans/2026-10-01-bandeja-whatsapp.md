@@ -82,7 +82,7 @@ La verificación del arreglo se hizo sobre una copia del HEAD de ese momento má
 - **`ArchitectureTests`:** 276 de 277. Falló `InstructionChainSizeTests` por la cadena de instrucciones de IA, que no es de este cambio; la sesión de IA la corrigió en `2fb08bbe`.
 - **Front:** `tsc`, lint, la escena `chatForms.spec.ts` y el archivo del chat (47 de 47) en verde. `vitest related` da 3371 de 3372: falla `MissingFormsPage › recovers a throttled refresh…`. Ese test falla en el checkout del front y pasa en copias de HEAD con este cambio y sin él (4 de 4); ya figuraba como intermitente por tiempos.
 
-Falta que la corrida de dev quede en verde con el paquete que los lleva.
+La corrida 49020726866 de dev quedó en verde con el paquete que los lleva.
 
 ##### Qué está comprobado y qué falta
 
@@ -97,12 +97,12 @@ Falta que la corrida de dev quede en verde con el paquete que los lleva.
 
 **Comprobado contra Meta real, sólo lectura (2026-12-12).**
 - La consulta exacta de la app (`GET /{WABA}/message_templates?name=…&language=["es"]&fields=name,language,status,category,components`) devuelve 200 con un único resultado en la cuenta de prueba (Dev) y en la del cliente con WhatsApp.
-- Ninguna cuenta tiene todavía `retomar_conversacion` ni un `form_*`. La plantilla de seguimiento que ya existe en la cuenta de prueba no sirve: no tiene botón.
+- Ninguna cuenta tenía todavía `retomar_conversacion` ni un `form_*`; Dev los tiene desde el paso B. La plantilla de seguimiento que ya existe en la cuenta de prueba no sirve: no tiene botón.
 - Cada versión publicada de un formulario tiene un Flow por idioma, con el nombre «formulario · vN · idioma · 8 caracteres».
 - El número de prueba no tiene webhook propio: lo que le escriben llega a Azure dev. El del cliente con WhatsApp tiene el suyo, hacia su instalación.
 - La documentación de Meta confirma la forma del botón Flow (`flow_id`, `flow_action` y `navigate_screen`, obligatorio con `navigate`), el envío con `flow_token` y `flow_action_data`, y que el toque de una respuesta rápida llega como `type: "button"` con `payload` y `text`. Confirma también los códigos de idioma, el opt-in, el cobro por mensaje entregado, los límites de marketing y la pausa por calidad.
 
-**Falta, con Meta real y envíos (lo hace el piloto).**
+**Falta, con Meta real y envíos (lo hace el piloto).** En Dev ya están la aprobación (B) y la entrega, el toque y el texto libre (C), y las tres instalaciones sirven el back y el front nuevos (A). El detalle está en [Estado por instalación](#estado-por-instalación).
 - Que Meta apruebe las plantillas con la forma que exige la app y que el GET devuelva el botón Flow con `flow_id`, `flow_action` y `navigate_screen`. Si el GET no trae alguno, la app no la acepta: se frena y se abre un ticket.
 - La entrega real, el toque de «Continuar» por el webhook de la instalación y el texto libre después.
 - Que el botón abra la versión elegida en `FORM` y que la respuesta quede en el chat y en Formularios.
@@ -183,19 +183,19 @@ Se copia en el ticket de cada instalación y se tilda con su evidencia. Si un pa
 
 ##### Estado por instalación
 
-Consultado el 2026-12-12 en Azure, GitHub y Meta, en solo lectura salvo los pasos A y B de Dev.
+Consultado el 2026-12-12 en Azure, GitHub y Meta, en solo lectura salvo los pasos B y C de Dev.
 
 | Instalación | Confirmado | Falta verificar | Aprueba | Evidencia de cierre |
 |---|---|---|---|---|
-| Dev (`dev`) | **A**, el 2026-12-12 con la corrida 49020726866: paquete `dev-49020726866-1`, con este cambio y la migración de IA. Una revisión sana con el 100 % del tráfico, una réplica en `Running`, `/health`, la web y el discovery en 200, y la ruta `resume-template` publicada. **B**, en Meta: `retomar_conversacion` y la plantilla del formulario de prueba «Prueba de plantilla» (versión 1, `es`) están aprobadas como Utilidad, con la forma que pide la app, comprobadas con el mismo `GET` que usa ella. Con la ventana cerrada y en Atención manual, las dos vistas previas de la app responden 200 y muestran el mensaje aprobado y su botón. **C**, con el teléfono del titular: la retomada quedó entregada, el toque en «Continuar» llegó como mensaje de la persona y abrió la ventana, y el texto siguiente del operador también quedó entregado. WhatsApp prendido con `WabaId` y los secretos del webhook. Usa el número y la cuenta de prueba de la PC, que también usa otro proyecto. El número no tiene webhook propio: lo que entra va a Azure dev. El contenedor tiene 0,25 vCPU y se quedó sin CPU unos 15 minutos mientras publicaba el Flow de ese formulario. | D, que necesita la ventana cerrada otra vez: 24 horas sin mensajes entrantes después del toque de C. El chat de prueba quedó en Atención manual: volver al modo Asistente pide que la IA de dev esté habilitada. | El titular (el push a `main` publica sin revisor) y Meta, para las plantillas. | A a E con evidencia en AB-322. Es la única instalación donde C y D van primero. |
-| Cliente con WhatsApp (`prod-<cliente>`) | Revisión sana con el mismo paquete. WhatsApp prendido con `WabaId`, que contiene su número. Webhook propio del número hacia su instalación, nombre visible aprobado y calidad GREEN. Sólo tiene las plantillas de acceso, la de ejemplo de Meta y un Flow publicado en `es`. | A con el paquete probado en Dev, B en su cuenta, C con un número interno antes del primer cliente y D por formulario. Tiene `WhatsApp__SendArgentineMobilesWithoutNine` en `true`, y la [guía](../guides/whatsapp-en-local.md) lo deja sólo para el número de prueba: se decide antes del piloto. | El titular (revisor de su `prod-<cliente>`), Meta y el administrador de la empresa (textos, uso y consentimiento). | Revisión sana con el paquete del piloto, B con su captura y una C en su número; D por cada formulario habilitado. |
-| Cliente sin WhatsApp (`prod-<cliente>`) | Revisión sana con el mismo paquete. `WhatsApp__PhoneNumberId` está vacío, así que WhatsApp está apagado. | Todo lo de WhatsApp: número, cuenta, token y webhook propio. Recién después, B a D. | El titular, Meta y el administrador de la empresa. | Mientras no tenga WhatsApp, sólo A: la revisión nueva sana. |
+| Dev (`dev`) | **A**, el 2026-12-12 con la corrida 49020726866: paquete `dev-49020726866-1`, con este cambio y la migración de IA. Una revisión sana con el 100 % del tráfico, una réplica en `Running`, `/health`, la web y el discovery en 200, y la ruta `resume-template` publicada. Esa noche pasó a `dev-49031503935-2`, de la corrida 49031503935, y las mismas comprobaciones dieron igual. Es el paquete que después recibieron los clientes. **B**, en Meta: `retomar_conversacion` y la plantilla del formulario de prueba «Prueba de plantilla» (versión 1, `es`) están aprobadas como Utilidad, con la forma que pide la app, comprobadas con el mismo `GET` que usa ella. Con la ventana cerrada y en Atención manual, las dos vistas previas de la app responden 200 y muestran el mensaje aprobado y su botón. **C**, con el teléfono del titular: la retomada quedó entregada, el toque en «Continuar» llegó como mensaje de la persona y abrió la ventana, y el texto siguiente del operador también quedó entregado. WhatsApp prendido con `WabaId` y los secretos del webhook. Usa el número y la cuenta de prueba de la PC, que también usa otro proyecto. El número no tiene webhook propio: lo que entra va a Azure dev. El contenedor tiene 0,25 vCPU y se quedó sin CPU unos 15 minutos mientras publicaba el Flow de ese formulario. | D, que necesita la ventana cerrada otra vez: 24 horas sin mensajes entrantes después del toque de C. El chat de prueba quedó en Atención manual: volver al modo Asistente pide que la IA de dev esté habilitada. | El titular (el push a `main` publica sin revisor) y Meta, para las plantillas. | A a E con evidencia en AB-322. Es la única instalación donde C y D van primero. |
+| Cliente con WhatsApp (`prod-<cliente>`) | **A**, el 2026-12-12, antes de D en Dev y a pedido del titular: paquete `dev-49031503935-2`, con este cambio. Una revisión sana con el 100 % del tráfico, una réplica en `Running`, `/health`, la web y el discovery en 200, y la ruta `resume-template` publicada. WhatsApp prendido con `WabaId`, que contiene su número. Webhook propio del número hacia su instalación, nombre visible aprobado y calidad GREEN. Sólo tiene las plantillas de acceso, la de ejemplo de Meta y un Flow publicado en `es`. Sin `retomar_conversacion` ni `form_*`, en Atención manual y con la ventana cerrada la app ofrece «Retomar conversación» y «Enviar formulario», pero contesta 409 `WhatsApp.Template.Unavailable` y no manda nada. | B en su cuenta cuando Dev cierre D, C con un número interno antes del primer cliente y D por formulario. Tiene `WhatsApp__SendArgentineMobilesWithoutNine` en `true`, y la [guía](../guides/whatsapp-en-local.md) lo deja sólo para el número de prueba: se decide antes del piloto. | El titular (revisor de su `prod-<cliente>`), Meta y el administrador de la empresa (textos, uso y consentimiento). | Revisión sana con el paquete del piloto, B con su captura y una C en su número; D por cada formulario habilitado. |
+| Cliente sin WhatsApp (`prod-<cliente>`) | **A**, el 2026-12-12: revisión sana con `dev-49031503935-2`, el 100 % del tráfico y `/health` en 200. `WhatsApp__PhoneNumberId` está vacío, así que WhatsApp está apagado y sus rutas, como `resume-template`, responden 404. | Todo lo de WhatsApp: número, cuenta, token y webhook propio. Recién después, B a D. | El titular, Meta y el administrador de la empresa. | Mientras no tenga WhatsApp, sólo A: la revisión nueva sana. |
 
 ##### Orden, criterios y reversión
 
 **Orden.**
 1. [Antes de publicar](#antes-de-publicar) y la verificación de cierre en verde.
-2. Dev: A a D. Mientras Dev no esté en verde, ningún cliente recibe este paquete.
+2. Dev: A a D. Mientras Dev no esté en verde, no se crean plantillas en la cuenta de ningún cliente. El paquete llegó a los dos clientes el 2026-12-12, antes de D y a pedido del titular; sin plantillas, la app no manda nada.
 3. El cliente con WhatsApp: A con la corrida de Dev, B y C con un número interno. El primer uso real es un «Retomar», todavía sin formularios, mirando la entrega y el toque.
 4. Los formularios de ese cliente, de a uno: su plantilla (B) y una D con un número interno.
 5. El cliente sin WhatsApp: A cuando le toque, y B a D cuando tenga WhatsApp.
@@ -219,7 +219,7 @@ Consultado el 2026-12-12 en Azure, GitHub y Meta, en solo lectura salvo los paso
 
 ##### Hallazgos de la revisión del 2026-12-12
 
-Quedan fuera de este plan, en [AB-325](https://ezequielellena0003.atlassian.net/browse/AB-325), y no frenan el piloto. Antes de publicar conviene decidir si se acepta la condición de la vuelta atrás (las respuestas de formularios mandados por plantilla) o si la plantilla se sella fuera del payload.
+Quedan fuera de este plan, en [AB-325](https://ezequielellena0003.atlassian.net/browse/AB-325), y no frenan el piloto. Antes de crear la plantilla de un formulario en un cliente conviene decidir si se acepta la condición de la vuelta atrás (las respuestas de formularios mandados por plantilla) o si la plantilla se sella fuera del payload.
 - Un formulario con ubicación previa muestra «no tiene una plantilla aprobada» aunque exista una. El motivo real es la ubicación, y el administrador puede pedir una plantilla que nunca se va a usar.
 - La app no muestra el ID del Flow de cada versión e idioma ni el nombre de la plantilla que busca. Hoy se sacan del Administrador de WhatsApp.
 - La retomada sale en un solo idioma para todos los contactos.
