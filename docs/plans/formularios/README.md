@@ -70,8 +70,9 @@ medias.
   - Validaciones de rango: un número no tiene mínimo ni máximo, ni una fecha rango. No inventarlas.
 - **Hoy un toque sólo se atiende si es el último mensaje** del contacto (`WhatsAppAssistantReader`). Uno seguido de un texto
   queda sin atender para siempre. Además, armar formularios y el soporte crean antes de volver a comprobar que el toque siga
-  siendo el último ([AB-350](https://ezequielellena0003.atlassian.net/browse/AB-350)). Un mensaje nuevo cancela la
-  interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
+  siendo el último ([AB-350](https://ezequielellena0003.atlassian.net/browse/AB-350)). Para AB-350 se eligió la A el
+  2026-12-13: el toque del último resumen se atiende en orden, como en la regla 4, y crear y avisar van juntos. Un mensaje
+  nuevo cancela la interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
 - **Límites que pesan:**
   - Un texto admite hasta 10.000 caracteres (80 y 600 por defecto); un mensaje de WhatsApp, 4.096.
   - Una lectura de la IA de más de 16 KiB no se recorta: corta el turno (`AiAssistantExecutionService`).
