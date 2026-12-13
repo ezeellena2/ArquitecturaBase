@@ -43,9 +43,16 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 **Nuevo en CI y Dev (corroborado):**
 - **Una tanda colgada (AB-334).** La corrida `49049838335`, del push de `28e70bdb5` (sólo documentos), quedó en la tanda «resto»
   de integración hasta su tope de 55 min y terminó cancelada. El log no nombra el test. Esa tanda suele tardar unos 20 min.
+  - **Causa probable:** dos pruebas esperaban sin plazo el registro de Hangfire, que reintenta una falla pasajera con el
+    reloj falso compartido, que nadie avanza.
+  - **Arreglo:** esos hosts usan el reloj del sistema (`9a47c02df` y `75cca4f4e`), y el CI corta un proceso sin tests
+    terminados a los 10 min y nombra los que siguen corriendo (`19cce2a96`).
 - **Un test intermitente (AB-335).** `AiAssistantOperationContinuationTests` falló en el primer intento de `49031503935`: dos
   tests, en su primer envío. Pasó al repetir la corrida. Comparte colección con `AiAssistantTurnModuleSwitchTests`
-  (AB-314), que apaga y prende el módulo de IA; puede ser una interferencia entre clases.
+  (AB-314), que apaga y prende el módulo de IA.
+  - **Causa:** el PostgreSQL de la colección se quedó sin conexiones (53300). Las bases propias de los escenarios que
+    prenden el trabajo de fondo de todos los módulos dejaban decenas de conexiones en el pool.
+  - **Arreglo:** esas bases ahora se borran al terminar (`9a47c02df`).
 - **Dev se queda sin memoria (AB-336).**
   - **Qué pasó:** el 12/12 la Api de dev llegó a sus 0,25 vCPU en tres ratos (19:07–19:23, 20:44–21:02 y 22:16–22:21
     UTC). Hubo `FormPublicationsPending` y `WhatsAppFlowsPending` cancelados, timeouts de Npgsql y un chequeo de la base
