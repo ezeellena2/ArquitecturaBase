@@ -7,6 +7,7 @@ using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -19,6 +20,9 @@ internal static class JobsRegistration
 {
     internal const string Schema = "hangfire";
     internal static readonly TimeSpan JobExpiration = TimeSpan.FromDays(7);
+
+    /// <summary>Cuándo vence un lock de Hangfire que nadie soltó, como el de un proceso que murió (M2).</summary>
+    internal static readonly TimeSpan DistributedLockTimeout = TimeSpan.FromMinutes(5);
 
     public static IServiceCollection AddJobs(this IServiceCollection services, IConfiguration configuration)
     {
@@ -40,7 +44,7 @@ internal static class JobsRegistration
                 QueuePollInterval = TimeSpan.FromMinutes(1),
                 PrepareSchemaIfNecessary = true,
                 InvisibilityTimeout = TimeSpan.FromMinutes(30),
-                DistributedLockTimeout = TimeSpan.FromMinutes(5),
+                DistributedLockTimeout = DistributedLockTimeout,
             };
             return new PostgreSqlStorage(new NpgsqlConnectionFactory(connectionString, storageOptions), storageOptions);
         });
@@ -57,6 +61,8 @@ internal static class JobsRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, QueuedDeliveriesRetentionJob>(
             provider => provider.GetRequiredService<QueuedDeliveriesRetentionJob>()));
         services.AddSingleton<HangfireRecurringJobRegistrar>();
+        services.AddHealthChecks().AddCheck<HangfireRegistrationHealthCheck>(
+            HangfireRegistrationHealthCheck.Name, failureStatus: HealthStatus.Degraded);
 
         if (configuration.GetValue("Hangfire:RunServerInBackground", true))
         {

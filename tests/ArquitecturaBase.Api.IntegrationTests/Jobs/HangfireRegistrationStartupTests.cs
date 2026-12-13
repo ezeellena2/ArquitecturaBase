@@ -5,9 +5,11 @@ using Hangfire;
 using Hangfire.Common;
 using Hangfire.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
@@ -16,6 +18,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Jobs;
 [Collection(ApiTestGroup.Name)]
 public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
 {
+    private static readonly TimeSpan LockTimeout = JobsRegistration.DistributedLockTimeout;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -50,6 +54,52 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_lock_left_by_a_stopped_process_is_retried_once_it_expires_and_every_recurring_job_ends_registered()
+    {
+        var database = factory.NewDatabaseConnectionString("hf_stale_lock");
+        await ApiFactory.CreateSchemaAsync(database, Ct);
+        var clock = new RetryClock();
+        await using var api = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", database));
+        var storage = api.Services.GetRequiredService<JobStorage>();
+        var allJobs = api.Services.GetServices<IHangfireRecurringJob>().ToArray();
+        Assert.Empty(StoredIds(storage));
+
+        // The previous process died holding the lock of the first job: Hangfire keeps the row until DistributedLockTimeout.
+        // Hangfire.PostgreSql names the lock of a recurring job with its schema in front.
+        var resource = $"{JobsRegistration.Schema}:lock:recurring-job:{allJobs[0].JobId}";
+        await ExecuteSqlAsync(database, "INSERT INTO hangfire.lock (resource, updatecount, acquired) VALUES (@resource, 1, now())", resource);
+        using var host = CreateRegistrationHost(storage, api.Services.GetRequiredService<IRecurringJobManager>(), allJobs, clock);
+        var health = Health(host);
+        Assert.Equal(HealthStatus.Healthy, await health());
+        await host.StartAsync(Ct);
+        var registration = RegistrationTask(host);
+
+        // Hangfire waits 15 s for the lock and gives up. Retrying before the lock expires would fail again; meanwhile /health says so.
+        var delay = await WaitForRetryAsync(clock, registration);
+        Assert.True(delay >= LockTimeout, $"The registrar retried after {delay}, before the stale lock expires ({LockTimeout}).");
+        Assert.Empty(StoredIds(storage));
+        Assert.Equal(HealthStatus.Degraded, await health());
+
+        // The stale row ages while the registrar waits; then Hangfire drops it and one attempt registers every job.
+        await ExecuteSqlAsync(database,
+            "UPDATE hangfire.lock SET acquired = acquired - make_interval(secs => @seconds) WHERE resource = @resource",
+            resource, delay.TotalSeconds);
+        clock.Advance(delay);
+        await registration.WaitAsync(Ct);
+
+        Assert.Equal(SortedIds(allJobs), StoredIds(storage));
+        Assert.False(clock.HasPendingRetries);
+        Assert.Equal(HealthStatus.Healthy, await health());
+        await host.StopAsync(Ct);
+
+        // The Api reads it in /health (readiness), never in /alive: a restart does not release a lock that did not expire.
+        var check = api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+            .Single(entry => entry.Name == HangfireRegistrationHealthCheck.Name);
+        Assert.Equal(HealthStatus.Degraded, check.FailureStatus);
+        Assert.DoesNotContain("live", check.Tags);
+    }
+
+    [Fact]
     public async Task Stopping_the_host_cancels_the_retry_wait()
     {
         var clock = new RetryClock();
@@ -70,47 +120,67 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
         Assert.DoesNotContain(capture.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task An_incomplete_registration_is_logged_without_raw_exception_details(bool transient)
+    [Fact]
+    public async Task A_transient_failure_keeps_retrying_each_lock_timeout_without_giving_up_or_raw_exception_details()
     {
         const string rawDetail = "synthetic-connection-secret";
         var clock = new RetryClock();
         var capture = new FakeLogger<HangfireRecurringJobRegistrar>();
-        var storage = new UnavailableStorage(() => transient
-            ? new NpgsqlException(rawDetail, new TimeoutException(rawDetail))
-            : new InvalidOperationException(rawDetail));
+        var storage = new UnavailableStorage(() => new NpgsqlException(rawDetail, new TimeoutException(rawDetail)));
         using var host = CreateRegistrationHost(storage, factory.Services.GetRequiredService<IRecurringJobManager>(),
             factory.Services.GetServices<IHangfireRecurringJob>(), clock, capture);
         await host.StartAsync(Ct);
         var registration = RegistrationTask(host);
 
-        if (transient)
+        // The short waits cover a blip of the database; past them it keeps trying, never sooner than a lock left behind expires.
+        foreach (var expected in new[] { 5, 15, 30, 60 }.Select(seconds => TimeSpan.FromSeconds(seconds)).Append(LockTimeout).Append(LockTimeout))
         {
-            foreach (var seconds in new[] { 5, 15, 30, 60 })
-            {
-                var delay = await WaitForRetryAsync(clock, registration);
-                Assert.Equal(TimeSpan.FromSeconds(seconds), delay);
-                clock.Advance(delay);
-            }
+            var delay = await WaitForRetryAsync(clock, registration);
+            Assert.Equal(expected, delay);
+            clock.Advance(delay);
         }
 
-        var unexpectedRetry = clock.NextRetryAsync(Ct).AsTask();
-        Assert.Same(registration, await Task.WhenAny(registration, unexpectedRetry));
+        await WaitForRetryAsync(clock, registration);
+        Assert.Equal(7, storage.ConnectionAttempts);
+        Assert.Equal(HealthStatus.Degraded, await Health(host)());
+        await host.StopAsync(Ct);
         await registration.WaitAsync(Ct);
-        Assert.Equal(transient ? 5 : 1, storage.ConnectionAttempts);
+
         var logs = capture.Collector.GetSnapshot();
-        Assert.Equal(transient ? 4 : 0, logs.Count(record => record.Level == LogLevel.Warning));
-        var failure = Assert.Single(logs, record => record.Level == LogLevel.Error);
-        Assert.Contains("registration remains incomplete", failure.Message, StringComparison.Ordinal);
-        Assert.Contains(transient ? nameof(NpgsqlException) : nameof(InvalidOperationException),
-            failure.Message, StringComparison.Ordinal);
+        Assert.Equal(7, logs.Count(record => record.Level == LogLevel.Warning));
+        Assert.DoesNotContain(logs, record => record.Level >= LogLevel.Error);
         Assert.All(logs, record =>
         {
             Assert.Null(record.Exception);
             Assert.DoesNotContain(rawDetail, record.Message, StringComparison.Ordinal);
+            Assert.Contains(nameof(NpgsqlException), record.Message, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public async Task A_permanent_failure_stops_with_one_error_without_raw_exception_details()
+    {
+        const string rawDetail = "synthetic-connection-secret";
+        var clock = new RetryClock();
+        var capture = new FakeLogger<HangfireRecurringJobRegistrar>();
+        var storage = new UnavailableStorage(() => new InvalidOperationException(rawDetail));
+        using var host = CreateRegistrationHost(storage, factory.Services.GetRequiredService<IRecurringJobManager>(),
+            factory.Services.GetServices<IHangfireRecurringJob>(), clock, capture);
+        await host.StartAsync(Ct);
+        var registration = RegistrationTask(host);
+
+        var unexpectedRetry = clock.NextRetryAsync(Ct).AsTask();
+        Assert.Same(registration, await Task.WhenAny(registration, unexpectedRetry));
+        await registration.WaitAsync(Ct);
+        Assert.Equal(1, storage.ConnectionAttempts);
+        var logs = capture.Collector.GetSnapshot();
+        var failure = Assert.Single(logs);
+        Assert.Equal(LogLevel.Error, failure.Level);
+        Assert.Contains("registration remains incomplete", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(InvalidOperationException), failure.Message, StringComparison.Ordinal);
+        Assert.Null(failure.Exception);
+        Assert.DoesNotContain(rawDetail, failure.Message, StringComparison.Ordinal);
+        Assert.Equal(HealthStatus.Degraded, await Health(host)());
         await host.StopAsync(Ct);
     }
 
@@ -136,6 +206,12 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
         return builder.Build();
     }
 
+    private static Func<Task<HealthStatus>> Health(IHost host)
+    {
+        var check = new HangfireRegistrationHealthCheck(host.Services.GetRequiredService<HangfireRecurringJobRegistrar>());
+        return async () => (await check.CheckHealthAsync(new HealthCheckContext(), Ct)).Status;
+    }
+
     private static Task RegistrationTask(IHost host) =>
         host.Services.GetServices<IHostedService>().OfType<HangfireRecurringJobsStartup>().Single().ExecuteTask!;
 
@@ -144,6 +220,20 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
         var retry = clock.NextRetryAsync(Ct).AsTask();
         Assert.Same(retry, await Task.WhenAny(registration, retry));
         return await retry;
+    }
+
+    private static async Task ExecuteSqlAsync(string connectionString, string sql, string resource, double? seconds = null)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("resource", resource);
+        if (seconds is { } value)
+        {
+            command.Parameters.AddWithValue("seconds", value);
+        }
+
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(Ct));
     }
 
     private static string[] SortedIds(IEnumerable<IHangfireRecurringJob> jobs) =>

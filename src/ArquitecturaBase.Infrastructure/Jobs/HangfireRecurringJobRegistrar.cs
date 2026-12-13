@@ -8,7 +8,10 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 
 /// <summary>
 /// Sincroniza en el <see cref="IRecurringJobManager"/> de este host los jobs por reloj registrados en DI, sin pasar por las
-/// estáticas globales <c>RecurringJob.*</c> ni <c>JobStorage.Current</c> (ADR 0039, H2).
+/// estáticas globales <c>RecurringJob.*</c> ni <c>JobStorage.Current</c> (ADR 0039, H2). Al arrancar, una falla pasajera se
+/// reintenta hasta completar el registro (M2): un lock que dejó el proceso anterior sólo vence a los
+/// <see cref="JobsRegistration.DistributedLockTimeout"/>, así que el reintento nunca llega antes. Mientras tanto,
+/// <see cref="IsIncomplete"/> deja <c>/health</c> en Degraded.
 /// </summary>
 internal sealed partial class HangfireRecurringJobRegistrar(
     IRecurringJobManager manager,
@@ -17,7 +20,8 @@ internal sealed partial class HangfireRecurringJobRegistrar(
     TimeProvider clock,
     ILogger<HangfireRecurringJobRegistrar> logger)
 {
-    private static readonly TimeSpan[] RetryDelays =
+    // Lo que tarda en volver una base que pestañea; después, la espera de un lock abandonado.
+    private static readonly TimeSpan[] ShortDelays =
     [
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(15),
@@ -25,7 +29,12 @@ internal sealed partial class HangfireRecurringJobRegistrar(
         TimeSpan.FromMinutes(1),
     ];
 
+    private volatile bool _incomplete;
+
     public IReadOnlyList<IHangfireRecurringJob> Jobs { get; } = [.. jobs];
+
+    /// <summary>Si el último intento de registrar los recurrentes falló: hasta que uno complete, falta programar alguno.</summary>
+    public bool IsIncomplete => _incomplete;
 
     public void RegisterAll() => RegisterAll(CancellationToken.None);
 
@@ -54,14 +63,15 @@ internal sealed partial class HangfireRecurringJobRegistrar(
 
     public async Task RegisterAtStartupAsync(CancellationToken cancellationToken)
     {
-        for (var retry = 0; retry <= RetryDelays.Length; retry++)
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
                 RegisterAll(cancellationToken);
-                if (retry > 0)
+                _incomplete = false;
+                if (attempt > 1)
                 {
-                    LogRegistrationRecovered(logger, retry + 1);
+                    LogRegistrationRecovered(logger, attempt);
                 }
 
                 return;
@@ -69,19 +79,26 @@ internal sealed partial class HangfireRecurringJobRegistrar(
             catch (Exception exception)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                _incomplete = true;
                 var exceptionType = exception.GetType().Name;
-                if (retry == RetryDelays.Length || !IsTransient(exception))
+                if (!IsTransient(exception))
                 {
-                    LogRegistrationIncomplete(logger, retry + 1, exceptionType);
+                    LogRegistrationIncomplete(logger, attempt, exceptionType);
                     return;
                 }
 
-                var delay = RetryDelays[retry];
-                LogRegistrationRetry(logger, retry + 1, exceptionType, delay.TotalSeconds);
+                var delay = RetryDelay(attempt, exception);
+                LogRegistrationRetry(logger, attempt, exceptionType, delay.TotalSeconds);
                 await Task.Delay(delay, clock, cancellationToken);
             }
         }
     }
+
+    // Hangfire esperó el lock y no lo soltó nadie: es de un proceso que murió, y vence recién a los DistributedLockTimeout.
+    private static TimeSpan RetryDelay(int attempt, Exception exception) =>
+        exception is DistributedLockTimeoutException || attempt > ShortDelays.Length
+            ? JobsRegistration.DistributedLockTimeout
+            : ShortDelays[attempt - 1];
 
     private static bool IsTransient(Exception exception) =>
         exception is TimeoutException or DistributedLockTimeoutException or NpgsqlException { IsTransient: true };
