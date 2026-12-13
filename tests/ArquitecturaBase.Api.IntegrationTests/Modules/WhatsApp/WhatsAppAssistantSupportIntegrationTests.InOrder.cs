@@ -1,12 +1,16 @@
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Domain.Assistant;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -87,6 +91,52 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests
         Assert.Single(port.CreatedRequests.Select(request => request.ProposalId).Distinct());
         await AssertSupportReplySentAsync(host, contact.ContactId, create, "Ese pedido ya lo creé: es SOP-350.");
     }
+
+    // Both kinds of tap keep one order: the later «Cambiar algo» of a form is what the next message continues.
+    [Fact]
+    public async Task Taps_on_a_support_request_and_then_on_a_form_are_attended_in_their_order()
+    {
+        var port = NeutralSupportChannel.Creating(CreatedSupportRequestId, "SOP-350");
+        await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(port));
+            services.Replace(ServiceDescriptor.Singleton<IStructuredAuthoringProposalChannel>(new WhatsAppAuthoringChannelDouble()));
+        }));
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var support = await ProposeAsync(host, contact.ContactId,
+            new SupportRequestProposalPayload("problem", "No guarda", "No guarda el borrador.", null));
+        var supportButtons = await OutgoingAsync(host, (await ReferenceAsync(host, support.RequestId)).OutgoingId!.Value);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.AddNewerSourceAsync(contact, Ct);
+        var form = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
+        var outcome = new AssistantOperationResponse(form!.RequestId, "completed",
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAuthoringChannelDouble.ProposeFormId, 1), new EmptyPayload()),
+            new("http-fixture", 1, "http-fixture", 1, form.Operation!.OccurredAtUtc, form.Operation.Context.ChannelId), null);
+        host.Operations.Complete(outcome);
+        await host.CompleteOutcomeAsync(contact.ContactId, outcome, Ct);
+        var formButtons = await OutgoingAsync(host, (await ReferenceAsync(host, form.RequestId)).OutgoingId!.Value);
+        await TapAsync(host, contact.ContactId, supportButtons.QuickReplies[0].Id);
+        await TapFormAsync(host, contact.ContactId, formButtons.QuickReplies[1].Id);
+
+        await ProcessInboundAsync(host);
+
+        Assert.Single(port.CreatedRequests);
+        Assert.Equal(form.RequestId, await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().FindChangeRequestAsync(contact.ContactId, Ct)));
+    }
+
+    private static Task<Guid> TapFormAsync(WhatsAppAssistantScenario host, Guid contactId, string replyId) => host.InTransactionAsync(async services =>
+    {
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var contact = await db.Set<WhatsAppContact>().SingleAsync(item => item.Id == contactId, Ct);
+        var now = host.Clock.GetUtcNow().UtcDateTime;
+        var message = WhatsAppMessage.Inbound(contact.Id, MetaWebhook.UniqueWaMessageId(), WhatsAppMessageKind.ButtonReply, "Cambiar algo", replyId, now);
+        message.Classify(WhatsAppMessagePurpose.Business);
+        message.SetInboundSequence(contact.RegisterInboundMessage());
+        message.MarkProcessed(now);
+        contact.RecordInbound(contact.WaId, contact.UserIdentifier, contact.ProfileName, now);
+        db.Add(message);
+        return message.Id;
+    }, Ct);
 
     private static async Task<(WhatsAppAssistantContact Contact, Guid Tap)> TapOnProposalAsync(WhatsAppAssistantScenario host)
     {

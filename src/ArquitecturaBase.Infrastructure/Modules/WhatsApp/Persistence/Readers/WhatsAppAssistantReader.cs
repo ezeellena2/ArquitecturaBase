@@ -232,7 +232,8 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         FindPendingTapAsync(contactId,WhatsAppAssistantAuthoringReplyCodec.Prefix,null,ct);
     public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>
         FindPendingTapAsync(contactId,WhatsAppAssistantSupportReplyCodec.Prefix,WhatsAppAssistantSupportReplyCodec.KindPrefix,ct);
-    // The oldest first: the newest business inbound, or one of the creation taps a later message left behind.
+    // The oldest first: the newest business inbound, or one of the creation taps a later message left behind. A creation tap of
+    // either kind still waiting goes before anything after it, so authoring and support keep one order.
     private async Task<WhatsAppAssistantChoiceRow?> FindPendingTapAsync(Guid contactId,string prefix,string? otherPrefix,CancellationToken ct)
     {
         var days=await RetentionDaysAsync(ct);
@@ -245,7 +246,8 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.Kind==WhatsAppMessageKind.ButtonReply && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
                 && message.OccurredAtUtc>nowUtc.AddDays(-days)
                 && message.ReplyId!=null && (EF.Functions.Like(message.ReplyId,pattern) || EF.Functions.Like(message.ReplyId,otherPattern))
-                && (latest.Contains(message.Id) || CreationTaps(nowUtc).Any(tap=>tap.Id==message.Id)))
+                && (latest.Contains(message.Id) || CreationTaps(nowUtc).Any(tap=>tap.Id==message.Id))
+                && !CreationTaps(nowUtc).Any(older=>older.ContactId==contactId && older.InboundSequence<message.InboundSequence))
             .OrderBy(message=>message.InboundSequence).ThenBy(message=>message.Id)
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).FirstOrDefaultAsync(ct);
     }

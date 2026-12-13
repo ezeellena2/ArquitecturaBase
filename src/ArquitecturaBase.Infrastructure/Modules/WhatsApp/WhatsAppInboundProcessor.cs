@@ -97,9 +97,8 @@ internal sealed partial class WhatsAppInboundProcessor(
             }
             var replied = await ProcessActionRepliesAsync(contactId, cancellationToken);
             var located = await ProcessFlowLocationsAsync(contactId, cancellationToken);
-            await ProcessAuthoringTapsAsync(contactId, cancellationToken);
+            await ProcessCreationTapsAsync(contactId, cancellationToken);
             await ProcessDocumentTapAsync(contactId, cancellationToken);
-            await ProcessSupportTapsAsync(contactId, cancellationToken);
             // A received spreadsheet is downloaded, prepared and copied before the interpretation: it is a source, or its contiguous
             // text's pair, only once it is stored.
             await PrepareSpreadsheetAsync(contactId, cancellationToken);
@@ -188,18 +187,29 @@ internal sealed partial class WhatsAppInboundProcessor(
         }
     }
 
-    // IA3-A: a tap on an authoring summary's button is answered with fixed texts and, for «Crear», what its owner created.
-    // AB-350: every waiting tap is attended, in order and each in its own scope, before what arrived after it is interpreted.
-    private async Task ProcessAuthoringTapsAsync(Guid contactId, CancellationToken cancellationToken)
+    // IA3-A and Fase 7: a tap on an authoring summary's or a support proposal's button is answered with fixed texts and, for
+    // «Crear», what its owner created. AB-350: every waiting tap is attended, each in its own scope, before what arrived after it
+    // is interpreted. The reader gives a creation tap before anything that followed it, so the two kinds alternate until none is left.
+    private async Task ProcessCreationTapsAsync(Guid contactId, CancellationToken cancellationToken)
     {
         bool attended;
         do
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantAuthoringService>().ProcessTapAsync(contactId, cancellationToken);
-            attended = result is { IsSuccess: true, Value: true };
+            var authoring = await ProcessTapAsync<IWhatsAppAssistantAuthoringService>(
+                (service, token) => service.ProcessTapAsync(contactId, token), cancellationToken);
+            var support = await ProcessTapAsync<IWhatsAppAssistantSupportService>(
+                (service, token) => service.ProcessTapAsync(contactId, token), cancellationToken);
+            attended = authoring || support;
         }
         while (attended);
+    }
+
+    private async Task<bool> ProcessTapAsync<TService>(Func<TService, CancellationToken, Task<Result<bool>>> process, CancellationToken cancellationToken)
+        where TService : notnull
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var result = await process(scope.ServiceProvider.GetRequiredService<TService>(), cancellationToken);
+        return result is { IsSuccess: true, Value: true };
     }
 
     // Task 9 of the documents: a tap on an option of a document question is answered before interpreting; a form chosen when the document
@@ -208,18 +218,6 @@ internal sealed partial class WhatsAppInboundProcessor(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDocumentService>().ProcessTapAsync(contactId, cancellationToken);
-    }
-
-    private async Task ProcessSupportTapsAsync(Guid contactId, CancellationToken cancellationToken)
-    {
-        bool attended;
-        do
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantSupportService>().ProcessTapAsync(contactId, cancellationToken);
-            attended = result is { IsSuccess: true, Value: true };
-        }
-        while (attended);
     }
 
     private async Task<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantWorkResponse?> PrepareAssistantAsync(Guid contactId, CancellationToken cancellationToken)
