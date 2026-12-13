@@ -32,7 +32,7 @@ Cómo encender o apagar cualquiera de los módulos opcionales de la plantilla **
 - **Interfaz web (`ArquitecturaBaseFront`):** `/api/settings/presentation` omite el token de `installedFeatures`; el menú lateral, las pestañas de `Configuración`, las menciones transversales (como ingreso/chat de WhatsApp en `Perfil` y `Usuarios`, o zonas de `Consumo`) se ocultan, y entrar a mano por URL a una pantalla del módulo muestra `404` (`NotFoundPage`).
 - **Base de datos y migraciones:** todas las instalaciones usan la misma cadena de migraciones de PostgreSQL. Las tablas conservan los datos que tenían al apagar el módulo y vuelven a usarse al prenderlo (con su anillo si corresponde).
   - Para un **proyecto derivado propio** que prescinde del código del módulo, usá su guía de retirada física. [WhatsApp](quitar-whatsapp.md), [IA](quitar-ia.md), [ARCA](quitar-arca.md), [Soporte](quitar-soporte.md), [Bases externas](quitar-bases-externas.md) y [Conexiones MCP](quitar-mcp.md).
-- **Trabajo pendiente:** si un mensaje durable vence con el módulo apagado, Wolverine vuelve a programar ese mismo mensaje en su cola. Al prender el módulo, su handler lo procesa cuando el mensaje vence. [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md).
+- **Trabajo pendiente:** si un mensaje durable vence con el módulo apagado, Wolverine deja ese mismo mensaje estacionado en su cola, sin volver a mirarlo mientras siga apagado. Al prender el módulo, el arranque lo suelta y su handler lo procesa una vez. [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md).
 
 ## 4. Cómo probar combinaciones en local
 
