@@ -30,9 +30,11 @@ internal sealed class ExternalDatabaseProbe
         connector = new SqlClientExternalDatabaseConnector(destinations, passwords);
     }
 
-    public Task<Result> TestAsync(ExternalDatabaseTarget target, string password, CancellationToken cancellationToken)
+    public Task<Result> TestAsync(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate, string password,
+        CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
-        return connector.TestAsync(new ExternalDatabaseTestRow(id, target, passwords.Protect(id, password), 1), cancellationToken);
+        return connector.TestAsync(new ExternalDatabaseTestRow(id, target, serverCertificate, passwords.Protect(id, password), 1),
+            cancellationToken);
     }
 }

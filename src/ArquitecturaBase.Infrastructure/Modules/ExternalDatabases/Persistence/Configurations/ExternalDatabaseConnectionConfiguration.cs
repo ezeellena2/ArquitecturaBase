@@ -30,6 +30,15 @@ internal sealed class ExternalDatabaseConnectionConfiguration : IEntityTypeConfi
         });
         builder.Navigation(connection => connection.Target).IsRequired();
 
+        // Optional: only a pinned connection has one (AB-353).
+        builder.OwnsOne(connection => connection.ServerCertificate, certificate =>
+        {
+            certificate.Property(value => value.Pem).HasColumnName("ServerCertificatePem").HasMaxLength(32768);
+            certificate.Property(value => value.Thumbprint).HasColumnName("ServerCertificateThumbprint").HasMaxLength(40);
+            certificate.Property(value => value.Subject).HasColumnName("ServerCertificateSubject").HasMaxLength(256);
+            certificate.Property(value => value.NotAfterUtc).HasColumnName("ServerCertificateNotAfterUtc");
+        });
+
         builder.OwnsOne(connection => connection.Password, password =>
         {
             password.Property(value => value.KeyId).HasColumnName("PasswordKeyId").HasMaxLength(32);

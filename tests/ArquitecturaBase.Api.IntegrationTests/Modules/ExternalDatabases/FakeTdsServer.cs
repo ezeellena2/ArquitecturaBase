@@ -6,6 +6,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
 
@@ -39,6 +40,8 @@ internal sealed class FakeTdsServer : IAsyncDisposable
     }
 
     public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
+    /// <summary>Its own certificate, as a pinned connection keeps it.</summary>
+    public ExternalDatabaseServerCertificate PinnedCertificate => TestServerCertificates.Pin(certificate);
     public int Logins => Volatile.Read(ref logins);
     public int ReadOnlyIntents => Volatile.Read(ref readOnlyIntents);
     public int SessionRecoveryRequests => Volatile.Read(ref sessionRecoveryRequests);

@@ -19,6 +19,11 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
     private const int SecurablePermission = 3;
     private const int Unverifiable = 5;
 
+    // SqlClient 6.1.8 reports a certificate that the pin rejects with these numbers, before sending the login: the managed
+    // SNI of Linux and the native one of Windows (AB-353, checked against the fake TDS server).
+    private const int ManagedCertificateRejected = -2146893019;
+    private const int NativeCertificateRejected = -2146762480;
+
     // Runs in every database the login can open. Kinds 2 and 3 are the tested database.
     private const string DatabaseChecks = """
         SELECT CASE WHEN DB_NAME() = @target THEN 2 ELSE 4 END AS kind, permission_name COLLATE DATABASE_DEFAULT AS permission_name
@@ -126,7 +131,8 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
             return ExternalDatabaseErrors.AuthenticationFailed;
         }
 
-        var settings = BuildConnectionOptions(snapshot.Target, destination.Value);
+        using var pinned = snapshot.ServerCertificate is { } certificate ? PinnedServerCertificateFile.Write(certificate) : null;
+        var settings = BuildConnectionOptions(snapshot.Target, destination.Value, pinned?.Path);
         await using var connection = new SqlConnection(settings.ConnectionString, new SqlCredential(snapshot.Target.SqlUserName, secret));
         var opened = false;
         try
@@ -170,6 +176,11 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
                 ? Result.Success()
                 : ExternalDatabaseErrors.ReadOnlyNotVerified;
         }
+        catch (SqlException exception) when (pinned is not null && !opened &&
+            exception.Number is ManagedCertificateRejected or NativeCertificateRejected)
+        {
+            return ExternalDatabaseErrors.ServerCertificateMismatch;
+        }
         catch (SqlException exception) when (exception.Number is 18452 or 18456 or 18487 or 18488)
         {
             return ExternalDatabaseErrors.AuthenticationFailed;
@@ -193,13 +204,14 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         }
     }
 
-    internal static SqlConnectionStringBuilder BuildConnectionOptions(ExternalDatabaseTarget target, IPAddress address)
+    internal static SqlConnectionStringBuilder BuildConnectionOptions(ExternalDatabaseTarget target, IPAddress address,
+        string? serverCertificatePath)
     {
         var host = address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
-        var trustTunnel = target.TlsMode == ExternalDatabaseTlsMode.TrustTunnelServerCertificate;
+        var pinned = target.TlsMode == ExternalDatabaseTlsMode.PinnedServerCertificate;
         // Without ApplicationIntent=ReadOnly no availability group routes the login. A server SqlClient trusts can still
         // route it, or send it to a failover partner, so the network of the Api has to contain it (ADR 0041).
-        return new SqlConnectionStringBuilder
+        var options = new SqlConnectionStringBuilder
         {
             DataSource = $"tcp:{host},{target.Port}",
             InitialCatalog = target.DatabaseName,
@@ -209,9 +221,18 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
             Pooling = true,
             PersistSecurityInfo = false,
             Encrypt = target.TlsMode == ExternalDatabaseTlsMode.Strict ? SqlConnectionEncryptOption.Strict : SqlConnectionEncryptOption.Mandatory,
-            TrustServerCertificate = trustTunnel,
-            HostNameInCertificate = trustTunnel ? "" : target.HostNameInCertificate ?? target.Host,
+            // TrustServerCertificate would skip the pinned certificate too: SqlClient checks it only while validating.
+            TrustServerCertificate = false,
+            // The pinned certificate replaces the chain and name checks of 127.0.0.1, which no authority certifies (AB-353).
+            HostNameInCertificate = pinned ? "" : target.HostNameInCertificate ?? target.Host,
         };
+        if (pinned)
+        {
+            options.ServerCertificate = serverCertificatePath
+                ?? throw new InvalidOperationException("A pinned connection needs its server certificate.");
+        }
+
+        return options;
     }
 
     // Only these permissions read. Any other one writes, runs code or hands out permissions, also the ones that newer

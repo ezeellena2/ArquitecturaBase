@@ -12,11 +12,17 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
     private ExternalDatabaseConnection() { }
 
     public ExternalDatabaseConnection(Guid id, string code, string name, ExternalDatabaseTarget target,
-        ExternalDatabasePassword password, bool isEnabled) : base(id)
+        ExternalDatabaseServerCertificate? serverCertificate, ExternalDatabasePassword password, bool isEnabled) : base(id)
     {
+        if (IsPinned(target) != serverCertificate is not null)
+        {
+            throw new ArgumentException("Only a pinned connection has a server certificate, and it always has one.", nameof(serverCertificate));
+        }
+
         Code = code;
         Name = name;
         Target = target;
+        ServerCertificate = serverCertificate;
         Password = password;
         IsEnabled = isEnabled;
     }
@@ -24,6 +30,8 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
     public string Code { get; private set; } = null!;
     public string Name { get; private set; } = null!;
     public ExternalDatabaseTarget Target { get; private set; } = null!;
+    /// <summary>The only certificate a pinned connection accepts from its SQL Server (AB-353).</summary>
+    public ExternalDatabaseServerCertificate? ServerCertificate { get; private set; }
     public ExternalDatabasePassword Password { get; private set; } = null!;
     public bool IsEnabled { get; private set; }
     public DateTime? LastTestedAtUtc { get; private set; }
@@ -36,19 +44,31 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
     public DateTime? ModifiedAtUtc { get; private set; }
     public Guid? ModifiedBy { get; private set; }
 
-    public Result Update(string code, string name, ExternalDatabaseTarget target, ExternalDatabasePassword? password, bool isEnabled)
+    /// <summary>
+    /// <paramref name="newCertificate"/> and <paramref name="password"/> keep the saved ones when null. Another certificate
+    /// is another destination: the stored password never goes to a server chosen without knowing it.
+    /// </summary>
+    public Result Update(string code, string name, ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? newCertificate,
+        ExternalDatabasePassword? password, bool isEnabled)
     {
-        if (password is null && !Target.HasSameIdentity(target))
+        var certificate = IsPinned(target) ? newCertificate ?? ServerCertificate : null;
+        if (IsPinned(target) && certificate is null)
+        {
+            return ExternalDatabaseErrors.ServerCertificateRequired;
+        }
+
+        if (password is null && (!Target.HasSameIdentity(target) || certificate != ServerCertificate))
         {
             return ExternalDatabaseErrors.PasswordRequiredForDestination;
         }
 
-        if (Code == code && Name == name && Target == target && IsEnabled == isEnabled && password is null)
+        if (Code == code && Name == name && Target == target && certificate == ServerCertificate && IsEnabled == isEnabled &&
+            password is null)
         {
             return Result.Success();
         }
 
-        if (Target != target || password is not null)
+        if (Target != target || certificate != ServerCertificate || password is not null)
         {
             LastTestedAtUtc = null;
             LastTestStatus = ExternalDatabaseTestStatus.Untested;
@@ -61,6 +81,10 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
         if (Target != target)
         {
             Target = target;
+        }
+        if (certificate != ServerCertificate)
+        {
+            ServerCertificate = certificate;
         }
         Password = password ?? Password;
         IsEnabled = isEnabled;
@@ -100,10 +124,12 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
             host.Any(char.IsAsciiLetter);
     }
 
+    private static bool IsPinned(ExternalDatabaseTarget target) => target.TlsMode == ExternalDatabaseTlsMode.PinnedServerCertificate;
+
     public static bool CanUseTls(string host, ExternalDatabaseTlsMode mode, string? certificateName) =>
         mode switch
         {
-            ExternalDatabaseTlsMode.TrustTunnelServerCertificate => host == "127.0.0.1" && certificateName is null,
+            ExternalDatabaseTlsMode.PinnedServerCertificate => host == "127.0.0.1" && certificateName is null,
             ExternalDatabaseTlsMode.Mandatory or ExternalDatabaseTlsMode.Strict => certificateName is null || IsValidHost(certificateName),
             _ => false
         };

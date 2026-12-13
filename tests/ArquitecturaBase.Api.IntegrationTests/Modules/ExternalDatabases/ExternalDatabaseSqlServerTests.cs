@@ -1,5 +1,7 @@
+using System.Text;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Configurations;
 using Microsoft.Data.SqlClient;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
@@ -19,14 +21,27 @@ public sealed class ExternalDatabaseSqlServerTests
         "stage3_other_database_writer", "stage3_agent_user", "stage3_sender", "stage3_receiver",
     ];
 
+    // The SQL Server of the container runs as mssql (uid 10001). The fixed certificate replaces the self-signed one that
+    // SQL Server makes at every start, as the guide asks of the administrator (AB-353).
+    private const uint SqlServerUser = 10001;
+    private const UnixFileModes OwnerOnly = UnixFileModes.UserRead | UnixFileModes.UserWrite;
+
     [Fact]
     public async Task Sql_server_accepts_only_a_reader_without_writes_on_the_server_its_databases_or_linked_servers()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        var (fixedCertificate, fixedKey) = TestServerCertificates.Create();
+        using var certificate = fixedCertificate;
+        using var key = fixedKey;
 
         await using var server = new ContainerBuilder("mcr.microsoft.com/mssql/server:2022-latest")
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("MSSQL_SA_PASSWORD", OwnerPassword)
+            .WithResourceMapping(Encoding.ASCII.GetBytes(certificate.ExportCertificatePem()), "/var/opt/mssql/fixed-certificate.pem",
+                SqlServerUser, 0, OwnerOnly)
+            .WithResourceMapping(Encoding.ASCII.GetBytes(key.ExportPkcs8PrivateKeyPem()), "/var/opt/mssql/fixed-certificate.key",
+                SqlServerUser, 0, OwnerOnly)
+            .WithResourceMapping(Encoding.ASCII.GetBytes(SqlServerConfiguration), "/var/opt/mssql/mssql.conf", SqlServerUser, 0, OwnerOnly)
             .WithPortBinding(1433, assignRandomHostPort: true)
             .WithCreateParameterModifier(parameters =>
             {
@@ -118,22 +133,27 @@ public sealed class ExternalDatabaseSqlServerTests
 
         var probe = new ExternalDatabaseProbe(port);
         var reader = new ExternalDatabaseTarget("127.0.0.1", port, DatabaseName, "stage3_reader",
-            ExternalDatabaseTlsMode.TrustTunnelServerCertificate, null, 10);
+            ExternalDatabaseTlsMode.PinnedServerCertificate, null, 10);
+        var pinned = TestServerCertificates.Pin(certificate);
 
-        var accepted = await probe.TestAsync(reader, ProbePassword, cancellationToken);
+        // Another certificate is rejected in the TLS handshake, before the login: not even a wrong password gets there.
+        var impostor = await probe.TestAsync(reader, TestServerCertificates.Other(), "other-password", cancellationToken);
+        Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch, impostor.Error);
+
+        var accepted = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
         Assert.True(accepted.IsSuccess, accepted.Error.Code);
         foreach (var principal in writers)
         {
-            var result = await probe.TestAsync(reader with { SqlUserName = principal }, ProbePassword, cancellationToken);
+            var result = await probe.TestAsync(reader with { SqlUserName = principal }, pinned, ProbePassword, cancellationToken);
             Assert.True(result.Error == ExternalDatabaseErrors.WritePrivilegeDetected, $"{principal}: {result.Error.Code}");
         }
 
-        var connectOnly = await probe.TestAsync(reader with { SqlUserName = "stage3_connect_only" }, ProbePassword, cancellationToken);
+        var connectOnly = await probe.TestAsync(reader with { SqlUserName = "stage3_connect_only" }, pinned, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, connectOnly.Error);
         // Without VIEW ANY DATABASE the login only sees master, tempdb and the tested database, so the others go unchecked.
-        var hidden = await probe.TestAsync(reader with { SqlUserName = "stage3_hidden_writer" }, ProbePassword, cancellationToken);
+        var hidden = await probe.TestAsync(reader with { SqlUserName = "stage3_hidden_writer" }, pinned, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, hidden.Error);
-        var invalid = await probe.TestAsync(reader, "other-password", cancellationToken);
+        var invalid = await probe.TestAsync(reader, pinned, "other-password", cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.AuthenticationFailed, invalid.Error);
 
         // A linked server takes the login to another server whose permissions this check cannot see.
@@ -141,7 +161,7 @@ public sealed class ExternalDatabaseSqlServerTests
         await ExecuteAsync(owner, """
             EXEC sp_addlinkedserver @server = N'stage3_link', @srvproduct = N'', @provider = N'MSOLEDBSQL', @datasrc = N'localhost';
             """, cancellationToken);
-        Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, (await probe.TestAsync(reader, ProbePassword, cancellationToken)).Error);
+        Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, (await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken)).Error);
 
         // A reader that sees the mappings and has none still passes. One mapped to a remote login does not.
         await ExecuteAsync(owner, $"""
@@ -151,11 +171,20 @@ public sealed class ExternalDatabaseSqlServerTests
             GRANT VIEW ANY DEFINITION TO stage3_reader;
             GRANT VIEW ANY DEFINITION TO stage3_linked;
             """, cancellationToken);
-        var unmapped = await probe.TestAsync(reader, ProbePassword, cancellationToken);
+        var unmapped = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
         Assert.True(unmapped.IsSuccess, unmapped.Error.Code);
-        var mapped = await probe.TestAsync(reader with { SqlUserName = "stage3_linked" }, ProbePassword, cancellationToken);
+        var mapped = await probe.TestAsync(reader with { SqlUserName = "stage3_linked" }, pinned, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, mapped.Error);
     }
+
+    private const string SqlServerConfiguration = """
+        [network]
+        tlscert = /var/opt/mssql/fixed-certificate.pem
+        tlskey = /var/opt/mssql/fixed-certificate.key
+        tlsprotocols = 1.2
+        forceencryption = 0
+
+        """;
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql, CancellationToken cancellationToken)
     {

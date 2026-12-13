@@ -14,7 +14,10 @@ internal sealed class ExternalDatabaseReader(ApplicationDbContext database) : IE
     private static readonly Expression<Func<ExternalDatabaseConnection, ExternalDatabaseConnectionResponse>> projection =
         connection => new ExternalDatabaseConnectionResponse(connection.Id, connection.Code, connection.Name,
             connection.Target.Host, connection.Target.Port, connection.Target.DatabaseName, connection.Target.SqlUserName,
-            connection.Target.TlsMode, connection.Target.HostNameInCertificate, connection.Target.CommandTimeoutSeconds,
+            connection.Target.TlsMode, connection.Target.HostNameInCertificate,
+            connection.ServerCertificate == null ? null : new ExternalDatabaseServerCertificateResponse(
+                connection.ServerCertificate.Subject, connection.ServerCertificate.Thumbprint, connection.ServerCertificate.NotAfterUtc),
+            connection.Target.CommandTimeoutSeconds,
             connection.IsEnabled, connection.LastTestedAtUtc, connection.LastTestStatus, connection.LastTestLatencyMs,
             connection.LastTestErrorCode, connection.Revision);
 
@@ -35,7 +38,8 @@ internal sealed class ExternalDatabaseReader(ApplicationDbContext database) : IE
 
     public Task<ExternalDatabaseTestRow?> FindTestRowAsync(Guid id, CancellationToken cancellationToken) =>
         database.Set<ExternalDatabaseConnection>().AsNoTracking().Where(connection => connection.Id == id)
-            .Select(connection => new ExternalDatabaseTestRow(connection.Id, connection.Target, connection.Password, connection.Revision))
+            .Select(connection => new ExternalDatabaseTestRow(connection.Id, connection.Target, connection.ServerCertificate,
+                connection.Password, connection.Revision))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<PagedResult<ExternalDatabaseConnectionResponse>> ListAsync(ListExternalDatabasesRequest request,

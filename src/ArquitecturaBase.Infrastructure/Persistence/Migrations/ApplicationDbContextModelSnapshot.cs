@@ -7196,6 +7196,41 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("ExternalDatabaseConnectionId");
                         });
 
+                    b.OwnsOne("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabaseServerCertificate", "ServerCertificate", b1 =>
+                        {
+                            b1.Property<Guid>("ExternalDatabaseConnectionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTime>("NotAfterUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("ServerCertificateNotAfterUtc");
+
+                            b1.Property<string>("Pem")
+                                .IsRequired()
+                                .HasMaxLength(32768)
+                                .HasColumnType("character varying(32768)")
+                                .HasColumnName("ServerCertificatePem");
+
+                            b1.Property<string>("Subject")
+                                .IsRequired()
+                                .HasMaxLength(256)
+                                .HasColumnType("character varying(256)")
+                                .HasColumnName("ServerCertificateSubject");
+
+                            b1.Property<string>("Thumbprint")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("ServerCertificateThumbprint");
+
+                            b1.HasKey("ExternalDatabaseConnectionId");
+
+                            b1.ToTable("ExternalDatabaseConnections");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ExternalDatabaseConnectionId");
+                        });
+
                     b.OwnsOne("ArquitecturaBase.Domain.Modules.ExternalDatabases.ExternalDatabaseTarget", "Target", b1 =>
                         {
                             b1.Property<Guid>("ExternalDatabaseConnectionId")
@@ -7248,6 +7283,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Password")
                         .IsRequired();
+
+                    b.Navigation("ServerCertificate");
 
                     b.Navigation("Target")
                         .IsRequired();

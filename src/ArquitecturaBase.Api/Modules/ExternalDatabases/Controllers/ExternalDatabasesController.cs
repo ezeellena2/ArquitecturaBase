@@ -51,6 +51,13 @@ public sealed class ExternalDatabasesController(IExternalDatabaseService connect
     public async Task<IActionResult> Update(Guid id, SaveExternalDatabaseHttpRequest request, CancellationToken cancellationToken) =>
         (await connections.SaveAsync(request.ToRequest(id), cancellationToken)).ToActionResult(this);
 
+    /// <summary>Reads a certificate file so the dialog shows who it was issued to, its thumbprint and its expiry.</summary>
+    [HttpPost("server-certificate/inspection")]
+    [HasPermission(ExternalDatabasesPermissions.Manage)]
+    [ProducesResponseType<ExternalDatabaseServerCertificateResponse>(StatusCodes.Status200OK)]
+    public IActionResult InspectServerCertificate(InspectServerCertificateHttpRequest request) =>
+        connections.InspectServerCertificate(request.Content).ToActionResult(this);
+
     [HttpPost("{id:guid}/test")]
     [HasPermission(ExternalDatabasesPermissions.Manage)]
     [EnableRateLimiting(ExternalDatabasesApiRegistration.TestPolicy)]

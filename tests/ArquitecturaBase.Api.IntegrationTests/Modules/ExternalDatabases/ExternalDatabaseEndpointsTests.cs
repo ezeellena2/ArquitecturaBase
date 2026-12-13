@@ -43,6 +43,7 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         Assert.Equal("Untested", row.GetProperty("lastTestStatus").GetString());
         Assert.DoesNotContain("password", row.GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(TestPassword, row.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("BEGIN CERTIFICATE", row.GetRawText(), StringComparison.Ordinal);
         await CaptureAsync(created, "created");
 
         using var scope = host.Services.CreateScope();
@@ -157,10 +158,127 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
+    [Fact]
+    public async Task A_pinned_connection_keeps_its_certificate_and_another_one_needs_the_password()
+    {
+        var probe = new RecordingProbe();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(probe))));
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+        var body = new SaveBody("pinned-" + Guid.NewGuid().ToString("N"), TestPassword);
+        using var created = await client.PostAsJsonAsync(Route, body, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var row = await created.ReadJsonAsync();
+        var saved = row.GetProperty("serverCertificate");
+        Assert.Equal(DefaultCertificate.Thumbprint, saved.GetProperty("thumbprint").GetString());
+        Assert.Equal("localhost", saved.GetProperty("subject").GetString());
+        Assert.Equal(DefaultCertificate.NotAfterUtc, saved.GetProperty("notAfterUtc").GetDateTime().ToUniversalTime());
+        var path = Route + "/" + row.GetProperty("id").GetGuid();
+
+        // Without a file the saved certificate stays, and so does the password.
+        using var renamed = await client.PutAsJsonAsync(path, body with
+        {
+            ServerCertificate = null,
+            Password = null,
+            Name = "Renamed pinned database",
+            ExpectedRevision = 1,
+        }, Ct);
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        Assert.Equal(DefaultCertificate.Thumbprint,
+            (await renamed.ReadJsonAsync()).GetProperty("serverCertificate").GetProperty("thumbprint").GetString());
+
+        // Another certificate is another destination: the stored password does not go to it.
+        var renewed = ExternalDatabaseServerCertificate.Read(Convert.FromBase64String(OtherCertificateFile)).Value;
+        using var rejected = await client.PutAsJsonAsync(path, body with
+        {
+            ServerCertificate = OtherCertificateFile,
+            Password = null,
+            ExpectedRevision = 2,
+        }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        var problem = await rejected.ReadJsonAsync();
+        Assert.Equal(ExternalDatabaseErrors.PasswordRequiredForDestination.Code, problem.GetProperty("code").GetString());
+        Assert.NotEmpty(problem.GetProperty("errors").GetProperty("password").EnumerateArray());
+
+        using var replaced = await client.PutAsJsonAsync(path, body with
+        {
+            ServerCertificate = OtherCertificateFile,
+            Password = "replacement-test-value",
+            ExpectedRevision = 2,
+        }, Ct);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        Assert.Equal(renewed.Thumbprint, (await replaced.ReadJsonAsync()).GetProperty("serverCertificate").GetProperty("thumbprint").GetString());
+        using var tested = await client.PostAsync(path + "/test", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, tested.StatusCode);
+        Assert.Equal(renewed, Assert.Single(probe.Calls).ServerCertificate);
+
+        // Only the pinned mode takes a certificate.
+        using var notPinned = await client.PutAsJsonAsync(path, body with
+        {
+            TlsMode = "Mandatory",
+            ServerCertificate = OtherCertificateFile,
+            Password = "replacement-test-value",
+            ExpectedRevision = 3,
+        }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, notPinned.StatusCode);
+        Assert.NotEmpty((await notPinned.ReadJsonAsync()).GetProperty("errors").GetProperty("serverCertificate").EnumerateArray());
+
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, "ExternalDatabases.Connection.ServerCertificateRequired")]
+    [InlineData("bm90IGEgY2VydGlmaWNhdGU=", "ExternalDatabases.Connection.ServerCertificateUnreadable")]
+    [InlineData("not base64", "ExternalDatabases.Connection.ServerCertificateUnreadable")]
+    public async Task A_pinned_connection_cannot_be_saved_without_a_readable_certificate(string? file, string code)
+    {
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+
+        using var response = await client.PostAsJsonAsync(Route,
+            new SaveBody("unpinned-" + Guid.NewGuid().ToString("N"), TestPassword) { ServerCertificate = file }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.ReadJsonAsync();
+        Assert.Equal(code, problem.GetProperty("code").GetString());
+        Assert.NotEmpty(problem.GetProperty("errors").GetProperty("serverCertificate").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_dialog_reads_a_certificate_file_before_saving_it()
+    {
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client, [ExternalDatabasesPermissions.Manage]);
+
+        using var read = await client.PostAsJsonAsync(Route + "/server-certificate/inspection", new { content = DefaultCertificateFile }, Ct);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        var certificate = await read.ReadJsonAsync();
+        Assert.Equal(DefaultCertificate.Thumbprint, certificate.GetProperty("thumbprint").GetString());
+        Assert.Equal("localhost", certificate.GetProperty("subject").GetString());
+        await CaptureAsync(read, "server-certificate");
+
+        var (withKey, key) = TestServerCertificates.Create();
+        using (withKey)
+        using (key)
+        {
+            var pemWithKey = withKey.ExportCertificatePem() + "\n" + key.ExportPkcs8PrivateKeyPem();
+            using var rejected = await client.PostAsJsonAsync(Route + "/server-certificate/inspection",
+                new { content = Convert.ToBase64String(Encoding.ASCII.GetBytes(pemWithKey)) }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            var problem = await rejected.ReadJsonAsync();
+            Assert.Equal(ExternalDatabaseErrors.ServerCertificateUnreadable.Code, problem.GetProperty("code").GetString());
+            Assert.NotEmpty(problem.GetProperty("errors").GetProperty("serverCertificate").EnumerateArray());
+            await CaptureAsync(rejected, "server-certificate-unreadable");
+        }
+    }
+
     [Theory]
     [InlineData("GET", "", false)]
     [InlineData("GET", "/{id}", false)]
     [InlineData("POST", "", true)]
+    [InlineData("POST", "/server-certificate/inspection", true)]
     [InlineData("PUT", "/{id}", true)]
     [InlineData("POST", "/{id}/test", true)]
     [InlineData("DELETE", "/{id}", true)]
@@ -182,10 +300,10 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
 
     [Theory]
     [InlineData("169.254.169.254", 14330, "Mandatory")]
-    [InlineData("127.0.0.1", 14329, "TrustTunnelServerCertificate")]
-    [InlineData("127.0.0.1", 14400, "TrustTunnelServerCertificate")]
+    [InlineData("127.0.0.1", 14329, "PinnedServerCertificate")]
+    [InlineData("127.0.0.1", 14400, "PinnedServerCertificate")]
     [InlineData("localhost", 14330, "Mandatory")]
-    [InlineData("sql.example.com", 14330, "TrustTunnelServerCertificate")]
+    [InlineData("sql.example.com", 14330, "PinnedServerCertificate")]
     public async Task Destination_policy_rejects_disallowed_addresses_and_tls_combinations(string host, int port, string tlsMode)
     {
         using var client = factory.CreateClient();
@@ -195,6 +313,7 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
             Host = host,
             Port = port,
             TlsMode = tlsMode,
+            ServerCertificate = tlsMode == "PinnedServerCertificate" ? DefaultCertificateFile : null,
         }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -300,6 +419,22 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         }
     }
 
+    // The certificate files an administrator uploads, in base64 as the dialog sends them.
+    private static readonly string DefaultCertificateFile = CertificateFile("CN=localhost");
+    private static readonly string OtherCertificateFile = CertificateFile("CN=localhost");
+    private static readonly ExternalDatabaseServerCertificate DefaultCertificate =
+        ExternalDatabaseServerCertificate.Read(Convert.FromBase64String(DefaultCertificateFile)).Value;
+
+    private static string CertificateFile(string subject)
+    {
+        var (certificate, key) = TestServerCertificates.Create(subject);
+        using (certificate)
+        using (key)
+        {
+            return Convert.ToBase64String(TestServerCertificates.File(certificate));
+        }
+    }
+
     private sealed record SaveBody(string Code, string? Password)
     {
         public string Name { get; init; } = "Integration database";
@@ -307,7 +442,8 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         public int Port { get; init; } = 14330;
         public string DatabaseName { get; init; } = "erp";
         public string SqlUserName { get; init; } = "reader";
-        public string TlsMode { get; init; } = "TrustTunnelServerCertificate";
+        public string TlsMode { get; init; } = "PinnedServerCertificate";
+        public string? ServerCertificate { get; init; } = DefaultCertificateFile;
         public bool IsEnabled { get; init; } = true;
         public long? ExpectedRevision { get; init; }
 

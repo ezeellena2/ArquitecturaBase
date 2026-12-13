@@ -29,12 +29,16 @@ internal sealed class SaveExternalDatabaseRequestValidator : AbstractValidator<S
             .When(request => request.Id is null);
         RuleFor(request => request.Password).MaximumLength(128).WithMessage(_ => ValidationMessages.MaxLength);
         RuleFor(request => request.TlsMode).IsInEnum().WithMessage(_ => ExternalDatabasesText.Get("TlsModeInvalid"))
-            .Must((request, mode) => mode != ExternalDatabaseTlsMode.TrustTunnelServerCertificate ||
+            .Must((request, mode) => mode != ExternalDatabaseTlsMode.PinnedServerCertificate ||
                 (request.Host?.Trim() == "127.0.0.1" && string.IsNullOrWhiteSpace(request.HostNameInCertificate)))
             .WithMessage(_ => ExternalDatabasesText.Get("TunnelCertificateInvalid"));
         RuleFor(request => request.HostNameInCertificate)
             .Must(certificateName => string.IsNullOrWhiteSpace(certificateName) || ExternalDatabaseConnection.IsValidHost(certificateName.Trim()))
             .WithMessage(_ => ExternalDatabasesText.Get("CertificateInvalid"));
+        // The file is read by the service. Only the pinned mode uses a certificate.
+        RuleFor(request => request.ServerCertificate).Empty()
+            .WithMessage(_ => ExternalDatabasesText.Get("ServerCertificateNotPinned"))
+            .When(request => request.TlsMode != ExternalDatabaseTlsMode.PinnedServerCertificate);
         RuleFor(request => request.CommandTimeoutSeconds).InclusiveBetween(3, 30)
             .WithMessage(_ => ExternalDatabasesText.Get("TimeoutInvalid"));
         RuleFor(request => request.ExpectedRevision).NotNull().WithMessage(_ => ValidationMessages.Required)

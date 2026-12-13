@@ -13,6 +13,7 @@ public sealed class ExternalDatabaseOpenApiTests(ApiFactory factory)
         var collection = paths.GetProperty("/api/external-databases");
         var item = paths.GetProperty("/api/external-databases/{id}");
         var test = paths.GetProperty("/api/external-databases/{id}/test").GetProperty("post");
+        var inspection = paths.GetProperty("/api/external-databases/server-certificate/inspection").GetProperty("post");
 
         Assert.Equal("ExternalDatabases", collection.GetProperty("get").GetProperty("tags")[0].GetString());
         Assert.True(collection.GetProperty("post").GetProperty("requestBody").GetProperty("content")
@@ -24,5 +25,7 @@ public sealed class ExternalDatabaseOpenApiTests(ApiFactory factory)
         Assert.True(item.GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));
         Assert.True(test.GetProperty("responses").TryGetProperty("200", out _));
         Assert.True(test.GetProperty("responses").TryGetProperty("429", out _));
+        Assert.True(inspection.GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(inspection.GetProperty("responses").TryGetProperty("400", out _));
     }
 }

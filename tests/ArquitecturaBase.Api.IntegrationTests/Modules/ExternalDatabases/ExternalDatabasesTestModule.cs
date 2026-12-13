@@ -14,6 +14,7 @@ internal sealed class ExternalDatabasesTestModule : IApiTestModule
         "GET /api/external-databases/{id:guid}",
         "POST /api/external-databases",
         "PUT /api/external-databases/{id:guid}",
+        "POST /api/external-databases/server-certificate/inspection",
         "POST /api/external-databases/{id:guid}/test",
         "DELETE /api/external-databases/{id:guid}",
     ];

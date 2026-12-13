@@ -17,6 +17,8 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
     IExternalDatabaseTargetPolicy destinations, IExternalDatabasePasswordProtector passwords, IExternalDatabaseTester tester,
     IUnitOfWork unitOfWork, IRequestValidator validator, TimeProvider clock) : IExternalDatabaseService
 {
+    private const string ServerCertificateField = "serverCertificate";
+
     public async Task<Result<PagedResult<ExternalDatabaseConnectionResponse>>> ListAsync(ListExternalDatabasesRequest request,
         CancellationToken cancellationToken) =>
         await validator.ValidateAsync(request, cancellationToken) is { } invalid
@@ -32,6 +34,18 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid)
         {
             return invalid;
+        }
+
+        ExternalDatabaseServerCertificate? certificate = null;
+        if (!string.IsNullOrWhiteSpace(request.ServerCertificate))
+        {
+            var read = ReadServerCertificate(request.ServerCertificate);
+            if (read.IsFailure)
+            {
+                return FieldErrors.On(read.Error, ServerCertificateField);
+            }
+
+            certificate = read.Value;
         }
 
         var target = request.GetTarget();
@@ -58,13 +72,21 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
         try
         {
             return await unitOfWork.ExecuteInTransactionAsync(
-                token => SaveCoreAsync(request, target, token), CommitPolicy.OnSuccess, cancellationToken);
+                token => SaveCoreAsync(request, target, certificate, token), CommitPolicy.OnSuccess, cancellationToken);
         }
         catch (UniqueConstraintViolationException exception)
             when (exception.ConstraintName == IExternalDatabaseRepository.CodeConstraint)
         {
             return ExternalDatabaseErrors.CodeInUse;
         }
+    }
+
+    public Result<ExternalDatabaseServerCertificateResponse> InspectServerCertificate(string content)
+    {
+        var read = ReadServerCertificate(content);
+        return read.IsSuccess
+            ? ExternalDatabaseServerCertificateResponse.From(read.Value)
+            : FieldErrors.On(read.Error, ServerCertificateField);
     }
 
     public async Task<Result<ExternalDatabaseConnectionResponse>> TestAsync(Guid id, CancellationToken cancellationToken)
@@ -115,14 +137,19 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
 
-    private async Task<Result<ExternalDatabaseConnectionResponse>> SaveCoreAsync(
-        SaveExternalDatabaseRequest request, ExternalDatabaseTarget target, CancellationToken cancellationToken)
+    private async Task<Result<ExternalDatabaseConnectionResponse>> SaveCoreAsync(SaveExternalDatabaseRequest request,
+        ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? certificate, CancellationToken cancellationToken)
     {
         if (request.Id is not { } id)
         {
+            if (target.TlsMode == ExternalDatabaseTlsMode.PinnedServerCertificate && certificate is null)
+            {
+                return FieldErrors.On(ExternalDatabaseErrors.ServerCertificateRequired, ServerCertificateField);
+            }
+
             var newId = Guid.CreateVersion7();
             var connection = new ExternalDatabaseConnection(newId, request.Code.Trim(), request.Name.Trim(),
-                target, passwords.Protect(newId, request.Password!), request.IsEnabled);
+                target, certificate, passwords.Protect(newId, request.Password!), request.IsEnabled);
             repository.Add(connection);
             return ExternalDatabaseConnectionResponse.From(connection);
         }
@@ -140,12 +167,22 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
         }
 
         var password = string.IsNullOrWhiteSpace(request.Password) ? null : passwords.Protect(id, request.Password);
-        var updated = current.Update(request.Code.Trim(), request.Name.Trim(), target, password, request.IsEnabled);
+        var updated = current.Update(request.Code.Trim(), request.Name.Trim(), target, certificate, password, request.IsEnabled);
         if (updated.IsFailure)
         {
-            return FieldErrors.On(updated.Error, "password");
+            return FieldErrors.On(updated.Error,
+                updated.Error == ExternalDatabaseErrors.ServerCertificateRequired ? ServerCertificateField : "password");
         }
 
         return ExternalDatabaseConnectionResponse.From(current);
+    }
+
+    // The browser sends the file as it is, in base64: a .cer may be binary or text. A larger file does not fit the buffer.
+    private static Result<ExternalDatabaseServerCertificate> ReadServerCertificate(string content)
+    {
+        var file = new byte[ExternalDatabaseServerCertificate.MaxFileBytes];
+        return Convert.TryFromBase64String(content.Trim(), file, out var length)
+            ? ExternalDatabaseServerCertificate.Read(file.AsSpan(0, length))
+            : ExternalDatabaseErrors.ServerCertificateUnreadable;
     }
 }

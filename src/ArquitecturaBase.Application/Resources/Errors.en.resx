@@ -749,6 +749,9 @@
   <data name="ExternalDatabases.Connection.AuthenticationFailed" xml:space="preserve"><value>The SQL Server rejected the credentials.</value></data>
   <data name="ExternalDatabases.Connection.WritePrivilegeDetected" xml:space="preserve"><value>The SQL user has write privileges.</value></data>
   <data name="ExternalDatabases.Connection.ReadOnlyNotVerified" xml:space="preserve"><value>The SQL account could not be verified as read-only.</value></data>
+  <data name="ExternalDatabases.Connection.ServerCertificateMismatch" xml:space="preserve"><value>The SQL Server presented another certificate.</value></data>
+  <data name="ExternalDatabases.Connection.ServerCertificateRequired" xml:space="preserve"><value>Upload the SQL Server certificate.</value></data>
+  <data name="ExternalDatabases.Connection.ServerCertificateUnreadable" xml:space="preserve"><value>Upload a .cer, .crt or .pem certificate without its private key.</value></data>
   <data name="Mcp.Connection.NotFound" xml:space="preserve"><value>The MCP connection was not found.</value></data>
   <data name="Mcp.Connection.RevisionConflict" xml:space="preserve"><value>Another administrator changed this connection.</value></data>
   <data name="Mcp.Connection.DestinationNotAllowed" xml:space="preserve"><value>The MCP destination must be a public HTTPS address.</value></data>

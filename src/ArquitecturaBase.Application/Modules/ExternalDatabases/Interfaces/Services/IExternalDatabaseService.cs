@@ -9,6 +9,8 @@ public interface IExternalDatabaseService
     Task<Result<PagedResult<ExternalDatabaseConnectionResponse>>> ListAsync(ListExternalDatabasesRequest request, CancellationToken cancellationToken);
     Task<Result<ExternalDatabaseConnectionResponse>> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<Result<ExternalDatabaseConnectionResponse>> SaveAsync(SaveExternalDatabaseRequest request, CancellationToken cancellationToken);
+    /// <summary>Reads an uploaded certificate file, base64, so the dialog shows it before saving. Nothing is stored.</summary>
+    Result<ExternalDatabaseServerCertificateResponse> InspectServerCertificate(string content);
     Task<Result<ExternalDatabaseConnectionResponse>> TestAsync(Guid id, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }

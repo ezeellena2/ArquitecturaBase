@@ -96,6 +96,40 @@ Usá un túnel y un Service Token **distintos por instalación** (así revocar o
 
 ---
 
+## 3b. Paso 2b — Darle al SQL Server un certificado fijo
+
+La conexión acepta sólo el certificado que subas en la pantalla («Fijar el certificado del servidor»,
+[ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md)). El que SQL Server genera solo al arrancar
+cambia en cada reinicio: con él, la prueba daría «Certificado distinto» después de cada reinicio. En una consola
+PowerShell como Administrador en el servidor de SQL Server:
+
+```powershell
+# Un certificado autofirmado de diez años, para autenticar al servidor y con la clave en el equipo
+$cert = New-SelfSignedCertificate -Subject "CN=<nombre_del_servidor>" -DnsName "<nombre_del_servidor>" `
+  -CertStoreLocation Cert:\LocalMachine\My -Provider "Microsoft RSA SChannel Cryptographic Provider" `
+  -KeyAlgorithm RSA -KeyLength 2048 -KeySpec KeyExchange -KeyExportPolicy NonExportable `
+  -NotAfter (Get-Date).AddYears(10) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.1")
+
+# La parte pública, sin la clave privada: es el archivo que se sube en la pantalla
+Export-Certificate -Cert $cert -FilePath "C:\Temp\<nombre_del_servidor>.cer"
+$cert.Thumbprint   # la huella digital que muestra la pantalla después de subirlo
+```
+
+1. Dale a la cuenta del servicio de SQL Server permiso de lectura sobre la clave: en `certlm.msc`, *Personal ›
+   Certificados*, clic derecho en el certificado › *Todas las tareas › Administrar claves privadas…*, y agregá
+   `NT Service\MSSQLSERVER` (o `NT Service\MSSQL$<instancia>` en una instancia con nombre) con *Lectura*.
+2. En *SQL Server Configuration Manager › Configuración de red de SQL Server › Protocolos de <instancia> ›
+   Propiedades › Certificado*, elegí el certificado nuevo. *Forzar cifrado* puede quedar en *No*: la Api siempre lo pide.
+3. Reiniciá el servicio de SQL Server y comprobá en su registro de errores que cargó el certificado («The certificate
+   [Cert Hash(sha1) "…"] was successfully loaded for encryption»), con la misma huella.
+4. En la pantalla, cargá la conexión con «Fijar el certificado del servidor» y subí el `.cer`. Llevá el archivo por un
+   medio de confianza: es lo único que decide a qué servidor viaja la contraseña.
+
+Cuando lo renueves o lo cambies, subí el nuevo con **Editar**: hasta entonces la prueba da «Certificado distinto», y
+cambiarlo pide la contraseña del usuario de lectura.
+
+---
+
 ## 4. Paso 3 — Instalar `cloudflared` como servicio en el Windows Server
 
 En una consola PowerShell como Administrador dentro del servidor Windows donde corre SQL Server (Windows Server 2019/2022 o superior):
@@ -157,8 +191,9 @@ codificados en Base64). Entrá a **Administración › Configuración › Bases 
    - Sumá los recursos de la API y de todos los sidecars al dimensionar cada réplica. El límite depende del
      perfil de trabajo de Container Apps. [Recursos de contenedores en Azure](https://learn.microsoft.com/en-us/azure/container-apps/containers).
 3. En la web de esa instalación, entrá a **Administración › Configuración › Bases externas**, cargá cada conexión
-   con `127.0.0.1` y su puerto local. Elegí `Mandatory` o `Strict` con el nombre del certificado si el servidor tiene
-   uno válido. Para un certificado autofirmado detrás del túnel usá `TrustTunnelServerCertificate`. Pulsá **Probar conexión**.
+   con `127.0.0.1` y su puerto local. Elegí «Fijar el certificado del servidor» y subí el `.cer` del
+   [paso 2b](#3b-paso-2b--darle-al-sql-server-un-certificado-fijo). `Mandatory` o `Strict`, con el nombre del
+   certificado, sólo sirven si el servidor tiene uno de una autoridad en la que confía la Api. Pulsá **Probar conexión**.
 
 ---
 

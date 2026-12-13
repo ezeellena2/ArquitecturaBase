@@ -6,8 +6,15 @@ al habilitarlo. `externaldatabases.read` permite ver las conexiones. `externalda
 ese permiso y permite guardar, probar y eliminar.
 
 La lista admite búsqueda por nombre, código, host y base, filtros de estado y orden paginado. Si cambiás
-el host, el puerto, la base, el usuario SQL, el modo TLS o el nombre del certificado, ingresá una contraseña
-para el nuevo destino. Con la misma identidad, dejar el campo vacío conserva la contraseña guardada.
+el host, el puerto, la base, el usuario SQL, el modo TLS, el nombre del certificado o el certificado del servidor,
+ingresá una contraseña para el nuevo destino. Con la misma identidad, dejar el campo vacío conserva la contraseña
+guardada.
+
+Por el túnel, la conexión usa **Fijar el certificado del servidor**, sólo con `127.0.0.1`. Guarda el certificado que
+presenta el SQL Server, que el administrador exporta del servidor y sube en el diálogo como `.cer`, `.crt` o `.pem`, sin
+la clave privada. La pantalla muestra para quién se emitió, la huella digital que muestra Windows y el vencimiento.
+**Probar conexión** manda la contraseña sólo si el servidor presenta exactamente ese certificado; si presenta otro, da
+«Certificado distinto». Los otros dos modos validan el certificado con una autoridad y el nombre del certificado.
 Una revisión desactualizada devuelve 409. Cambiar el destino, el tiempo límite o la credencial deja la
 conexión sin probar.
 

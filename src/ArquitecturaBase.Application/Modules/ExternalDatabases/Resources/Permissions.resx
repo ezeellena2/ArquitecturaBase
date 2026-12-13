@@ -17,6 +17,7 @@
   <data name="TimeoutInvalid" xml:space="preserve"><value>Ingresá un tiempo límite entre 3 y 30 segundos.</value></data>
   <data name="CertificateInvalid" xml:space="preserve"><value>Ingresá un nombre de certificado válido.</value></data>
   <data name="TunnelCertificateInvalid" xml:space="preserve"><value>Usá este modo sólo para el host 127.0.0.1 y sin nombre de certificado.</value></data>
+  <data name="ServerCertificateNotPinned" xml:space="preserve"><value>Subí un certificado sólo con el modo «Fijar el certificado del servidor».</value></data>
   <data name="HostNotAllowed" xml:space="preserve"><value>Ingresá un host autorizado por esta instalación.</value></data>
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Ingresá un puerto entre {0} y {1}, el rango de túneles de esta instalación.</value></data>
 </root>

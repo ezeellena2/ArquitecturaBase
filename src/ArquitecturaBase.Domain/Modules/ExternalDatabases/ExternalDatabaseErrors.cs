@@ -13,6 +13,9 @@ public static class ExternalDatabaseErrors
     public static readonly Error AuthenticationFailed = Error.Validation("ExternalDatabases.Connection.AuthenticationFailed", "The SQL Server rejected the credentials.");
     public static readonly Error WritePrivilegeDetected = Error.Validation("ExternalDatabases.Connection.WritePrivilegeDetected", "The SQL account can write or change permissions.");
     public static readonly Error ReadOnlyNotVerified = Error.Validation("ExternalDatabases.Connection.ReadOnlyNotVerified", "The permissions of the SQL account could not be verified.");
+    public static readonly Error ServerCertificateMismatch = Error.Validation("ExternalDatabases.Connection.ServerCertificateMismatch", "The SQL Server presented another certificate.");
+    public static readonly Error ServerCertificateRequired = Error.Validation("ExternalDatabases.Connection.ServerCertificateRequired", "Upload the certificate of the SQL Server.");
+    public static readonly Error ServerCertificateUnreadable = Error.Validation("ExternalDatabases.Connection.ServerCertificateUnreadable", "The file is not a certificate without its private key.");
 
     public static ValidationError DestinationField(string field, string message) =>
         new(DestinationNotAllowed.Code, DestinationNotAllowed.Description, new Dictionary<string, string[]> { [field] = [message] });

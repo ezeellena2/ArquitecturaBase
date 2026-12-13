@@ -68,11 +68,22 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
    - En la Container App corre **un sidecar `cloudflared access tcp` por túnel**, cada uno en su puerto local. Un
      contenedor corre un solo proceso.
    - `provision-azure.sh` los arma desde `EXTERNAL_DB_TUNNELS`.
-5. **TLS con nombre de certificado.** Por el túnel el host es `127.0.0.1`, que nunca coincide con el certificado del SQL
-   Server. Por eso la conexión guarda:
-   - `TlsMode`: `Mandatory`, `Strict` o `TrustTunnelServerCertificate`, este último permitido sólo con `127.0.0.1`
-     porque el tramo ya viaja cifrado por el túnel;
-   - un `HostNameInCertificate` opcional, el nombre que se valida en lugar del host.
+5. **TLS con nombre de certificado o con el certificado fijo.** Por el túnel el host es `127.0.0.1`, que nunca coincide
+   con el certificado del SQL Server. Por eso la conexión guarda:
+   - `TlsMode`: `Mandatory`, `Strict` o `PinnedServerCertificate`, este último permitido sólo con `127.0.0.1`;
+   - un `HostNameInCertificate` opcional, el nombre que se valida en lugar del host, en los dos modos que validan;
+   - con `PinnedServerCertificate`, el certificado que presenta el SQL Server, sin la clave privada: el PEM, la huella
+     SHA-1 que muestra Windows, para quién se emitió y su vencimiento (AB-353). El administrador lo exporta del servidor
+     y lo sube en el diálogo; la [guía](../guides/conectar-base-externa-por-tunel.md) dice cómo darle al SQL Server uno
+     fijo, porque el autofirmado que genera solo cambia en cada reinicio.
+
+   En el modo fijo el conector pasa ese certificado a `SqlConnectionStringBuilder.ServerCertificate` (una ruta: escribe
+   una copia temporal por prueba), con `Encrypt=Mandatory`, `TrustServerCertificate=false` y sin `HostNameInCertificate`.
+   SqlClient 6.1.8 lo compara en el handshake de TLS, antes del login, y si no coincide no manda el login: la prueba da
+   `ExternalDatabases.Connection.ServerCertificateMismatch` («Certificado distinto»). `TrustServerCertificate=true`
+   saltearía también el certificado fijo: SqlClient lo mira sólo mientras valida. En Linux, SqlClient acepta antes un
+   certificado con una cadena válida para el nombre del destino, pero ninguna autoridad certifica `127.0.0.1`. Otro
+   certificado es otro destino: cambiarlo pide la contraseña, como cambiar el host o el usuario.
 
    SqlClient 6.1.8 sigue el `ENVCHANGE` de enrutamiento de cualquier servidor en el que confía (el de Always On o el
    *redirect* de Azure SQL) y, si el login falla, el socio de conmutación por error que ese servidor haya anunciado. En
@@ -80,8 +91,8 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
    rechace; el socio lo rechazan `ApplicationIntent=ReadOnly`, que a cambio hace enrutar a los listeners de Always On, y
    `MultiSubnetFailover`, que parte el tiempo de conexión en intentos desde 0,4 s y no sirve por un túnel. Por eso la
    conexión no pide sólo lectura y abre una sola sesión (`ConnectRetryCount=0`). Con `Mandatory` o `Strict`, sólo un
-   servidor con un certificado válido para el nombre configurado puede desviar el login; con
-   `TrustTunnelServerCertificate`, cualquiera detrás del túnel. Lo contiene la salida de red de la Api, que restringe el
+   servidor con un certificado válido para el nombre configurado puede desviar el login; con `PinnedServerCertificate`,
+   sólo el que tiene la clave del certificado fijo. Lo contiene la salida de red de la Api, que restringe el
    despliegue.
 6. **Sin consumidor, sin puerto.** Esta etapa da de alta, guarda y prueba conexiones; no lee datos de negocio. El puerto
    neutro del núcleo hacia el módulo (`Application/Interfaces/Channels`) se crea con su primer consumidor (por ejemplo,
@@ -130,3 +141,17 @@ error si lo anuncia y después hace fallar el login (la prueba no lo reprodujo).
 que no tenga con el enrutamiento, y lo contiene la misma red. `ApplicationIntent=ReadOnly` se quitó igual: es lo que hace enrutar a los listeners de Always On,
 mucho más comunes que el mirroring que anuncia socios. La revisión independiente de ese cambio encontró que, sin
 `VIEW ANY DATABASE`, las bases ajenas quedaban fuera del recorrido: ahora la prueba queda sin verificar.
+
+**Enmienda (2026-12-13, AB-353): el certificado fijo.** El titular decidió fijar el certificado antes de conectar el
+primer túnel real, con el tablero BE6-A ([registrado en el front](../../../ArquitecturaBaseFront/docs/design/bases-externas.md#certificado-del-servidor-be6-a-elegida-el-2026-12-13)).
+`TrustTunnelServerCertificate`, que aceptaba cualquier certificado detrás del túnel, pasa a `PinnedServerCertificate`
+(punto 5). Un ensayo con el servidor TDS falso y SqlClient 6.1.8, con la red nativa de Windows y con la administrada de
+Linux, fijó la combinación: con el certificado que presenta el servidor el login entra; con otro, no sale, con el error
+−2146893019 en Linux y −2146762480 en Windows, que el conector traduce los dos; con `TrustServerCertificate=true` lo
+ignora; un archivo que no existe tampoco deja pasar. Lo prueban `ExternalDatabaseLoginRedirectTests` (otro certificado no
+recibe el login ni lo enruta) y `ExternalDatabaseSqlServerTests`, contra un SQL Server 2022 con un certificado fijo en
+`mssql.conf`. La migración `PinExternalDatabaseServerCertificate` vuelve a validar el certificado (`Mandatory`), sin
+probar, las conexiones que lo aceptaban todo: ninguna tenía un certificado para fijar. Volver a la versión anterior deja
+las fijas en `Mandatory`; si una imagen anterior lee una fila fija sin esa vuelta atrás, falla en lugar de confiar en
+cualquier certificado. Sigue el límite del enrutamiento: el servidor con la clave fija todavía puede desviar el login, y
+lo contiene la red.

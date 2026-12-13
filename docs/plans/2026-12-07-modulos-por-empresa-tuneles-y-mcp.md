@@ -438,9 +438,11 @@ con `TrustTunnelServerCertificate`, cualquiera detrás del túnel. La conexión 
 sesión. Quedan:
 - restringir la salida de red de la Api en Azure (sólo lo que usa la instalación, sin redes privadas ni link-local), que
   es lo que contiene el enrutamiento;
-- decidir si se fija el certificado del túnel: hoy `TrustTunnelServerCertificate` acepta cualquiera. Fijarlo pide un
-  dato nuevo en la pantalla (tablero BE) y un certificado estable en el SQL Server, porque el autofirmado que SQL Server
-  genera cambia en cada reinicio;
+- fijar el certificado del túnel: hoy `TrustTunnelServerCertificate` acepta cualquiera. Fijarlo pide un dato nuevo en la
+  pantalla (tablero BE) y un certificado estable en el SQL Server, porque el autofirmado que SQL Server genera cambia en
+  cada reinicio. **El titular decidió el 13/12 fijarlo antes de conectar el primer túnel real, con el tablero primero**
+  ([AB-353](https://ezequielellena0003.atlassian.net/browse/AB-353)). Las opciones están en el Sistema visual (BE6-A, B
+  y C);
 - la prueba de un túnel real, con DNS, TLS y una credencial de lectura.
 
 La restauración normal de NuGet señala dos avisos en dependencias compartidas preexistentes. El build de la
