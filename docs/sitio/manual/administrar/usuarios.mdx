@@ -14,3 +14,16 @@ Cuando corresponda, enviá una invitación por un canal disponible. El estado de
 Buscá la cuenta, revisá sus roles y estado, y hacé el cambio necesario. La aplicación comprueba que tengas autoridad para asignar o quitar esos roles y para actuar sobre la cuenta. Una cuenta desactivada no puede ingresar. Si otro administrador cambió la misma información, actualizá la pantalla y volvé a revisar antes de guardar.
 
 Más detalle: [Administración](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/administracion.md) y [WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md).
+
+## Ejemplo: sumar una persona de atención
+
+Buscá primero su cuenta. Si no existe, creala con el correo o número correcto y asignale un rol de atención que dé lectura y envío del canal. La persona confirma su propio medio al entrar; escribirlo en la administración no lo verifica. Enviá la invitación disponible y pedile que complete el ingreso.
+
+Después comprobá con esa cuenta que puede abrir la bandeja y responder, y que no ve funciones administrativas que no necesita. Si falta una opción, revisá el rol y que el módulo esté habilitado antes de crear otro usuario.
+
+## Si la persona no puede entrar
+
+- **La cuenta está desactivada:** una persona autorizada debe revisar el estado y reactivarla cuando corresponda.
+- **La invitación no llegó:** consultá el estado del envío y el destino. En WhatsApp un estado incierto no demuestra que haya fallado; verificá con la persona antes de reenviar. El correo puede ser una alternativa.
+- **Google no vincula una cuenta creada con correo sin confirmar:** la persona debe ingresar primero con el código enviado al correo. Luego puede usar Google de acuerdo con las reglas de identidad.
+- **No podés asignar un rol:** revisá que tengas los permisos necesarios para delegar todos los permisos de ese rol. [Reglas de delegación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/administracion.md).
