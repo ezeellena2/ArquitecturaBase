@@ -61,12 +61,12 @@ internal static class JobsRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, QueuedDeliveriesRetentionJob>(
             provider => provider.GetRequiredService<QueuedDeliveriesRetentionJob>()));
         services.AddSingleton<HangfireRecurringJobRegistrar>();
-        services.AddHealthChecks().AddCheck<HangfireRegistrationHealthCheck>(
-            HangfireRegistrationHealthCheck.Name, failureStatus: HealthStatus.Degraded);
 
         if (configuration.GetValue("Hangfire:RunServerInBackground", true))
         {
             services.AddHostedService<HangfireRecurringJobsStartup>();
+            services.AddHealthChecks().AddCheck<HangfireRegistrationHealthCheck>(
+                HangfireRegistrationHealthCheck.Name, failureStatus: HealthStatus.Degraded);
             services.AddHangfireServer((_, serverOptions) =>
             {
                 serverOptions.WorkerCount = 1;

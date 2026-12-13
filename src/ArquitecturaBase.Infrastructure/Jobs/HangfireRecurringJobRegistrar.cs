@@ -10,8 +10,8 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 /// Sincroniza en el <see cref="IRecurringJobManager"/> de este host los jobs por reloj registrados en DI, sin pasar por las
 /// estáticas globales <c>RecurringJob.*</c> ni <c>JobStorage.Current</c> (ADR 0039, H2). Al arrancar, una falla pasajera se
 /// reintenta hasta completar el registro (M2): un lock que dejó el proceso anterior sólo vence a los
-/// <see cref="JobsRegistration.DistributedLockTimeout"/>, así que el reintento nunca llega antes. Mientras tanto,
-/// <see cref="IsIncomplete"/> deja <c>/health</c> en Degraded.
+/// <see cref="JobsRegistration.DistributedLockTimeout"/>, así que el reintento nunca llega antes. Desde el arranque y hasta
+/// completar, <see cref="IsIncomplete"/> deja <c>/health</c> en Degraded.
 /// </summary>
 internal sealed partial class HangfireRecurringJobRegistrar(
     IRecurringJobManager manager,
@@ -29,11 +29,11 @@ internal sealed partial class HangfireRecurringJobRegistrar(
         TimeSpan.FromMinutes(1),
     ];
 
-    private volatile bool _incomplete;
+    private volatile bool _incomplete = true;
 
     public IReadOnlyList<IHangfireRecurringJob> Jobs { get; } = [.. jobs];
 
-    /// <summary>Si el último intento de registrar los recurrentes falló: hasta que uno complete, falta programar alguno.</summary>
+    /// <summary>Hasta que un registro completa, desde que el host arranca, falta programar algún recurrente.</summary>
     public bool IsIncomplete => _incomplete;
 
     public void RegisterAll() => RegisterAll(CancellationToken.None);
@@ -59,6 +59,8 @@ internal sealed partial class HangfireRecurringJobRegistrar(
             cancellationToken.ThrowIfCancellationRequested();
             job.Register(manager);
         }
+
+        _incomplete = false;
     }
 
     public async Task RegisterAtStartupAsync(CancellationToken cancellationToken)
@@ -68,7 +70,6 @@ internal sealed partial class HangfireRecurringJobRegistrar(
             try
             {
                 RegisterAll(cancellationToken);
-                _incomplete = false;
                 if (attempt > 1)
                 {
                     LogRegistrationRecovered(logger, attempt);
@@ -79,7 +80,6 @@ internal sealed partial class HangfireRecurringJobRegistrar(
             catch (Exception exception)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                _incomplete = true;
                 var exceptionType = exception.GetType().Name;
                 if (!IsTransient(exception))
                 {

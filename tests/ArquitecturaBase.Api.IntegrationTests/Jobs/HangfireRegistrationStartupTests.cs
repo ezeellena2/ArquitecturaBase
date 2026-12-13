@@ -4,7 +4,9 @@ using ArquitecturaBase.Infrastructure.Jobs;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.Storage;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -70,9 +72,12 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
         await ExecuteSqlAsync(database, "INSERT INTO hangfire.lock (resource, updatecount, acquired) VALUES (@resource, 1, now())", resource);
         using var host = CreateRegistrationHost(storage, api.Services.GetRequiredService<IRecurringJobManager>(), allJobs, clock);
         var health = Health(host);
-        Assert.Equal(HealthStatus.Healthy, await health());
+
+        // Until every job is registered, readiness says so: before the first attempt and while it waits for the lock.
+        Assert.Equal(HealthStatus.Degraded, await health());
         await host.StartAsync(Ct);
         var registration = RegistrationTask(host);
+        Assert.Equal(HealthStatus.Degraded, await health());
 
         // Hangfire waits 15 s for the lock and gives up. Retrying before the lock expires would fail again; meanwhile /health says so.
         var delay = await WaitForRetryAsync(clock, registration);
@@ -91,12 +96,39 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
         Assert.False(clock.HasPendingRetries);
         Assert.Equal(HealthStatus.Healthy, await health());
         await host.StopAsync(Ct);
+    }
 
-        // The Api reads it in /health (readiness), never in /alive: a restart does not release a lock that did not expire.
-        var check = api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
-            .Single(entry => entry.Name == HangfireRegistrationHealthCheck.Name);
-        Assert.Equal(HealthStatus.Degraded, check.FailureStatus);
-        Assert.DoesNotContain("live", check.Tags);
+    [Fact]
+    public async Task Readiness_waits_for_the_registration_only_where_the_server_registers_the_jobs()
+    {
+        // Without the Hangfire server, the default of the tests, nothing registers the jobs at startup: readiness does not wait.
+        Assert.DoesNotContain(factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations,
+            entry => entry.Name == HangfireRegistrationHealthCheck.Name);
+
+        var database = factory.NewDatabaseConnectionString("hf_readiness");
+        await ApiFactory.CreateSchemaAsync(database, Ct);
+        try
+        {
+            await using var api = factory.WithWebHostBuilder(builder => builder
+                .UseSetting("ConnectionStrings:appdb", database)
+                .UseSetting("Hangfire:RunServerInBackground", "true")
+                .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton(TimeProvider.System))));
+
+            // In /health (readiness) and never in /alive: a restart does not release a lock that did not expire.
+            var check = api.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
+                .Single(entry => entry.Name == HangfireRegistrationHealthCheck.Name);
+            Assert.Equal(HealthStatus.Degraded, check.FailureStatus);
+            Assert.DoesNotContain("live", check.Tags);
+
+            await api.Services.GetServices<IHostedService>().OfType<HangfireRecurringJobsStartup>().Single().ExecuteTask!.WaitAsync(Ct);
+            var report = await api.Services.GetRequiredService<HealthCheckService>()
+                .CheckHealthAsync(entry => entry.Name == HangfireRegistrationHealthCheck.Name, Ct);
+            Assert.Equal(HealthStatus.Healthy, report.Status);
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(database);
+        }
     }
 
     [Fact]
