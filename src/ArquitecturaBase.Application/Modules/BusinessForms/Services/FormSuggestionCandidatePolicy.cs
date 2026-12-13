@@ -3,6 +3,8 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -52,7 +54,7 @@ internal sealed class FormSuggestionCandidatePolicy(IFormResponseReader response
         var final = await suggestions.FindCurrentAsync(source.Record.DefinitionId, ct);
         if (final?.Id != set?.Id) return FormSuggestionErrors.RevisionConflict;
         return new Context(source, configured, preparedCandidates, new(sourceRecordId, set?.Id, set?.Revision ?? 0, sourcePresentation.Name,
-            sourcePresentation.Number, sourcePresentation.Values.Where(value => FormSuggestionPolicy.IsScalar(value.Type)).ToArray(), result));
+            sourcePresentation.Number, sourcePresentation.Values.Where(value => FormProposabilityPolicy.IsScalar(value.Type)).ToArray(), result));
     }
 
     internal static List<StructuredFormPrefillField> Fields(FormPreparedAssistantCandidate form,
@@ -62,18 +64,7 @@ internal sealed class FormSuggestionCandidatePolicy(IFormResponseReader response
         foreach (var question in form.Questions)
         {
             if (!values.TryGetValue(question.Key, out var value)) continue;
-            var display = value;
-            if (question.Type == "choice")
-            {
-                var id = Guid.ParseExact(value, "D");
-                var catalog = form.Catalogs.SingleOrDefault(catalog => catalog.FieldId == question.FieldId);
-                if (catalog is not null)
-                {
-                    var option = catalog.Options.Single(option => option.Id == id);
-                    display = option.Translations is { } texts && texts.TryGetValue(culture, out var text) ? text.Text : option.Text;
-                }
-                else display = FormAssistantCandidatePolicy.Text(question.Options!.Single(option => option.ChoiceId == id).Label, culture, form.OriginalCulture);
-            }
+            var display = FormAnswerTypeIndex.Find(question.Type)!.Display(question, value, form.Catalogs, culture, form.OriginalCulture);
             fields.Add(new(question.FieldId, question.Key, question.Type,
                 FormAssistantCandidatePolicy.Text(question.Label, culture, form.OriginalCulture), value, display));
         }

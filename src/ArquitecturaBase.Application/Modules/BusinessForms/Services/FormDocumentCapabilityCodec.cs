@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -152,13 +153,13 @@ internal static class FormDocumentCapabilityCodec
         return (new FormDocumentEntryProposal("proposed", observed?.ReadOrdinal ?? 0, arguments.Outcome, candidates, documentType), []);
     }
 
-    /// <summary>A value as the prefill takes it (<see cref="FormScalarPrefillPolicy"/>), against the question the read showed.</summary>
+    /// <summary>A value as the prefill takes it (<see cref="FormAnswerTypeIndex"/>), against the question the read showed.</summary>
     public static Result<string> Canonical(FormDocumentQuestion question, string value)
     {
         var schema = new StructuredFormQuestion(question.FieldId, "field_" + question.FieldId.ToString("N"), question.Type,
             new Dictionary<string, string> { ["es"] = question.Label }, null, question.Required, question.MaxLength,
             question.Type == "choice" ? question.Choices.Select(choice => new StructuredFormChoice(choice.Id, new Dictionary<string, string> { ["es"] = choice.Text })).ToArray() : null);
-        return FormScalarPrefillPolicy.Normalize(schema, value, []);
+        return FormAnswerTypeIndex.Normalize(schema, value, []);
     }
 
     public static Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference reference, string json)

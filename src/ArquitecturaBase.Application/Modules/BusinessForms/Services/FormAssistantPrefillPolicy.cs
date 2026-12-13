@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -46,19 +47,9 @@ internal sealed class FormAssistantPrefillPolicy(FormAssistantCandidatePolicy ca
             if (question is null || question.Type != value.Type || question.SourceCatalogId != original.CatalogId) return FormRecordErrors.InvalidResponse;
             var catalog = current.Catalogs.SingleOrDefault(catalog => catalog.FieldId == value.FieldId);
             if (catalog is not null && catalog.Revision != original.CatalogRevision) return FormRecordErrors.InvalidResponse;
-            var canonical = FormScalarPrefillPolicy.Normalize(question, value.Value, current.Catalogs);
+            var canonical = FormAnswerTypeIndex.Normalize(question, value.Value, current.Catalogs);
             if (canonical.IsFailure) return canonical.Error;
-            var display = canonical.Value;
-            if (question.Type == "choice")
-            {
-                var id = Guid.ParseExact(canonical.Value, "D");
-                if (catalog is not null)
-                {
-                    var option = catalog.Options.Single(option => option.Id == id);
-                    display = option.Translations is { } texts && texts.TryGetValue(culture, out var text) ? text.Text : option.Text;
-                }
-                else display = FormAssistantCandidatePolicy.Text(question.Options!.Single(option => option.ChoiceId == id).Label, culture, current.OriginalCulture);
-            }
+            var display = FormAnswerTypeIndex.Find(question.Type)!.Display(question, canonical.Value, current.Catalogs, culture, current.OriginalCulture);
             fields.Add(new(question.FieldId, question.Key, question.Type,
                 FormAssistantCandidatePolicy.Text(question.Label, culture, current.OriginalCulture), canonical.Value, display));
         }

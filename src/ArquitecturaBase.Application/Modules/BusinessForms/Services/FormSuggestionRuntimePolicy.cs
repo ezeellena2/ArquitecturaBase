@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Resources;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -98,7 +99,7 @@ internal sealed class FormSuggestionRuntimePolicy(FormSuggestionCandidatePolicy 
                 return FormRecordErrors.InvalidResponse;
             var catalog = current.Catalogs.SingleOrDefault(catalog => catalog.FieldId == value.FieldId);
             if (catalog is not null && catalog.Revision != previous.CatalogRevision) return FormRecordErrors.InvalidResponse;
-            var canonical = FormScalarPrefillPolicy.Normalize(question, value.Value, current.Catalogs);
+            var canonical = FormAnswerTypeIndex.Normalize(question, value.Value, current.Catalogs);
             if (canonical.IsFailure) return canonical.Error;
             values.Add(question.Key, canonical.Value);
         }

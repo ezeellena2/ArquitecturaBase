@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -41,7 +42,7 @@ internal sealed class FormRecordCaptureOriginPolicy(IFormResponseReader response
             || origin.IncludedFieldIds.Any(id => !origin.ProposedValues.Any(value => value.FieldId == id)))
             return FormRecordErrors.InvalidResponse;
 
-        var questions = schema.Questions.Select(Project).ToArray();
+        var questions = schema.Questions.Select(FormAnswerTypeIndex.Question).ToArray();
         var canonical = new List<StructuredRecordProposedValue>();
         var changed = new List<Guid>();
         var choices = new List<FormRecordProposedChoice>();
@@ -49,7 +50,7 @@ internal sealed class FormRecordCaptureOriginPolicy(IFormResponseReader response
         {
             var question = questions.SingleOrDefault(question => question.FieldId == value.FieldId);
             if (question is null || question.Type != value.Type) return FormRecordErrors.InvalidResponse;
-            var normalized = FormScalarPrefillPolicy.Normalize(question, value.Value, request.Catalogs ?? []);
+            var normalized = FormAnswerTypeIndex.Normalize(question, value.Value, request.Catalogs ?? []);
             if (normalized.IsFailure) return normalized.Error;
             canonical.Add(value with { Value = normalized.Value });
             if (origin.IncludedFieldIds.Contains(value.FieldId))
@@ -57,7 +58,7 @@ internal sealed class FormRecordCaptureOriginPolicy(IFormResponseReader response
                 if (!request.Answers.TryGetValue(question.Key, out var answer) || answer.Length == 0) changed.Add(value.FieldId);
                 else
                 {
-                    var final = FormScalarPrefillPolicy.Normalize(question, answer, request.Catalogs ?? []);
+                    var final = FormAnswerTypeIndex.Normalize(question, answer, request.Catalogs ?? []);
                     if (final.IsFailure || final.Value != normalized.Value) changed.Add(value.FieldId);
                 }
             }
@@ -124,9 +125,6 @@ internal sealed class FormRecordCaptureOriginPolicy(IFormResponseReader response
         return true;
     }
 
-    private static StructuredFormQuestion Project(CanonicalFormField field) => new(field.FieldId, field.Key, field.Type,
-        field.Label, field.Help, field.Required, field.MaxLength,
-        field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId, option.Label)).ToArray(), field.Source?.Catalog);
     private static bool Valid(StructuredRecordAssistantProposal proposal) => proposal.ProposalId != Guid.Empty
         && Text(proposal.Provenance.ChannelId, 100) && Text(proposal.CapabilityId, 100) && proposal.CapabilityVersion > 0
         && Text(proposal.Provenance.ModelProfileId, 100) && proposal.Provenance.ModelProfileVersion > 0

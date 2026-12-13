@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -13,11 +14,8 @@ internal static class FormDocumentFormPolicy
     public static FormDocumentReading? Reading(FormDocumentFormRow row) =>
         row.DocumentReadingJson is { } json ? FormDraftPolicy.Read<FormDocumentReading>(json) : null;
 
-    public static IReadOnlyList<CanonicalFormField> ReadQuestions(FormVersionSchema schema) => schema.Questions
-        .Where(field => FormDocumentCapabilityCodec.QuestionTypes.Contains(field.Type, StringComparer.Ordinal) && field.Repeated != true
-            && field.Source?.GroupBy is null && field.Calculation is null && field.ShowWhen is null
-            && (field.Type is not ("shortText" or "longText") || field.MaxLength is >= 1 and <= 10000))
-        .Take(FormDocumentCapabilityCodec.MaxQuestions).ToArray();
+    public static IReadOnlyList<CanonicalFormField> ReadQuestions(FormVersionSchema schema) =>
+        FormProposabilityPolicy.Proposable(schema).Take(FormDocumentCapabilityCodec.MaxQuestions).ToArray();
 
     public static FormDocumentCandidate Candidate(FormDocumentFormRow row, FormVersionSchema schema, string culture,
         IReadOnlyList<FormDocumentCatalogNameRow> catalogs)

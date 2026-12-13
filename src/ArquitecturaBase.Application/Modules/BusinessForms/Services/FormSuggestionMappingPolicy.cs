@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal static class FormSuggestionMappingPolicy
@@ -16,7 +18,7 @@ internal static class FormSuggestionMappingPolicy
         foreach (var mapping in suggestion.Mappings)
         {
             var target = destinationQuestions.SingleOrDefault(question => question.FieldId == mapping.DestinationFieldId);
-            if (target is null || !FormSuggestionPolicy.IsScalar(target.Type)) continue;
+            if (target is null || !FormProposabilityPolicy.IsScalar(target.Type)) continue;
             string? raw = null;
             if (mapping.Source.Kind == "RecordNumber" && mapping.Source.FieldId is null
                 && target.Type is "shortText" or "longText")
@@ -35,7 +37,7 @@ internal static class FormSuggestionMappingPolicy
                 };
             }
             if (raw is null) continue;
-            var value = FormScalarPrefillPolicy.Normalize(target,raw,catalogs);
+            var value = FormAnswerTypeIndex.Normalize(target,raw,catalogs);
             if (value.IsSuccess) result.Add(target.Key,value.Value);
         }
         return result;

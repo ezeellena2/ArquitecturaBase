@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -24,7 +25,7 @@ internal static partial class FormCatalogValuePolicy
                 if (!decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture, out var number)) return FormCatalogErrors.ItemValueInvalid;
                 var canonical = number.ToString("0.############################", CultureInfo.InvariantCulture);
-                return FormScalarPrefillPolicy.CanonicalDecimal(value) == canonical
+                return FormDecimalAnswerType.Canonical(value) == canonical
                     ? canonical : FormCatalogErrors.ItemValueInvalid;
             case BusinessFormCatalogValueType.Date:
                 return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)

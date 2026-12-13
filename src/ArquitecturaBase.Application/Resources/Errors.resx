@@ -388,6 +388,12 @@
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Revisá la cuenta: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Revisá la CUIT o CUIL: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>Este comprobante ya se cargó en otra respuesta con los mismos datos. No se guarda de nuevo.</value></data>
+  <data name="Forms.Proposal.TypeNotProposable" xml:space="preserve"><value>Este tipo de pregunta todavía no se completa solo.</value></data>
+  <data name="Forms.Proposal.InBlock" xml:space="preserve"><value>La pregunta es de un bloque de ítems y todavía no se completa sola.</value></data>
+  <data name="Forms.Proposal.ChoosesFirst" xml:space="preserve"><value>La pregunta pide elegir primero otro dato y no se completa sola.</value></data>
+  <data name="Forms.Proposal.Conditional" xml:space="preserve"><value>La pregunta aparece sólo en algunos casos y no se completa sola.</value></data>
+  <data name="Forms.Proposal.Calculated" xml:space="preserve"><value>La respuesta la calcula el sistema.</value></data>
+  <data name="Forms.Proposal.TextWithoutLimit" xml:space="preserve"><value>La pregunta de texto no tiene un largo máximo y no se completa sola.</value></data>
 <data name="WhatsApp.Flow.CatalogPreparationBlocked" xml:space="preserve"><value>No se pudo preparar el catálogo. Revisá las opciones antes de mandar.</value></data>
   <data name="WhatsApp.Flow.CaptureFailed" xml:space="preserve"><value>No pudimos guardar la respuesta después de varios intentos. Podés mandar el formulario de nuevo.</value></data>
   <data name="Forms.Publication.TooManyFiles" xml:space="preserve"><value>El formulario admite hasta 10 archivos. Bajá el máximo de alguna pregunta.</value></data>

@@ -388,6 +388,12 @@
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Check the account: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Check the CUIT or CUIL: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>This receipt was already loaded in another response with the same data. It is not saved again.</value></data>
+  <data name="Forms.Proposal.TypeNotProposable" xml:space="preserve"><value>This type of question is not filled in automatically yet.</value></data>
+  <data name="Forms.Proposal.InBlock" xml:space="preserve"><value>The question belongs to a block of items and is not filled in automatically yet.</value></data>
+  <data name="Forms.Proposal.ChoosesFirst" xml:space="preserve"><value>The question asks you to choose another value first and is not filled in automatically.</value></data>
+  <data name="Forms.Proposal.Conditional" xml:space="preserve"><value>The question appears only in some cases and is not filled in automatically.</value></data>
+  <data name="Forms.Proposal.Calculated" xml:space="preserve"><value>The system calculates the answer.</value></data>
+  <data name="Forms.Proposal.TextWithoutLimit" xml:space="preserve"><value>The text question has no maximum length and is not filled in automatically.</value></data>
 <data name="WhatsApp.Flow.CatalogPreparationBlocked" xml:space="preserve"><value>The catalog could not be prepared. Review the options before sending.</value></data>
   <data name="WhatsApp.Flow.CaptureFailed" xml:space="preserve"><value>We could not save the response after several attempts. You can send the form again.</value></data>
   <data name="Forms.Publication.TooManyFiles" xml:space="preserve"><value>A form allows up to 10 files. Reduce the maximum for a question.</value></data>

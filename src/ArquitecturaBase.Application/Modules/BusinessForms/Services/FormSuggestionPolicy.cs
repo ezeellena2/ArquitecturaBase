@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal static class FormSuggestionPolicy
@@ -41,8 +42,7 @@ internal static class FormSuggestionPolicy
                 if (mapping?.Source is null) return Invalid(mappingPath + ".source");
                 var target = destination.Questions.SingleOrDefault(field => field.FieldId == mapping.DestinationFieldId);
                 // LD2-A: a question that chooses first by a field starts with its list empty, so nothing is carried into it.
-                if (target is null || !targetIds.Add(target.FieldId) || !IsScalar(target.Type) || target.Repeated == true || target.Source?.GroupBy is not null
-                    || target.Calculation is not null || target.ShowWhen is not null)
+                if (target is null || !targetIds.Add(target.FieldId) || FormProposabilityPolicy.Exclusion(target) is not null)
                     return Invalid(mappingPath + ".destinationFieldId");
                 if (mapping.Source.Kind == "RecordNumber")
                 {
@@ -64,8 +64,7 @@ internal static class FormSuggestionPolicy
         return normalized.ToArray();
     }
     internal static bool CanMap(string sourceType, Guid? sourceCatalog, string targetType, Guid? targetCatalog) =>
-        IsScalar(sourceType) && sourceType == targetType
+        FormProposabilityPolicy.IsScalar(sourceType) && sourceType == targetType
         && (sourceType != "choice" || sourceCatalog is { } catalog && catalog != Guid.Empty && catalog == targetCatalog);
-    internal static bool IsScalar(string type) => type is "shortText" or "longText" or "decimal" or "date" or "boolean" or "choice";
     private static ValidationError Invalid(string path) => FieldErrors.On(FormSuggestionErrors.ContentInvalid, path);
 }

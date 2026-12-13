@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -35,7 +36,7 @@ internal static class FormAssistantObservationPolicy
                 new Dictionary<string, string> { [culture] = question.Label }, null, false, question.MaxLength,
                 question.Type == "choice" ? question.Choices.Select(choice => new StructuredFormChoice(choice.Id,
                     new Dictionary<string, string> { [culture] = choice.Text })).ToArray() : null);
-            var canonical = FormScalarPrefillPolicy.Normalize(schema, value.Value, []);
+            var canonical = FormAnswerTypeIndex.Normalize(schema, value.Value, []);
             if (canonical.IsFailure)
             {
                 // A well-formed choice outside the observed set is an authority violation.

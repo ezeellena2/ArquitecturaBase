@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -66,7 +67,7 @@ internal sealed class FormDocumentProposalPolicy(IFormReceivedDocumentReader rea
         foreach (var question in questions)
         {
             given.TryGetValue(question.FieldId, out var read);
-            var value = read?.Value is { } text && FormScalarPrefillPolicy.Normalize(Project(question), text, []) is { IsSuccess: true } canonical
+            var value = read?.Value is { } text && FormAnswerTypeIndex.Normalize(FormAnswerTypeIndex.Question(question), text, []) is { IsSuccess: true } canonical
                 ? canonical.Value : null;
             // O44: a text without the shape of its fixed validation (the bank's own number of an account where a CBU goes) stays out as
             // not read, since nobody could correct it by copying from the document; one with the shape that does not pass stays, marked.
@@ -204,7 +205,4 @@ internal sealed class FormDocumentProposalPolicy(IFormReceivedDocumentReader rea
 
     public static IReadOnlyDictionary<string, Guid>? Bindings(FormDocumentFormRow row) =>
         row.StandardBindingsJson is { } json ? FormDraftPolicy.Read<Dictionary<string, Guid>>(json) : null;
-
-    private static StructuredFormQuestion Project(CanonicalFormField field) => new(field.FieldId, field.Key, field.Type, field.Label, field.Help,
-        field.Required, field.MaxLength, field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId, option.Label)).ToArray(), null);
 }

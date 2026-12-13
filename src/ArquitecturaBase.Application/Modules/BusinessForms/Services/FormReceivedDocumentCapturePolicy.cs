@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -76,14 +77,11 @@ internal sealed class FormReceivedDocumentCapturePolicy(FormEntryRecorder entrie
         {
             if (value.Value is not { } text || value.Mark == FormDocumentMarks.Completed || proposed.Count == 40) continue;
             var question = schema.Questions.SingleOrDefault(item => item.FieldId == value.FieldId && item.Type == value.Type && item.Source?.Catalog is null);
-            if (question is null || FormScalarPrefillPolicy.Normalize(Project(question), text, []) is not { IsSuccess: true } normalized) continue;
+            if (question is null || FormAnswerTypeIndex.Normalize(FormAnswerTypeIndex.Question(question), text, []) is not { IsSuccess: true } normalized) continue;
             proposed.Add(new(value.FieldId, value.Type, normalized.Value));
         }
         return proposed.ToArray();
     }
-
-    private static StructuredFormQuestion Project(CanonicalFormField field) => new(field.FieldId, field.Key, field.Type, field.Label, field.Help,
-        field.Required, field.MaxLength, field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId, option.Label)).ToArray(), null);
 }
 
 /// <summary>A received document's capture request with the options each answer chose, the version's questions and its block.</summary>

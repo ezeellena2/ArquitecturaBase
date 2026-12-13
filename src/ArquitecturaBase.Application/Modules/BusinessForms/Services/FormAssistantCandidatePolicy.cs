@@ -5,6 +5,8 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -66,14 +68,7 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         StructuredFormPreparationResponse prepared)
     {
         if (!prepared.CanSend) return FormRecordErrors.InvalidResponse;
-        // The questions of a block of rows are never prefilled: which row would get the value? Nor one that chooses first by a field
-        // (LD2-A): its list is empty until the value is chosen. Nor a calculation (CA1-A), which the server computes, or a question
-        // with a condition (CO1-A), which may be hidden. Nor a location (W1-A): its send asks for it before the Flow, also the
-        // assistant's.
-        var questions = schema.Questions.Where(field => field.Type is "shortText" or "longText" or "decimal" or "date" or "boolean" or "choice" && field.Repeated != true
-                && field.Source?.GroupBy is null && field.Calculation is null && field.ShowWhen is null)
-            .Select(field => new StructuredFormQuestion(field.FieldId, field.Key, field.Type, field.Label, field.Help, field.Required, field.MaxLength,
-                field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId, option.Label)).ToArray(), field.Source?.Catalog)).ToArray();
+        var questions = FormProposabilityPolicy.Proposable(schema).Select(FormAnswerTypeIndex.Question).ToArray();
         var form = new StructuredFormSelectionRow(row.DefinitionId, row.VersionId, row.VersionNumber, row.Prefix,
             FormDraftPolicy.Read<Dictionary<string, string>>(row.NameJson), row.QuestionCount,
             FormDraftPolicy.Read<Dictionary<string, string>>(row.SubmitLabelJson), schema.Questions.Any(field => field.Source?.Catalog is not null)) { DefinitionRevision = row.DefinitionRevision };

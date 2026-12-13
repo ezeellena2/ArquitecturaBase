@@ -6,6 +6,7 @@ using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
@@ -229,7 +230,7 @@ internal static class FormRecordAnswerPolicy
                 return true;
             case "decimal":
                 if (!decimal.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
-                    || FormScalarPrefillPolicy.CanonicalDecimal(raw) != FormScalarPrefillPolicy.CanonicalDecimal(number.ToString("0.############################", CultureInfo.InvariantCulture))) return false;
+                    || FormDecimalAnswerType.Canonical(raw) != FormDecimalAnswerType.Canonical(number.ToString("0.############################", CultureInfo.InvariantCulture))) return false;
                 answer = new(question.FieldId, question.Type, null, number, null, null, null);
                 return true;
             case "date":
