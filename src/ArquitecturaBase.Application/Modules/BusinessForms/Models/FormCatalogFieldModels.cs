@@ -48,5 +48,10 @@ public sealed record FormCatalogInvalidFieldRow(Guid ItemId, string Code, int Ro
 
 internal sealed record FormCatalogFieldPreparation(FormCatalogFieldContext Context, IReadOnlyDictionary<string, Guid> IdentityMap);
 
+// Items are the options the save held (every one, or only those a partial save read); Count is how many the catalog has after it.
 internal sealed record FormCatalogItemsRecorded(IReadOnlyDictionary<string, Guid> IdentityMap,
-    IReadOnlyList<ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalogItem> Items);
+    IReadOnlyList<ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormCatalogItem> Items, int Count);
+
+// A catalog saved in a transaction, without what is read over every option: the service reads that after the commit, as GET does (EC-7).
+internal sealed record FormCatalogSaved(FormCatalogDetailResponse Detail, string? FieldsJson, string? PresentationJson,
+    IReadOnlyDictionary<string, Guid> ItemIdentityMap, IReadOnlyDictionary<string, Guid> FieldIdentityMap);

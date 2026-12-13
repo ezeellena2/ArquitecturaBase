@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
@@ -10,6 +11,7 @@ using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -398,6 +400,101 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         }
     }
 
+    // A5: the uses of a catalog read its form references and the response counts the reference index keeps, never the references
+    // its responses leave. With 10 and then 100 responses per form, no read of the index passes the rows the catalog has outside
+    // responses; the counts are the distinct responses of the index, also after a response stops naming the catalog.
+    [Fact]
+    public async Task Catalog_uses_count_responses_without_reading_them_while_they_grow_tenfold()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = await OperatorWithRecordsReadAsync(scenario);
+        var (catalogId, itemId, _) = await CreateTargetCatalogAsync(client, "Usos crecientes", filterField: true);
+        var forms = await SeedUsageAsync(scenario, catalogId, itemId, forms: 20, responses: 10);
+        await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 200, firstFormResponses: 10);
+
+        await AddResponsesAsync(scenario, forms, itemId, responses: 90);
+        await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 2000, firstFormResponses: 100);
+
+        var stopped = forms[1].FirstRecordId;
+        Assert.Equal(1, await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""UPDATE "BusinessFormRecords" SET "ValuesJson" = '[]' WHERE "Id" = {stopped}""", Ct)));
+        await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 1999, firstFormResponses: 100);
+    }
+
+    private sealed record UsageForm(Guid DefinitionId, Guid VersionId, Guid QuestionId, Guid FirstRecordId);
+
+    private static Task<UsageForm[]> SeedUsageAsync(FormRecipientScenario scenario, Guid catalogId, Guid itemId, int forms, int responses) =>
+        scenario.ScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var prefix = "U" + Guid.CreateVersion7().ToString("N")[^5..].ToUpperInvariant();
+            const string names = """{"es":"Formulario de usos","en":"Usage form"}""";
+            const string submit = """{"es":"Enviar","en":"Submit"}""";
+            var seeded = new List<UsageForm>();
+            for (var form = 0; form < forms; form++)
+            {
+                var definition = BusinessFormDefinition.Create();
+                var questionId = Guid.CreateVersion7();
+                var questions = $$$"""
+                    [{"fieldId":"{{{questionId:D}}}","type":"choice","label":{"es":"Opción"},"source":{"catalog":"{{{catalogId:D}}}"}}]
+                    """;
+                Assert.True(definition.SetDraft(1, "Formulario de usos", names, prefix + form, "es", submit, $$"""{"format":1,"fields":{{questions}}}""", 1,
+                    creating: true).IsSuccess);
+                var version = BusinessFormVersion.Create(definition.Id, 1, new string('0', 64));
+                version.SealSchema($$"""{"format":1,"questions":{{questions}}}""");
+                version.SealPresentation(names, submit, "es", 1);
+                version.SealPublishedCultures(["es"]);
+                db.Add(definition);
+                db.Add(version);
+                var records = Enumerable.Range(0, responses).Select(_ => BusinessFormRecord.Create(definition.Id, version.Id,
+                    definition.AllocateRecordNumber(), scenario.FirstId, Guid.CreateVersion7(), now, UsageValues(questionId, itemId))).ToArray();
+                db.AddRange(records);
+                seeded.Add(new(definition.Id, version.Id, questionId, records[0].Id));
+            }
+            await db.SaveChangesAsync(Ct);
+            return seeded.ToArray();
+        });
+
+    private static Task<bool> AddResponsesAsync(FormRecipientScenario scenario, IReadOnlyList<UsageForm> forms, Guid itemId, int responses) =>
+        scenario.ScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var ids = forms.Select(form => form.DefinitionId).ToArray();
+            var definitions = await db.Set<BusinessFormDefinition>().Where(definition => ids.Contains(definition.Id)).ToDictionaryAsync(definition => definition.Id, Ct);
+            foreach (var form in forms)
+                for (var response = 0; response < responses; response++)
+                    db.Add(BusinessFormRecord.Create(form.DefinitionId, form.VersionId, definitions[form.DefinitionId].AllocateRecordNumber(),
+                        scenario.FirstId, Guid.CreateVersion7(), now, UsageValues(form.QuestionId, itemId)));
+            await db.SaveChangesAsync(Ct);
+            return true;
+        });
+
+    private static string UsageValues(Guid questionId, Guid itemId) => $$"""[{"fieldId":"{{questionId:D}}","value":"{{itemId:D}}"}]""";
+
+    private static Task<bool> AssertUsesReadOnlyTheCatalogAsync(FormRecipientScenario scenario, Guid catalogId, int responses, int firstFormResponses) =>
+        scenario.ScopeAsync(async services =>
+        {
+            var recorder = new FormResponseCommandRecorder();
+            await using var db = new TestDbContext(new DbContextOptionsBuilder<ApplicationDbContext>(
+                services.GetRequiredService<DbContextOptions<ApplicationDbContext>>()).AddInterceptors(recorder).Options);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "BusinessFormCatalogReferences" """, Ct);
+            var outsideResponses = await db.Set<BusinessFormCatalogReference>().CountAsync(reference => reference.CatalogId == catalogId
+                && reference.TargetKind < BusinessFormCatalogReferenceKind.FormRecord, Ct);
+            recorder.Commands.Clear();
+
+            var uses = await new FormCatalogReader(db).ListUsesAsync([catalogId], Ct);
+
+            Assert.Equal(firstFormResponses, Assert.Single(uses, use => use.Kind == "forms").ResponseCount);
+            Assert.Equal(responses, Assert.Single(uses, use => use.Kind == "records").Count);
+            var statement = Assert.Single(recorder.Commands);
+            await db.Database.OpenConnectionAsync(Ct);
+            await ExplainPlanAssert.AssertReadsWithinScopeAsync(db.Database.GetDbConnection(), statement.Sql, statement.Parameters,
+                new Dictionary<string, long> { ["BusinessFormCatalogReferences"] = outsideResponses }, Ct);
+            return true;
+        });
+
     [Fact]
     public async Task Unused_catalogs_delete_options_fields_and_folders_while_enforcing_revision_permissions_kind_and_privacy()
     {
@@ -545,9 +642,15 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         using var pendingDelete = await SendDeleteAsync(manager, $"/api/forms/catalogs/{pendingProposalId}", 1);
         Assert.Equal(HttpStatusCode.Conflict, pendingDelete.StatusCode);
 
-        // 204 NoContent on unused Manual and Filters catalogs: removes catalog, options, fields, and folder memberships
-        using var deletedManual = await SendDeleteAsync(manager, $"/api/forms/catalogs/{manualId}", 1);
-        Assert.Equal(HttpStatusCode.NoContent, deletedManual.StatusCode);
+        // 204 NoContent on unused Manual and Filters catalogs: removes catalog, options, fields, and folder memberships.
+        // EC-6: the options and the folder memberships go with one statement each, without loading them first.
+        using (var deletion = factory.CaptureSqlCommands())
+        {
+            using var deletedManual = await SendDeleteAsync(manager, $"/api/forms/catalogs/{manualId}", 1);
+            Assert.Equal(HttpStatusCode.NoContent, deletedManual.StatusCode);
+            AssertSingleDelete(deletion, "BusinessFormCatalogItems");
+            AssertSingleDelete(deletion, "FormFolderMemberships");
+        }
         using var deletedFilters = await SendDeleteAsync(manager, $"/api/forms/catalogs/{filtersId}", 1);
         Assert.Equal(HttpStatusCode.NoContent, deletedFilters.StatusCode);
 
@@ -847,6 +950,12 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         Assert.Equal(expectedName, match.GetProperty("name").GetString());
         if (versionCount.HasValue) Assert.Equal(versionCount.Value, match.GetProperty("versionCount").GetInt32());
         if (responseCount.HasValue) Assert.Equal(responseCount.Value, match.GetProperty("responseCount").GetInt32());
+    }
+
+    private static void AssertSingleDelete(SqlCaptureSession sql, string table)
+    {
+        var command = Assert.Single(sql.Commands, command => command.CommandText.Contains($"\"{table}\"", StringComparison.Ordinal));
+        Assert.StartsWith($"DELETE FROM \"{table}\"", command.CommandText.TrimStart(), StringComparison.Ordinal);
     }
 
     private static Task<HttpResponseMessage> SendDeleteAsync(HttpClient client, string path, long? expectedRevision) =>

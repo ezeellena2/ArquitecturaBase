@@ -38,9 +38,15 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         (await ListItemsByIdsAsync(itemIds, catalogIds, cancellationToken)).Select(item => item.ToLabel()).ToArray();
 
+    // The source option ids each partial read asked for (EC-7).
+    public List<Guid[]> SourceItemReads { get; } = [];
+
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListItemsByIdsAsync(IReadOnlyCollection<Guid> itemIds,
-        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(pair => catalogIds.Contains(pair.Key)).SelectMany(pair => pair.Value).Where(item => itemIds.Contains(item.Id)).ToArray());
+        IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken)
+    {
+        SourceItemReads.Add([.. itemIds]);
+        return Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Items.Where(pair => catalogIds.Contains(pair.Key)).SelectMany(pair => pair.Value).Where(item => itemIds.Contains(item.Id)).ToArray());
+    }
     public Task<bool> ExistsActiveItemAsync(Guid catalogId, Guid itemId, CancellationToken cancellationToken) =>
         Task.FromResult(Items.GetValueOrDefault(catalogId)?.Any(item => item.Id == itemId && item.IsActive) == true);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken ct)
@@ -52,7 +58,10 @@ internal sealed class FormCatalogFieldReader : IFormCatalogReader
         CancellationToken cancellationToken)
     {
         SummaryReads++;
-        var catalog = Catalogs[catalogId];
+        // A save reads its detail after the commit (EC-7); a test that does not register the catalog reads it empty.
+        if (!Catalogs.TryGetValue(catalogId, out var catalog))
+            return new(request.FieldIds.ToDictionary(id => id, _ => 0), new FormCatalogPresentationCheckResponse(request.Cultures
+                .Select(language => new FormCatalogPresentationCultureCheckResponse(language.Culture, 0, [], 0, [])).ToArray()));
         var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
         var presentation = RequestedPresentation(request);
         var items = Items.GetValueOrDefault(catalogId) ?? [];

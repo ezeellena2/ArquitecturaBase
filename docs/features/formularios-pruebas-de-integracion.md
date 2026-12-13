@@ -54,13 +54,15 @@ Catálogo Manual: pruebas HTTP con PostgreSQL real cubren alta positionless, rec
 
 FormMigrationsTests comprueba en una base nueva la clave diferible de posición y la vista de usuarios retirada, y las idas y vueltas de esa vista y de las identidades retiradas. Vive con el módulo para que las migraciones del núcleo no nombren sus tablas.
 
-FormCatalogItemDeletionIntegrationTests usa FormRecipientScenario con una respuesta sembrada y un filtro fijo en el borrador: el 409 `ItemInUse` nombra `records`, `options`, `people` y `forms` sin guardar nada, y la opción que nadie usa se borra y las demás cierran el hueco; un segundo test sostiene el lock de definiciones en otra transacción y comprueba que el borrado espera hasta que se suelta (F16).
+FormCatalogItemDeletionIntegrationTests usa FormRecipientScenario con una respuesta sembrada y un filtro fijo en el borrador: el 409 `ItemInUse` nombra `records`, `options`, `people` y `forms` sin guardar nada, y la opción que nadie usa se borra y las demás cierran el hueco; otro sostiene el lock de definiciones en otra transacción y comprueba que el borrado termina igual, porque sólo toma el lock de su catálogo (A5), y otro, que espera al borrador que filtra por esa opción desde otro catálogo y después responde su uso (F16).
 
 EC-3 cubre concurrencia en PostgreSQL. `FormCatalogDeletionIntegrationTests` y `FormCatalogItemDeletionIntegrationTests` comprueban que el borrado espera el guardado de un borrador y devuelve el conflicto de uso del catálogo u opción, incluido un filtro que elige una opción de otro catálogo. `FormPersonAttributeInUseIntegrationTests` hace lo mismo al desactivar un atributo y comprueba que un borrador sin filtros por persona se guarda mientras el lock de atributos está ocupado.
 
 FormCatalogEndpointsTests.Sort ordena por un campo entero con los valores del mismo guardado y lee el resultado en dos páginas: 9 antes que 10, el empate conserva su orden, la opción sin valor queda última y las posiciones son 1..N; una columna desconocida da 400 en `sort.column`. Exporta `sorted-request`.
 
 FormCatalogCapacityIntegrationTests prepara 10.000 filas Manual, incluidas 5.000 inactivas, y prueba el lector real sin seguimiento: una SQL ordenada, sin límite ni offset y con limpieza de sus propios IDs.
+
+FormCatalogEndpointsTests.SaveScope (EC-7) guarda una opción de un catálogo de 300 con un campo de catálogo sobre una fuente de 300 y un texto único: toda SQL que carga opciones lleva sus ids (`= ANY`), el detalle que responde es el mismo que lee el GET (300 opciones, 300 valores por campo) y lo guardado es el valor nuevo. `FormCatalogDeletionIntegrationTests` comprueba que borrar un catálogo sin uso saca sus opciones y sus carpetas con una sentencia cada una, sin cargarlas (EC-6).
 
 ### Valores tipados
 

@@ -175,7 +175,6 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
     public Result<IReadOnlyList<FormSpreadsheet>> ReadSheets(byte[] content, FormSpreadsheetFormat format, CancellationToken cancellationToken) =>
         throw new NotSupportedException("An import never reads every sheet.");
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
-    public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task LockFoldersAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken ct)
@@ -196,6 +195,29 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
         Assert.True(Work.InTransaction);
         ItemReads++;
         return Task.FromResult(Items.Where(item => item.CatalogId == id).ToList());
+    }
+    public Task<List<BusinessFormCatalogItem>> ListItemsByIdAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+    {
+        Assert.True(Work.InTransaction);
+        return Task.FromResult(Items.Where(item => item.CatalogId == catalogId && itemIds.Contains(item.Id)).ToList());
+    }
+    public Task<List<BusinessFormCatalogItem>> ListActiveItemsHoldingAsync(Guid catalogId, IReadOnlyCollection<string> containmentJsons,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken ct)
+    {
+        Assert.True(Work.InTransaction);
+        var wanted = containmentJsons.Select(json => FormCatalogFieldPolicy.ReadValues(json).Single()).ToArray();
+        return Task.FromResult(Items.Where(item => item.CatalogId == catalogId && item.IsActive && !exceptItemIds.Contains(item.Id)
+            && wanted.Any(pair => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson).TryGetValue(pair.Key, out var value)
+                && JsonElement.DeepEquals(value, pair.Value))).ToList());
+    }
+    public Task<FormCatalogItemFactsRow> FindItemFactsAsync(Guid catalogId, IReadOnlyCollection<string> codes, IReadOnlyCollection<Guid> exceptItemIds,
+        CancellationToken ct)
+    {
+        Assert.True(Work.InTransaction);
+        var items = Items.Where(item => item.CatalogId == catalogId).ToArray();
+        var wanted = codes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(new FormCatalogItemFactsRow(items.Length, items.Length == 0 ? 0 : items.Max(item => item.Position),
+            items.Where(item => !exceptItemIds.Contains(item.Id) && wanted.Contains(item.Code)).Select(item => item.Code).ToArray()));
     }
     public void Add(BusinessFormCatalog catalog) => throw new NotSupportedException();
     public void Remove(BusinessFormCatalog catalog) => throw new NotSupportedException();

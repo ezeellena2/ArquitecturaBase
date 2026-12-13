@@ -9,11 +9,15 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal sealed class FormCatalogItemRecorder(IFormCatalogRepository repository)
 {
+    // Without facts, storedItems is every option of the catalog. With them (EC-7), only the options this save changes plus those a
+    // unique value could repeat: facts bring the count, the last position and the codes the rest hold, and nothing is reordered.
     public Result<FormCatalogItemsRecorded> Record(BusinessFormCatalog catalog,
         IReadOnlyList<BusinessFormCatalogItem> storedItems, IReadOnlyList<FormCatalogManualItemSaveRequest?> inputs,
         IReadOnlyList<FormCatalogManualItemMoveRequest?>? moves = null, FormCatalogItemSortRequest? sort = null, FormCatalogFieldContext? fieldContext = null,
-        IReadOnlyList<Guid>? deleteItemIds = null)
+        IReadOnlyList<Guid>? deleteItemIds = null, FormCatalogItemFactsRow? facts = null)
     {
+        if (facts is not null && (moves is not null || sort is not null || deleteItemIds is { Count: > 0 }))
+            throw new InvalidOperationException("Reordering or deleting options needs every option of the catalog.");
         // A field id sorts by an active field of the catalog as it is after this save.
         var sortField = sort is null or { Column: "text" or "code" } ? null
             : fieldContext?.Fields.FirstOrDefault(field => field.IsActive && field.Id.ToString("D") == sort.Column);
@@ -30,10 +34,11 @@ internal sealed class FormCatalogItemRecorder(IFormCatalogRepository repository)
         }
         var keptItems = storedItems.Except(deletedItems).ToArray();
         var addedCount = inputs.Count(item => item!.ItemId is null);
-        if (keptItems.Length + addedCount > BusinessFormCatalog.MaxItems) return FieldErrors.On(FormCatalogErrors.TooManyItems, "items");
-        var nextPosition = storedItems.Count == 0 ? 1 : storedItems.Max(item => item.Position) + 1;
+        var keptCount = facts?.Count ?? keptItems.Length;
+        if (keptCount + addedCount > BusinessFormCatalog.MaxItems) return FieldErrors.On(FormCatalogErrors.TooManyItems, "items");
+        var nextPosition = facts is not null ? facts.LastPosition + 1 : storedItems.Count == 0 ? 1 : storedItems.Max(item => item.Position) + 1;
         var codes = new HashSet<string>(keptItems.Where(item => !requestedIds.Contains(item.Id))
-            .Select(item => item.Code), StringComparer.OrdinalIgnoreCase);
+            .Select(item => item.Code).Concat(facts?.TakenCodes ?? []), StringComparer.OrdinalIgnoreCase);
         var addedItems = new List<BusinessFormCatalogItem>();
         var identityMap = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var requested = new Dictionary<Guid, Dictionary<string, JsonElement>>();
@@ -125,7 +130,7 @@ internal sealed class FormCatalogItemRecorder(IFormCatalogRepository repository)
         }
         repository.AddItems(addedItems);
         if (deletedItems.Length > 0) repository.RemoveItems(deletedItems);
-        return new FormCatalogItemsRecorded(identityMap, allItems);
+        return new FormCatalogItemsRecorded(identityMap, allItems, keptCount + addedItems.Count);
     }
 
     private static Result Reposition(BusinessFormCatalog catalog, IReadOnlyList<BusinessFormCatalogItem> orderedItems)

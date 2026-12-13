@@ -10,7 +10,10 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
             typeof(IFormReceivedDocumentReader)];
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.FormAdvisoryLockKeys"];
     public IReadOnlyCollection<string> LockPrefixes => ["forms:", "forms:definition:"];
-    public IReadOnlyCollection<string> BulkUpdateOwners => [];
+    // EC-6: el borrado de un catálogo sin uso saca sus opciones y sus membresías por conjunto, sin cargarlas. La opción sólo es
+    // IAuditable, que el interceptor completa al agregar o cambiar; una baja física no saltea nada.
+    public IReadOnlyCollection<string> BulkUpdateOwners =>
+        ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Repositories.FormCatalogRepository"];
     // FormRecordReadBatch es un lote de filas (FormRecordStoredRow y FormResponseVersionRow), no una fila.
     // StructuredFormVersionReference es el modelo neutral del puerto de retiro, que el lector devuelve tal cual.
     public IReadOnlyCollection<Type> ReaderOutputExceptions => [typeof(FormRecordReadBatch), typeof(StructuredFormVersionReference)];

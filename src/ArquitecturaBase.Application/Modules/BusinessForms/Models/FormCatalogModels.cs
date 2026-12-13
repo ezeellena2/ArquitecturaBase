@@ -230,6 +230,12 @@ public sealed record FormCatalogStoredItemRow(
     private static string? Present(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 }
 
+/// <summary>
+/// What a save that changes only some options needs from the rest (EC-7): how many options the catalog has, its last position and
+/// the requested codes, in any case, that options outside the save hold.
+/// </summary>
+public sealed record FormCatalogItemFactsRow(int Count, int LastPosition, IReadOnlyList<string> TakenCodes);
+
 public sealed record FormCatalogItemLabelRow(Guid Id, Guid CatalogId, string? TextEs, string? TextEn)
 {
     public string TextFor(string culture) => TextFor(TextEs, TextEn, culture);

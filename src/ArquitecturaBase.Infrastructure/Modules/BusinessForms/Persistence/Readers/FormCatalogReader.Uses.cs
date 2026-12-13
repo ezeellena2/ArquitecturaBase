@@ -10,6 +10,8 @@ internal sealed partial class FormCatalogReader
     // responses (references, sealed catalog fields, typed values, JSON values and capture origins), all rule revisions, all
     // suggestion revisions, other catalogs' fields and option values, and person attributes or person data (deleted accounts
     // included). Returns one row per usage kind in priority order, with the first item to name and its counts.
+    // A5: each kind reads its own range of the index by (CatalogId, TargetKind), and responses come from the counts the index keeps
+    // per form (FormCatalogResponseCountSql): the references a catalog's responses leave are never read.
     public async Task<IReadOnlyList<FormCatalogUsageRow>> ListUsesAsync(IReadOnlyCollection<Guid> catalogIds,
         CancellationToken cancellationToken)
     {
@@ -18,15 +20,16 @@ internal sealed partial class FormCatalogReader
             WITH requested("CatalogId", "Order") AS (
                 SELECT u."CatalogId", u."Order"
                 FROM UNNEST({0}::uuid[]) WITH ORDINALITY AS u("CatalogId", "Order")
-            ), catalog_references AS MATERIALIZED (
+            ), catalog_references AS NOT MATERIALIZED (
                 SELECT ref.*
                 FROM "BusinessFormCatalogReferences" AS ref
                 JOIN requested AS r ON r."CatalogId" = ref."CatalogId"
-                WHERE ref."TargetKind" <> 0
+                WHERE ref."TargetKind" BETWEEN 1 AND 8
             ),
-            record_hits("CatalogId", "DefinitionId", "RecordId") AS (
-                SELECT DISTINCT "CatalogId", "SubTargetId", "SubjectId" FROM catalog_references
-                WHERE "TargetKind" IN (9, 10, 11, 12)
+            response_counts("CatalogId", "DefinitionId", "Responses") AS (
+                SELECT counts."CatalogId", counts."DefinitionId", counts."Responses"
+                FROM "BusinessFormCatalogResponseCounts" AS counts
+                JOIN requested AS r ON r."CatalogId" = counts."CatalogId"
             ),
             version_hits("CatalogId", "DefinitionId", "VersionId") AS (
                 SELECT DISTINCT "CatalogId", "SubTargetId", "TargetId" FROM catalog_references
@@ -52,10 +55,14 @@ internal sealed partial class FormCatalogReader
                 SELECT DISTINCT ref."CatalogId", COALESCE(attr."Id", ref."TargetId"), attr."NameJson"::text,
                     CASE WHEN attr."Id" IS NULL THEN 2 WHEN attr."IsActive" THEN 0 ELSE 1 END,
                     COALESCE(attr."Position", 2147483647)
-                FROM catalog_references AS ref
+                FROM (
+                    -- One range of the index per kind: with IN (7, 8) PostgreSQL may read the whole index table instead.
+                    SELECT * FROM catalog_references WHERE "TargetKind" = 7
+                    UNION ALL
+                    SELECT * FROM catalog_references WHERE "TargetKind" = 8
+                ) AS ref
                 LEFT JOIN "BusinessFormPersonAttributes" AS attr
                   ON attr."Id" = CASE WHEN ref."TargetKind" = 7 THEN ref."TargetId" ELSE ref."SubjectId" END
-                WHERE ref."TargetKind" IN (7, 8)
             )
             SELECT r."CatalogId" AS "CatalogId", u."Kind" AS "Kind", u."NameJson" AS "NameJson",
                 u."Count" AS "Count", u."VersionCount" AS "VersionCount", u."ResponseCount" AS "ResponseCount"
@@ -64,8 +71,8 @@ internal sealed partial class FormCatalogReader
                 SELECT 'forms' AS "Kind", 1 AS "Rank", ff."NameJson" AS "NameJson", ff."Count" AS "Count",
                     (SELECT COUNT(*)::integer FROM version_hits AS vh
                      WHERE vh."CatalogId" = r."CatalogId" AND vh."DefinitionId" = ff."FirstId") AS "VersionCount",
-                    (SELECT COUNT(DISTINCT rh."RecordId")::integer FROM record_hits AS rh
-                     WHERE rh."CatalogId" = r."CatalogId" AND rh."DefinitionId" = ff."FirstId") AS "ResponseCount"
+                    COALESCE((SELECT rc."Responses" FROM response_counts AS rc
+                     WHERE rc."CatalogId" = r."CatalogId" AND rc."DefinitionId" = ff."FirstId"), 0) AS "ResponseCount"
                 FROM (
                     SELECT (ARRAY_AGG(d."Id" ORDER BY d."IsDeleted" ASC, d."CreatedAtUtc" ASC, d."Id" ASC))[1] AS "FirstId",
                         (ARRAY_AGG(d."NameJson"::text ORDER BY d."IsDeleted" ASC, d."CreatedAtUtc" ASC, d."Id" ASC))[1] AS "NameJson",
@@ -78,10 +85,10 @@ internal sealed partial class FormCatalogReader
                 UNION ALL
                 SELECT 'records', 2,
                     (ARRAY_AGG(d."NameJson"::text ORDER BY d."IsDeleted" ASC, d."CreatedAtUtc" ASC, d."Id" ASC))[1],
-                    COUNT(DISTINCT rh."RecordId")::integer, 0, 0
-                FROM record_hits AS rh
-                JOIN "FormDefinitions" AS d ON d."Id" = rh."DefinitionId"
-                WHERE rh."CatalogId" = r."CatalogId"
+                    SUM(rc."Responses")::integer, 0, 0
+                FROM response_counts AS rc
+                JOIN "FormDefinitions" AS d ON d."Id" = rc."DefinitionId"
+                WHERE rc."CatalogId" = r."CatalogId"
                 HAVING COUNT(*) > 0
                 UNION ALL
                 SELECT 'rules', 3,

@@ -51,7 +51,6 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
         new Dictionary<string,string?> { [culture] = "Reviewed supervisors" },
         new Dictionary<string,string?> { [culture] = "Reviewed active supervisors" }, CatalogAssistantFixture.Proposal.Filters, Assistant.Actor);
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
-    public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task LockFoldersAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken ct)
@@ -66,6 +65,12 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     public Task<BusinessFormCatalog?> GetByCreationRequestAsync(Guid actorId, Guid requestId, CancellationToken ct) => Task.FromResult<BusinessFormCatalog?>(null);
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid id, CancellationToken ct) => Task.FromResult(Catalogs.SingleOrDefault(catalog => catalog.ProposalId == id));
     public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<List<BusinessFormCatalogItem>> ListItemsByIdAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        Task.FromResult(new List<BusinessFormCatalogItem>());
+    public Task<List<BusinessFormCatalogItem>> ListActiveItemsHoldingAsync(Guid catalogId, IReadOnlyCollection<string> containmentJsons,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken ct) => Task.FromResult(new List<BusinessFormCatalogItem>());
+    public Task<FormCatalogItemFactsRow> FindItemFactsAsync(Guid catalogId, IReadOnlyCollection<string> codes, IReadOnlyCollection<Guid> exceptItemIds,
+        CancellationToken ct) => Task.FromResult(new FormCatalogItemFactsRow(0, 0, []));
     public void Add(BusinessFormCatalog catalog) { TransactionGuard.Require(() => Uow.InTransaction); Catalogs.Add(catalog); }
     public void Remove(BusinessFormCatalog catalog) => throw new NotSupportedException();
     public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -69,3 +69,29 @@ las capturas, aprobaciones, anulaciones o ediciones sobre formularios distintos 
   advisory locks de catálogos y carpetas del módulo.
 - **Índices GIN sobre los JSONB de las diez tablas en lugar de `BusinessFormCatalogReferences`:** no evita recorrer múltiples
   tablas históricas en cada página de catálogos ni resuelve `COUNT(DISTINCT formulario)` en tiempo constante por fila.
+
+## Enmiendas
+
+**Enmienda (2026-12-13, A5, EC-6 y EC-7 de la [revisión integral del 12/12](../reviews/2026-12-12-claude-revision-integral.md)): lo que
+crece con el historial.**
+
+- **Usos sin las referencias de las respuestas (A5):** `ListUsesAsync` lee cada tipo de referencia por su rango de
+  `(CatalogId, TargetKind)`, sin materializar las del catálogo, y toma las respuestas de `BusinessFormCatalogResponseCounts`:
+  cuántas respuestas de cada formulario tienen el catálogo. Las mantienen dos triggers por sentencia sobre el índice
+  (`FormCatalogResponseCountSql`): una respuesta cuenta cuando llega su primera referencia al catálogo y deja de contar cuando
+  se va la última, como antes contaba `COUNT(DISTINCT SubjectId)`. Quien escribe respuestas tiene el candado de su formulario
+  hasta el commit, así que dos escrituras no cuentan a la vez la misma fila. El detalle, el listado y el borrado de un
+  catálogo ya no leen las referencias que dejan sus respuestas.
+- **Guardar sólo lo que cambia (EC-7, punto 4):** si un guardado no ordena, no mueve ni borra opciones y sus campos conservan
+  válido todo lo guardado, lee sólo las opciones que cambia, las que un valor «único» suyo podría repetir y, de cada fuente,
+  las opciones que nombran sus valores; responde el detalle que lee el GET después del commit. Leen el catálogo entero la
+  exportación, la importación, el feed de un módulo, el cliente emitido, el alta repetida y el guardado que ordena, borra o
+  revisa lo guardado; `CatalogFullLoadBoundaryTests` lo fija también por llamadores indirectos y para
+  `IFormCatalogRepository.ListItemsAsync`.
+- **Borrar opciones sin el lock global (A5):** el punto 1 ya no vale para el borrado de opciones: toma sólo el candado de su
+  catálogo. Todo lo que puede nombrar una opción lo toma antes de guardar (la captura, el borrador, las reglas, las sugerencias,
+  las opciones de otro catálogo y los datos de las personas), así que nada la nombra entre la revisión de usos y el borrado.
+  Los usos de una opción (`ListItemUsesAsync`) se buscan en el índice por `(CatalogId, ReferenceId)`, sin recorrer los JSON de
+  toda la base.
+- **Borrar dependientes en SQL (EC-6):** el borrado de un catálogo sin uso saca sus opciones y sus membresías con una sentencia
+  cada una (`ExecuteDelete`), sin cargarlas; es la única excepción del módulo a la regla de borrados en bloque.

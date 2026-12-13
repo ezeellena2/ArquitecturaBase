@@ -9,9 +9,12 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal sealed class FormCatalogFieldRecorder(IFormCatalogReader reader)
 {
+    // items are the stored options the save validates and itemInputs the ones it sends: a catalog field that keeps its type and
+    // source reads from its source only the options they name (EC-7).
     public async Task<Result<FormCatalogFieldPreparation>> PrepareAsync(BusinessFormCatalog catalog,
         IReadOnlyList<BusinessFormCatalogItem> items, IReadOnlyList<FormCatalogFieldSaveRequest?>? inputs,
-        FormCatalogPresentation? presentation, IReadOnlyList<Guid>? confirmedRemovals, bool canReadForms, CancellationToken ct)
+        FormCatalogPresentation? presentation, IReadOnlyList<Guid>? confirmedRemovals, bool canReadForms, CancellationToken ct,
+        IReadOnlyList<FormCatalogManualItemSaveRequest?>? itemInputs = null)
     {
         var original = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
         var byId = original.ToDictionary(field => field.Id);
@@ -81,25 +84,23 @@ internal sealed class FormCatalogFieldRecorder(IFormCatalogReader reader)
         }
         if (!ValidPresentation(catalog, resolved, presentation)) return FieldErrors.On(FormCatalogErrors.PresentationInvalid, "presentation");
         var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>();
+        var namedOptions = new Dictionary<Guid, HashSet<Guid>>();
         // An inactive field is validated again, against its source, only when this save rewrites its values or narrows its rules.
+        // EC-7: only the source options the validated values name are read; a conversion adds whole sources (WithConversionSourcesAsync).
         foreach (var field in resolved.Where(field => field.Type == "catalog" && (field.IsActive || byId.TryGetValue(field.Id, out var old)
             && (old.Type != field.Type || old.SourceCatalogId != field.SourceCatalogId || FormCatalogFieldPolicy.ChangedRules(old, field).Count > 0))))
         {
             if (field.SourceCatalogId is not { } sourceId || sourceId == catalog.Id) return FieldErrors.On(FormCatalogErrors.FieldInvalid, $"fields[{resolved.IndexOf(field)}].sourceCatalogId");
-            if (sources.ContainsKey(sourceId)) continue;
-            var source = await reader.FindAsync(sourceId, ct);
-            if (source is null || !source.IsActive || !FormCatalogKindPolicy.HasItems(source.Kind)) return FieldErrors.On(FormCatalogErrors.FieldInvalid, $"fields[{resolved.IndexOf(field)}].sourceCatalogId");
-            sources.Add(sourceId, await reader.ListAllItemsAsync(sourceId, ct));
+            if (!namedOptions.TryGetValue(sourceId, out var named))
+            {
+                var source = await reader.FindAsync(sourceId, ct);
+                if (source is null || !source.IsActive || !FormCatalogKindPolicy.HasItems(source.Kind)) return FieldErrors.On(FormCatalogErrors.FieldInvalid, $"fields[{resolved.IndexOf(field)}].sourceCatalogId");
+                namedOptions.Add(sourceId, named = []);
+            }
+            named.UnionWith(NamedOptions(field, items, itemInputs));
         }
-        // A catalog field that changes type or source, active or not, shows its saved options by their text (the content when it
-        // becomes text, the attempted value of a row that does not convert), so its previous source is read too, inactive options
-        // included; it is only read for those texts, so it need not be active.
-        foreach (var field in resolved.Where(field => byId.TryGetValue(field.Id, out var old) && old.Type == "catalog"
-            && (field.Type != old.Type || field.SourceCatalogId != old.SourceCatalogId)))
-        {
-            var previousSourceId = byId[field.Id].SourceCatalogId!.Value;
-            if (!sources.ContainsKey(previousSourceId)) sources.Add(previousSourceId, await reader.ListAllItemsAsync(previousSourceId, ct));
-        }
+        foreach (var (sourceId, named) in namedOptions)
+            sources.Add(sourceId, named.Count == 0 ? [] : await reader.ListItemsByIdsAsync(named, [sourceId], ct));
         var stored = catalog.SetFields(resolved, presentation is null ? null : JsonSerializer.Serialize(presentation, JsonSerializerOptions.Web));
         if (stored.IsFailure) return FieldErrors.On(stored.Error, "fields");
         var canonical = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
@@ -107,6 +108,37 @@ internal sealed class FormCatalogFieldRecorder(IFormCatalogReader reader)
             canonical.Where(field => byId.TryGetValue(field.Id, out var old) && (field.Type != old.Type || field.SourceCatalogId != old.SourceCatalogId)).Select(field => field.Id).ToHashSet(),
             canonical.Where(field => field.IsActive && field.Required && byId.TryGetValue(field.Id, out var old) && !old.Required).Select(field => field.Id).ToHashSet(),
             byId, culture), identityMap);
+    }
+
+    // A field that changes type or source resolves any code or text of its new source, and shows its saved options by their text (the
+    // content when it becomes text, the attempted value of a row that does not convert), so it reads its new source and its previous
+    // one whole, inactive options included; the previous one is only read for those texts, so it need not be active. Only a save that
+    // reviews every option converts a field, under the write locks (EC-7).
+    public async Task<FormCatalogFieldContext> WithConversionSourcesAsync(FormCatalogFieldContext context, CancellationToken ct)
+    {
+        if (context.TypeChanges.Count == 0) return context;
+        var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>(context.Sources);
+        var whole = new HashSet<Guid>();
+        foreach (var field in context.Fields.Where(field => context.TypeChanges.Contains(field.Id)))
+        {
+            var previous = context.Previous[field.Id];
+            foreach (var sourceId in new[] { field.Type == "catalog" ? field.SourceCatalogId : null, previous.Type == "catalog" ? previous.SourceCatalogId : null })
+                if (sourceId is { } id && whole.Add(id)) sources[id] = await reader.ListAllItemsAsync(id, ct);
+        }
+        return context with { Sources = sources };
+    }
+
+    // The source options a field's values name in these options as this save leaves them: the value sent, or the stored one it keeps.
+    private static IEnumerable<Guid> NamedOptions(BusinessFormCatalogField field, IReadOnlyList<BusinessFormCatalogItem> items,
+        IReadOnlyList<FormCatalogManualItemSaveRequest?>? itemInputs)
+    {
+        var key = field.Id.ToString("D");
+        var sent = (itemInputs ?? []).Where(input => input?.Fields?.ContainsKey(key) == true).ToArray();
+        var replaced = sent.Where(input => input!.ItemId is not null).Select(input => input!.ItemId!.Value).ToHashSet();
+        var stored = items.Where(item => !replaced.Contains(item.Id))
+            .Select(item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson).TryGetValue(key, out var value) ? FormCatalogFieldPolicy.Input(value) : null);
+        return stored.Concat(sent.Select(input => input!.Fields![key]))
+            .Select(value => Guid.TryParse(value?.Trim(), out var id) ? id : (Guid?)null).OfType<Guid>();
     }
 
     private static string? ChangedProperty(BusinessFormCatalogField prior, BusinessFormCatalogField field) =>

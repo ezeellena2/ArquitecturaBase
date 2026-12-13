@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
@@ -68,6 +69,19 @@ internal static partial class FormCatalogFieldPolicy
         JsonValueKind.String => value.GetString(),
         _ => value.GetRawText(),
     };
+
+    // EC-7: whether every stored value stays valid as it is, so a save only checks the options it changes. It does not when a field
+    // changes its type, its source or whether it is active, or a rule its values must meet again (required or unique switched on,
+    // other bounds, a shorter length): then ValidateItems reviews every option. A bound written differently counts as a change.
+    public static bool KeepsStoredValues(IReadOnlyList<BusinessFormCatalogField> stored, IReadOnlyList<FormCatalogFieldSaveRequest?>? inputs)
+    {
+        if (inputs is null) return true;
+        var byId = stored.ToDictionary(field => field.Id);
+        return inputs.All(input => input?.Id is not { } id || !byId.TryGetValue(id, out var prior)
+            || input.Type == prior.Type && input.SourceCatalogId == prior.SourceCatalogId && input.IsActive == prior.IsActive
+                && (!input.Required || prior.Required) && (!input.Unique || prior.Unique) && input.Min == prior.Min && input.Max == prior.Max
+                && (input.MaxLength ?? 300) >= (prior.MaxLength ?? 300));
+    }
 
     public static IReadOnlyList<BusinessFormCatalogField> ReadFields(string? json) => json is null ? [] :
         JsonSerializer.Deserialize<BusinessFormCatalogField[]>(json, JsonSerializerOptions.Web)

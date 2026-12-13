@@ -1,4 +1,7 @@
+using System.Text.Json;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
@@ -14,12 +17,6 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
     public Action? WhileLocking { get; set; }
 
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
-    public Task LockDefinitionsAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        LockSteps.Add("definitions");
-        return Task.CompletedTask;
-    }
     public Task LockFoldersAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -46,8 +43,39 @@ internal sealed class FormCatalogCapacityRepository(BusinessFormCatalog? catalog
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid proposalId, CancellationToken cancellationToken) =>
         Task.FromResult<BusinessFormCatalog?>(null);
 
-    public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken cancellationToken) =>
-        Task.FromResult(Items.Where(item => item.CatalogId == id).ToList());
+    // How many times a save read the whole catalog, and the option ids each partial read asked for (EC-7).
+    public int FullReads { get; private set; }
+    public List<Guid[]> ItemReads { get; } = [];
+
+    public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        FullReads++;
+        return Task.FromResult(Items.Where(item => item.CatalogId == id).ToList());
+    }
+
+    public Task<List<BusinessFormCatalogItem>> ListItemsByIdAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
+    {
+        ItemReads.Add([.. itemIds]);
+        return Task.FromResult(Items.Where(item => item.CatalogId == catalogId && itemIds.Contains(item.Id)).ToList());
+    }
+
+    public Task<List<BusinessFormCatalogItem>> ListActiveItemsHoldingAsync(Guid catalogId, IReadOnlyCollection<string> containmentJsons,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken cancellationToken)
+    {
+        var wanted = containmentJsons.Select(json => FormCatalogFieldPolicy.ReadValues(json).Single()).ToArray();
+        return Task.FromResult(Items.Where(item => item.CatalogId == catalogId && item.IsActive && !exceptItemIds.Contains(item.Id)
+            && wanted.Any(pair => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson).TryGetValue(pair.Key, out var value)
+                && JsonElement.DeepEquals(value, pair.Value))).ToList());
+    }
+
+    public Task<FormCatalogItemFactsRow> FindItemFactsAsync(Guid catalogId, IReadOnlyCollection<string> codes,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken cancellationToken)
+    {
+        var items = Items.Where(item => item.CatalogId == catalogId).ToArray();
+        var wanted = codes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(new FormCatalogItemFactsRow(items.Length, items.Length == 0 ? 0 : items.Max(item => item.Position),
+            items.Where(item => !exceptItemIds.Contains(item.Id) && wanted.Contains(item.Code)).Select(item => item.Code).ToArray()));
+    }
 
     public void Add(BusinessFormCatalog value) => Catalog = value;
 

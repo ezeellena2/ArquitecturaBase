@@ -164,12 +164,40 @@ public sealed class FormCatalogFieldRecorderTests
         var reader = new FormCatalogFieldReader();
         var north = new FormCatalogStoredItemRow(Guid.CreateVersion7(), oldSource, "N", "Norte", "North", null, null, 1, false);
         reader.Items[oldSource] = [north];
+        var recorder = new FormCatalogFieldRecorder(reader);
 
-        var result = await new FormCatalogFieldRecorder(reader).PrepareAsync(catalog, [], [Input(field.Id)], null, [], true, TestContext.Current.CancellationToken);
-
+        var result = await recorder.PrepareAsync(catalog, [], [Input(field.Id)], null, [], true, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
-        Assert.True(result.Value.Context.Sources.TryGetValue(oldSource, out var options));
+        var context = await recorder.WithConversionSourcesAsync(result.Value.Context, TestContext.Current.CancellationToken);
+
+        Assert.True(context.Sources.TryGetValue(oldSource, out var options));
         Assert.Equal(north, Assert.Single(options));
+    }
+
+    // EC-7: preparing reads only the source options the values name; a field that keeps its type and source never reads it whole.
+    [Fact]
+    public async Task A_kept_catalog_field_reads_only_the_source_options_its_values_name()
+    {
+        var catalog = Catalog();
+        var sourceId = Guid.CreateVersion7();
+        var field = Field() with { Type = "catalog", SourceCatalogId = sourceId, MaxLength = null };
+        Assert.True(catalog.SetFields([field], null).IsSuccess);
+        var reader = new FormCatalogFieldReader();
+        reader.Catalogs[sourceId] = new(sourceId, "source", """{"es":"Source"}""", "{}", "es", "Manual", 1, true, DateTime.UnixEpoch, null, null, null, 0);
+        var (north, south) = (new FormCatalogStoredItemRow(Guid.CreateVersion7(), sourceId, "N", "Norte", null, null, null, 1, true),
+            new FormCatalogStoredItemRow(Guid.CreateVersion7(), sourceId, "S", "Sur", null, null, null, 2, true));
+        reader.Items[sourceId] = [north, south];
+        var item = catalog.AddManualItem("acme", "Acme", null, null, null, 1).Value;
+        Assert.True(catalog.SetManualItemFields(item, JsonSerializer.Serialize(new Dictionary<string, string> { [field.Id.ToString("D")] = north.Id.ToString("D") })).IsSuccess);
+        var recorder = new FormCatalogFieldRecorder(reader);
+
+        var result = await recorder.PrepareAsync(catalog, [item], [Input(field.Id) with { Type = "catalog", SourceCatalogId = sourceId, MaxLength = null }],
+            null, [], true, TestContext.Current.CancellationToken);
+        Assert.True(result.IsSuccess);
+        var context = await recorder.WithConversionSourcesAsync(result.Value.Context, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, reader.FullItemReads);
+        Assert.Equal(north, Assert.Single(context.Sources[sourceId]));
     }
 
     [Fact]
@@ -184,11 +212,13 @@ public sealed class FormCatalogFieldRecorderTests
         var north = new FormCatalogStoredItemRow(Guid.CreateVersion7(), sourceId, "N", "Norte", null, null, null, 1, true);
         reader.Items[sourceId] = [north];
         var input = Input(field.Id) with { IsActive = false, Type = "catalog", SourceCatalogId = sourceId, MaxLength = null };
+        var recorder = new FormCatalogFieldRecorder(reader);
 
-        var result = await new FormCatalogFieldRecorder(reader).PrepareAsync(catalog, [], [input], null, [], true, TestContext.Current.CancellationToken);
-
+        var result = await recorder.PrepareAsync(catalog, [], [input], null, [], true, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
-        Assert.True(result.Value.Context.Sources.TryGetValue(sourceId, out var options));
+        var context = await recorder.WithConversionSourcesAsync(result.Value.Context, TestContext.Current.CancellationToken);
+
+        Assert.True(context.Sources.TryGetValue(sourceId, out var options));
         Assert.Equal(north, Assert.Single(options));
     }
 
@@ -208,13 +238,15 @@ public sealed class FormCatalogFieldRecorderTests
         var item = catalog.AddManualItem("acme", "Acme", null, null, null, 1).Value;
         Assert.True(catalog.SetManualItemFields(item, JsonSerializer.Serialize(new Dictionary<string, string> { [field.Id.ToString("D")] = north.Id.ToString("D") })).IsSuccess);
 
-        var prepared = await new FormCatalogFieldRecorder(reader).PrepareAsync(catalog, [item], [Input(field.Id) with { IsActive = false }], null, [field.Id], true,
+        var recorder = new FormCatalogFieldRecorder(reader);
+        var prepared = await recorder.PrepareAsync(catalog, [item], [Input(field.Id) with { IsActive = false }], null, [field.Id], true,
             TestContext.Current.CancellationToken);
         Assert.True(prepared.IsSuccess);
-        var validated = FormCatalogFieldPolicy.ValidateItems(catalog, [item], [], new Dictionary<Guid, Dictionary<string, JsonElement>>(), prepared.Value.Context);
+        var context = await recorder.WithConversionSourcesAsync(prepared.Value.Context, TestContext.Current.CancellationToken);
+        var validated = FormCatalogFieldPolicy.ValidateItems(catalog, [item], [], new Dictionary<Guid, Dictionary<string, JsonElement>>(), context);
 
         Assert.True(validated.IsSuccess);
-        Assert.Equal(north, Assert.Single(prepared.Value.Context.Sources[oldSource]));
+        Assert.Equal(north, Assert.Single(context.Sources[oldSource]));
         Assert.Equal("Norte", FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson)[field.Id.ToString("D")].GetString());
     }
 

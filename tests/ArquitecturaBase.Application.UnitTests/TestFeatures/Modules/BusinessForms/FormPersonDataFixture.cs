@@ -126,7 +126,6 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
         Task.FromResult(new PagedResult<FormPersonAttributeOptionRow>([new(ActiveItem.Id, "Centro")], request.Page, request.PageSize, 1));
 
     Task IFormCatalogRepository.LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
-    Task IFormCatalogRepository.LockDefinitionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     Task IFormCatalogRepository.LockFoldersAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     Task<Guid?> IFormCatalogRepository.FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     Task IFormCatalogRepository.LockAsync(Guid id, CancellationToken cancellationToken) => Lock("catalog:" + id.ToString("N"));
@@ -137,6 +136,18 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(id == Catalog.Id ? new List<BusinessFormCatalogItem> { ActiveItem, InactiveItem } : []);
+    public async Task<List<BusinessFormCatalogItem>> ListItemsByIdAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken) =>
+        (await ListItemsAsync(catalogId, cancellationToken)).Where(item => itemIds.Contains(item.Id)).ToList();
+    public Task<List<BusinessFormCatalogItem>> ListActiveItemsHoldingAsync(Guid catalogId, IReadOnlyCollection<string> containmentJsons,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken cancellationToken) => Task.FromResult(new List<BusinessFormCatalogItem>());
+    public async Task<FormCatalogItemFactsRow> FindItemFactsAsync(Guid catalogId, IReadOnlyCollection<string> codes, IReadOnlyCollection<Guid> exceptItemIds,
+        CancellationToken cancellationToken)
+    {
+        var items = await ListItemsAsync(catalogId, cancellationToken);
+        var wanted = codes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new FormCatalogItemFactsRow(items.Count, items.Count == 0 ? 0 : items.Max(item => item.Position),
+            items.Where(item => !exceptItemIds.Contains(item.Id) && wanted.Contains(item.Code)).Select(item => item.Code).ToArray());
+    }
     public void Add(BusinessFormCatalog value) => throw new NotSupportedException();
     public void Remove(BusinessFormCatalog value) => throw new NotSupportedException();
     public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();

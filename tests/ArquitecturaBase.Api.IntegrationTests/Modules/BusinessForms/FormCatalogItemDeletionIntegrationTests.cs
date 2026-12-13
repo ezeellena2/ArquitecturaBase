@@ -64,47 +64,6 @@ public sealed class FormCatalogItemDeletionIntegrationTests(ApiFactory factory)
         Assert.Equal(3, (await ItemsAsync(scenario, scenario.CatalogId)).Length);
     }
 
-    // F16: deletion still takes the global definitions lock before it locks the catalog.
-    [Fact]
-    public async Task Deleting_an_option_waits_for_the_lock_of_the_definitions()
-    {
-        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
-        await scenario.PublishForPreparationAsync(factory, Ct);
-        using var client = scenario.Client();
-        var zones = $"/api/forms/catalogs/{scenario.ZoneCatalogId}";
-        var added = Zones(1);
-        added["items"] = new JsonArray(Item("west", "WEST", "Oeste", "West"));
-        using var adding = await client.PutAsJsonAsync(zones, added, Ct);
-        Assert.Equal(HttpStatusCode.OK, adding.StatusCode);
-        var west = (await adding.ReadJsonAsync()).GetProperty("itemIdentityMap").GetProperty("west").GetGuid();
-        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var holder = scenario.ScopeAsync(async services =>
-        {
-            var drafts = services.GetRequiredService<IFormDraftRepository>();
-            await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async ct =>
-            {
-                await drafts.LockDefinitionsAsync(ct);
-                held.SetResult();
-                await release.Task;
-                return Result.Success();
-            }, CommitPolicy.OnSuccess, Ct);
-            return true;
-        });
-        await held.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-
-        var deleting = client.PutAsJsonAsync(zones, Deleting(Zones(2), west), Ct);
-        await Task.Delay(TimeSpan.FromSeconds(2), Ct);
-        var waited = !deleting.IsCompleted;
-        release.SetResult();
-        using var response = await deleting.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        await holder;
-
-        Assert.True(waited);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(new[] { ("CENTRAL", 1), ("SOUTH", 2) }, await ItemsAsync(scenario, scenario.ZoneCatalogId));
-    }
-
     [Fact]
     public async Task Deleting_an_option_waits_for_a_draft_filtering_by_it_from_a_different_catalog()
     {
@@ -153,6 +112,49 @@ public sealed class FormCatalogItemDeletionIntegrationTests(ApiFactory factory)
         await editing.WaitAsync(TimeSpan.FromSeconds(15), Ct);
         using var response = await deleting!.WaitAsync(TimeSpan.FromSeconds(15), Ct);
         Assert.Equal(["forms"], await UsesAsync(response, "deleteItemIds[0]"));
+    }
+
+    // A5: deleting an option holds only its catalog's lock, which every writer that could name the option takes too; an operation
+    // over every form holding the definitions' lock no longer stops it.
+    [Fact]
+    public async Task Deleting_an_option_can_finish_while_the_definitions_lock_is_held()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        using var client = scenario.Client();
+        var zones = $"/api/forms/catalogs/{scenario.ZoneCatalogId}";
+        var added = Zones(1);
+        added["items"] = new JsonArray(Item("west", "WEST", "Oeste", "West"));
+        using var adding = await client.PutAsJsonAsync(zones, added, Ct);
+        Assert.Equal(HttpStatusCode.OK, adding.StatusCode);
+        var west = (await adding.ReadJsonAsync()).GetProperty("itemIdentityMap").GetProperty("west").GetGuid();
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = scenario.ScopeAsync(async services =>
+        {
+            var drafts = services.GetRequiredService<IFormDraftRepository>();
+            await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async ct =>
+            {
+                await drafts.LockDefinitionsAsync(ct);
+                held.SetResult();
+                await release.Task;
+                return Result.Success();
+            }, CommitPolicy.OnSuccess, Ct);
+            return true;
+        });
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        try
+        {
+            using var deleted = await client.PutAsJsonAsync(zones, Deleting(Zones(2), west), Ct).WaitAsync(TimeSpan.FromSeconds(15), Ct);
+            Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        }
+        finally
+        {
+            release.SetResult();
+            await holder;
+        }
+        Assert.DoesNotContain(await ItemsAsync(scenario, scenario.ZoneCatalogId), item => item.Item1 == "WEST");
     }
 
     private static JsonObject Zones(long revision) => new()

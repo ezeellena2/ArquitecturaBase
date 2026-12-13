@@ -79,6 +79,8 @@ AddHelpdeskConfirmationDays suma `ConfirmationDays` a `HelpdeskSettings` con 7 p
 
 AddFormDocumentProposalRereadThrows (MW4) suma `RereadThrowIds` (`uuid[]`, nullable) a `FormDocumentProposals` para persistir los lanzamientos por documento en la relectura (`MaxThrows = 3`).
 
+AddBusinessFormCatalogResponseCounts (A5) crea en SQL (`FormCatalogResponseCountSql`) las cuentas de respuestas por catálogo y formulario y sus triggers, y las llena bajo lock; no cambia el modelo EF.
+
 AddApplicationUserListingIndexes (EC-2) agrega los dos índices parciales filtrados por `NOT "IsDeleted"` en `AspNetUsers` (`IX_AspNetUsers_NotDeleted_CreatedAtUtc_Id` e `IX_AspNetUsers_NotDeleted_IsActive_CreatedAtUtc_Id`); 100 % aditiva, `Down` sólo los quita.
 
 ## Referencias

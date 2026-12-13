@@ -92,10 +92,12 @@ Las tablas `WhatsAppFlow*` son del otro módulo y se quedan.
    de la lista de arriba (`FormReceivedDocuments` y `FormReceivedDocumentEvents` son la bandeja, `FormDocumentProposals` las
    de DOC6 y `BusinessFormRecordCatalogFields` las columnas de catálogo de las respuestas). Si aparece otra tabla, algo se
    borró de más. El test `FormRemovalGuideTests` compara esta lista con las tablas del modelo del módulo: si el módulo suma una,
-   falla hasta que la guía la nombre y su cuenta. Antes de borrar esas tablas, ejecutá
-   `migrationBuilder.Sql(FormCatalogReferenceSql.Down.ReplaceLineEndings("\n"))` en el `Up`: retira los
-   triggers, funciones y la marca de backfill. Al final del `Down` ejecutá `FormCatalogReferenceSql.Up`
-   con la misma normalización de líneas, después de recrear las tablas.
+   falla hasta que la guía la nombre y su cuenta. Antes de borrar esas tablas, ejecutá en el `Up`
+   `migrationBuilder.Sql(FormCatalogResponseCountSql.Down.ReplaceLineEndings("\n"))` y después
+   `migrationBuilder.Sql(FormCatalogReferenceSql.Down.ReplaceLineEndings("\n"))`: retiran las cuentas de respuestas por
+   catálogo (A5), los triggers, las funciones y la marca de backfill, que EF no modela. Al final del `Down` ejecutá
+   `FormCatalogReferenceSql.Up` y después `FormCatalogResponseCountSql.Up`, con la misma normalización de líneas, después de
+   recrear las tablas.
 
    `Down` las recrea desde el modelo, que no tiene las dos claves diferibles de `BusinessFormCatalogItems`: EF no modela
    la diferibilidad, y las crearon a mano `AddUniqueManualCatalogItemPositions` y `DeferCatalogItemCodeUniqueness`. Sus

@@ -129,6 +129,23 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
     public Task<BusinessFormCatalog?> GetByProposalAsync(Guid id, CancellationToken ct) => Task.FromResult<BusinessFormCatalog?>(null);
     public Task<BusinessFormCatalog?> GetAsync(Guid id, CancellationToken ct) => Task.FromResult(CatalogMissing ? null : Catalog);
     public Task<List<BusinessFormCatalogItem>> ListItemsAsync(Guid id, CancellationToken ct) => Task.FromResult(Items);
+    public Task<List<BusinessFormCatalogItem>> ListItemsByIdAsync(Guid catalogId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        Task.FromResult(Items.Where(item => itemIds.Contains(item.Id)).ToList());
+    public Task<List<BusinessFormCatalogItem>> ListActiveItemsHoldingAsync(Guid catalogId, IReadOnlyCollection<string> containmentJsons,
+        IReadOnlyCollection<Guid> exceptItemIds, CancellationToken ct)
+    {
+        var wanted = containmentJsons.Select(json => FormCatalogFieldPolicy.ReadValues(json).Single()).ToArray();
+        return Task.FromResult(Items.Where(item => item.IsActive && !exceptItemIds.Contains(item.Id)
+            && wanted.Any(pair => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson).TryGetValue(pair.Key, out var value)
+                && JsonElement.DeepEquals(value, pair.Value))).ToList());
+    }
+    public Task<FormCatalogItemFactsRow> FindItemFactsAsync(Guid catalogId, IReadOnlyCollection<string> codes, IReadOnlyCollection<Guid> exceptItemIds,
+        CancellationToken ct)
+    {
+        var wanted = codes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(new FormCatalogItemFactsRow(Items.Count, Items.Count == 0 ? 0 : Items.Max(item => item.Position),
+            Items.Where(item => !exceptItemIds.Contains(item.Id) && wanted.Contains(item.Code)).Select(item => item.Code).ToArray()));
+    }
     public Task LockKeyAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<Guid?> FindIdByKeyAsync(string key, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
     public Task LockAsync(Guid id, CancellationToken ct) { Locks.Add(id); return Task.CompletedTask; }

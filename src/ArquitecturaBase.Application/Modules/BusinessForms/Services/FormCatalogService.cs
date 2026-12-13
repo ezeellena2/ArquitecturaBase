@@ -23,7 +23,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (original.IsFailure) return original.Error;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
         var result = await unitOfWork.ExecuteInTransactionAsync(ct => CreateCoreAsync(request, ct), CommitPolicy.OnSuccess, cancellationToken);
-        return await WithUsageAndDeletionAsync(result, access.Value, canReadForms, cancellationToken);
+        return await DescribeSavedAsync(result, access.Value, canReadForms, cancellationToken);
     }
 
     public async Task<Result<FormCatalogSaveResponse>> UpdateManualAsync(Guid id, UpdateManualCatalogRequest request, CancellationToken cancellationToken)
@@ -33,7 +33,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, cancellationToken);
         var result = await unitOfWork.ExecuteInTransactionAsync(ct => UpdateCoreAsync(id, request, ct), CommitPolicy.OnSuccess, cancellationToken);
-        return await WithUsageAndDeletionAsync(result, access.Value, canReadForms, cancellationToken);
+        return await DescribeSavedAsync(result, access.Value, canReadForms, cancellationToken);
     }
 
     public async Task<Result> DeleteAsync(Guid id, DeleteFormCatalogRequest request, CancellationToken cancellationToken)
@@ -128,7 +128,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         return summary.PresentationCheck;
     }
 
-    private async Task<Result<FormCatalogSaveResponse>> CreateCoreAsync(CreateManualCatalogRequest request, CancellationToken ct)
+    private async Task<Result<FormCatalogSaved>> CreateCoreAsync(CreateManualCatalogRequest request, CancellationToken ct)
     {
         var name = FormCatalogProposalPolicy.Texts(request.Name);
         var description = FormCatalogProposalPolicy.Texts(request.Description);
@@ -143,39 +143,32 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
             return await ReplayAsync(existing, request, ct);
         if (request.RequestId is { } created) catalog.AssignCreationRequest(created);
         var canReadForms = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.Read, ct);
-        var fields = await fieldRecorder.PrepareAsync(catalog, [], request.Fields, request.Presentation, [], canReadForms, ct);
+        var fields = await fieldRecorder.PrepareAsync(catalog, [], request.Fields, request.Presentation, [], canReadForms, ct, request.Items);
         if (fields.IsFailure) return fields.Error;
         var recorded = recorder.Record(catalog, [], request.Items!, fieldContext: fields.Value.Context);
         if (recorded.IsFailure) return recorded.Error;
         repository.Add(catalog);
-        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count) with
-        {
-            Proposal = await FormCatalogProposalPresentation.ReadAsync(catalog.ProposalEvidenceJson, catalog.ProposalState,
-                catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct),
-        }, catalog.FieldsJson,
-            catalog.PresentationJson, FormCatalogFieldPresentation.ToRows(recorded.Value.Items), reader, canReadForms, ct, fields.Value.Context.Sources);
-        return new FormCatalogSaveResponse(detail, recorded.Value.IdentityMap, fields.Value.IdentityMap);
+        return await SavedAsync(catalog, recorded.Value.Count, recorded.Value.IdentityMap, fields.Value.IdentityMap, ct);
     }
 
     // F24: the catalog a repeated creation made before, with the identities its items and fields took (an option by its code, a field by
-    // its key). It answers only a request the catalog still matches; any other content under the same id is a conflict.
-    private async Task<Result<FormCatalogSaveResponse>> ReplayAsync(BusinessFormCatalog existing, CreateManualCatalogRequest request, CancellationToken ct)
+    // its key). It answers only a request the catalog still matches; any other content under the same id is a conflict. Every option is
+    // read because the request sends them all.
+    private async Task<Result<FormCatalogSaved>> ReplayAsync(BusinessFormCatalog existing, CreateManualCatalogRequest request, CancellationToken ct)
     {
         var items = await repository.ListItemsAsync(existing.Id, ct);
         if (!FormCatalogCreationReplayPolicy.Matches(existing, items, request)) return FormDefinitionErrors.RequestConflict;
-        var detail = await GetAsync(existing.Id, ct);
-        if (detail.IsFailure) return detail.Error;
         var byCode = items.ToDictionary(item => item.Code, StringComparer.OrdinalIgnoreCase);
         var byKey = FormCatalogFieldPolicy.ReadFields(existing.FieldsJson).ToDictionary(field => field.Key, StringComparer.Ordinal);
-        return new FormCatalogSaveResponse(detail.Value,
+        return await SavedAsync(existing, items.Count,
             request.Items!.ToDictionary(sent => sent!.LocalId!, sent => byCode[sent!.Code!.Trim()].Id, StringComparer.Ordinal),
-            (request.Fields ?? []).ToDictionary(sent => sent!.LocalId!, sent => byKey[sent!.Key!].Id, StringComparer.Ordinal));
+            (request.Fields ?? []).ToDictionary(sent => sent!.LocalId!, sent => byKey[sent!.Key!].Id, StringComparer.Ordinal), ct);
     }
 
-    private async Task<Result<FormCatalogSaveResponse>> UpdateCoreAsync(Guid id, UpdateManualCatalogRequest request, CancellationToken ct)
+    private async Task<Result<FormCatalogSaved>> UpdateCoreAsync(Guid id, UpdateManualCatalogRequest request, CancellationToken ct)
     {
-        // F16: deleting an option takes the definitions' lock first, in the capture's order, so no rule, suggestion or response saves one it names.
-        if (request.DeleteItemIds is { Count: > 0 }) await repository.LockDefinitionsAsync(ct);
+        // F16 (A5): deleting an option holds only the catalog's lock. A response, a draft, rules, suggestions, another catalog's option
+        // or a person's data that names one takes that lock too before saving, so none saves it between the check and the deletion.
         await LockCatalogsAsync(id, request.Fields, ct);
         var access = await accessGuard.CheckAsync(true, ct);
         if (access.IsFailure) return access.Error;
@@ -187,25 +180,85 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var original = FormCatalogOriginalTextPolicy.Validate(catalog.OriginalCulture, request.Name, request.Items, request.Fields);
         if (original.IsFailure) return original.Error;
         if (request.IsActive == false && catalog.IsActive && await reader.ExistsSourceUsageAsync(id, ct)) return FormCatalogErrors.SourceInUse;
-        var storedItems = await repository.ListItemsAsync(id, ct);
-        var deletion = await CheckDeletionAsync(id, storedItems, request, ct);
-        if (deletion.IsFailure) return deletion.Error;
-        // The fields are checked against the options that stay: a deleted one does not need to convert or be unique.
-        var keptItems = storedItems.Where(item => request.DeleteItemIds?.Contains(item.Id) != true).ToList();
-        var fields = await fieldRecorder.PrepareAsync(catalog, keptItems, request.Fields, request.Presentation, request.ConfirmFieldRemovals, canReadForms, ct);
-        if (fields.IsFailure) return fields.Error;
-        var recorded = recorder.Record(catalog, storedItems, request.Items!, request.Moves, request.Sort, fields.Value.Context, request.DeleteItemIds);
+        // EC-7: a save whose fields keep every stored value valid reads only the options it changes; ordering, deleting or a field
+        // change that reviews the stored values reads them all.
+        var partial = request is { Moves: null or { Count: 0 }, Sort: null, DeleteItemIds: null or { Count: 0 } }
+            && FormCatalogFieldPolicy.KeepsStoredValues(FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson), request.Fields);
+        var recorded = partial ? await RecordChangedItemsAsync(catalog, request, canReadForms, ct) : await RecordAllItemsAsync(catalog, request, canReadForms, ct);
         if (recorded.IsFailure) return recorded.Error;
         var updated = catalog.UpdateManual(request.ExpectedRevision!.Value, FormCatalogProposalPolicy.Texts(request.Name), FormCatalogProposalPolicy.Texts(request.Description), request.IsActive);
         if (updated.IsFailure) return updated.Error;
-        var detail = await FormCatalogFieldPresentation.DescribeAsync(Map(catalog, recorded.Value.Items.Count) with
+        return await SavedAsync(catalog, recorded.Value.Items.Count, recorded.Value.Items.IdentityMap, recorded.Value.FieldIdentityMap, ct);
+    }
+
+    private async Task<Result<FormCatalogItemsSaved>> RecordAllItemsAsync(BusinessFormCatalog catalog, UpdateManualCatalogRequest request,
+        bool canReadForms, CancellationToken ct)
+    {
+        var storedItems = await repository.ListItemsAsync(catalog.Id, ct);
+        var deletion = await CheckDeletionAsync(catalog.Id, storedItems, request, ct);
+        if (deletion.IsFailure) return deletion.Error;
+        // The fields are checked against the options that stay: a deleted one does not need to convert or be unique.
+        var keptItems = storedItems.Where(item => request.DeleteItemIds?.Contains(item.Id) != true).ToList();
+        var fields = await fieldRecorder.PrepareAsync(catalog, keptItems, request.Fields, request.Presentation, request.ConfirmFieldRemovals,
+            canReadForms, ct, request.Items);
+        if (fields.IsFailure) return fields.Error;
+        var context = await fieldRecorder.WithConversionSourcesAsync(fields.Value.Context, ct);
+        var recorded = recorder.Record(catalog, storedItems, request.Items!, request.Moves, request.Sort, context, request.DeleteItemIds);
+        if (recorded.IsFailure) return recorded.Error;
+        return new FormCatalogItemsSaved(recorded.Value, fields.Value.IdentityMap);
+    }
+
+    // EC-7: the options this save changes, the active ones a unique value of theirs could repeat and, from SQL, how many options there
+    // are, the last position and the codes the rest hold. No field rule changed, so the other stored values stay valid.
+    private async Task<Result<FormCatalogItemsSaved>> RecordChangedItemsAsync(BusinessFormCatalog catalog, UpdateManualCatalogRequest request,
+        bool canReadForms, CancellationToken ct)
+    {
+        var inputs = request.Items!;
+        var changedIds = inputs.Where(item => item!.ItemId is not null).Select(item => item!.ItemId!.Value).Distinct().ToArray();
+        var changed = changedIds.Length == 0 ? [] : await repository.ListItemsByIdAsync(catalog.Id, changedIds, ct);
+        var items = changed.Concat(await ListUniqueHoldersAsync(catalog, changed, inputs, ct)).ToList();
+        var fields = await fieldRecorder.PrepareAsync(catalog, items, request.Fields, request.Presentation, request.ConfirmFieldRemovals,
+            canReadForms, ct, inputs);
+        if (fields.IsFailure) return fields.Error;
+        var facts = await repository.FindItemFactsAsync(catalog.Id, inputs.Select(item => item!.Code!.Trim()).ToArray(), changedIds, ct);
+        var recorded = recorder.Record(catalog, items, inputs, fieldContext: fields.Value.Context, facts: facts);
+        if (recorded.IsFailure) return recorded.Error;
+        return new FormCatalogItemsSaved(recorded.Value, fields.Value.IdentityMap);
+    }
+
+    // The active options outside the save that hold a value an option of the save takes in a unique field: the only ones a repeat can
+    // involve, since the stored values were unique and no rule changed.
+    private async Task<IReadOnlyList<BusinessFormCatalogItem>> ListUniqueHoldersAsync(BusinessFormCatalog catalog,
+        IReadOnlyList<BusinessFormCatalogItem> changed, IReadOnlyList<FormCatalogManualItemSaveRequest?> inputs, CancellationToken ct)
+    {
+        var unique = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson).Where(field => field.IsActive && field.Unique).ToArray();
+        if (unique.Length == 0) return [];
+        var stored = changed.ToDictionary(item => item.Id, item => FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson));
+        var containments = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var input in inputs)
+        {
+            var values = input!.ItemId is { } itemId && stored.TryGetValue(itemId, out var saved) ? saved : new Dictionary<string, JsonElement>();
+            foreach (var field in unique)
+            {
+                var key = field.Id.ToString("D");
+                var raw = input.Fields is { } sent && sent.TryGetValue(key, out var value) ? value
+                    : values.TryGetValue(key, out var kept) ? FormCatalogFieldPolicy.Input(kept) : null;
+                if (FormCatalogFieldPolicy.Normalize(field with { Required = false }, raw) is { IsSuccess: true, Value: { } canonical })
+                    containments.Add(JsonSerializer.Serialize(new Dictionary<string, JsonElement> { [key] = canonical }, JsonSerializerOptions.Web));
+            }
+        }
+        return containments.Count == 0 ? [] : await repository.ListActiveItemsHoldingAsync(catalog.Id, containments, [.. changed.Select(item => item.Id)], ct);
+    }
+
+    private async Task<FormCatalogSaved> SavedAsync(BusinessFormCatalog catalog, int itemsCount, IReadOnlyDictionary<string, Guid> itemIdentityMap,
+        IReadOnlyDictionary<string, Guid> fieldIdentityMap, CancellationToken ct) =>
+        new(Map(catalog, itemsCount) with
         {
             Proposal = await FormCatalogProposalPresentation.ReadAsync(catalog.ProposalEvidenceJson, catalog.ProposalState,
                 catalog.ProposalDecidedByUserId, catalog.ProposalDecidedAtUtc, users, ct),
-        }, catalog.FieldsJson,
-            catalog.PresentationJson, FormCatalogFieldPresentation.ToRows(recorded.Value.Items), reader, canReadForms, ct, fields.Value.Context.Sources);
-        return new FormCatalogSaveResponse(detail, recorded.Value.IdentityMap, fields.Value.IdentityMap);
-    }
+        }, catalog.FieldsJson, catalog.PresentationJson, itemIdentityMap, fieldIdentityMap);
+
+    private sealed record FormCatalogItemsSaved(FormCatalogItemsRecorded Items, IReadOnlyDictionary<string, Guid> FieldIdentityMap);
 
     // Only an option nothing uses is deleted: no response chose it, no option's field or person's data holds it and no filter
     // or condition of a form names it. Otherwise it can only be deactivated. Read under the catalog lock.
@@ -263,16 +316,24 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         foreach (var catalogId in sourceIds.Append(id).Distinct().Order()) await repository.LockAsync(catalogId, ct);
     }
 
-    private async Task<Result<FormCatalogSaveResponse>> WithUsageAndDeletionAsync(Result<FormCatalogSaveResponse> result, Guid actor,
+    // The detail of a saved catalog, completed after the commit as GET does: the option counts and the presentation check are read in
+    // SQL over every option, so the save itself holds only the options it changes (EC-7).
+    private async Task<Result<FormCatalogSaveResponse>> DescribeSavedAsync(Result<FormCatalogSaved> result, Guid actor,
         bool canReadForms, CancellationToken cancellationToken)
     {
         if (result.IsFailure) return result.Error;
-        var response = result.Value;
-        int? usageCount = canReadForms ? await reader.CountUsageAsync(response.Catalog.Id, cancellationToken) : null;
-        var state = response.Catalog.Proposal is { State: var s } ? Enum.Parse<BusinessFormCatalogProposalState>(s) : (BusinessFormCatalogProposalState?)null;
-        var deletion = await DescribeDeletionAsync(response.Catalog.Id, response.Catalog.Kind, state, response.Catalog.Revision,
-            response.Catalog.ItemsCount, actor, canReadForms, cancellationToken);
-        return response with { Catalog = response.Catalog with { UsageCount = usageCount, Deletion = deletion } };
+        var saved = result.Value;
+        var fields = FormCatalogFieldPolicy.ReadFields(saved.FieldsJson);
+        var presentation = FormCatalogFieldPresentation.Read(saved.PresentationJson);
+        var summary = saved.FieldsJson is null && presentation is null ? null : await reader.FindDetailSummaryAsync(saved.Detail.Id,
+            FormCatalogFieldPresentation.SummaryRequest(saved.Detail, fields, presentation), cancellationToken);
+        var catalog = await FormCatalogFieldPresentation.DescribeAsync(saved.Detail, fields, presentation, [], reader, canReadForms,
+            cancellationToken, summary: summary);
+        int? usageCount = canReadForms ? await reader.CountUsageAsync(catalog.Id, cancellationToken) : null;
+        var state = catalog.Proposal is { State: var s } ? Enum.Parse<BusinessFormCatalogProposalState>(s) : (BusinessFormCatalogProposalState?)null;
+        var deletion = await DescribeDeletionAsync(catalog.Id, catalog.Kind, state, catalog.Revision, catalog.ItemsCount, actor, canReadForms,
+            cancellationToken);
+        return new FormCatalogSaveResponse(catalog with { UsageCount = usageCount, Deletion = deletion }, saved.ItemIdentityMap, saved.FieldIdentityMap);
     }
 
     private async Task<FormCatalogDeletionResponse?> DescribeDeletionAsync(Guid id, string kind, BusinessFormCatalogProposalState? proposalState,
