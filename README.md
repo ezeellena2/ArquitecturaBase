@@ -4,6 +4,8 @@ Plantilla base para aplicaciones web con .NET 10, Aspire, React, PostgreSQL y Re
 
 Este README dice cómo levantar el proyecto, cómo probarlo y dónde está el resto de la documentación. La arquitectura vigente es [`docs/architecture/backend.md`](docs/architecture/backend.md), y las reglas para trabajar en el código, [`AGENTS.md`](AGENTS.md). Las [features](docs/features/) describen los contratos funcionales actuales; el [diseño inicial](docs/specs/2026-09-18-arquitectura-base-design.md) conserva la procedencia histórica.
 
+El [sitio de documentación Mintlify](docs/sitio/README.md) reúne guías de uso, desarrollo y operación y explica cómo previsualizarlo y publicarlo.
+
 ## Módulos opcionales
 
 WhatsApp, Formularios, IA y ARCA viven en `Modules/<Módulo>` de cada proyecto y se pueden quitar: el núcleo no los nombra ([módulos](docs/architecture/backend.md#módulos-opcionales)).

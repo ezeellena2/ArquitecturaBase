@@ -1,0 +1,10 @@
+---
+title: Identidad, permisos y datos sensibles
+description: Límites de sesión, secretos y auditoría.
+---
+
+La identidad permite ingresar por los métodos habilitados y OpenIddict emite los tokens. Los permisos efectivos no viajan en el token: se consultan por pedido a partir de los roles y del catálogo activo. Una ruta sin sesión devuelve 401 y una cuenta sin permiso recibe 403.
+
+Los códigos, tokens, secretos, enlaces de ingreso y números de teléfono completos no deben aparecer en logs. Los secretos de producción se proporcionan por el entorno o un gestor de secretos. Los certificados de firma y cifrado de OpenIddict y las claves de Data Protection requieren una estrategia de conservación y rotación apropiada para la instalación.
+
+Los datos personales y archivos tienen reglas de retención y acceso específicas. Antes de agregar una integración, revisá sus permisos, límites y efectos externos. [Identidad](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/identidad.md), [despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md) y [protección de claves](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0016-proteccion-de-claves-data-protection.md).

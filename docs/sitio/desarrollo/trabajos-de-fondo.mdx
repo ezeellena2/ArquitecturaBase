@@ -1,0 +1,10 @@
+---
+title: Trabajos de fondo
+description: Mensajes durables y tareas programadas.
+---
+
+Wolverine procesa mensajes para trabajo que se activa por una operación. Hangfire administra tareas que dependen del reloj, como retenciones y limpieza. Los mensajes se registran dentro de la transacción del caso de uso; las fallas y reintentos tienen tratamiento operativo.
+
+El panel de Hangfire está protegido por la sesión y el permiso de administración de configuración. Un trabajo pendiente o una alerta de salud necesita diagnóstico: que el proceso esté encendido no demuestra que un proveedor externo haya completado una operación.
+
+El [ADR de mensajería y jobs](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md) y la [arquitectura](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md) describen las garantías y excepciones.

@@ -1,0 +1,13 @@
+---
+title: Preparar la conexión con ARCA
+description: Credenciales, estado y comprobación de la conexión fiscal.
+---
+
+La configuración requiere el módulo habilitado y los permisos para administrar la conexión. La persona responsable debe disponer de los datos de la empresa, certificados y autorizaciones exigidos por el servicio de ARCA que vaya a utilizar.
+
+1. Revisá el ambiente y prepará el certificado y la delegación según la [guía de ARCA](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/configurar-arca.md).
+2. Cargá la conexión desde la configuración correspondiente y elegí las familias de servicios necesarias.
+3. Ejecutá la prueba disponible y revisá el estado informado antes de habilitar operaciones.
+4. Controlá los avisos de vencimiento y renová el certificado antes de que deje de ser válido.
+
+Una conexión guardada no demuestra que ARCA acepte la autorización ni que se haya emitido un comprobante. Si una emisión tiene resultado incierto, revisá su estado antes de repetirla: una segunda solicitud puede tener efectos fiscales. [Estados y reglas de emisión](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/arca.md).

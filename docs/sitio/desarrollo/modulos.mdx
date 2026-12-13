@@ -1,0 +1,10 @@
+---
+title: Módulos opcionales
+description: Cómo se aíslan y habilitan las capacidades opcionales.
+---
+
+Los módulos viven bajo `Modules/<Módulo>` en las capas que necesitan. El núcleo no depende de un módulo y los módulos no dependen directamente entre sí; la composición ocurre en la aplicación. Los puertos permiten que el núcleo funcione cuando una capacidad opcional falta.
+
+El despliegue puede deshabilitar módulos por instalación. Al hacerlo se retiran sus capacidades y rutas, mientras el esquema y los datos se conservan. Quitar el código de un módulo es una operación diferente y puede requerir una migración.
+
+Consultá [módulos en la arquitectura](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md#módulos-opcionales) y la [guía por instalación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/modulos-por-instalacion.md).

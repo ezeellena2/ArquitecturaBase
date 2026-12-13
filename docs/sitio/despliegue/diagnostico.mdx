@@ -1,0 +1,16 @@
+---
+title: Diagnosticar la instalación
+description: Qué revisar cuando el sistema o una integración falla.
+---
+
+## La aplicación no inicia
+
+Revisá la configuración obligatoria del ambiente, las conexiones y los logs de arranque. Contrastá el estado de la base y las migraciones con el pipeline. No pegues secretos ni cadenas completas en un informe.
+
+## Hay una alerta de salud
+
+Distinguí `/alive`, que ayuda a saber si el proceso responde, de `/health`, que incluye dependencias. Un estado degradado necesita revisar el componente informado: por ejemplo Redis, una cola de mensajes o el registro de jobs. El panel de Hangfire muestra la programación y las ejecuciones para cuentas autorizadas.
+
+## Un proveedor no respondió
+
+Consultá el estado de la operación, la configuración y los logs sanitizados. Una operación en cola no equivale a una entrega; un resultado incierto requiere investigar antes de repetir un efecto externo. Para la puesta en marcha y la lista de controles, seguí [Despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md).

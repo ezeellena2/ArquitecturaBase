@@ -1,0 +1,12 @@
+---
+title: Reglas del backend
+description: Borde HTTP, permisos, guardado y errores.
+---
+
+- Los controllers adaptan HTTP y llaman servicios; no consultan directamente repositorios o EF.
+- La autorización se expresa mediante permisos. Sin sesión corresponde 401; sin permiso, 403.
+- Los casos de uso que escriben usan la unidad de trabajo con un límite transaccional explícito.
+- Las reglas esperables devuelven resultados y errores declarados en Domain; los fallos inesperados se tratan como errores de infraestructura o defectos.
+- La persistencia de negocio se accede mediante repositorios o lectores; las consultas no salen como `IQueryable`.
+
+Para el detalle y los casos especiales, leé [AGENTS.md](https://github.com/ezeellena2/ArquitecturaBase/blob/main/AGENTS.md) y la [arquitectura del backend](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md).

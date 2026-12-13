@@ -1,0 +1,16 @@
+---
+title: Agregar un área de negocio
+description: Un recorrido desde el modelo hasta la ruta y sus pruebas.
+---
+
+Antes de crear piezas, leé las instrucciones de cada carpeta y buscá un flujo existente que resuelva una necesidad comparable. Roles es el área de referencia; para una entidad propia, la receta usa también `SystemSettings`.
+
+1. Definí entidad, reglas y errores en Domain, junto con las pruebas de sus comportamientos.
+2. Configurá la entidad en Infrastructure y generá una migración si cambia el modelo persistido. Revisá tanto `Up` como `Down` y el snapshot.
+3. Definí los permisos necesarios, sus descripciones en ambos idiomas y las pruebas del catálogo.
+4. Agregá contratos, validación y servicio en Application. Los puertos de persistencia separan las lecturas de las modificaciones.
+5. Implementá repositorios y lectores en Infrastructure; registralos en la composición de su capa.
+6. Agregá el contrato HTTP y el controller MVC, autorizá cada ruta y registrala en el inventario explícito de rutas.
+7. Probá reglas, permisos, persistencia y rutas; revisá también el front y las instrucciones del área.
+
+Los listados nuevos usan paginado y orden estable; no copies el `/paged` histórico de Roles. Una operación de escritura usa un límite de unidad de trabajo. La [receta completa de catorce pasos](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/agregar-un-area.md) detalla archivos, ejemplos y pruebas por etapa.

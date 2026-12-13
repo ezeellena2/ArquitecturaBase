@@ -1,0 +1,24 @@
+---
+title: Hangfire y trabajos programados
+description: Horarios UTC, propósito y comprobaciones operativas.
+---
+
+Hangfire ejecuta trabajo por reloj. Los horarios siguientes son UTC y describen el código de la plantilla: la disponibilidad de cada trabajo depende de su registro y del módulo correspondiente. Consultá el panel protegido en `/hangfire` con una cuenta que tenga el permiso de administración de configuración.
+
+| Trabajo | Horario UTC | Función |
+| --- | --- | --- |
+| `queued-deliveries-retention` | Cada hora, minuto 00 | Retención de entregas en cola. |
+| `identity-retention` | Configurable | Retención de datos del ingreso, según su configuración. |
+| `private-file-cleanup` | Cada hora, minuto 15 | Revisa archivos privados sin referencia antes de limpiarlos. |
+| `whatsapp-message-retention` | Diario, 02:30 | Aplica la retención configurada al contenido local de mensajes. |
+| `ai-assistant-retention` | Cada hora, minuto 10 | Aplica la retención de datos del asistente. |
+| `arca-certificate-notice` | Cada hora, minuto 05 | Busca certificados próximos a vencer y genera los avisos correspondientes. |
+| `helpdesk-jira-sync` | Cada dos minutos | Solicita la sincronización de Soporte con Jira. |
+| `helpdesk-closed-request-retention` | Diario, 02:45 | Aplica la retención a pedidos cerrados de Soporte. |
+| `form-catalog-feeds` | Cada cinco minutos | Revisa la actualización de catálogos externos de Formularios. |
+| `form-draft-retention` | Cada quince minutos | Limpia comprobantes vencidos del guardado de borradores. |
+| `form-received-document-retention` | Cada hora, minuto 20 | Aplica la retención a documentos recibidos. |
+
+La frecuencia no implica necesariamente una llamada externa en cada ejecución. Los plazos funcionales se configuran según el dueño del dato. Revisá los logs, el estado del job y la conexión del proveedor antes de repetir una operación. El registro al iniciar vuelve a establecer la programación: borrar un job desde el panel no equivale a cambiar su configuración de forma permanente.
+
+La implementación y las garantías están en [Jobs](https://github.com/ezeellena2/ArquitecturaBase/tree/main/src/ArquitecturaBase.Infrastructure/Jobs), los módulos y el [ADR 0039](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).

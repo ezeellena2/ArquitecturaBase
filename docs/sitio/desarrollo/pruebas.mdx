@@ -1,0 +1,15 @@
+---
+title: Compilar y probar
+description: Verificación de cambios en backend y front.
+---
+
+Desde la raíz del backend:
+
+```powershell
+dotnet build ArquitecturaBase.slnx
+dotnet test
+```
+
+Los tests unitarios cubren reglas y servicios; ArchitectureTests controla límites y convenciones; las pruebas de integración usan la Api y contenedores para observar rutas y persistencia. Docker debe estar disponible para las pruebas que lo requieren.
+
+El alcance de cada corte y del cierre está en [validar un cambio](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/validar-un-cambio.md). Las pruebas simuladas no acreditan por sí solas el funcionamiento de proveedores externos.

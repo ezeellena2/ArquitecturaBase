@@ -1,0 +1,10 @@
+---
+title: Contratos HTTP y errores
+description: Cómo entra una petición y cómo se responde.
+---
+
+Las rutas de negocio usan controllers MVC bajo `api/<recurso>`. El controller recibe un contrato HTTP, llama a una interfaz de servicio y transforma su resultado en una respuesta. Las entradas sensibles no deben exponer su contenido en `ToString()`.
+
+Una regla de negocio esperable devuelve `Result` o `Result<T>`. Los errores se declaran en Domain con códigos estables y sus textos se traducen en los recursos. Las respuestas usan ProblemDetails; una validación informa sus errores y una falla inesperada incluye un identificador de traza para investigarla.
+
+Cada ruta integra el inventario explícito y tiene pruebas. Los DTO, OpenAPI y ejemplos exportados son el contrato con el front: cuando cambian, revisá su consumidor y sus guardas. [Borde HTTP](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md#borde-http) y [contratos HTTP](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0002-contratos-http.md).

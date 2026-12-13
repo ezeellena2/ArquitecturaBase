@@ -1,0 +1,17 @@
+---
+title: Recorridos de prueba
+description: Elegí un flujo y prepará las condiciones para comprobarlo.
+---
+
+Usá un entorno de pruebas y cuentas con permisos adecuados. Los módulos, canales y proveedores necesarios deben estar habilitados para cada recorrido. Anotá qué ambiente y datos usaste, qué observaste y qué parte quedó sin probar.
+
+| Flujo | Preparación | Resultado a comprobar |
+| --- | --- | --- |
+| Ingreso | Cuenta activa y acceso a un método habilitado | La persona entra; un código inválido no abre sesión. |
+| Roles | Una cuenta administradora y otra con permisos limitados | El cambio se refleja en el acceso; las acciones no autorizadas se rechazan. |
+| Formularios | Módulo, permisos y formulario de prueba | Se publica una versión válida, se carga y se consulta una respuesta. |
+| WhatsApp | Canal de prueba configurado y contacto autorizado | Se observa el estado real de la salida y la respuesta del canal. |
+| Asistente | Proveedor y capacidad habilitados | Una consulta respeta permisos y una propuesta no cambia datos antes de confirmarse. |
+| Soporte | Módulo y conexión de prueba | El pedido muestra su estado y se puede consultar su evolución. |
+
+Los tests automáticos y simulaciones respaldan sólo lo que ejecutan. Una prueba contra Meta, correo, Jira o un proveedor de IA requiere ese servicio y sus credenciales de prueba. Para la verificación técnica, seguí [Validar un cambio](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/validar-un-cambio.md).

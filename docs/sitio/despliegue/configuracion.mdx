@@ -1,0 +1,10 @@
+---
+title: Configuración y diagnóstico
+description: Dependencias y comprobaciones para una instalación.
+---
+
+Antes de poner en servicio una instalación, revisá la configuración obligatoria del ambiente, PostgreSQL, Redis, certificados, protección de datos, proxy y los proveedores que estén habilitados. Los secretos se entregan mediante los mecanismos del entorno, no se agregan al repositorio.
+
+Los health checks, logs, trazas y panel de tareas ayudan a detectar fallas. Un estado degradado requiere revisar el componente señalado; las integraciones externas requieren además comprobar sus credenciales y su estado real.
+
+Para la lista completa y los procedimientos, consultá [Despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md), [Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/README.md) y [módulos por instalación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/modulos-por-instalacion.md).

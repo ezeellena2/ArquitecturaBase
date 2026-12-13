@@ -1,0 +1,12 @@
+---
+title: Preparar el entorno
+description: Requisitos y arranque del backend y el front.
+---
+
+El backend usa .NET 10, Aspire, PostgreSQL y Redis. El front React vive en el repositorio vecino `ArquitecturaBaseFront`.
+
+1. Instalá el SDK fijado en `global.json`, Aspire CLI y las dependencias del front; prepará Docker Desktop y el certificado HTTPS local.
+2. Desde la raíz del backend, ejecutá `aspire run`. Aspire inicia la Api, sus dependencias y el front.
+3. Abrí la dirección del front que muestra el entorno. Al terminar, ejecutá `aspire stop` para liberar los recursos del AppHost.
+
+Los requisitos, versiones, configuración local y solución de problemas están en el [README del proyecto](https://github.com/ezeellena2/ArquitecturaBase#readme). Antes de cambiar código leé las instrucciones de las carpetas afectadas.

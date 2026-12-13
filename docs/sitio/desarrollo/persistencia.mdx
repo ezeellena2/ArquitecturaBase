@@ -1,0 +1,10 @@
+---
+title: Persistencia y transacciones
+description: Repositorios, lectores y límites de escritura.
+---
+
+Un servicio coordina el caso de uso; no depende de EF Core. Los repositorios recuperan entidades seguidas para modificarlas, mientras los lectores proyectan lo necesario para consultas. `IQueryable` queda dentro de Infrastructure.
+
+Cada método público que escribe ejecuta su trabajo mediante `IUnitOfWork.ExecuteInTransactionAsync` con la política de commit correspondiente. La política habitual guarda en caso de éxito; `OnAnyResult` se reserva para cuando un resultado fallido también debe persistir información. La transacción debe incluir las comprobaciones y los locks que protegen el cambio.
+
+Las entidades auditables y de borrado lógico usan interceptores; no se las modifica con operaciones masivas que los salteen. Los listados aplican paginado y orden con desempate único. Consultá [una sola forma de guardar](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md#una-sola-forma-de-guardar) y los [nombres de repositorios y lectores](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0008-nombres-de-repositorios-y-lectores.md).

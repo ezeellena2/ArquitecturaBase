@@ -1,0 +1,13 @@
+---
+title: Conectar una base externa
+description: Guardá una conexión SQL Server y comprobá su acceso.
+---
+
+Con el módulo habilitado y permisos de administración, entrá a **Administración › Configuración › Bases externas**. Prepará el servidor, la base, el usuario y la contraseña, además de los datos de TLS y del túnel si corresponde.
+
+1. Creá la conexión con un nombre reconocible y completá el destino y sus credenciales.
+2. Guardá y usá **Probar conexión**. La prueba verifica el acceso y los permisos que observa; muestra el resultado y su duración.
+3. Si cambiás el destino, la credencial o el tiempo límite, volvé a probar: la comprobación anterior ya no acredita la configuración nueva.
+4. Si otra persona cambió la conexión mientras la editabas, actualizá y revisá sus datos antes de volver a guardar.
+
+La conexión está orientada a lectura; un resultado sin verificar no demuestra que todos los permisos sean correctos. Para conexiones detrás de un túnel, seguí el procedimiento y la validación de certificado de la [guía del túnel](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/conectar-base-externa-por-tunel.md). [Reglas de bases externas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/bases-externas.md).

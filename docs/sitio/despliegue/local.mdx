@@ -1,0 +1,14 @@
+---
+title: Levantar en local
+description: Prepará las dependencias y verificá el arranque.
+---
+
+Desde la raíz del backend, con Docker Desktop encendido y el front en el repositorio vecino, ejecutá:
+
+```powershell
+aspire run
+```
+
+El dashboard de Aspire muestra los recursos, sus direcciones y logs. En desarrollo, la Api aplica las migraciones al iniciar; PostgreSQL conserva su volumen y Redis usa el recurso configurado por Aspire. Abrí la dirección del front y comprobá el acceso y las funciones que necesites.
+
+Para terminar, ejecutá `aspire stop`. Si Redis no responde, revisá los logs de `cache` y `api`: que un contenedor figure iniciado no demuestra que la Api pueda conectarse. Consultá requisitos y solución de problemas en el [README](https://github.com/ezeellena2/ArquitecturaBase#readme).

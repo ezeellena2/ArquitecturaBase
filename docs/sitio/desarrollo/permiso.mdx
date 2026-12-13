@@ -1,0 +1,14 @@
+---
+title: Agregar un permiso
+description: Catálogo, textos, rutas y comprobaciones.
+---
+
+Un permiso identifica una acción, por ejemplo ver o administrar un área. Los controllers piden permisos, no roles. El catálogo compone los permisos del núcleo y los aportes de módulos instalados.
+
+1. Declará el código en Domain y sumalo a `All`. Si una acción necesita el permiso de lectura de su propia área, declaralo en `Includes`.
+2. Agregá nombre y descripción en los recursos en español e inglés.
+3. Protegé la acción MVC con `HasPermission` o, si alcanza cualquiera de varias alternativas, `HasAnyPermission`.
+4. Actualizá las pruebas de catálogo, inclusión y autorización que corresponden. Comprobá 401 sin sesión y 403 con sesión sin permiso.
+5. Revisá que el front ofrezca la acción con la misma condición y que sus contratos estén actualizados.
+
+En un módulo opcional, código, recursos y fuente de catálogo viven en ese módulo; el núcleo no lo nombra. El seed agrega permisos del catálogo a Admin al iniciar. Los permisos efectivos se leen en cada pedido, no se invalidan en Redis. [Pasos y trampas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/permiso-nuevo.md).

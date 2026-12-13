@@ -1,0 +1,18 @@
+---
+title: Arquitectura
+description: Capas, dependencias y recorrido de una petición.
+---
+
+El backend separa modelo, casos de uso, infraestructura y borde HTTP. El front es un proyecto independiente que se sirve desde el mismo origen en el despliegue.
+
+| Proyecto | Responsabilidad |
+| --- | --- |
+| Domain | Entidades y reglas puras del dominio. |
+| Application | Servicios, contratos, validación y coordinación. |
+| Infrastructure | Persistencia, proveedores y adaptadores técnicos. |
+| Api | Controllers, contratos HTTP, autorización y composición. |
+| AppHost | Orquestación de los recursos con Aspire. |
+
+Una petición de negocio sigue el recorrido controller → interfaz de servicio → servicio → repositorio, lector o integración. Las escrituras se guardan mediante la unidad de trabajo y un límite explícito por caso de uso.
+
+La [arquitectura canónica](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md) explica las dependencias, transacciones, errores y excepciones técnicas.

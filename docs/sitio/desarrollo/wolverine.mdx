@@ -1,0 +1,12 @@
+---
+title: Wolverine, mensajes y reintentos
+description: Qué ocurre entre una operación confirmada y el trabajo en segundo plano.
+---
+
+Un caso de uso puede registrar un aviso con identificadores mediante la salida transaccional, dentro del mismo límite que guarda el cambio. Después del commit, Wolverine lo procesa en una cola local durable. El modo configurado es `Solo`; al arrancar, un barrido recupera trabajo pendiente.
+
+El receptor vuelve a leer el estado y aplica las reglas de su operación. Un reintento depende del tipo de falla: si un proveedor pudo haber recibido una solicitud, el sistema no debe presentarla como no enviada ni repetirla a ciegas. Cada integración conserva sus propios estados y resolución de incertidumbre.
+
+Las fallas inesperadas se sanitizan. Cuando se agotan los reintentos, el mensaje puede quedar en la cola de fallas y `/health` pasar a degradado sin que `/alive` indique que el proceso dejó de responder. Revisá el error y el estado de la operación antes de intervenir.
+
+Detalles y excepciones: [ADR de mensajería](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md) y [arquitectura](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md).

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Arquitectura Base",
+  "colors": { "primary": "#2563EB", "light": "#60A5FA", "dark": "#1D4ED8" },
+  "navigation": {
+    "tabs": [
+      { "tab": "Cómo funciona", "groups": [
+        { "group": "Inicio", "pages": ["index"] },
+        { "group": "Identidad e ingreso", "pages": ["manual/identidad", "manual/ingreso/crear-cuenta", "manual/ingreso/entrar", "manual/ingreso/perfil"] },
+        { "group": "Administración", "pages": ["manual/administracion", "manual/administrar/usuarios", "manual/administrar/roles"] },
+        { "group": "Formularios y respuestas", "pages": ["manual/formularios", "manual/formularios/catalogos", "manual/formularios/publicar", "manual/formularios/cargar", "manual/formularios/respuestas", "manual/formularios/documentos", "manual/formularios/aprobaciones"] },
+        { "group": "Atención y asistente", "pages": ["manual/whatsapp", "manual/atencion/chats", "manual/atencion/plantillas", "manual/asistente", "manual/asistente/propuestas", "manual/soporte", "manual/atencion/seguimiento-soporte", "manual/pruebas"] },
+        { "group": "Conexiones", "pages": ["manual/arca", "manual/integraciones/arca", "manual/conexiones", "manual/integraciones/bases", "manual/integraciones/mcp"] }
+      ] },
+      { "tab": "Desarrollo", "groups": [
+        { "group": "Empezar", "pages": ["desarrollo/inicio", "desarrollo/arquitectura", "desarrollo/modulos", "desarrollo/trabajos-de-fondo", "desarrollo/hangfire", "desarrollo/wolverine"] },
+        { "group": "Construir y verificar", "pages": ["desarrollo/cambios", "desarrollo/agregar-area", "desarrollo/permiso", "desarrollo/migraciones", "desarrollo/pruebas"] },
+        { "group": "Contratos y persistencia", "pages": ["desarrollo/http", "desarrollo/persistencia", "desarrollo/seguridad"] }
+      ] },
+      { "tab": "Despliegue", "groups": [
+        { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/diagnostico"] }
+      ] },
+      { "tab": "Reglas", "groups": [
+        { "group": "Reglas del proyecto", "pages": ["reglas/inicio", "reglas/backend"] }
+      ] },
+      { "tab": "Decisiones", "groups": [
+        { "group": "Arquitectura", "pages": ["decisiones/inicio"] }
+      ] }
+    ]
+  },
+  "footer": { "socials": { "github": "https://github.com/ezeellena2/ArquitecturaBase" } }
+}

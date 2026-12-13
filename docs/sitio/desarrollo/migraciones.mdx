@@ -1,0 +1,14 @@
+---
+title: Crear y revisar una migración
+description: Mantené el modelo EF y el esquema de la base alineados.
+---
+
+Una modificación de entidad, configuración EF o índice puede requerir una migración. Usá `dotnet-ef` con la misma versión que el paquete de diseño del proyecto.
+
+1. Modificá el modelo y compilá.
+2. Generá una migración con Infrastructure como proyecto y Api como proyecto de inicio, usando los argumentos de entorno y conexiones de desarrollo de la guía.
+3. Revisá `Up`, `Down`, el archivo de diseño y el snapshot: deben representar sólo el cambio esperado.
+4. Ejecutá la comprobación de cambios pendientes del modelo y las pruebas de migraciones y persistencia afectadas.
+5. Para desplegar, seguí el orden del pipeline: el bundle de migración se aplica antes de cambiar la aplicación.
+
+La generación y la comprobación del modelo no necesitan conectar PostgreSQL ni Docker, aunque se proporcionen cadenas para construir los servicios. Los comandos completos y sus requisitos están en [Migración](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/migracion.md).
