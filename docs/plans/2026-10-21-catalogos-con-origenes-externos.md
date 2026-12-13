@@ -1,6 +1,6 @@
 # Catálogos: hoja de ruta
 
-**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumó lo que mostraron [dos bases reales del mismo ERP](#dos-bases-reales-del-mismo-erp-2026-11-19). [Borrar un catálogo que nunca se usó](../features/formularios.md#borrar-un-catálogo-que-nunca-se-usó--bc1-a-2026-12-08) (BC1-A) se programó y se retiró de acá el 2026-12-08.
+**Estado al 2026-11-18:** implementación parcial. Están programadas las fases 1, 2 y 4: [E1 y E2](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) y el asistente que arma catálogos e importa la planilla ([etapa 1](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-1-2026-11-04) y [etapa 2](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11) de la IA). También existe la copia local de un origen, por ahora sólo para las listas que trae un módulo ([`External`](../features/formularios.md#catálogos-que-mantiene-un-módulo--external-2026-11-11), 2026-11-11). Las fases 3, 5 y 6 siguen como propuesta: no se programan hasta que el usuario las defina. La prueba física de E1 y E2 sigue en el [piloto único real](verificacion-y-produccion.md#formularios-piloto-único-con-meta-después-de-e2). El 2026-11-19 se sumó lo que mostraron [dos bases reales del mismo ERP](#dos-bases-reales-del-mismo-erp-2026-11-19). [Borrar un catálogo que nunca se usó](../features/formularios.md#borrar-un-catálogo-que-nunca-se-usó--bc1-a-2026-12-08) (BC1-A) se programó y se retiró de acá el 2026-12-08. El 2026-12-13 se resolvió la conectividad (túnel del [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md)) y se propuso el [origen base externa](#origen-base-externa-bx-2026-12-13) (BX), con el [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md) en propuesta.
 
 ## Lo que definió el usuario
 
@@ -63,31 +63,32 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 | **2. Recepción por API** | El sistema del cliente nos manda la lista con una clave que solo sirve para ese catálogo. | Bajo: no guardamos credenciales ajenas. |
 | **3. Conector en su red** | Un programa chico, junto a su base, lee la consulta configurada y nos manda la lista por el origen 2. **Solo hace conexiones de salida:** no hace falta VPN ni abrir puertos. | Medio: hay que distribuirlo y mantenerlo. |
 | **4. Lectura de su API** | Configuramos dirección, autenticación, paginación y mapeo, y el sistema la lee cada cierto tiempo. | Medio: guardamos una credencial suya. |
-| **5. Conexión directa a su base** | Solo si la app corre en su misma red. Consulta de solo lectura validada. | Alto. Necesita un ADR que amplíe el 0019. |
+| **5. Conexión directa a su base** | Por el túnel del [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md), con un usuario que sólo lee. La app compila una lectura definida, sin SQL escrito por nadie: [origen base externa](#origen-base-externa-bx-2026-12-13). | Medio: guardamos una credencial suya, cifrada, y el túnel corre en su red. [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md) en propuesta. |
 
 **Plantillas de origen.** Para un sistema conocido se guarda la consulta de proveedores y su mapeo, lista para reusar en otra instalación con el mismo sistema. Son datos que se cargan, no código.
 
-## Conectividad: el servidor del cliente o Azure
+## Conectividad: resuelta con un túnel (2026-12-07)
 
-**Instalar en el servidor del cliente (IIS)** sirve para salir rápido, pero tiene dos condiciones sin resolver:
-- **WhatsApp necesita llegar al sistema desde internet.** Meta llama a una dirección pública con HTTPS (el webhook). Un servidor al que solo se entra por VPN no recibe esos avisos sin exponer esa dirección o sin un túnel.
-- **Todo lo demás tiene que correr ahí:** PostgreSQL, Redis, el almacenamiento de archivos y la salida a OpenAI. La [guía de despliegue](../guides/despliegue.md) es para Azure; no hay guía para IIS.
+Cada empresa tiene su instalación en Azure ([producción por cliente](2026-11-27-produccion-por-cliente.md)) y la base del
+ERP queda en su red. El [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md) eligió un túnel saliente:
+- en un Windows de la red del cliente corre el servicio `cloudflared`, que sólo hace conexiones de salida, sin VPN ni
+  puertos abiertos;
+- en la Container App corre un sidecar por túnel, y la Api se conecta a `127.0.0.1:<puerto>`;
+- el módulo `ExternalDatabases` da de alta la conexión y comprueba que el usuario sólo lea.
 
-**Azure con el conector** escala a cualquier cliente:
-- la app recibe a WhatsApp sin problemas;
-- el conector, desde la red del cliente, lee su base y manda los datos hacia afuera por HTTPS;
-- no hace falta VPN, túnel ni abrir puertos del lado del cliente.
+La receta está en [conectar una base externa por túnel](../guides/conectar-base-externa-por-tunel.md). La VPN de sitio a
+sitio, Tailscale y el puerto abierto quedaron descartados en el ADR. El conector propio (origen 3) no hace falta para
+SQL Server: el túnel lleva la conexión y la lectura la hace la app.
 
-**Si un cliente no acepta el conector:** una VPN de sitio a sitio con Azure (cara y con trabajo de red de los dos lados) o un relay de Azure.
-
-**Las notas no coinciden (2026-11-18):** el [índice de planes](README.md) registra el 2026-10-22, en «Conexión a bases de datos de clientes», que se descartaron un conector propio y Azure Data Factory por complejos, y propone una VPN de sitio a sitio con un usuario de sólo lectura y un catálogo «Desde una base externa». Esta hoja recomienda el conector y deja la VPN como alternativa. La elección sigue pendiente del usuario.
-
-**MCP** sirve para que un asistente consulte datos en vivo, como el stock o el saldo; encaja en la etapa de agentes del [plan del asistente](2026-10-21-casos-del-asistente.md). Para sincronizar catálogos no conviene: hace falta una carga controlada, validada y repetible, y eso lo da el conector.
+**Consultas en vivo** (el stock, el saldo): no son catálogos, porque no se copian. Van en las
+[consultas a la base de la empresa](2026-10-21-casos-del-asistente.md#consultas-a-la-base-de-la-empresa-cq-2026-12-13) del
+plan del asistente, con la misma lectura definida del [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md).
+MCP queda para servidores de terceros en internet ([ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md)).
 
 ## Sincronización y seguridad (orígenes externos)
 
 - **Sincronización:** leer → validar → diferencias → aplicar → reporte, con las mismas protecciones que la importación de Excel.
-- **Robustez:** cada lectura externa es una operación durable con lease, fence y reintentos con espera creciente ([ADR 0018][0018]). El estado se ve: «Actualizado hace 2 h · 1.240 opciones» o «Falló la última actualización: …».
+- **Robustez:** leer no tiene efecto afuera, así que alcanza la reserva corta y el lock de los catálogos `External`, sin operación durable ni reintentos ([ADR 0018][0018]). El estado se ve: «Actualizado hace 2 h · 1.240 opciones» o «Falló la última actualización: …».
 - **Credenciales:** cifradas, nunca vuelven al front ni a los logs, y se pueden rotar.
 - **Claves de recepción y del conector:** se ven una sola vez, se guardan como hash, se revocan y tienen alcance mínimo.
 - **Permiso propio** para configurar orígenes externos.
@@ -95,7 +96,77 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 - **Lo que llega son datos:** se valida y nada se ejecuta.
 - **Multitenant:** todo va por organización.
 
+## Origen base externa (BX), 2026-12-13
+
+**Qué resuelve.** Las listas que ya viven en el ERP de la empresa llegan solas a un catálogo, sin pasar por un Excel. La app
+las lee de su base por el túnel y las copia como un catálogo `External`, igual que hoy copia las tablas de ARCA. La decisión
+está en propuesta en el [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md). Ticket: AB-351.
+
+**Recorrido:**
+1. El administrador abre una conexión probada en Administración › Configuración › Bases externas y, en su pestaña
+   «Lecturas», agrega una:
+   - elige la tabla o vista y las columnas;
+   - suma filtros fijos, por ejemplo «activo = sí»;
+   - marca el uso «Catálogo» y dice qué columna es el código, cuál el texto, cuál el valor y cuáles van como campos;
+   - ve las primeras 20 filas antes de guardar.
+2. Al guardar, el catálogo aparece solo en Catálogos, en la carpeta «Bases externas», y no se edita a mano.
+3. Se actualiza una vez por día y con «Actualizar ahora». Lo que deja de venir queda inactivo; una falla deja lo que había y
+   muestra el motivo.
+4. Se usa como cualquier catálogo: en una pregunta, como fuente de un campo, con filtros por persona y eligiendo primero por
+   un campo.
+
+**Piezas:**
+
+| Pieza | Dónde | Patrón | Trabajo |
+| --- | --- | --- | --- |
+| `ExternalDatabaseRead` | Domain del módulo | Query Object | la lectura y sus reglas: objeto, columnas, filtros fijos, uso y tope |
+| `IExternalDatabaseSchemaReader` | puerto en Application, SqlClient en Infrastructure | Adapter | las tablas, vistas y columnas que el login puede leer |
+| `IExternalDatabaseReadRunner` y `SqlServerReadCommandBuilder` | puerto en Application, SqlClient en Infrastructure | Builder | compilar la lectura a un `SELECT` parametrizado y correrlo con sus topes |
+| `ExternalDatabaseReadService` | Application del módulo | caso de uso | guardar con revisión y 409, ver las primeras filas, borrar |
+| `ExternalDatabaseCatalogFeed` | `Modules/ExternalDatabases/Channels` | Adapter de `IStructuredCatalogFeed` | ofrecer cada lectura de uso catálogo |
+| `IStructuredCatalogFeed` ampliado | `Application/Interfaces/Channels` | puerto del núcleo | `ListCatalogsAsync` y campos opcionales en el catálogo y en cada opción |
+| `FormCatalogFeedService` | BusinessForms | caso de uso | guardar los campos de un `External` y «Actualizar ahora» |
+
+Formularios no conoce al módulo, que entra por el puerto de listas como ARCA. El `SELECT` lo arma el servidor con
+identificadores tomados de los metadatos y valores como parámetros; nadie escribe SQL ([ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md)).
+
+**Para decidir** (la recomendada primero). Van a un tablero de decisiones antes de dibujar las pantallas:
+
+- **BX1. Dónde se arma la lista.**
+  - **A (recomendada): en Bases externas, pestaña «Lecturas».** Usa el puerto que ya existe y el catálogo aparece solo, como
+    los de ARCA. Catálogos muestra un acceso cuando el módulo está prendido. Pierde: la persona arma la lista en otra pantalla.
+  - **B: en Catálogos, con un origen «Base externa».** Todo en una pantalla, pero Formularios necesita un puerto nuevo para
+    listar conexiones, tablas y columnas de otro módulo.
+- **BX2. Cuándo se actualiza.**
+  - **A (recomendada): una vez por día y con «Actualizar ahora».** Reusa la lectura que ya corre y deja traer un cambio en
+    el momento.
+  - **B: sólo a pedido.** No hay tráfico en segundo plano, pero el catálogo queda viejo si nadie toca el botón.
+  - **C: cada hora.** Más fresco, a cambio de 24 lecturas por día contra la base del cliente.
+- **BX3. Un texto de más de 30 caracteres.**
+  - **A (recomendada): se corta con «…»,** como hace ARCA, y el texto entero puede ir como campo.
+  - **B: se rechaza la lectura entera,** como hoy (`Forms.Catalog.FeedTextTooLong`). No hay opciones a medias, pero una sola
+    fila larga frena toda la lista.
+
+**Etapas.** Cada una lleva su ticket, encadenado con «Blocks», y se cierra con el build, sus pruebas y la comparación con su
+tablero:
+
+| Etapa | Qué incluye | Cómo se prueba |
+| --- | --- | --- |
+| BX0 | El tablero de decisiones BX1 a BX3 y, con lo elegido, el de la pestaña «Lecturas» (amplía el [tablero BE](../../../ArquitecturaBaseFront/docs/design/bases-externas.md)) y el detalle de un `External` con «Actualizar ahora» | se elige en el tablero |
+| BX1 | Lecturas definidas: entidad y migración, metadatos, constructor, guardar con revisión, primeras filas y «No se puede usar» cuando el objeto cambió | unitarias del constructor y del dominio; integración con SQL Server en un contenedor, como `ExternalDatabaseSqlServerTests` |
+| BX2 | Puerto de listas: `ListCatalogsAsync` y campos en el catálogo y en cada opción; `External` con campos, filtros por persona y elegir primero; «Actualizar ahora» para todo `External` | unitarias de Formularios; integración con un origen de prueba en `TestFeatures/`; ARCA sigue igual |
+| BX3 | `ExternalDatabaseCatalogFeed`: el catálogo aparece solo, se actualiza y desactiva lo que deja de venir | integración de punta a punta con SQL Server en un contenedor; prueba a mano con una base real por túnel |
+| BX4 | La IA propone la lectura y el mapeo a partir de las columnas, como con un Excel, y la persona confirma | después de BX3, si hace falta |
+
+I4: BX2 lee los campos nuevos un despliegue antes de que BX3 los escriba.
+
+**Fuera de alcance:** joins y SQL (si hace falta, una vista en la base del cliente), escribir en esa base, otros motores y
+editar opciones de un `External` (sólo se ocultan; [pregunta abierta 3](#preguntas-abiertas)).
+
 ## Esquema de base propuesto para orígenes externos
+
+El origen base externa no usa estas tablas: la lectura vive en el módulo y la copia es la de `External`. Quedan para la
+recepción por API y la lectura de APIs (orígenes 2 y 4).
 
 | Tabla | Qué guarda |
 | --- | --- |
@@ -114,7 +185,8 @@ WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en
 | **3** | Búsqueda en vivo con Meta | Por diseñar (intercambio cifrado) |
 | **4** | El asistente arma catálogos y mapea el Excel | Implementada en las etapas 1 y 2 de la IA ([reglas](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11)) |
 | **5** | Recepción por API, conector para un ERP conocido y plantillas de origen | Por diseñar |
-| **6** | Lectura de APIs; conexión directa solo si hace falta | Por diseñar |
+| **6** | Lectura de APIs | Por diseñar |
+| **BX** | [Origen base externa](#origen-base-externa-bx-2026-12-13): lecturas definidas, listas con campos y catálogos desde la base del cliente | Propuesta del 2026-12-13, [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md); faltan BX1 a BX3 en el tablero |
 
 ## Dos bases reales del mismo ERP (2026-11-19)
 
@@ -141,13 +213,14 @@ Lo que deja para el diseño:
 ## Preguntas abiertas
 
 1. **El ERP:** ¿qué motor y versión de base usa (SQL Server)? ¿Qué listas hacen falta primero (proveedores, artículos, sucursales, clientes) y cuántas filas tiene cada una? Respondida el 2026-11-19 en [dos bases reales](#dos-bases-reales-del-mismo-erp-2026-11-19).
-2. **La primera instalación:** ¿servidor del cliente o Azure? Si es su servidor, ¿cómo llega WhatsApp y quién mantiene PostgreSQL y Redis?
+2. **La primera instalación:** ¿servidor del cliente o Azure? Respondida: Azure, una instalación por empresa, y la base del ERP por el [túnel](#conectividad-resuelta-con-un-túnel-2026-12-07).
 3. **Opciones que vienen de afuera:** ¿se pueden ocultar o renombrar localmente? Recomendado: solo ocultar.
 4. **Formularios:** al elegir una opción, ¿se completan otras preguntas con sus campos extra?
 
 ## Relación con otros planes
 
-- El [ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md) sigue vigente para «Consulta» sobre nuestra base. Conectarse a la base del cliente necesita su propio ADR.
+- El [ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md) sigue vigente para «Consulta» sobre nuestra base. La base del cliente se conecta con el [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md) y se lee con el [0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md), en propuesta.
+- Las [consultas a la base de la empresa](2026-10-21-casos-del-asistente.md#consultas-a-la-base-de-la-empresa-cq-2026-12-13) usan la misma lectura definida en el asistente de Inicio.
 - El [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5) sube de prioridad por los catálogos grandes.
 - Los [casos del asistente](2026-10-21-casos-del-asistente.md) comparten la idea de que la IA propone y el sistema ejecuta. MCP encaja en su etapa de agentes.
 - [Procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md) usa estos catálogos y las integraciones de C15.
