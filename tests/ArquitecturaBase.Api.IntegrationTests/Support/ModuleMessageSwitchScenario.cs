@@ -22,54 +22,62 @@ internal static class ModuleMessageSwitchScenario
         var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var scheduledFor = TimeProvider.System.GetUtcNow().AddHours(1);
 
-        Guid envelopeId;
-        await using (var before = Start(enabled: true))
+        // Every host runs the background work of all modules: the database goes at the end, with the connections it keeps.
+        try
         {
-            await using var scope = before.Services.CreateAsyncScope();
-            var services = scope.ServiceProvider;
-            await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            Guid envelopeId;
+            await using (var before = Start(enabled: true))
             {
-                services.GetRequiredService<IMessageOutbox>().Schedule(message, scheduledFor);
-                return Task.FromResult(Result.Success());
-            }, CommitPolicy.OnSuccess, ct);
-            var db = services.GetRequiredService<ApplicationDbContext>();
-            var typePattern = $"%{typeof(TMessage).Name}%";
-            envelopeId = Assert.Single(await db.Database.SqlQuery<Guid>($"""
-                SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE {typePattern}
-                """).ToListAsync(ct));
-        }
-
-        await using (var disabled = Start(enabled: false))
-        {
-            await using var scope = disabled.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var past = TimeProvider.System.GetUtcNow().AddSeconds(-10);
-            Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
-                UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = {past}
-                WHERE id = {envelopeId}
-                """, ct));
-
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            deadline.CancelAfter(TimeSpan.FromSeconds(20));
-            while (!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (
-                    SELECT 1 FROM wolverine.wolverine_incoming_envelopes
-                    WHERE id = {envelopeId} AND status = 'Scheduled' AND execution_time > {past}
-                ) AS "Value"
-                """).SingleAsync(deadline.Token))
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+                await using var scope = before.Services.CreateAsyncScope();
+                var services = scope.ServiceProvider;
+                await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+                {
+                    services.GetRequiredService<IMessageOutbox>().Schedule(message, scheduledFor);
+                    return Task.FromResult(Result.Success());
+                }, CommitPolicy.OnSuccess, ct);
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                var typePattern = $"%{typeof(TMessage).Name}%";
+                envelopeId = Assert.Single(await db.Database.SqlQuery<Guid>($"""
+                    SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
+                    WHERE status = 'Scheduled' AND message_type LIKE {typePattern}
+                    """).ToListAsync(ct));
             }
-            Assert.False(ran.Task.IsCompleted);
-            Assert.False(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM wolverine.wolverine_dead_letters WHERE id = {envelopeId}) AS "Value"
-                """).SingleAsync(ct));
-        }
 
-        await using var resumed = Start(enabled: true);
-        _ = resumed.Server;
-        await ran.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+            await using (var disabled = Start(enabled: false))
+            {
+                await using var scope = disabled.Services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var past = TimeProvider.System.GetUtcNow().AddSeconds(-10);
+                Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
+                    UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = {past}
+                    WHERE id = {envelopeId}
+                    """, ct));
+
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromSeconds(20));
+                while (!await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS (
+                        SELECT 1 FROM wolverine.wolverine_incoming_envelopes
+                        WHERE id = {envelopeId} AND status = 'Scheduled' AND execution_time > {past}
+                    ) AS "Value"
+                    """).SingleAsync(deadline.Token))
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+                }
+                Assert.False(ran.Task.IsCompleted);
+                Assert.False(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS (SELECT 1 FROM wolverine.wolverine_dead_letters WHERE id = {envelopeId}) AS "Value"
+                    """).SingleAsync(ct));
+            }
+
+            await using var resumed = Start(enabled: true);
+            _ = resumed.Server;
+            await ran.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(connection);
+        }
 
         WebApplicationFactory<Program> Start(bool enabled) => factory.WithWebHostBuilder(builder =>
         {

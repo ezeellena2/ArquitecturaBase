@@ -4,7 +4,9 @@ using ArquitecturaBase.Infrastructure.Jobs;
 using Hangfire;
 using Hangfire.Storage;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Hosting;
@@ -96,10 +98,18 @@ public sealed class DisabledModuleIntegrationTests(ApiFactory factory)
         var database = factory.NewDatabaseConnectionString("ab314_job_switch");
         await ApiFactory.CreateSchemaAsync(database, Ct);
 
-        var initial = await ReadRegisteredJobsAsync(enabled: true);
-        Assert.All(moduleJobs, job => Assert.Contains(job, initial));
-        Assert.Equal(initial.Except(moduleJobs, StringComparer.Ordinal), await ReadRegisteredJobsAsync(enabled: false));
-        Assert.Equal(initial, await ReadRegisteredJobsAsync(enabled: true));
+        // Every host runs the background work of all modules: the database goes at the end, with the connections it keeps.
+        try
+        {
+            var initial = await ReadRegisteredJobsAsync(enabled: true);
+            Assert.All(moduleJobs, job => Assert.Contains(job, initial));
+            Assert.Equal(initial.Except(moduleJobs, StringComparer.Ordinal), await ReadRegisteredJobsAsync(enabled: false));
+            Assert.Equal(initial, await ReadRegisteredJobsAsync(enabled: true));
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(database);
+        }
 
         async Task<string[]> ReadRegisteredJobsAsync(bool enabled)
         {
@@ -112,6 +122,9 @@ public sealed class DisabledModuleIntegrationTests(ApiFactory factory)
                     registration.EnableBackgroundProcessing(builder);
                 }
                 builder.UseSetting($"Modules:{module}:Enabled", enabled ? "true" : "false");
+                // The registration retries a transient failure after a delay on the host clock. Nothing here advances the
+                // shared fake one, so after such a failure the wait below would never end.
+                builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton(TimeProvider.System)));
             });
             var services = host.Services;
             var startup = services.GetServices<IHostedService>().OfType<HangfireRecurringJobsStartup>().Single();

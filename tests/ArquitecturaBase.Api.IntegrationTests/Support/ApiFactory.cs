@@ -128,6 +128,27 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         await EnsureTestSchemaAsync(schema, cancellationToken);
     }
 
+    /// <summary>
+    /// Borra una base de <see cref="NewDatabaseConnectionString"/> después de cerrar sus hosts, con las conexiones que le
+    /// queden. Npgsql guarda las conexiones libres de cada cadena 5 minutos, y un host con el trabajo de fondo de todos los
+    /// módulos abre decenas: sin borrarla, llenaban las 100 del contenedor y los tests siguientes de la colección no podían
+    /// conectarse (53300). Va en un finally, para que una falla del test no se lleve también a los siguientes.
+    /// </summary>
+    public static async Task DeleteDatabaseAsync(string connectionString)
+    {
+        await using (var pooled = new NpgsqlConnection(connectionString))
+        {
+            NpgsqlConnection.ClearPool(pooled);
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
+        options.UseNpgsql(connectionString);
+        options.UseOpenIddict<Guid>();
+
+        await using var schema = new TestDbContext(options.Options);
+        await schema.Database.EnsureDeletedAsync();
+    }
+
     internal static async Task<bool> EnsureTestSchemaAsync(ApplicationDbContext schema, CancellationToken cancellationToken)
     {
         var created = await schema.Database.EnsureCreatedAsync(cancellationToken);
