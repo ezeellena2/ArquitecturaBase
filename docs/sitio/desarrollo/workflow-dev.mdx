@@ -1,0 +1,34 @@
+---
+title: Verificar y desplegar en Dev
+description: Pruebas paralelas, paquete y condiciones de publicación.
+---
+
+El workflow [deploy.yml](https://github.com/ezeellena2/ArquitecturaBase/blob/main/.github/workflows/deploy.yml) se ejecuta con un push del backend a `main` o a pedido. El workflow del front puede solicitarlo después de un push de su propio `main`. La misma definición también admite una suite de un ticket del bot, que no publica.
+
+## De las pruebas al paquete
+
+```mermaid
+flowchart TD
+    A["Push o ejecución manual"] --> B["Browser: escenas en Chromium"]
+    A --> C["Front: tests"]
+    A --> D["Backend: build y tests"]
+    B --> E["Build: lint y empaquetado"]
+    C --> E
+    D --> E
+    E --> F["Imagen, bundle EF y manifest"]
+    F --> G{"¿Main y Dev habilitado?"}
+    G -->|"Sí"| H["Publicar en Dev"]
+    G -->|"No"| I["Sin publicación"]
+```
+
+`browser`, `front` y `backend` prueban en paralelo. El empaquetado espera los tres; descarga las revisiones de front que se probaron y exige que coincidan con la revisión que va a empaquetar. Luego revisa el front, lo compila e incorpora sus archivos al paquete de la Api. Genera la imagen, el bundle de migración y un manifiesto con las revisiones.
+
+## Publicar y comprobar
+
+La publicación a Dev se ejecuta sólo en `main`, si `DEV_DEPLOY_ENABLED` está activado y no se trata de la suite de un ticket. El workflow reutilizable valida configuración y probes, comprueba si el paquete quedó superado, autentica con OIDC, aplica migraciones antes de cambiar la aplicación y verifica la revisión y sus endpoints.
+
+El grupo de concurrencia de Dev conserva una ejecución activa y sólo la última pendiente. Por eso varios pushes seguidos pueden cancelar una ejecución que esperaba: mirá el SHA y el resultado de la última, no sólo el de una ejecución anterior. [Guía de despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md#el-orden-bundle-después-imagen).
+
+## Si falla
+
+Abrí la ejecución en Actions y localizá el primer trabajo fallido. Una falla en una parte de pruebas no acredita las otras partes ni genera por sí sola un paquete publicable. Si el paquete fue superado por un `main` más nuevo, la publicación puede omitirse a propósito. El workflow del front que dice «solicitud enviada» sólo confirma que pidió la ejecución del backend.

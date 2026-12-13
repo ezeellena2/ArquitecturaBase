@@ -1,0 +1,30 @@
+---
+title: Colas y workers
+description: Inventario por responsabilidad y cómo investigar un trabajo pendiente.
+---
+
+En esta plantilla «worker» puede referirse al procesador de una cola, a un job por reloj o a un servicio de arranque. Mirá qué lo despierta antes de buscarlo en el panel: una cola de Wolverine no aparece como un job recurrente de Hangfire.
+
+## Colas por área
+
+| Área | Cola o familia | Responsabilidad |
+| --- | --- | --- |
+| Correo | `email-delivery` | Procesar entregas de correo pendientes. |
+| WhatsApp | `whatsapp-access` | Códigos, invitaciones y otras entregas de acceso. |
+| WhatsApp | `whatsapp-inbound`, `whatsapp-outgoing` | Entrada y salida por contacto; particiones secuenciales conservan el orden de cada contacto. |
+| WhatsApp | `whatsapp-flows`, `whatsapp-flow-deprecations`, `whatsapp-flow-replies` | Publicaciones, bajas y respuestas de formularios del canal. |
+| Formularios | `form-publications`, `form-actions`, `form-document-rereads` | Coordinar publicaciones, acciones y relecturas de documentos. |
+| IA | `ai-assistant` | Ejecutar turnos, con concurrencia limitada por la configuración. |
+| Soporte | `helpdesk-dispatches`, `helpdesk-sync` | Enviar pedidos y sincronizar cambios con Jira. |
+| ARCA | `arca-platform-robots`, `arca-vouchers` | Trabajos de robot de plataforma y comprobantes. |
+
+Las colas exactas y su registro pueden depender del módulo y de su configuración. Los procesadores `*Startup` recuperan pendientes al arrancar; no son automáticamente ciclos que consultan SQL cada pocos segundos. También hay lectores en memoria para casos específicos, como fallas de Soporte y el robot de empresa de ARCA.
+
+## Ejemplo: salida de WhatsApp
+
+1. La Api guarda una salida y un aviso dentro de la transacción.
+2. Después del commit, Wolverine despierta la partición del contacto. El servicio toma el siguiente mensaje y vuelve a validar sus condiciones.
+3. Antes de llamar a Meta registra el estado de envío; después conserva el resultado o la incertidumbre.
+4. Una espera o falla de un contacto no debe hacer que los mensajes de ese chat salgan fuera de orden.
+
+Si una salida está pendiente, revisá el estado de la fila, el procesador y el proveedor. Si está incierta, verificá con la persona antes de repetir; si hay mensajes en la cola de errores, `/health` puede quedar degradado. [Reglas del chat](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#chat-de-atención--2026-10-02) · [Registro de mensajería](https://github.com/ezeellena2/ArquitecturaBase/blob/main/src/ArquitecturaBase.Infrastructure/Messaging/MessagingRegistration.cs).

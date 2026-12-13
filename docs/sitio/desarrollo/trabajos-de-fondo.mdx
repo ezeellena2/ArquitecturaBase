@@ -7,4 +7,30 @@ Wolverine procesa mensajes para trabajo que se activa por una operación. Hangfi
 
 El panel de Hangfire está protegido por la sesión y el permiso de administración de configuración. Un trabajo pendiente o una alerta de salud necesita diagnóstico: que el proceso esté encendido no demuestra que un proveedor externo haya completado una operación.
 
-El [ADR de mensajería y jobs](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md) y la [arquitectura](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md) describen las garantías y excepciones.
+## Dos formas de despertar
+
+```mermaid
+flowchart LR
+    A["Una persona guarda un cambio"] --> B["Transacción y outbox"]
+    B --> C["Wolverine: cola durable"]
+    C --> D["Servicio del área"]
+    E["Llega la hora programada"] --> F["Hangfire: job recurrente"]
+    F --> G["Servicio o aviso a Wolverine"]
+    D --> H["Base o proveedor externo"]
+    G --> H
+```
+
+Un **workflow de GitHub Actions** es otra cosa: automatiza pruebas, empaquetado o despliegue del código; no es un job de Hangfire de una instalación. Consultá [Workflows de GitHub](/desarrollo/workflows).
+
+## Ejemplo: pedir soporte
+
+Al crear un pedido, el caso de uso lo guarda y registra un aviso. Después del commit, Wolverine despierta el despacho hacia Jira. Por separado, Hangfire solicita periódicamente una sincronización para traer cambios de pedidos existentes. Un envío aceptado en cola no acredita que Jira haya creado el ticket, y el job de sincronización no reemplaza al despacho inicial.
+
+## Dónde mirar
+
+| Necesito saber | Empezá por |
+| --- | --- |
+| Qué corre por horario y cuándo | [Hangfire](/desarrollo/hangfire), [retenciones](/desarrollo/jobs-retencion) e [integraciones](/desarrollo/jobs-integraciones) |
+| Qué se dispara al guardar | [Wolverine](/desarrollo/wolverine) y [colas y workers](/desarrollo/workers) |
+| Cómo llega una versión a Azure | [Workflows](/desarrollo/workflows) y [despliegue en Dev](/desarrollo/workflow-dev) |
+| Por qué se eligió esta separación | [ADR 0039](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md) |

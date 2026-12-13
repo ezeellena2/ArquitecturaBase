@@ -1,0 +1,28 @@
+---
+title: Jobs de integraciones
+description: Avisos de certificados, sincronización con Jira y catálogos externos.
+---
+
+Estos trabajos se despiertan por reloj, pero no todos llaman a un proveedor en cada vuelta. Es importante distinguir el chequeo local, el encolado durable y la llamada externa real.
+
+## arca-certificate-notice
+
+**Cuándo:** minuto 05 de cada hora UTC. Busca certificados activos próximos a vencer dentro del plazo configurado, inicialmente 30 días, y prepara avisos para cuentas elegibles con el permiso y correo confirmado. La tarea registra y encola el aviso; su ejecución exitosa no significa que cada destinatario haya abierto el correo.
+
+**Ejemplo:** si un certificado vence dentro del plazo y hay una cuenta habilitada para administrar ARCA, se genera el aviso correspondiente. Si todavía está fuera del plazo, la vuelta puede terminar sin encolar nada. [Certificados de ARCA](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/arca.md#aviso-de-vencimiento-rc7-b-2026-11-22).
+
+## helpdesk-jira-sync
+
+**Cuándo:** cada dos minutos. El job pide una ronda de sincronización a la cola durable de Wolverine. La ronda consulta Jira cuando hay trabajo que corresponde revisar y actualiza la información local de Soporte. Entrar a Soporte o usar **Actualizar** también puede solicitar una sincronización: no son el mismo disparador que la agenda.
+
+**Ejemplo:** soporte cambia un estado o deja una respuesta en Jira. Una ronda posterior puede traer ese cambio para mostrarlo en el pedido. Si Jira está indisponible, revisá los estados y logs de la sincronización; que Hangfire haya encolado la ronda no demuestra que Jira haya respondido. [Soporte](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md).
+
+## form-catalog-feeds
+
+**Cuándo:** cada cinco minutos. El proceso comprueba si hay catálogos externos cuyo refresco corresponde. Si no hay ninguno, sale tras una comprobación local acotada. Si hay, reserva cada catálogo, lee su fuente y aplica el resultado; una falla de uno se registra sin detener a los demás.
+
+**Ejemplo:** una fuente de ARCA mantiene una lista usada por Formularios. El disparo de Hangfire revisa si corresponde actualizarla; sólo cuando corresponde se recorre la fuente. Un plan para cambiar esta frecuencia o sustituirla no cambia por sí solo el comportamiento publicado. [Implementación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Workers/FormCatalogFeedJob.cs).
+
+## Evaluar frecuencia y costo
+
+Contá por separado los despertares de Hangfire, las consultas locales y las llamadas reales a terceros. Para decidir una frecuencia necesitás saber qué información quedaría desactualizada, cuánto tiempo y qué pasa con el primer uso o la recuperación tras un reinicio. El intervalo por sí solo no permite calcular un costo de Azure: medilo en la instalación y sus recursos.

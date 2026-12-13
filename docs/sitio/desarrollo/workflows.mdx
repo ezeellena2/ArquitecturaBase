@@ -1,0 +1,28 @@
+---
+title: Workflows de GitHub Actions
+description: Qué automatiza cada archivo y cuándo se ejecuta.
+---
+
+Los workflows de GitHub Actions construyen, prueban o publican versiones del proyecto. Se ejecutan en GitHub; son distintos de [Hangfire y Wolverine](/desarrollo/trabajos-de-fondo), que procesan tareas de una instalación en marcha.
+
+```mermaid
+flowchart LR
+    A["Push backend a main"] --> C["deploy.yml: pruebas y paquete"]
+    B["Push front a main"] --> D["deploy-dev.yml del front"]
+    D --> C
+    C --> E["Azure dev, si está habilitado"]
+    C --> F["Paquete probado"]
+    F --> G["Promoción manual a otra instalación"]
+```
+
+| Archivo | Disparador | Para qué sirve |
+| --- | --- | --- |
+| `deploy.yml` | Push a `main` o ejecución manual | Prueba ambos repositorios, prepara un paquete y puede publicar en Dev. |
+| `deploy-dev.yml` del front | Push a `main` o manual, con Dev habilitado | Solicita al backend la ejecución conjunta; el resultado se sigue en el backend. |
+| `deploy-production.yml` | Manual | Elige un paquete probado y solicita su publicación en un environment autorizado. |
+| `publish-azure.yml` | Invocado por otro workflow | Ejecuta los pasos compartidos de publicación de una instalación. |
+| `bot-planificar.yml` | Manual o disparado por la integración de Jira | Prepara una propuesta de plan para un ticket asignado al bot. |
+| `bot-programar.yml` | Manual o disparado por Jira | Ejecuta el siguiente paso del trabajo del bot. |
+| `bot-seguimiento.yml` | Termina el workflow de Dev | Comunica el resultado de suites o despliegues pertinentes para el bot. |
+
+Empezá por [Dev](/desarrollo/workflow-dev), [promoción](/desarrollo/workflow-produccion) o [bot](/desarrollo/workflow-bot). Una ejecución verde sólo acredita los pasos y las condiciones que efectivamente corrieron: un job omitido no es una publicación completada.

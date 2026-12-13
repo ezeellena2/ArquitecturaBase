@@ -5,6 +5,21 @@ description: Horarios UTC, propósito y comprobaciones operativas.
 
 Hangfire ejecuta trabajo por reloj. Los horarios siguientes son UTC y describen el código de la plantilla: la disponibilidad de cada trabajo depende de su registro y del módulo correspondiente. Consultá el panel protegido en `/hangfire` con una cuenta que tenga el permiso de administración de configuración.
 
+```mermaid
+flowchart LR
+    A["Inicio de la API"] --> B["Registrar y reconciliar jobs"]
+    B --> C[("PostgreSQL: hangfire")]
+    C --> D["Agenda y cola"]
+    D --> E["Un trabajador ejecuta el job"]
+    E --> F["Servicio responsable"]
+    F --> G["Resultado e historial"]
+    G --> H["Panel /hangfire"]
+```
+
+## Cómo leer la agenda
+
+La hora de ejecución dice **cuándo se revisa**, no cuánto tiempo se conservan los datos. Por ejemplo, un job horario puede buscar elementos cuyo plazo de retención sea de varios días. Las horas son UTC: `02:30` equivale a las 23:30 del día anterior en Argentina cuando rige UTC−3.
+
 | Trabajo | Horario UTC | Función |
 | --- | --- | --- |
 | `queued-deliveries-retention` | Cada hora, minuto 00 | Retención de entregas en cola. |
@@ -20,5 +35,17 @@ Hangfire ejecuta trabajo por reloj. Los horarios siguientes son UTC y describen 
 | `form-received-document-retention` | Cada hora, minuto 20 | Aplica la retención a documentos recibidos. |
 
 La frecuencia no implica necesariamente una llamada externa en cada ejecución. Los plazos funcionales se configuran según el dueño del dato. Revisá los logs, el estado del job y la conexión del proveedor antes de repetir una operación. El registro al iniciar vuelve a establecer la programación: borrar un job desde el panel no equivale a cambiar su configuración de forma permanente.
+
+## Qué guarda y cómo corre
+
+Hangfire usa el esquema `hangfire` de PostgreSQL. La configuración del servidor usa un trabajador, revisa agenda y cola cada minuto y registra un latido cada cinco minutos. Las ejecuciones terminadas tienen vencimiento configurado de siete días; las fallas se sanitizan antes de persistirse. La política común prevé tres reintentos automáticos, además de las reglas de cada servicio.
+
+Al iniciar, la aplicación reconcilia los identificadores de la agenda con los jobs registrados por el núcleo y los módulos: agrega o actualiza los que corresponden y quita de la agenda los que ya no están registrados. Una falla transitoria durante el registro se reintenta; mientras falte completar el registro, `/health` queda degradado. El detalle está en [JobsRegistration](https://github.com/ezeellena2/ArquitecturaBase/blob/main/src/ArquitecturaBase.Infrastructure/Jobs/JobsRegistration.cs) y [HangfireRecurringJobRegistrar](https://github.com/ezeellena2/ArquitecturaBase/blob/main/src/ArquitecturaBase.Infrastructure/Jobs/HangfireRecurringJobRegistrar.cs).
+
+## Qué hacer desde el panel
+
+En **Recurring Jobs** buscá el identificador, el cron, la última ejecución y la próxima. **Trigger now** solicita una ejecución manual: revisá antes el alcance y después su resultado. Un resultado `Succeeded` acredita que ese job terminó sin excepción; no necesariamente que hubiera elementos elegibles ni que un proveedor hubiera completado una operación encolada.
+
+El cron de `private-file-cleanup` de la versión publicada de la plantilla es horario. Una instalación puede tener una versión o configuración distinta: por ejemplo, Dev fue probado con una variante de ejecución manual. Mirá el panel y la versión desplegada antes de dar por vigente un horario. [Retenciones, una por una](/desarrollo/jobs-retencion) · [Integraciones y catálogos](/desarrollo/jobs-integraciones).
 
 La implementación y las garantías están en [Jobs](https://github.com/ezeellena2/ArquitecturaBase/tree/main/src/ArquitecturaBase.Infrastructure/Jobs), los módulos y el [ADR 0039](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).

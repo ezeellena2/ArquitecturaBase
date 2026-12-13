@@ -1,0 +1,30 @@
+---
+title: Workflows del bot de desarrollo
+description: Del ticket a un plan, cambios revisables y seguimiento.
+---
+
+El bot trabaja sobre tickets asignados a su cuenta de servicio. Usa tres workflows y un orquestador en `.github/bot`; su guía vigente es [Bot de desarrollo](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/bot-de-desarrollo.md).
+
+```mermaid
+flowchart LR
+    A["Ticket asignado al bot"] --> B["Planificar"]
+    B --> C["Plan por aprobar"]
+    C --> D["Programar por pasos"]
+    D --> E["Revisión y PR"]
+    E --> F["Suite completa"]
+    F --> G["Seguimiento en GitHub y Jira"]
+```
+
+## Planificar
+
+`bot-planificar.yml` lee el ticket y los repositorios, pide una propuesta y la comunica a Jira. El resultado queda para revisión: planificar no equivale a aprobar el plan ni a publicar código. La ejecución también se puede iniciar manualmente con el ticket correspondiente.
+
+## Programar y revisar
+
+`bot-programar.yml` decide qué paso corresponde, ejecuta una subtarea o revisión y entrega resultados según las políticas del orquestador. El bot trabaja en su rama y puede abrir PR; no empuja a `main`. Los trabajos separan el agente de las credenciales y entregan los cambios mediante un paquete controlado. Una ruta protegida o una autorización ausente puede detener la entrega.
+
+## Seguir la suite
+
+`bot-seguimiento.yml` se dispara cuando termina el workflow de Dev. Según el tipo de ejecución, informa el estado de una suite de ticket o pide la prueba manual que corresponda después del despliegue. La suite de un ticket se identifica por su título y se ejecuta en un grupo separado; no produce una publicación de Dev por sí misma.
+
+Para investigar un bloqueo, mirá el ticket, la ejecución concreta y sus pasos, y los PR si existen. No confundas «plan propuesto», «suite verde», «PR abierto» y «versión desplegada»: son resultados distintos. [Instrucciones del orquestador](https://github.com/ezeellena2/ArquitecturaBase/blob/main/.github/bot/AGENTS.md).

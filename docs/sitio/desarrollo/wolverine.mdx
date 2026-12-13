@@ -10,3 +10,34 @@ El receptor vuelve a leer el estado y aplica las reglas de su operación. Un rei
 Las fallas inesperadas se sanitizan. Cuando se agotan los reintentos, el mensaje puede quedar en la cola de fallas y `/health` pasar a degradado sin que `/alive` indique que el proceso dejó de responder. Revisá el error y el estado de la operación antes de intervenir.
 
 Detalles y excepciones: [ADR de mensajería](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md) y [arquitectura](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/backend.md).
+
+## Del guardado al procesamiento
+
+```mermaid
+sequenceDiagram
+    participant U as Persona o canal
+    participant S as Servicio
+    participant DB as PostgreSQL
+    participant W as Wolverine
+    participant P as Proveedor externo
+    U->>S: Solicita una operación
+    S->>DB: Guarda estado y aviso en una transacción
+    DB-->>S: Commit confirmado
+    S->>W: Libera el aviso
+    W->>S: Procesa el identificador
+    S->>P: Llama cuando corresponde
+    P-->>S: Resultado o falla
+    S->>DB: Registra el estado
+```
+
+Si la transacción no confirma, el aviso no debe disparar el efecto. El mensaje lleva identificadores; los datos de negocio siguen en sus tablas y se leen con las reglas del área. El handler es un adaptador fino que llama un servicio; no reemplaza el recorrido MVC de una petición HTTP.
+
+## Reintentos y caídas
+
+Para una excepción imprevista, la política común hace dos esperas cortas en memoria —100 ms y 1 s— y después programa reintentos de 30 s, 5 min y 30 min. Agotados, mueve el mensaje a la cola de errores. El texto y la pila de una excepción de terceros se sanitizan antes de registrarla. Las condiciones esperables, como un envío externo incierto, las resuelve el servicio con su propio estado; no se deben confundir con esta política general.
+
+Los mensajes usan PostgreSQL, esquema `wolverine`, y colas locales durables. La revisión periódica de programados es de 30 segundos; el arranque también recupera lo pendiente. El modo `Solo` responde al despliegue previsto de una réplica por instalación. Los servicios deben tolerar reentregas: una cola durable no significa que una llamada externa pueda repetirse sin criterio.
+
+## Si una capacidad se apaga
+
+Un mensaje que pertenece a un módulo deshabilitado se difiere; al arrancar con ese módulo habilitado se puede liberar. No se debe suponer que se descartó o se ejecutó durante el apagado. Para ver quién maneja cada familia, consultá [Colas y workers](/desarrollo/workers).

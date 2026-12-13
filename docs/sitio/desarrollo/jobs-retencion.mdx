@@ -1,0 +1,40 @@
+---
+title: Jobs de retención y limpieza
+description: Qué revisa cada tarea, qué conserva y cómo interpretarla.
+---
+
+Estos jobs recorren datos vencidos; no todos borran lo mismo y una ejecución sin elementos elegibles puede terminar correctamente sin modificar nada. Los plazos funcionales se leen de la configuración de su área. Los horarios de la tabla general están en [Hangfire](/desarrollo/hangfire).
+
+## Entregas en cola: queued-deliveries-retention
+
+Revisa las entregas encoladas y aplica su política de retención. Su objeto son las filas de entrega, no la cuenta de la persona ni todo su historial. Corre al minuto 00 de cada hora. Para interpretar un caso concreto, revisá el estado y vencimiento de la entrega antes de concluir que una ejecución la debería haber quitado.
+
+## Ingreso: identity-retention
+
+Limpia datos de acceso e invitaciones según los plazos de privacidad de la instalación y poda autorizaciones y tokens vencidos de OpenIddict. La política protege información que todavía debe conservarse, como la última invitación. Los lotes tienen transacciones propias. La frecuencia se configura con `IdentityRetention:IntervalHours` y su valor inicial es 24 horas; los plazos funcionales se administran en Configuración.
+
+**Ejemplo:** una auditoría vieja puede quedar anonimizada por su política sin borrar la cuenta. La hora del job y la fecha en que una fila cumple su plazo son cosas distintas. [Retención de identidad](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/identidad.md#retención-de-los-datos-del-ingreso-n16-2026-11-16).
+
+## Archivos privados: private-file-cleanup
+
+En la versión base publicada se programa al minuto 15 de cada hora. Lista objetos modificados hace más de 24 horas, en lotes, y consulta las referencias guardadas y las aportadas por los módulos. Sólo intenta borrar un objeto sin referencia si su versión sigue siendo la que vio al listar. Si el almacenamiento no está disponible, no puede hacer esa limpieza.
+
+**Ejemplo:** una subida abandonada ayer puede ser elegible; una foto adjunta a una respuesta sigue referenciada y debe conservarse. El barrido no equivale a borrar archivos de una respuesta vigente. Algunas instalaciones pueden ejecutar una versión configurada de otra manera: comprobá su panel y despliegue. [Servicio de limpieza](https://github.com/ezeellena2/ArquitecturaBase/blob/main/src/ArquitecturaBase.Application/Services/Files/PrivateFileCleanupService.cs).
+
+## Mensajes: whatsapp-message-retention
+
+A las 02:30 UTC aplica el plazo de **Configuración › WhatsApp**: inicialmente 90 días. Vacía contenido antiguo de la copia local conservando filas, contactos y metadatos; protege las salidas pendientes o en envío. No equivale a borrar el historial de la aplicación WhatsApp de la otra persona ni las respuestas que Formularios guardó por su cuenta. [Reglas de retención](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#reglas).
+
+## Conversaciones de IA: ai-assistant-retention
+
+Al minuto 10 de cada hora revisa los plazos de privacidad del asistente y purga contenido vencido, como turnos, transcripciones y evidencias, según sus reglas. Una conversación se retira cuando ya no quedan datos que deban conservarla. La retención del asistente no es la retención de una respuesta de Formularios que se haya confirmado por separado. [Privacidad y ejecución](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/inteligencia-artificial.md#ejecución-fallas-y-mantenimiento).
+
+## Pedidos cerrados: helpdesk-closed-request-retention
+
+A las 02:45 UTC revisa pedidos de Soporte cerrados según el plazo configurado. Procesa lotes y respeta los pedidos reabiertos o pendientes de confirmación dentro de su plazo. La limpieza local no llama a Jira: no interpreta una fila quitada de la instalación como una eliminación del ticket externo. [Retención de Soporte](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md#configuración--soporte).
+
+## Borradores y documentos recibidos
+
+`form-draft-retention` corre cada 15 minutos y limpia resultados temporales vencidos usados para recuperar una operación de guardado; no borra el diseño del borrador por esa sola limpieza. `form-received-document-retention` corre al minuto 20 de cada hora y procesa documentos recibidos según su estado y plazo; los documentos confirmados siguen las reglas de la respuesta que los conserva. [Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md).
+
+Antes de cambiar un plazo o apagar una tarea, revisá la política funcional, la privacidad y las referencias: reducir ejecuciones no debe cambiar silenciosamente qué datos se conservan o cuándo se eliminan.

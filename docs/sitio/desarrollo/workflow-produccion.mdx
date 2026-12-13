@@ -1,0 +1,23 @@
+---
+title: Promover un paquete probado
+description: Elegí una corrida verde y publicá su paquete en el destino autorizado.
+---
+
+`deploy-production.yml` se inicia manualmente. No vuelve a compilar el código: selecciona el paquete de una ejecución exitosa de `deploy.yml` en `main` y llama al workflow compartido `publish-azure.yml`. El destino es un environment de producción o Dev para una vuelta explícita a un paquete anterior.
+
+1. Identificá la instalación y el environment correcto. Para producción, revisá las aprobaciones configuradas para ese environment.
+2. Elegí la corrida verde de Dev que contiene el paquete deseado. Si no se especifica una para producción, el workflow busca la última corrida exitosa compatible.
+3. El workflow verifica la procedencia de la corrida y que el artefacto `azure-dev-package` siga disponible. El paquete tiene una retención de 30 días.
+4. La publicación recupera la imagen, el bundle y el manifiesto, comprueba configuración y probes, y aplica las migraciones antes de actualizar la aplicación.
+5. Revisá el resultado de la ejecución, la revisión de la Container App y las comprobaciones posteriores del ambiente.
+
+```mermaid
+flowchart LR
+    A["Corrida verde en Dev"] --> B["Paquete con imagen y bundle"]
+    B --> C["Elegir destino y aprobar"]
+    C --> D["Migrar base"]
+    D --> E["Actualizar aplicación"]
+    E --> F["Comprobar revisión y salud"]
+```
+
+Una aprobación o una ejecución de este workflow afecta una instalación real. No la inicies sólo para probar la documentación. Los detalles y requisitos están en [deploy-production.yml](https://github.com/ezeellena2/ArquitecturaBase/blob/main/.github/workflows/deploy-production.yml), [publish-azure.yml](https://github.com/ezeellena2/ArquitecturaBase/blob/main/.github/workflows/publish-azure.yml) y la [guía de producción](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/produccion-por-cliente.md).
