@@ -82,7 +82,7 @@ Atlassian, `SOP` y los ids de sus dos tipos, que están en el [skill](../../.cla
   Vuelve a cargar los secretos que recibe y crea una revisión con las variables; no regenera lo generado.
 - Un secreto suelto: `az containerapp secret set` y después `az containerapp revision restart` de la revisión activa;
   sin el reinicio, la Api sigue con el valor anterior.
-- El tamaño: `az containerapp update --cpu … --memory …` (dev usa 0,25 vCPU y 0,5 GiB; los clientes, 0,5 y 1 GiB).
+- El tamaño: `az containerapp update --cpu … --memory …` (dev y los clientes usan 0,5 vCPU y 1 GiB; con 0,5 GiB la Api queda en el techo de memoria, AB-336).
 
 ### Dar de baja
 
