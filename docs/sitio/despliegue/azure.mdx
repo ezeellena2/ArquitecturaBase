@@ -1,0 +1,20 @@
+---
+title: Desplegar en Azure
+description: Preparación, publicación y comprobación de una instalación.
+---
+
+Cada instalación necesita sus recursos, configuración y permisos. Antes de ejecutar comandos, identificá el ambiente y seguí el procedimiento vigente de [Publicar en Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/README.md). La creación de infraestructura y la publicación de una versión son operaciones distintas.
+
+## Preparar recursos
+
+La [puesta en marcha de Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/azure-setup.md) describe grupo de recursos, registro de imágenes, PostgreSQL Flexible Server, entorno y aplicación de Container Apps, configuración e identidad del pipeline. Revisá también Redis, red, DNS, certificados y accesos según el ambiente. No copies valores de una instalación a otra sin verificarlos.
+
+## Publicar una versión
+
+El workflow prueba backend y front, arma el front y lo incorpora al paquete de la Api. Prepara una imagen identificada y un bundle de migración. En el flujo de dev, si está habilitado, la migración se aplica antes de actualizar la aplicación. Las condiciones, verificaciones y aprobaciones específicas de cada ambiente se describen en la guía de despliegue y el workflow.
+
+## Comprobar después
+
+Revisá la revisión desplegada, su configuración y los logs. Comprobá los endpoints de salud, el inicio del front y el acceso. Si falla una integración, distinguí un recurso sano de una operación que haya llegado al proveedor. Registrá qué versión y qué ambiente comprobaste.
+
+La [guía de despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md) detalla el orden y los límites. El procedimiento para cada instalación de producción está en [Producción por cliente](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/produccion-por-cliente.md).

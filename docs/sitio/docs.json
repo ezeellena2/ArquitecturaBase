@@ -19,7 +19,7 @@
         { "group": "Contratos y persistencia", "pages": ["desarrollo/http", "desarrollo/persistencia", "desarrollo/seguridad"] }
       ] },
       { "tab": "Despliegue", "groups": [
-        { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/diagnostico"] }
+        { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/azure", "despliegue/secretos", "despliegue/diagnostico"] }
       ] },
       { "tab": "Reglas", "groups": [
         { "group": "Reglas del proyecto", "pages": ["reglas/inicio", "reglas/backend"] }
