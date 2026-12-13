@@ -198,9 +198,12 @@ jobs:
         env:
           TEST_NAMESPACE: ${{ matrix.namespace }}
           CLASS_SHARD: ${{ matrix.shard }}
+          # Si en 10 minutos no termina ningún test, la extensión HangDump de Microsoft Testing Platform nombra los que
+          # siguen corriendo y corta el proceso: un cuelgue falla enseguida, en lugar de agotar el plazo del trabajo.
+          HANG_OPTIONS: --hangdump --hangdump-timeout 10m --hangdump-type Mini
         run: |
           if [[ -z "$TEST_NAMESPACE" ]]; then
-            dotnet test ${{ matrix.tests }}
+            dotnet test ${{ matrix.tests }} $HANG_OPTIONS
             exit
           fi
           project=tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests
@@ -212,7 +215,7 @@ jobs:
             | sort | to_entries[] | select(.key % 2 == $shard) | .value
           ' <<< "$discovered")
           mapfile -t classes <<< "$selected"
-          dotnet test --project "$project.csproj" --configuration Release --no-build -- --filter-class "${classes[@]}"
+          dotnet test --project "$project.csproj" --configuration Release --no-build -- --filter-class "${classes[@]}" $HANG_OPTIONS
 
   build:
     name: Verificar y preparar el paquete

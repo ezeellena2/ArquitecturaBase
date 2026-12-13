@@ -10,6 +10,10 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- Con la opción hangdump de deploy.yml, un proceso en el que ningún test termina se corta y nombra los que siguen
+         corriendo. Va en todos: un dotnet test de la solución les pasa a todos las mismas opciones, y una que un proyecto
+         no conoce lo hace fallar. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

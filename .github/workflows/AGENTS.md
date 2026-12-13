@@ -5,6 +5,7 @@
 ## Al modificar
 
 - Las pruebas corren en shards paralelos: Playwright en Windows con referencias del mismo sistema, vitest y .NET por módulo; cada artefacto lleva su shard. El build exige el mismo commit del front en todos, además de lint.
+- Los `dotnet test` del backend llevan `HANG_OPTIONS` (HangDump de Microsoft Testing Platform): si en 10 minutos no termina ningún test, el log nombra los que siguen corriendo y el proceso se corta. Cada proyecto de tests referencia la extensión desde `tests/Directory.Build.props`, porque una opción que un proyecto no conoce lo hace fallar.
 
 - Conservá el orden migración antes de revisión nueva: una migración fallida no debe publicar código contra un esquema incompatible.
 - Incluí todo dist en wwwroot, verificá la integridad del publicado y registrá ambos commits. Un paquete superado por main se omite; no uses latest para elegir la revisión.
