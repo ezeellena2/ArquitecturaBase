@@ -55,7 +55,7 @@ public sealed class ExternalDatabaseSqlServerTests
         await ExecuteAsync(owner, $"""
             DECLARE @login sysname;
             DECLARE logins CURSOR LOCAL FAST_FORWARD FOR
-                SELECT value FROM STRING_SPLIT(N'stage3_reader,stage3_connect_only,stage3_linked,{string.Join(',', writers)}', N',');
+                SELECT value FROM STRING_SPLIT(N'stage3_reader,stage3_connect_only,stage3_linked,stage3_hidden_writer,{string.Join(',', writers)}', N',');
             OPEN logins;
             FETCH NEXT FROM logins INTO @login;
             WHILE @@FETCH_STATUS = 0
@@ -66,11 +66,14 @@ public sealed class ExternalDatabaseSqlServerTests
             GRANT IMPERSONATE ON LOGIN::stage3_database_writer TO stage3_impersonator;
             CREATE SERVER ROLE stage3_operators;
             GRANT ALTER ON SERVER ROLE::stage3_operators TO stage3_server_role_admin;
+            DENY VIEW ANY DATABASE TO stage3_hidden_writer;
             """, cancellationToken);
         owner.ChangeDatabase("external_databases_other");
         await ExecuteAsync(owner, """
             CREATE USER stage3_other_database_writer FOR LOGIN stage3_other_database_writer;
             ALTER ROLE db_datawriter ADD MEMBER stage3_other_database_writer;
+            CREATE USER stage3_hidden_writer FOR LOGIN stage3_hidden_writer;
+            ALTER ROLE db_datawriter ADD MEMBER stage3_hidden_writer;
             """, cancellationToken);
         owner.ChangeDatabase("msdb");
         await ExecuteAsync(owner, """
@@ -88,7 +91,7 @@ public sealed class ExternalDatabaseSqlServerTests
             CREATE SERVICE ProbeService ON QUEUE dbo.ProbeQueue ([DEFAULT]);
             DECLARE @login sysname;
             DECLARE readers CURSOR LOCAL FAST_FORWARD FOR
-                SELECT value FROM STRING_SPLIT(N'stage3_reader,stage3_linked,{string.Join(',', writers)}', N',');
+                SELECT value FROM STRING_SPLIT(N'stage3_reader,stage3_linked,stage3_hidden_writer,{string.Join(',', writers)}', N',');
             OPEN readers;
             FETCH NEXT FROM readers INTO @login;
             WHILE @@FETCH_STATUS = 0
@@ -127,6 +130,9 @@ public sealed class ExternalDatabaseSqlServerTests
 
         var connectOnly = await probe.TestAsync(reader with { SqlUserName = "stage3_connect_only" }, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, connectOnly.Error);
+        // Without VIEW ANY DATABASE the login only sees master, tempdb and the tested database, so the others go unchecked.
+        var hidden = await probe.TestAsync(reader with { SqlUserName = "stage3_hidden_writer" }, ProbePassword, cancellationToken);
+        Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, hidden.Error);
         var invalid = await probe.TestAsync(reader, "other-password", cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.AuthenticationFailed, invalid.Error);
 

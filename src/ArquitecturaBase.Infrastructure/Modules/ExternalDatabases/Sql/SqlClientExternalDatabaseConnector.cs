@@ -83,6 +83,10 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
             OR IS_SRVROLEMEMBER(N'setupadmin') = 1 OR IS_SRVROLEMEMBER(N'bulkadmin') = 1
             OR IS_SRVROLEMEMBER(N'diskadmin') = 1 OR IS_SRVROLEMEMBER(N'dbcreator') = 1
         UNION ALL
+        -- Without VIEW ANY DATABASE the login sees only master, tempdb, this database and the ones it owns: the others
+        -- would go unchecked.
+        SELECT 5, N'HIDDEN DATABASES' WHERE HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 0
+        UNION ALL
         -- A linked server takes the login to a server this check cannot see. Without VIEW ANY DEFINITION its login
         -- mappings are hidden, so any linked server counts.
         SELECT 5, N'LINKED SERVER'

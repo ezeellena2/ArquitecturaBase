@@ -48,6 +48,12 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
      objeto. Sin esa excepción, en `master`, `msdb` y `tempdb` todo login sería dueño del esquema `guest`.
    - Sin `VIEW ANY DEFINITION` el login no ve los mapeos de los servidores vinculados, así que cualquiera cuenta como
      utilizable. La [guía](../guides/conectar-base-externa-por-tunel.md) dice cómo dejarlo sin mapeo.
+   - Sin `VIEW ANY DATABASE` el login sólo ve `master`, `tempdb`, la base de la conexión y las suyas, así que la prueba
+     queda sin verificar. `public` lo tiene por defecto; si el servidor se lo quitó, la guía pide dárselo al usuario.
+   - Límites conocidos: no ve lo otorgado a `public` sobre objetos del sistema (por ejemplo `EXECUTE` sobre
+     `sp_OACreate`), porque SQL Server le da cientos por defecto y no hay cómo separar los agregados. Y una base que el
+     login puede abrir pero no responde (en uso exclusivo de otra sesión, o una secundaria de un grupo de disponibilidad
+     que no admite lecturas) deja la prueba sin verificar mientras siga así.
    - Una prueba exitosa vence a las 24 horas (`ExternalDatabaseConnection.ReadOnlyVerificationLifetime`): un permiso
      otorgado después aparece en la prueba siguiente. Quien lea datos usa sólo una conexión activa con una prueba
      exitosa vigente (`IsReadableAt`) y, si venció, la vuelve a probar.
@@ -119,7 +125,8 @@ una lista de permisos que escriben, no veía `ALTER` sobre roles ni roles de apl
 Broker, y un resultado exitoso no vencía. Ahora recorre el servidor, cada base y los servidores vinculados con la lista
 cerrada del punto 2, y el éxito vence a las 24 horas. La redirección se probó con un servidor TDS falso
 (`ExternalDatabaseLoginRedirectTests`): SqlClient 6.1.8 sigue el enrutamiento aunque la conexión no pida sólo lectura.
-Sin sólo lectura, además, un servidor puede mandar el login a un socio de conmutación por error (en una corrida de la
-prueba, el socio recibió una conexión). Eso no le da a un servidor malicioso nada que no tenga con el enrutamiento, y lo
-contiene la misma red. `ApplicationIntent=ReadOnly` se quitó igual: es lo que hace enrutar a los listeners de Always On,
-mucho más comunes que el mirroring que anuncia socios.
+Sin sólo lectura, además, según el código de SqlClient un servidor puede mandar el login a un socio de conmutación por
+error si lo anuncia y después hace fallar el login (la prueba no lo reprodujo). Eso no le da a un servidor malicioso nada
+que no tenga con el enrutamiento, y lo contiene la misma red. `ApplicationIntent=ReadOnly` se quitó igual: es lo que hace enrutar a los listeners de Always On,
+mucho más comunes que el mirroring que anuncia socios. La revisión independiente de ese cambio encontró que, sin
+`VIEW ANY DATABASE`, las bases ajenas quedaban fuera del recorrido: ahora la prueba queda sin verificar.

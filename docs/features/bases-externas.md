@@ -19,8 +19,12 @@ La pantalla muestra la duración al terminar la prueba.
 La prueba pasa sólo si el usuario SQL lee y nada más: en el servidor, en cada base que puede abrir y sin
 servidores vinculados que pueda usar. Un permiso que escribe, ejecuta o administra en cualquiera de ellos da
 «Usuario con permiso de escritura»; un servidor vinculado utilizable, o con mapeos que el usuario no puede ver,
-da «Sólo lectura sin verificar». Una prueba exitosa vence a las 24 horas: lo que lea datos por la conexión
-exige una prueba vigente.
+da «Sólo lectura sin verificar». También da «Sólo lectura sin verificar» si el usuario no tiene
+`VIEW ANY DATABASE`, porque no ve las demás bases, o si una base que puede abrir no responde. Una prueba exitosa
+vence a las 24 horas: lo que lea datos por la conexión exige una prueba vigente.
+
+La prueba no ve lo otorgado a `public` sobre objetos del sistema de SQL Server: un permiso así, que SQL Server no
+da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 
 - [ADR 0041 y límites del módulo](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
 - [Receta para SQL Server, Cloudflare y Azure](../guides/conectar-base-externa-por-tunel.md).
