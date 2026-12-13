@@ -164,7 +164,10 @@ Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda e
   [ADR 0037](../decisions/0037-respuesta-propuesta-una-forma-un-validador.md).
 - **C2. Confirmar y corregir en el chat.** En un formulario corto, el asistente contesta con un resumen y «Guardar» o
   «Corregir», sin abrir el formulario, y entiende «fueron 25, no 22» sobre la última respuesta. Hoy toda respuesta se confirma
-  en el formulario de WhatsApp.
+  en el formulario de WhatsApp. **Decidida el 2026-12-13** en la
+  [carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13), que la reemplaza: se
+  marca por formulario («Conversando con el asistente») y se corrige la carga en curso, antes de confirmar. Corregir una
+  respuesta ya guardada sigue en la app («Corregir y anular»).
 - **C3. Personal en la calle y terceros.** Dar de alta a un empleado o a un contratista con su teléfono, su rol y sus datos (la
   zona que atiende), desde la app o pidiéndoselo al asistente, con la confirmación de siempre
   ([ADR 0011](../decisions/0011-separacion-acceso-y-atencion-whatsapp.md)). Y que un cliente, un proveedor o un transportista,
@@ -420,7 +423,8 @@ Recomendadas; se programan después de la prueba integral y cuando lo decida el 
    en `docs/design` del front. Al retirar este plan, el enlace del ADR 0034 pasa a la regla que quede.
 
 Fuera de alcance: varias cosas en una tarjeta, altas de muchas personas de una vez (un faltante: ninguna capacidad lo cubre),
-acciones sin pantalla, crear o guardar desde el chat de WhatsApp (AU8-B y C2, que se deciden aparte) y lo de terceros sin cuenta
+acciones sin pantalla, crear o guardar desde el chat de WhatsApp (AU8-B, que se decide aparte; C2 se decidió en la
+[carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13)) y lo de terceros sin cuenta
 de C3. Una factura con el asistente espera a C1 (lleva renglones) y a la homologación de ARCA.
 
 ## C1: varios ítems de un solo mensaje
@@ -719,9 +723,10 @@ Recomendadas primero. Están tomadas una parte de PC2 y PC4.
   alta a mano ([acciones del asistente](#acciones-del-asistente), AU1-A). Falta cómo empieza a usarlo quien sólo tiene el
   teléfono: un alta guiada por teléfono (recomendado); como hoy, con la invitación y el ingreso por la web; o formularios
   abiertos a números sin cuenta, que cambia el ADR 0011.
-- **PC3. Confirmar en el chat (C2).** Sólo en los formularios que se marquen como cortos (recomendado), o siempre en el
-  formulario de WhatsApp, como hoy. Es una excepción a la regla 6 de las [acciones del asistente](#acciones-del-asistente), que
-  se decide acá.
+- **PC3. Confirmar en el chat (C2).** Decidida el 2026-12-13 en la
+  [carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13): sólo en los formularios
+  marcados «Conversando con el asistente», con la enmienda de la regla 6 del ADR 0034. Las opciones eran sólo en los
+  formularios marcados como cortos o siempre en el formulario de WhatsApp, como hoy.
 - **PC4. Paquetes por rubro (C16).** Decidida el 2026-11-30 (AB-145): no hay paquetes por rubro; la biblioteca trae sólo
   estándares que sirven a cualquier empresa y cada una guarda los suyos.
 - **PC5. Mapas y carga sin conexión (C5 y C13).** En la etapa 4 (recomendado), antes, junto con las órdenes, o fuera de la

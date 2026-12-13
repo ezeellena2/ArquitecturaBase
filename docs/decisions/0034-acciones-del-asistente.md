@@ -114,3 +114,23 @@ Decide, sólo para el pedido al soporte de la app, la excepción que la regla 6 
 - **Una por turno, y sola:** mezclada con otras acciones no sale.
 
 El resto de la regla 6 no cambia: crear, guardar o borrar otra cosa desde el chat sigue esperando su decisión.
+
+## Enmienda (2026-12-13): la carga conversacional de formularios
+
+Decidida por el titular sobre los tableros de la
+[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (CC-D3).
+Decide, para la respuesta de un formulario, la excepción que la regla 6 dejaba para decidir aparte, y cierra C2 y PC3 de
+[procesos cargados a mano](../plans/2026-11-19-procesos-cargados-a-mano.md):
+
+- **Se guarda en el chat, sólo si el formulario lo pide.** Un formulario marcado «Conversando con el asistente» se completa
+  conversando, y la respuesta se guarda con «Confirmar» del último resumen. Los demás siguen con el formulario de WhatsApp o
+  con «Revisar en la app».
+- **El resumen muestra el formulario entero.** Contesta la alternativa descartada de confirmar en la tarjeta sin abrir la
+  pantalla: el resumen lleva todas las preguntas visibles, las vacías, la opción inicial, lo calculado y los adjuntos, y lo
+  deducido va con «revisá». La persona ve lo que queda por defecto antes de confirmar.
+- **El mismo camino para guardar.** La respuesta pasa por Formularios con sus validaciones, numeración, reglas, aprobación y
+  acciones, y un resumen da un solo registro. La IA propone y no guarda.
+- **No es una acción declarada.** Va con su capacidad y con un juego propio de herramientas mientras dura la carga, porque el
+  automático de WhatsApp no tiene lugar en el tope de definiciones. Cuando el motor exista, se decide si pasa a ser una acción.
+
+El resto de la regla 6 no cambia.
