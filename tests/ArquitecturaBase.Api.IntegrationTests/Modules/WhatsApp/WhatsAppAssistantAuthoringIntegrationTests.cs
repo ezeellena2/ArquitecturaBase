@@ -18,7 +18,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 // IA3-A with PostgreSQL: the summary is not an offer, only the latest summary's buttons count, «Crear» replies with the link and
 // «Cambiar algo» makes the next message continue the operation. The owner is a neutral double; BusinessForms proves its part.
 [Collection(ApiTestGroup.Name)]
-public sealed class WhatsAppAssistantAuthoringIntegrationTests(ApiFactory factory)
+public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private sealed record AuthoringPayload : AssistantCapabilityPayload;

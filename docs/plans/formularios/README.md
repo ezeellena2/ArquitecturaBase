@@ -68,11 +68,11 @@ medias.
   - Un origen «conversación» de la respuesta: el origen se arma al leer, por el recibo, y la fuente de WhatsApp sólo reconoce
     las sesiones del Flow (`WhatsAppStructuredRecordOriginSource`).
   - Validaciones de rango: un número no tiene mínimo ni máximo, ni una fecha rango. No inventarlas.
-- **Hoy un toque sólo se atiende si es el último mensaje** del contacto (`WhatsAppAssistantReader`). Uno seguido de un texto
-  queda sin atender para siempre. Además, armar formularios y el soporte crean antes de volver a comprobar que el toque siga
-  siendo el último ([AB-350](https://ezequielellena0003.atlassian.net/browse/AB-350)). Para AB-350 se eligió la A el
-  2026-12-13: el toque del último resumen se atiende en orden, como en la regla 4, y crear y avisar van juntos. Un mensaje
-  nuevo cancela la interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
+- **Los toques.** Los que piden crear (armar formularios y catálogos, «Revisar importación» y «Crear pedido») se atienden en
+  orden aunque después llegue un texto, como en la regla 4
+  ([AB-350](https://ezequielellena0003.atlassian.net/browse/AB-350), programado el 2026-12-13;
+  [regla](../../features/whatsapp.md#ofrecimientos-automáticos--etapa-5)). Los demás sólo se atienden si son el último mensaje.
+  Un mensaje nuevo cancela la interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
 - **Límites que pesan:**
   - Un texto admite hasta 10.000 caracteres (80 y 600 por defecto); un mensaje de WhatsApp, 4.096.
   - Una lectura de la IA de más de 16 KiB no se recorta: corta el turno (`AiAssistantExecutionService`).
@@ -165,7 +165,7 @@ una validación.
      mostrar ese resumen con sus botones. La IA no tiene cómo confirmar: una capacidad sólo lee o propone
      (`AiAssistantCapabilityBoundaryTests`).
    - **Cancelar** vale con el botón o con palabras, y sigue CC-D6. Ante la duda se pregunta.
-   - **El orden.** A diferencia de los toques de hoy, con una carga en curso la vuelta del contacto atiende sus mensajes
+   - **El orden.** Como los toques que crean (AB-350), con una carga en curso la vuelta del contacto atiende sus mensajes
      pendientes en el orden de `InboundSequence`. Usa la cola (`whatsapp-inbound`, por contacto y en serie) y el lock del
      contacto que ya existen.
      - Un toque se resuelve y se marca antes del mensaje que le sigue. Por eso «Confirmar» seguido enseguida de un texto guarda

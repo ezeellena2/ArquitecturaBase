@@ -24,13 +24,13 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Choice);
     // IA3-A: the tap on an authoring summary, the latest summary's operation and the change that the next message brings.
     public WhatsAppAssistantChoiceRow? AuthoringTap {get;set;}
-    public Task<WhatsAppAssistantChoiceRow?> FindLatestAuthoringTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(AuthoringTap);
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(AuthoringTap);
     public WhatsAppAssistantChoiceRow? CaseTap {get;set;}
     public Task<WhatsAppAssistantChoiceRow?> FindLatestCaseTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(CaseTap);
     public Guid? LatestAuthoringRequest {get;set;}
     public Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestAuthoringRequest);
     public WhatsAppAssistantChoiceRow? SupportTap {get;set;}
-    public Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(SupportTap);
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(SupportTap);
     public Guid? LatestSupportRequest {get;set;}
     public Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestSupportRequest);
     public Dictionary<Guid,IReadOnlyList<WhatsAppSupportPhotoRow>> SupportPhotos {get;}=[];

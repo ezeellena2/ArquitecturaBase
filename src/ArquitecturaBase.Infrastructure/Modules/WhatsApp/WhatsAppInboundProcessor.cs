@@ -97,9 +97,9 @@ internal sealed partial class WhatsAppInboundProcessor(
             }
             var replied = await ProcessActionRepliesAsync(contactId, cancellationToken);
             var located = await ProcessFlowLocationsAsync(contactId, cancellationToken);
-            await ProcessAuthoringTapAsync(contactId, cancellationToken);
+            await ProcessAuthoringTapsAsync(contactId, cancellationToken);
             await ProcessDocumentTapAsync(contactId, cancellationToken);
-            await ProcessSupportTapAsync(contactId, cancellationToken);
+            await ProcessSupportTapsAsync(contactId, cancellationToken);
             // A received spreadsheet is downloaded, prepared and copied before the interpretation: it is a source, or its contiguous
             // text's pair, only once it is stored.
             await PrepareSpreadsheetAsync(contactId, cancellationToken);
@@ -189,10 +189,17 @@ internal sealed partial class WhatsAppInboundProcessor(
     }
 
     // IA3-A: a tap on an authoring summary's button is answered with fixed texts and, for «Crear», what its owner created.
-    private async Task ProcessAuthoringTapAsync(Guid contactId, CancellationToken cancellationToken)
+    // AB-350: every waiting tap is attended, in order and each in its own scope, before what arrived after it is interpreted.
+    private async Task ProcessAuthoringTapsAsync(Guid contactId, CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantAuthoringService>().ProcessTapAsync(contactId, cancellationToken);
+        bool attended;
+        do
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantAuthoringService>().ProcessTapAsync(contactId, cancellationToken);
+            attended = result is { IsSuccess: true, Value: true };
+        }
+        while (attended);
     }
 
     // Task 9 of the documents: a tap on an option of a document question is answered before interpreting; a form chosen when the document
@@ -203,10 +210,16 @@ internal sealed partial class WhatsAppInboundProcessor(
         await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDocumentService>().ProcessTapAsync(contactId, cancellationToken);
     }
 
-    private async Task ProcessSupportTapAsync(Guid contactId, CancellationToken cancellationToken)
+    private async Task ProcessSupportTapsAsync(Guid contactId, CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantSupportService>().ProcessTapAsync(contactId, cancellationToken);
+        bool attended;
+        do
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantSupportService>().ProcessTapAsync(contactId, cancellationToken);
+            attended = result is { IsSuccess: true, Value: true };
+        }
+        while (attended);
     }
 
     private async Task<ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantWorkResponse?> PrepareAssistantAsync(Guid contactId, CancellationToken cancellationToken)

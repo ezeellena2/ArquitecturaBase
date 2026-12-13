@@ -16,14 +16,21 @@ public interface IWhatsAppAssistantReader
     Task<WhatsAppAssistantReferenceRow?> FindAsync(Guid contactId, Guid requestId, CancellationToken ct);
     Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid contactId, Guid sourceMessageId, CancellationToken ct);
     Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId, CancellationToken ct);
-    /// <summary>The newest business inbound when it is an unanswered tap on an authoring summary's button (IA3-A).</summary>
-    Task<WhatsAppAssistantChoiceRow?> FindLatestAuthoringTapAsync(Guid contactId, CancellationToken ct);
+    /// <summary>
+    /// The oldest unanswered tap on an authoring summary's button (IA3-A) still to attend, by <c>InboundSequence</c>: the newest
+    /// business inbound, or one that asks to create or to review an import and that a later message left behind less than a day
+    /// ago (AB-350).
+    /// </summary>
+    Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId, CancellationToken ct);
     /// <summary>Casos del asistente: the newest business inbound when it is an unanswered tap on a button of a case's question.</summary>
     Task<WhatsAppAssistantChoiceRow?> FindLatestCaseTapAsync(Guid contactId, CancellationToken ct);
     /// <summary>The operation of the latest authoring summary sent to the contact: only its buttons count.</summary>
     Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId, CancellationToken ct);
-    /// <summary>Fase 7: the newest business inbound when it is an unanswered tap on a support proposal or kind button.</summary>
-    Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId, CancellationToken ct) =>
+    /// <summary>
+    /// Fase 7: the oldest unanswered tap on a support button still to attend: the newest business inbound, or a «Crear pedido» that
+    /// a later message left behind less than a day ago (AB-350).
+    /// </summary>
+    Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId, CancellationToken ct) =>
         Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
     /// <summary>Fase 7: the operation of the latest proposed support request sent to the contact: only its buttons count.</summary>
     Task<Guid?> FindLatestSupportRequestAsync(Guid contactId, CancellationToken ct) =>

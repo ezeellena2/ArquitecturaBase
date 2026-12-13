@@ -31,7 +31,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 // text and audio reach the proposed support request, «Cambiar algo» and missing data continue PreviousRequestId,
 // stale buttons are rejected, spreadsheets and Manual mode do not request or propose it, and mixed actions hand off.
 [Collection(ApiTestGroup.Name)]
-public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
+public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
 {
     private static readonly AssistantCapabilityReference SupportCapability = new("support.propose-request", 1);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -749,6 +749,8 @@ public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
 
     private sealed class NeutralSupportChannel : ISupportRequestChannel
     {
+        public static NeutralSupportChannel Creating(Guid id, string key) => new() { NextResult = _ => Result.Success(new SupportRequestCreatedResponse(id, key)) };
+
         public List<SupportRequestCreationRequest> CreatedRequests { get; } = [];
         public Func<SupportRequestCreationRequest, Result<SupportRequestCreatedResponse>> NextResult { get; set; } =
             _ => Result.Failure<SupportRequestCreatedResponse>(Error.Conflict("Test.Support.NotExpected", "Not expected."));
@@ -760,10 +762,14 @@ public sealed class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
                 SupportCapability,
                 new SupportRequestLimits(5, 5 * 1024 * 1024, 120, 4000)));
 
-        public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken)
+        /// <summary>What happens between the owner creating the request and the channel answering it (AB-350).</summary>
+        public Func<Task>? OnCreate { get; set; }
+
+        public async Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken)
         {
             CreatedRequests.Add(request);
-            return Task.FromResult(NextResult(request));
+            if (OnCreate is { } between) await between();
+            return NextResult(request);
         }
     }
 }

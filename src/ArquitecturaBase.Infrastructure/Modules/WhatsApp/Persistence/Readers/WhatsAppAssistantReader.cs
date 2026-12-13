@@ -221,29 +221,33 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantReplyCodec.Prefix+"%"))
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
     }
-    public async Task<WhatsAppAssistantChoiceRow?> FindLatestAuthoringTapAsync(Guid contactId,CancellationToken ct)
+    // AB-350: the taps that ask to create (or to review an import) keep their turn when a later message arrives, for a day, while
+    // the reply can still go out. Its predicate fits IX_WhatsAppMessages_PendingTaps.
+    private IQueryable<WhatsAppMessage> CreationTaps(DateTime nowUtc)=>BusinessInbound().Where(message=>message.Kind==WhatsAppMessageKind.ButtonReply
+        && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null && message.OccurredAtUtc>nowUtc.AddDays(-1) && message.ReplyId!=null
+        && (EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%:"+WhatsAppAssistantAuthoringReplyCodec.Create)
+            || EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%:"+WhatsAppAssistantAuthoringReplyCodec.Review)
+            || EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%:"+WhatsAppAssistantSupportReplyCodec.Create)));
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId,CancellationToken ct)=>
+        FindPendingTapAsync(contactId,WhatsAppAssistantAuthoringReplyCodec.Prefix,null,ct);
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>
+        FindPendingTapAsync(contactId,WhatsAppAssistantSupportReplyCodec.Prefix,WhatsAppAssistantSupportReplyCodec.KindPrefix,ct);
+    // The oldest first: the newest business inbound, or one of the creation taps a later message left behind.
+    private async Task<WhatsAppAssistantChoiceRow?> FindPendingTapAsync(Guid contactId,string prefix,string? otherPrefix,CancellationToken ct)
     {
         var days=await RetentionDaysAsync(ct);
+        var nowUtc=clock.GetUtcNow().UtcDateTime;
         var latest=BusinessInbound().Where(message=>message.ContactId==contactId).OrderByDescending(message=>message.InboundSequence)
             .ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
-        return await BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)
+        var pattern=prefix+"%";
+        var otherPattern=(otherPrefix??prefix)+"%";
+        return await BusinessInbound().Where(message=>message.ContactId==contactId
                 && message.Kind==WhatsAppMessageKind.ButtonReply && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
-                && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
-                && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%"))
-            .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
-    }
-    public async Task<WhatsAppAssistantChoiceRow?> FindLatestSupportTapAsync(Guid contactId,CancellationToken ct)
-    {
-        var days=await RetentionDaysAsync(ct);
-        var latest=BusinessInbound().Where(message=>message.ContactId==contactId).OrderByDescending(message=>message.InboundSequence)
-            .ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
-        return await BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)
-                && message.Kind==WhatsAppMessageKind.ButtonReply && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
-                && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
-                && message.ReplyId!=null
-                && (EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%")
-                    || EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.KindPrefix+"%")))
-            .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
+                && message.OccurredAtUtc>nowUtc.AddDays(-days)
+                && message.ReplyId!=null && (EF.Functions.Like(message.ReplyId,pattern) || EF.Functions.Like(message.ReplyId,otherPattern))
+                && (latest.Contains(message.Id) || CreationTaps(nowUtc).Any(tap=>tap.Id==message.Id)))
+            .OrderBy(message=>message.InboundSequence).ThenBy(message=>message.Id)
+            .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).FirstOrDefaultAsync(ct);
     }
     // Task 9 of the documents: the read document a reference carries, by its message, whatever pairs with it now.
     public async Task<WhatsAppAssistantDocumentRow?> FindDocumentAsync(Guid contactId,Guid messageId,CancellationToken ct)
@@ -552,7 +556,12 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.AssistantProcessedAtUtc==null && message.FlowRecordId!=null
                 && !References().Any(reference=>reference.ContactId==contact.Id && reference.SourceRecordId==message.FlowRecordId)
             select contact.Id;
-        return pending.Union(automatic).Union(captured).Where(id=>!excluded.Contains(id)).OrderBy(id=>id).Take(limit);
+        // AB-350: a creation tap that a later message left behind is still attended, also when that message is no work of its own.
+        var behind=from contact in db.Set<WhatsAppContact>().AsNoTracking()
+            from tap in CreationTaps(nowUtc)
+            where contact.Mode==WhatsAppConversationMode.Assistant && tap.ContactId==contact.Id
+            select contact.Id;
+        return pending.Union(automatic).Union(captured).Union(behind).Where(id=>!excluded.Contains(id)).OrderBy(id=>id).Take(limit);
     }
     // A load that answers a file the person sent (a document or a spreadsheet, the reference carries it) is not an offer either.
     public Task<int> CountOffersAsync(Guid contactId,DateTime fromUtc,DateTime toUtc,CancellationToken ct,Guid? excludingRequestId=null)=>

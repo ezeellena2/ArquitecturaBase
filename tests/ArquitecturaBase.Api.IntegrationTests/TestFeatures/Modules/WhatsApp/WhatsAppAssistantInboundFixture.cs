@@ -37,6 +37,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     /// <summary>Task 8 of the documents: a received document waits; its contact is pending and its step records "document-prepare".</summary>
     public bool HasDocumentWork {get;set;}
     /// <summary>Whether the document's step returns its reading (a PDF or a photo that is used) or keeps it without one.</summary>
+    public int PendingAuthoringTaps {get;set;}
     public bool DocumentReads {get;set;}=true;
     /// <summary>What the engine already has for the document's reading; null until it is submitted.</summary>
     public string? ExistingDocumentState {get;set;}
@@ -82,7 +83,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddScoped<IWhatsAppInboundService>(sp=>new Inbound(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IWhatsAppAssistantDispatchService>(sp=>new Dispatch(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IAssistantOperations>(sp=>new Operations(this,sp.GetRequiredService<ScopeIdentity>().Id))
-            .AddScoped<IWhatsAppAssistantAuthoringService>(_=>new Taps())
+            .AddScoped<IWhatsAppAssistantAuthoringService>(sp=>new Taps(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IWhatsAppAssistantDocumentService>(_=>new DocumentTaps())
             .AddScoped<IWhatsAppAssistantSupportService>(_=>new SupportTaps())
             .AddSingleton<IWhatsAppFormActionReader>(new ActionReplies())
@@ -100,10 +101,15 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<Result<bool>> ProcessContactAsync(Guid id,CancellationToken ct)
         {host.Events.Add("access");host.Scopes.Add(scope);return Task.FromResult(Result.Success(!host.ContactTaken));}
     }
-    // No tap on an authoring summary reaches these scenarios; the authoring flow has its own tests.
-    private sealed class Taps : IWhatsAppAssistantAuthoringService
+    // The authoring flow has its own tests: here only how many taps wait, each attended by one call (AB-350).
+    private sealed class Taps(WhatsAppAssistantInboundFixture host,Guid scope) : IWhatsAppAssistantAuthoringService
     {
-        public Task<Result> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success());
+        public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)
+        {
+            if(host.PendingAuthoringTaps==0)return Task.FromResult(Result.Success(false));
+            host.PendingAuthoringTaps--;host.Events.Add("authoring-tap");host.Scopes.Add(scope);
+            return Task.FromResult(Result.Success(true));
+        }
     }
     // Nor a tap on a document question (task 9 of the documents): the circuit has its own tests.
     private sealed class DocumentTaps : IWhatsAppAssistantDocumentService
@@ -113,7 +119,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     // Nor a tap on a support proposal (Fase 7): the support circuit has its own tests.
     private sealed class SupportTaps : IWhatsAppAssistantSupportService
     {
-        public Task<Result> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success());
+        public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success(false));
     }
     // Nor a tap on a form action button: those replies have their own tests (WhatsAppFormActionReplyTests).
     private sealed class Locations : IWhatsAppFlowSessionReader, IWhatsAppFlowLocationService
@@ -216,7 +222,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid id,Guid source,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId,CancellationToken ct)=>throw new NotSupportedException();
         // No tap on an authoring summary and no pending change: the processor goes on with the interpretation.
-        public Task<WhatsAppAssistantChoiceRow?> FindLatestAuthoringTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
+        public Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
         public Task<WhatsAppAssistantChoiceRow?> FindLatestCaseTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
         public Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult<Guid?>(null);
         public Task<Guid?> FindChangeRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult<Guid?>(null);

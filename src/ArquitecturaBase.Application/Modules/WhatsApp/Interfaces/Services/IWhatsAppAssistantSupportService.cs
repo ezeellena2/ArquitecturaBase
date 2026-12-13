@@ -4,5 +4,6 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 
 public interface IWhatsAppAssistantSupportService
 {
-    Task<Result> ProcessTapAsync(Guid contactId, CancellationToken ct);
+    /// <summary>Attends the next pending tap, in its own unit of work; true when it did, so there may be another (AB-350).</summary>
+    Task<Result<bool>> ProcessTapAsync(Guid contactId, CancellationToken ct);
 }

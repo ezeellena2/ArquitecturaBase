@@ -10,6 +10,15 @@ public sealed class WhatsAppAssistantInboundProcessorTests
         Assert.NotNull(host.Completed);Assert.True(host.Completed.IsSuccess);Assert.Equal("pending",host.Completed.Value.State);
         Assert.NotEqual(host.Scopes[1],host.Scopes[2]);Assert.NotEqual(host.Scopes[2],host.Scopes[5]);
     }
+    // AB-350: the taps that wait are all attended, each in its own scope, before anything that arrived after them.
+    [Fact]
+    public async Task Every_waiting_tap_is_attended_in_its_own_scope_before_the_interpretation()
+    {
+        await using var host=new WhatsAppAssistantInboundFixture{PendingAuthoringTaps=2,HasWork=false};
+        await host.Processor.ProcessPendingAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new[]{"access","authoring-tap","authoring-tap","prepare"},host.Events);
+        Assert.NotEqual(host.Scopes[1],host.Scopes[2]);
+    }
     [Fact]
     public async Task An_empty_preparation_never_accepts_a_model_operation()
     {

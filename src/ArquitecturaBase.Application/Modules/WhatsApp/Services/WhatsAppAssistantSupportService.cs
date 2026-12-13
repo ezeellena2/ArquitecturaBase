@@ -19,23 +19,23 @@ internal sealed class WhatsAppAssistantSupportService(
     TimeProvider clock,
     ILogger<WhatsAppAssistantSupportService> logger) : IWhatsAppAssistantSupportService
 {
-    public Task<Result> ProcessTapAsync(Guid contactId, CancellationToken ct) =>
-        OperationLog.RunAsync<Result>(logger, "ProcessWhatsAppSupportTap", async () =>
+    public Task<Result<bool>> ProcessTapAsync(Guid contactId, CancellationToken ct) =>
+        OperationLog.RunAsync<Result<bool>>(logger, "ProcessWhatsAppSupportTap", async () =>
         {
-            var tap = await reader.FindLatestSupportTapAsync(contactId, ct);
-            if (tap is null) return Result.Success();
+            var tap = await reader.FindPendingSupportTapAsync(contactId, ct);
+            if (tap is null) return Result.Success(false);
             var outcome = await support.ReplyTapAsync(contactId, tap, ct);
-            if (outcome.LeaveUnprocessed) return Result.Success();
+            if (outcome.LeaveUnprocessed) return Result.Success(false);
             return await unitOfWork.ExecuteInTransactionAsync(async token =>
             {
                 var contact = await conversations.GetForUpdateAsync(contactId, token);
-                var current = await reader.FindLatestSupportTapAsync(contactId, token);
-                if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId) return Result.Success();
+                var current = await reader.FindPendingSupportTapAsync(contactId, token);
+                if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId) return Result.Success(false);
                 await automatic.MarkChoiceAsync(tap, contactId, token);
                 if (outcome.LinkChanged)
                 {
                     return await support.QueueLinkChangedNoticeAsync(contact, outcome, token)
-                        ? Result.Success()
+                        ? Result.Success(true)
                         : throw new InvalidOperationException("The WhatsApp queue did not take the support notice; the tap stays pending for the next round.");
                 }
                 if (outcome.Reference is not { ActorUserId: { } actor, ContextJson: { } contextJson, ProposalId: { } proposalId } reference
@@ -46,7 +46,7 @@ internal sealed class WhatsAppAssistantSupportService(
                     || contact.LinkRevision != reference.LinkRevision
                     || await requests.GetBySourceAsync(contactId, tap.Id, WhatsAppAssistantRequestKind.Automatic, token) is not null)
                 {
-                    return Result.Success();
+                    return Result.Success(true);
                 }
 
                 var nowUtc = clock.GetUtcNow().UtcDateTime;
@@ -66,7 +66,7 @@ internal sealed class WhatsAppAssistantSupportService(
                 requests.Add(row);
                 var effectiveProposalId = outcome.StaleNotice ? row.RequestId : proposalId;
                 return automatic.AcceptTerminal(contact, row, new WhatsAppAssistantTerminalResponse(effectiveProposalId, outcome.Body, outcome.Culture))
-                    ? Result.Success()
+                    ? Result.Success(true)
                     : WhatsAppAssistantErrors.StateConflict;
             }, CommitPolicy.OnSuccess, ct);
         });
