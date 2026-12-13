@@ -32,7 +32,7 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 | Paso (sección 7) | Hallazgo | Estado | Commits | Prueba que lo protege |
 |---|---|---|---|---|
 | 1 | A1 | Arreglado y publicado | `c1be331ac` y la cola secuencial `whatsapp-flow-replies` (en `26d9804e4`) | `WhatsAppFlowReplyRoundTests`: una falla pide su reintento y la respuesta se captura al vencer. `WhatsAppFlowRepliesPendingTests`: la pendiente se procesa al arrancar, sin webhook nuevo. El doble de `WhatsAppFakes.cs` respeta el backoff |
-| 2 | M8 | En parte | `687a85bd0` quitó el nombre del plan | Falta el dato de prueba de `HelpdeskOptionsValidatorTests` (sin cambios desde el 30/11) y el chequeo previo al push |
+| 2 | M8 | Arreglado, sin publicar | `687a85bd0` (el plan) y `00aee4a5a` (el dato de prueba de `HelpdeskOptionsValidatorTests`, el 13/12) | Falta el chequeo previo al push con una lista local |
 | 3 | A3, M7 | Pendiente | — | Espera la decisión del titular |
 | 4 | A2, M14 | Arreglado y publicado | Back: avisos acotados (`whatsapp.chat`, `whatsapp.read-state`, `whatsapp.thread`) en `26d9804e4`, bandeja con `hasNext` y sin conteos en `d4eb3d455` y M14 en `49bcfd333`. Front: `bbaf194f`, el paginado de `b4645ad7`, las 29 cohortes de `16200b24` y `23b8fb21` | `WhatsAppChatTests`: la primera página de 10.000 contactos sale por índice y en dos SQL, sin contarlos. `LiveNoticeHubTests`: la pestaña reanuda con `Last-Event-ID` y los permisos de todos se leen de una vez. En el front, `WhatsAppChatLiveNotices.test.tsx`, `liveNotices.test.ts` y `useChatThread.test.tsx` |
 | 5 | M4 | Arreglado y publicado | `6081e9e55` | `MessageHandlerFailureTests`: recorre por reflexión todos los `*Handler` y exige que ni la cola de errores ni el log guarden el texto de terceros |
@@ -55,6 +55,42 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 - **M1 sigue.** Después de publicar, la media por hora de las dos instalaciones de clientes subió con la vida del
   proceso, de 0,014–0,015 a 0,018–0,020 vCPU en ocho horas; dev quedó entre 0,016 y 0,020. Las tres siguen por encima
   del umbral de 0,01 vCPU de la tarifa quieta.
+
+**Prueba en dev del 13/12** (en el Chrome del titular, sin cargar datos):
+- **IA (AB-323):**
+  - El selector tiene los seis proveedores. Muestra «Dirección del servicio» para el servicio compatible y «Región»
+    para Model Studio.
+  - Guardar `http://10.0.0.5/v1` responde 400 y marca el campo, y «Probar» se apaga con un cambio sin guardar.
+  - La prueba de conexión falló una vez de dos en el tercer paso (ver los hallazgos nuevos).
+  - El asistente de Inicio contestó «¿Cómo cambio el idioma?» con fuente verificada.
+- **Agente de WhatsApp (AB-329):** «Probar» queda apagado con «Guardá el perfil del agente para probarlo.». Dev no
+  tiene perfil, así que la respuesta con la información del negocio queda sin probar.
+- **A4:**
+  - El tablero no se vuelve a pedir al volver el foco pasados 30 s, y sí al cambiar el período.
+  - La búsqueda de texto queda sin probar: dev no tiene un formulario con preguntas de texto y respuestas.
+- **A2:**
+  - `GET /api/whatsapp/chats` devuelve `items`, `page`, `pageSize` y `hasNext`, sin conteos. Con una sola
+    conversación no aparece el paginado.
+  - Los avisos en vivo con mensajes reales quedan para después del paso D de AB-322. Un mensaje al número de prueba
+    reabriría la ventana de 24 h que D necesita cerrada.
+- **M14:**
+  - Con la bandeja abierta media hora, el stream de avisos se cerró al vencer el token (a las 09:59 y a las 10:14).
+  - La pestaña renovó el token y se reconectó en el mismo segundo, sin volver a pedir ninguna pantalla. En esa media
+    hora sólo hubo renovaciones de token y streams.
+- **Instalaciones de clientes:**
+  - Con la sesión del titular abren Inicio, Formularios y la bandeja de WhatsApp, con su marca.
+  - En la que estuvo quieta toda la noche, las primeras consultas tardaron unos 2 s cada una.
+
+**Hallazgos nuevos de la prueba:**
+- **La prueba de conexión de IA da falsos negativos.** `AiConnectionProbePolicy` no obliga a usar una herramienta en
+  el segundo pedido. Si el modelo contesta con texto en vez de llamar a `probe_answer`, el tercer paso falla con
+  «puede que no admita herramientas». Con `gpt-5.6-sol` pasó una vez de dos.
+- **El asistente de Inicio muestra markdown sin formato** («\*\*Idioma\*\*»). Las instrucciones (`Prompt.SystemV2`)
+  no piden texto plano y el front muestra el texto tal cual.
+- **El mensaje de dirección inválida mezcla proveedores.** Al servicio compatible también le dice «Elegí una región de
+  la lista o ingresá una URL HTTPS pública…».
+- **Al volver el foco se releen pestañas ocultas.** Con el tablero abierto, el foco volvió a pedir la planilla
+  (`records/search`) y la lista de aprobaciones de las pestañas ocultas, además de los contadores (ver EC-3).
 
 ## 1. Resumen
 
