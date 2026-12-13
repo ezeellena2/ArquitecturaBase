@@ -81,7 +81,7 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
         }, CommitPolicy.OnSuccess, cancellationToken);
 
     public Task<Result<int>> PurgeBatchAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<int>>(logger, "PurgeBatchAsync", () =>
+        OperationLog.RunRoundAsync<Result<int>>(logger, "PurgeBatchAsync", () =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             await repository.LockBudgetAsync(ct);

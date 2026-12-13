@@ -8,5 +8,6 @@ leídas con éxito. Las claves, los vencimientos y el respaldo están en [Soport
 Hereda las instrucciones del proyecto. Su decisión es el [ADR 0036](../../../../docs/decisions/0036-soporte-como-modulo-opcional.md); la regla, [Soporte](../../../../docs/features/soporte.md). No importar otros módulos.
 
 La cola durable y secuencial `helpdesk-sync` procesa `HelpdeskSyncPending` con `IHelpdeskSyncRoundService` y los pasos de
-Application. El job `helpdesk-jira-sync` despierta la misma cola cada dos minutos si hay tickets abiertos o en plazo de
-confirmación. La fila del módulo coalesce pedidos y Wolverine recupera su aviso pendiente después de reiniciar.
+Application. El job `helpdesk-jira-sync` despierta la misma cola cada dos minutos si un ticket abierto o en plazo de
+confirmación tuvo actividad en el último día, y si no, una vez por hora desde la última consulta (M1). La fila del módulo
+coalesce pedidos y Wolverine recupera su aviso pendiente después de reiniciar.

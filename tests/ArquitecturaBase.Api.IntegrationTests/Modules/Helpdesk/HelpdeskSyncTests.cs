@@ -9,8 +9,10 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -323,6 +325,92 @@ public sealed class HelpdeskSyncTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(closedInJira, saved.ClosedAtUtc);
         Assert.Equal("Quedó corregido", Assert.Single(saved.SupportComments).Text);
         Assert.NotNull(saved.NewsAtUtc);
+    }
+
+    [Fact]
+    public async Task The_scheduled_query_asks_every_two_minutes_while_an_open_ticket_had_activity_in_the_last_day_and_hourly_otherwise()
+    {
+        var isolated = factory.NewDatabaseConnectionString("helpdesk_scheduled");
+        await ApiFactory.CreateSchemaAsync(isolated, Ct);
+        var jira = NewJira();
+        try
+        {
+            await using var host = factory.WithWebHostBuilder(builder => builder
+                .UseSetting("ConnectionStrings:appdb", isolated)
+                .ConfigureTestServices(services => HelpdeskTestModule.UseJira(services, jira)));
+            await host.Services.SeedDatabaseAsync(Ct);
+            var before = jira.SearchCalls;
+
+            // Without an open ticket the job never asks Jira.
+            Assert.False(await ScheduledRoundAsync(host));
+
+            // A ticket sent now: every tick of the job asks.
+            var key = await SeedInAsync(host, jira);
+            Assert.True(await ScheduledRoundAsync(host));
+            factory.Clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.True(await ScheduledRoundAsync(host));
+
+            // A day without activity: an hour since the last query asks once, and the next ticks wait for the next hour.
+            factory.Clock.Advance(HelpdeskSync.ActivityWindow);
+            Assert.True(await ScheduledRoundAsync(host));
+            factory.Clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.False(await ScheduledRoundAsync(host));
+            factory.Clock.Advance(HelpdeskSync.IdleQueryInterval - TimeSpan.FromMinutes(2));
+            Assert.True(await ScheduledRoundAsync(host));
+
+            // The support moves the ticket in Jira: the hourly query saves it, and then it has activity again.
+            jira.SetStatus(key, "indeterminate");
+            factory.Clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.False(await ScheduledRoundAsync(host));
+            factory.Clock.Advance(HelpdeskSync.IdleQueryInterval - TimeSpan.FromMinutes(2));
+            Assert.True(await ScheduledRoundAsync(host));
+            factory.Clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.True(await ScheduledRoundAsync(host));
+
+            Assert.Equal(6, jira.SearchCalls - before);
+            await using var scope = host.Services.CreateAsyncScope();
+            var saved = Assert.Single(await scope.ServiceProvider.GetRequiredService<IHelpdeskRequestRepository>().ListForSyncAsync([key], Ct));
+            Assert.Equal(HelpdeskTicketStatus.InProgress, saved.TicketStatus);
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(isolated);
+        }
+    }
+
+    // One tick of helpdesk-jira-sync: true if it queued a round, which runs here as the queue would.
+    private static async Task<bool> ScheduledRoundAsync(WebApplicationFactory<Program> host)
+    {
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IHelpdeskSyncQueueService>().RequestScheduledAsync(Ct);
+        }
+
+        await using var round = host.Services.CreateAsyncScope();
+        var status = await round.ServiceProvider.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(Ct);
+        if (status.PendingRequestId is not { } messageId) return false;
+
+        await round.ServiceProvider.GetRequiredService<IHelpdeskSyncRoundService>().RunAsync(new HelpdeskSyncPending(messageId, null, null), Ct);
+        return true;
+    }
+
+    // A received request with its ticket in Jira, in the database of the host, sent at the time of the factory.
+    private async Task<string> SeedInAsync(WebApplicationFactory<Program> host, SimulatedJira jira)
+    {
+        var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        jira.AddIssue(key, Label);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "No guarda " + key, "Lo que pasó.", Guid.CreateVersion7(),
+            "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], factory.Clock.GetUtcNow().UtcDateTime).Value;
+        Assert.True(request.RecordTicket(key).IsSuccess);
+        Assert.True(request.MarkReceived().IsSuccess);
+        await using var scope = host.Services.CreateAsyncScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+        {
+            scope.ServiceProvider.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+            return Task.FromResult(Result.Success());
+        }, CommitPolicy.OnSuccess, Ct);
+        Assert.True(saved.IsSuccess);
+        return key;
     }
 
     private async Task RunPendingAsync(WebApplicationFactory<Program> host, Guid? requestId = null, Guid? actorId = null)

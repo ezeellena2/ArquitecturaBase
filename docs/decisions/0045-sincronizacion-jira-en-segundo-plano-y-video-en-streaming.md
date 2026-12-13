@@ -15,7 +15,8 @@ el archivo antes de mostrarlo.
 
 - El refresco solicita una ronda acotada en la cola durable y secuencial `helpdesk-sync` de Wolverine, con una ventana
   mínima de un minuto para consultar Jira. El job `helpdesk-jira-sync` solicita la misma ronda cada dos minutos cuando
-  quedan pedidos abiertos o sin confirmar. Las escrituras que cambian el estado, los comentarios o el borrado de un
+  quedan pedidos abiertos o sin confirmar con actividad en el último día, y si no, una vez por hora (enmienda del
+  2026-12-13, M1 de la revisión integral: en reposo el job consultaba Jira 720 veces por día). Las escrituras que cambian el estado, los comentarios o el borrado de un
   pedido desde Jira avanzan la revisión en el mismo commit. El cliente recibe la revisión y el estado de la ronda,
   y las invalidaciones se coordinan con los avisos en vivo. Una lectura de estado puntual cubre la espera inicial.
 - El alta responde 202 al confirmar el pedido, sus archivos y el aviso durable de envío. Las capturas se leen de

@@ -74,7 +74,7 @@ internal sealed partial class HelpdeskSyncSteps(
             }
 
             if (changed) RecordChanges(sync);
-            Applied(logger, byKey.Count, affected.Count);
+            Applied(logger, changed ? LogLevel.Information : LogLevel.Debug, byKey.Count, affected.Count);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
@@ -135,7 +135,7 @@ internal sealed partial class HelpdeskSyncSteps(
             }
 
             if (changed) RecordChanges(sync);
-            Applied(logger, 1, affected.Count);
+            Applied(logger, changed ? LogLevel.Information : LogLevel.Debug, 1, affected.Count);
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);
     }
@@ -149,8 +149,9 @@ internal sealed partial class HelpdeskSyncSteps(
     [LoggerMessage(Level = LogLevel.Information, Message = "A newer helpdesk query already saved; this one is dropped")]
     private static partial void OlderQueryDropped(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk query applied: {Tickets} changed tickets, {Requests} requests updated")]
-    private static partial void Applied(ILogger logger, int tickets, int requests);
+    // M1: a query that changed nothing is an idle round of the job, in Debug.
+    [LoggerMessage(Message = "Helpdesk query applied: {Tickets} changed tickets, {Requests} requests updated")]
+    private static partial void Applied(ILogger logger, LogLevel level, int tickets, int requests);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Helpdesk request {RequestId} marked deleted because ticket {TicketKey} is missing in Jira")]
     private static partial void MarkedDeleted(ILogger logger, Guid requestId, string ticketKey);

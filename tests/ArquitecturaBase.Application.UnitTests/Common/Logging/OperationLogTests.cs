@@ -42,6 +42,31 @@ public sealed class OperationLogTests
         Assert.Equal(LogLevel.Warning, snapshot[1].Level);
     }
 
+    /// <summary>
+    /// M1: una vuelta de fondo (un job por reloj o la ronda que despierta) corre sola en reposo, así que su inicio y su fin van
+    /// en Debug; el fallo sigue en Warning. Lo que hizo lo escribe el servicio en Information sólo cuando hizo algo.
+    /// </summary>
+    [Fact]
+    public async Task A_background_round_logs_its_start_and_end_at_debug_and_its_failure_at_warning()
+    {
+        var logger = new FakeLogger<OperationLogTests>();
+        var error = Error.Failure("Some.Error", "Algo salió mal.");
+
+        var done = await OperationLog.RunRoundAsync(logger, "PurgeSomething", () => Task.FromResult(Result.Success(3)));
+        var failed = await OperationLog.RunRoundAsync(logger, "PurgeSomething", () => Task.FromResult(Result.Failure(error)));
+
+        Assert.Equal(3, done.Value);
+        Assert.True(failed.IsFailure);
+        Assert.Equal(
+            [
+                (LogLevel.Debug, "Handling PurgeSomething"),
+                (LogLevel.Debug, "Handled PurgeSomething"),
+                (LogLevel.Debug, "Handling PurgeSomething"),
+                (LogLevel.Warning, "PurgeSomething failed with Some.Error"),
+            ],
+            logger.Collector.GetSnapshot().Select(record => (record.Level, record.Message)));
+    }
+
     /// <summary>Una excepción no se atrapa: no queda ni un Handled ni un Failed, solo el Handling de antes.</summary>
     [Fact]
     public async Task An_exception_leaves_only_the_handling_log()

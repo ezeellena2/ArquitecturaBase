@@ -293,8 +293,11 @@ Un filtro o un orden desconocido, o una página fuera de rango, responden 400 co
 
 El [ADR 0045](../decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md) actualiza el refresco de
 la fase 2. Al entrar a «Soporte» y al tocar «Actualizar», la pantalla solicita una ronda. Seleccionar otra fila sólo lee
-su detalle. El job `helpdesk-jira-sync` solicita una ronda cada dos minutos si quedan tickets abiertos o pedidos en
-plazo de confirmación.
+su detalle. El job `helpdesk-jira-sync` solicita una ronda cada dos minutos mientras un ticket abierto o un pedido en
+plazo de confirmación tuvo actividad en el último día: su alta o un cambio guardado, también el que trae la consulta.
+Sin actividad reciente la solicita una vez por hora desde la última consulta, de modo que lo que cambie en Jira un
+ticket quieto se ve a más tardar en una hora, o al entrar a «Soporte». Una ronda sin cambios escribe su log en `Debug`
+(M1 de la revisión integral del 12/12).
 
 ### La consulta a Jira
 

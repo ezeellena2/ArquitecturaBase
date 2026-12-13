@@ -13,7 +13,7 @@ internal sealed class WhatsAppAssistantContentRetentionService(IWhatsAppMessageR
     TimeProvider clock,IWhatsAppSettingsReader settings,ILogger<WhatsAppAssistantContentRetentionService> logger) : IWhatsAppAssistantContentRetentionService
 {
     public Task<Result<int>> ClearAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<int>>(logger,"ClearExpiredWhatsAppAssistantContent",()=>
+        OperationLog.RunRoundAsync<Result<int>>(logger,"ClearExpiredWhatsAppAssistantContent",()=>
             unitOfWork.ExecuteInTransactionAsync(async ct=>
             {
                 var nowUtc=clock.GetUtcNow().UtcDateTime;

@@ -39,11 +39,14 @@ internal sealed class HelpdeskSyncQueueService(
         return await QueueAsync(actorUserId is null ? null : requestId, actorUserId, cancellationToken);
     }
 
+    // M1: every two minutes only with a ticket sent or changed in the last day; without one, once an hour since the last query.
     public async Task RequestScheduledAsync(CancellationToken cancellationToken)
     {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var current = await settings.FindAsync(cancellationToken);
-        var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-current.ConfirmationDays);
-        if (await reader.ExistsScheduledTicketsAsync(cutoff, cancellationToken))
+        var status = await reader.FindStatusAsync(cancellationToken);
+        var activeSinceUtc = HelpdeskSync.ScheduledActivitySince(status.QueriedAtUtc, nowUtc);
+        if (await reader.ExistsScheduledTicketsAsync(nowUtc.AddDays(-current.ConfirmationDays), activeSinceUtc, cancellationToken))
         {
             await QueueAsync(null, null, cancellationToken);
         }

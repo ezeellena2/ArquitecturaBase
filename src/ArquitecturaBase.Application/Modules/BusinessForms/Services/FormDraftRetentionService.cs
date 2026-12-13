@@ -9,7 +9,7 @@ internal sealed class FormDraftRetentionService(IFormDraftRepository repository,
     ILogger<FormDraftRetentionService> logger) : IFormDraftRetentionService
 {
     public Task<Result> PurgeExpiredResultsAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "PurgeExpiredFormDraftResults", () => unitOfWork.ExecuteInTransactionAsync(async ct =>
+        OperationLog.RunRoundAsync(logger, "PurgeExpiredFormDraftResults", () => unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             await repository.LockDefinitionsAsync(ct);
             await repository.UpdateExpiredResultsAsync(timeProvider.GetUtcNow().UtcDateTime, ct);

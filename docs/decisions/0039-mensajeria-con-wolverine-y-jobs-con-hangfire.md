@@ -99,6 +99,7 @@ infraestructura propia:
      forma transitoria, reintenta con esperas cancelables hasta completar el catálogo, y nunca antes de que venza un lock
      que dejó un proceso muerto (5 min). Mientras falte, `/health` queda en Degraded. Una falla permanente registra un error
      sanitizado (AB-318; enmienda del 2026-12-13, M2 de la revisión integral).
+   - Un job sin nada que hacer no escribe en `Information`: su inicio y su fin van en `Debug` (enmienda del 2026-12-13, M1).
    - El panel queda detrás de un permiso. Nuestro ingreso usa tokens, así que el acceso al panel se resuelve en su corte.
    - Los jobs no reciben datos personales: Hangfire guarda sus argumentos y sus excepciones en claro.
 

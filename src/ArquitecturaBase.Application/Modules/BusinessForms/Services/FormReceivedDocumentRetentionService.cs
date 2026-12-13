@@ -24,7 +24,7 @@ internal sealed class FormReceivedDocumentRetentionService(IFormReceivedDocument
 
     // F40: batches follow each other, every one in its own transaction, while they come out full and the time cap allows.
     public Task<Result> PurgeExpiredAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "PurgeExpiredFormReceivedDocuments", async () =>
+        OperationLog.RunRoundAsync(logger, "PurgeExpiredFormReceivedDocuments", async () =>
         {
             var started = clock.GetTimestamp();
             while (true)

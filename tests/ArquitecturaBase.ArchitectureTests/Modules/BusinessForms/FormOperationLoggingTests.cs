@@ -25,7 +25,9 @@ public sealed class FormOperationLoggingTests
 
         foreach (var (service, expectedEntries) in expected)
         {
-            var actual = calls.Count(call => call.Owner == service && call.DeclaringType == OperationLogOwner && call.Method == "RunAsync");
+            // A job's background round goes through OperationLog too, with RunRoundAsync (M1).
+            var actual = calls.Count(call => call.Owner == service && call.DeclaringType == OperationLogOwner
+                && call.Method is "RunAsync" or "RunRoundAsync");
             Assert.Equal(expectedEntries, actual);
         }
     }

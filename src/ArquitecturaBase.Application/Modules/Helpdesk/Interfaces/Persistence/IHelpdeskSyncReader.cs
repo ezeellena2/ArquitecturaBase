@@ -6,5 +6,9 @@ public interface IHelpdeskSyncReader
 {
     Task<HelpdeskSyncStatusRow> FindStatusAsync(CancellationToken cancellationToken);
 
-    Task<bool> ExistsScheduledTicketsAsync(DateTime confirmationCutoffUtc, CancellationToken cancellationToken);
+    /// <summary>
+    /// Si hay un pedido abierto o en plazo de confirmación para la consulta programada; con <paramref name="activeSinceUtc"/>, sólo
+    /// uno enviado o cambiado desde entonces (M1).
+    /// </summary>
+    Task<bool> ExistsScheduledTicketsAsync(DateTime confirmationCutoffUtc, DateTime? activeSinceUtc, CancellationToken cancellationToken);
 }

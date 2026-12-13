@@ -36,7 +36,8 @@ public sealed record HelpdeskRequestSyncTargetRow(
     DateTime? ClosedAtUtc = null,
     DateTime? TicketCheckedAtUtc = null);
 
-public sealed record HelpdeskSyncStatusRow(long SyncRevision, Guid? PendingRequestId, DateTime? RequestedAtUtc, bool LastQueryFailed);
+public sealed record HelpdeskSyncStatusRow(long SyncRevision, Guid? PendingRequestId, DateTime? RequestedAtUtc, bool LastQueryFailed,
+    DateTime? QueriedAtUtc = null);
 
 public sealed record HelpdeskRefreshResponse(long SyncRevision, bool Syncing, bool LastSyncFailed);
 

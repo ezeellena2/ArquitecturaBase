@@ -67,7 +67,7 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
 
         if (assistant > 0) LogAssistantCleared(logger, assistant);
 
-        LogCleared(logger, cleared, retentionDays);
+        LogCleared(logger, cleared > 0 ? LogLevel.Information : LogLevel.Debug, cleared, retentionDays);
 
         return cleared;
     }
@@ -79,9 +79,7 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
     [LoggerMessage(Level = LogLevel.Information, Message = "The WhatsApp retention cleared expired assistant content from {Count} sessions")]
     private static partial void LogAssistantCleared(ILogger logger, int count);
 
-    // Solo cuántos y con qué plazo: nunca un texto, un número ni un id de mensaje.
-    [LoggerMessage(
-        Level = LogLevel.Information,
-        Message = "The WhatsApp message retention cleared the text of {Count} messages older than {RetentionDays} days")]
-    private static partial void LogCleared(ILogger logger, int count, int retentionDays);
+    // Solo cuántos y con qué plazo: nunca un texto, un número ni un id de mensaje. Sin nada que vaciar es una vuelta ociosa, en Debug (M1).
+    [LoggerMessage(Message = "The WhatsApp message retention cleared the text of {Count} messages older than {RetentionDays} days")]
+    private static partial void LogCleared(ILogger logger, LogLevel level, int count, int retentionDays);
 }

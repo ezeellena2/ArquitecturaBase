@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Messaging;
+using Hangfire;
+using Hangfire.States;
+using Hangfire.Storage;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +21,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Messaging;
 /// MW7 (AB-300, ADR 0039): <c>/health</c> informa <c>Healthy</c> sin mensajes en <c>wolverine.wolverine_dead_letters</c> y pasa
 /// a <c>Degraded</c> con un mensaje ahí o si el almacenamiento de mensajería falla, sin degradar <c>/alive</c> y cacheando la
 /// consulta 60 s (H14). Además, en reposo con <c>Information</c> prendido (incluidos los cuatro despachadores del parche de
-/// Azure), una vuelta ociosa emite cero líneas de log.
+/// Azure), una vuelta ociosa emite cero líneas de log, también la de cada job por reloj cuando llega su hora (AB-328).
 /// </summary>
 [Collection(AloneTestGroup.Name)]
 public sealed class WolverineHealthTests(ApiFactory factory) : IClassFixture<ApiFactory>
@@ -118,7 +122,7 @@ public sealed class WolverineHealthTests(ApiFactory factory) : IClassFixture<Api
     }
 
     [Fact]
-    public async Task Idle_background_rounds_emit_zero_information_log_lines()
+    public async Task Idle_background_rounds_and_every_cron_emit_zero_information_log_lines()
     {
         var isolatedDb = factory.NewDatabaseConnectionString("mw7_idle");
         await ApiFactory.CreateSchemaAsync(isolatedDb, Ct);
@@ -142,16 +146,53 @@ public sealed class WolverineHealthTests(ApiFactory factory) : IClassFixture<Api
             }
         });
 
-        // Arranca el host y deja pasar los barridos únicos de *Startup.
-        _ = host.Services;
+        // Arranca el host, espera el registro de los jobs por reloj y deja pasar los barridos únicos de *Startup.
+        var storage = host.Services.GetRequiredService<JobStorage>();
+        var jobIds = host.Services.GetServices<IHangfireRecurringJob>().Select(job => job.JobId).Order(StringComparer.Ordinal).ToArray();
+        await UntilAsync(() => RecurringJobIds(storage).SequenceEqual(jobIds), TimeSpan.FromSeconds(30),
+            () => "Registered: " + string.Join(", ", RecurringJobIds(storage)));
         await Task.Delay(TimeSpan.FromSeconds(3), Ct);
         capture.StartRecording();
+        var quietUntil = TimeProvider.System.GetUtcNow() + TimeSpan.FromSeconds(65);
+
+        // AB-328: el reloj de Hangfire llega a la hora de cada job. El servidor corre una vuelta de cada uno sin nada que hacer,
+        // como cuando cae su cron, y esa vuelta ociosa tampoco escribe en Information.
+        var manager = (IRecurringJobManagerV2)host.Services.GetRequiredService<IRecurringJobManager>();
+        var runs = jobIds.ToDictionary(id => id, manager.TriggerJob, StringComparer.Ordinal);
+        await UntilAsync(() => runs.Values.All(run => StateOf(storage, run) == SucceededState.StateName), TimeSpan.FromMinutes(3),
+            () => "States: " + string.Join(", ", runs.Select(run => $"{run.Key}={StateOf(storage, run.Value)}")));
 
         // Más de los 30 s de ScheduledJobPollingTime de Wolverine y de los 60 s de QueuePollInterval/SchedulePollingInterval
-        // de Hangfire, en completo reposo: cero líneas Information o superiores.
-        await Task.Delay(TimeSpan.FromSeconds(65), Ct);
+        // de Hangfire: cero líneas Information o superiores.
+        var rest = quietUntil - TimeProvider.System.GetUtcNow();
+        if (rest > TimeSpan.Zero)
+        {
+            await Task.Delay(rest, Ct);
+        }
 
         Assert.Empty(capture.Entries);
+    }
+
+    private static string[] RecurringJobIds(JobStorage storage)
+    {
+        using var connection = storage.GetConnection();
+        return connection.GetRecurringJobs().Select(job => job.Id).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private static string? StateOf(JobStorage storage, string backgroundJobId)
+    {
+        using var connection = storage.GetConnection();
+        return connection.GetJobData(backgroundJobId)?.State;
+    }
+
+    private static async Task UntilAsync(Func<bool> condition, TimeSpan timeout, Func<string> describe)
+    {
+        var deadline = TimeProvider.System.GetUtcNow() + timeout;
+        while (!condition())
+        {
+            Assert.True(TimeProvider.System.GetUtcNow() < deadline, $"Timed out after {timeout}. {describe()}");
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+        }
     }
 
     private static async Task InsertDeadLetterAsync(string connectionString)

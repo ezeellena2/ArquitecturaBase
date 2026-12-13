@@ -35,7 +35,7 @@ internal sealed partial class HelpdeskSyncService(
     {
         if (!options.Value.IsEnabled) return Result.Success();
 
-        return await OperationLog.RunAsync(logger, "RefreshHelpdesk", async () =>
+        return await OperationLog.RunRoundAsync(logger, "RefreshHelpdesk", async () =>
         {
             var reserved = await steps.ReserveAsync(cancellationToken);
             if (reserved.IsFailure) return Result.Failure(reserved.Error);

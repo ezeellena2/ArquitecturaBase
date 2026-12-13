@@ -27,6 +27,18 @@ public sealed class HelpdeskSyncTests
     }
 
     [Fact]
+    public void The_scheduled_query_counts_only_recent_activity_until_an_hour_passed_since_the_last_query()
+    {
+        Assert.Null(HelpdeskSync.ScheduledActivitySince(null, Now));
+        Assert.Equal(Now - HelpdeskSync.ActivityWindow, HelpdeskSync.ScheduledActivitySince(Now.AddMinutes(-2), Now));
+        Assert.Equal(Now - HelpdeskSync.ActivityWindow,
+            HelpdeskSync.ScheduledActivitySince(Now - HelpdeskSync.IdleQueryInterval + TimeSpan.FromSeconds(1), Now));
+        Assert.Null(HelpdeskSync.ScheduledActivitySince(Now - HelpdeskSync.IdleQueryInterval, Now));
+        Assert.Equal(TimeSpan.FromDays(1), HelpdeskSync.ActivityWindow);
+        Assert.Equal(TimeSpan.FromHours(1), HelpdeskSync.IdleQueryInterval);
+    }
+
+    [Fact]
     public void The_first_query_looks_at_every_ticket()
     {
         var sync = HelpdeskSync.Create();

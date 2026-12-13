@@ -10,7 +10,7 @@ namespace ArquitecturaBase.Application.Services.Files;
 internal sealed class PrivateFileCleanupService(IPrivateFileStore store, IStoredFileReader files, TimeProvider timeProvider,
     ILogger<PrivateFileCleanupService> logger, IEnumerable<IPrivateFileRetentionSource> retentionSources) : IPrivateFileCleanupService
 {
-    public Task<Result> PurgeAsync(CancellationToken cancellationToken) => OperationLog.RunAsync(logger, "PurgeUnreferencedPrivateFiles", async () =>
+    public Task<Result> PurgeAsync(CancellationToken cancellationToken) => OperationLog.RunRoundAsync(logger, "PurgeUnreferencedPrivateFiles", async () =>
     {
         if (!store.IsAvailable) return Result.Success();
         // Captures retry for minutes; a full day leaves ongoing uploads outside this sweep.

@@ -23,6 +23,15 @@ public sealed class HelpdeskSync : Entity
     /// <summary>La reserva durable se puede reemplazar si no se libera.</summary>
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// La consulta programada (cada dos minutos) mira sólo los pedidos abiertos con actividad en este tiempo: su alta o un
+    /// cambio guardado, también el que trae la consulta (M1).
+    /// </summary>
+    public static readonly TimeSpan ActivityWindow = TimeSpan.FromDays(1);
+
+    /// <summary>Sin actividad reciente, los pedidos abiertos se consultan una vez en este tiempo desde la última consulta.</summary>
+    public static readonly TimeSpan IdleQueryInterval = TimeSpan.FromHours(1);
+
     private HelpdeskSync()
         : base(SingletonId)
     {
@@ -64,6 +73,13 @@ public sealed class HelpdeskSync : Entity
     public void RecordChanges() => SyncRevision++;
 
     private bool IsDue(DateTime nowUtc) => QueriedAtUtc is not { } last || last + MinimumInterval <= nowUtc;
+
+    /// <summary>
+    /// Desde cuándo cuenta la actividad de un pedido abierto para la consulta programada: <see cref="ActivityWindow"/> para atrás,
+    /// o null (cualquier pedido abierto) si no hubo consulta o pasó <see cref="IdleQueryInterval"/> desde la última.
+    /// </summary>
+    public static DateTime? ScheduledActivitySince(DateTime? queriedAtUtc, DateTime nowUtc) =>
+        queriedAtUtc is { } last && nowUtc < last + IdleQueryInterval ? nowUtc - ActivityWindow : null;
 
     /// <summary>La fila antes de la primera consulta.</summary>
     public static HelpdeskSync Create() => new();
