@@ -28,7 +28,7 @@ Cada desarrollo tiene sus reglas en [formularios](../../features/formularios.md)
 
 ### Carga conversacional con resumen — decidida 2026-12-13
 
-**Estado:** diseño decidido el 2026-12-13, sin programar ni habilitar (AB-338). Sobre el lienzo
+**Estado:** diseño decidido el 2026-12-13, con E1 programada y nada habilitado (AB-338). Sobre el lienzo
 [Carga conversacional por WhatsApp](https://claude.ai/artifact/D41dC9rJ3qwLUCC4TFumKU) el usuario eligió lo recomendado en
 CC-D1 a CC-D10 («Sí, las A»); las pantallas elegidas están en el
 [diseño del front](../../../../ArquitecturaBaseFront/docs/design/carga-conversacional.md). Reemplaza a C2 y a PC3 de
@@ -286,14 +286,14 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
 
 - [x] **E0 · Decidir y dibujar** (antes C0). Hecho el 2026-12-13: tableros CC1 a CC8, CC-D1 a CC-D10 y CC8-A, la enmienda del
   ADR 0034, el diseño del front y AB-338.
-- [ ] **E1 · Validar por pregunta** (nueva). Las etapas 1 y 2 de C1 (AB-152), que aplican el ADR 0037. Están en
+- [x] **E1 · Validar por pregunta** (nueva). Las etapas 1 y 2 de C1 (AB-152), que aplican el ADR 0037. Están en
   [procesos cargados a mano](../2026-11-19-procesos-cargados-a-mano.md), «Etapas de C1»:
   - los manejadores por tipo reemplazan a `FormScalarPrefillPolicy`;
   - `FormRecordAnswerPolicy` pasa a tener los modos captura y propuesta, con pregunta, ítem y código.
 
   La captura de hoy no cambia: pruebas de oro.
 
-  **Programada el 2026-12-13, falta la revisión adversarial antes de E2** (AB-153 y AB-154):
+  **Hecha y revisada el 2026-12-13** (AB-153 y AB-154):
   - `FormAnswerTypeIndex` reúne un manejador por `FormQuestionType` (`Services/AnswerTypes`) y `FormProposabilityPolicy`
     (`Services/AnswerProposals`) es la única regla de qué se propone, con su motivo (`FormProposalErrors`);
   - `FormRecordAnswerPolicy.Check` devuelve cada problema con su pregunta, su ítem desde 0 y su código. En propuesta, lo

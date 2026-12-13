@@ -152,6 +152,7 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/BusinessFor
 
 ## Asistente y sugerencias
 
+- Tipos de pregunta y propuesta ([ADR 0037](../decisions/0037-respuesta-propuesta-una-forma-un-validador.md)): `Services/AnswerTypes` tiene un manejador por `FormQuestionType` (`IFormAnswerType`, registrados en `FormAnswerTypeIndex`), que normaliza, lee la respuesta, la muestra y dice si el tipo se propone. `Services/AnswerProposals` tiene `FormProposabilityPolicy`, la única regla de qué pregunta se propone, con su motivo (`FormProposalErrors`). `FormRecordAnswerPolicy.Check` valida en modo captura o propuesta y da cada problema con su pregunta, su ítem y su código, en el orden de la versión. Los esquemas para el modelo siguen escritos a mano; `FormAnswerTypeListTests` lista las excepciones, que sólo bajan.
 - La lectura de candidatas toma un lote con las reglas vigentes y el diseño PDF de cada formulario. Reutiliza los datos de la persona y los catálogos durante ese turno. Las opciones se comparten cuando coinciden el catálogo, la contención de filtros, el idioma y la configuración de agrupación y presentación. Los permisos se vuelven a comprobar antes de entregar las candidatas.
 
 - Candidatos: activa publicada, OfferWhen/revisión vigentes y RecordsCreate.
