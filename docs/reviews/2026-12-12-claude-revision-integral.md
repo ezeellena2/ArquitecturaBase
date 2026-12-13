@@ -14,6 +14,47 @@
 - **Cómo se trabajó:** ocho lecturas adversariales independientes, una por frente; cada hallazgo alto se volvió a leer en
   el código antes de aceptarlo. Build, unitarios, arquitectura, integraciones focales y una sonda de consultas corrieron
   por el carril sobre la copia limpia. Dev se leyó con `az` sin cambiar nada: configuración, métricas y conteos de logs.
+- **Seguimiento:** 2026-12-13, en la sección siguiente: qué quedó arreglado y publicado, y lo nuevo de CI y Dev.
+
+## Seguimiento al 13/12: lo arreglado y lo publicado
+
+**Todo el código de `main` está publicado en las tres instalaciones.** Desde la noche del 12/12, dev y las dos
+instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back `6081e9e55` y front `77944659`. Después,
+`main` del back sólo sumó documentos (`28e70bdb5`) y el del front no cambió.
+- **CI:** la corrida `49047456619` pasó sus 17 trabajos: las 15 tandas de pruebas (.NET en cinco grupos, Vitest en seis
+  y Playwright en cuatro), el paquete y la publicación. Su despliegue en dev se omitió porque ya había un push más nuevo,
+  de documentos, cuya corrida se colgó (ver abajo); dev se publicó con «Publicar un paquete probado» desde esa corrida
+  verde (`49057359500`).
+- **Revisiones:** dev en `gh49057359500-a1` y los clientes en `gh49052391144-a1` y `gh49052397304-a1`.
+- **Comprobación del 13/12:** las tres responden `/health` y la web con 200, sin errores ni excepciones en los últimos
+  300 renglones de log.
+
+| Paso (sección 7) | Hallazgo | Estado | Commits | Prueba que lo protege |
+|---|---|---|---|---|
+| 1 | A1 | Arreglado y publicado | `c1be331ac` y la cola secuencial `whatsapp-flow-replies` (en `26d9804e4`) | `WhatsAppFlowReplyRoundTests`: una falla pide su reintento y la respuesta se captura al vencer. `WhatsAppFlowRepliesPendingTests`: la pendiente se procesa al arrancar, sin webhook nuevo. El doble de `WhatsAppFakes.cs` respeta el backoff |
+| 2 | M8 | En parte | `687a85bd0` quitó el nombre del plan | Falta el dato de prueba de `HelpdeskOptionsValidatorTests` (sin cambios desde el 30/11) y el chequeo previo al push |
+| 3 | A3, M7 | Pendiente | — | Espera la decisión del titular |
+| 4 | A2, M14 | Arreglado y publicado | Back: avisos acotados (`whatsapp.chat`, `whatsapp.read-state`, `whatsapp.thread`) en `26d9804e4`, bandeja con `hasNext` y sin conteos en `d4eb3d455` y M14 en `49bcfd333`. Front: `bbaf194f`, el paginado de `b4645ad7`, las 29 cohortes de `16200b24` y `23b8fb21` | `WhatsAppChatTests`: la primera página de 10.000 contactos sale por índice y en dos SQL, sin contarlos. `LiveNoticeHubTests`: la pestaña reanuda con `Last-Event-ID` y los permisos de todos se leen de una vez. En el front, `WhatsAppChatLiveNotices.test.tsx`, `liveNotices.test.ts` y `useChatThread.test.tsx` |
+| 5 | M4 | Arreglado y publicado | `6081e9e55` | `MessageHandlerFailureTests`: recorre por reflexión todos los `*Handler` y exige que ni la cola de errores ni el log guarden el texto de terceros |
+| 6 | A4 | Arreglado y publicado | `46550b69b` y `8d9609bb6` (AB-327); front `9172a6e7` | `FormDashboardQueryTests` con `ExplainPlanAssert`: el tablero y la búsqueda de texto leen sólo las filas de su formulario mientras otro crece a 20.000. En el front, `FormDashboard.test.tsx` |
+| 7 | A5, EC-7 | En curso | — | Lo trabaja otra sesión desde el 13/12 |
+| 8 a 17 | M1–M3, M5, M6, M9–M13, R1–R10 y proceso | Pendientes | — | — |
+
+**Nuevo en CI y Dev (corroborado):**
+- **Una tanda colgada.** La corrida `49049838335`, del push de `28e70bdb5` (sólo documentos), quedó en la tanda «resto»
+  de integración hasta su tope de 55 min y terminó cancelada. El log no nombra el test. Esa tanda suele tardar unos 20 min.
+- **Un test intermitente.** `AiAssistantOperationContinuationTests` falló en el primer intento de `49031503935`: dos
+  tests, en su primer envío. Pasó al repetir la corrida. Comparte colección con `AiAssistantTurnModuleSwitchTests`
+  (AB-314), que apaga y prende el módulo de IA; puede ser una interferencia entre clases.
+- **CPU de dev al 100 %.** El 12/12, con las revisiones anteriores, la Api de dev llegó a sus 0,25 vCPU en cada hora de
+  19 a 22 UTC. Hubo al menos dos episodios de unos 20 min (19:09–19:29 y 20:44–21:06 UTC), con `FormPublicationsPending`
+  y `WhatsAppFlowsPending` cancelados, timeouts de Npgsql y un chequeo de la base de 76 s. Desde las 01 UTC del 13/12 el
+  máximo por hora no pasó de 0,07 vCPU. La causa no está confirmada. Sospecha a revisar: `FormPublicationRoundService`
+  pide otra vuelta inmediata (`TimeSpan.Zero`) si hubo avance y la próxima revisión ya venció, lo que puede encadenar
+  vueltas sin espera.
+- **M1 sigue.** Después de publicar, la media por hora de las dos instalaciones de clientes subió con la vida del
+  proceso, de 0,014–0,015 a 0,018–0,020 vCPU en ocho horas; dev quedó entre 0,016 y 0,020. Las tres siguen por encima
+  del umbral de 0,01 vCPU de la tarifa quieta.
 
 ## 1. Resumen
 
@@ -731,7 +772,8 @@ archivos, y la otra prueba de la clase falla. Esas dos pruebas sólo valen en un
 ## 7. Orden de corrección y la prueba que protege cada arreglo
 
 El orden pone primero lo que pierde datos o cruza instalaciones, después lo que crece con el volumen o con los operadores
-y por último lo operativo y de proceso. Cada arreglo lleva la prueba que tiene que fallar sin él.
+y por último lo operativo y de proceso. Cada arreglo lleva la prueba que tiene que fallar sin él. El estado de cada paso
+al 13/12 está en «Seguimiento al 13/12», al principio del informe.
 
 1. **Respuestas de Flow sin reprogramar (A1, MW2a).** Que la vuelta devuelva el plazo hasta la próxima respuesta que venza
    (también las que están en espera) y sumar `WhatsAppFlowRepliesStartup`. **Prueba:** integración con el lector real:
