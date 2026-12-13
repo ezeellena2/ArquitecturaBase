@@ -402,7 +402,9 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
 
     // A5: the uses of a catalog read its form references and the response counts the reference index keeps, never the references
     // its responses leave. With 10 and then 100 responses per form, no read of the index passes the rows the catalog has outside
-    // responses; the counts are the distinct responses of the index, also after a response stops naming the catalog.
+    // responses; the counts are the distinct responses of the index, also after a response of each form stops naming the catalog.
+    // The 20 forms share CreatedAtUtc and Guid v7 ids made within one millisecond sort at random, so which form the uses name first
+    // is arbitrary: every form loses one response, and the first one, whichever it is, shows 99.
     [Fact]
     public async Task Catalog_uses_count_responses_without_reading_them_while_they_grow_tenfold()
     {
@@ -415,10 +417,10 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         await AddResponsesAsync(scenario, forms, itemId, responses: 90);
         await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 2000, firstFormResponses: 100);
 
-        var stopped = forms[1].FirstRecordId;
-        Assert.Equal(1, await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
-            $"""UPDATE "BusinessFormRecords" SET "ValuesJson" = '[]' WHERE "Id" = {stopped}""", Ct)));
-        await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 1999, firstFormResponses: 100);
+        var stopped = forms.Select(form => form.FirstRecordId).ToArray();
+        Assert.Equal(stopped.Length, await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""UPDATE "BusinessFormRecords" SET "ValuesJson" = '[]' WHERE "Id" = ANY({stopped})""", Ct)));
+        await AssertUsesReadOnlyTheCatalogAsync(scenario, catalogId, responses: 1980, firstFormResponses: 99);
     }
 
     private sealed record UsageForm(Guid DefinitionId, Guid VersionId, Guid QuestionId, Guid FirstRecordId);
