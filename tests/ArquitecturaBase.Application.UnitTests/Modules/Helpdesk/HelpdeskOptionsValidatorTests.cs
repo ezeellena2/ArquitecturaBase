@@ -62,11 +62,11 @@ public sealed class HelpdeskOptionsValidatorTests
     [InlineData("cliente-")]
     [InlineData("cliente-a")]
     [InlineData("cliente-1abc")]
-    [InlineData("cliente-Ocha")]
+    [InlineData("cliente-Acme")]
     [InlineData("cliente-abcdefghijklm")]
-    [InlineData("client-ocha")]
-    [InlineData("cliente-ocha ")]
-    [InlineData("cliente-oc-ha")]
+    [InlineData("client-acme")]
+    [InlineData("cliente-acme ")]
+    [InlineData("cliente-ac-me")]
     public void With_a_base_url_the_customer_label_must_be_cliente_and_the_short_installation_name(string? label)
     {
         var result = Validate(Complete() with { CustomerLabel = label });
@@ -77,7 +77,7 @@ public sealed class HelpdeskOptionsValidatorTests
 
     [Theory]
     [InlineData("cliente-ab")]
-    [InlineData("cliente-ocha")]
+    [InlineData("cliente-acme")]
     [InlineData("cliente-a1b2c3d4e5f6")]
     public void A_customer_label_with_the_short_installation_name_is_valid(string label)
     {
@@ -130,7 +130,7 @@ public sealed class HelpdeskOptionsValidatorTests
             AccountEmail = "soporte@ejemplo.com",
             ApiToken = Token,
         },
-        CustomerLabel = "cliente-ocha",
+        CustomerLabel = "cliente-acme",
     };
 
     private static HelpdeskJiraOptions Without(HelpdeskJiraOptions jira, string key, string? value) => key switch
