@@ -110,6 +110,10 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 Meta verifica la URL al guardarla, así que el túnel tiene que estar prendido; con `override_callback_uri` vacío el número
 vuelve a usar el de la app. El número de prueba sólo le escribe a hasta 5 destinatarios registrados en el paso 1 de la app.
 
+Con el túnel, la zona «Conexión» de Configuración › WhatsApp marca el webhook: compara la URL de Meta con
+`Authentication:Issuer` (`https://localhost:5173/`) más `webhooks/whatsapp`, y Meta entrega en el túnel. En local es lo
+esperado; en una instalación, esa marca quiere decir que los mensajes llegan a otra.
+
 Meta le pega al webhook desde internet y exige HTTPS con un certificado válido: el de desarrollo de `localhost` no le sirve. Por eso el AppHost puede levantar un [dev tunnel](https://aspire.dev/integrations/devtools/dev-tunnels/) de Microsoft. **Viene apagado**, así `aspire run` no le pide la CLI a quien no la usa.
 
 1. **Una sola vez:** instalá la CLI con `winget install Microsoft.devtunnel`, abrí una terminal nueva (para que tome el `PATH`) e iniciá sesión con `devtunnel user login`. La sesión dura unos días: si el túnel no arranca, `devtunnel user show` dice si venció, y se renueva con el mismo `devtunnel user login`.

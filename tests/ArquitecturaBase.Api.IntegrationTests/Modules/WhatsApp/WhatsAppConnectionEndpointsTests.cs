@@ -24,6 +24,9 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
     private const string AccessToken = "test-connection-access-token";
     private const string AppSecret = "test-connection-app-secret";
     private const string VerifyToken = "test-connection-verify-token";
+
+    // El webhook de esta instalación: el origen público de ApiFactory (Authentication:Issuer) más la ruta del webhook.
+    private const string OwnWebhook = "https://localhost/webhooks/whatsapp";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -105,7 +108,7 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         Assert.Equal(WabaId, body.GetProperty("wabaId").GetString());
         Assert.Equal(AppId, body.GetProperty("metaAppId").GetString());
         Assert.Equal("Integration App", body.GetProperty("metaAppName").GetString());
-        Assert.Equal("https://example.test/phone-webhook", body.GetProperty("webhookCallbackUrl").GetString());
+        Assert.Equal(OwnWebhook, body.GetProperty("webhookCallbackUrl").GetString());
         Assert.All(body.GetProperty("secrets").EnumerateObject(), value => Assert.True(value.Value.GetBoolean()));
         Assert.Equal(["approved", "approved"], body.GetProperty("templates").EnumerateArray()
             .Select(row => row.GetProperty("status").GetString()));
@@ -231,7 +234,7 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
                  "health_status":{"can_send_message":"LIMITED","entities":[
                    {"entity_type":"WABA","id":"{{WabaId}}"},
                    {"entity_type":"{{entityType}}","can_send_message":"LIMITED","additional_info":["{{metaDetail}}"]}]},
-                 "webhook_configuration":{"phone_number":"https://example.test/phone-webhook"} }
+                 "webhook_configuration":{"phone_number":"{{OwnWebhook}}"} }
                 """)
             : ConnectedMeta(request));
         await using var host = Host(meta);
@@ -245,6 +248,31 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         Assert.Equal($"WhatsApp.Connection.{issue}", body.GetProperty("issues").GetProperty("number").GetString());
         Assert.Equal("+54 9 351 555-0100", body.GetProperty("displayPhoneNumber").GetString());
         Assert.DoesNotContain(metaDetail, body.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_webhook_that_delivers_to_another_installation_is_not_connected()
+    {
+        // M6: sin webhook propio, el número cae al de la app, que puede ser el de otra instalación (dev).
+        const string elsewhere = "https://another-installation.example.test/webhooks/whatsapp";
+        using var meta = new MetaStub(request => request.RequestUri!.AbsolutePath.EndsWith($"/{PhoneId}", StringComparison.Ordinal)
+            ? Json($$"""
+                {"display_phone_number":"+54 9 351 555 0100","verified_name":"Integration Business","status":"CONNECTED",
+                 "health_status":{"can_send_message":"AVAILABLE","entities":[{"entity_type":"WABA","id":"{{WabaId}}"}]},
+                 "webhook_configuration":{"application":"{{elsewhere}}"} }
+                """)
+            : ConnectedMeta(request));
+        await using var host = Host(meta);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var response = await client.GetAsync(ExpandedRoute, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("degraded", body.GetProperty("state").GetString());
+        Assert.Equal("WhatsApp.Connection.WebhookMissing", body.GetProperty("issueCode").GetString());
+        Assert.Equal("WhatsApp.Connection.WebhookMissing", body.GetProperty("issues").GetProperty("webhook").GetString());
+        Assert.Equal(elsewhere, body.GetProperty("webhookCallbackUrl").GetString());
     }
 
     [Fact]
@@ -374,7 +402,7 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
             PhoneId => Json($$"""
                 {"display_phone_number":"+54 9 351 555 0100","verified_name":"Integration Business","status":"CONNECTED",
                  "health_status":{"can_send_message":"AVAILABLE","entities":[{"entity_type":"WABA","id":"{{WabaId}}"}]},
-                 "webhook_configuration":{"phone_number":"https://example.test/phone-webhook?auth=private-callback-query",
+                 "webhook_configuration":{"phone_number":"{{OwnWebhook}}?auth=private-callback-query",
                  "whatsapp_business_account":"https://example.test/waba-webhook","application":"https://example.test/app-webhook"} }
                 """),
             "subscribed_apps" => Json($$"""{"data":[{"whatsapp_business_api_data":{"id":"{{AppId}}","name":"Integration App"} }]}"""),

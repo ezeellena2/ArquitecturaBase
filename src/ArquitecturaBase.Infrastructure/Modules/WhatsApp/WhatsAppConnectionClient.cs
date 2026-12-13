@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -10,10 +11,12 @@ using OpenTelemetry;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
-internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAppOptions> options, TimeProvider clock)
+internal sealed class WhatsAppConnectionClient(
+    HttpClient http, IOptions<WhatsAppOptions> options, TimeProvider clock, IPublicOrigin publicOrigin)
     : IWhatsAppConnectionClient
 {
     private const string Unknown = "unknown";
+    private const string WebhookPath = "webhooks/whatsapp";
     private const string Approved = "approved";
     private static readonly string[] Languages = ["es", "en"];
 
@@ -112,10 +115,13 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
             }
             : WhatsAppConnectionErrors.PhoneUnavailable;
         var isSubscribed = subscribedApp.ValueKind != JsonValueKind.Undefined;
-        var webhookConnected = isSubscribed && webhook is not null;
+        // M6: a number without its own webhook falls back to the app's, which may belong to another installation.
+        var webhookElsewhere = webhook is not null && !DeliversHere(webhook);
+        var webhookConnected = isSubscribed && webhook is not null && !webhookElsewhere;
         // An incomplete subscription list cannot establish that this app is absent.
-        var webhookIssue = !webhookConnected && accountMatches && Value(subscriptions.Body, "data").ValueKind == JsonValueKind.Array
-            && (isSubscribed || !hasMoreApps && (appId is not null || apps.Length == 0))
+        var webhookIssue = webhookElsewhere
+            || (!webhookConnected && accountMatches && Value(subscriptions.Body, "data").ValueKind == JsonValueKind.Array
+                && (isSubscribed || !hasMoreApps && (appId is not null || apps.Length == 0)))
             ? WhatsAppConnectionErrors.WebhookMissing : null;
         var accountIssue = HasValue(settings.WabaId) && reportedAccountId is not null && !accountMatches
             ? WhatsAppConnectionErrors.AccountMismatch : null;
@@ -314,6 +320,21 @@ internal sealed class WhatsAppConnectionClient(HttpClient http, IOptions<WhatsAp
 
     private static JsonElement[] Items(JsonElement item) =>
         Value(item, "data") is { ValueKind: JsonValueKind.Array } data ? [.. data.EnumerateArray()] : [];
+
+    // Meta delivers here when the effective URL is this installation's public origin plus the webhook route. Without
+    // Authentication:Issuer there is nothing to compare against, so the URL stands.
+    private bool DeliversHere(string webhook)
+    {
+        if (publicOrigin.Value is not { } origin)
+        {
+            return true;
+        }
+
+        var own = new Uri(origin, WebhookPath);
+        var url = new Uri(webhook, UriKind.Absolute);
+        return Uri.Compare(url, own, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            && string.Equals(url.AbsolutePath.TrimEnd('/'), own.AbsolutePath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string? CallbackUrl(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps && url.UserInfo.Length == 0
