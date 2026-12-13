@@ -4,7 +4,6 @@ using JasperFx.CodeGeneration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Wolverine;
 using Wolverine.ErrorHandling;
@@ -68,11 +67,15 @@ internal static class MessagingRegistration
         {
             // ADR 0040 (AB-345): lo de un módulo apagado se estaciona sin costo en reposo, y el arranque con el módulo prendido lo suelta.
             services.AddSingleton<IMissingHandler>(new DisabledModuleMessageDeferral(belongsToDisabledModule));
-            services.AddHostedService(provider => new DisabledModuleMessagesStartup(
-                provider.GetRequiredService<IWolverineRuntime>(),
+            services.AddSingleton(provider => new DisabledModuleMessageRelease(
+                () => provider.GetRequiredService<IWolverineRuntime>().Storage.ScheduledMessages,
+                () => provider.GetRequiredService<IWolverineRuntime>().Options.ServiceName,
                 belongsToDisabledModule,
-                provider.GetRequiredService<IHostApplicationLifetime>(),
-                provider.GetRequiredService<ILogger<DisabledModuleMessagesStartup>>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<DisabledModuleMessageRelease>>()));
+            services.AddHostedService<DisabledModuleMessagesStartup>();
+            services.AddHealthChecks().AddCheck<DisabledModuleMessagesHealthCheck>(
+                DisabledModuleMessagesHealthCheck.Name, failureStatus: HealthStatus.Degraded);
         }
 
         // MW7 (ADR 0039, H14): avisa en /health si la cola de errores tiene algo o si la mensajería falla, sin tocar /alive.

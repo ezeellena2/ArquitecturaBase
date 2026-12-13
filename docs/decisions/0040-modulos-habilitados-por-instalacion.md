@@ -53,8 +53,10 @@ compusiera un módulo, sus rutas seguirían ahí, sin servicios, y responderían
 - **Mensajes pendientes:** los de Wolverine que un módulo dejó en la cola durable antes de apagarse quedan sin handler y
   se procesan al prenderlo. No se borran: el que apaga un módulo con trabajo pendiente lo hace a sabiendas (lo dice la
   [guía](../guides/modulos-por-instalacion.md)). El que vence con el módulo apagado se estaciona sin vencimiento, sin
-  escrituras ni logs en reposo, y el arranque con el módulo prendido lo suelta: corre una vez (enmienda del 2026-12-13,
-  paso 15 de la revisión integral, AB-345).
+  escrituras ni logs en reposo, y el arranque con el módulo prendido lo suelta: corre una vez. Si mientras conviven dos
+  revisiones la vieja, con el módulo apagado, lo vuelve a estacionar, la nueva lo suelta otra vez hasta verlo procesado, y
+  una falla pasajera al soltarlo se reintenta con `/health` en Degraded (enmienda del 2026-12-13, paso 15 de la revisión
+  integral, AB-345).
 - **El front se protege igual:** `ProtectedRoute` suma `feature` y muestra `NotFoundPage` si el módulo no está en
   `installedFeatures`. El menú y las menciones transversales (WhatsApp en Mi perfil y Usuarios) se esconden.
 - **ARCA suma su token** `arca` en `installedFeatures`.

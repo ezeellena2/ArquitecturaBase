@@ -43,6 +43,8 @@ public sealed class BackgroundPollingTests
             "Reintento corto acotado dentro de una operación activa de caché en Redis, nunca en reposo.",
         ["ArquitecturaBase.Infrastructure.Jobs.HangfireRecurringJobRegistrar"] =
             "Reintentos de la sincronización de recurrentes al arrancar, sólo tras una falla transitoria y hasta completarla (M2); nunca en reposo.",
+        ["ArquitecturaBase.Infrastructure.Messaging.DisabledModuleMessageRelease"] =
+            "Reintentos al arrancar hasta soltar los avisos estacionados de módulos prendidos y verlos procesados (AB-345); nunca en reposo.",
         ["ArquitecturaBase.Infrastructure.LiveNotices.LiveNoticeHub"] =
             "Keepalive SSE atado a una conexión HTTP abierta (ADR 0043); sin clientes conectados no corre nada.",
     };
