@@ -1,7 +1,8 @@
-using System.Globalization;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using System.Globalization;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 
@@ -33,4 +34,9 @@ internal sealed class FormDecimalAnswerType : FormAnswerType
         var normalized = (integer.Length == 0 ? "0" : integer) + (fraction.Length == 0 ? "" : "." + fraction);
         return negative && normalized != "0" ? "-" + normalized : normalized;
     }
+
+    public override Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        TryRead(raw, out var number)
+            ? new FormRecordAnswer(question.FieldId, Type, null, number, null, null, null) : FormRecordErrors.InvalidResponse;
 }

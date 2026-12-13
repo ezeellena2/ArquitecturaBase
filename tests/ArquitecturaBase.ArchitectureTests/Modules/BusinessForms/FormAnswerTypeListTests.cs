@@ -29,7 +29,6 @@ public sealed partial class FormAnswerTypeListTests
         ("FormDocumentRowPolicy", "\"shortText\": case \"longText\"", "a cell of a spreadsheet is read by type, not as a canonical value"),
         ("FormDocumentRowPolicy", "\"decimal\": case \"date\"", "a cell of a spreadsheet is read by type, not as a canonical value"),
         ("FormRecordAnswerPolicy", "\"photo\" or \"document\"", "files are not answers of the capture"),
-        ("FormRecordAnswerPolicy", "\"shortText\": case \"longText\"", "the capture still parses each type (stage 2 removes it)"),
         ("FormRecordAnswerPolicy", "\"shortText\" or \"longText\"", "how ValuesJson keeps each type"),
         ("FormRecordRepetitionPolicy", "\"shortText\" or \"longText\" or \"decimal\" or \"date\"", "what a duplicate key of a standard can compare"),
         ("FormSuggestionMappingPolicy", "\"shortText\" or \"longText\"", "only a text takes the number of the response"),

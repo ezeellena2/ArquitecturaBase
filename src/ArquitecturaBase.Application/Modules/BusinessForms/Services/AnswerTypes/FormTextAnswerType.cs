@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
@@ -17,4 +18,9 @@ internal abstract class FormTextAnswerType : FormAnswerType
         IReadOnlyList<StructuredFormCatalogOffer> offers) =>
         question.MaxLength is { } maximum && value.Length <= maximum && StorableText.IsStorable(value)
             ? value : FormRecordErrors.InvalidResponse;
+
+    public override Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        raw.Length > question.MaxLength || !StorableText.IsStorable(raw.AsSpan())
+            ? FormRecordErrors.InvalidResponse : new FormRecordAnswer(question.FieldId, question.Type, raw, null, null, null, null);
 }

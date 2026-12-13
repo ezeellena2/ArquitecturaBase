@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 
@@ -21,6 +22,12 @@ internal interface IFormAnswerType
     /// <summary>A proposed value as its canonical text, against the question and the catalog offers; never an empty one.</summary>
     Result<string> Normalize(StructuredFormQuestion question, string value, IReadOnlyList<StructuredFormCatalogOffer> offers);
 
+    /// <summary>
+    /// The answer a capture keeps for a written value of a question of the sealed version; a failure when it does not fit. Files and
+    /// blocks have none: the validator builds them.
+    /// </summary>
+    Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw, IReadOnlyList<StructuredFormCatalogOffer> offers);
+
     /// <summary>What a person reads for a canonical value.</summary>
     string Display(StructuredFormQuestion question, string canonical, IReadOnlyList<StructuredFormCatalogOffer> offers, string culture,
         string originalCulture);
@@ -37,6 +44,9 @@ internal abstract class FormAnswerType : IFormAnswerType
 
     public Result<string> Normalize(StructuredFormQuestion question, string value, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
         string.IsNullOrEmpty(value) ? FormRecordErrors.InvalidResponse : NormalizeValue(question, value, offers);
+
+    public virtual Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) => FormRecordErrors.InvalidResponse;
 
     public virtual string Display(StructuredFormQuestion question, string canonical, IReadOnlyList<StructuredFormCatalogOffer> offers,
         string culture, string originalCulture) => canonical;

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
-using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -11,73 +10,34 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 /// <summary>
-/// The answers of a capture checked against its sealed version, in the order of its questions; null when one is not valid. A
-/// block of rows arrives under its key as a JSON array with an object per item, <c>{"&lt;key of a question of the block&gt;":
-/// "&lt;canonical value&gt;"}</c>, as «elegir varias» sends its array: between the minimum and the maximum of the block, and each
-/// item answers the questions of its block as loose questions, with the same offer of a catalog for every item.
+/// The answers of a response checked against its sealed version, in the order of its questions. A block of rows arrives under its key
+/// as a JSON array with an object per item, <c>{"&lt;key of a question of the block&gt;": "&lt;canonical value&gt;"}</c>, as «elegir
+/// varias» sends its array: between the minimum and the maximum of the block, and each item answers the questions of its block as loose
+/// questions, with the same offer of a catalog for every item. The same code serves two modes (ADR 0037): a capture needs everything
+/// required and rejects what is invalid; a proposal takes a partial answer and reports what it leaves out. What each type does with a
+/// value is its handler's (<see cref="FormAnswerTypeIndex"/>).
 /// </summary>
 internal static class FormRecordAnswerPolicy
 {
+    /// <summary>The capture: the answers, or null when something is missing or invalid. Fixed validations are <see cref="FindInvalid"/>'s.</summary>
     public static IReadOnlyList<FormRecordAnswer>? Normalize(FormVersionSchema schema, IReadOnlyDictionary<string, string> answers,
         IReadOnlyList<StructuredFormCatalogOffer> offers)
     {
-        var questions = schema.Questions;
-        if (schema.Format != 1 || FormDraftPolicy.QuestionCount(questions) > 40 || questions.Count > 41) return null;
-        // A question of the block is answered only inside its items.
-        if (answers.Keys.Any(key => !questions.Any(question => question.Key == key && question.Repeated != true))) return null;
-        var result = new List<FormRecordAnswer>();
-        for (var index = 0; index < questions.Count; index++)
-        {
-            var question = questions[index];
-            if (question.Type is "photo" or "document" || question.Repeated == true) continue;
-            // CO1-A: a hidden question is not required and cannot bring an answer.
-            if (question.ShowWhen is { } showWhen && !Shown(showWhen, result))
-            {
-                if (answers.TryGetValue(question.Key, out var hidden) && hidden.Length > 0) return null;
-                continue;
-            }
-            if (question.Calculation is { } calculation)
-            {
-                if (answers.ContainsKey(question.Key) || !TryCalculate(question, calculation, result, offers, out var calculated)) return null;
-                if (calculated is not null) result.Add(calculated);
-                continue;
-            }
-            if (!answers.TryGetValue(question.Key, out var raw))
-            {
-                if (question.Required) return null;
-                continue;
-            }
-            if (question.Type == "group")
-            {
-                var block = questions.Skip(index + 1).TakeWhile(child => child.Repeated == true).ToArray();
-                var rows = Rows(question, block, raw, offers);
-                if (rows is null) return null;
-                result.Add(new(question.FieldId, question.Type, null, null, null, null, null) { Rows = rows });
-                continue;
-            }
-            if (question.Type == "multiChoice")
-            {
-                var choices = MultipleChoices(question, raw, offers);
-                if (choices is null) return null;
-                result.Add(new(question.FieldId, question.Type, null, null, null, null, null, choices));
-                continue;
-            }
-            // UB1-A: a point as an object; left empty, like any answer, only when it is optional.
-            if (question.Type == "location")
-            {
-                if (raw.Length == 0)
-                {
-                    if (question.Required) return null;
-                    continue;
-                }
-                if (FormLocationPolicy.Parse(raw) is not { } location) return null;
-                result.Add(new(question.FieldId, question.Type, null, null, null, null, null) { Location = location });
-                continue;
-            }
-            if (!TryScalar(question, raw, offers, out var answer)) return null;
-            if (answer is not null) result.Add(answer);
-        }
-        return result;
+        var (result, problems) = Read(schema, answers, offers, FormAnswerCheckMode.Capture);
+        return problems.Count == 0 ? result : null;
+    }
+
+    /// <summary>
+    /// The answers that could be read and every problem, fixed validations included. A capture keeps an answer that fails a fixed
+    /// validation, as it was written; a proposal leaves it out.
+    /// </summary>
+    public static FormRecordAnswerCheck Check(FormVersionSchema schema, IReadOnlyDictionary<string, string> answers,
+        IReadOnlyList<StructuredFormCatalogOffer> offers, FormAnswerCheckMode mode)
+    {
+        var (result, problems) = Read(schema, answers, offers, mode);
+        var failed = FixedFailures(schema, result).ToArray();
+        problems.AddRange(failed);
+        return new(mode == FormAnswerCheckMode.Proposal && failed.Length > 0 ? Without(result, failed) : result, problems);
     }
 
     /// <summary>
@@ -85,23 +45,35 @@ internal static class FormRecordAnswerPolicy
     /// fixed validation it does not pass: an account (<see cref="BankAccountKey"/>) or a CUIT or CUIL (<see cref="CuitNumber"/>);
     /// null when every one passes. The answer is kept as it was written.
     /// </summary>
-    public static FormRecordAnswerFailure? FindInvalid(FormVersionSchema schema, IReadOnlyList<FormRecordAnswer> answers)
+    public static FormRecordAnswerFailure? FindInvalid(FormVersionSchema schema, IReadOnlyList<FormRecordAnswer> answers) =>
+        FixedFailures(schema, answers).FirstOrDefault();
+
+    private static IEnumerable<FormRecordAnswerFailure> FixedFailures(FormVersionSchema schema, IReadOnlyList<FormRecordAnswer> answers)
     {
         var validations = schema.Questions.Where(question => question.Validation is not null)
             .ToDictionary(question => question.FieldId, question => question.Validation!);
-        if (validations.Count == 0) return null;
+        if (validations.Count == 0) yield break;
         foreach (var answer in answers)
         {
             if (answer.Rows is { } rows)
             {
                 for (var row = 0; row < rows.Count; row++)
                     foreach (var item in rows[row])
-                        if (Failure(item, validations) is { } failed) return new(failed, item.FieldId, row);
+                        if (Failure(item, validations) is { } failed) yield return new(failed, item.FieldId, row);
                 continue;
             }
-            if (Failure(answer, validations) is { } failure) return new(failure, answer.FieldId, null);
+            if (Failure(answer, validations) is { } failure) yield return new(failure, answer.FieldId, null);
         }
-        return null;
+    }
+
+    private static List<FormRecordAnswer> Without(List<FormRecordAnswer> answers, FormRecordAnswerFailure[] failed)
+    {
+        bool Failed(Guid fieldId, int? row) => failed.Any(failure => failure.FieldId == fieldId && failure.Row == row);
+        return answers.Where(answer => answer.Rows is not null || !Failed(answer.FieldId, null))
+            .Select(answer => answer.Rows is not { } rows ? answer : answer with
+            {
+                Rows = rows.Select((row, index) => (IReadOnlyList<FormRecordAnswer>)row.Where(item => !Failed(item.FieldId, index)).ToList()).ToList(),
+            }).ToList();
     }
 
     private static Error? Failure(FormRecordAnswer answer, Dictionary<Guid, string> validations) =>
@@ -126,47 +98,125 @@ internal static class FormRecordAnswerPolicy
         _ => true,
     };
 
-    private static List<IReadOnlyList<FormRecordAnswer>>? Rows(CanonicalFormField group, IReadOnlyList<CanonicalFormField> block,
-        string raw, IReadOnlyList<StructuredFormCatalogOffer> offers)
+    private static (List<FormRecordAnswer> Answers, List<FormRecordAnswerFailure> Problems) Read(FormVersionSchema schema,
+        IReadOnlyDictionary<string, string> answers, IReadOnlyList<StructuredFormCatalogOffer> offers, FormAnswerCheckMode mode)
     {
-        if (group.Rows is not { } limits) return null;
+        var questions = schema.Questions;
+        var result = new List<FormRecordAnswer>();
+        var problems = new List<FormRecordAnswerFailure>();
+        // A problem of no question, such as an unknown key or a version that cannot be read, has no field.
+        if (schema.Format != 1 || FormDraftPolicy.QuestionCount(questions) > 40 || questions.Count > 41)
+        {
+            problems.Add(Invalid(Guid.Empty));
+            return (result, problems);
+        }
+        // A question of the block is answered only inside its items.
+        foreach (var key in answers.Keys.Where(key => !questions.Any(question => question.Key == key && question.Repeated != true)))
+            problems.Add(Invalid(questions.FirstOrDefault(question => question.Key == key)?.FieldId ?? Guid.Empty));
+        for (var index = 0; index < questions.Count; index++)
+        {
+            var question = questions[index];
+            if (question.Type is "photo" or "document" || question.Repeated == true) continue;
+            // CO1-A: a hidden question is not required and cannot bring an answer.
+            if (question.ShowWhen is { } showWhen && !Shown(showWhen, result))
+            {
+                if (answers.TryGetValue(question.Key, out var hidden) && hidden.Length > 0) problems.Add(Invalid(question.FieldId));
+                continue;
+            }
+            if (question.Type == "group" && answers.TryGetValue(question.Key, out var items))
+            {
+                var block = questions.Skip(index + 1).TakeWhile(child => child.Repeated == true).ToArray();
+                if (Rows(question, block, items, offers, mode, problems) is { } rows)
+                    result.Add(new(question.FieldId, question.Type, null, null, null, null, null) { Rows = rows });
+                continue;
+            }
+            Answer(question, answers, offers, mode, null, result, problems);
+        }
+        return (result, problems);
+    }
+
+    // One question outside a block or of one item, after the answers before it: its calculation or its value, read by the handler of its type.
+    private static void Answer(CanonicalFormField question, IReadOnlyDictionary<string, string> answers,
+        IReadOnlyList<StructuredFormCatalogOffer> offers, FormAnswerCheckMode mode, int? row, List<FormRecordAnswer> result,
+        List<FormRecordAnswerFailure> problems)
+    {
+        if (question.Calculation is { } calculation)
+        {
+            if (answers.ContainsKey(question.Key)) problems.Add(Invalid(question.FieldId, row));
+            if (!TryCalculate(question, calculation, result, offers, out var calculated)) problems.Add(Invalid(question.FieldId, row));
+            else if (calculated is not null) result.Add(calculated);
+            return;
+        }
+        var missing = !answers.TryGetValue(question.Key, out var raw);
+        // An optional question may come empty; «elegir varias» sends an array even when it chooses nothing.
+        if (missing || raw!.Length == 0 && question.Type != "multiChoice")
+        {
+            if (question.Required && mode == FormAnswerCheckMode.Capture) problems.Add(Invalid(question.FieldId, row));
+            return;
+        }
+        if (FormAnswerTypeIndex.Find(question.Type)?.Answer(question, raw, offers) is { IsSuccess: true } answer) result.Add(answer.Value);
+        else problems.Add(Invalid(question.FieldId, row));
+    }
+
+    // The items of a block; null when the block itself cannot be read. A proposal keeps the first ones when there are too many and
+    // accepts fewer than the minimum.
+    private static List<IReadOnlyList<FormRecordAnswer>>? Rows(CanonicalFormField group, IReadOnlyList<CanonicalFormField> block,
+        string raw, IReadOnlyList<StructuredFormCatalogOffer> offers, FormAnswerCheckMode mode, List<FormRecordAnswerFailure> problems)
+    {
         try
         {
             using var json = JsonDocument.Parse(raw);
-            if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
-            var count = json.RootElement.GetArrayLength();
-            if (count < limits.MinRows || count > limits.MaxRows || count > BusinessFormRecordValue.MaxRows) return null;
-            var rows = new List<IReadOnlyList<FormRecordAnswer>>(count);
-            foreach (var element in json.RootElement.EnumerateArray())
+            if (group.Rows is not { } limits || json.RootElement.ValueKind != JsonValueKind.Array)
             {
-                if (element.ValueKind != JsonValueKind.Object) return null;
-                var item = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var property in element.EnumerateObject())
-                    if (property.Value.ValueKind != JsonValueKind.String || block.All(question => question.Key != property.Name)
-                        || !item.TryAdd(property.Name, property.Value.GetString()!)) return null;
+                problems.Add(Invalid(group.FieldId));
+                return null;
+            }
+            var count = json.RootElement.GetArrayLength();
+            var maximum = Math.Min(limits.MaxRows, BusinessFormRecordValue.MaxRows);
+            if (count > maximum || count < limits.MinRows && mode == FormAnswerCheckMode.Capture)
+            {
+                problems.Add(Invalid(group.FieldId));
+                if (mode == FormAnswerCheckMode.Capture) return null;
+                count = Math.Min(count, maximum);
+            }
+            var rows = new List<IReadOnlyList<FormRecordAnswer>>(count);
+            foreach (var element in json.RootElement.EnumerateArray().Take(count))
+            {
                 var answers = new List<FormRecordAnswer>();
-                foreach (var question in block)
-                {
-                    if (question.Calculation is { } calculation)
-                    {
-                        if (item.ContainsKey(question.Key) || !TryCalculate(question, calculation, answers, offers, out var calculated)) return null;
-                        if (calculated is not null) answers.Add(calculated);
-                        continue;
-                    }
-                    if (!item.TryGetValue(question.Key, out var value))
-                    {
-                        if (question.Required) return null;
-                        continue;
-                    }
-                    if (!TryScalar(question, value, offers, out var answer)) return null;
-                    if (answer is not null) answers.Add(answer);
-                }
+                if (Item(element, group, block, rows.Count, problems) is { } item)
+                    foreach (var question in block)
+                        Answer(question, item, offers, mode, rows.Count, answers, problems);
                 rows.Add(answers);
             }
             return rows;
         }
-        catch (JsonException) { return null; }
+        catch (JsonException)
+        {
+            problems.Add(Invalid(group.FieldId));
+            return null;
+        }
     }
+
+    // The values of an item by the key of its question; null when the item is not an object.
+    private static Dictionary<string, string>? Item(JsonElement element, CanonicalFormField group, IReadOnlyList<CanonicalFormField> block,
+        int row, List<FormRecordAnswerFailure> problems)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            problems.Add(Invalid(group.FieldId, row));
+            return null;
+        }
+        var item = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+        {
+            var question = block.FirstOrDefault(question => question.Key == property.Name);
+            if (question is null || property.Value.ValueKind != JsonValueKind.String || !item.TryAdd(property.Name, property.Value.GetString()!))
+                problems.Add(Invalid(question?.FieldId ?? group.FieldId, row));
+        }
+        return item;
+    }
+
+    private static FormRecordAnswerFailure Invalid(Guid fieldId, int? row = null) => new(FormRecordErrors.InvalidResponse, fieldId, row);
 
     // CO1-A: whether the earlier question a condition names has one of its answers.
     private static bool Shown(FormShowWhen showWhen, IReadOnlyList<FormRecordAnswer> known) =>
@@ -214,73 +264,14 @@ internal static class FormRecordAnswerPolicy
         known.Where(answer => answer.FieldId == fieldId && answer.Decimal is not null).Select(answer => answer.Decimal!.Value)
             .Concat(known.Where(answer => answer.Rows is not null).SelectMany(answer => answer.Rows!).SelectMany(row => row)
                 .Where(answer => answer.FieldId == fieldId && answer.Decimal is not null).Select(answer => answer.Decimal!.Value));
-
-    // True with a null answer for an optional question left empty.
-    private static bool TryScalar(CanonicalFormField question, string raw, IReadOnlyList<StructuredFormCatalogOffer> offers,
-        out FormRecordAnswer? answer)
-    {
-        answer = null;
-        if (raw.Length == 0) return !question.Required;
-        switch (question.Type)
-        {
-            case "shortText":
-            case "longText":
-                if (raw.Length > question.MaxLength || !StorableText.IsStorable(raw.AsSpan())) return false;
-                answer = new(question.FieldId, question.Type, raw, null, null, null, null);
-                return true;
-            case "decimal":
-                if (!decimal.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
-                    || FormDecimalAnswerType.Canonical(raw) != FormDecimalAnswerType.Canonical(number.ToString("0.############################", CultureInfo.InvariantCulture))) return false;
-                answer = new(question.FieldId, question.Type, null, number, null, null, null);
-                return true;
-            case "date":
-                if (!DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return false;
-                answer = new(question.FieldId, question.Type, null, null, date, null, null);
-                return true;
-            case "boolean":
-                if (!bool.TryParse(raw, out var boolean)) return false;
-                answer = new(question.FieldId, question.Type, null, null, null, boolean, null);
-                return true;
-            case "choice":
-                if (!Guid.TryParseExact(raw, "D", out var choice) || !Offered(question, choice, offers)) return false;
-                answer = new(question.FieldId, question.Type, null, null, null, null, choice);
-                return true;
-            default: return false;
-        }
-    }
-
-    private static Guid[]? MultipleChoices(CanonicalFormField question, string raw, IReadOnlyList<StructuredFormCatalogOffer> offers)
-    {
-        if (question.Selection is not { } range || range.MinSelected < 0 || range.MaxSelected is < 1 or > 20
-            || range.MinSelected > range.MaxSelected || question.Required != (range.MinSelected > 0)) return null;
-        try
-        {
-            using var json = JsonDocument.Parse(raw);
-            if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
-            var count = json.RootElement.GetArrayLength();
-            if (count < range.MinSelected || count > range.MaxSelected) return null;
-            var choices = new Guid[count];
-            var distinct = new HashSet<Guid>();
-            for (var index = 0; index < count; index++)
-            {
-                var value = json.RootElement[index];
-                if (value.ValueKind != JsonValueKind.String || !Guid.TryParseExact(value.GetString(), "D", out var choice)
-                    || choice == Guid.Empty || !distinct.Add(choice) || !Offered(question, choice, offers)) return null;
-                choices[index] = choice;
-            }
-            return choices;
-        }
-        catch (JsonException) { return null; }
-    }
-
-    // A catalog option comes from the offer of its question; an inline option, from the sealed version.
-    private static bool Offered(CanonicalFormField question, Guid choice, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
-        question.Source?.Catalog is { } catalogId
-            ? offers.SingleOrDefault(offer => offer.FieldId == question.FieldId && offer.CatalogId == catalogId)?.Options.Any(option => option.Id == choice) == true
-            : question.Options?.Any(option => option.ChoiceId == choice) == true;
 }
 
-/// <summary>DOC1: the fixed validation an answer does not pass: its error, its question and, in the block, its item from 0.</summary>
+/// <summary>Whether the answers are a whole response or what someone proposes so far.</summary>
+internal enum FormAnswerCheckMode { Capture, Proposal }
+
+internal sealed record FormRecordAnswerCheck(IReadOnlyList<FormRecordAnswer> Answers, IReadOnlyList<FormRecordAnswerFailure> Problems);
+
+/// <summary>A problem of an answer: its error, its question and, in the block, its item from 0.</summary>
 internal sealed record FormRecordAnswerFailure(Error Error, Guid FieldId, int? Row);
 
 /// <summary>A checked answer; a block keeps its items, each with its answers in the order of the questions of the block.</summary>

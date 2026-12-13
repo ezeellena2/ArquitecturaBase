@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 
@@ -26,10 +27,22 @@ internal sealed class FormChoiceAnswerType : FormAnswerType
     protected override Result<string> NormalizeValue(StructuredFormQuestion question, string value,
         IReadOnlyList<StructuredFormCatalogOffer> offers)
     {
-        if (!Guid.TryParseExact(value, "D", out var choice)) return FormRecordErrors.InvalidResponse;
-        var offered = question.SourceCatalogId is { } catalogId
-            ? offers.FirstOrDefault(offer => offer.FieldId == question.FieldId && offer.CatalogId == catalogId)?.Options.Any(option => option.Id == choice) == true
-            : question.Options?.Any(option => option.ChoiceId == choice) == true;
-        return offered ? choice.ToString("D") : FormRecordErrors.InvalidResponse;
+        return Guid.TryParseExact(value, "D", out var choice)
+            && Offered(question.FieldId, question.SourceCatalogId, question.Options?.Select(option => option.ChoiceId), choice, offers)
+                ? choice.ToString("D") : FormRecordErrors.InvalidResponse;
     }
+
+    public override Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        Guid.TryParseExact(raw, "D", out var choice) && Offered(question, choice, offers)
+            ? new FormRecordAnswer(question.FieldId, Type, null, null, null, null, choice) : FormRecordErrors.InvalidResponse;
+
+    /// <summary>A catalog option comes from the offer of its question; an own option, from the sealed version.</summary>
+    internal static bool Offered(CanonicalFormField question, Guid choice, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        Offered(question.FieldId, question.Source?.Catalog, question.Options?.Select(option => option.ChoiceId), choice, offers);
+
+    private static bool Offered(Guid fieldId, Guid? catalogId, IEnumerable<Guid>? own, Guid choice,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) => catalogId is { } catalog
+            ? offers.FirstOrDefault(offer => offer.FieldId == fieldId && offer.CatalogId == catalog)?.Options.Any(option => option.Id == choice) == true
+            : own?.Contains(choice) == true;
 }

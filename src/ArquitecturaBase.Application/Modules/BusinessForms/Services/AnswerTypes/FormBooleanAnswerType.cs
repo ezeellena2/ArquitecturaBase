@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 
@@ -13,4 +14,9 @@ internal sealed class FormBooleanAnswerType : FormAnswerType
     protected override Result<string> NormalizeValue(StructuredFormQuestion question, string value,
         IReadOnlyList<StructuredFormCatalogOffer> offers) =>
         bool.TryParse(value, out var boolean) ? boolean ? "true" : "false" : FormRecordErrors.InvalidResponse;
+
+    public override Result<FormRecordAnswer> Answer(CanonicalFormField question, string raw,
+        IReadOnlyList<StructuredFormCatalogOffer> offers) =>
+        bool.TryParse(raw, out var boolean)
+            ? new FormRecordAnswer(question.FieldId, Type, null, null, null, boolean, null) : FormRecordErrors.InvalidResponse;
 }
