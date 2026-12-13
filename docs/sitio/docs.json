@@ -16,7 +16,8 @@
       { "tab": "Desarrollo", "groups": [
         { "group": "Empezar", "pages": ["desarrollo/inicio", "desarrollo/arquitectura", "desarrollo/modulos", "desarrollo/trabajos-de-fondo", "desarrollo/hangfire", "desarrollo/wolverine"] },
         { "group": "Construir y verificar", "pages": ["desarrollo/cambios", "desarrollo/agregar-area", "desarrollo/permiso", "desarrollo/migraciones", "desarrollo/pruebas"] },
-        { "group": "Contratos y persistencia", "pages": ["desarrollo/http", "desarrollo/persistencia", "desarrollo/seguridad"] }
+        { "group": "Contratos y persistencia", "pages": ["desarrollo/http", "desarrollo/persistencia", "desarrollo/seguridad", "desarrollo/cache", "desarrollo/archivos"] },
+        { "group": "Áreas funcionales", "pages": ["desarrollo/identidad", "desarrollo/formularios", "desarrollo/whatsapp", "desarrollo/inteligencia-artificial", "desarrollo/soporte"] }
       ] },
       { "tab": "Despliegue", "groups": [
         { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/azure", "despliegue/secretos", "despliegue/diagnostico"] }

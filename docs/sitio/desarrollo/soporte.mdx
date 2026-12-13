@@ -1,0 +1,10 @@
+---
+title: Soporte y sincronización con Jira
+description: Del pedido local al seguimiento externo.
+---
+
+Helpdesk es un módulo opcional. El pedido se guarda en la instalación y su envío a Jira se procesa por separado; el resultado externo puede llegar más tarde. La persona consulta sus pedidos y las respuestas que tiene permitido ver.
+
+La sincronización de cambios de Jira se solicita por trabajo en segundo plano y también mediante el job programado. Capturas y video usan almacenamiento privado con sus límites. Un problema, una mejora y un pedido originado desde un canal conservan sus diferencias de origen y datos.
+
+Ante una falla no se debe confundir un pedido local guardado con un ticket externo creado. Los estados, reintentos, retención y contratos de cada fase están en la [fuente de Soporte](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md) y el [ADR de sincronización](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0045-sincronizacion-jira-en-segundo-plano-y-video-en-streaming.md).

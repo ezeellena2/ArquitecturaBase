@@ -1,0 +1,10 @@
+---
+title: Identidad y autorización
+description: Ingreso, sesión y permisos en el recorrido HTTP.
+---
+
+La aplicación distingue la intención de ingresar de la de crear una cuenta. El ingreso puede usar un código o un proveedor externo habilitado; WhatsApp aporta un canal opcional. La comprobación de identidad ocurre antes de abrir la sesión, y el registro respeta la política de la instalación.
+
+Identity y OpenIddict son detalles de Infrastructure y del borde de autenticación. La Api usa bearer para `/api`; los puntos de ingreso usan la cookie correspondiente. Los permisos no viajan dentro del token: se consultan desde la base por petición y se comprueban en las rutas y casos de uso que los requieren.
+
+Los códigos son de un solo uso y su entrega es una operación externa. La aplicación audita resultados sin guardar códigos ni tokens en logs. Para cambios en una cuenta, revisá la confirmación de destinos, la revocación de sesiones y la delegación de permisos. [Identidad](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/identidad.md) y [Administración](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/administracion.md).

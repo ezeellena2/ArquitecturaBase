@@ -1,0 +1,10 @@
+---
+title: "WhatsApp: acceso y atención"
+description: Bandeja, modos y salidas durables del canal.
+---
+
+El módulo separa mensajes de acceso de conversaciones de atención. El ingreso se pide en la web y usa un código; una invitación no abre por sí sola una sesión. La bandeja trabaja sobre conversaciones existentes y su modo compartido puede ser manual o asistido.
+
+Una salida manual aceptada queda en cola. El procesador comprueba permisos, modo, destino y ventana antes de enviar. Si se sabe que el proveedor no recibió la solicitud, el sistema puede reintentar según la clase de falla; si pudo haberla recibido, el resultado queda incierto y se revisa antes de liberar el siguiente envío.
+
+La retención vacía el contenido local vencido según la configuración, preservando los metadatos que describe la regla. Los permisos separan lectura, envío y configuración del asistente. La [fuente de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md) documenta estados, límites, contratos y pruebas.

@@ -1,0 +1,10 @@
+---
+title: Redis y caché
+description: Datos reconstruibles, permisos y funcionamiento ante una caída.
+---
+
+Redis es el único caché de datos compartido de la plantilla. El cliente directo queda encapsulado por `RedisCache`; los consumidores usan la abstracción del área. Antes de agregar una entrada, definí su dueño, clave, vencimiento e invalidación y seguí la [receta de caché](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/agregar-cache.md).
+
+Los permisos efectivos no se guardan en Redis: se consultan en la base por pedido y se reutilizan sólo dentro de ese alcance. Una modificación confirmada de roles o permisos se observa en el siguiente pedido. La disponibilidad de Redis puede degradar capacidades que lo usan; no se debe asumir que un contenedor encendido significa que la aplicación logró conectarse.
+
+La estrategia de continuidad y sus límites están en [sin Redis la app sigue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0032-sin-redis-la-app-sigue.md) y en [Despliegue: Redis](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md#redis).

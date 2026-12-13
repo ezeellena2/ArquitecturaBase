@@ -1,0 +1,10 @@
+---
+title: Motor del asistente
+description: Conversaciones, capacidades, propuestas y proveedores.
+---
+
+El motor único coordina turnos de distintos canales. En Inicio, las operaciones requieren sesión, cuenta activa y permiso de uso; cada capacidad vuelve a comprobar los permisos que necesita. Las capacidades las aporta el módulo dueño y sólo se ofrecen cuando están instaladas y habilitadas.
+
+Una consulta aceptada es una operación durable que puede estar pendiente, ejecutándose, completa, fallida, incierta, cancelada o vencida. Recuperar el estado no debe generar otra respuesta. La propuesta de una acción y su ejecución son pasos distintos: el módulo dueño valida la ejecución con los permisos y datos vigentes.
+
+Las herramientas externas MCP se aprueban por conexión, esquema y permiso. El motor separa su uso de lecturas internas sensibles y propuestas según el orden del turno. Preguntas y resultados protegidos no se registran en logs. [Contrato y privacidad](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/inteligencia-artificial.md#contrato-y-privacidad) · [MCP](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/mcp.md).

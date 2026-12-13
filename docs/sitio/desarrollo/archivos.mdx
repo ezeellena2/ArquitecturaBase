@@ -1,0 +1,10 @@
+---
+title: Archivos privados y limpieza
+description: Metadatos, almacenamiento y recuperación de archivos sin referencia.
+---
+
+Las funciones que reciben archivos usan almacenamiento privado y conservan metadatos en la base. La autorización se comprueba al acceder al archivo por el recorrido de su dueño; una dirección del almacenamiento no reemplaza el permiso de la aplicación. El proveedor inicial es Azure Blob, detrás de un puerto de almacenamiento.
+
+La subida y el guardado del dato de negocio no son una única operación del proveedor externo. Por eso existe una limpieza programada de archivos privados sin referencia. El job revisa archivos antiguos y confirma que no estén referenciados antes de borrarlos; una falla se vuelve a revisar en otra corrida. No es una operación que deba confundirse con borrar una respuesta o un pedido de soporte.
+
+Para configurar el proveedor, revisar los plazos y comprender las garantías, consultá [Azure Blob en local](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/azure-blob-en-local.md), el [ADR de archivos](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0012-azure-blob-como-primer-proveedor-de-archivos.md) y [Hangfire](/desarrollo/hangfire).
