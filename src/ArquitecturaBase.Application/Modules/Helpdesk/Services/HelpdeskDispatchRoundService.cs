@@ -18,21 +18,13 @@ internal sealed class HelpdeskDispatchRoundService(
 
     public async Task<TimeSpan?> RunAsync(Guid? classifiedRequestId, CancellationToken cancellationToken)
     {
-        DateTime? nextDue;
-        try
+        if (classifiedRequestId is { } requestId)
         {
-            if (classifiedRequestId is { } requestId)
-            {
-                await processor.DispatchClassifiedAsync(requestId, cancellationToken);
-            }
+            await processor.DispatchClassifiedAsync(requestId, cancellationToken);
+        }
 
-            await processor.ProcessDueAsync(cancellationToken);
-            nextDue = await queueReader.FindNextDueAtAsync(HelpdeskClassificationRequestPolicy.Wait, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            throw new InvalidOperationException($"Helpdesk dispatch round failed ({exception.GetType().Name}).");
-        }
+        await processor.ProcessDueAsync(cancellationToken);
+        var nextDue = await queueReader.FindNextDueAtAsync(HelpdeskClassificationRequestPolicy.Wait, cancellationToken);
 
         if (nextDue is not { } dueUtc)
         {

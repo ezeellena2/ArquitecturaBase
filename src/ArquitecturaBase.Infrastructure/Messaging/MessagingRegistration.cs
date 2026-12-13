@@ -43,6 +43,10 @@ internal static class MessagingRegistration
                 .Then.ScheduleRetry(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30))
                 .Then.MoveToErrorQueue();
 
+            // M4 (H10): una sola guarda para todas las cadenas, también las que se sumen. Antes de los reintentos, el log y la cola
+            // de errores, cualquier falla de un handler sigue con su tipo y sin el texto ni la pila de un tercero.
+            options.Policies.AddMiddleware(typeof(SanitizedMessageFailures), _ => true);
+
             options.PersistMessagesWithPostgresql(connectionString, Schema);
             options.Policies.UseDurableLocalQueues();
             options.Policies.MessageExecutionLogLevel(LogLevel.None);

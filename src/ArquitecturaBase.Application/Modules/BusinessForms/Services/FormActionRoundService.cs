@@ -14,19 +14,9 @@ internal sealed class FormActionRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        bool progressed;
-        DateTime nowUtc;
-        DateTime? nextDue;
-        try
-        {
-            progressed = await processor.ProcessNextAsync(null, cancellationToken);
-            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            nextDue = await reader.FindNextDueAtAsync(nowUtc, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            throw new InvalidOperationException($"Form action round failed ({exception.GetType().Name}).");
-        }
+        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var nextDue = await reader.FindNextDueAtAsync(nowUtc, cancellationToken);
 
         if (nextDue is not { } due)
         {

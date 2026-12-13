@@ -22,55 +22,45 @@ internal sealed class WhatsAppFlowDeprecationRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        DateTime nowUtc;
-        WhatsAppFlowDeprecationScheduleRow[] unusedRows;
-        Guid[] dueIds;
         Guid? processedBindingId = null;
         WhatsAppFlowDeprecationScheduleRow? refreshedProcessedRow = null;
-        try
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
+        if (rows.Count == 0)
         {
-            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            var rows = await reader.ListDeprecationScheduleAsync(nowUtc, cancellationToken);
-            if (rows.Count == 0)
-            {
-                return null;
-            }
-
-            var candidates = rows
-                .Select(row => new StructuredFormVersionReference(row.DefinitionId, row.VersionId))
-                .Distinct()
-                .ToArray();
-            var unused = (await retirement.ListUnusedAsync(candidates, cancellationToken)).ToHashSet();
-            if (unused.Count == 0)
-            {
-                return null;
-            }
-
-            unusedRows = rows
-                .Where(row => unused.Contains(new StructuredFormVersionReference(row.DefinitionId, row.VersionId)))
-                .ToArray();
-
-            dueIds = unusedRows
-                .Where(row => EligibleAtUtc(row, nowUtc) is { } dueAtUtc && dueAtUtc <= nowUtc)
-                .OrderBy(row => row.NextCheckAtUtc ?? row.CreatedAtUtc)
-                .ThenBy(row => row.BindingId)
-                .Select(row => row.BindingId)
-                .Take(20)
-                .ToArray();
-
-            if (dueIds.Length > 0)
-            {
-                processedBindingId = await processor.ProcessCandidatesAsync(dueIds, cancellationToken);
-                nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-                if (processedBindingId is { } processedId && dueIds.Length == 1)
-                {
-                    refreshedProcessedRow = await reader.FindDeprecationScheduleAsync(processedId, nowUtc, cancellationToken);
-                }
-            }
+            return null;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+
+        var candidates = rows
+            .Select(row => new StructuredFormVersionReference(row.DefinitionId, row.VersionId))
+            .Distinct()
+            .ToArray();
+        var unused = (await retirement.ListUnusedAsync(candidates, cancellationToken)).ToHashSet();
+        if (unused.Count == 0)
         {
-            throw new InvalidOperationException($"WhatsApp Flow deprecation round failed ({exception.GetType().Name}).");
+            return null;
+        }
+
+        var unusedRows = rows
+            .Where(row => unused.Contains(new StructuredFormVersionReference(row.DefinitionId, row.VersionId)))
+            .ToArray();
+
+        var dueIds = unusedRows
+            .Where(row => EligibleAtUtc(row, nowUtc) is { } dueAtUtc && dueAtUtc <= nowUtc)
+            .OrderBy(row => row.NextCheckAtUtc ?? row.CreatedAtUtc)
+            .ThenBy(row => row.BindingId)
+            .Select(row => row.BindingId)
+            .Take(20)
+            .ToArray();
+
+        if (dueIds.Length > 0)
+        {
+            processedBindingId = await processor.ProcessCandidatesAsync(dueIds, cancellationToken);
+            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            if (processedBindingId is { } processedId && dueIds.Length == 1)
+            {
+                refreshedProcessedRow = await reader.FindDeprecationScheduleAsync(processedId, nowUtc, cancellationToken);
+            }
         }
 
         if (processedBindingId is not null && dueIds.Length > 1)

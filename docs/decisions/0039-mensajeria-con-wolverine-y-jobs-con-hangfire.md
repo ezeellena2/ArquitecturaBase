@@ -12,6 +12,14 @@ Antigravity ([AB-293](https://ezequielellena0003.atlassian.net/browse/AB-293),
 [informe](../reviews/2026-12-07-antigravity-mensajeria-wolverine.md)), verificada contra el código de Wolverine 6.67.1. Cambian
 cómo entra el outbox (punto 2), el código generado (punto 4) y cuándo llega Hangfire (punto 8).
 
+**Enmendada el 2026-12-12** con M4 de la [revisión integral](../reviews/2026-12-12-claude-revision-integral.md): que un
+handler no deje escapar el texto de una excepción de terceros (punto 5) lo cumple una sola guarda, no cada servicio.
+`SanitizedMessageFailures`, un middleware de Wolverine para todas las cadenas, relanza cualquier falla como
+`SanitizedMessageException`, con sólo el nombre de su tipo, antes de los reintentos, el log y la cola de errores; la cancelación
+sigue de largo y un handler nuevo queda cubierto sin hacer nada. Los servicios dejan pasar la excepción tal cual, así el tipo que
+queda es el real. Lo prueba `MessageHandlerFailureTests`: hace fallar a todos los `*Handler` con un dato personal y lee
+`wolverine_dead_letters` y el log.
+
 Siguen vigentes:
 - la transacción explícita por caso de uso ([ADR 0001](0001-transaccion-explicita-por-caso-de-uso.md));
 - el contenido de lo que espera, cifrado y dentro de la transacción ([ADR 0015](0015-colas-transaccionales-cifradas.md));
@@ -68,7 +76,7 @@ infraestructura propia:
      memoria: los handlers toleran repetirse. No se agrega nada más por esa convivencia: el titular la juzgó muy
      improbable;
    - la cola de errores guarda el texto de la excepción en claro y vence con el plazo de Wolverine (10 días). Un handler
-     no deja escapar el mensaje de una excepción de terceros.
+     no deja escapar el mensaje de una excepción de terceros: lo asegura una guarda única (enmienda del 2026-12-12).
 6. **La revisión periódica de Wolverine va cada 30 s.** Sirve para dos casos en que nadie puede avisar:
    - lo programado para más tarde, como un reintento a Jira en 15 minutos;
    - lo que quedó a medias si la app se cayó o se reinició: lo guardado y no liberado sale en el primer repaso después de

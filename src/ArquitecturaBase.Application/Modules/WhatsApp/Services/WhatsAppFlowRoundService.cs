@@ -14,17 +14,8 @@ internal sealed class WhatsAppFlowRoundService(
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)
     {
-        bool progressed;
-        DateTime? nextDue;
-        try
-        {
-            progressed = await processor.ProcessNextAsync(null, cancellationToken);
-            nextDue = await reader.FindNextPublicationCheckAtAsync(cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            throw new InvalidOperationException($"WhatsApp Flow round failed ({exception.GetType().Name}).");
-        }
+        var progressed = await processor.ProcessNextAsync(null, cancellationToken);
+        var nextDue = await reader.FindNextPublicationCheckAtAsync(cancellationToken);
 
         if (nextDue is not { } due)
         {

@@ -82,18 +82,15 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged_while_cancellation_propagates()
     {
         var definitionId = Guid.NewGuid();
         var versionId = Guid.NewGuid();
         var failing = new Host { Failure = new TimeoutException("Meta API failed for ana@example.com") };
         failing.Unused.Add(new(definitionId, versionId));
         failing.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.Service.ProcessNextAsync(Ct));
-
-        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.InnerException);
+        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        await Assert.ThrowsAsync<TimeoutException>(() => failing.Service.ProcessNextAsync(Ct));
 
         var canceled = new Host { Failure = new OperationCanceledException("canceled") };
         canceled.Unused.Add(new(definitionId, versionId));

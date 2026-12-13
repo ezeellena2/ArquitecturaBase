@@ -83,14 +83,12 @@ public sealed class EmailDeliveryRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unexpected_exception_never_exposes_third_party_text()
+    public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged()
     {
-        var host = new Host { Failure = new InvalidOperationException("SMTP failed for ana@example.com") };
+        var host = new Host { Failure = new TimeoutException("SMTP failed for ana@example.com") };
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service.ProcessNextAsync(Ct));
-
-        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.InnerException);
+        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        await Assert.ThrowsAsync<TimeoutException>(() => host.Service.ProcessNextAsync(Ct));
     }
 
     private sealed class Host : IEmailDeliveryProcessor

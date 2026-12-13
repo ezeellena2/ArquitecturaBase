@@ -17,26 +17,17 @@ internal sealed class ArcaVoucherRoundService(
 
     public async Task<TimeSpan?> RunAsync(CancellationToken cancellationToken)
     {
-        DateTime nowUtc;
-        DateTime? nextDue;
-        try
+        bool worked;
+        do
         {
-            bool worked;
-            do
-            {
-                worked = await processor.ProcessDueAsync(cancellationToken);
-                worked |= await processor.ProcessDuePdfsAsync(cancellationToken);
-            }
-            while (worked && !cancellationToken.IsCancellationRequested);
+            worked = await processor.ProcessDueAsync(cancellationToken);
+            worked |= await processor.ProcessDuePdfsAsync(cancellationToken);
+        }
+        while (worked && !cancellationToken.IsCancellationRequested);
 
-            await processor.ObserveAsync(cancellationToken);
-            nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            nextDue = await reader.FindNextDueAtAsync(nowUtc, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            throw new InvalidOperationException($"ARCA voucher round failed ({exception.GetType().Name}).");
-        }
+        await processor.ObserveAsync(cancellationToken);
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var nextDue = await reader.FindNextDueAtAsync(nowUtc, cancellationToken);
 
         if (nextDue is not { } dueUtc)
         {

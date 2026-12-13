@@ -108,18 +108,15 @@ public sealed class FormActionRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged_while_cancellation_propagates()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero));
         var runs = new MemoryFormActionRuns();
         var failing = new FormActionRoundService(
             new FakeFormActionProcessor { Failure = new TimeoutException("Npgsql failed for ana@example.com") }, runs, clock);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.ProcessNextAsync(Ct));
-
-        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("ana@example.com", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.InnerException);
+        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        await Assert.ThrowsAsync<TimeoutException>(() => failing.ProcessNextAsync(Ct));
 
         var canceled = new FormActionRoundService(
             new FakeFormActionProcessor { Failure = new OperationCanceledException("canceled") }, runs, clock);

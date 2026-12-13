@@ -82,14 +82,12 @@ public sealed class WhatsAppAccessRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unexpected_exception_never_exposes_third_party_text()
+    public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged()
     {
-        var host = new Host { Failure = new InvalidOperationException("Meta failed for +5493515550101") };
+        var host = new Host { Failure = new TimeoutException("Meta failed for +5493515550101") };
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service.ProcessNextAsync(Ct));
-
-        Assert.DoesNotContain("+5493515550101", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.InnerException);
+        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        await Assert.ThrowsAsync<TimeoutException>(() => host.Service.ProcessNextAsync(Ct));
     }
 
     private sealed class Host : IWhatsAppAccessProcessor

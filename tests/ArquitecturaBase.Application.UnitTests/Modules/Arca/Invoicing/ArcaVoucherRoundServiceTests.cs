@@ -40,18 +40,15 @@ public sealed class ArcaVoucherRoundServiceTests
     }
 
     [Fact]
-    public async Task An_unexpected_exception_never_exposes_third_party_text_while_cancellation_propagates()
+    public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged_while_cancellation_propagates()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
         var reader = new ProbeVoucherReader();
         var failing = new ArcaVoucherRoundService(
             new ProbeVoucherProcessor([], []) { Failure = new TimeoutException("WSFE failed for 20-12345678-9") }, reader, clock);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.RunAsync(Ct));
-
-        Assert.Contains(nameof(TimeoutException), exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("20-12345678-9", exception.Message, StringComparison.Ordinal);
-        Assert.Null(exception.InnerException);
+        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        await Assert.ThrowsAsync<TimeoutException>(() => failing.RunAsync(Ct));
 
         var canceled = new ArcaVoucherRoundService(
             new ProbeVoucherProcessor([], []) { Failure = new OperationCanceledException("canceled") }, reader, clock);
