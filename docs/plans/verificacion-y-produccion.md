@@ -284,9 +284,6 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
   - La zona del Excel (XL2): sin una zona legible en el perfil, «Recibida» cae directo a UTC
     (`FormExportResponsePolicy.ZoneAsync`); tiene que pasar antes por la del negocio, como `FormDashboardZonePolicy` y el
     PDF. Se cierra con su test y las dos reglas que hoy dicen UTC.
-  - El retiro de Flows al pasar a la app: ninguna prueba cruza `AppOnly` con `IFormUnusedVersionReader`
-    (`FormRetirementSourceIntegrationTests` publica sólo por el canal). Se cierra con una de integración que publique por
-    WhatsApp, pase a la app y vea la versión de WhatsApp entre las no usadas (`ListUnusedAsync`).
   - Los lectores del contrato en el front: `httpContract.test.ts` sólo comprueba que estén los cuerpos de
     `forms-http/app-only` y `forms-http/folders`. Se cierra cuando los lean `api/response.ts` (con `appOnly`) y
     `api/folders.ts` (árbol, menú y formularios de una carpeta).

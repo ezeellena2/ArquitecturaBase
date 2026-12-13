@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -61,6 +62,34 @@ public sealed partial class FormDraftEndpointsTests
         await AssertUnusedVersionsAsync(host,
             [new(other.Id, first.VersionId), new(form.Id, other.VersionId), new(Guid.NewGuid(), deleted.VersionId),
                 new(form.Id, Guid.NewGuid())], []);
+    }
+
+    // A form published through the channel that moves to the app leaves its channel version unused, so its Flow can retire;
+    // the app version is the active one and stays out of the list.
+    [Fact]
+    public async Task The_channel_version_becomes_unused_when_the_form_moves_to_the_app()
+    {
+        using var author = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish]);
+        await using var host = PublicationHost();
+        using var client = DeactivationClient(host, author, "es");
+        var form = await PublishSuggestionFormAsync(host, client, "Pase a la app " + Guid.NewGuid().ToString("N")[..8]);
+        var channel = new StructuredFormVersionReference(form.Id, form.VersionId);
+        await AssertUnusedVersionsAsync(host, [channel], []);
+
+        var moved = EditPayload(form.Saved); moved["draft"]!["appOnly"] = true;
+        using var saved = await client.PutAsJsonAsync($"/api/forms/definitions/{form.Id}/draft", moved, Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var attempt = await PublicationAttemptAsync(client, form.Id, await saved.ReadJsonAsync());
+        using var accepted = await client.PostAsJsonAsync($"/api/forms/definitions/{form.Id}/publications", attempt, Ct);
+        var receipt = await accepted.ReadJsonAsync();
+        Assert.Equal("Published", receipt.GetProperty("state").GetString());
+        var app = new StructuredFormVersionReference(form.Id, receipt.GetProperty("versionId").GetGuid());
+        Assert.NotEqual(channel, app);
+        Assert.False(await Factory.ExecuteDbContextAsync(db => db.Set<BusinessFormPublicationOperation>().AnyAsync(operation =>
+            operation.DefinitionId == form.Id && operation.State != FormPublicationState.Published
+                && operation.State != FormPublicationState.Failed, Ct)));
+
+        await AssertUnusedVersionsAsync(host, [channel, app], [channel]);
     }
 
     private static async Task AssertUnusedVersionsAsync(WebApplicationFactory<Program> host,
