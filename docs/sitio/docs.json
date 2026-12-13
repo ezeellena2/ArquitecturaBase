@@ -8,7 +8,7 @@
       { "tab": "Cómo funciona", "groups": [
         { "group": "Inicio", "pages": ["index"] },
         { "group": "Identidad e ingreso", "pages": ["manual/identidad", "manual/ingreso/crear-cuenta", "manual/ingreso/entrar", "manual/ingreso/perfil"] },
-        { "group": "Administración", "pages": ["manual/administracion", "manual/administrar/usuarios", "manual/administrar/roles"] },
+        { "group": "Administración", "pages": ["manual/administracion", "manual/administrar/usuarios", "manual/administrar/roles", "manual/administrar/configuracion"] },
         { "group": "Formularios y respuestas", "pages": ["manual/formularios", "manual/formularios/catalogos", "manual/formularios/publicar", "manual/formularios/cargar", "manual/formularios/respuestas", "manual/formularios/documentos", "manual/formularios/aprobaciones"] },
         { "group": "Atención y asistente", "pages": ["manual/whatsapp", "manual/atencion/chats", "manual/atencion/plantillas", "manual/asistente", "manual/asistente/propuestas", "manual/soporte", "manual/atencion/seguimiento-soporte", "manual/pruebas"] },
         { "group": "Conexiones", "pages": ["manual/arca", "manual/integraciones/arca", "manual/conexiones", "manual/integraciones/bases", "manual/integraciones/mcp"] }

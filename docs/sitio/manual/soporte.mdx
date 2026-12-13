@@ -8,3 +8,13 @@ El módulo de Soporte permite crear pedidos y consultar su evolución cuando est
 Al informar un problema, describí lo que intentabas hacer y qué ocurrió. La conexión con Jira y las opciones de adjuntos dependen de la configuración de la instalación. Un pedido puede permanecer pendiente de envío si falla la comunicación externa.
 
 Consultá las [reglas de Soporte](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md) para los permisos, estados y límites.
+
+## Crear un pedido útil
+
+Elegí si querés informar un **problema** o proponer una **mejora**. Escribí un título breve y una descripción con los pasos, el resultado esperado y lo que pasó. Podés agregar hasta cinco capturas PNG o JPG, de hasta 5 MiB cada una, cuando el almacenamiento de la instalación está habilitado. También puede ofrecerse un video, sujeto al límite configurado.
+
+La pantalla anterior y el identificador del último error pueden acompañar el pedido para ayudar al diagnóstico. No incluyas códigos de ingreso, contraseñas ni tokens en el texto o las capturas.
+
+## Si el envío falla
+
+La aplicación guarda el pedido y gestiona el envío a Jira en segundo plano. Si una falla impide saber si se guardó, revisá **Mis pedidos** antes de volver a crearlo: repetirlo podría generar un duplicado. Una vez que exista, consultá su estado y respuestas desde el detalle. [Datos y límites](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md#el-pedido).
