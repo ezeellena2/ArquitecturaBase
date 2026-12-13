@@ -123,7 +123,7 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
         }
         finally
         {
-            await DropAsync(connection);
+            await ApiFactory.DeleteDatabaseAsync(connection);
         }
     }
 
@@ -169,22 +169,13 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
         }
         finally
         {
-            await DropAsync(connection);
+            await ApiFactory.DeleteDatabaseAsync(connection);
         }
     }
 
     private WebApplicationFactory<Program> StartWith(string connection, bool enabled) => factory.WithWebHostBuilder(builder => builder
         .UseSetting("ConnectionStrings:appdb", connection)
         .UseSetting("Modules:WhatsApp:Enabled", enabled ? "true" : "false"));
-
-    private static async Task DropAsync(string connection)
-    {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
-        options.UseNpgsql(connection);
-        options.UseOpenIddict<Guid>();
-        await using var db = new ApplicationDbContext(options.Options);
-        await db.Database.EnsureDeletedAsync(CancellationToken.None);
-    }
 
     private static Task<HttpResponseMessage> UpdateAsync(
         HttpClient client, Guid roleId, Guid editorId, string name, string? description, string[] permissions, long expectedRevision) =>
