@@ -46,15 +46,21 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 - **Un test intermitente (AB-335).** `AiAssistantOperationContinuationTests` falló en el primer intento de `49031503935`: dos
   tests, en su primer envío. Pasó al repetir la corrida. Comparte colección con `AiAssistantTurnModuleSwitchTests`
   (AB-314), que apaga y prende el módulo de IA; puede ser una interferencia entre clases.
-- **CPU de dev al 100 % (AB-336).** El 12/12, con las revisiones anteriores, la Api de dev llegó a sus 0,25 vCPU en cada hora de
-  19 a 22 UTC. Hubo al menos dos episodios de unos 20 min (19:09–19:29 y 20:44–21:06 UTC), con `FormPublicationsPending`
-  y `WhatsAppFlowsPending` cancelados, timeouts de Npgsql y un chequeo de la base de 76 s. Desde las 01 UTC del 13/12 el
-  máximo por hora no pasó de 0,07 vCPU. La causa no está confirmada. Sospecha a revisar: `FormPublicationRoundService`
-  pide otra vuelta inmediata (`TimeSpan.Zero`) si hubo avance y la próxima revisión ya venció, lo que puede encadenar
-  vueltas sin espera.
+- **Dev se queda sin memoria (AB-336).**
+  - **Qué pasó:** el 12/12 la Api de dev llegó a sus 0,25 vCPU en tres ratos (19:07–19:23, 20:44–21:02 y 22:16–22:21
+    UTC). Hubo `FormPublicationsPending` y `WhatsAppFlowsPending` cancelados, timeouts de Npgsql y un chequeo de la base
+    de 76 s. Cada rato terminó con un reinicio por el liveness probe.
+  - **No es un bucle de las vueltas:** entre 20:44 y 21:02 hubo sólo tres vueltas de cada cola, y `TimeSpan.Zero` sale
+    sólo con otra operación vencida o con una vuelta que el timeout de Wolverine corta antes.
+  - **La causa más probable es la memoria:** dev tiene 512 MiB y vive en el techo. A los 47 min de vida usaba
+    511,3 MiB y `memory.failcnt` marcaba 130.706; su working set máximo por hora quedó entre 587 y 613 MiB desde el
+    12/12.
+  - **Sigue pasando:** el 13/12 volvió a reiniciarse dos veces.
+  - **Falta:** confirmarlo con contadores del GC.
 - **M1 sigue.** Después de publicar, la media por hora de las dos instalaciones de clientes subió con la vida del
   proceso, de 0,014–0,015 a 0,018–0,020 vCPU en ocho horas; dev quedó entre 0,016 y 0,020. Las tres siguen por encima
-  del umbral de 0,01 vCPU de la tarifa quieta.
+  del umbral de 0,01 vCPU de la tarifa quieta. La memoria también crece con la vida del proceso: en las instalaciones de
+  clientes (1 GiB), de 599 a 752 MiB y de 550 a 621 MiB en doce horas.
 
 **Prueba en dev del 13/12** (en el Chrome del titular, sin cargar datos):
 - **IA (AB-323):**
