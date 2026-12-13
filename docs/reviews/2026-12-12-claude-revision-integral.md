@@ -38,7 +38,10 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 | 5 | M4 | Arreglado y publicado | `6081e9e55` | `MessageHandlerFailureTests`: recorre por reflexión todos los `*Handler` y exige que ni la cola de errores ni el log guarden el texto de terceros |
 | 6 | A4 | Arreglado y publicado | `46550b69b` y `8d9609bb6` (AB-327); front `9172a6e7` | `FormDashboardQueryTests` con `ExplainPlanAssert`: el tablero y la búsqueda de texto leen sólo las filas de su formulario mientras otro crece a 20.000. En el front, `FormDashboard.test.tsx` |
 | 7 | A5, EC-7 | Arreglado, sin publicar | `c4f69086c` (AB-337) | `FormCatalogDeletionIntegrationTests` con `ExplainPlanAssert`: los usos no leen más filas del índice que las del catálogo fuera de respuestas con 10 y 100 respuestas por formulario, y las cuentas siguen al índice. `FormCatalogEndpointsTests.SaveScope`: el guardado carga sólo opciones por id. `FormCatalogItemDeletionIntegrationTests`: el borrado de una opción termina con el lock de definiciones tomado. `CatalogFullLoadBoundaryTests`, también por llamadores indirectos |
-| 8 a 17 | M1–M3, M5, M6, M9–M13, R1–R10 y proceso | Pendientes | — | — |
+| 8 a 13, 15 | M1–M3, M9–M13 y el diferimiento de módulos apagados | En curso, en sesiones paralelas | — | — |
+| 14 | M5, M6 | Arreglado, sin publicar | M5: `c91f233a5` y `e29b4b51c` (AB-342). M6: `5cb86ccd2` (AB-343) | `UserGuardTests` y `RolePermissionsModuleLifecycleTests`: quien administra cuentas recibe 403 al dar un rol con sólo `whatsapp.read` con WhatsApp apagado. `WhatsAppConnectionEndpointsTests`: un webhook de otra instalación ya no sale «Conectado». Las dos, en rojo primero |
+| 16 | R1, R2 | Primeras guardas, sin publicar (AB-344) | Back `3863c3d47`; front `20cbe465` | `QueryIndexPlanTests` (R1): las rutas GET sin parámetros, sobre una base propia y con `enable_seqscan` apagado; la deuda que encontró va en AB-346 a AB-348. `ConstantQueryCountTests` (R2): cuentas y roles con 2 y 25 filas. En el front, `recordRequests` con el editor de catálogos. Faltan R3 a R8 (AB-349) |
+| 17 | Proceso | Hecho | `35496e50f` (AB-341) | Jira al día con el código; la guía de validación pide un commit por ticket |
 
 **Nuevo en CI y Dev (corroborado):**
 - **Una tanda colgada (AB-334).** La corrida `49049838335`, del push de `28e70bdb5` (sólo documentos), quedó en la tanda «resto»
