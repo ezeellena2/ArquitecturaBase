@@ -41,12 +41,12 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
 | 8 a 17 | M1–M3, M5, M6, M9–M13, R1–R10 y proceso | Pendientes | — | — |
 
 **Nuevo en CI y Dev (corroborado):**
-- **Una tanda colgada.** La corrida `49049838335`, del push de `28e70bdb5` (sólo documentos), quedó en la tanda «resto»
+- **Una tanda colgada (AB-334).** La corrida `49049838335`, del push de `28e70bdb5` (sólo documentos), quedó en la tanda «resto»
   de integración hasta su tope de 55 min y terminó cancelada. El log no nombra el test. Esa tanda suele tardar unos 20 min.
-- **Un test intermitente.** `AiAssistantOperationContinuationTests` falló en el primer intento de `49031503935`: dos
+- **Un test intermitente (AB-335).** `AiAssistantOperationContinuationTests` falló en el primer intento de `49031503935`: dos
   tests, en su primer envío. Pasó al repetir la corrida. Comparte colección con `AiAssistantTurnModuleSwitchTests`
   (AB-314), que apaga y prende el módulo de IA; puede ser una interferencia entre clases.
-- **CPU de dev al 100 %.** El 12/12, con las revisiones anteriores, la Api de dev llegó a sus 0,25 vCPU en cada hora de
+- **CPU de dev al 100 % (AB-336).** El 12/12, con las revisiones anteriores, la Api de dev llegó a sus 0,25 vCPU en cada hora de
   19 a 22 UTC. Hubo al menos dos episodios de unos 20 min (19:09–19:29 y 20:44–21:06 UTC), con `FormPublicationsPending`
   y `WhatsAppFlowsPending` cancelados, timeouts de Npgsql y un chequeo de la base de 76 s. Desde las 01 UTC del 13/12 el
   máximo por hora no pasó de 0,07 vCPU. La causa no está confirmada. Sospecha a revisar: `FormPublicationRoundService`
@@ -82,14 +82,14 @@ instalaciones de clientes corren el mismo paquete, `dev-49047456619-1`, con back
   - En la que estuvo quieta toda la noche, las primeras consultas tardaron unos 2 s cada una.
 
 **Hallazgos nuevos de la prueba:**
-- **La prueba de conexión de IA da falsos negativos.** `AiConnectionProbePolicy` no obliga a usar una herramienta en
+- **La prueba de conexión de IA da falsos negativos (AB-330).** `AiConnectionProbePolicy` no obliga a usar una herramienta en
   el segundo pedido. Si el modelo contesta con texto en vez de llamar a `probe_answer`, el tercer paso falla con
   «puede que no admita herramientas». Con `gpt-5.6-sol` pasó una vez de dos.
-- **El asistente de Inicio muestra markdown sin formato** («\*\*Idioma\*\*»). Las instrucciones (`Prompt.SystemV2`)
+- **El asistente de Inicio muestra markdown sin formato (AB-331)** («\*\*Idioma\*\*»). Las instrucciones (`Prompt.SystemV2`)
   no piden texto plano y el front muestra el texto tal cual.
-- **El mensaje de dirección inválida mezcla proveedores.** Al servicio compatible también le dice «Elegí una región de
+- **El mensaje de dirección inválida mezcla proveedores (AB-332).** Al servicio compatible también le dice «Elegí una región de
   la lista o ingresá una URL HTTPS pública…».
-- **Al volver el foco se releen pestañas ocultas.** Con el tablero abierto, el foco volvió a pedir la planilla
+- **Al volver el foco se releen pestañas ocultas (AB-333).** Con el tablero abierto, el foco volvió a pedir la planilla
   (`records/search`) y la lista de aprobaciones de las pestañas ocultas, además de los contadores (ver EC-3).
 
 ## 1. Resumen
