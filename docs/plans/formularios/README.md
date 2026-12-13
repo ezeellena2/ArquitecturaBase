@@ -34,7 +34,9 @@ CC-D1 a CC-D10 («Sí, las A»); las pantallas elegidas están en el
 [diseño del front](../../../../ArquitecturaBaseFront/docs/design/carga-conversacional.md). Reemplaza a C2 y a PC3 de
 [procesos cargados a mano](../2026-11-19-procesos-cargados-a-mano.md), y la regla 6 del ADR 0034 quedó
 [enmendada](../../decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios) para
-esto. El «Reporte de incidencia» de los tableros representa cualquier formulario configurable; no es de un rubro.
+esto. El «Reporte de incidencia» de los tableros representa cualquier formulario configurable; no es de un rubro. El mismo día
+una revisión independiente dejó ocho hallazgos y cinco dudas. Se verificaron contra el código y los confirmados están abajo.
+No cambian ninguna decisión: precisan cómo cumplirlas.
 
 **Objetivo.** La persona elige o describe un formulario y completa sus preguntas conversando, sin abrir el formulario de
 WhatsApp. El asistente dice qué falta y qué archivos admite, conserva lo que ya recibió, muestra un resumen y sólo registra la
@@ -49,19 +51,35 @@ traen el dato de otra pregunta, el asistente pregunta si lo usa. Ante «cancelá
 pedido nuevo. Si la intención es dudosa, pregunta sin cancelar ni guardar. Empezar otro formulario pide descartar el que está a
 medias.
 
-**Lo que hay hoy** (relevado contra el código el 2026-12-13):
+**Lo que hay hoy** (relevado contra el código el 2026-12-13, y otra vez con la revisión independiente del mismo día):
 
 - **Se reusa:** el resumen con botones y «Cambiar algo» de armar formularios (IA3-A) y del pedido al soporte, con «sólo valen
   los botones del último»; la transcripción de audios; la lectura de documentos; las copias privadas de fotos y documentos del
   chat; el emparejado de fotos con su pedido (diez minutos); la derivación; los topes del agente; los textos fijos por idioma, y
   la captura idempotente por recibo y huella (`IStructuredRecordSink`, que hoy sólo usa el Flow).
-- **No existe:** un borrador de respuesta; un validador que diga qué pregunta falló (`FormRecordAnswerPolicy` devuelve `null`
-  y la captura contesta `Forms.Record.InvalidResponse`, salvo CUIT, CBU, archivos y opción inactiva); publicar por WhatsApp sin
-  Flow (`AppOnly` es un sí o no y `FormOfferableVersionQuery.ChannelVersions` sólo lo resta); lugar en el turno automático de
-  WhatsApp, que usa 15 de las 16 definiciones; un origen «conversación» de la respuesta. Un número no tiene mínimo ni máximo y
-  una fecha no tiene rango: no inventar esas validaciones.
-- **Hoy un toque sólo se atiende si es el último mensaje** del contacto (`WhatsAppAssistantReader`), un mensaje nuevo cancela
-  la interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
+- **No existe:**
+  - Un borrador de respuesta.
+  - Un validador que diga qué pregunta falló: `FormRecordAnswerPolicy` devuelve `null` y la captura contesta
+    `Forms.Record.InvalidResponse`, salvo CUIT, CBU, algunos archivos y opción inactiva.
+  - Publicar por WhatsApp sin Flow: `AppOnly` es un sí o no y `FormOfferableVersionQuery.ChannelVersions` sólo lo resta. Hoy
+    «sin perfiles del Flow» quiere decir `AppOnly`.
+  - Lugar en el turno automático de WhatsApp: usa 15 de las 16 definiciones, y las 16 con una planilla o con soporte
+    (`WhatsAppAssistantFileCatalogTests`).
+  - Un origen «conversación» de la respuesta: el origen se arma al leer, por el recibo, y la fuente de WhatsApp sólo reconoce
+    las sesiones del Flow (`WhatsAppStructuredRecordOriginSource`).
+  - Validaciones de rango: un número no tiene mínimo ni máximo, ni una fecha rango. No inventarlas.
+- **Hoy un toque sólo se atiende si es el último mensaje** del contacto (`WhatsAppAssistantReader`). Uno seguido de un texto
+  queda sin atender para siempre. Además, armar formularios y el soporte crean antes de volver a comprobar que el toque siga
+  siendo el último ([AB-350](https://ezequielellena0003.atlassian.net/browse/AB-350)). Un mensaje nuevo cancela la
+  interpretación en curso y el historial del modelo recorta cada mensaje a 500 caracteres.
+- **Límites que pesan:**
+  - Un texto admite hasta 10.000 caracteres (80 y 600 por defecto); un mensaje de WhatsApp, 4.096.
+  - Una lectura de la IA de más de 16 KiB no se recorta: corta el turno (`AiAssistantExecutionService`).
+  - La captura escribe los archivos en `responses/` antes de su transacción (`BusinessFormFileRecorder`). Lo que un rechazo deja
+    sin registro lo borra el barrido de los archivos privados, después de un día (`PrivateFileCleanupService`).
+  - La copia de un archivo del chat dura lo que la retención de su mensaje (`MessageRetentionDays`, desde 1 día), aunque la purga
+    diaria todavía no haya corrido (`WhatsAppReceivedDocumentRetentionSource`).
+  - La sesión del Flow sella su vencimiento al crearse, y un cambio del ajuste no la toca.
 
 **Decisiones** (2026-12-13, la A en todas; no se vuelven a preguntar):
 
@@ -78,8 +96,10 @@ medias.
   turno.
 - **CC-D7 · Topes.** La carga gasta un ofrecimiento del día al empezar; sus mensajes no gastan las respuestas del día y tienen
   un tope propio de 20 interpretados, en «Límites» del agente. Al pasarlo, deriva con la carga a la vista.
-- **CC-D8 · Vencimiento.** 24 horas desde el último cambio, con el ajuste de la sesión del formulario de WhatsApp
-  (`FlowSessionLifetimeHours`, de 1 a 168).
+- **CC-D8 · Vencimiento.** El plazo de la sesión del formulario de WhatsApp desde el último cambio: 24 horas por defecto,
+  ajustable de 1 a 168 (`FlowSessionLifetimeHours`). Cada cambio sella el vencimiento con el ajuste de ese momento, como la
+  sesión del Flow. Si se cambia el ajuste, el nuevo plazo rige desde el próximo cambio de cada carga. El aviso nombra el
+  plazo sellado.
 - **CC-D9 · Atención manual.** La carga queda en pausa: el operador la ve y puede descartarla, los toques sólo se marcan y, al
   volver a Asistente, sigue con el último resumen. El operador la ve en una franja arriba del hilo, como «Necesita una persona»
   (CC8-A, elegida el mismo día), con «Ver la carga» y, en atención manual, «Descartar la carga». Guardar por la persona es «cargar en nombre de otra persona», decidido para
@@ -110,83 +130,206 @@ una validación.
    reglas. No hay permisos por formulario: alcanzan `formrecords.create` y una cuenta vinculada y activa, con idioma es o en. Se
    comprueban al empezar, en cada cambio y al confirmar; no se infiere autorización de lo que dice la IA, y el texto de una
    revocación no dice qué cambió. Sin IA disponible o sin permiso, se explica la salida que hay.
-2. **La carga en curso.** Una por conversación, en WhatsApp: versión, valores propuestos por pregunta, mensajes con archivos,
-   revisión y estado (en curso, en pausa, confirmada, cancelada o vencida). Es la fuente de verdad, no el historial. Vence según
-   CC-D8 y el aviso sale cuando la persona vuelve a escribir: la carga sólo contesta mensajes suyos, así que nunca escribe
-   fuera de la ventana. Al confirmar, cancelar o vencer se vacían los valores. Los archivos son las copias del chat (hasta 10 MiB
-   y 10 páginas, menos que los 25 MiB del formulario) y siguen la retención del mensaje. Otro formulario pide descartar la
-   carga y nunca mezcla datos. Una carga cancelada no es un rechazo del formulario.
+2. **La carga en curso.** Una por conversación, en WhatsApp. Guarda:
+   - la versión;
+   - los valores propuestos por pregunta;
+   - los mensajes con archivos;
+   - la revisión con su recibo;
+   - el vencimiento sellado;
+   - el estado: en curso, en pausa, confirmando, confirmada, cancelada o vencida.
+
+   Es la fuente de verdad, no el historial.
+   - **Vencimiento y ventana.** Vence según CC-D8, y el aviso sale cuando la persona vuelve a escribir. La carga sólo contesta
+     mensajes suyos, así que nunca escribe fuera de la ventana. Si una respuesta ya calculada no sale porque la ventana cerró,
+     pasa lo de hoy: no sale ni se vuelve plantilla (`WhatsApp.Assistant.Unavailable`). La carga no depende de esa salida.
+     Cuando la persona vuelve a escribir, sigue desde su estado con el último resumen.
+   - **Al terminar.** Al confirmar, cancelar o vencer se vacían los valores. La fila queda sin ellos, tanto como la sesión del
+     Flow, para que se pueda leer el origen.
+   - **Otro formulario** pide descartar la carga y nunca mezcla datos. Una carga cancelada no es un rechazo del formulario.
+   - **Archivos.** Son las copias del chat, de hasta 10 MiB y 10 páginas (el formulario admite 25 MiB), y siguen la retención
+     del mensaje. Una carga no la extiende, porque la fija el administrador en Configuración.
+     - Antes de mostrar un resumen y al confirmar, el servidor comprueba que cada archivo conserve su copia.
+     - Si la retención ya borró uno, sale de la carga y se dice: «La foto de las 10:40 ya no está guardada. Mandala de nuevo
+       si la querés sumar.». Si su pregunta era obligatoria, vuelve a faltar.
 3. **Guía y precisión.** Pregunta lo que falta de a una pregunta. La IA propone y el servidor valida en el modo propuesta del
    ADR 0037, con el error en su pregunta e ítem; lo demás se conserva. Lo deducido sigue CC-D4. El resumen muestra todas las
-   preguntas visibles, las vacías («—»), la opción inicial, lo calculado y los adjuntos, con «(cambió)» en lo que cambió. Si no
-   entra en un mensaje con botones (1.024 caracteres), va completo en mensajes de texto de hasta 4.096, partidos entre preguntas,
-   y los botones en un último mensaje corto. Nunca se recorta. Un archivo se nombra por su hora o su nombre, y si «sacá la foto»
-   puede ser más de una, pregunta cuál.
-4. **Confirmar y cancelar.** «Confirmar», «Cambiar algo» y «Cancelar» del último resumen; el id del botón lleva la carga y su
-   revisión, y uno viejo contesta «Ese resumen ya cambió. Usá los botones del último.». A diferencia de los toques de hoy, cada
-   mensaje de una carga se procesa en orden bajo su lock: un «Confirmar» seguido de un texto no se pierde. El recibo es la carga
-   con su revisión: un toque repetido o un reintento devuelven el mismo número. Cancelar vale con el botón o con palabras, y sigue
-   CC-D6; ante la duda se pregunta. Si ganó «Confirmar», cancelar lo dice con el número y no promete anular.
-5. **Cambio o falla.** Atención manual sigue CC-D9 y otra versión, CC-D10. Si el formulario se dio de baja, pasó a «Sólo en la
-   app» o dejó la conversación, o cambió el vínculo o el permiso, no se guarda y se dice. Una lectura incierta de un proveedor
-   sigue las garantías existentes para efectos externos.
+   preguntas visibles, las vacías («—»), la opción inicial, lo calculado y los adjuntos, con «(cambió)» en lo que cambió.
+   - **Resumen largo.** Si no entra en un mensaje con botones (1.024 caracteres), va completo en mensajes de texto de hasta
+     4.096, partidos entre preguntas. Una respuesta que sola no entra sigue en el mensaje siguiente con «(sigue)», partida
+     entre palabras y nunca dentro de un carácter compuesto. Los botones van en un último mensaje corto. Nunca se recorta.
+   - **Archivos.** Un archivo se nombra por su hora o su nombre. Si «sacá la foto» puede ser más de una, pregunta cuál.
+4. **Confirmar y cancelar.** «Confirmar», «Cambiar algo» y «Cancelar» del último resumen. El id del botón lleva la carga y su
+   revisión, y uno viejo contesta «Ese resumen ya cambió. Usá los botones del último.».
+   - **Sólo guarda el toque.** Guarda únicamente «Confirmar» de la última revisión. Un «sí, guardalo» por escrito vuelve a
+     mostrar ese resumen con sus botones. La IA no tiene cómo confirmar: una capacidad sólo lee o propone
+     (`AiAssistantCapabilityBoundaryTests`).
+   - **Cancelar** vale con el botón o con palabras, y sigue CC-D6. Ante la duda se pregunta.
+   - **El orden.** A diferencia de los toques de hoy, con una carga en curso la vuelta del contacto atiende sus mensajes
+     pendientes en el orden de `InboundSequence`. Usa la cola (`whatsapp-inbound`, por contacto y en serie) y el lock del
+     contacto que ya existen.
+     - Un toque se resuelve y se marca antes del mensaje que le sigue. Por eso «Confirmar» seguido enseguida de un texto guarda
+       primero y después atiende el texto, ya sin carga.
+     - Un toque que llega mientras se interpreta un mensaje anterior espera esa interpretación. Si la carga cambió, es un botón
+       viejo.
+     - Ninguna transacción queda abierta mientras se espera a la IA: preparar, correr y completar van por separado, como hoy.
+   - **Confirmar en pasos.** Es un coordinador de pasos (enmienda del
+     [ADR 0001](../../decisions/0001-transaccion-explicita-por-caso-de-uso.md)), como la respuesta del Flow:
+     1. Se comprueban acceso, vínculo, vigencia y archivos, y la carga pasa a «confirmando» con el recibo de su revisión.
+     2. Formularios captura con ese recibo y vuelve a comprobar permiso y vigencia dentro de su transacción.
+     3. La carga pasa a confirmada con el número, o vuelve a «en curso» con el motivo.
+
+     Qué cubre:
+     - Un mensaje que encuentra la carga «confirmando», después de un reinicio o de una falla, repite primero la captura con
+       el mismo recibo, que devuelve el mismo resultado. Recién después se atiende.
+     - Cancelar no le gana a un «Confirmar» ya tomado: contesta con el número y no promete anular. Un toque repetido devuelve
+       el mismo número.
+     - La captura escribe las copias antes de su transacción. Las que un rechazo deja sin registro las borra el barrido de
+       hoy (`PrivateFileCleanupService`): no hace falta otro mecanismo.
+5. **Cambio o falla.** Atención manual sigue CC-D9 y otra versión, CC-D10.
+   - **No se guarda, y se dice,** si el formulario se dio de baja, pasó a «Sólo en la app» o dejó la conversación, o si cambió
+     el vínculo o el permiso. Un envío del formulario de WhatsApp sí responde hasta su vencimiento después de una baja
+     ([formularios](../../features/formularios.md)), pero la carga no tiene un envío sellado: comprueba la vigencia al
+     confirmar.
+   - **Un proveedor:** una lectura incierta sigue las garantías que ya existen para efectos externos.
+   - **El operador** (CC8-A):
+     - La franja sale con `whatsapp.read` y no muestra valores.
+     - «Ver la carga» trae los valores sólo con `formrecords.read`, como una respuesta en el hilo
+       (`WhatsAppChatQueryService`). Sin ese permiso no aparece.
+     - «Descartar la carga» pide `whatsapp.send`, el permiso de pasar a atención manual (`WhatsAppChatModeService`), con
+       revisión esperada (409).
+     - Los permisos se leen en cada pedido. Si se revocan con el diálogo abierto, la próxima lectura vuelve sin valores y
+       descartar devuelve 403.
 6. **Registro ordinario.** Un puerto neutral hacia Formularios: se extiende `IStructuredRecordSink` o se suma uno, pero
    Formularios arma la oferta de catálogos al confirmar, como en la carga desde la app; comprueba que la versión siga ofrecible
    para conversar, porque el sink de hoy acepta cualquier versión publicada y no mira `AppOnly` ni la baja; y devuelve el error
    con su pregunta e ítem. Numeración, archivos, auditoría, reglas, aprobación y acciones son los de siempre, sin simular una
-   respuesta de Meta. El origen conversacional entra por `IStructuredRecordOriginSource`, y planilla, detalle y Excel muestran
-   la misma respuesta.
+   respuesta de Meta.
+   - **La captura es un modo propio.** Como en la carga desde la app, la oferta la arma Formularios y queda fuera de la huella.
+     Así, un reintento con el mismo recibo devuelve el mismo número aunque un catálogo haya cambiado después de guardar.
+   - **Un recibo por revisión.** Cada revisión sella el suyo (un `Guid`). Un rechazo guarda su recibo, así que después de un
+     error el próximo resumen es otra revisión, con otro recibo.
+   - **El origen.** El conversacional entra por `IStructuredRecordOriginSource`: la fuente de WhatsApp
+     (`WhatsAppStructuredRecordOriginSource`) reconoce también el recibo de una carga confirmada. Planilla, detalle y Excel
+     muestran la misma respuesta.
 7. **El turno.** Con una carga en curso, el turno ofrece un juego propio y chico (leer la carga con su formulario, proponer
    cambios, la intención de confirmar, cancelar u otro pedido, y derivar) en lugar del catálogo general, dentro del tope de 16
-   definiciones. El formulario con sus valores entra en una lectura de 16 KiB; uno que no entra no se ofrece conversando. Los
-   topes siguen CC-D7.
-8. **Configurar y publicar.** Lo de CC-D1. La versión sella sus modos de canal, en lugar de sumar otro sí o no junto a
-   `AppOnly`. Sólo conversación no crea un Flow y publica al instante, sin Meta; «Enviar formulario», las plantillas y las
-   sugerencias que mandan un Flow no la ofrecen. Se inventarían los consumidores de `ChannelVersions` y todo lo que lee los
-   perfiles del Flow: con «Sólo en la app», `ListVersionsAsync` dio 500 por eso. El editor nombra las preguntas que no se cargan
-   conversando: con el formulario de WhatsApp marcado es un aviso y la conversación no se ofrece para esa versión; sin él, un
-   problema que apaga «Publicar».
+   definiciones. Los topes siguen CC-D7.
+   - **La lectura de la carga nunca pasa de 16 KiB,** porque una lectura mayor corta el turno.
+     - El peor caso se mide al publicar, como el compilador del Flow mide el de su respuesta (`WhatsAppFlowCompiler`): la
+       definición que lee la carga, sin los ítems de catálogo, más cada pregunta llena hasta su largo máximo. Se cuenta en bytes
+       UTF-8 del JSON que arma el motor.
+     - Si no entra, esa versión no se ofrece conversando y el editor nombra las preguntas que más pesan. Bajar un largo máximo
+       la hace entrar.
+     - Así ninguna carga se pierde por su tamaño.
+   - **El pedido nuevo después de cancelar** lo atiende el turno general, no el juego de la carga. Una respuesta redactada pasa
+     por los controles del ADR 0021 (`WhatsAppDraftedReplyPolicy`), y la carga sólo usa textos fijos.
+8. **Configurar y publicar.** Lo de CC-D1.
+   - **Los modos.** La versión sella sus modos de canal, en lugar de sumar otro sí o no junto a `AppOnly`. Las de hoy se leen
+     como «sólo el formulario de WhatsApp» o «sólo en la app».
+   - **Sólo conversación** no crea un Flow y publica al instante, sin Meta. «Enviar formulario», las plantillas y las
+     sugerencias que mandan un Flow no la ofrecen.
+   - **El aviso del editor** nombra las preguntas que no se cargan conversando y las que hacen que el formulario lleno no
+     entre en la lectura (regla 7). Con el formulario de WhatsApp marcado es un aviso y la conversación no se ofrece para esa
+     versión. Sin él, es un problema que apaga «Publicar».
+   - **Hasta ofrecerla.** El contrato admite el modo desde E3, y la casilla oculta no alcanza para que nadie lo use.
+     - Como `form-channels` (`FormClientCapabilitySource`), el servidor declara `form-conversation` sólo si hay registrado un
+       canal que carga conversando. WhatsApp lo registra recién en E6; antes, sólo lo registran las pruebas.
+     - Sin esa capacidad, guardar o publicar con la conversación es un error con su código, no un valor que se ignora.
+   - **Quién lee las versiones.** Relevado el 2026-12-13. Con «Sólo en la app», `ListVersionsAsync` dio 500 por leer perfiles
+     que no había. E3 confirma cada fila con una prueba.
+
+     | Quién | Hoy | Con sólo conversación |
+     | --- | --- | --- |
+     | Enviar formulario y su selector (`FormSelectionReader.FindAsync` y `ListAsync`, `WhatsAppFormSendPolicy`), plantillas, sugerencias que mandan el Flow (`ListSuggestionTargetsAsync`, `FormSuggestionReader.FindOptionsAsync`), «Abrir formulario» del asistente, documentos y planillas que prellenan el Flow (`FormReceivedDocumentReader`, `FormDocumentProposalReader`) | `ChannelVersions` | Sólo versiones con formulario de WhatsApp |
+     | Candidatos, lista, aclaración y prellenado del asistente (`ListAssistantAsync`, `FindAssistantAsync`, `ListChannelFormsAsync`, `HasEligibleAsync`) | `ChannelVersions` | Según los modos: conversar o «Abrir formulario» |
+     | Formularios que faltan (`FormMissingRequestReader`, O55) y el «sólo en la app» de las sugerencias (`FormSuggestionReader`) | `AppOnly` | Sólo conversación no es «sólo en la app» |
+     | Publicar: `FormPublicationChannelVerifier`, `FormPublicationAcceptanceService` (el replay mira `Profiles.Count == 0`; sin canales y sin lectura de documentos según `AppOnly`), `BusinessFormPublicationService` y `FormPublicationStatusService` | «Sin perfiles» o `AppOnly` es «sin WhatsApp» | Por los modos: sólo conversación publica sin canales, toma `PublishedCultures` y no sella lectura de documentos |
+     | Despacho y bajas del Flow (`FormPublicationDispatchService`, `WhatsAppFlowDispatchService`, `WhatsAppFlowDeprecationService`, `FindBindingAsync`) | Versiones con perfil | Igual: una versión sin Flow no llega, y si llegara da `FormUnavailable`, no 500 |
+     | Respuestas: `ListVersionsAsync` (lee `PublishedCultures` desde F27), planilla, detalle, cadena y aprobaciones; la vista previa da `NotAvailable` | Sin perfil | Igual |
 
 **Mapa de implementación.** Las rutas parten de `src/ArquitecturaBase.Application/` salvo que digan otra cosa; se confirman en
 cada etapa leyendo sus `AGENTS.md`, sin acoplar los módulos opcionales entre sí:
 
-- Formularios: `Modules/BusinessForms/Services/FormRecordAnswerPolicy.cs` (los modos del ADR 0037),
-  `BusinessFormRecordRecorder.cs` (captura y recibo), `BusinessFormPublicationService.cs` y `FormPublicationAcceptanceService.cs`,
-  `Channels/BusinessFormAssistantCapabilitySource.cs` y `BusinessFormDocumentAssistantCapabilitySource.cs`, y
-  `src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/Persistence/Readers/FormOfferableVersionQuery.cs`.
-- Puertos del núcleo: `Interfaces/Channels/IStructuredRecordSink.cs` e `IStructuredRecordOriginSource.cs`.
-- WhatsApp: `Modules/WhatsApp/Services/WhatsAppFlowReplyService.cs` (la captura de hoy), `WhatsAppAssistantSupportService.cs`
-  y la autoría (el resumen con «Cambiar algo»), `WhatsAppAssistantDispatchService.cs` y `WhatsAppAssistantCapabilityPolicy.cs`
-  (el turno), y `src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Persistence/Readers/WhatsAppAssistantReader.cs` (los
-  toques).
-- IA: `Modules/ArtificialIntelligence/Services/AiAssistantCapabilityCatalogPolicy.cs` (el tope de definiciones).
+- **Formularios**, en `Modules/BusinessForms/`:
+  - `Services/FormRecordAnswerPolicy.cs`: los modos del ADR 0037.
+  - `Services/BusinessFormRecordRecorder.cs` y `BusinessFormFileRecorder.cs`: la captura, el recibo, la huella y las copias.
+  - `Services/BusinessFormPublicationService.cs`, `FormPublicationAcceptanceService.cs` y `FormPublicationChannelVerifier.cs`:
+    publicar.
+  - `Channels/FormClientCapabilitySource.cs`: las capacidades que ve el front.
+  - `Channels/BusinessFormAssistantCapabilitySource.cs` y `BusinessFormDocumentAssistantCapabilitySource.cs`.
+  - En Infrastructure, `Modules/BusinessForms/Persistence/Readers/FormOfferableVersionQuery.cs` y los lectores de la tabla de la
+    regla 8.
+- **Núcleo:** `Interfaces/Channels/IStructuredRecordSink.cs` e `IStructuredRecordOriginSource.cs` (los puertos), y
+  `Services/Files/PrivateFileCleanupService.cs` (el barrido).
+- **WhatsApp**, en `Modules/WhatsApp/`:
+  - `Services/WhatsAppFlowReplyService.cs`: la captura de hoy, un coordinador de pasos.
+  - `Services/WhatsAppAssistantSupportService.cs` y la autoría: el resumen con «Cambiar algo».
+  - `Services/WhatsAppAssistantDispatchService.cs` y `WhatsAppAssistantCapabilityPolicy.cs`: el turno.
+  - `Services/WhatsAppChatQueryService.cs` y `WhatsAppChatModeService.cs`: el operador.
+  - `Services/WhatsAppFlowCompiler.cs`: el peor caso que se mide al publicar.
+  - `Channels/WhatsAppStructuredRecordOriginSource.cs` y `WhatsAppReceivedDocumentRetentionSource.cs`: el origen y las copias.
+  - En Infrastructure, `Modules/WhatsApp/Persistence/Readers/WhatsAppAssistantReader.cs` (los toques) y
+    `WhatsAppInfrastructureRegistration.cs` (la cola `whatsapp-inbound`).
+- **IA**, en `Modules/ArtificialIntelligence/Services/`: `AiAssistantCapabilityCatalogPolicy.cs` (el tope de definiciones) y
+  `AiAssistantExecutionService.cs` (el límite de lectura).
 - Front, en `ArquitecturaBaseFront`: el editor de formularios, el diálogo de publicar, el chat del operador y sus contratos.
 
 **Etapas y aceptación** (cada casilla con TDD donde hay lógica: test rojo, implementación, test verde; build y tests rápidos del
-área, revisión del diff y resumen al cerrar). Cada etapa entra registrada y sin ofrecer (I4); E3 y E4 tocan archivos distintos y
-pueden ir en paralelo después de E2. La correspondencia con los cortes de la propuesta está en el tablero CC7.
+área, revisión del diff y resumen al cerrar). Cada etapa entra registrada y sin ofrecer (I4). E2 lee los modos y E3 los
+escribe, un despliegue después. E3 y E4 tocan archivos distintos y pueden ir en paralelo después de E2. La correspondencia con
+los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 pasó los modos de E3 a E2.
 
 - [x] **E0 · Decidir y dibujar** (antes C0). Hecho el 2026-12-13: tableros CC1 a CC8, CC-D1 a CC-D10 y CC8-A, la enmienda del
   ADR 0034, el diseño del front y AB-338.
-- [ ] **E1 · Validar por pregunta** (nueva). Las etapas 1 y 2 del ADR 0037 (un manejador por tipo y el validador con dos modos,
-  con pregunta, ítem y código), la misma base de C1 (AB-152). La captura de hoy no cambia: pruebas de oro.
-- [ ] **E2 · La carga en curso** (antes C2). La carga, su revisión, vencimiento, pausa, cancelación y propiedad, sin IA; el
-  puerto hacia Formularios con la oferta, la vigencia y el origen; los archivos desde las copias del chat. Pruebas de
-  validación, permisos, confirmar contra cancelar y cambiar, toques en orden, repetición y reinicio; integración con PostgreSQL
-  con un solo registro y sus efectos, ninguno si se cancela, y la purga de los valores.
-- [ ] **E3 · Configurar y publicar** (antes C1). Los modos sellados por versión, la compatibilidad y sus textos, publicar sin
-  Meta, el inventario de `ChannelVersions` y de los perfiles del Flow, la migración, el editor y el diálogo del front con sus
-  contratos. La casilla queda oculta hasta E6.
-- [ ] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga, faltantes, resumen y resumen largo,
-  cambios, botones viejos, cancelar con palabras y en el mismo turno, otro formulario, atención manual y la vista del operador
-  (CC8), y los topes. Pruebas de respuestas ambiguas, fallas del motor, modo manual y continuidad con el asistente, sin que la IA
-  confirme por la persona.
+- [ ] **E1 · Validar por pregunta** (nueva). Las etapas 1 y 2 de C1 (AB-152), que aplican el ADR 0037. Están en
+  [procesos cargados a mano](../2026-11-19-procesos-cargados-a-mano.md), «Etapas de C1»:
+  - los manejadores por tipo reemplazan a `FormScalarPrefillPolicy`;
+  - `FormRecordAnswerPolicy` pasa a tener los modos captura y propuesta, con pregunta, ítem y código.
+
+  La captura de hoy no cambia: pruebas de oro.
+- [ ] **E2 · La carga en curso** (antes C2). Sin IA.
+  - **Los modos sellados por versión, sólo para leer:** el dominio, la migración y la consulta de las versiones que se cargan
+    conversando. Todavía no los escribe nadie: las pruebas siembran las versiones.
+  - **La carga:** su revisión con su recibo, el vencimiento sellado, la pausa, la cancelación y la propiedad.
+  - **Confirmar en pasos:** el puerto hacia Formularios con el modo de captura, la oferta, la vigencia y el origen.
+  - **Los archivos:** las copias del chat y su comprobación.
+
+  Pruebas:
+  - validación, permisos y vigencia contra la versión sembrada;
+  - confirmar contra cancelar y contra cambiar;
+  - toques en orden, y «Confirmar» seguido de un texto;
+  - repetición y reinicio en «confirmando»;
+  - un archivo que la retención borró;
+  - un catálogo que cambió durante el reintento.
+
+  Integración con PostgreSQL: un solo registro con sus efectos, ninguno si se cancela, el origen leído y la purga de los
+  valores.
+- [ ] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
+  - el contrato, y la capacidad `form-conversation` con su error cuando falta;
+  - la compatibilidad y el peor caso de la lectura, con sus textos;
+  - publicar sin Meta;
+  - los consumidores de la tabla de la regla 8, con una prueba por fila;
+  - el editor y el diálogo del front, con sus contratos.
+
+  La casilla queda oculta y la capacidad sin declarar hasta E6.
+- [ ] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga:
+  - faltantes, resumen y resumen largo, también con una respuesta que no entra en un mensaje;
+  - cambios y botones viejos;
+  - «sí, guardalo» por escrito;
+  - cancelar con palabras, con el pedido nuevo en el turno general;
+  - otro formulario y atención manual;
+  - la vista del operador (CC8) con sus permisos y su revocación;
+  - los topes.
+
+  Pruebas de respuestas ambiguas, fallas del motor, modo manual y continuidad con el asistente, sin que la IA confirme por la
+  persona.
 - [ ] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
   quitar y reemplazar, cupo y archivo ilegible. Pruebas de audio antes y después de una foto, varios mensajes, cancelar durante
   una lectura y una foto sin leer.
 - [ ] **E6 · Calificar, probar y ofrecer** (antes C5). Casos reales y adversos de extracción, ambigüedad, errores, cancelación y
   cambio de intención; integración con Meta y proveedor simulados; después, el piloto con WhatsApp, IA y almacenamiento reales
-  (texto, audio, foto, obligatorios, corrección, cancelación y confirmación única). Recién ahí se muestra la casilla. Al
+  (texto, audio, foto, obligatorios, corrección, cancelación y confirmación única). Recién ahí WhatsApp registra el canal que
+  carga conversando, el servidor declara `form-conversation` y se muestra la casilla. Al
   terminar, el cierre de siempre: build sin advertencias, unitarios y arquitectura enteros, integración afectada y escenas del
   front afectadas; evidencia local, calificación del modelo y piloto real por separado; las reglas a `features` y a las
   premisas, y el plan retirado según la guía.
