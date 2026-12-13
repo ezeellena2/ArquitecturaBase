@@ -288,6 +288,12 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - `FormRecordAnswerPolicy` pasa a tener los modos captura y propuesta, con pregunta, ítem y código.
 
   La captura de hoy no cambia: pruebas de oro.
+
+  **Programada el 2026-12-13, falta la revisión adversarial antes de E2** (AB-153 y AB-154):
+  - `FormAnswerTypeIndex` reúne un manejador por `FormQuestionType` (`Services/AnswerTypes`) y `FormProposabilityPolicy`
+    (`Services/AnswerProposals`) es la única regla de qué se propone, con su motivo (`FormProposalErrors`);
+  - `FormRecordAnswerPolicy.Check` devuelve cada problema con su pregunta, su ítem desde 0 y su código. En propuesta, lo
+    obligatorio puede faltar y lo inválido queda afuera; los ítems que pasan el máximo se recortan y se informan.
 - [ ] **E2 · La carga en curso** (antes C2). Sin IA.
   - **Los modos sellados por versión, sólo para leer:** el dominio, la migración y la consulta de las versiones que se cargan
     conversando. Todavía no los escribe nadie: las pruebas siembran las versiones.
