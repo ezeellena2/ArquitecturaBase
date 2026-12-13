@@ -127,4 +127,34 @@ public class ExternalDatabaseConnectionTests
 
         Assert.Equal(1, connection.Revision);
     }
+
+    [Fact]
+    public void A_successful_test_lets_the_connection_read_until_it_expires()
+    {
+        var testedAt = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var connection = Tunnel(isEnabled: true);
+        Assert.False(connection.IsReadableAt(testedAt));
+
+        connection.RecordTest(testedAt, 12, null);
+
+        Assert.True(connection.IsReadableAt(testedAt.AddHours(23)));
+        Assert.False(connection.IsReadableAt(testedAt + ExternalDatabaseConnection.ReadOnlyVerificationLifetime));
+    }
+
+    [Fact]
+    public void A_failed_test_or_a_paused_connection_does_not_read()
+    {
+        var testedAt = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var failed = Tunnel(isEnabled: true);
+        failed.RecordTest(testedAt, 12, ExternalDatabaseErrors.WritePrivilegeDetected.Code);
+        var paused = Tunnel(isEnabled: false);
+        paused.RecordTest(testedAt, 12, null);
+
+        Assert.False(failed.IsReadableAt(testedAt.AddMinutes(1)));
+        Assert.False(paused.IsReadableAt(testedAt.AddMinutes(1)));
+    }
+
+    private static ExternalDatabaseConnection Tunnel(bool isEnabled) =>
+        new(Guid.CreateVersion7(), "erp", "ERP", new ExternalDatabaseTarget("127.0.0.1", 14330, "erp", "reader",
+            ExternalDatabaseTlsMode.TrustTunnelServerCertificate, null, 10), Secret("First"), isEnabled);
 }

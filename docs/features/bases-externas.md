@@ -16,6 +16,12 @@ y código de error si falla. Cada operador puede hacer seis pruebas por minuto. 
 ese resultado se aplique a otra configuración.
 La pantalla muestra la duración al terminar la prueba.
 
+La prueba pasa sólo si el usuario SQL lee y nada más: en el servidor, en cada base que puede abrir y sin
+servidores vinculados que pueda usar. Un permiso que escribe, ejecuta o administra en cualquiera de ellos da
+«Usuario con permiso de escritura»; un servidor vinculado utilizable, o con mapeos que el usuario no puede ver,
+da «Sólo lectura sin verificar». Una prueba exitosa vence a las 24 horas: lo que lea datos por la conexión
+exige una prueba vigente.
+
 - [ADR 0041 y límites del módulo](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
 - [Receta para SQL Server, Cloudflare y Azure](../guides/conectar-base-externa-por-tunel.md).
 - [Lienzo de Bases externas](../../../ArquitecturaBaseFront/docs/design/bases-externas.md).

@@ -49,13 +49,32 @@ GO
 ```
 
 **Importante:** usá una cuenta dedicada con el perfil de la receta. Al pulsar **Probar conexión** en
-**Administración › Configuración › Bases externas**, el backend consulta los permisos efectivos de servidor,
-base y objetos visibles. Si detecta permisos de escritura, ejecución o administración, registra
-`ExternalDatabases.Connection.WritePrivilegeDetected`.
+**Administración › Configuración › Bases externas**, el backend consulta los permisos efectivos del servidor,
+de cada base que el usuario puede abrir y de sus objetos, roles y servicios. Si detecta un permiso que no sea
+de lectura, registra `ExternalDatabases.Connection.WritePrivilegeDetected`. Por eso el usuario tampoco puede
+escribir en otra base del servidor ni ser miembro de los roles de SQL Agent en `msdb`.
+
+Si el servidor tiene servidores vinculados, la prueba no puede ver los permisos del otro lado. Para que pase:
+
+```sql
+USE [master];
+GO
+-- Sin mapeo para todos los logins; repetilo por cada servidor vinculado.
+EXEC sp_droplinkedsrvlogin @rmtsrvname = N'<servidor_vinculado>', @locallogin = NULL;
+-- Deja ver los mapeos, para comprobar que este usuario no tiene ninguno.
+GRANT VIEW ANY DEFINITION TO [<usuario_lectura>];
+GO
+```
+
+Quitar el mapeo general deja sin acceso al servidor vinculado a los logins que lo usaban por él: mapeá
+explícitamente los que lo necesiten. Sin `VIEW ANY DEFINITION`, o con un mapeo para este usuario, la prueba
+registra `ExternalDatabases.Connection.ReadOnlyNotVerified`.
 
 Verificá también que SQL Server escuche TCP/IP localmente en `127.0.0.1:1433` desde *SQL Server Configuration Manager › SQL Server Network Configuration › Protocols › TCP/IP* (no hace falta habilitar acceso externo en el Firewall de Windows).
-Apuntá el túnel al puerto de la instancia que sirve la base. Un listener de Availability Groups con
-enrutamiento de solo lectura puede enviar a SqlClient a otro destino al abrir la conexión.
+Apuntá el túnel al puerto de la instancia que sirve la base. La conexión no pide sólo lectura, así que un
+listener de Availability Groups no la enruta a una réplica. Aun así, si un servidor responde al login con
+enrutamiento o con un socio de conmutación por error, SqlClient abre otra conexión desde la Api hacia el
+destino que indique: la red de la instalación es la que lo contiene.
 
 ---
 

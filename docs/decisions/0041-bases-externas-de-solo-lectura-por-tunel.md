@@ -27,16 +27,30 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
    - Permisos: `externaldatabases.read` y `externaldatabases.manage`, que incluye al primero.
    - La contraseña se cifra en PostgreSQL con su anillo externo, `ExternalDatabases:SecretProtection` (AES-256-GCM, ADR
      0014), y nunca sale en una respuesta ni en un log.
-2. **«Probar conexión» exige que el usuario sólo lea, mirando los permisos efectivos y no sólo los roles.** Una consulta
-   fija lee `fn_my_permissions(NULL, 'SERVER')` y `fn_my_permissions(NULL, 'DATABASE')` y rechaza la conexión
-   (`ExternalDatabases.Connection.WritePrivilegeDetected`) si encuentra cualquiera de estos permisos: `INSERT`, `UPDATE`,
-   `DELETE`, `ALTER`, `EXECUTE`, `CONTROL`, `TAKE OWNERSHIP`, `IMPERSONATE`, `CREATE …` o `ALTER ANY …`.
-   - Mirar los roles (`db_owner`, `db_datawriter`…) no alcanza: un permiso dado directo al usuario, un rol propio o
-     `EXECUTE` sobre un procedimiento también escriben.
-   - Un permiso dado sobre un objeto suelto no aparece en esas dos listas. Lo cubre el `DENY ALTER, INSERT, UPDATE,
-     DELETE, EXECUTE` a nivel de base que pide la [guía](../guides/conectar-base-externa-por-tunel.md), que le gana a
-     cualquier permiso sobre un objeto.
-   - Una conexión sin una prueba exitosa no queda disponible para leer.
+2. **«Probar conexión» exige que el usuario sólo lea, mirando los permisos efectivos y no sólo los roles.** Un lote fijo,
+   que sólo lee metadatos de permisos, recorre:
+   - el servidor: `fn_my_permissions(NULL, 'SERVER')`, los permisos sobre otros logins y roles de servidor, lo otorgado
+     al login y a sus roles, y los roles fijos de servidor;
+   - cada base que el login puede abrir, no sólo la de la conexión: los permisos de la base, de sus objetos, esquemas,
+     usuarios, roles, roles de aplicación y servicios de Service Broker, lo otorgado al usuario y a sus roles (también
+     sobre objetos del sistema, como los roles de SQL Agent en `msdb`) y los roles fijos de base;
+   - los servidores vinculados con acceso a datos o RPC: uno que el login puede usar lo lleva a otro servidor que la
+     prueba no ve.
+
+   Sólo se aceptan permisos de lectura: `CONNECT`, `CONNECT SQL`, `CONNECT ANY DATABASE`, `SELECT`,
+   `SELECT ALL USER SECURABLES`, `REFERENCES`, `SHOWPLAN`, `UNMASK` y los `VIEW …`. Cualquier otro, también los que
+   agreguen versiones nuevas de SQL Server, rechaza la conexión con `ExternalDatabases.Connection.WritePrivilegeDetected`.
+   Un servidor vinculado utilizable o una base que no se pudo revisar la dejan en
+   `ExternalDatabases.Connection.ReadOnlyNotVerified`.
+   - Mirar los roles (`db_owner`, `db_datawriter`…) no alcanza: un permiso dado directo al usuario, un rol propio,
+     `ALTER` sobre un rol (que permite sumarse a él) o `EXECUTE` sobre un procedimiento también escriben.
+   - El esquema con su nombre que tienen cada rol y `guest` no cuenta: está vacío y lo que tenga adentro se revisa como
+     objeto. Sin esa excepción, en `master`, `msdb` y `tempdb` todo login sería dueño del esquema `guest`.
+   - Sin `VIEW ANY DEFINITION` el login no ve los mapeos de los servidores vinculados, así que cualquiera cuenta como
+     utilizable. La [guía](../guides/conectar-base-externa-por-tunel.md) dice cómo dejarlo sin mapeo.
+   - Una prueba exitosa vence a las 24 horas (`ExternalDatabaseConnection.ReadOnlyVerificationLifetime`): un permiso
+     otorgado después aparece en la prueba siguiente. Quien lea datos usa sólo una conexión activa con una prueba
+     exitosa vigente (`IsReadableAt`) y, si venció, la vuelve a probar.
 3. **El destino está acotado.**
    - Fuera de Development, el host es `127.0.0.1` dentro del rango de puertos de los túneles
      (`ExternalDatabases:AllowedLocalTunnelPortRange`, por defecto `14330-14399`), o un host que el despliegue autorice
@@ -53,6 +67,16 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
    - `TlsMode`: `Mandatory`, `Strict` o `TrustTunnelServerCertificate`, este último permitido sólo con `127.0.0.1`
      porque el tramo ya viaja cifrado por el túnel;
    - un `HostNameInCertificate` opcional, el nombre que se valida en lugar del host.
+
+   SqlClient 6.1.8 sigue el `ENVCHANGE` de enrutamiento de cualquier servidor en el que confía (el de Always On o el
+   *redirect* de Azure SQL) y, si el login falla, el socio de conmutación por error que ese servidor haya anunciado. En
+   los dos casos abre otra conexión sin pasar por la política del punto 3. El enrutamiento no tiene ninguna opción que lo
+   rechace; el socio lo rechazan `ApplicationIntent=ReadOnly`, que a cambio hace enrutar a los listeners de Always On, y
+   `MultiSubnetFailover`, que parte el tiempo de conexión en intentos desde 0,4 s y no sirve por un túnel. Por eso la
+   conexión no pide sólo lectura y abre una sola sesión (`ConnectRetryCount=0`). Con `Mandatory` o `Strict`, sólo un
+   servidor con un certificado válido para el nombre configurado puede desviar el login; con
+   `TrustTunnelServerCertificate`, cualquiera detrás del túnel. Lo contiene la salida de red de la Api, que restringe el
+   despliegue.
 6. **Sin consumidor, sin puerto.** Esta etapa da de alta, guarda y prueba conexiones; no lee datos de negocio. El puerto
    neutro del núcleo hacia el módulo (`Application/Interfaces/Channels`) se crea con su primer consumidor (por ejemplo,
    [catálogos con orígenes externos](../plans/2026-10-21-catalogos-con-origenes-externos.md)), con su forma y sus
@@ -63,7 +87,8 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
 - **Nada del cliente en Git:** ni el código ni Git conocen su topología. Una base, tres sucursales o un VPS usan la
   misma pantalla.
 - **Resiliencia:** cada conexión tiene tiempo límite de 3 a 30 s (10 por defecto), `Connect Timeout=5`, `Pooling=true` y
-  `ConnectRetryCount=1`. Una oficina sin internet devuelve `ExternalDatabases.Connection.Unavailable` en segundos.
+  ninguna reconexión (`ConnectRetryCount=0`). Una oficina sin internet devuelve `ExternalDatabases.Connection.Unavailable`
+  en segundos.
   Ningún arranque ni health check general depende de una base externa.
 - **Concurrencia:** guardar lleva revisión y responde 409 al conflicto, como la configuración interna (ADR 0018).
 - **«Probar conexión»** tiene su política de `RateLimiter` y deja el resultado en la fila (estado, código de error,
@@ -82,3 +107,19 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
   no se ve cuál.
 - **Mirar sólo los roles fijos de SQL Server:** deja pasar permisos directos, roles propios y procedimientos que
   escriben.
+- **Una lista de permisos que escriben:** se queda corta con cada permiso nuevo de SQL Server y dejaba pasar `SEND`,
+  `RECEIVE` y `AUTHENTICATE`. Se acepta una lista cerrada de permisos que leen.
+- **Bloquear el enrutamiento dentro de la Api:** SqlClient no expone el login ni el socket. Haría falta un proxy TDS que
+  termine TLS y lea la respuesta del login, desproporcionado para una prueba de conexión sin consumidor.
+
+## Enmiendas
+
+**Enmienda (2026-12-13, revisión integral del 12/12, M9 y M10, AB-320).** La prueba miraba sólo la base de la conexión y
+una lista de permisos que escriben, no veía `ALTER` sobre roles ni roles de aplicación, servidores vinculados ni Service
+Broker, y un resultado exitoso no vencía. Ahora recorre el servidor, cada base y los servidores vinculados con la lista
+cerrada del punto 2, y el éxito vence a las 24 horas. La redirección se probó con un servidor TDS falso
+(`ExternalDatabaseLoginRedirectTests`): SqlClient 6.1.8 sigue el enrutamiento aunque la conexión no pida sólo lectura.
+Sin sólo lectura, además, un servidor puede mandar el login a un socio de conmutación por error (en una corrida de la
+prueba, el socio recibió una conexión). Eso no le da a un servidor malicioso nada que no tenga con el enrutamiento, y lo
+contiene la misma red. `ApplicationIntent=ReadOnly` se quitó igual: es lo que hace enrutar a los listeners de Always On,
+mucho más comunes que el mirroring que anuncia socios.

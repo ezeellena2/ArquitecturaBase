@@ -243,8 +243,8 @@ Documentada paso a paso para cualquier servidor externo en [`docs/guides/conecta
   - `Id` (Guid v7), `Code` (identificador estable único en minúsculas, ej. `erp-central`, `sucursal-norte`), `Name` (nombre visible), `Host`, `Port`, `DatabaseName`, `SqlUserName`, `EncryptedPassword` + metadatos de clave del anillo (`KeyId`, nonce, tag), `TlsMode` (`Strict`, `Mandatory`, `TrustTunnelServerCertificate` permitido únicamente cuando `Host` es `127.0.0.1` porque el tramo de red ya viaja cifrado de punta a punta por `cloudflared` y muchos SQL Server internos usan certificado autofirmado), `CommandTimeoutSeconds` (`3` a `30`, default `10`), `IsEnabled` (`bool`), `LastTestedAtUtc`, `LastTestStatus` (`Untested`, `Succeeded`, `Failed`), `LastTestLatencyMs`, `LastTestErrorCode`, `Revision` (concurrencia optimista → `409 Conflict`), `IAuditable`.
 - **Reglas de seguridad al guardar y al probar (`POST /api/external-databases/{id}/test`):**
   1. **Política de destino:** fuera de `Development`, `Host` solo admite `127.0.0.1` en el rango de puertos locales autorizados para túneles (`ExternalDatabases:AllowedLocalTunnelPortRange`, default `14330–14399`) o hosts incluidos explícitamente en `ExternalDatabases:AllowedHosts` de la configuración del host. Nunca admite `169.254.169.254`, ni el host/puerto de `ConnectionStrings:appdb` ni `ConnectionStrings:cache`.
-  2. **Comprobación activa de solo lectura:** la conexión abre con `ApplicationIntent=ReadOnly;Connect Timeout=5`. La consulta fija lee permisos efectivos con `fn_my_permissions` y rechaza permisos de escritura, ejecución o administración según el [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
-  3. **Resiliencia ante enlaces inestables:** timeouts cortos (`CommandTimeoutSeconds`), `Pooling=true` con `ConnectRetryCount=1` y limpieza de pool ante errores de transporte para que una caída del enlace de internet de la oficina del cliente devuelva `ExternalDatabases.Connection.Unavailable` en pocos segundos sin colgar threads ni afectar al resto de la aplicación.
+  2. **Comprobación activa de solo lectura:** la conexión abre con `Connect Timeout=5`, sin `ApplicationIntent=ReadOnly`. La consulta fija lee permisos efectivos con `fn_my_permissions` en el servidor, en cada base que el login abre y en los servidores vinculados, y acepta sólo permisos de lectura según el [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
+  3. **Resiliencia ante enlaces inestables:** timeouts cortos (`CommandTimeoutSeconds`), `Pooling=true` sin reconexión (`ConnectRetryCount=0`) y limpieza de pool ante errores de transporte para que una caída del enlace de internet de la oficina del cliente devuelva `ExternalDatabases.Connection.Unavailable` en pocos segundos sin colgar threads ni afectar al resto de la aplicación.
 - **Rutas HTTP (todas inventariadas en `ExplicitRouteInventoryTests`):**
   - `GET /api/external-databases` (`externaldatabases.read`, paginado/ordenado estándar o tabla con filtros en URL)
   - `GET /api/external-databases/{id}` (`externaldatabases.read`)
@@ -428,8 +428,20 @@ La prueba del límite 429 de formularios faltantes también falla en la base ant
 
 La plantilla de Azure se probó en seco con varios sidecars, secretos por referencia y conservación de otros
 contenedores. También arrancaron dos procesos de cloudflared con puertos de loopback distintos en una misma
-red aislada. Quedan la prueba de un túnel real y la revisión del control de salida si la instancia SQL redirige
-conexiones durante el login. [Receta operativa](../guides/conectar-base-externa-por-tunel.md).
+red aislada. [Receta operativa](../guides/conectar-base-externa-por-tunel.md).
+
+**Redirección del login (AB-320, 13/12).** Un servidor TDS falso probó que SqlClient 6.1.8 sigue el enrutamiento de
+cualquier servidor en el que confía y abre otra conexión fuera de la política de destinos
+(`ExternalDatabaseLoginRedirectTests`); sin sólo lectura también puede seguir un socio de conmutación por error que el
+servidor anuncie. Con `Mandatory` o `Strict` sólo puede hacerlo un servidor con certificado válido;
+con `TrustTunnelServerCertificate`, cualquiera detrás del túnel. La conexión ya no pide sólo lectura ni recuperación de
+sesión. Quedan:
+- restringir la salida de red de la Api en Azure (sólo lo que usa la instalación, sin redes privadas ni link-local), que
+  es lo que contiene el enrutamiento;
+- decidir si se fija el certificado del túnel: hoy `TrustTunnelServerCertificate` acepta cualquiera. Fijarlo pide un
+  dato nuevo en la pantalla (tablero BE) y un certificado estable en el SQL Server, porque el autofirmado que SQL Server
+  genera cambia en cada reinicio;
+- la prueba de un túnel real, con DNS, TLS y una credencial de lectura.
 
 La restauración normal de NuGet señala dos avisos en dependencias compartidas preexistentes. El build de la
 verificación usó los paquetes restaurados en una ejecución local con `-p:NuGetAudit=false`.

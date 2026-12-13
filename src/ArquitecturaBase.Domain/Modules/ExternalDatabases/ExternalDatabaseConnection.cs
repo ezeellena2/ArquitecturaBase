@@ -6,6 +6,9 @@ namespace ArquitecturaBase.Domain.Modules.ExternalDatabases;
 
 public sealed class ExternalDatabaseConnection : Entity, IAuditable
 {
+    /// <summary>How long a successful test proves that the account only reads. A later grant shows up in the next test.</summary>
+    public static readonly TimeSpan ReadOnlyVerificationLifetime = TimeSpan.FromHours(24);
+
     private ExternalDatabaseConnection() { }
 
     public ExternalDatabaseConnection(Guid id, string code, string name, ExternalDatabaseTarget target,
@@ -73,6 +76,11 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
         LastTestStatus = errorCode is null ? ExternalDatabaseTestStatus.Succeeded : ExternalDatabaseTestStatus.Failed;
         Revision++;
     }
+
+    /// <summary>A reader uses the connection only while it is enabled and its last successful test has not expired.</summary>
+    public bool IsReadableAt(DateTime nowUtc) =>
+        IsEnabled && LastTestStatus == ExternalDatabaseTestStatus.Succeeded && LastTestedAtUtc is { } testedAtUtc &&
+        nowUtc < testedAtUtc + ReadOnlyVerificationLifetime;
 
     public static bool IsValidCode(string code) =>
         code.Length is > 0 and <= 80 &&

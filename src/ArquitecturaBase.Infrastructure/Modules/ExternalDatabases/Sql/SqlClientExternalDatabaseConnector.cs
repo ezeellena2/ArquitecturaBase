@@ -1,3 +1,4 @@
+using System.Data;
 using System.Net;
 using System.Net.Sockets;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
@@ -12,42 +13,99 @@ namespace ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetPolicy destinations, ExternalDatabasesKeyRing passwords)
     : IExternalDatabaseTester
 {
-    // The batch only reads permission metadata. Object permissions matter even when database-level permissions look safe.
-    private const string Permissions = """
-        SELECT 1 AS scope, permission_name FROM sys.fn_my_permissions(NULL, 'SERVER')
+    // Kinds of the rows below. 4 is any other permission, which only has to read.
+    private const int ServerPermission = 1;
+    private const int DatabasePermission = 2;
+    private const int SecurablePermission = 3;
+    private const int Unverifiable = 5;
+
+    // Runs in every database the login can open. Kinds 2 and 3 are the tested database.
+    private const string DatabaseChecks = """
+        SELECT CASE WHEN DB_NAME() = @target THEN 2 ELSE 4 END AS kind, permission_name COLLATE DATABASE_DEFAULT AS permission_name
+        FROM sys.fn_my_permissions(NULL, 'DATABASE')
         UNION ALL
-        SELECT 2, permission_name FROM sys.fn_my_permissions(NULL, 'DATABASE')
-        UNION ALL
-        SELECT 3, permissions.permission_name
+        SELECT CASE WHEN DB_NAME() = @target THEN 3 ELSE 4 END, permissions.permission_name COLLATE DATABASE_DEFAULT
         FROM sys.objects AS objects
         CROSS APPLY sys.fn_my_permissions(QUOTENAME(SCHEMA_NAME(objects.schema_id)) + N'.' + QUOTENAME(objects.name), 'OBJECT') AS permissions
         WHERE objects.is_ms_shipped = 0
         UNION ALL
-        SELECT 3, permissions.permission_name
+        SELECT CASE WHEN DB_NAME() = @target THEN 3 ELSE 4 END, permissions.permission_name COLLATE DATABASE_DEFAULT
         FROM sys.schemas AS schemas
+        JOIN sys.database_principals AS owners ON owners.principal_id = schemas.principal_id
         CROSS APPLY sys.fn_my_permissions(QUOTENAME(schemas.name), 'SCHEMA') AS permissions
         WHERE schemas.name NOT IN (N'sys', N'INFORMATION_SCHEMA')
-            -- The fixed reader role owns its legacy schema. Any user objects in it are checked above.
-            AND (schemas.name <> N'db_datareader' OR schemas.principal_id <> DATABASE_PRINCIPAL_ID(N'db_datareader'))
+            -- Each role and guest own an empty schema with their name. Objects in it are checked above.
+            AND NOT (schemas.name = owners.name AND (owners.type = 'R' OR owners.principal_id = DATABASE_PRINCIPAL_ID(N'guest')))
         UNION ALL
-        SELECT 3, permissions.permission_name
-        FROM sys.server_principals AS principals
-        CROSS APPLY sys.fn_my_permissions(QUOTENAME(principals.name), 'LOGIN') AS permissions
-        WHERE principals.type IN ('S', 'U', 'G', 'E', 'X') AND principals.name <> ORIGINAL_LOGIN()
-        UNION ALL
-        SELECT 3, permissions.permission_name
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
         FROM sys.database_principals AS principals
-        CROSS APPLY sys.fn_my_permissions(QUOTENAME(principals.name), 'USER') AS permissions
-        WHERE principals.type IN ('S', 'U', 'G', 'E', 'X') AND principals.name <> USER_NAME()
+        CROSS APPLY sys.fn_my_permissions(QUOTENAME(principals.name),
+            CASE principals.type WHEN 'R' THEN 'ROLE' WHEN 'A' THEN 'APPLICATION ROLE' ELSE 'USER' END) AS permissions
+        WHERE principals.type IN ('S', 'U', 'G', 'E', 'X', 'C', 'K', 'R', 'A') AND principals.principal_id <> DATABASE_PRINCIPAL_ID()
         UNION ALL
-        SELECT 3, N'CONTROL'
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.services AS services
+        CROSS APPLY sys.fn_my_permissions(N'[' + REPLACE(services.name, N']', N']]') + N']', 'SERVICE') AS permissions
+        UNION ALL
+        -- Grants to the user and its roles on any securable, system objects included (the SQL Agent roles of msdb).
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.database_permissions AS permissions
+        WHERE permissions.state IN ('G', 'W') AND permissions.grantee_principal_id <> DATABASE_PRINCIPAL_ID(N'public')
+            AND permissions.grantee_principal_id IN (SELECT principal_id FROM sys.user_token WHERE usage = 'GRANT OR DENY')
+        UNION ALL
+        SELECT 4, N'CONTROL'
+        WHERE IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'db_datawriter') = 1 OR IS_MEMBER(N'db_ddladmin') = 1
+            OR IS_MEMBER(N'db_securityadmin') = 1 OR IS_MEMBER(N'db_backupoperator') = 1 OR IS_MEMBER(N'db_accessadmin') = 1;
+        """;
+
+    // Reads permission metadata only: the server, other logins and server roles, linked servers and every database,
+    // one result set each. Effective permissions count, and so does any grant to the login, the user or their roles.
+    private const string ServerChecks = """
+        SET NOCOUNT ON;
+        DECLARE @target sysname = DB_NAME();
+        SELECT 1 AS kind, permission_name COLLATE DATABASE_DEFAULT AS permission_name FROM sys.fn_my_permissions(NULL, 'SERVER')
+        UNION ALL
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.server_principals AS principals
+        CROSS APPLY sys.fn_my_permissions(QUOTENAME(principals.name),
+            CASE principals.type WHEN 'R' THEN 'SERVER ROLE' ELSE 'LOGIN' END) AS permissions
+        WHERE principals.type IN ('S', 'U', 'G', 'E', 'X', 'C', 'K', 'R') AND principals.sid <> SUSER_SID()
+        UNION ALL
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.server_permissions AS permissions
+        WHERE permissions.state IN ('G', 'W')
+            AND permissions.grantee_principal_id NOT IN (SELECT principal_id FROM sys.server_principals WHERE name = N'public')
+            AND permissions.grantee_principal_id IN (SELECT principal_id FROM sys.login_token WHERE usage = 'GRANT OR DENY')
+        UNION ALL
+        SELECT 4, N'CONTROL'
         WHERE IS_SRVROLEMEMBER(N'sysadmin') = 1 OR IS_SRVROLEMEMBER(N'serveradmin') = 1
             OR IS_SRVROLEMEMBER(N'securityadmin') = 1 OR IS_SRVROLEMEMBER(N'processadmin') = 1
             OR IS_SRVROLEMEMBER(N'setupadmin') = 1 OR IS_SRVROLEMEMBER(N'bulkadmin') = 1
             OR IS_SRVROLEMEMBER(N'diskadmin') = 1 OR IS_SRVROLEMEMBER(N'dbcreator') = 1
-            OR IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'db_datawriter') = 1
-            OR IS_MEMBER(N'db_ddladmin') = 1 OR IS_MEMBER(N'db_securityadmin') = 1 OR IS_MEMBER(N'db_backupoperator') = 1
-            OR IS_MEMBER(N'db_accessadmin') = 1;
+        UNION ALL
+        -- A linked server takes the login to a server this check cannot see. Without VIEW ANY DEFINITION its login
+        -- mappings are hidden, so any linked server counts.
+        SELECT 5, N'LINKED SERVER'
+        FROM sys.servers AS servers
+        WHERE servers.server_id <> 0 AND (servers.is_data_access_enabled = 1 OR servers.is_rpc_out_enabled = 1)
+            AND (HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DEFINITION') = 0 OR EXISTS (
+                SELECT 1 FROM sys.linked_logins AS logins
+                WHERE logins.server_id = servers.server_id AND (logins.local_principal_id = 0 OR logins.local_principal_id IN (
+                    SELECT principal_id FROM sys.server_principals WHERE sid = SUSER_SID()))));
+        DECLARE @database sysname = (SELECT MIN(name) FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1);
+        DECLARE @procedure nvarchar(300);
+        WHILE @database IS NOT NULL
+        BEGIN
+            -- sp_executesql called through a database runs the batch in that database.
+            SET @procedure = QUOTENAME(@database) + N'.sys.sp_executesql';
+            BEGIN TRY
+                EXEC @procedure @databaseChecks, N'@target sysname', @target = @target;
+            END TRY
+            BEGIN CATCH
+                SELECT 5 AS kind, N'DATABASE' AS permission_name;
+            END CATCH;
+            SET @database = (SELECT MIN(name) FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND name > @database);
+        END;
         """;
 
     public async Task<Result> TestAsync(ExternalDatabaseTestRow snapshot, CancellationToken cancellationToken)
@@ -71,27 +129,42 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         {
             await connection.OpenAsync(cancellationToken);
             opened = true;
-            await using var command = new SqlCommand(Permissions, connection) { CommandTimeout = snapshot.Target.CommandTimeoutSeconds };
+            await using var command = new SqlCommand(ServerChecks, connection) { CommandTimeout = snapshot.Target.CommandTimeoutSeconds };
+            command.Parameters.Add(new SqlParameter("@databaseChecks", SqlDbType.NVarChar, -1) { Value = DatabaseChecks });
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(snapshot.Target.CommandTimeoutSeconds));
             await using var reader = await command.ExecuteReaderAsync(deadline.Token);
             var verifiedServer = false;
             var verifiedDatabase = false;
             var canRead = false;
-            while (await reader.ReadAsync(deadline.Token))
+            var unverifiable = false;
+            do
             {
-                var scope = reader.GetInt32(0);
-                var permission = reader.GetString(1);
-                verifiedServer |= scope == 1;
-                verifiedDatabase |= scope == 2;
-                canRead |= scope is 2 or 3 && permission == "SELECT";
-                if (IsWritePrivilege(permission))
+                while (await reader.ReadAsync(deadline.Token))
                 {
-                    return ExternalDatabaseErrors.WritePrivilegeDetected;
+                    var kind = reader.GetInt32(0);
+                    var permission = reader.GetString(1);
+                    if (kind == Unverifiable)
+                    {
+                        unverifiable = true;
+                        continue;
+                    }
+
+                    if (!IsReadPermission(permission))
+                    {
+                        return ExternalDatabaseErrors.WritePrivilegeDetected;
+                    }
+
+                    verifiedServer |= kind == ServerPermission;
+                    verifiedDatabase |= kind == DatabasePermission;
+                    canRead |= kind is DatabasePermission or SecurablePermission && permission == "SELECT";
                 }
             }
+            while (await reader.NextResultAsync(deadline.Token));
 
-            return verifiedServer && verifiedDatabase && canRead ? Result.Success() : ExternalDatabaseErrors.ReadOnlyNotVerified;
+            return !unverifiable && verifiedServer && verifiedDatabase && canRead
+                ? Result.Success()
+                : ExternalDatabaseErrors.ReadOnlyNotVerified;
         }
         catch (SqlException exception) when (exception.Number is 18452 or 18456 or 18487 or 18488)
         {
@@ -120,13 +193,15 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
     {
         var host = address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
         var trustTunnel = target.TlsMode == ExternalDatabaseTlsMode.TrustTunnelServerCertificate;
+        // Without ApplicationIntent=ReadOnly no availability group routes the login. A server SqlClient trusts can still
+        // route it, or send it to a failover partner, so the network of the Api has to contain it (ADR 0041).
         return new SqlConnectionStringBuilder
         {
             DataSource = $"tcp:{host},{target.Port}",
             InitialCatalog = target.DatabaseName,
-            ApplicationIntent = ApplicationIntent.ReadOnly,
             ConnectTimeout = 5,
-            ConnectRetryCount = 1,
+            // A test opens one session: without session recovery SqlClient never logs in again by itself.
+            ConnectRetryCount = 0,
             Pooling = true,
             PersistSecurityInfo = false,
             Encrypt = target.TlsMode == ExternalDatabaseTlsMode.Strict ? SqlConnectionEncryptOption.Strict : SqlConnectionEncryptOption.Mandatory,
@@ -135,14 +210,10 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         };
     }
 
-    internal static bool IsWritePrivilege(string permission) =>
-        permission is "INSERT" or "UPDATE" or "DELETE" or "ALTER" or "EXECUTE" or "CONTROL" or "TAKE OWNERSHIP"
-            or "IMPERSONATE" or "ADMINISTER BULK OPERATIONS" or "ADMINISTER DATABASE BULK OPERATIONS" or "SHUTDOWN"
-            or "UNSAFE ASSEMBLY" or "EXTERNAL ACCESS ASSEMBLY" or "KILL DATABASE CONNECTION"
-            or "BACKUP DATABASE" or "BACKUP LOG"
-        || permission.StartsWith("CREATE ", StringComparison.Ordinal)
-        || permission.StartsWith("ALTER ", StringComparison.Ordinal)
-        || permission.StartsWith("CONTROL ", StringComparison.Ordinal)
-        || permission.StartsWith("IMPERSONATE ", StringComparison.Ordinal)
-        || permission.StartsWith("EXECUTE ", StringComparison.Ordinal);
+    // Only these permissions read. Any other one writes, runs code or hands out permissions, also the ones that newer
+    // SQL Server versions add.
+    internal static bool IsReadPermission(string permission) =>
+        permission is "CONNECT" or "CONNECT SQL" or "CONNECT ANY DATABASE" or "SELECT" or "SELECT ALL USER SECURABLES"
+            or "REFERENCES" or "SHOWPLAN" or "UNMASK"
+        || permission.StartsWith("VIEW ", StringComparison.Ordinal);
 }
