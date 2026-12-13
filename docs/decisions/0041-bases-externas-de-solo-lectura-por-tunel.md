@@ -155,3 +155,10 @@ probar, las conexiones que lo aceptaban todo: ninguna tenía un certificado para
 las fijas en `Mandatory`; si una imagen anterior lee una fila fija sin esa vuelta atrás, falla en lugar de confiar en
 cualquier certificado. Sigue el límite del enrutamiento: el servidor con la clave fija todavía puede desviar el login, y
 lo contiene la red.
+
+**Enmienda (2026-12-13, AB-357): cuándo se restringe la red.** La salida de red que contiene el enrutamiento (punto 5)
+todavía no está aplicada. Dev y las instalaciones de clientes corren en entornos de Container Apps sin red propia, y un
+entorno sólo la acepta al crearlo: restringirla es mudar la instalación a un entorno nuevo, con otra dirección. El
+titular decidió hacerlo antes de que una instalación conecte su primera base externa real, junto con la prueba del túnel
+real. El diseño está en [salida de red restringida](../specs/2026-12-13-salida-de-red-restringida-design.md) y las
+tareas, en la [sección 10 del plan](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#10-salida-de-red-restringida-antes-de-la-primera-base-externa).

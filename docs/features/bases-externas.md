@@ -33,6 +33,13 @@ vence a las 24 horas: lo que lea datos por la conexión exige una prueba vigente
 La prueba no ve lo otorgado a `public` sobre objetos del sistema de SQL Server: un permiso así, que SQL Server no
 da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 
+**La red de la instalación.** Una instalación conecta su primera base externa real sólo con la salida de red de su Api
+restringida: sin redes privadas ni direcciones link-local. El servidor que tiene la clave del certificado fijo todavía
+puede desviar la conexión hacia otra dirección, y la red es la que lo contiene (ADR 0041, punto 5). Restringirla exige
+un entorno de Azure nuevo para la instalación, por eso se hace junto con la prueba del primer túnel real
+([diseño](../specs/2026-12-13-salida-de-red-restringida-design.md),
+[AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)).
+
 - [ADR 0041 y límites del módulo](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
 - [Receta para SQL Server, Cloudflare y Azure](../guides/conectar-base-externa-por-tunel.md).
 - [Lienzo de Bases externas](../../../ArquitecturaBaseFront/docs/design/bases-externas.md).

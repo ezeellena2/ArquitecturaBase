@@ -437,10 +437,8 @@ servidor anuncie. Con `Mandatory` o `Strict` sólo puede hacerlo un servidor con
 el que presenta el certificado fijo. El titular decidió el 13/12 fijarlo antes del primer túnel real y eligió el
 tablero BE6-A, subir el `.cer` ([AB-353](https://ezequielellena0003.atlassian.net/browse/AB-353)). El modo
 `PinnedServerCertificate` reemplazó a `TrustTunnelServerCertificate`, que aceptaba cualquiera. La conexión ya no pide
-sólo lectura ni recuperación de sesión. Quedan:
-- restringir la salida de red de la Api en Azure (sólo lo que usa la instalación, sin redes privadas ni link-local), que
-  es lo que contiene el enrutamiento;
-- la prueba de un túnel real, con DNS, TLS, el certificado fijo y una credencial de lectura.
+sólo lectura ni recuperación de sesión. Lo que quedaba (restringir la salida de red de la Api, que es lo que contiene el
+enrutamiento, y probar un túnel real) pasó a la [sección 10](#10-salida-de-red-restringida-antes-de-la-primera-base-externa).
 
 La restauración normal de NuGet señala dos avisos en dependencias compartidas preexistentes. El build de la
 verificación usó los paquetes restaurados en una ejecución local con `-p:NuGetAudit=false`.
@@ -472,3 +470,33 @@ aislados con las mismas referencias. Queda pendiente la validación con un servi
 - **Celular, en toda la app:** acciones de `Page` a todo el ancho y el + redondo (`Fab`) para agregar ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#botones-en-el-celular--2026-12-07)).
 
 Imágenes para quien programa: `.artifacts/antigravity/etapa-{2,3,4}-*/tableros/` (fuera de Git).
+
+---
+
+## 10. Salida de red restringida antes de la primera base externa
+
+Del 2026-12-13 ([AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Es lo que quedó del paso 8 de la
+[revisión integral](../reviews/2026-12-12-claude-revision-integral.md) después del certificado fijo: restringir la
+salida de red de la Api y probar un túnel real. Diseño:
+[salida de red restringida](../specs/2026-12-13-salida-de-red-restringida-design.md).
+
+**Decisión del titular (2026-12-13):** se hace antes de que una instalación de cliente conecte su primera base externa
+real, junto con la prueba del túnel real, y no ahora.
+- **Por qué no ahora:** no hay bases externas conectadas, y el código ya impide que la contraseña llegue a otro servidor.
+  Además, restringir la red obliga a crear un entorno nuevo por instalación, con otra dirección.
+- **Para no olvidarlo:** un recordatorio semanal en el calendario del titular lo mantiene a la vista hasta cerrarlo.
+
+**Decisiones abiertas**, que se toman al empezar:
+- **D1:** dominio propio del cliente en la misma mudanza, para que la dirección no vuelva a cambiar (recomendado).
+- **D2:** IP de salida fija con NAT Gateway, sólo si un cliente quiere abrir su firewall a esa IP.
+- **D3:** candado en la app: la Api no deja guardar ni probar una conexión externa si la instalación no declara la salida
+  restringida. Convierte el recordatorio en una regla, y lleva tablero primero.
+
+| Tarea | Qué | Estado |
+|---|---|---|
+| T1 | `provision-azure.sh`: red, subred, NSG y entorno con red; copia de los secretos de la Api anterior; prueba con `az` simulado | Pendiente |
+| T2 | Dev primero: mudanza y las comprobaciones de la sección 5 del diseño | Pendiente |
+| T3 | Prueba del túnel real: SQL Server real, DNS, TLS, certificado fijo y credencial de lectura | Pendiente |
+| T4 | La instalación del cliente que va a conectar su base, en una ventana acordada (con D1, si se decide) | Pendiente |
+| T5 | Al día: despliegue, receta del túnel, regla de Bases externas y enmienda de cierre del ADR 0041 | Pendiente |
+| T6 | Borrar el recordatorio semanal del calendario | Pendiente |

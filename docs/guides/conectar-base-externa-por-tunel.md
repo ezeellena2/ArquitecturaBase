@@ -4,6 +4,11 @@ Estado: **receta operativa del módulo `ExternalDatabases`** ([plan maestro, Eta
 
 Cómo conectar una instalación en Azure (o tu máquina local de desarrollo) contra **uno o varios servidores SQL Server externos** —ya sea un servidor físico Windows en la red local de una oficina detrás de NAT/IP dinámica o un VPS Windows Server en cualquier proveedor— **sin abrir puertos entrantes en firewalls** y garantizando acceso exclusivo de solo lectura.
 
+> **Antes del primer túnel real de una instalación:** restringí la salida de red de su Api
+> ([diseño](../specs/2026-12-13-salida-de-red-restringida-design.md),
+> [AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Es lo que contiene la redirección del login que
+> describe el paso 1. Hasta entonces, el túnel sirve para probar con servidores propios.
+
 > **Regla de repositorios públicos:** jamás guardes nombres de clientes, dominios de túneles reales, IPs privadas o públicas, usuarios SQL, tokens de Cloudflare ni cadenas de conexión en archivos del repositorio. Todo valor real vive en Cloudflare Zero Trust, en los secretos de la Container App de esa instalación y cifrado con `ExternalDatabases:SecretProtection` en su base PostgreSQL.
 
 ---
