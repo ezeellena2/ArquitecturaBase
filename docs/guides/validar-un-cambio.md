@@ -144,6 +144,11 @@ Un aviso inesperado del arnés se investiga. No silenciar consolas, quitar handl
 aumentar tolerancias ni actualizar capturas solo para obtener verde. Si no se resuelve en el momento,
 queda una línea en la deuda del plan.
 
+**Un commit por ticket.** Cada commit lleva la clave de su ticket en el mensaje (`(AB-123)`) y sólo los
+archivos de ese ticket; un desarrollo largo se parte en cortes, un commit por corte. Un commit que junta
+varios tickets o archivos ajenos («avances») deja a Jira sin evidencia y a la revisión sin cómo atribuir
+el arreglo. Al cerrar, el comentario del ticket nombra sus commits.
+
 La entrega explica, en proporción al cambio:
 
 - **Cambio y encaje:** comportamiento resultante, responsabilidad y patrón existente utilizado;
