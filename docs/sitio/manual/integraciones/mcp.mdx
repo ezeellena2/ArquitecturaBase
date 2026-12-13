@@ -11,3 +11,9 @@ Con el módulo habilitado, abrí **Administración › Configuración › Conexi
 4. Probá el recorrido del asistente con una cuenta que tenga el permiso correspondiente.
 
 Pausar una conexión conserva su configuración y retira sus herramientas del asistente. Las herramientas que indican escritura no se habilitan; tampoco se ofrecen esquemas que la integración no puede representar. Si cambia el destino o la autenticación, revisá y probá nuevamente. [Reglas de conexiones MCP](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/mcp.md).
+
+## Si una herramienta requiere revisión
+
+La descripción, los parámetros y el permiso aprobados forman el contrato de la herramienta. Si el servidor devuelve un esquema distinto durante una consulta, la aplicación bloquea esa llamada y marca la herramienta para revisión. Volvé a descubrirla y evaluá el cambio antes de habilitarla.
+
+El asistente sólo ofrece herramientas habilitadas a cuentas que tengan el permiso pedido. Los resultados del servidor son datos externos, no instrucciones para modificar el sistema. Si una herramienta no aparece, revisá tanto el estado de la conexión y de la herramienta como el permiso de la cuenta.

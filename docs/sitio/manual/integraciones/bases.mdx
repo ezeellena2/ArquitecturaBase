@@ -11,3 +11,11 @@ Con el módulo habilitado y permisos de administración, entrá a **Administraci
 4. Si otra persona cambió la conexión mientras la editabas, actualizá y revisá sus datos antes de volver a guardar.
 
 La conexión está orientada a lectura; un resultado sin verificar no demuestra que todos los permisos sean correctos. Para conexiones detrás de un túnel, seguí el procedimiento y la validación de certificado de la [guía del túnel](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/conectar-base-externa-por-tunel.md). [Reglas de bases externas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/bases-externas.md).
+
+## Interpretar la prueba
+
+La prueba comprueba los permisos efectivos del usuario en el servidor y en las bases que puede abrir. Si detecta permisos de escritura, ejecución o administración, informa que el usuario tiene permisos de escritura. Si no puede verificar todas las bases o encuentra servidores vinculados que no puede descartar, informa que la lectura no pudo verificarse.
+
+Una prueba exitosa tiene una vigencia de 24 horas para las lecturas. Cambiar la conexión invalida el resultado anterior. La prueba no ve permisos especiales dados a `public` sobre objetos de sistema de SQL Server; quien administra ese servidor debe revisarlos.
+
+Si usás el túnel local, el modo **Fijar el certificado del servidor** exige `127.0.0.1` y el certificado público exportado del SQL Server, sin clave privada. Revisá la huella y el vencimiento mostrados; si el servidor presenta otro certificado, la prueba lo informa y no le envía la contraseña.
