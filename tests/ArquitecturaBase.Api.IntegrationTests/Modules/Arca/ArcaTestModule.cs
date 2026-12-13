@@ -12,6 +12,11 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca;
 
 internal sealed class ArcaTestModule : IApiTestModule
 {
+    public IReadOnlyCollection<string> WholeTables => ["ArcaConnections"];
+
+    // AB-348: la corrida en curso del robot.
+    public IReadOnlyCollection<string> KnownUnindexedReads => ["/api/arca/connection/robot-runs/current → ArcaRobotRuns"];
+
     public IReadOnlyCollection<string> Routes =>
     [
         "GET /api/arca/connection", "POST /api/arca/connection/certificate-requests", "GET /api/arca/connection/certificate-requests/current",

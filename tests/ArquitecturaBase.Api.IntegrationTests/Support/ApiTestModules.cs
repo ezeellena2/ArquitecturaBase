@@ -11,6 +11,12 @@ internal interface IApiTestModule
     void ConfigureServices(ApiFactory factory, IServiceCollection services);
     Task ConfigureSchemaAsync(ApplicationDbContext db, CancellationToken cancellationToken) => Task.CompletedTask;
     IReadOnlyCollection<string> Routes { get; }
+
+    /// <summary>R1: las tablas del módulo que se leen enteras a propósito, su configuración (<c>QueryIndexPlanTests</c>).</summary>
+    IReadOnlyCollection<string> WholeTables => [];
+
+    /// <summary>R1: las lecturas del módulo que hoy recorren una tabla que crece, «ruta → tabla», cada una con su ticket.</summary>
+    IReadOnlyCollection<string> KnownUnindexedReads => [];
 }
 
 internal static class ApiTestModules

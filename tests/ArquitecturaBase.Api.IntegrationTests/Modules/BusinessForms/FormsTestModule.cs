@@ -17,6 +17,20 @@ internal sealed class FormsTestModule : IApiTestModule
                 cancellationToken);
     }
 
+    // El menú dibuja el árbol de carpetas entero.
+    public IReadOnlyCollection<string> WholeTables => ["FormFolders"];
+
+    // AB-346: aprobaciones por quien corrigió o revisó, diseños activos y catálogos.
+    public IReadOnlyCollection<string> KnownUnindexedReads =>
+    [
+        "/api/forms/approvals → BusinessFormRecords", "/api/forms/approvals → FormReceivedDocuments",
+        "/api/forms/approvals/count → BusinessFormRecords", "/api/forms/approvals/count → FormReceivedDocuments",
+        "/api/forms/definitions → BusinessFormRecords", "/api/forms/definitions → FormReceivedDocuments",
+        "/api/forms/overview → BusinessFormRecords", "/api/forms/overview → FormReceivedDocuments",
+        "/api/forms/definitions → FormDefinitions", "/api/forms/definitions/facets → FormDefinitions",
+        "/api/forms/folders/form-choices → FormDefinitions", "/api/forms/catalogs → BusinessFormCatalogs",
+    ];
+
     public IReadOnlyCollection<string> Routes => [
         "GET /api/forms/recipient-samples", "POST /api/forms/definitions/{id:guid}/recipient-previews", "POST /api/forms/recipient-maximums",
         "GET /api/forms/person-attributes", "POST /api/forms/person-attributes", "PUT /api/forms/person-attributes/{id:guid}",

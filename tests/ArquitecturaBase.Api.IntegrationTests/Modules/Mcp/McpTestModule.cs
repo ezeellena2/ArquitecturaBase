@@ -8,6 +8,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Mcp;
 
 internal sealed class McpTestModule : IApiTestModule
 {
+    public IReadOnlyCollection<string> WholeTables => ["McpConnections"];
+
     public IReadOnlyCollection<string> Routes =>
     [
         "GET /api/mcp/connections",

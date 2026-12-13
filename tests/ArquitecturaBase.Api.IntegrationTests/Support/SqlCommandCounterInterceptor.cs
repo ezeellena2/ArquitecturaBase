@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Support;
 
@@ -115,7 +116,8 @@ public sealed class SqlCommandCounterInterceptor : DbCommandInterceptor, IDbTran
         var parameters = new List<CapturedSqlParameter>(command.Parameters.Count);
         foreach (DbParameter parameter in command.Parameters)
         {
-            parameters.Add(new CapturedSqlParameter(parameter.ParameterName, parameter.Value, parameter.DbType));
+            parameters.Add(new CapturedSqlParameter(
+                parameter.ParameterName, parameter.Value, parameter.DbType, (parameter as NpgsqlParameter)?.Clone()));
         }
 
         session.AddCommand(new CapturedSqlCommand(command.CommandText, parameters, duration));
@@ -132,7 +134,8 @@ public sealed class SqlCommandCounterInterceptor : DbCommandInterceptor, IDbTran
     }
 }
 
-public sealed record CapturedSqlParameter(string ParameterName, object? Value, DbType DbType);
+/// <summary>Un parámetro capturado; <paramref name="Original"/> conserva el tipo exacto de Npgsql para volver a planear la sentencia.</summary>
+public sealed record CapturedSqlParameter(string ParameterName, object? Value, DbType DbType, NpgsqlParameter? Original = null);
 
 public sealed record CapturedSqlCommand(
     string CommandText,

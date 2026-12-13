@@ -6,6 +6,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
 
 internal sealed class ExternalDatabasesTestModule : IApiTestModule
 {
+    public IReadOnlyCollection<string> WholeTables => ["ExternalDatabaseConnections"];
+
     public IReadOnlyCollection<string> Routes =>
     [
         "GET /api/external-databases",
