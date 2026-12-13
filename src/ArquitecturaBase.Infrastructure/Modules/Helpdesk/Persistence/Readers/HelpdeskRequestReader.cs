@@ -50,10 +50,12 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         var query = dbContext.Set<HelpdeskRequest>().AsNoTracking();
         if (requesterUserId is { } requester)
         {
-            // A system request (phase 6) belongs to no one: it only comes in «De todos», even for whoever follows it.
-            query = query.Where(row => row.Origin != HelpdeskRequestOrigin.System
-                && (row.RequesterUserId == requester
-                    || dbContext.Set<HelpdeskRequestFollower>().Any(follower => follower.RequestId == row.Id && follower.UserId == requester)));
+            // A system request (phase 6) belongs to no one: it only comes in «De todos», even for whoever follows it. The own and
+            // the followed are two indexed reads joined by id: an OR between them reads the whole table (R1, AB-347).
+            var own = dbContext.Set<HelpdeskRequest>().Where(row => row.RequesterUserId == requester).Select(row => row.Id);
+            var followed = dbContext.Set<HelpdeskRequestFollower>().Where(follower => follower.UserId == requester).Select(follower => follower.RequestId);
+            var visible = own.Concat(followed);
+            query = query.Where(row => row.Origin != HelpdeskRequestOrigin.System && visible.Contains(row.Id));
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))

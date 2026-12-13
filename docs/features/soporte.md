@@ -503,7 +503,8 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
 - **Seguidores (`HelpdeskRequestFollowers`):** una fila por `(RequestId, UserId)` único, en cascada con el pedido y con su
   propio `NewsAtUtc`. `SyncTicket` y `MarkDeletedInJira` marcan `NewsAtUtc` en el pedido y en todos sus seguidores.
 - **«Mis pedidos» y el detalle:** `scope=mine` lista los pedidos propios y los seguidos, con `requesterName` (salvo una
-  cuenta sin nombre), y
+  cuenta sin nombre); los lee por índice como dos lecturas unidas por id, porque un `OR` entre ellas recorre la tabla
+  entera (R1, AB-347), y
   calcula `hasNews` para quien lista (el del pedido si es propio; el de su fila de seguidor si lo sigue). Abrir el detalle
   borra en su único límite lo nuevo de quien pidió (`MarkSeen`) o de ese seguidor (`MarkSeenBy`) sólo si coincide con lo
   leído. El detalle suma `isFollowing`, `canJoin` (abierto, no propio y sin seguir) y `canReply` (propio o seguido, con
