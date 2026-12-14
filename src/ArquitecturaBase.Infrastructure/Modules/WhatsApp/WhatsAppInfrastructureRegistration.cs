@@ -77,6 +77,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddScoped<IWhatsAppMessageRepository, WhatsAppMessageRepository>();
         services.AddScoped<IWhatsAppAssistantReader, WhatsAppAssistantReader>();
         services.AddScoped<IWhatsAppAssistantRepository, WhatsAppAssistantRepository>();
+        services.AddScoped<IWhatsAppConversationalLoadReader, WhatsAppConversationalLoadReader>();
         services.AddScoped<IWhatsAppAssistantAgentReader, WhatsAppAssistantAgentReader>();
         services.AddScoped<IWhatsAppAssistantAgentRepository, WhatsAppAssistantAgentRepository>();
         services.AddScoped<IWhatsAppSettingsReader, WhatsAppSettingsReader>();

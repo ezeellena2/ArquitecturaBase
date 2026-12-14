@@ -1,0 +1,22 @@
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
+
+internal sealed class WhatsAppConversationalLoadReader(ApplicationDbContext db) : IWhatsAppConversationalLoadReader
+{
+    private IQueryable<WhatsAppConversationalLoad> Loads() => db.Set<WhatsAppConversationalLoad>().AsNoTracking();
+
+    // The values are encrypted (H16): the entity reads them back, and the row of the capture is made from it.
+    public async Task<WhatsAppConversationalLoadCaptureRow?> FindConfirmingAsync(Guid contactId, CancellationToken cancellationToken) =>
+        await Loads().Where(load => load.ContactId == contactId && load.State == WhatsAppConversationalLoadState.Confirming)
+            .SingleOrDefaultAsync(cancellationToken) is { } load ? WhatsAppConversationalLoadCaptureRow.From(load) : null;
+
+    public async Task<IReadOnlyList<Guid>> ListExpiredContactsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+        await Loads().Where(load => (load.State == WhatsAppConversationalLoadState.InProgress || load.State == WhatsAppConversationalLoadState.Paused)
+                && load.ExpiresAtUtc <= nowUtc)
+            .OrderBy(load => load.ExpiresAtUtc).ThenBy(load => load.Id).Select(load => load.ContactId).Take(limit).ToListAsync(cancellationToken);
+}

@@ -25,6 +25,20 @@ internal sealed class WhatsAppRecordOriginReader(ApplicationDbContext dbContext,
                 SharedContact=shared.Contact is {} contact?new(contact.AtUtc,contact.FieldIds):null,
                 ResentAtUtc=resent.GetValueOrDefault(row.Id)??[],
             };
+        }).Concat(await ConversationalAsync(sourceReceiptIds,canOpenConversation,cancellationToken)).ToArray();
+    }
+    // AB-338, rule 6: a response loaded conversing comes from the receipt of its confirmed load: sent by the assistant, from the person's
+    // chat, when the load started. A rejected receipt has no response, so only the confirmed one counts.
+    private async Task<IReadOnlyList<StructuredRecordOrigin>> ConversationalAsync(IReadOnlyCollection<Guid> sourceReceiptIds,bool canOpenConversation,CancellationToken cancellationToken)
+    {
+        var rows=await (from load in dbContext.Set<WhatsAppConversationalLoad>().AsNoTracking()
+            where sourceReceiptIds.Contains(load.ReceiptId) && load.State==WhatsAppConversationalLoadState.Confirmed
+            join contact in dbContext.Set<WhatsAppContact>() on load.ContactId equals contact.Id
+            select new {load.ReceiptId,load.ContactId,contact.WaId,load.CreatedAtUtc}).ToListAsync(cancellationToken);
+        return rows.Select(row=>{
+            var phone=phones.Parse(null,row.WaId is null?null:"+"+row.WaId);
+            return new StructuredRecordOrigin(row.ReceiptId,"phone",null,null,row.CreatedAtUtc,canOpenConversation?row.ContactId:null,
+                phone.IsSuccess?phones.Mask(phone.Value):null,"Assistant");
         }).ToArray();
     }
     // A send of W1-A has more outgoing messages than its Flow: the location request and, if optional, its skip button. A resend of W3

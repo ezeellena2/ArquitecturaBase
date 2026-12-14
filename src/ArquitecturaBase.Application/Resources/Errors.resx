@@ -795,4 +795,14 @@
   <data name="Forms.Conversation.ReadingTooLarge" xml:space="preserve">
     <value>El formulario lleno no entra en lo que lee el asistente. Bajá el largo máximo de las preguntas más largas.</value>
   </data>
+  <data name="WhatsApp.ConversationalLoad.StaleSummary" xml:space="preserve"><value>Ese resumen ya cambió. Usá el último.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotInProgress" xml:space="preserve"><value>La carga ya no está en curso.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotPaused" xml:space="preserve"><value>Sólo se descarta una carga en pausa, con la conversación en atención manual.</value></data>
+  <data name="WhatsApp.ConversationalLoad.Expired" xml:space="preserve"><value>La carga venció.</value></data>
+  <data name="WhatsApp.ConversationalLoad.ReceiptMismatch" xml:space="preserve"><value>Se está confirmando otro resumen de la carga.</value></data>
+  <data name="WhatsApp.ConversationalLoad.RevisionConflict" xml:space="preserve"><value>La carga cambió. Volvé a cargarla.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotFound" xml:space="preserve"><value>La conversación no tiene una carga en curso.</value></data>
+  <data name="WhatsApp.ConversationalLoad.InvalidValues" xml:space="preserve"><value>Los valores o los archivos de la carga no son válidos.</value></data>
+  <data name="WhatsApp.ConversationalLoad.FileUnavailable" xml:space="preserve"><value>Un archivo de la carga ya no está guardado.</value></data>
+  <data name="WhatsApp.ConversationalLoad.LinkChanged" xml:space="preserve"><value>La cuenta de la conversación cambió.</value></data>
 </root>

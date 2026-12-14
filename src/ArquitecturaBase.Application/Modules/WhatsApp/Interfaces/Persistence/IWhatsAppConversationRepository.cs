@@ -19,6 +19,14 @@ public interface IWhatsAppConversationRepository
     /// </summary>
     Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime nowUtc, CancellationToken cancellationToken);
     Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoffUtc, CancellationToken cancellationToken);
+    /// <summary>
+    /// AB-338: the conversation's load in course, paused or being confirmed (at most one), and a load by its id; tracked to change them,
+    /// after the lock of the contact (<see cref="GetForUpdateAsync"/>), which serializes every change of a load.
+    /// </summary>
+    Task<WhatsAppConversationalLoad?> GetActiveLoadAsync(Guid contactId, CancellationToken cancellationToken) =>
+        Task.FromResult<WhatsAppConversationalLoad?>(null);
+    Task<WhatsAppConversationalLoad?> GetLoadAsync(Guid loadId, CancellationToken cancellationToken) =>
+        Task.FromResult<WhatsAppConversationalLoad?>(null);
     void Add(WhatsAppReadState state);
     void Add(WhatsAppOutgoingMessage outgoing);
 }

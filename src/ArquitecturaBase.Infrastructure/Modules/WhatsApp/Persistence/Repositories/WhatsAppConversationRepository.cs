@@ -23,6 +23,27 @@ internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbCont
         return rows.SingleOrDefault();
     }
 
+    // AB-338: the row of a load, after the lock of its contact; one this scope read before and did not change is reloaded.
+    public Task<WhatsAppConversationalLoad?> GetActiveLoadAsync(Guid contactId, CancellationToken cancellationToken) =>
+        LoadAsync(dbContext.Set<WhatsAppConversationalLoad>().FromSql($"""
+            SELECT * FROM "WhatsAppConversationalLoads"
+            WHERE "ContactId" = {contactId} AND "State" IN ('InProgress', 'Paused', 'Confirming')
+            FOR NO KEY UPDATE
+            """), cancellationToken);
+
+    public Task<WhatsAppConversationalLoad?> GetLoadAsync(Guid loadId, CancellationToken cancellationToken) =>
+        LoadAsync(dbContext.Set<WhatsAppConversationalLoad>().FromSql($"""
+            SELECT * FROM "WhatsAppConversationalLoads" WHERE "Id" = {loadId} FOR NO KEY UPDATE
+            """), cancellationToken);
+
+    private async Task<WhatsAppConversationalLoad?> LoadAsync(IQueryable<WhatsAppConversationalLoad> query, CancellationToken cancellationToken)
+    {
+        dbContext.RequireTransaction();
+        var load = (await query.ToListAsync(cancellationToken)).SingleOrDefault();
+        if (load is not null && dbContext.Entry(load).State == EntityState.Unchanged) await dbContext.Entry(load).ReloadAsync(cancellationToken);
+        return load;
+    }
+
     public Task<WhatsAppReadState?> GetReadStateAsync(Guid contactId, Guid operatorUserId, CancellationToken cancellationToken) =>
         dbContext.Set<WhatsAppReadState>().SingleOrDefaultAsync(item => item.ContactId == contactId && item.OperatorUserId == operatorUserId, cancellationToken);
 
