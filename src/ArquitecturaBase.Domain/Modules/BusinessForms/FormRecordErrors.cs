@@ -29,6 +29,7 @@ public static class FormRecordErrors
     public static readonly Error NotANumber = Error.Validation("Forms.Record.NotANumber", "The value is not a number the question takes.");
     public static readonly Error NotYesOrNo = Error.Validation("Forms.Record.NotYesOrNo", "The value is neither yes nor no.");
     public static readonly Error TooLong = Error.Validation("Forms.Record.TooLong", "The value is longer than the question takes.");
+    public static readonly Error NotStorable = Error.Validation("Forms.Record.NotStorable", "The value has characters that cannot be saved.");
     public static readonly Error NotAsked = Error.Validation("Forms.Record.NotAsked", "The question is not asked now: it is hidden, computed or not loaded by conversing.");
     public static readonly Error AnswerRequired = Error.Validation("Forms.Record.AnswerRequired", "The question is required and cannot be left empty.");
     public static readonly Error ReplayConflict = Error.Conflict("Forms.Record.ReplayConflict", "This Flow session was already used with a different response.");

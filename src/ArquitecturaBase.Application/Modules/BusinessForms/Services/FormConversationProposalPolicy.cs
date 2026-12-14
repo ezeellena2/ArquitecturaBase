@@ -13,8 +13,11 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 /// by FieldId and is translated to the question's key; it is taken in the proposal mode of the one validator, or left out with the code
 /// of why, and what was not changed stays. An option is taken by its id or, as the person said it, by the words of its name among what
 /// that question offers that person (FormNameWords): the name said whole, or the one option that has every word said; none or
-/// several leave it out. The option a catalog question starts with (IV1-A) fills it while nobody answered it. Conditions and
-/// calculations are the server's. It never saves: the capture checks everything again when the person confirms.
+/// several leave it out. In a catalog longer than what is compared, only the name said whole takes an option (the search does not
+/// fold accents): some of its words ask. The option a catalog question starts with (IV1-A) fills it on the load's first proposal and
+/// is marked while it stays; emptied, it stays empty. Only what the person changed now is told as not taken. Conditions and
+/// calculations are the server's, and the reading leaves out what a condition hides. It never saves: the capture checks everything
+/// again when the person confirms.
 /// </summary>
 internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, FormEntryCatalogPolicy catalogs)
 {
@@ -35,6 +38,7 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
         var answers = request.Answers.Where(answer => loose.Any(question => question.Key == answer.Key))
             .ToDictionary(answer => answer.Key, answer => answer.Value, StringComparer.Ordinal);
         var problems = new Dictionary<Guid, string>();
+        var asked = request.Changes.Select(change => change.FieldId).ToHashSet();
         foreach (var change in request.Changes)
         {
             var question = loose.FirstOrDefault(candidate => candidate.FieldId == change.FieldId);
@@ -43,7 +47,7 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
             else if (taken.Value is { } value) answers[question!.Key] = value;
             else answers.Remove(question!.Key);
         }
-        var defaults = loose.Where(question => question.Source?.Default is not null && !answers.ContainsKey(question.Key))
+        var defaults = loose.Where(question => request.Starting && question.Source?.Default is not null && !answers.ContainsKey(question.Key))
             .ToDictionary(question => question.Key, question => question.Source!.Default!.Value.ToString("D"), StringComparer.Ordinal);
         foreach (var (key, value) in defaults) answers[key] = value;
 
@@ -60,7 +64,9 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
             foreach (var (problem, question) in failed)
             {
                 answers.Remove(question!.Key);
-                if (!defaults.ContainsKey(question.Key)) problems.TryAdd(question.FieldId, Reason(question, problem.Error, check.Answers));
+                // A value the server takes out (an option no longer offered) is no answer of the person: its question is asked again.
+                if (!defaults.ContainsKey(question.Key) && asked.Contains(question.FieldId))
+                    problems.TryAdd(question.FieldId, Reason(question, problem.Error, check.Answers));
             }
         }
 
@@ -80,11 +86,13 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
             var options = answer is null && question.Type == "choice" ? await OptionsAsync(question, context, ct) : null;
             lines.Add(new(question.FieldId, question.Key, question.Type, context.Text(question.Label), Section(schema, index, context),
                 question.Required && question.Calculation is null, display,
-                defaults.TryGetValue(question.Key, out var start) && answers.GetValueOrDefault(question.Key) == start,
+                question.Source?.Default is { } start && answers.GetValueOrDefault(question.Key) == start.ToString("D"),
                 question.Calculation is not null, options));
         }
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson);
-        return new(FormConversationReadingPolicy.Build(name, schema.Questions, version.Culture, request.Culture, reading), answers, lines,
+        IReadOnlyList<CanonicalFormField> visible = [.. schema.Questions.Where(question =>
+            question.ShowWhen is not { } showWhen || FormRecordAnswerPolicy.Shown(showWhen, check.Answers))];
+        return new(FormConversationReadingPolicy.Build(name, visible, version.Culture, request.Culture, reading), answers, lines,
             problems.Select(problem => new StructuredConversationProblem(problem.Key, problem.Value)).ToArray());
     }
 
@@ -107,8 +115,9 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
             var choice = await ChooseAsync(question, trimmed, context, ct);
             return choice.IsSuccess ? choice.Value : choice.Error;
         }
-        return FormAnswerTypeIndex.Find(question.Type)?.Answer(question, trimmed, []) is { IsSuccess: true }
-            ? trimmed : Reason(question.Type);
+        if (FormAnswerTypeIndex.Find(question.Type)?.Answer(question, trimmed, []) is { IsSuccess: true }) return trimmed;
+        // A text is refused for its length or for characters that cannot be saved.
+        return question.Type is "shortText" or "longText" && trimmed.Length <= question.MaxLength ? FormRecordErrors.NotStorable : Reason(question.Type);
     }
 
     private async Task<Result<string>> ChooseAsync(CanonicalFormField question, string value, Context context, CancellationToken ct)
@@ -116,21 +125,28 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
         if (Guid.TryParseExact(value, "D", out var id)) return id.ToString("D");
         var words = FormNameWords.Of(value, NoIgnoredWords);
         if (words.Count == 0) return FormRecordErrors.NotAnOption;
-        var candidates = question.Source?.Catalog is null
-            ? (question.Options ?? []).Select(option => (Id: option.ChoiceId, Title: context.Text(option.Label))).ToArray()
+        var (candidates, whole) = question.Source?.Catalog is null
+            ? ((question.Options ?? []).Select(option => (Id: option.ChoiceId, Title: context.Text(option.Label))).ToArray(), true)
             : await CatalogCandidatesAsync(question, value, context, ct);
         // The name said whole, or else the one option whose name has every word said.
         var exact = candidates.Where(candidate => FormNameWords.Of(candidate.Title, NoIgnoredWords).SetEquals(words)).ToArray();
         var chosen = exact.Length > 0 ? exact
             : candidates.Where(candidate => words.IsSubsetOf(FormNameWords.Of(candidate.Title, NoIgnoredWords))).ToArray();
+        if (!whole && chosen.Length > 0)
+        {
+            // Not every option was compared and the search does not fold accents: only the name as it is written is sure.
+            var written = candidates.Where(candidate => string.Equals(candidate.Title.Trim(), value, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return written.Length == 1 ? written[0].Id.ToString("D") : FormRecordErrors.AmbiguousOption;
+        }
         return chosen.Length switch { 1 => chosen[0].Id.ToString("D"), 0 => FormRecordErrors.NotAnOption, _ => FormRecordErrors.AmbiguousOption };
     }
 
     // What the question offers the person that the words could name: what its search finds and its first options, compared here
-    // because the search does not fold accents.
-    private async Task<(Guid Id, string Title)[]> CatalogCandidatesAsync(CanonicalFormField question, string value, Context context,
-        CancellationToken ct)
+    // because the search does not fold accents, and whether those were all its options. At most five reads of the catalog.
+    private async Task<((Guid Id, string Title)[] Candidates, bool Whole)> CatalogCandidatesAsync(CanonicalFormField question, string value,
+        Context context, CancellationToken ct)
     {
+        var whole = false;
         var found = new Dictionary<Guid, string>();
         var searched = await catalogs.ListAsync(context.Request.ActorUserId, question, context.Culture,
             new ListFormEntryOptionsRequest { Search = value, Page = 1, PageSize = ListFormEntryOptionsRequest.MaximumPageSize }, ct);
@@ -141,9 +157,13 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
                 new ListFormEntryOptionsRequest { Page = page, PageSize = ListFormEntryOptionsRequest.MaximumPageSize }, ct);
             if (listed.IsFailure) break;
             foreach (var item in listed.Value.Items) found.TryAdd(item.Id, item.Title);
-            if (listed.Value.Items.Count < ListFormEntryOptionsRequest.MaximumPageSize) break;
+            if (listed.Value.Items.Count < ListFormEntryOptionsRequest.MaximumPageSize)
+            {
+                whole = true;
+                break;
+            }
         }
-        return found.Select(item => (item.Key, item.Value)).ToArray();
+        return (found.Select(item => (item.Key, item.Value)).ToArray(), whole);
     }
 
     // Up to ten options to ask a question with, as that person is offered them; null with more.

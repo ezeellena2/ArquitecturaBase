@@ -42,10 +42,15 @@ public sealed class FormConversationProposalTests
 
     private static string CatalogKey(FormEntryFixture fixture) => "field_" + fixture.FieldId.ToString("N");
 
+    // A load without values is the one starting: its first proposal fills the option a catalog question starts with.
     private static Task<StructuredConversationProposal?> Propose(FormEntryFixture fixture, Dictionary<string, string> answers,
+        params (Guid FieldId, string? Value)[] changes) => Propose(fixture, answers, answers.Count == 0, changes);
+
+    private static Task<StructuredConversationProposal?> Propose(FormEntryFixture fixture, Dictionary<string, string> answers, bool starting,
         params (Guid FieldId, string? Value)[] changes) =>
         fixture.Proposals.ProposeAsync(new(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.Actor, "es", answers,
-            new Dictionary<Guid, IReadOnlyList<string>>(), changes.Select(change => new StructuredConversationChange(change.FieldId, change.Value)).ToArray()), Ct);
+            new Dictionary<Guid, IReadOnlyList<string>>(), changes.Select(change => new StructuredConversationChange(change.FieldId, change.Value)).ToArray())
+        { Starting = starting }, Ct);
 
     [Fact]
     public async Task Each_change_is_taken_by_its_question_kept_by_its_key_and_shown_as_the_person_reads_it()
@@ -143,7 +148,8 @@ public sealed class FormConversationProposalTests
         var proposal = await Propose(fixture, new() { [CatalogKey(fixture)] = turnedOff.Id.ToString("D") });
 
         Assert.Empty(proposal!.Answers);
-        Assert.Equal(FormRecordErrors.NotAnOption.Code, Assert.Single(proposal.Problems).Code);
+        // Not something the person said now: it is not told as a value not taken, the question is just asked again.
+        Assert.Empty(proposal.Problems);
         var line = Assert.Single(proposal.Lines);
         Assert.Null(line.Display);
         Assert.Null(line.Options);
@@ -169,7 +175,9 @@ public sealed class FormConversationProposalTests
         Assert.False(computed.Required);
         Assert.Equal("7,5", computed.Display);
         Assert.Equal(FormRecordErrors.NotAsked.Code, Assert.Single(proposal.Problems, problem => problem.FieldId == total.FieldId).Code);
-        Assert.Equal(FormRecordErrors.NotAsked.Code, Assert.Single(proposal.Problems, problem => problem.FieldId == how.FieldId).Code);
+        Assert.DoesNotContain(proposal.Problems, problem => problem.FieldId == how.FieldId);
+        // The reading the assistant gets does not offer what is hidden.
+        Assert.DoesNotContain(proposal.Reading.Questions, question => question.FieldId == how.FieldId);
     }
 
     [Fact]
@@ -205,5 +213,56 @@ public sealed class FormConversationProposalTests
         var proposal = await Propose(fixture, []);
 
         Assert.Equal([null, "Costos", "Costos"], proposal!.Lines.Select(line => line.Section));
+    }
+
+    [Fact]
+    public async Task The_option_it_starts_with_stays_marked_while_nobody_changes_it_and_an_optional_one_can_be_emptied()
+    {
+        var what = Question("what", "shortText", true, "Qué pasó");
+        using var fixture = Fixture(null, what);
+        var general = fixture.AddItem("General", 1);
+        var schema = FormDraftPolicy.Read<FormVersionSchema>(fixture.SchemaJson!);
+        fixture.SchemaJson = JsonSerializer.Serialize(schema with
+        {
+            Questions = schema.Questions.Select(question => question.FieldId == fixture.FieldId
+                ? question with { Source = question.Source! with { Default = general.Id } } : question).ToArray(),
+        }, JsonSerializerOptions.Web);
+
+        var started = await Propose(fixture, [], (what.FieldId, "Se rompió"));
+        var again = await Propose(fixture, started!.Answers.ToDictionary(), starting: false);
+        var emptied = await Propose(fixture, started.Answers.ToDictionary(), starting: false, (fixture.FieldId, null));
+        var later = await Propose(fixture, emptied!.Answers.ToDictionary(), starting: false);
+
+        Assert.True(Assert.Single(again!.Lines, line => line.FieldId == fixture.FieldId).IsDefault);
+        Assert.False(emptied.Answers.ContainsKey(CatalogKey(fixture)));
+        Assert.False(later!.Answers.ContainsKey(CatalogKey(fixture)));
+        Assert.Null(Assert.Single(later.Lines, line => line.FieldId == fixture.FieldId).Display);
+    }
+
+    [Fact]
+    public async Task In_a_catalog_longer_than_what_is_compared_only_its_whole_name_takes_an_option_and_some_of_its_words_ask()
+    {
+        using var fixture = Fixture(null);
+        for (var index = 1; index <= 210; index++) fixture.AddItem("Lugar " + index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture), index);
+        var north = fixture.AddItem("Sucursal Norte", 300);
+
+        var some = await Propose(fixture, [], (fixture.FieldId, "norte"));
+        var whole = await Propose(fixture, [], (fixture.FieldId, "sucursal norte"));
+
+        Assert.Equal(FormRecordErrors.AmbiguousOption.Code, Assert.Single(some!.Problems).Code);
+        Assert.Equal(north.Id.ToString("D"), whole!.Answers[CatalogKey(fixture)]);
+    }
+
+    [Fact]
+    public async Task A_text_that_cannot_be_saved_is_not_said_to_be_too_long()
+    {
+        var what = Question("what", "shortText", true, "Qué pasó", maxLength: 10);
+        using var fixture = Fixture(null, what);
+
+        var unsaved = await Propose(fixture, [], (what.FieldId, "ho\u0000la"));
+        var longer = await Propose(fixture, [], (what.FieldId, "una frase demasiado larga"));
+
+        Assert.Equal(FormRecordErrors.NotStorable.Code, Assert.Single(unsaved!.Problems).Code);
+        Assert.Equal(FormRecordErrors.TooLong.Code, Assert.Single(longer!.Problems).Code);
     }
 }

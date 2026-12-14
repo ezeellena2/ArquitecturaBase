@@ -392,6 +392,7 @@
   <data name="Forms.Record.NotANumber" xml:space="preserve"><value>No es un número que tome la pregunta.</value></data>
   <data name="Forms.Record.NotYesOrNo" xml:space="preserve"><value>No es sí ni no.</value></data>
   <data name="Forms.Record.TooLong" xml:space="preserve"><value>Es más largo de lo que admite la pregunta.</value></data>
+  <data name="Forms.Record.NotStorable" xml:space="preserve"><value>Tiene caracteres que no se pueden guardar.</value></data>
   <data name="Forms.Record.NotAsked" xml:space="preserve"><value>Esa pregunta no se completa ahora.</value></data>
   <data name="Forms.Record.AnswerRequired" xml:space="preserve"><value>Es obligatoria y no puede quedar vacía.</value></data>
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Revisá la cuenta: los números no dan. Copiala del comprobante.</value></data>

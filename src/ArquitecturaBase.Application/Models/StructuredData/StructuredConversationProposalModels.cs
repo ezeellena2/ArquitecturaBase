@@ -7,6 +7,9 @@ public sealed record StructuredConversationProposalRequest(Guid DefinitionId, Gu
     IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<Guid, IReadOnlyList<string>> Files,
     IReadOnlyList<StructuredConversationChange> Changes)
 {
+    /// <summary>The load's first proposal: only then the option a catalog question starts with fills it, so emptying it stays.</summary>
+    public bool Starting { get; init; }
+
     public override string ToString() => "StructuredConversationProposalRequest { Content = [REDACTED] }";
 }
 
