@@ -192,6 +192,10 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
                 .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
                 .ConfigureTestServices(services =>
                 {
+                    // As the second host: the collection's fake clock only moves when a test advances it, so late in a long run a
+                    // code issued with it is already expired for the real clock and is dropped instead of sent.
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(TimeProvider.System);
                     services.AddHttpClient(WhatsAppInfrastructureRegistration.HttpClientName)
                         .ConfigurePrimaryHttpMessageHandler(() => firstMeta);
                     services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(
