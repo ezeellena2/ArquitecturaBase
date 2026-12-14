@@ -436,7 +436,10 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     `6cd6ce48c` (archivos preguntados, «(revisá)» contra lo escrito, «(cambió)» en lo deducido, escape y sangría, más de 4.096,
     más de seis mensajes deriva), `e180cbb79` (opción inicial con `Starting`, catálogos de más de 200, «No tomé» sólo de lo
     cambiado, lectura sin lo oculto, `NotStorable`), `cae2d6957` (la ráfaga con agente, el tope al volver de una persona) y
-    `GetBySourceAsync` con el ordinal 0; diseño del front `b86ca4a6`. **Queda para la parte 4** (la sesión se cerró por contexto
+    `GetBySourceAsync` con el ordinal 0; diseño del front `b86ca4a6`. Hallazgo de AB-367 al cerrar: la guarda de salida
+    (`WhatsAppOutgoingSendGuard.ValidateAssistantContentAsync`) no reconocía los botones de la carga (`FORM_CONVERSATION:` y
+    `FORM_LOAD_ANSWER:`), así que ningún resumen ni pregunta con opciones salía a Meta; lo arregla AB-367 con su prueba que manda
+    de verdad. **Queda para la parte 4** (la sesión se cerró por contexto
     y cupo): el toque `FORM_LOAD_ANSWER:` decodificado por el servidor sin el modelo (el id lleva pregunta y valor; el despacho
     devuelve el trabajo sin operación y lo completa como `CompleteConfiguredAsync`; uno viejo contesta como botón viejo), la nota
     de cancelación en el ordinal libre, y B1 a B3 (empezar desde la propuesta, CC-D10 con el resumen, los textos de guardada con
