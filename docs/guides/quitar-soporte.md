@@ -63,6 +63,8 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
      configuración a medias, el secreto del token y los valores `Helpdesk__*` de la Container App; en
      [despliegue](despliegue.md), lo que nombre a `Helpdesk:*`; en `docs/deploy/README.md`, la fila de
      `HELPDESK_JIRA_*` y la trampa de Soporte, y en `docs/deploy/azure-dev.md`, el pendiente de renovar el token;
+   - en `tests/ArquitecturaBase.ArchitectureTests/installation-credentials-script.test.sh`, el secreto `helpdesk-jira-token`,
+     `MODULES_HELPDESK_ENABLED` y las variables `HELPDESK_JIRA_*` de sus casos;
    - en `.claude/skills/publicar-en-azure/SKILL.md`, las dos entradas `HELPDESK_JIRA_*` del diccionario y el párrafo de
      Soporte, con el bloque que renueva el token;
    - la configuración externa `Helpdesk:*` del host (user-secrets o variables `Helpdesk__*`) y, en cada Container App, las
