@@ -9,7 +9,9 @@ internal sealed class WhatsAppRecordOriginReader(ApplicationDbContext dbContext,
 {
     public async Task<IReadOnlyList<StructuredRecordOrigin>> ListAsync(IReadOnlyCollection<Guid> sourceReceiptIds,bool canOpenConversation,CancellationToken cancellationToken)
     {
-        var rows=await Rows(sourceReceiptIds).ToListAsync(cancellationToken);
+        var found=await Found(sourceReceiptIds).ToListAsync(cancellationToken);
+        var sessionIds=found.Where(row=>row.IsSession).Select(row=>row.Id).ToArray();
+        List<OriginRow> rows=sessionIds.Length==0?[]:await Rows(sessionIds).ToListAsync(cancellationToken);
         var resent=await ResentAsync([.. rows.Select(row=>row.Id)],cancellationToken);
         return rows.Select(row=>{
             var phone=phones.Parse(null,row.WaId is null?null:"+"+row.WaId);
@@ -25,22 +27,25 @@ internal sealed class WhatsAppRecordOriginReader(ApplicationDbContext dbContext,
                 SharedContact=shared.Contact is {} contact?new(contact.AtUtc,contact.FieldIds):null,
                 ResentAtUtc=resent.GetValueOrDefault(row.Id)??[],
             };
-        }).Concat(await ConversationalAsync(sourceReceiptIds,canOpenConversation,cancellationToken)).ToArray();
+        }).Concat(found.Where(row=>!row.IsSession).Select(row=>{
+            // AB-338, rule 6: a response loaded conversing comes from the receipt of its confirmed load: sent by the assistant, from the
+            // person's chat, when the load started.
+            var phone=phones.Parse(null,row.WaId is null?null:"+"+row.WaId);
+            return new StructuredRecordOrigin(row.Id,"phone",null,null,row.AtUtc,canOpenConversation?row.ContactId:null,
+                phone.IsSuccess?phones.Mask(phone.Value):null,"Assistant");
+        })).ToArray();
     }
-    // AB-338, rule 6: a response loaded conversing comes from the receipt of its confirmed load: sent by the assistant, from the person's
-    // chat, when the load started. A rejected receipt has no response, so only the confirmed one counts.
-    private async Task<IReadOnlyList<StructuredRecordOrigin>> ConversationalAsync(IReadOnlyCollection<Guid> sourceReceiptIds,bool canOpenConversation,CancellationToken cancellationToken)
-    {
-        var rows=await (from load in dbContext.Set<WhatsAppConversationalLoad>().AsNoTracking()
+    // Which receipts are this channel's, in one query: a Flow's session, or a load confirmed conversing (AB-338; a rejected receipt has
+    // no response). An export of responses entered elsewhere reads only this, once per page.
+    private IQueryable<FoundRow> Found(IReadOnlyCollection<Guid> sourceReceiptIds)=>
+        (from session in dbContext.Set<WhatsAppFlowSession>().AsNoTracking()
+            where sourceReceiptIds.Contains(session.Id)
+            join contact in dbContext.Set<WhatsAppContact>() on session.ContactId equals contact.Id
+            select new FoundRow{Id=session.Id,IsSession=true,ContactId=session.ContactId,WaId=contact.WaId,AtUtc=session.CreatedAtUtc})
+        .Concat(from load in dbContext.Set<WhatsAppConversationalLoad>().AsNoTracking()
             where sourceReceiptIds.Contains(load.ReceiptId) && load.State==WhatsAppConversationalLoadState.Confirmed
             join contact in dbContext.Set<WhatsAppContact>() on load.ContactId equals contact.Id
-            select new {load.ReceiptId,load.ContactId,contact.WaId,load.CreatedAtUtc}).ToListAsync(cancellationToken);
-        return rows.Select(row=>{
-            var phone=phones.Parse(null,row.WaId is null?null:"+"+row.WaId);
-            return new StructuredRecordOrigin(row.ReceiptId,"phone",null,null,row.CreatedAtUtc,canOpenConversation?row.ContactId:null,
-                phone.IsSuccess?phones.Mask(phone.Value):null,"Assistant");
-        }).ToArray();
-    }
+            select new FoundRow{Id=load.ReceiptId,IsSession=false,ContactId=load.ContactId,WaId=contact.WaId,AtUtc=load.CreatedAtUtc});
     // A send of W1-A has more outgoing messages than its Flow: the location request and, if optional, its skip button. A resend of W3
     // is another Flow of the same send: the origin is its first Flow, the only one of each send that is not a resend.
     private IQueryable<OriginRow> Rows(IReadOnlyCollection<Guid> sourceReceiptIds)=>
@@ -68,6 +73,14 @@ internal sealed class WhatsAppRecordOriginReader(ApplicationDbContext dbContext,
     {
         try { return WhatsAppFlowSession.ReadSharedContent(json); }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException) { return new(null, null); }
+    }
+    private sealed class FoundRow
+    {
+        public Guid Id { get; init; }
+        public bool IsSession { get; init; }
+        public Guid ContactId { get; init; }
+        public string? WaId { get; init; }
+        public DateTime AtUtc { get; init; }
     }
     private sealed record OriginRow(Guid Id,Guid? OperatorUserId,string? WaId,Guid ContactId,DateTime RequestedAtUtc,string? Sender,string SenderKind,
         WhatsAppFlowLocationState LocationState,DateTime CreatedAtUtc,DateTime? LocationResolvedAtUtc,string? SharedContentJson);
