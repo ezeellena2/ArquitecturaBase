@@ -274,7 +274,7 @@ hacer pasar una calificación.
 | `Limits:QuestionCharacters` / `HistoryTurns` / `HistoryCharacters` | 4000 / 12 / 24000. `QuestionCharacters` sólo se puede bajar (el código admite hasta 4000), y bajarlo achica también lo que lee la clasificación de Soporte: arma un texto de hasta 4000 caracteres, y uno más largo que el tope el motor no lo acepta, así que ese ticket sale «Sin clasificar: la IA no pudo clasificarlo.» ([Soporte](../features/soporte.md#el-pedido-a-la-ia)) |
 | `Limits:ContextBytes` / `ContinuationBytes` | 131072 / 131072 |
 | `Limits:ProviderSteps` / `ToolCalls` | 5 / 6 |
-| `Limits:ToolResultBytes` / `ToolAggregateBytes` | 16384 / 65536 |
+| `Limits:ToolResultBytes` / `ToolAggregateBytes` | 16384 / 65536. Bajar `ToolResultBytes` puede dejar sin entrar la lectura de una carga conversacional de formularios, que al publicar se mide contra 16384 ([formularios](../features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13)) |
 | `Limits:OutputTokens` / `ProviderResponseBytes` | 4096 / 262144 |
 | `Limits:ToolTimeoutSeconds` / `ProviderTimeoutSeconds` | 5 / 30 |
 | `Limits:RunningSeconds` / `PendingSeconds` / `LeaseGraceSeconds` | 90 / 120 / 15 |

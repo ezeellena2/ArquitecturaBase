@@ -281,6 +281,8 @@ El exportador captura respuestas y privacidad de WhatsApp en dos raíces adicion
 
 FormSuggestionDetailContractCapture exporta dos cuerpos GET íntegros (detail-es y detail-en) bajo FORM_SUGGESTION_DETAILS_HTTP_OUTPUT, en la cohorte forms-suggestion-detail-http. La procedencia incluye FormSuggestionCaptureIntegrationTests y el capturador; se incorpora al exportador único del cierre sin fabricar ni editar JSON.
 
+La cohorte forms-conversation-http exige seis cuerpos de un formulario que se completa conversando (created, accepted, status-es, detail-es, created-too-large y suggestion-options-es), de FormConversationPublicationTests con TestConversationChannel, bajo FORMS_HTTP_CONTRACT_OUTPUT (CC1-A).
+
 FormMissingRequestContractCapture exporta seis cuerpos íntegros bajo FORM_MISSING_REQUEST_HTTP_OUTPUT para forms-missing-requests-http. Sólo se ejecutan e incorporan al exportador único al cierre de la etapa.
 
 FormLifecycleContractCapture guarda treinta cuerpos HTTP JSON íntegros en es/en mediante FORM_LIFECYCLE_HTTP_OUTPUT para la cohorte forms-lifecycle-http. FormDeactivationHttpTests aporta preview/POST, detalles de baja y reactivación, listado, facetas y opciones de destinos no disponibles; FormDeletionHttpTests agrega opciones con destino eliminado y conflictos por respuestas reales; FormRetirementStatusHttpTests aporta Pending, Uncertain, NeedsAttention y Deprecated con fecha sólo al confirmar. No reconstruye JSON ni cambia datos de la base de desarrollo. La ejecución PostgreSQL y la exportación quedan para el cierre integrado.

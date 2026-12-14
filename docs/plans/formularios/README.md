@@ -355,10 +355,13 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   **Hecha el 2026-12-13** (AB-366), sin tildar hasta la revisión adversarial. Lo que sigue vigente está en
   [formularios](../../features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13). Para las que
   siguen:
-  - La lectura de la carga tiene la forma medida al publicar (`StructuredConversationReading`, `FormConversationPolicy`): E4 la
-    usa o ajusta la medida junto con ella.
-  - La propuesta de «Abrir formulario» del asistente deja fuera las versiones sin formulario de WhatsApp; los candidatos ya traen
-    sus modos. E4 suma la de cargar conversando.
+  - **Contrato de la lectura:** la arma sólo `FormConversationReadingPolicy` de Formularios, el mismo armador que la medida de
+    publicar. E4 se la pide por el puerto hacia Formularios, con las respuestas de la carga (`StructuredConversationAnswer`), la
+    contesta con el estado `read` y declara `OutputBytes` 16384. Cambiar la forma ajusta la medida con ella.
+  - Los candidatos del asistente son los del formulario de WhatsApp; E4 suma la consulta y la propuesta de cargar conversando
+    (`ConversationVersions`).
+  - **Diálogo de baja (E4):** para una versión conversando, falta el renglón «las cargas en curso no se guardan»; es texto nuevo
+    de un diálogo y va con su tablero.
   - E6 registra `IStructuredConversationChannel`.
 - [ ] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga:
   - faltantes, resumen y resumen largo, también con una respuesta que no entra en un mensaje;
