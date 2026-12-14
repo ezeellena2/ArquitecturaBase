@@ -15,7 +15,10 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
         "ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories.WhatsAppMessageRetentionRepository";
 
     public IReadOnlyCollection<Type> CapabilityReadPorts =>
-        [typeof(IWhatsAppAssistantReader), typeof(IWhatsAppAssistantAgentReader), typeof(IWhatsAppAssistantHistoryReader), typeof(IWhatsAppSupportAccessReader)];
+        [typeof(IWhatsAppAssistantReader), typeof(IWhatsAppAssistantAgentReader), typeof(IWhatsAppAssistantHistoryReader), typeof(IWhatsAppSupportAccessReader),
+            // AB-338, E4: the load's read and proposal read the load, the names of its files and what Formularios makes of it, without saving.
+            typeof(IWhatsAppConversationalLoadReader), typeof(IWhatsAppReceivedDocumentReader),
+            typeof(ArquitecturaBase.Application.Interfaces.Channels.IStructuredConversationProposalSource)];
     public IReadOnlyCollection<string> LockOwners => [WhatsAppLockKeys];
 
     // R8 (ResourceLockKeyTests).

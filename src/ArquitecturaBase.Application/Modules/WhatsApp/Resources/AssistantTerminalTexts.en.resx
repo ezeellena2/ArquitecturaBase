@@ -148,4 +148,7 @@
   <data name="LoadYes" xml:space="preserve"><value>Yes</value></data>
   <data name="LoadNo" xml:space="preserve"><value>No</value></data>
   <data name="LoadListButton" xml:space="preserve"><value>Choose</value></data>
+  <data name="LoadNotTaken" xml:space="preserve"><value>I didn't take what you said for *{0}*. {1}</value></data>
+  <data name="LoadAskCancel" xml:space="preserve"><value>Do you want to cancel *{0}*? If so, tap “Cancel” below; if not, we go on with it.</value></data>
+  <data name="LoadOtherForm" xml:space="preserve"><value>To start another form, first cancel *{0}* with “Cancel” below: I don't mix the data of the two.</value></data>
 </root>

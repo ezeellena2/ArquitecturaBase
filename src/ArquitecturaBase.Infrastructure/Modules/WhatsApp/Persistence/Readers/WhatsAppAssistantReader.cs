@@ -31,6 +31,8 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.AudioContentExpiresAtUtc>clock.GetUtcNow().UtcDateTime
                 // Casos del asistente: a tap on a case's button reads as its title; a fixed text or a handoff is answered before.
                 || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantCaseButtonCodec.Prefix+"%")
+                // AB-338, E4: a tap on an option of a load's missing question reads as its title, a message for the load.
+                || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"%")
                 // Fase 7: a tap on a missing-kind support question reads as its title and continues that operation.
                 || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.KindPrefix+"%")
                 // Task 9 of the documents: a form chosen for a document that was not recognized, once its continuation carries the document; a

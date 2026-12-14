@@ -144,6 +144,10 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public Task HandOffOfferLimitAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, CancellationToken ct) =>
         HandOffAsync(contact, row, OfferLimitCode, ct);
 
+    /// <summary>AB-338: a load's turn hands off with its own code (CC-D7's cap, or the person asked for a person); the load pauses in view.</summary>
+    public Task HandOffLoadAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, string code, CancellationToken ct) =>
+        HandOffAsync(contact, row, code, ct);
+
     private async Task HandOffAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, string code, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(contact);

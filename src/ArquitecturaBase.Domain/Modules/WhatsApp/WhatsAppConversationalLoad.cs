@@ -95,6 +95,9 @@ public sealed class WhatsAppConversationalLoad : Entity
     public Guid? CancelledByUserId { get; private set; }
     public DateTime? FinishedAtUtc { get; private set; }
 
+    /// <summary>The messages its turns interpreted, against its own cap (CC-D7), apart from the replies of the day.</summary>
+    public int InterpretedCount { get; private set; }
+
     public IReadOnlyDictionary<string, string> Values => ValuesJson is null
         ? new Dictionary<string, string>(StringComparer.Ordinal)
         : JsonSerializer.Deserialize<Dictionary<string, string>>(ValuesJson)!;
@@ -337,6 +340,18 @@ public sealed class WhatsAppConversationalLoad : Entity
         SetReason(WhatsAppConversationalLoadErrors.LinkChanged.Code, null, null);
         Finish(WhatsAppConversationalLoadState.Cancelled, nowUtc);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// CC-D7: one more message interpreted by the load's own turn, while it is active and under the cap of the agent's limits; false
+    /// once the cap is reached, when the conversation goes to a person with the load in view.
+    /// </summary>
+    public bool CountInterpreted(int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (!IsActive || InterpretedCount >= limit) return false;
+        InterpretedCount++;
+        return true;
     }
 
     /// <summary>CC-D9: Atención manual pauses a load in course; one being confirmed finishes first.</summary>

@@ -17,6 +17,7 @@ Implementa puertos neutrales de `Application/Interfaces/Channels` con lo que sab
 | `WhatsAppFormRetirementSignal` | `IStructuredFormRetirementSignal` (`Replace`, scoped) | publica `WhatsAppFlowDeprecationsPending` cuando cambia una versión del dueño (MW4) |
 | `WhatsAppAssistantCapabilitySource` | `IAssistantCapabilitySource` | `whatsapp.offered-forms`, `whatsapp.no-reply` y `whatsapp.decline-form` |
 | `WhatsAppAssistantAgentCapabilitySource` | `IAssistantCapabilitySource` | lecturas `whatsapp.agent`, `whatsapp.agent-knowledge` y `whatsapp.agent-history`; propuestas `whatsapp.reply` y `whatsapp.draft-reply` (Casos del asistente) |
+| `WhatsAppConversationalLoadCapabilitySource` | `IAssistantCapabilitySource` | carga conversacional (AB-338, E4): lectura `whatsapp.form-load` (la de E3, 16 KiB) y propuesta `whatsapp.form-load.propose`, sólo para el turno con una carga en curso |
 | `WhatsAppAudioRetentionSource` | `IPrivateFileRetentionSource` | claves de audio todavía referenciadas |
 | `WhatsAppSpreadsheetRetentionSource` | `IPrivateFileRetentionSource` | copias de planillas pendientes o guardadas mientras su mensaje tenga contenido |
 | `WhatsAppReceivedDocumentRetentionSource` | `IPrivateFileRetentionSource` | copias de documentos recibidos (`.pdf`, `.jpg`, `.png` o `.docx`) pendientes o guardadas mientras su mensaje tenga contenido |

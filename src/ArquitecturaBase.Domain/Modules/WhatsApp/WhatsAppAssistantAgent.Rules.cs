@@ -28,7 +28,8 @@ public sealed partial class WhatsAppAssistantAgent
                 Range(limits.MaxReplyLength, MinReplyLength, MaxReplyLength), Range(limits.DailyReplyLimit, MinDailyReplies, MaxDailyReplies), allowed,
                 Range(limits.DailyOfferLimit, MinDailyOffers, MaxDailyOffers), Range(limits.MaxSpreadsheetLoads, MinSpreadsheetLoads, MaxSpreadsheetLoads),
                 Range(limits.MaxDocumentPages, MinDocumentPages, MaxDocumentPages),
-                limits.DeclinedReofferDays is { } days ? Range(days, MinDeclinedReofferDays, MaxDeclinedReofferDays) : null);
+                limits.DeclinedReofferDays is { } days ? Range(days, MinDeclinedReofferDays, MaxDeclinedReofferDays) : null,
+                Range(limits.MaxLoadInterpreted, MinLoadInterpreted, MaxLoadInterpreted));
             var normalizedProfile = new WhatsAppAssistantProfile(Text(profile.Name, NameLength, true), Text(profile.Introduction, IntroductionLength, false),
                 Text(profile.Tone, ToneLength, false), Text(profile.Does, DoesLength, false), Text(profile.DoesNot, DoesLength, false),
                 Fixed(profile.HandoffMessage, HandoffMessageLength) ?? new(null, null));

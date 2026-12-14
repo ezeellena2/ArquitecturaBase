@@ -7,7 +7,9 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
 {
     public IReadOnlyCollection<Type> CapabilityReadPorts =>
         [typeof(IFormPersonDataReader), typeof(IFormSelectionReader), typeof(IFormMissingRequestReader), typeof(IFormResponseReader), typeof(IFormSuggestionReader), typeof(IFormCatalogReader), typeof(IFormCatalogFilterReader), typeof(IFormRuleReader), typeof(IFormPdfDesignReader), typeof(IFormAuthoringReader),
-            typeof(IFormReceivedDocumentReader)];
+            typeof(IFormReceivedDocumentReader),
+            // AB-338, E4: what a load conversed with the assistant makes of its proposal, read without saving.
+            typeof(IFormEntryReader)];
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.FormAdvisoryLockKeys"];
     public IReadOnlyCollection<string> LockPrefixes => ["forms:", "forms:definition:"];
     // EC-6: el borrado de un catálogo sin uso saca sus opciones y sus membresías por conjunto, sin cargarlas. La opción sólo es

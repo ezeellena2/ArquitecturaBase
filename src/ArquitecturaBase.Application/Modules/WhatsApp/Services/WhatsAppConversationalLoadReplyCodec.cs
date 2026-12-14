@@ -13,6 +13,9 @@ public static class WhatsAppConversationalLoadReplyCodec
     public const string Change = "change";
     public const string Cancel = "cancel";
 
+    /// <summary>E4: the ids of the options of a load's missing question; a tap reads as its title, a message for the load.</summary>
+    public const string AnswerPrefix = "FORM_LOAD_ANSWER:";
+
     public static string Encode(Guid loadId, long revision, string action)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(loadId, Guid.Empty);

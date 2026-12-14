@@ -5033,6 +5033,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("FinishedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("InterpretedCount")
+                        .HasColumnType("integer");
+
                     b.Property<int>("LifetimeHours")
                         .HasColumnType("integer");
 

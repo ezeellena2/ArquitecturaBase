@@ -69,6 +69,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppConversationalLoadStateService, WhatsAppConversationalLoadStateService>();
         services.AddScoped<IWhatsAppConversationalLoadMaintenanceService, WhatsAppConversationalLoadMaintenanceService>();
         services.AddScoped<IWhatsAppConversationalLoadService, WhatsAppConversationalLoadService>();
+        services.AddScoped<WhatsAppConversationalLoadReadingPolicy>();
+        services.AddScoped<WhatsAppConversationalLoadTurnPolicy>();
         services.AddScoped<WhatsAppAssistantDocumentPolicy>();
         services.AddScoped<WhatsAppAssistantSpreadsheetPolicy>();
         services.AddScoped<WhatsAppAssistantLoadAcceptancePolicy>();
@@ -83,6 +85,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppAssistantDispatchService, WhatsAppAssistantDispatchService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantAgentCapabilitySource>());
+        // AB-338, E4: the load's read and proposal, offered only to a turn with a load in course (I4).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppConversationalLoadCapabilitySource>());
 
         // La invitación por WhatsApp y su estado de entrega, al lado del correo del núcleo. TryAddEnumerable: uno por canal
         // aunque este registro se llame dos veces.

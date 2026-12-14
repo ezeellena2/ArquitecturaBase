@@ -43,7 +43,7 @@ public sealed record WhatsAppAssistantProfile(string Name, string Introduction, 
 public sealed record WhatsAppAssistantLimits(IReadOnlyList<string> BlockedTopics, string CannotPromise, int MaxReplyLength, int DailyReplyLimit,
     IReadOnlyList<WhatsAppAssistantActionKind> AllowedActions, int DailyOfferLimit = WhatsAppAssistantAgentLimits.DefaultDailyOffers,
     int MaxSpreadsheetLoads = WhatsAppAssistantAgentLimits.DefaultSpreadsheetLoads, int MaxDocumentPages = WhatsAppAssistantAgentLimits.DefaultDocumentPages,
-    int? DeclinedReofferDays = null)
+    int? DeclinedReofferDays = null, int MaxLoadInterpreted = WhatsAppAssistantAgentLimits.DefaultLoadInterpreted)
 {
     /// <summary>
     /// From when a declined form keeps the assistant from sending it again: null, every decline of the conversation's link (never again);
@@ -101,6 +101,14 @@ public static class WhatsAppAssistantAgentLimits
 
     public const int DefaultDocumentPages = MaxDocumentPages;
     public const int MinDeclinedReofferDays = 1;
+
+    /// <summary>
+    /// AB-338, CC-D7: the messages a load interprets before the conversation goes to a person with the load in view. 20 by default;
+    /// its field in «Límites» waits for its board (decision of 2026-12-14).
+    /// </summary>
+    public const int MinLoadInterpreted = 1;
+    public const int MaxLoadInterpreted = 100;
+    public const int DefaultLoadInterpreted = 20;
     public const int MaxDeclinedReofferDays = 365;
 
     /// <summary>The six actions toggled in «Acciones que puede usar» of Límites.</summary>

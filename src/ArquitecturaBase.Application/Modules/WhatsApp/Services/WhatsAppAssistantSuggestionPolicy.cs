@@ -11,9 +11,13 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader reader, IAssistantOperations operations,
-    IStructuredFormSource forms, TimeProvider clock, WhatsAppAssistantPresentationPolicy presentation)
+    IStructuredFormSource forms, TimeProvider clock, WhatsAppAssistantPresentationPolicy presentation,
+    WhatsAppConversationalLoadTurnPolicy? loadTurns = null)
 {
     public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>AB-338, E4: the turn of a load in course, whose proposal is the assistant's too; null where no load is conversed.</summary>
+    public WhatsAppConversationalLoadTurnPolicy? LoadTurns => loadTurns;
     public Task<WhatsAppAssistantReferenceRow?> FindAsync(Guid contactId, Guid requestId, CancellationToken ct) => reader.FindAsync(contactId, requestId, ct);
     public Task<WhatsAppAssistantSourceRow?> FindLatestSourceAsync(Guid contactId, CancellationToken ct) => reader.FindLatestSourceAsync(contactId, ct);
     public Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid contactId,Guid sourceMessageId,CancellationToken ct) => reader.FindSourceAsync(contactId,sourceMessageId,ct);

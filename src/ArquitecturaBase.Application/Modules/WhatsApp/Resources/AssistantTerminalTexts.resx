@@ -148,4 +148,7 @@
   <data name="LoadYes" xml:space="preserve"><value>Sí</value></data>
   <data name="LoadNo" xml:space="preserve"><value>No</value></data>
   <data name="LoadListButton" xml:space="preserve"><value>Elegir</value></data>
+  <data name="LoadNotTaken" xml:space="preserve"><value>No tomé lo que dijiste para *{0}*. {1}</value></data>
+  <data name="LoadAskCancel" xml:space="preserve"><value>¿Querés cancelar *{0}*? Si es así, tocá «Cancelar» abajo; si no, seguimos con la carga.</value></data>
+  <data name="LoadOtherForm" xml:space="preserve"><value>Para empezar otro formulario, primero cancelá *{0}* con «Cancelar» abajo: no mezclo los datos de los dos.</value></data>
 </root>

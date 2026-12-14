@@ -170,6 +170,26 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
         && context.AllowedCapabilities.All(capability => DocumentCapabilities.Contains(capability) || IsExternalCapability(capability));
 
+    /// <summary>
+    /// AB-338, rule 7: with a load in course the turn reads the load, preloaded, and proposes what the message does to it, instead of
+    /// the general catalog, with or without an agent: one definition and one proposal. What else the person asks after cancelling is
+    /// attended by the general turn (CC-D6).
+    /// </summary>
+    public static AssistantChannelContext ForConversationalLoad(AssistantChannelContext context) => context with
+    {
+        PreloadedCapabilities = [LoadReading],
+        AllowedCapabilities = [LoadProposal],
+        AllowedTerminals = [new("assistant_proposal", 1)],
+    };
+
+    /// <summary>Whether a sealed context is a load's (<see cref="ForConversationalLoad"/>).</summary>
+    public static bool LoadsConversation(AssistantChannelContext context) =>
+        context.AllowedCapabilities.Contains(LoadProposal);
+
+    /// <summary>The load's read and proposal (<c>WhatsAppConversationalLoadCapabilitySource</c>).</summary>
+    public static readonly AssistantCapabilityReference LoadReading = new("whatsapp.form-load", 1);
+    public static readonly AssistantCapabilityReference LoadProposal = new("whatsapp.form-load.propose", 1);
+
     // A suggestion after a capture (C4) keeps its own contract, with or without an agent: its tools, no preloads and one proposal.
     public static AssistantChannelContext ForCapturedRecord(AssistantChannelContext context, Guid recordId)=>context with
     {

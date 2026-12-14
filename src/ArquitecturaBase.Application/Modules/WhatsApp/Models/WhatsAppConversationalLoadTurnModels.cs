@@ -1,0 +1,70 @@
+using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Domain.Modules.WhatsApp;
+
+namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
+
+/// <summary>
+/// AB-338, E4: the active load of a conversation as its turn reads it, outside any unit of work: its form and version, the person and
+/// language it started with, its revision and receipt state, and its values and files.
+/// </summary>
+public sealed record WhatsAppConversationalLoadRow(Guid LoadId, Guid ContactId, Guid DefinitionId, Guid VersionId, Guid ActorUserId,
+    long LinkRevision, string Culture, WhatsAppConversationalLoadState State, long Revision, bool ReceiptSpent, bool ReceiptUncertain,
+    IReadOnlyDictionary<string, string> Values, IReadOnlyList<WhatsAppConversationalLoadFile> Files)
+{
+    public static WhatsAppConversationalLoadRow From(WhatsAppConversationalLoad load) =>
+        new(load.Id, load.ContactId, load.DefinitionId, load.VersionId, load.ActorUserId, load.LinkRevision, load.Culture, load.State,
+            load.Revision, load.ReceiptSpent, load.ReceiptUncertain, load.Values, load.Files);
+
+    public override string ToString() => "WhatsAppConversationalLoadRow { Values = [REDACTED] }";
+}
+
+/// <summary>
+/// AB-338, rule 7: what <c>whatsapp.form-load@1</c> answers: the reading of E3, as the one builder of Formularios makes it, so the
+/// worst case measured when publishing is what the engine gets.
+/// </summary>
+public sealed record WhatsAppConversationalLoadReadingPayload(string Form, IReadOnlyList<StructuredConversationQuestion> Questions)
+    : AssistantCapabilityPayload;
+
+/// <summary>
+/// AB-338, rule 7: what <c>whatsapp.form-load.propose@1</c> proposes for the load and revision the turn read: what the message does to it
+/// (<see cref="WhatsAppConversationalLoadIntents"/>) and, for a change, each value by the question's id with the words it came from.
+/// It never confirms: «Confirmar» of the latest summary is the only thing that saves.
+/// </summary>
+public sealed record WhatsAppConversationalLoadProposalPayload(Guid LoadId, long Revision, string Intent,
+    IReadOnlyList<WhatsAppConversationalLoadProposedChange> Changes) : AssistantCapabilityPayload;
+
+/// <summary>One value the assistant proposes for a question (null empties it) and the person's words it took it from, if any.</summary>
+public sealed record WhatsAppConversationalLoadProposedChange(Guid FieldId, string? Value, string? Heard)
+{
+    public override string ToString() => "WhatsAppConversationalLoadProposedChange { Content = [REDACTED] }";
+}
+
+/// <summary>
+/// What a message does to a load: changes values; asks to save it («sí, guardalo», answered with the summary and its buttons); cancels it;
+/// cancels it and asks for something else (the rest is attended by the general turn, CC-D6); may want to cancel it (asked, never
+/// cancelled); asks for another form (it asks to cancel this one first); or needs a person.
+/// </summary>
+public static class WhatsAppConversationalLoadIntents
+{
+    public const string Change = "change";
+    public const string Confirm = "confirm";
+    public const string Cancel = "cancel";
+    public const string CancelAndAsk = "cancelAndAsk";
+    public const string Unsure = "unsure";
+    public const string OtherForm = "otherForm";
+    public const string HandOff = "handOff";
+
+    public static readonly IReadOnlyList<string> All = [Change, Confirm, Cancel, CancelAndAsk, Unsure, OtherForm, HandOff];
+}
+
+/// <summary>
+/// AB-338: a proposal checked by the owner outside the unit of work, for the load and revision it was made on. <see cref="Proposal"/> is
+/// null when the intent does not read the form (cancelling). <see cref="Heard"/> keeps the words each value came from and
+/// <see cref="Said"/> the questions whose words are, as written, in the person's message.
+/// </summary>
+public sealed record WhatsAppConversationalLoadTurnPlan(Guid ProposalId, WhatsAppConversationalLoadProposalPayload Payload,
+    StructuredConversationProposal? Proposal, IReadOnlyDictionary<Guid, string> Heard, IReadOnlySet<Guid> Said)
+{
+    public override string ToString() => "WhatsAppConversationalLoadTurnPlan { Content = [REDACTED] }";
+}

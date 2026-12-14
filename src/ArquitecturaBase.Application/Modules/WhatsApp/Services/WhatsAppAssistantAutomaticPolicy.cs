@@ -40,6 +40,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     public Task<bool> ApplyCaseTapAsync(WhatsAppContact contact,WhatsAppAssistantChoiceRow tap,CancellationToken ct)=>replies.ApplyTapAsync(contact,tap,ct);
     public Task HandOffFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffFailureAsync(contact,row,ct);
     public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
+    public Task HandOffLoadAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string code,CancellationToken ct)=>replies.HandOffLoadAsync(contact,row,code,ct);
     public Task<bool> WaitsForBurstAsync(Guid contactId,DateTime latestUtc,CancellationToken ct)=>replies.WaitsForBurstAsync(contactId,latestUtc,ct);
     public Task<bool> HasSpreadsheetInChainAsync(Guid contactId,Guid requestId,CancellationToken ct)=>terminals.HasSpreadsheetInChainAsync(contactId,requestId,ct);
     public Task<bool> CanLoadDocumentsAsync(Guid subjectUserId,CancellationToken ct)=>terminals.CanLoadDocumentsAsync(subjectUserId,ct);

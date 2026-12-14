@@ -98,7 +98,7 @@ internal sealed class WhatsAppConversationalLoadFilePolicy(IWhatsAppReceivedDocu
         return buffer.ToArray();
     }
 
-    private static WhatsAppConversationalLoadGoneFile Describe(WhatsAppConversationalLoadFile file, WhatsAppReceivedDocumentSourceRow? row) =>
+    internal static WhatsAppConversationalLoadGoneFile Describe(WhatsAppConversationalLoadFile file, WhatsAppReceivedDocumentSourceRow? row) =>
         new(file.MessageId, row is null || IsPhoto(row) || row.FileName is null, row?.FileName ?? "", row?.OccurredAtUtc ?? DateTime.UnixEpoch);
 
     private static bool IsPhoto(WhatsAppReceivedDocumentSourceRow row) =>

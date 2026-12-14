@@ -120,6 +120,10 @@ internal sealed class WhatsAppAssistantSuggestionFixture
     {
         public List<WhatsAppOutgoingMessage> Outgoing {get;}=[];
         public bool Unresolved {get;set;}
+        // AB-338, E4: the conversation's load, for the turn of a load.
+        public WhatsAppConversationalLoad? Load {get;set;}
+        public Task<WhatsAppConversationalLoad?> GetActiveLoadAsync(Guid id,CancellationToken ct)=>Task.FromResult(id==contact.Id && Load is {IsActive:true}?Load:null);
+        public Task<WhatsAppConversationalLoad?> GetLoadAsync(Guid id,Guid loadId,CancellationToken ct)=>Task.FromResult(id==contact.Id && Load?.Id==loadId?Load:null);
         public Task<WhatsAppContact?> GetForUpdateAsync(Guid id,CancellationToken ct)=>Task.FromResult<WhatsAppContact?>(id==contact.Id?contact:null);
         public Task<WhatsAppReadState?> GetReadStateAsync(Guid id,Guid actor,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppOutgoingMessage?> GetByRequestAsync(Guid id,Guid actor,Guid request,CancellationToken ct)=>Task.FromResult(Outgoing.SingleOrDefault(row=>row.ContactId==id && row.OperatorUserId==actor && row.RequestId==request));

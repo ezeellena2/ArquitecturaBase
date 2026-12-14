@@ -15,6 +15,11 @@ internal sealed class WhatsAppConversationalLoadReader(ApplicationDbContext db) 
         await Loads().Where(load => load.ContactId == contactId && load.State == WhatsAppConversationalLoadState.Confirming)
             .SingleOrDefaultAsync(cancellationToken) is { } load ? WhatsAppConversationalLoadCaptureRow.From(load) : null;
 
+    public async Task<WhatsAppConversationalLoadRow?> FindActiveAsync(Guid contactId, CancellationToken cancellationToken) =>
+        await Loads().Where(load => load.ContactId == contactId && (load.State == WhatsAppConversationalLoadState.InProgress
+                || load.State == WhatsAppConversationalLoadState.Paused || load.State == WhatsAppConversationalLoadState.Confirming))
+            .SingleOrDefaultAsync(cancellationToken) is { } load ? WhatsAppConversationalLoadRow.From(load) : null;
+
     public async Task<IReadOnlyList<Guid>> ListConfirmingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, CancellationToken cancellationToken) =>
         await Loads().Where(load => load.State == WhatsAppConversationalLoadState.Confirming && !excluded.Contains(load.ContactId))
             .OrderBy(load => load.ContactId).Select(load => load.ContactId).Take(limit).ToListAsync(cancellationToken);
