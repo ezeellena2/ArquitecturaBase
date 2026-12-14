@@ -117,6 +117,7 @@
   <data name="LoadSaved" xml:space="preserve"><value>Listo: guardé tu respuesta con el número {0}.</value></data>
   <data name="LoadCancelled" xml:space="preserve"><value>Listo: cancelé la carga y no guardé nada.</value></data>
   <data name="LoadCancelledUncertain" xml:space="preserve"><value>Cancelé la carga. La confirmación anterior no terminó: la respuesta puede haberse guardado; revisala en la app.</value></data>
+  <data name="LoadAskFile" xml:space="preserve"><value>Mandame *{0}* por acá.</value></data>
   <data name="LoadReceiptUncertain" xml:space="preserve"><value>Todavía no sé si se guardó la confirmación anterior, así que no cambio nada. Tocá «Confirmar» para terminarla o pedí hablar con una persona.</value></data>
   <data name="LoadChange" xml:space="preserve"><value>Decime qué querés cambiar, por escrito o con un audio.</value></data>
   <data name="LoadNotSaved" xml:space="preserve"><value>No guardé la respuesta: {0}</value></data>

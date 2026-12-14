@@ -179,4 +179,44 @@ public sealed class WhatsAppConversationalLoadTextPolicyTests
         Assert.Equal("Elegí *Prioridad*.", messages[1].Body);
         Assert.Equal(["Baja", "Media", "Alta"], messages[1].Buttons);
     }
+    [Fact]
+    public void A_value_shown_escapes_the_marks_of_the_format_and_indents_its_lines_so_none_imitates_a_question()
+    {
+        WhatsAppConversationalLoadLine[] lines = [new("Qué pasó", "Tengo *dos* _puertas_ ~rotas~ `hoy`\n*Prioridad:* Baja"),
+            new("Prioridad", "Alta", Review: true, Heard: "*ya*")];
+
+        var body = Assert.Single(WhatsAppConversationalLoadTextPolicy.Summary(Form, null, lines, "es")).Body;
+
+        const string Z = "\u200B";
+        Assert.Contains($"*Qué pasó:* Tengo {Z}*{Z}dos{Z}*{Z} {Z}_{Z}puertas{Z}_{Z} {Z}~{Z}rotas{Z}~{Z} {Z}`{Z}hoy{Z}`{Z}\n    {Z}*{Z}Prioridad:{Z}*{Z} Baja", body);
+        Assert.Contains($"*Prioridad:* Alta (revisá: dijiste «{Z}*{Z}ya{Z}*{Z}»)", body);
+    }
+
+    [Fact]
+    public void What_is_missing_after_a_long_lead_goes_in_texts_of_up_to_a_message_and_nothing_is_cut()
+    {
+        var lead = string.Join('\n', Enumerable.Range(0, 120).Select(index => $"No tomé lo que dijiste para *Pregunta {index}*. " + new string('x', 40)));
+        var missing = Enumerable.Range(0, 300).Select(index => $"Pregunta larga número {index}").ToArray();
+
+        var messages = WhatsAppConversationalLoadTextPolicy.Missing(lead, missing, new("Prioridad", WhatsAppConversationalLoadAskKind.Text), "es");
+
+        Assert.All(messages, message => Assert.InRange(message.Body.Length, 1, WhatsAppConversationalLoadTextPolicy.TextMax));
+        var all = string.Join(' ', messages.Select(message => message.Body));
+        Assert.Contains("*Pregunta 119*", all);
+        Assert.Contains("*Pregunta larga número 299*", all);
+        Assert.EndsWith("Decime *Prioridad*.", messages[^1].Body);
+    }
+
+    [Fact]
+    public void A_summary_after_a_long_lead_keeps_every_message_within_its_limit()
+    {
+        var lead = string.Join('\n', Enumerable.Range(0, 120).Select(index => $"No tomé lo que dijiste para *Pregunta {index}*. " + new string('x', 40)));
+        WhatsAppConversationalLoadLine[] lines = [new("Qué pasó", "Se rompió la persiana"), new("Prioridad", "Alta")];
+
+        var messages = WhatsAppConversationalLoadTextPolicy.Summary(Form, lead, lines, "es");
+
+        Assert.All(messages, message => Assert.InRange(message.Body.Length, 1, WhatsAppConversationalLoadTextPolicy.TextMax));
+        Assert.Contains("*Pregunta 119*", string.Join(' ', messages.Select(message => message.Body)));
+        Assert.Equal(3, messages[^1].Buttons!.Count);
+    }
 }

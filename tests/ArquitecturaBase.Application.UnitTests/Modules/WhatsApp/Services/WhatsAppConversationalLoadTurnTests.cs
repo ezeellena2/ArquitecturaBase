@@ -26,6 +26,7 @@ public sealed class WhatsAppConversationalLoadTurnTests
     private static readonly Guid Reason = Guid.Parse("0193b000-0000-7000-8000-000000000003");
     private static readonly Guid Priority = Guid.Parse("0193b000-0000-7000-8000-000000000004");
     private static readonly Guid When = Guid.Parse("0193b000-0000-7000-8000-000000000005");
+    private static readonly Guid File = Guid.Parse("0193b000-0000-7000-8000-000000000006");
     private const string Form = "Reporte de incidencia";
 
     [Fact]
@@ -326,6 +327,71 @@ public sealed class WhatsAppConversationalLoadTurnTests
         Assert.Equal(WhatsAppConversationalLoadState.Cancelled, arranged.Load.State);
         Assert.Equal("Cancelé la carga. La confirmación anterior no terminó: la respuesta puede haberse guardado; revisala en la app.",
             Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+    }
+
+    [Theory]
+    [InlineData("photo")]
+    [InlineData("document")]
+    public async Task A_required_question_of_files_without_one_is_asked_and_the_summary_waits_for_it(string type)
+    {
+        var arranged = await PendingAsync();
+        var made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+        arranged.Proposals.Made = made with { Lines = [.. made.Lines, new(File, "comprobante", type, "Comprobante", null, true, null, false, false, null)] };
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Reason, "Se rompió la persiana", null));
+
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.Equal("Falta *Comprobante*.\n\nMandame *Comprobante* por acá.", outgoing.Body);
+        Assert.Empty(outgoing.QuickReplies);
+    }
+
+    [Fact]
+    public async Task A_value_that_is_not_as_the_person_wrote_it_is_marked_to_check_even_without_the_words_it_came_from()
+    {
+        var arranged = await PendingAsync("Se rompió la persiana, es urgente", ("motivo", "Se rompió la persiana"), ("cuando", "13/12/2026"));
+        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Priority, "Alta", null));
+
+        Assert.Contains("*Prioridad:* Alta (revisá)", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+    }
+
+    [Fact]
+    public async Task A_value_as_the_person_wrote_it_is_not_marked_to_check()
+    {
+        var arranged = await PendingAsync("La prioridad es alta", ("motivo", "Se rompió la persiana"), ("cuando", "13/12/2026"));
+        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Priority, "Alta", null));
+
+        var body = Assert.Single(arranged.Host.Conversation.Outgoing).Body;
+        Assert.Contains("*Prioridad:* Alta\n", body);
+        Assert.DoesNotContain("revisá)", body);
+    }
+
+    [Fact]
+    public async Task A_deduced_value_that_replaces_another_says_both_that_it_changed_and_to_check_it()
+    {
+        var arranged = await PendingAsync("Es urgente", ("motivo", "Se rompió la persiana"), ("prioridad", "Media"), ("cuando", "13/12/2026"));
+        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Priority, "Alta", "urgente"));
+
+        Assert.Contains("*Prioridad:* Alta (cambió) (revisá: dijiste «urgente»)", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+    }
+
+    [Fact]
+    public async Task An_answer_longer_than_six_messages_goes_to_a_person_with_the_load_as_it_was()
+    {
+        var arranged = await PendingAsync();
+        var longest = string.Join(' ', Enumerable.Repeat("palabra", 4000));
+        arranged.Proposals.Made = Made(("motivo", longest), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Reason, longest, null));
+
+        Assert.Equal(WhatsAppConversationMode.Manual, arranged.Host.Context.Contact.Mode);
+        Assert.Equal((1L, 0), (arranged.Load.Revision, arranged.Load.Values.Count));
+        Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, outgoing => !outgoing.IsAssistantHandoff);
     }
 
     // A confirmation that gave up without knowing whether it was saved: the load paused with its receipt, back with the assistant.

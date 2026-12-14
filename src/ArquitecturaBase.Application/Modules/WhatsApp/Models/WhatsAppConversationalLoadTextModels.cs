@@ -11,8 +11,8 @@ public sealed record WhatsAppConversationalLoadLine(string Label, string? Displa
     public override string ToString() => "WhatsAppConversationalLoadLine { Content = [REDACTED] }";
 }
 
-/// <summary>How a missing question is asked: by text, with yes or no, or with its options (buttons, a list or words, by how many).</summary>
-public enum WhatsAppConversationalLoadAskKind { Text, YesNo, Options }
+/// <summary>How a missing question is asked: by text, with yes or no, with its options (buttons, a list or words, by how many) or as files.</summary>
+public enum WhatsAppConversationalLoadAskKind { Text, YesNo, Options, File }
 
 /// <summary>The one question a load asks next, with the titles of its options when it has them.</summary>
 public sealed record WhatsAppConversationalLoadAsk(string Label, WhatsAppConversationalLoadAskKind Kind, IReadOnlyList<string>? Options = null)

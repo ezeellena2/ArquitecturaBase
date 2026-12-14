@@ -60,11 +60,12 @@ public static class WhatsAppConversationalLoadIntents
 
 /// <summary>
 /// AB-338: a proposal checked by the owner outside the unit of work, for the load and revision it was made on. <see cref="Proposal"/> is
-/// null when the intent does not read the form (cancelling). <see cref="Heard"/> keeps the words each value came from and
-/// <see cref="Said"/> the questions whose words are, as written, in the person's message.
+/// null when the intent does not read the form (cancelling). <see cref="Heard"/> keeps the words each value came from,
+/// <see cref="Said"/> the questions whose words are, as written, in the person's message, and <see cref="Written"/> what the person
+/// wrote in the messages of the turn, against which every value taken is checked (CC-D4).
 /// </summary>
 public sealed record WhatsAppConversationalLoadTurnPlan(Guid ProposalId, WhatsAppConversationalLoadProposalPayload Payload,
-    StructuredConversationProposal? Proposal, IReadOnlyDictionary<Guid, string> Heard, IReadOnlySet<Guid> Said)
+    StructuredConversationProposal? Proposal, IReadOnlyDictionary<Guid, string> Heard, IReadOnlySet<Guid> Said, string? Written = null)
 {
     public override string ToString() => "WhatsAppConversationalLoadTurnPlan { Content = [REDACTED] }";
 }

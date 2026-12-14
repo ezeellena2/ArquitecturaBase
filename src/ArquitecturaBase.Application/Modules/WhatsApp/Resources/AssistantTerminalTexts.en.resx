@@ -117,6 +117,7 @@
   <data name="LoadSaved" xml:space="preserve"><value>Done: I saved your response with number {0}.</value></data>
   <data name="LoadCancelled" xml:space="preserve"><value>Done: I cancelled it and saved nothing.</value></data>
   <data name="LoadCancelledUncertain" xml:space="preserve"><value>I cancelled it. The previous confirmation didn't finish: the response may have been saved; check it in the app.</value></data>
+  <data name="LoadAskFile" xml:space="preserve"><value>Send me *{0}* here.</value></data>
   <data name="LoadReceiptUncertain" xml:space="preserve"><value>I don't know yet whether the previous confirmation was saved, so I'm not changing anything. Tap “Confirm” to finish it or ask to talk to a person.</value></data>
   <data name="LoadChange" xml:space="preserve"><value>Tell me what you want to change, in writing or with a voice message.</value></data>
   <data name="LoadNotSaved" xml:space="preserve"><value>I did not save the response: {0}</value></data>

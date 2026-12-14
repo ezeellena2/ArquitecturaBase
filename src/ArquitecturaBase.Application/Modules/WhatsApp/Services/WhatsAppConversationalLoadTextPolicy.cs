@@ -9,7 +9,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// each question in bold. What is missing is asked one question at a time: buttons up to three options, a list up to ten (a title of 24)
 /// and words past that. The summary shows every visible question; when it does not fit with its buttons (1.024 characters) it goes whole
 /// in texts of up to 4.096, split between questions, and the buttons go in a last short message. An answer that does not fit alone goes
-/// on in the next message with «(sigue)», split between words and never inside a composed character. Nothing is cut. Pure.
+/// on in the next message with «(sigue)», split between words and never inside a composed character. Nothing is cut. A value shown escapes
+/// the marks of the format and indents its lines, so none can imitate «*Pregunta:* valor». Pure.
 /// </summary>
 internal static class WhatsAppConversationalLoadTextPolicy
 {
@@ -22,6 +23,10 @@ internal static class WhatsAppConversationalLoadTextPolicy
 
     // The widest header of a part, so a part never passes TextMax whatever its number.
     private const int PartNumberWidth = 999;
+
+    // A zero-width space on each side of a mark leaves it without the word boundary WhatsApp needs to format.
+    private const char Unmarked = '\u200B';
+    private const string Indent = "    ";
 
     /// <summary>The summary: one message with its three buttons, or the texts of a long one and a last message with the buttons.</summary>
     public static IReadOnlyList<WhatsAppConversationalLoadMessage> Summary(string form, string? lead,
@@ -36,9 +41,15 @@ internal static class WhatsAppConversationalLoadTextPolicy
             single.Append(index == 0 ? "" : "\n").Append(blocks[index].Render(index == 0));
         if (single.Length <= ButtonBodyMax) return [new(single.ToString(), buttons)];
 
-        var parts = Split(blocks, Text("LoadSummaryPart", culture, form, PartNumberWidth, PartNumberWidth).Length + 2,
-            lead is null ? 0 : lead.Length + 2);
-        var messages = new List<WhatsAppConversationalLoadMessage>(parts.Count + 1);
+        var header = Text("LoadSummaryPart", culture, form, PartNumberWidth, PartNumberWidth).Length + 2;
+        // A lead that would leave the first part little room goes before it, in texts of its own.
+        var messages = new List<WhatsAppConversationalLoadMessage>();
+        if (lead is not null && lead.Length + 2 > (TextMax - header) / 2)
+        {
+            messages.AddRange(Pieces(lead).Select(piece => new WhatsAppConversationalLoadMessage(piece)));
+            lead = null;
+        }
+        var parts = Split(blocks, header, lead is null ? 0 : lead.Length + 2);
         for (var index = 0; index < parts.Count; index++)
             messages.Add(new((index == 0 && lead is not null ? lead + "\n\n" : "")
                 + Text("LoadSummaryPart", culture, form, index + 1, parts.Count) + "\n\n" + parts[index]));
@@ -49,7 +60,7 @@ internal static class WhatsAppConversationalLoadTextPolicy
 
     /// <summary>
     /// What is missing and the one question asked next, after a lead (the start, «Anotado.» or what was not taken). A question with
-    /// buttons or a list that does not fit with them goes in its own message after the text.
+    /// buttons or a list that does not fit with them goes in its own message after the text; a text past 4.096 goes on in the next.
     /// </summary>
     public static IReadOnlyList<WhatsAppConversationalLoadMessage> Missing(string? lead, IReadOnlyList<string> missing,
         WhatsAppConversationalLoadAsk ask, string culture)
@@ -57,8 +68,10 @@ internal static class WhatsAppConversationalLoadTextPolicy
         var text = (lead is null ? "" : lead + "\n") + Text("LoadMissing", culture, Join(missing, culture));
         var question = Ask(ask, culture);
         var body = text + "\n\n" + question.Body;
-        if (question.Buttons is null && question.Rows is null || body.Length <= ButtonBodyMax) return [question with { Body = body }];
-        return [new(text), question];
+        var written = question.Buttons is null && question.Rows is null;
+        if (body.Length <= (written ? TextMax : ButtonBodyMax)) return [question with { Body = body }];
+        if (written) return [.. Pieces(body).Select(piece => new WhatsAppConversationalLoadMessage(piece))];
+        return [.. Pieces(text).Select(piece => new WhatsAppConversationalLoadMessage(piece)), question];
     }
 
     /// <summary>The summary's three buttons, in the order of their ids: confirm, change and cancel.</summary>
@@ -79,6 +92,8 @@ internal static class WhatsAppConversationalLoadTextPolicy
                 return new(Text("LoadAskWords", culture, ask.Label));
             case WhatsAppConversationalLoadAskKind.Options:
                 return new(Text("LoadAskWords", culture, ask.Label));
+            case WhatsAppConversationalLoadAskKind.File:
+                return new(Text("LoadAskFile", culture, ask.Label));
             default:
                 return new(Text("LoadAskText", culture, ask.Label));
         }
@@ -105,14 +120,51 @@ internal static class WhatsAppConversationalLoadTextPolicy
         {
             var heading = line.Section is { } opened && opened != section ? "_" + opened + "_" : null;
             section = line.Section;
-            var value = new StringBuilder(line.Display ?? Text("LoadEmpty", culture));
+            var value = new StringBuilder(line.Display is { } display ? Shown(display) : Text("LoadEmpty", culture));
             if (line.IsDefault) value.Append(' ').Append(Text("LoadDefault", culture));
             if (line.Changed) value.Append(' ').Append(Text("LoadChanged", culture));
             if (line.Review)
-                value.Append(' ').Append(line.Heard is { } heard ? Text("LoadReviewHeard", culture, heard) : Text("LoadReview", culture));
+                value.Append(' ').Append(line.Heard is { } heard ? Text("LoadReviewHeard", culture, Escape(heard)) : Text("LoadReview", culture));
             blocks.Add(new(heading, "*" + line.Label + ":* ", value.ToString(), "*" + line.Label + ":* " + Text("LoadContinued", culture) + " "));
         }
         return blocks;
+    }
+
+    // What the person said or the server read, as a value: no mark formats it and every line after the first is indented.
+    private static string Shown(string value) => Escape(value).Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\n" + Indent, StringComparison.Ordinal);
+
+    private static string Escape(string text)
+    {
+        if (text.AsSpan().IndexOfAny("*_~`") < 0) return text;
+        var escaped = new StringBuilder(text.Length + 8);
+        foreach (var character in text)
+        {
+            if (character is '*' or '_' or '~' or '`') escaped.Append(Unmarked).Append(character).Append(Unmarked);
+            else escaped.Append(character);
+        }
+        return escaped.ToString();
+    }
+
+    // A text in pieces of up to TextMax: at the last line break that fits, or else between words.
+    private static List<string> Pieces(string text)
+    {
+        var pieces = new List<string>();
+        var rest = text;
+        while (rest.Length > TextMax)
+        {
+            var end = rest.LastIndexOf('\n', TextMax);
+            if (end > 0)
+            {
+                pieces.Add(rest[..end]);
+                rest = rest[(end + 1)..];
+                continue;
+            }
+            var (chunk, next) = Cut(rest, TextMax);
+            pieces.Add(chunk);
+            rest = next;
+        }
+        pieces.Add(rest);
+        return pieces;
     }
 
     // The texts of a long summary, each within TextMax with its header: whole questions while they fit, and a question that does not fit

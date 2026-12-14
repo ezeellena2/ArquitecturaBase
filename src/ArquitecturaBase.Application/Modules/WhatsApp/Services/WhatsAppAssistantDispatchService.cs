@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
-internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals,
+internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals,
     IWhatsAppAssistantReader reader, IWhatsAppAssistantRepository requests, IWhatsAppConversationRepository conversations,
     IUnitOfWork unitOfWork, WhatsAppAssistantAutomaticPolicy automatic, ILogger<WhatsAppAssistantDispatchService> logger) : IWhatsAppAssistantDispatchService
 {
@@ -146,6 +146,11 @@ internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPo
                 break;
             case WhatsAppConversationalLoadTurnResult.HandOff:
                 await automatic.HandOffLoadAsync(contact, row, WhatsAppConversationalLoadTurnPolicy.PersonCode, token);
+                break;
+            case WhatsAppConversationalLoadTurnResult.TooLong:
+                // Nothing of the answer goes: a person answers it, with the load paused as it was (H5).
+                LogLoadAnswerTooLong(logger, WhatsAppAssistantRequest.MaxLoadMessages);
+                await automatic.HandOffFailureAsync(contact, row, token);
                 break;
             case WhatsAppConversationalLoadTurnResult.Reinterpret:
                 // CC-D6: the load is cancelled and the same message goes to the general turn, by another operation of the same reference.
@@ -448,4 +453,8 @@ internal sealed class WhatsAppAssistantDispatchService(WhatsAppAssistantAccessPo
             return Result.Success();
         }, CommitPolicy.OnSuccess, ct);
     }
+
+    // Neither values nor numbers: only that it happened.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The answer of a WhatsApp conversational load took more than {MaxMessages} messages; a person follows")]
+    private static partial void LogLoadAnswerTooLong(ILogger logger, int maxMessages);
 }

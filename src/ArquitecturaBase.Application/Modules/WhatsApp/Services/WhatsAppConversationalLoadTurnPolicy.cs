@@ -30,7 +30,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     /// <summary>The code of a handoff because the person asked for a person while loading a form.</summary>
     public const string PersonCode = "loadAskedPerson";
 
-    private static readonly HashSet<string> FileTypes = new(["photo", "file", "documentFile"], StringComparer.Ordinal);
+    // The questions of files of a form (FormPhotoAnswerType and FormDocumentFileAnswerType).
+    private static readonly HashSet<string> FileTypes = new(["photo", "document"], StringComparer.Ordinal);
 
     public static bool Handles(AssistantOperationResponse operation) => operation.State == "completed"
         && operation.Proposal?.Capability == WhatsAppAssistantAccessPolicy.LoadProposal;
@@ -63,7 +64,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             .ToDictionary(change => change.FieldId, change => change.Heard!.Trim());
         // CC-D4 (decision of 2026-12-14): the words are repeated only when they are, as written, in what the person said.
         var literal = heard.Where(pair => said is not null && said.Contains(pair.Value, StringComparison.Ordinal)).Select(pair => pair.Key).ToHashSet();
-        return new WhatsAppConversationalLoadTurnPlan(proposal.Id, payload, made, heard, literal);
+        return new WhatsAppConversationalLoadTurnPlan(proposal.Id, payload, made, heard, literal, said);
     }
 
     /// <summary>
@@ -119,14 +120,14 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             _ => NotTaken(made, culture),
         };
         var missing = Missing(made, load);
+        // «Confirmar» only when nothing required is missing, files included: what is missing is asked first.
         var summary = missing.Count == 0 || load.ReceiptUncertain
-            || plan.Payload.Intent is WhatsAppConversationalLoadIntents.Unsure or WhatsAppConversationalLoadIntents.OtherForm
-            || missing.All(line => FileTypes.Contains(line.Type));
+            || plan.Payload.Intent is WhatsAppConversationalLoadIntents.Unsure or WhatsAppConversationalLoadIntents.OtherForm;
         var messages = summary
             ? WhatsAppConversationalLoadTextPolicy.Summary(form, lead, Lines(made, before, plan, changed), culture)
-            : WhatsAppConversationalLoadTextPolicy.Missing(lead, [.. missing.Select(line => line.Label)], Ask(missing.First(line => !FileTypes.Contains(line.Type))), culture);
-        // Checked before the load changes: an answer that does not go out leaves the load as it was.
-        if (messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.Stale;
+            : WhatsAppConversationalLoadTextPolicy.Missing(lead, [.. missing.Select(line => line.Label)], Ask(missing[0]), culture);
+        // Checked before the load changes: an answer that does not fit its six messages leaves the load as it was, for a person.
+        if (messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.TooLong;
         if (changed) Expect(load.Propose(made.Answers, load.Files, nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
         // «sí, guardalo»: the summary again; a refused receipt is shown again as another revision (rule 6), any other keeps its own.
         else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
@@ -145,6 +146,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
 
     private static WhatsAppConversationalLoadAsk Ask(StructuredConversationLine line) => line.Type switch
     {
+        _ when FileTypes.Contains(line.Type) => new(line.Label, WhatsAppConversationalLoadAskKind.File),
         "boolean" => new(line.Label, WhatsAppConversationalLoadAskKind.YesNo),
         "choice" => new(line.Label, WhatsAppConversationalLoadAskKind.Options, line.Options?.Select(option => option.Title).ToArray()),
         _ => new(line.Label, WhatsAppConversationalLoadAskKind.Text),
@@ -154,13 +156,22 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         WhatsAppConversationalLoadTurnPlan plan, bool changed) =>
         [.. made.Lines.Select(line =>
         {
-            var taken = changed && made.Answers.GetValueOrDefault(line.Key) != before.GetValueOrDefault(line.Key);
-            // Deduced (CC-D4): taken from words that are not what the summary shows; the words go only as the person wrote them.
-            var deduced = taken && plan.Heard.TryGetValue(line.FieldId, out var words) && line.Display is { } shown
-                && !string.Equals(Normalize(words), Normalize(shown), StringComparison.OrdinalIgnoreCase);
+            var deduced = Deduced(line, made, before, plan, changed);
+            // The words go only as the person wrote them.
             return new WhatsAppConversationalLoadLine(line.Label, line.Display, line.Section, line.IsDefault,
-                taken && !deduced && before.ContainsKey(line.Key), deduced, deduced && plan.Said.Contains(line.FieldId) ? plan.Heard[line.FieldId] : null);
+                Taken(line, made, before, changed) && before.ContainsKey(line.Key), deduced,
+                deduced && plan.Said.Contains(line.FieldId) ? plan.Heard[line.FieldId] : null);
         })];
+
+    private static bool Taken(StructuredConversationLine line, StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
+        bool changed) => changed && made.Answers.GetValueOrDefault(line.Key) != before.GetValueOrDefault(line.Key);
+
+    // Deduced (CC-D4): a value taken now that is not, as the summary shows it, in what the person wrote in the turn, whatever words the
+    // assistant says it came from.
+    private static bool Deduced(StructuredConversationLine line, StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
+        WhatsAppConversationalLoadTurnPlan plan, bool changed) =>
+        Taken(line, made, before, changed) && line.Display is { } shown
+        && !(plan.Written is { } written && written.Contains(Normalize(shown), StringComparison.OrdinalIgnoreCase));
 
     private static string Normalize(string text) => text.Trim().TrimEnd('.', '!');
 
@@ -237,5 +248,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     }
 }
 
-/// <summary>What applying a load's turn left: answered, nothing (the load moved), the same message for the general turn, or a person.</summary>
-internal enum WhatsAppConversationalLoadTurnResult { Answered, Stale, Reinterpret, HandOff }
+/// <summary>
+/// What applying a load's turn left: answered, nothing (the load moved), the same message for the general turn, a person, or an answer
+/// longer than its six messages, which a person takes too.
+/// </summary>
+internal enum WhatsAppConversationalLoadTurnResult { Answered, Stale, Reinterpret, HandOff, TooLong }
