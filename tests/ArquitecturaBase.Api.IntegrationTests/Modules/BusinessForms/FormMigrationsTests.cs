@@ -31,7 +31,8 @@ public sealed class FormMigrationsTests(ApiFactory factory)
 
         try
         {
-            await migrator.MigrateAsync(previous, Ct);
+            // The current entities save the draft; the downgrade then leaves it as a legacy one.
+            await db.Database.MigrateAsync(Ct);
             var catalog = BusinessFormCatalog.CreateManual("es", new Dictionary<string, string> { ["es"] = "Origen" },
                 new Dictionary<string, string>());
             var definition = BusinessFormDefinition.Create();
@@ -42,6 +43,7 @@ public sealed class FormMigrationsTests(ApiFactory factory)
             db.Add(catalog).Property(nameof(BusinessFormCatalog.CreatedAtUtc)).CurrentValue = now;
             db.Add(definition).Property(nameof(BusinessFormDefinition.CreatedAtUtc)).CurrentValue = now;
             await db.SaveChangesAsync(Ct);
+            await migrator.MigrateAsync(previous, Ct);
 
             await db.Database.MigrateAsync(Ct);
             var seeder = new FormCatalogReferenceBackfillSeeder(db);
@@ -55,8 +57,9 @@ public sealed class FormMigrationsTests(ApiFactory factory)
 
             await migrator.MigrateAsync(previous, Ct);
             db.ChangeTracker.Clear();
-            var preserved = await db.Set<BusinessFormDefinition>().SingleAsync(value => value.Id == definition.Id, Ct);
-            Assert.Contains(catalog.Id.ToString("D"), preserved.SchemaJson);
+            var preserved = await db.Database.SqlQuery<string>(
+                $"""SELECT "SchemaJson"::text AS "Value" FROM "FormDefinitions" WHERE "Id" = {definition.Id}""").SingleAsync(Ct);
+            Assert.Contains(catalog.Id.ToString("D"), preserved);
             Assert.True(await db.Set<BusinessFormCatalog>().AnyAsync(value => value.Id == catalog.Id, Ct));
         }
         finally

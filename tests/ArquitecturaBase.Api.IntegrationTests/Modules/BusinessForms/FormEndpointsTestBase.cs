@@ -70,7 +70,7 @@ public abstract class FormEndpointsTestBase
     private protected static JsonObject EditPayload(JsonElement saved)
     {
         var definition = saved.GetProperty("definition"); var payload = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        payload.Remove("id"); payload.Remove("prefixLocked"); payload.Remove("revision");
+        payload.Remove("id"); payload.Remove("prefixLocked"); payload.Remove("revision"); payload.Remove("conversationProblems");
         payload["requestId"] = Guid.NewGuid().ToString(); payload["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         var fields = payload["draft"]!["fields"]!.AsArray();
         for (var i = 0; i < fields.Count; i++)

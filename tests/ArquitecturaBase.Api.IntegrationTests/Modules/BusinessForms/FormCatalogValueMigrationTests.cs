@@ -140,8 +140,12 @@ public sealed class FormCatalogValueMigrationTests(ApiFactory factory)
     // The historical rows as the current schema shows them: the definition and the version also carry DocumentReadingJson, null for
     // a form from before it. PostgreSQL adds the key, so the text keeps the key order and format of jsonb.
     private static Task<string[]> WithNullDocumentReadingAsync(ApplicationDbContext db, string[] rows) => db.Database.SqlQuery<string>($"""
-        SELECT CASE WHEN h."Text"::jsonb ->> 'table' IN ('definition', 'version')
-            THEN jsonb_set(h."Text"::jsonb, ARRAY['data', 'DocumentReadingJson'], 'null'::jsonb)::text ELSE h."Text" END AS "Value"
+        SELECT CASE h."Text"::jsonb ->> 'table'
+            -- AddFormDraftChannelModes (CC1-A) gives definitions a nullable ChannelModes too.
+            WHEN 'definition' THEN jsonb_set(jsonb_set(h."Text"::jsonb, ARRAY['data', 'DocumentReadingJson'], 'null'::jsonb),
+                ARRAY['data', 'ChannelModes'], 'null'::jsonb)::text
+            WHEN 'version' THEN jsonb_set(h."Text"::jsonb, ARRAY['data', 'DocumentReadingJson'], 'null'::jsonb)::text
+            ELSE h."Text" END AS "Value"
         FROM unnest({rows}) AS h("Text") ORDER BY "Value"
         """).ToArrayAsync(Ct);
 
