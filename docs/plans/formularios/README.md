@@ -404,19 +404,35 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     `AnswerRequired`).
   - WhatsApp: `WhatsAppConversationalLoadTextPolicy`, los textos fijos de faltantes y del resumen, también el largo con «(sigue)».
     Todavía no los usa ningún turno.
-  - Falta, en este orden: la fuente de capacidades de la carga (`whatsapp.form-load@1`, la lectura con el estado `read` y
-    `OutputBytes` 16384, y la propuesta con su intención), el contexto propio en el despacho con el conteo de interpretados,
-    completar el turno (cambios, faltantes, resumen y «sí, guardalo»), cancelar con palabras, otro formulario, empezar desde la
-    propuesta de formulario de una versión conversando, CC-D10 preguntando lo nuevo, la vuelta de atención manual, el tope de 20 en
-    «Límites» y los textos del diseño para guardada, cancelada y vencida, que hoy son los de E2.
-  - Para decidir antes de seguir:
-    1. El pedido nuevo en el mismo turno (CC-D6) choca con el índice único de las referencias del asistente
-       (`ContactId`, `SourceMessageId`, `Kind`, `ActionOrdinal`): el mismo mensaje no puede tener otra interpretación automática.
-    2. El resumen largo necesita más salidas por referencia que las tres de `WhatsAppAssistantRequest.CreateAction`.
-    3. El tablero pregunta «¿Qué prioridad tiene?», que no sale de un texto fijo: va «Elegí *Prioridad*.» y «Decime *Cuándo pasó*.».
-    4. «(revisá: dijiste «urgente»)» repite palabras que da el modelo: la propuesta es mostrarlas sólo si están tal cual en el
-       mensaje de la persona y, si no, «(revisá)».
-    5. El tope de 20 va en «Límites» del agente, que está en el front de WhatsApp.
+
+  **La conversación, segundo corte del 2026-12-14** (AB-368), sin ofrecer y para la revisión adversarial del chat de diseño antes
+  de E5. Las decisiones del titular de ese día están aplicadas: pedir otra cosa en el mismo mensaje, el resumen de hasta seis
+  mensajes, la pregunta por tipo, «revisá» con las palabras tal cual y el tope de 20. Las reglas vigentes, en
+  [WhatsApp](../../features/whatsapp.md#la-conversación-por-texto-e4-ab-368).
+  - **El turno de la carga:** `whatsapp.form-load@1` (la lectura de E3, precargada, `OutputBytes` 16384) y
+    `whatsapp.form-load.propose@1` (cambiar, guardar, cancelar, cancelar y pedir otra cosa, la duda, otro formulario y una persona),
+    registradas sin ofrecerse (I4). Con una carga en curso el despacho sella ese juego chico en lugar del catálogo general y cuenta
+    el interpretado en la carga (`InterpretedCount`, migración `AddConversationalLoadInterpretedCount`).
+  - **Completar:** faltantes de a uno con texto fijo por tipo; el resumen con los botones de la revisión nueva, en hasta seis
+    mensajes (`CreateLoadMessage`); «sí, guardalo» vuelve a mostrar el resumen (la misma revisión, o `Reissue` sólo después de un
+    rechazo) y la IA nunca confirma; lo que no se tomó, con su motivo; «(revisá: dijiste «…»)» sólo con las palabras tal cual.
+  - **Cancelar con palabras** cancela; con otro pedido, la misma referencia vuelve a interpretarse con el catálogo general en la
+    vuelta siguiente, que despierta el cambio (`Reinterpret`, CC-D6). Ante la duda pregunta con el resumen; otro formulario pide cancelar primero.
+  - **Topes:** 20 interpretados por carga (`MaxLoadInterpreted` en los límites del agente, 20 por defecto), y al pasarlo deriva con
+    la carga en pausa; sus mensajes no gastan las respuestas del día. La vuelta de la atención manual sigue con el turno de la carga.
+  - **Pruebas:** dominio y Application (`WhatsAppConversationalLoadTurnTests`, `WhatsAppConversationalLoadCapabilitySourceTests`),
+    vistas en rojo con el turno desconectado del despacho; integración con PostgreSQL (`.Turn`): el turno real seguido del
+    «Confirmar» real, «sí, guardalo» sin guardar, y cancelar con otro pedido.
+  - **Falta de E4:**
+    - Empezar una carga desde la propuesta de formulario de una versión conversando: Formularios suma `ConversationVersions` a los
+      candidatos y a la propuesta, y WhatsApp la acepta gastando un ofrecimiento del día, sin otra definición en el turno general.
+    - CC-D10 preguntando lo nuevo y mostrando el resumen después de la mudanza (hoy contesta el texto de E2).
+    - Los textos del diseño para guardada, cancelada y vencida. «Listo: guardé *INC-000042*. La ves en la app: …» y «Queda por
+      aprobar.» piden el número con su formato, el enlace y la aprobación, que `StructuredRecordCaptureResponse` no trae (sólo
+      `Number`): hace falta decidir si el puerto los suma. Cancelada y vencida nombran el formulario, que hoy el toque no lee.
+    - En el front, cuando haya tablero: el campo del tope en «Límites» y los textos de los motivos `loadInterpretedLimit` y
+      `loadAskedPerson`, que hoy se ven como «Lo derivó el asistente».
+
 - [ ] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
   quitar y reemplazar, cupo y archivo ilegible. Pruebas de audio antes y después de una foto, varios mensajes, cancelar durante
   una lectura y una foto sin leer.
