@@ -8,6 +8,19 @@ internal sealed class ArcaTransactionContribution : IModuleArchitectureContribut
     public IReadOnlyCollection<string> LockPrefixes => ["arca-connection:", "arca-ticket:"];
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
 
+    // R8 (ResourceLockKeyTests).
+    public IReadOnlyDictionary<string, string> GlobalLocks { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["arca-connection:installation"] = "Toda escritura de ARCA toma la conexión de la instalación, también las de las familias (ArcaLockKeys).",
+    };
+
+    public IReadOnlyCollection<string> GlobalLockUseCases { get; } =
+    [
+        .. GlobalLockUse.Of("arca-connection:installation", "ArquitecturaBase.Application.Modules.Arca.Channels.Invoicing.",
+            "ArcaStructuredRecordIssuer.CancelAsync", "ArcaStructuredRecordIssuer.EnqueueAsync", "ArcaStructuredRecordIssuer.EnqueueReversalAsync",
+            "ArcaStructuredRecordIssuer.ReviewAsync"),
+    ];
+
     // Coordinadores de pasos (ADR 0001, enmienda del 2026-12-06), sin límite propio:
     // - El robot reserva la empresa y, si su cola está llena, cierra enseguida la corrida (IArcaRobotRunStore, un límite por paso).
     // - La constancia pide el ticket compartido (que el proveedor guarda en sus pasos), consulta el padrón fuera de toda transacción y

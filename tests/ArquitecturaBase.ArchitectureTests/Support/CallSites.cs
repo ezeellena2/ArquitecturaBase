@@ -134,6 +134,39 @@ internal static class CallSites
             ];
         });
 
+    /// <summary>
+    /// R6: las llamadas a un método de <see cref="Enumerable"/> de <paramref name="methods"/>, o a <c>GetEnumerator</c> (lo que
+    /// emite un <c>foreach</c>), cuyo origen en la pila es una expresión <see cref="IQueryable"/>: enumeran la consulta de EF Core
+    /// sincrónicamente. El origen se busca bajando por la pila, así también se ve el de una sobrecarga con selectores
+    /// (<c>ToDictionary(x =&gt; x.Id)</c>), que <see cref="SynchronousQueryableMaterializations"/> no mira.
+    /// </summary>
+    public static IReadOnlyList<Call> SynchronousQueryableEnumerations(Assembly assembly, IReadOnlyCollection<string> methods)
+    {
+        ArgumentNullException.ThrowIfNull(methods);
+
+        var enumerableName = typeof(Enumerable).FullName!;
+        return Open<Call>(assembly, module =>
+        {
+            Dictionary<string, bool> queryableCache = new(StringComparer.Ordinal);
+            return
+            [
+                .. module.GetTypes()
+                    .Where(type => !IsEmittedByGenerator(Outermost(type)))
+                    .SelectMany(type => type.Methods.Where(method => method.HasBody).SelectMany(method => method.Body.Instructions
+                        .Where(instruction => instruction.OpCode.Code is Code.Call or Code.Callvirt)
+                        .Select(instruction => (Instruction: instruction, Called: (MethodReference)instruction.Operand))
+                        .Where(call => (call.Called.DeclaringType.FullName == enumerableName && methods.Contains(call.Called.Name))
+                            || (call.Called.Name == "GetEnumerator" && call.Called.HasThis
+                                && call.Called.DeclaringType.GetElementType().FullName is "System.Collections.Generic.IEnumerable`1"
+                                    or "System.Collections.IEnumerable"))
+                        .Where(call => IsQueryableType(
+                            StackProducerTypeOf(method, ArgumentProducer(call.Instruction, call.Called.Parameters.Count - (call.Called.HasThis ? 0 : 1))),
+                            queryableCache))
+                        .Select(call => new Call(Outermost(type).FullName, call.Called.DeclaringType.GetElementType().FullName, call.Called.Name)))),
+            ];
+        });
+    }
+
     public static IReadOnlyList<SizedCall> SizedCalls(Assembly assembly) =>
         Read<SizedCall>(assembly, (owner, instruction) => instruction.Operand is MethodReference called
             ? [new SizedCall(owner, called.DeclaringType.FullName, called.Name, called.Parameters.Count)]
@@ -244,6 +277,65 @@ internal static class CallSites
                             type.FullName, candidate.Name, candidate.FullName, pair.Key.DeclaringType, pair.Key.Called, pair.Value));
                     })),
         ]);
+
+    /// <summary>
+    /// Lo que lee el recorrido de cada método público de cada tipo de nivel superior, como en <see cref="CallsOnPublicPaths"/>:
+    /// <paramref name="select"/> recibe cada operando (un campo, un método que llama, también el getter de una propiedad, o un
+    /// texto literal, que es como queda una constante) y devuelve lo que cuenta, o null.
+    /// </summary>
+    public static IReadOnlyList<MemberRead> MembersReadOnPublicPaths(Assembly assembly, Func<object, string?> select)
+    {
+        ArgumentNullException.ThrowIfNull(select);
+
+        return Open<MemberRead>(assembly, module =>
+        [
+            .. module.Types
+                .Where(type => !IsEmittedByGenerator(type))
+                .SelectMany(type => type.Methods
+                    .Where(candidate => candidate.IsPublic && candidate.HasBody)
+                    .SelectMany(candidate =>
+                    {
+                        HashSet<string> members = new(StringComparer.Ordinal);
+                        CollectMembersOnPath(candidate, type, select, members, []);
+                        return members.Select(member => new MemberRead(type.FullName, candidate.Name, member));
+                    })),
+        ]);
+    }
+
+    /// <summary>Un miembro que lee el recorrido de <paramref name="Method"/>, un método público de <paramref name="Owner"/>.</summary>
+    public sealed record MemberRead(string Owner, string Method, string Member);
+
+    private static void CollectMembersOnPath(
+        MethodDefinition method,
+        TypeDefinition owner,
+        Func<object, string?> select,
+        HashSet<string> members,
+        HashSet<MethodDefinition> path)
+    {
+        if (!path.Add(method))
+        {
+            return;
+        }
+
+        foreach (var operand in method.Body.Instructions.Select(instruction => instruction.Operand).Where(operand => operand is not null))
+        {
+            if (operand is MethodReference called && OwnMethod(called, owner) is { HasBody: true } own)
+            {
+                CollectMembersOnPath(own, owner, select, members, path);
+            }
+            else if (select(operand) is { } member)
+            {
+                members.Add(member);
+            }
+        }
+
+        if (StateMachine(method) is { } moveNext)
+        {
+            CollectMembersOnPath(moveNext, owner, select, members, path);
+        }
+
+        path.Remove(method);
+    }
 
     private static List<T> Read<T>(Assembly assembly, Func<string, Instruction, IEnumerable<T>> select) =>
         Open<T>(assembly, module =>
@@ -450,6 +542,51 @@ internal static class CallSites
             }
         }
     }
+
+    // La instrucción que dejó en la pila lo que, al llegar a call, está depth lugares debajo del tope: se baja sumando lo que
+    // cada instrucción saca y restando lo que pone. Un código lineal, como una cadena de LINQ y el delegado en caché que el
+    // compilador arma antes de la llamada, sale bien; un salto que junte dos pilas distintas no aparece ahí.
+    private static Instruction? ArgumentProducer(Instruction call, int depth)
+    {
+        for (var instruction = call.Previous; instruction is not null; instruction = instruction.Previous)
+        {
+            if (instruction.OpCode.StackBehaviourPop == StackBehaviour.PopAll)
+            {
+                return null;
+            }
+
+            var pushes = Pushes(instruction);
+            if (depth < pushes)
+            {
+                return instruction;
+            }
+
+            depth += Pops(instruction) - pushes;
+        }
+
+        return null;
+    }
+
+    private static int Pushes(Instruction instruction) => instruction.OpCode.StackBehaviourPush switch
+    {
+        StackBehaviour.Push0 => 0,
+        StackBehaviour.Push1_push1 => 2,
+        StackBehaviour.Varpush => instruction.Operand is MethodReference called
+            && (instruction.OpCode.Code == Code.Newobj || called.ReturnType.FullName != typeof(void).FullName) ? 1 : 0,
+        _ => 1,
+    };
+
+    private static int Pops(Instruction instruction) => instruction.OpCode.StackBehaviourPop switch
+    {
+        StackBehaviour.Pop0 => 0,
+        StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
+        StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8
+            or StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
+        StackBehaviour.Varpop => instruction.Operand is MethodReference called
+            ? called.Parameters.Count + (called.HasThis && instruction.OpCode.Code != Code.Newobj ? 1 : 0)
+            : 0,
+        _ => 3,
+    };
 
     private static TypeReference? StackProducerTypeOf(MethodDefinition method, Instruction? instruction)
     {

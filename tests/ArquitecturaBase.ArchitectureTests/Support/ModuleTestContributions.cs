@@ -43,6 +43,31 @@ internal interface IModuleArchitectureContribution
     /// durante el drenaje de apagado, nunca un bucle de sondeo en reposo (MW7). Clave: FullName del tipo; valor: motivo explícito.
     /// </summary>
     IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes => new Dictionary<string, string>();
+
+    /// <summary>R8: las claves de lock del módulo sin recurso, con el motivo de que sean de todo el sistema (<c>ResourceLockKeyTests</c>).</summary>
+    IReadOnlyDictionary<string, string> GlobalLocks => new Dictionary<string, string>();
+
+    /// <summary>
+    /// R8: los casos de uso del módulo que alcanzan una clave sin recurso, de cualquier módulo, como «clave ← Tipo.Método»
+    /// (<see cref="GlobalLockUse.Of"/>): cambian lo que esa clave protege.
+    /// </summary>
+    IReadOnlyCollection<string> GlobalLockUseCases => [];
+
+    /// <summary>R8: los que la alcanzan sin cambiar lo que protege, con su ticket: salen de la lista al arreglarse.</summary>
+    IReadOnlyDictionary<string, string> GlobalLockDebt => new Dictionary<string, string>();
+
+    /// <summary>
+    /// R3: los lectores o repositorios del módulo cuyo SQL recorre JSON con un camino recursivo o compara con expresiones
+    /// regulares, con su ticket (<c>BoundedReaderQueryTests</c>): salen de la lista al arreglarse.
+    /// </summary>
+    IReadOnlyDictionary<string, string> UnboundedSqlReaders => new Dictionary<string, string>();
+}
+
+/// <summary>Las entradas «clave ← Tipo.Método» de <see cref="IModuleArchitectureContribution.GlobalLockUseCases"/>.</summary>
+internal static class GlobalLockUse
+{
+    public static IEnumerable<string> Of(string key, string typePrefix, params string[] methods) =>
+        methods.Select(method => $"{key} ← {typePrefix}{method}");
 }
 
 internal sealed record ExternalCapabilityBoundary(string Source, IReadOnlyCollection<Type> Ports, Type ReviewPort);

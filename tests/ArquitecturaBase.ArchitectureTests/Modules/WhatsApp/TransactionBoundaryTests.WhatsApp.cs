@@ -18,6 +18,36 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
         [typeof(IWhatsAppAssistantReader), typeof(IWhatsAppAssistantAgentReader), typeof(IWhatsAppAssistantHistoryReader), typeof(IWhatsAppSupportAccessReader)];
     public IReadOnlyCollection<string> LockOwners => [WhatsAppLockKeys];
 
+    // R8 (ResourceLockKeyTests).
+    private const string WhatsAppServices = "ArquitecturaBase.Application.Modules.WhatsApp.Services.";
+
+    public IReadOnlyDictionary<string, string> GlobalLocks { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["whatsapp-settings:main"] = "Configuración › WhatsApp es una sola fila, también en su primer guardado (RC3-A).",
+        ["whatsapp-assistant-agent:main"] = "El agente principal es uno solo, también en su primer guardado.",
+    };
+
+    public IReadOnlyCollection<string> GlobalLockUseCases { get; } =
+    [
+        .. GlobalLockUse.Of("whatsapp-settings:main", WhatsAppServices, "WhatsAppSettingsService.UpdateAsync"),
+        .. GlobalLockUse.Of("whatsapp-assistant-agent:main", WhatsAppServices, "WhatsAppAssistantAgentService.UpdateAsync"),
+        // Lo que responde el asistente gasta del presupuesto de IA de la instalación.
+        .. GlobalLockUse.Of("ai-assistant-budget:installation", WhatsAppServices,
+            "WhatsAppAssistantAgentTestService.StartAsync", "WhatsAppAssistantDispatchService.CompleteAsync",
+            "WhatsAppAssistantDispatchService.PrepareAsync", "WhatsAppAssistantService.RequestAsync", "WhatsAppChatModeService.ChangeAsync"),
+        .. GlobalLockUse.Of("ai-connection:installation", WhatsAppServices, "WhatsAppAssistantAgentTestService.StartAsync"),
+        // El asistente da de alta un formulario, o anota un pedido de uno que falta.
+        .. GlobalLockUse.Of("forms:definitions", WhatsAppServices, "WhatsAppAssistantAuthoringService.ProcessTapAsync"),
+        .. GlobalLockUse.Of("forms:missing-requests", WhatsAppServices,
+            "WhatsAppAssistantDispatchService.CompleteAsync", "WhatsAppAssistantDocumentService.ProcessTapAsync"),
+    ];
+
+    // Como el borrador de un formulario, lee los datos de personas bajo su lock exclusivo (deuda de Formularios).
+    public IReadOnlyDictionary<string, string> GlobalLockDebt { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["forms:person-attributes ← " + WhatsAppServices + "WhatsAppAssistantAuthoringService.ProcessTapAsync"] = "AB-360",
+    };
+
     public IReadOnlyCollection<string> LockPrefixes => ["whatsapp-contact:user:", "whatsapp-contact:wa:", "whatsapp-message:", "whatsapp-flow:", "whatsapp-form-action:",
         "whatsapp-assistant-agent:"];
 

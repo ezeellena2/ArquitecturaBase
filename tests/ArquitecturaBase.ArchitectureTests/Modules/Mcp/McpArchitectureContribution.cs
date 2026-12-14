@@ -15,6 +15,20 @@ internal sealed class McpArchitectureContribution : IModuleArchitectureContribut
     public IReadOnlyCollection<string> LockOwners => ["ArquitecturaBase.Infrastructure.Modules.Mcp.Persistence.Repositories.McpRepository"];
     public IReadOnlyCollection<string> LockPrefixes => ["mcp:"];
     public IReadOnlyCollection<string> BulkUpdateOwners => [];
+
+    // R8 (ResourceLockKeyTests): el catálogo de conexiones y herramientas se revisa entero. Usar una herramienta sólo lo toma para
+    // marcarla «a revisar» si cambió, en su propia transacción.
+    public IReadOnlyDictionary<string, string> GlobalLocks { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["mcp:catalog"] = "Las conexiones MCP y sus herramientas se revisan juntas: un alta, un cambio o un descubrimiento no se cruza con otro.",
+    };
+
+    public IReadOnlyCollection<string> GlobalLockUseCases { get; } =
+    [
+        .. GlobalLockUse.Of("mcp:catalog", "ArquitecturaBase.Application.Modules.Mcp.", "Channels.McpAssistantCapabilitySource.ExecuteAsync",
+            "Services.McpConnectionService.DeleteAsync", "Services.McpConnectionService.DiscoverAsync", "Services.McpConnectionService.SaveAsync",
+            "Services.McpConnectionService.SaveToolAsync", "Services.McpToolReviewService.RequireReviewAsync"),
+    ];
     public IReadOnlyCollection<string> AdditionalUseCaseEntryPoints =>
         ["ArquitecturaBase.Application.Modules.Mcp.Services.McpToolReviewService"];
 

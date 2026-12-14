@@ -1,6 +1,13 @@
+using System.Globalization;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Helpdesk.Models;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +48,56 @@ internal sealed class HelpdeskTestModule : IApiTestModule
         builder.UseSetting("Helpdesk:Worker:ProcessInBackground", "true");
 
     public void ConfigureServices(ApiFactory factory, IServiceCollection services) => UseJira(services, new SimulatedJira(factory.Clock, AccountEmail, ApiToken));
+
+    // R8: Configuración › Soporte se lee de Redis.
+    public IReadOnlyCollection<string> CachedSingletonTables => ["HelpdeskSettings"];
+
+    // R4: un pedido abierto que no tuvo actividad en el último día y cuya consulta por hora ya se hizo hace diez minutos. Una
+    // ronda programada cada dos minutos sin mirar la actividad (la regresión de M1) volvería a llamar a Jira.
+    public async Task PrepareQuietAsync(IServiceProvider services, ApiFactory factory, CancellationToken cancellationToken)
+    {
+        var key = "SOP-" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        var request = HelpdeskRequest.Create(HelpdeskRequestType.Problem, "Quieto " + key, "Sin novedades.", Guid.CreateVersion7(),
+            "Ana Pruebas", "ana@example.com", "Pedidos", "/orders", null, "abc1234", [], factory.Clock.GetUtcNow().UtcDateTime).Value;
+        if (request.RecordTicket(key).IsFailure || request.MarkReceived().IsFailure)
+        {
+            throw new InvalidOperationException("The quiet request could not be prepared.");
+        }
+
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var saved = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+            {
+                scope.ServiceProvider.GetRequiredService<IHelpdeskRequestRepository>().Add(request);
+                return Task.FromResult(Result.Success());
+            }, CommitPolicy.OnSuccess, cancellationToken);
+            if (saved.IsFailure)
+            {
+                throw new InvalidOperationException("The quiet request could not be saved.");
+            }
+        }
+
+        factory.Clock.Advance(HelpdeskSync.ActivityWindow + HelpdeskSync.IdleQueryInterval);
+        await RunQuietRoundAsync(services, cancellationToken);
+        factory.Clock.Advance(TimeSpan.FromMinutes(10));
+    }
+
+    // Lo que hace el job de Jira en un tic: pedir la ronda programada y, si quedó pedida, correrla como la cola.
+    public async Task RunQuietRoundAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using (var scope = services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IHelpdeskSyncQueueService>().RequestScheduledAsync(cancellationToken);
+        }
+
+        await using var round = services.CreateAsyncScope();
+        var status = await round.ServiceProvider.GetRequiredService<IHelpdeskSyncReader>().FindStatusAsync(cancellationToken);
+        if (status.PendingRequestId is { } messageId)
+        {
+            await round.ServiceProvider.GetRequiredService<IHelpdeskSyncRoundService>()
+                .RunAsync(new HelpdeskSyncPending(messageId, null, null), cancellationToken);
+        }
+    }
 
     /// <summary>El cliente real de Jira del host habla con <paramref name="jira"/>, que varios hosts pueden compartir.</summary>
     public static void UseJira(IServiceCollection services, SimulatedJira jira) =>

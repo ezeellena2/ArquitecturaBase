@@ -20,6 +20,9 @@ internal sealed class FormsTestModule : IApiTestModule
     // El menú dibuja el árbol de carpetas entero.
     public IReadOnlyCollection<string> WholeTables => ["FormFolders"];
 
+    // R8: Configuración › Formularios se lee de Redis.
+    public IReadOnlyCollection<string> CachedSingletonTables => ["BusinessFormsSettings"];
+
     public IReadOnlyCollection<string> Routes => [
         "GET /api/forms/recipient-samples", "POST /api/forms/definitions/{id:guid}/recipient-previews", "POST /api/forms/recipient-maximums",
         "GET /api/forms/person-attributes", "POST /api/forms/person-attributes", "PUT /api/forms/person-attributes/{id:guid}",
