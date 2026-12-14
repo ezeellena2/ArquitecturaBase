@@ -15,3 +15,5 @@ Las capturas `approvals-*` y `form-entry-*` se obtienen de las evidencias `test-
 La captura `whatsapp-resume-template-es-320.png` se obtiene de la evidencia `test-results/visual/` de `chatForms.spec.ts`: el contacto y el mensaje son simulados, y la escena usa una plantilla en inglés con la interfaz en español.
 
 La captura `registro-escena.jpg` muestra la ruta real `/registro` desde la entrada visual del front, con métodos y respuestas simulados. Para rehacerla, abrí esa escena con el registro habilitado, esperá los métodos de acceso y capturá la pantalla sin datos personales.
+
+Las capturas `forms-editor-*`, `forms-publication-confirm-*`, `form-overview-active-*`, `rules-g1-*` y `forms-chat-send-*` provienen de las evidencias de `forms.spec.ts`, `formOverview.spec.ts`, `formRules.spec.ts` y `chatForms.spec.ts`. Inspeccioná las imágenes regeneradas antes de copiarlas: los estados y el idioma del destinatario son parte de cada escena simulada.
