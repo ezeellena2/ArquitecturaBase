@@ -12,4 +12,6 @@ Las imágenes de `imagenes/` son copias sin editar de pruebas visuales del repos
 
 Las capturas `approvals-*` y `form-entry-*` se obtienen de las evidencias `test-results/` de las escenas de aprobación y carga del front, no de referencias versionadas. Regenerá las escenas correspondientes, inspeccioná cada salida y copiá sus archivos antes de actualizar el manual.
 
+La captura `whatsapp-resume-template-es-320.png` se obtiene de la evidencia `test-results/visual/` de `chatForms.spec.ts`: el contacto y el mensaje son simulados, y la escena usa una plantilla en inglés con la interfaz en español.
+
 La captura `registro-escena.jpg` muestra la ruta real `/registro` desde la entrada visual del front, con métodos y respuestas simulados. Para rehacerla, abrí esa escena con el registro habilitado, esperá los métodos de acceso y capturá la pantalla sin datos personales.
