@@ -805,14 +805,14 @@
     <value>The filled form does not fit in what the assistant reads. Lower the maximum length of the longest questions.</value>
   </data>
   <data name="WhatsApp.ConversationalLoad.StaleSummary" xml:space="preserve"><value>That summary has changed. Use the latest one.</value></data>
-  <data name="WhatsApp.ConversationalLoad.NotInProgress" xml:space="preserve"><value>The response is no longer in progress.</value></data>
-  <data name="WhatsApp.ConversationalLoad.NotPaused" xml:space="preserve"><value>Only a paused response, with the conversation in manual attention, can be discarded.</value></data>
-  <data name="WhatsApp.ConversationalLoad.Expired" xml:space="preserve"><value>The response expired.</value></data>
-  <data name="WhatsApp.ConversationalLoad.ReceiptMismatch" xml:space="preserve"><value>Another summary of the response is being confirmed.</value></data>
-  <data name="WhatsApp.ConversationalLoad.RevisionConflict" xml:space="preserve"><value>The response changed. Reload it.</value></data>
-  <data name="WhatsApp.ConversationalLoad.NotFound" xml:space="preserve"><value>The conversation has no response in progress.</value></data>
-  <data name="WhatsApp.ConversationalLoad.InvalidValues" xml:space="preserve"><value>The values or files of the response are not valid.</value></data>
-  <data name="WhatsApp.ConversationalLoad.FileUnavailable" xml:space="preserve"><value>A file of the response is no longer stored.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotInProgress" xml:space="preserve"><value>The entry is no longer in progress.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotPaused" xml:space="preserve"><value>Only an entry on hold, with the conversation in manual attention, can be discarded.</value></data>
+  <data name="WhatsApp.ConversationalLoad.Expired" xml:space="preserve"><value>The entry expired.</value></data>
+  <data name="WhatsApp.ConversationalLoad.ReceiptMismatch" xml:space="preserve"><value>Another summary of the entry is being confirmed.</value></data>
+  <data name="WhatsApp.ConversationalLoad.RevisionConflict" xml:space="preserve"><value>The entry changed. Look at it again.</value></data>
+  <data name="WhatsApp.ConversationalLoad.NotFound" xml:space="preserve"><value>The conversation has no entry in progress.</value></data>
+  <data name="WhatsApp.ConversationalLoad.InvalidValues" xml:space="preserve"><value>The values or files of the entry are not valid.</value></data>
+  <data name="WhatsApp.ConversationalLoad.FileUnavailable" xml:space="preserve"><value>A file of the entry is no longer stored.</value></data>
   <data name="WhatsApp.ConversationalLoad.LinkChanged" xml:space="preserve"><value>The account of the conversation changed.</value></data>
   <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>The response could not be saved after several attempts and a person follows it up.</value></data>
   <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Forms could not save the response right now.</value></data>

@@ -16,13 +16,16 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
     {
         if ((await reader.FindDefinitionAsync(request.DefinitionId, request.VersionId, ct))?.Version is not { } version) return null;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
-        var offers = await OffersAsync(request, schema, ct);
+        // A strip only counts: the chosen options are taken as they are, without reading their catalogs.
+        var offers = request.WithValues ? await OffersAsync(request, schema, ct) : Chosen(request, schema);
         var check = FormRecordAnswerPolicy.Check(schema, request.Answers, offers, FormAnswerCheckMode.Proposal);
-        var values = new List<StructuredRecordReadValue>();
+        var questions = new List<StructuredConversationViewQuestion>();
         var required = 0;
         var filled = 0;
-        foreach (var question in schema.Questions.Where(question => question.Type != "group" && question.Repeated != true))
+        for (var index = 0; index < schema.Questions.Count; index++)
         {
+            var question = schema.Questions[index];
+            if (question.Type == "group" || question.Repeated == true) continue;
             // CO1-A: a hidden question is neither asked nor counted.
             if (question.ShowWhen is { } showWhen && !FormRecordAnswerPolicy.Shown(showWhen, check.Answers)) continue;
             var file = question.Type is "photo" or "document";
@@ -35,11 +38,26 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
                     : answer is not null && (question.Type != "multiChoice" || answer.ChoiceIds is { Length: > 0 });
                 if (complete) filled++;
             }
-            values.Add(new(question.FieldId, question.Key, question.Type, FormRecordPresentationPolicy.Text(question.Label, request.Culture),
-                answer is null ? null : Present(question, answer, offers, request.Culture)));
+            if (!request.WithValues) continue;
+            questions.Add(new(question.FieldId, question.Key, question.Type, FormRecordPresentationPolicy.Text(question.Label, request.Culture),
+                answer is null ? null : Present(question, answer, offers, request.Culture), Section(schema, index, request.Culture),
+                question.Source?.Default is { } start && request.Answers.GetValueOrDefault(question.Key) == start.ToString("D")));
         }
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson);
-        return new(FormRecordPresentationPolicy.Text(name, request.Culture), filled, required, values);
+        return new(FormRecordPresentationPolicy.Text(name, request.Culture), filled, required, questions);
+    }
+
+    // The section a question is in: the last title that starts at or before it.
+    private static string? Section(FormVersionSchema schema, int index, string culture) =>
+        schema.Sections?.Where(section => section.Start <= index).OrderBy(section => section.Start).LastOrDefault() is { } section
+            ? FormRecordPresentationPolicy.Text(section.Title, culture) : null;
+
+    private static List<StructuredFormCatalogOffer> Chosen(StructuredConversationViewRequest request, FormVersionSchema schema)
+    {
+        var chosen = FormConversationCapturePolicy.Chosen(schema, request.Answers).Chosen;
+        return [.. schema.Questions.Where(question => chosen.ContainsKey(question.FieldId)).Select(question => new StructuredFormCatalogOffer(
+            question.FieldId, question.Key, "", question.Source!.Catalog!.Value, 0, "", "",
+            chosen[question.FieldId].Select(id => new StructuredFormCatalogOption(id, "", null)).ToArray()))];
     }
 
     // What the check needs of each catalog question answered, with the chosen options as they are now, also the ones turned off: the
@@ -52,6 +70,10 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
         var asked = schema.Questions.Where(question => chosen.ContainsKey(question.FieldId)).ToArray();
         var sources = (await reader.ListCatalogSourcesAsync(asked.Select(question => question.Source!.Catalog!.Value).Distinct().ToArray(), ct))
             .ToDictionary(source => source.Id);
+        // One read for the chosen options of every catalog of items, not one per question.
+        var saved = (await reader.ListSavedOptionsAsync([.. asked.Where(question => sources.TryGetValue(question.Source!.Catalog!.Value, out var source)
+                    && FormCatalogKindPolicy.HasItems(source.Kind)).SelectMany(question => chosen[question.FieldId]).Distinct()], ct))
+            .ToLookup(item => item.CatalogId);
         var offers = new List<StructuredFormCatalogOffer>();
         foreach (var question in asked)
         {
@@ -64,7 +86,7 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
                 if (offered.IsSuccess) offers.AddRange(offered.Value);
                 continue;
             }
-            var options = (await reader.ListSavedCatalogOptionsAsync(source.Id, ids, ct))
+            var options = saved[source.Id].Where(item => ids.Contains(item.Id))
                 .Select(item => new StructuredFormCatalogOption(item.Id, item.TextFor(request.Culture), null, Value: item.Value)).ToArray();
             offers.Add(new(question.FieldId, question.Key, "", source.Id, source.Revision, source.Kind, "", options));
         }

@@ -79,8 +79,6 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
     private sealed class NoLoads : IWhatsAppChatLoadReader
     {
         public Task<WhatsAppChatLoadRow?> FindActiveAsync(Guid contactId, DateTime nowUtc, CancellationToken ct) => Task.FromResult<WhatsAppChatLoadRow?>(null);
-        public Task<WhatsAppChatLoadMarksRow> FindMarksAsync(Guid contactId, IReadOnlyCollection<Guid> messageIds, CancellationToken ct) =>
-            Task.FromResult(new WhatsAppChatLoadMarksRow([], []));
     }
     private sealed class NoConversations : IStructuredConversationSource
     {

@@ -100,6 +100,18 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
                 item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedOptionsAsync(IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken) =>
+        ids.Count == 0 ? [] : await dbContext.Set<BusinessFormCatalogItem>().AsNoTracking().Where(item => ids.Contains(item.Id))
+            .OrderBy(item => item.Position).ThenBy(item => item.Id)
+            .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
+                item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ListStatesAsync(IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken) =>
+        await dbContext.Set<BusinessFormRecord>().AsNoTracking().Where(record => recordIds.Contains(record.Id))
+            .Select(record => new { record.Id, record.State })
+            .ToDictionaryAsync(record => record.Id, record => record.State.ToString(), cancellationToken);
+
     public async Task<IReadOnlyList<FormEntryGroupRow>> ListGroupsAsync(Guid catalogId, string? containment, Guid fieldId,
         CancellationToken cancellationToken) =>
         (await dbContext.Database.SqlQueryRaw<GroupSqlRow>("""

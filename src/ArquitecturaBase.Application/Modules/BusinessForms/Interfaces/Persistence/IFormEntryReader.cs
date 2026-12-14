@@ -26,6 +26,12 @@ public interface IFormEntryReader
     Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedCatalogOptionsAsync(Guid catalogId, IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken);
 
+    /// <summary>The named saved options of any catalog, including inactive ones, in one read.</summary>
+    Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedOptionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>The state each of those responses has now, by its id, in one read.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> ListStatesAsync(IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken);
+
     /// <summary>
     /// The values a field has among the active options of a Manual catalog that pass the containment, as text, with how many
     /// options have each (LD1-A); the options without a value come together, with a null value. Unordered.

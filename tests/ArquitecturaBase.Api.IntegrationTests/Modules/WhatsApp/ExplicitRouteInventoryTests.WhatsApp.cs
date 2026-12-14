@@ -61,6 +61,8 @@ public sealed partial class ExplicitRouteInventoryTests
         "GET /api/whatsapp/chats/{id:guid}/assistant-suggestions/{requestid:guid}",
         "POST /api/whatsapp/chats/{id:guid}/assistant-suggestions/{requestid:guid}/discard",
         "POST /api/whatsapp/chats/{id:guid}/assistant-suggestions/{requestid:guid}/send",
+        "GET /api/whatsapp/chats/{id:guid}/load",
+        "POST /api/whatsapp/chats/{id:guid}/load/{loadid:guid}/discard",
         "GET /api/whatsapp/chats/{id:guid}/forms",
         "POST /api/whatsapp/chats/{id:guid}/form-messages",
         "GET /api/whatsapp/chats/{id:guid}/forms/{definitionid:guid}/versions/{versionid:guid}/preparation",

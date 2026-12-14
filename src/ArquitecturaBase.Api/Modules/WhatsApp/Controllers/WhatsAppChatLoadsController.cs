@@ -15,7 +15,8 @@ namespace ArquitecturaBase.Api.Modules.WhatsApp.Controllers;
 [ApiController]
 [Route("api/whatsapp/chats/{id:guid}/load")]
 [Tags("WhatsApp chats")]
-[WhatsAppRoute(WhatsAppRouteFeature.Messaging)]
+// A load is of a form: without the module the routes are not there.
+[WhatsAppRoute(WhatsAppRouteFeature.Forms)]
 [HasPermission(WhatsAppPermissions.Read)]
 [EnableRateLimiting(WhatsAppApiRegistration.ChatReadRateLimitPolicy)]
 [ProducesProblem(StatusCodes.Status404NotFound)]

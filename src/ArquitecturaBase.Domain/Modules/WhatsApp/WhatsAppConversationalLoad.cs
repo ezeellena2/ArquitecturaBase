@@ -61,6 +61,9 @@ public sealed class WhatsAppConversationalLoad : Entity
     public string? ValuesJson { get; private set; }
     public string? FilesJson { get; private set; }
 
+    /// <summary>The questions the latest summary asked to check («revisá», CC-D4), which «Ver la carga» says too: their ids, no value.</summary>
+    public string? ReviewJson { get; private set; }
+
     /// <summary>The setting sealed with the last change, which the notice of the expiry names.</summary>
     public int LifetimeHours { get; private set; }
     public DateTime ExpiresAtUtc { get; private set; }
@@ -104,6 +107,8 @@ public sealed class WhatsAppConversationalLoad : Entity
 
     public IReadOnlyList<WhatsAppConversationalLoadFile> Files => FilesJson is null
         ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadFile[]>(FilesJson)!;
+
+    public IReadOnlyList<Guid> ReviewFieldIds => ReviewJson is null ? [] : JsonSerializer.Deserialize<Guid[]>(ReviewJson)!;
 
     public IReadOnlyList<WhatsAppConversationalLoadSealedFile> ConfirmingFiles => ConfirmingFilesJson is null
         ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadSealedFile[]>(ConfirmingFilesJson)!;
@@ -156,9 +161,18 @@ public sealed class WhatsAppConversationalLoad : Entity
         if (json.Length > MaxValuesJsonLength) return WhatsAppConversationalLoadErrors.InvalidValues;
         ValuesJson = json;
         FilesJson = Serialize(files);
+        // Other values: what was to be checked is said again by their summary.
+        ReviewJson = null;
         ClearReason();
         NextRevision(nowUtc, lifetimeHours);
         return Result.Success();
+    }
+
+    /// <summary>After <see cref="Propose"/>, the questions its summary marks «revisá».</summary>
+    public void MarkToReview(IReadOnlyCollection<Guid> fieldIds)
+    {
+        if (State != WhatsAppConversationalLoadState.InProgress) return;
+        ReviewJson = fieldIds.Count == 0 ? null : Serialize(fieldIds.Distinct().ToArray());
     }
 
     /// <summary>
@@ -282,6 +296,7 @@ public sealed class WhatsAppConversationalLoad : Entity
         VersionId = versionId;
         ValuesJson = Serialize(keptValues);
         FilesJson = Serialize(files);
+        ReviewJson = null;
         SetReason(reasonCode, null, null);
         LeaveConfirming(WhatsAppConversationalLoadState.InProgress, nowUtc);
         NextRevision(nowUtc, lifetimeHours);
@@ -408,6 +423,7 @@ public sealed class WhatsAppConversationalLoad : Entity
         LeaveConfirming(state, nowUtc);
         ValuesJson = null;
         FilesJson = null;
+        ReviewJson = null;
         FinishedAtUtc = nowUtc;
     }
 

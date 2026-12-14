@@ -50,6 +50,9 @@ public sealed record WhatsAppMessageResponse(
     // H9: a message that went out and Meta later reported as failed says why, by the stable code of its error code.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FailureCode = null)
 {
+    /// <summary>AB-338: a text of a load that says values of the form; its body needs formrecords.read.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LoadValues { get; init; }
     /// <summary>CC-D9 (AB-338): a tap on a load's summary while a person had the conversation, only marked; absent otherwise.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WhatsAppLoadTapResponse? LoadTap { get; init; }
@@ -114,7 +117,12 @@ public sealed record WhatsAppOutgoingMessageResponse(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewedByUserId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTime? ReviewedAtUtc = null,
     // H9: why a failed send did not go out, one stable code per kind of refusal; only a failed one that says has it.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FailureCode = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FailureCode = null)
+{
+    /// <summary>AB-338: as in the messages, a queued text of a load that says values of the form.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LoadValues { get; init; }
+}
 
 /// <summary>A line of the chat for what the assistant decided without a message, with its why.</summary>
 public sealed record WhatsAppAssistantEventResponse(Guid Id, DateTime AtUtc, WhatsAppAssistantReplyResponse Reply);

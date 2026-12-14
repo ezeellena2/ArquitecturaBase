@@ -30,7 +30,9 @@ internal sealed class WhatsAppConversationalLoadMaintenanceService(IWhatsAppConv
                 if (!await operators.HasPermissionAsync(actor, WhatsAppPermissions.Send, ct)) return WhatsAppChatErrors.Forbidden;
                 var contact = await conversations.GetForUpdateAsync(request.ContactId, ct);
                 var load = contact is null ? null : await conversations.GetLoadAsync(contact.Id, request.LoadId, ct);
-                if (contact is null || load is null || !load.IsActive) return WhatsAppConversationalLoadErrors.NotFound;
+                // One whose time ran out is no load any more, although the retention has not marked it yet, as «Ver la carga» says.
+                if (contact is null || load is null || !load.IsActive || load.State != WhatsAppConversationalLoadState.Confirming
+                    && !load.ReceiptUncertain && clock.GetUtcNow().UtcDateTime >= load.ExpiresAtUtc) return WhatsAppConversationalLoadErrors.NotFound;
                 if (load.Revision != request.ExpectedRevision) return WhatsAppConversationalLoadErrors.RevisionConflict;
                 return load.Discard(actor, clock.GetUtcNow().UtcDateTime);
             }, CommitPolicy.OnSuccess, cancellationToken);

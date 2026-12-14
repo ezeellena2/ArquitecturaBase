@@ -5067,6 +5067,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<long?>("RecordNumber")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ReviewJson")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)");
+
                     b.Property<long>("Revision")
                         .HasColumnType("bigint");
 
@@ -5557,6 +5561,11 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<byte[]>("Body")
                         .HasColumnType("bytea");
 
+                    b.Property<bool>("CarriesLoadValues")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid?>("ContactId")
                         .HasColumnType("uuid");
 
@@ -5695,6 +5704,16 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<byte[]>("Latitude")
                         .HasColumnType("bytea");
+
+                    b.Property<string>("LoadTapOutcome")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("LoadTapReceiptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("LoadTapSummaryAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<byte[]>("LocationAddress")
                         .HasColumnType("bytea");
@@ -5883,6 +5902,11 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<byte[]>("Body")
                         .HasColumnType("bytea");
+
+                    b.Property<bool>("CarriesLoadValues")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid>("ContactId")
                         .HasColumnType("uuid");

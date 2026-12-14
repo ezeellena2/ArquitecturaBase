@@ -56,8 +56,10 @@ public sealed record WhatsAppMessageRow(
     public WhatsAppSharedPrefillRow? SharedPrefill { get; init; }
     /// <summary>VC1-A (task 29): «Por qué lo propuso» of the notice of the loads of a spreadsheet, with the ids of its forms.</summary>
     public string? SpreadsheetRowsJson { get; init; }
-    /// <summary>CC8-A (AB-338): a tap on the buttons of a load's summary; only then the loads are read.</summary>
-    public bool IsLoadTap { get; init; }
+    /// <summary>AB-338: its body says values read into a form; shown only with formrecords.read.</summary>
+    public bool CarriesLoadValues { get; init; }
+    /// <summary>CC8-A (AB-338): what was done with a tap on a load's summary.</summary>
+    public WhatsAppChatLoadTapRow? LoadTap { get; init; }
     // The body, the point and the contact are what the person wrote or shared: the generated ToString would print them.
     public override string ToString() => $"{nameof(WhatsAppMessageRow)} ({Kind})";
 }
@@ -74,6 +76,8 @@ public sealed record WhatsAppOutgoingMessageRow(
     WhatsAppOutgoingMessageKind Kind = WhatsAppOutgoingMessageKind.Text, WhatsAppFormPresentationRow? Form = null,
     WhatsAppMessageOrigin Origin = WhatsAppMessageOrigin.Conversation)
 {
+    /// <summary>AB-338: its body says values read into a form; shown only with formrecords.read.</summary>
+    public bool CarriesLoadValues { get; init; }
     public WhatsAppAssistantPresentationRow? Assistant { get; init; }
     public string? QuickRepliesJson { get; init; }
     /// <summary>Casos del asistente: «Por qué respondió esto» of a queued reply.</summary>

@@ -10,7 +10,4 @@ public interface IWhatsAppChatLoadReader
     /// the retention marks it.
     /// </summary>
     Task<WhatsAppChatLoadRow?> FindActiveAsync(Guid contactId, DateTime nowUtc, CancellationToken cancellationToken);
-
-    /// <summary>What the loads left in these messages of the conversation: taps while paused and taps that saved a response.</summary>
-    Task<WhatsAppChatLoadMarksRow> FindMarksAsync(Guid contactId, IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken);
 }

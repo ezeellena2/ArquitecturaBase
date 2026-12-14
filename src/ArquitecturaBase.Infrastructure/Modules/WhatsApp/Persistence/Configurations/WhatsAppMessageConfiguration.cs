@@ -46,6 +46,9 @@ internal sealed class WhatsAppMessageConfiguration : IEntityTypeConfiguration<Wh
         builder.Property(message => message.IsResend).HasDefaultValue(false);
         // VC1-A (task 29): «Por qué lo propuso» of the notice of the loads, copied from its outgoing; the retention clears it with the body.
         builder.Property(message => message.SpreadsheetRowsJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
+        // AB-338: a summary of a load that says values of the form, and what was done with a tap on its buttons (false and none before).
+        builder.Property(message => message.CarriesLoadValues).HasDefaultValue(false);
+        builder.Property(message => message.LoadTapOutcome).HasConversion<string>().HasMaxLength(16);
         builder.Property(message => message.ProtectedFlowResponse).HasMaxLength(96 * 1024);
         builder.Property(message => message.FlowCaptureState).HasConversion<string>().HasMaxLength(16);
         builder.Property(message => message.FlowRecordNumber).HasMaxLength(64);

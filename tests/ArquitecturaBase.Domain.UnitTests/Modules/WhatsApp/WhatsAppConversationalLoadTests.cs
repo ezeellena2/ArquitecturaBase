@@ -74,6 +74,30 @@ public sealed class WhatsAppConversationalLoadTests
     }
 
     [Fact]
+    public void The_questions_to_review_last_until_the_next_change_or_the_end()
+    {
+        var load = Start();
+        load.Propose(Values(("motivo", "Persiana")), [], Now, 24);
+        load.MarkToReview([Note, Note]);
+        Assert.Equal([Note], load.ReviewFieldIds);
+
+        load.Propose(Values(("motivo", "Vidrio")), [], Now, 24);
+        Assert.Empty(load.ReviewFieldIds);
+
+        // A summary reissued after a refused receipt shows the same values, so it keeps what to review.
+        load.MarkToReview([Note]);
+        load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now, Now);
+        load.Reject(load.ReceiptId, "Forms.Record.InvalidResponse", null, null, Now);
+        Assert.True(load.Reissue(Now, 24).IsSuccess);
+        Assert.Equal([Note], load.ReviewFieldIds);
+
+        load.MarkToReview([Note]);
+        load.Cancel(null, Now);
+        load.MarkToReview([Photo]);
+        Assert.Empty(load.ReviewFieldIds);
+    }
+
+    [Fact]
     public void An_expired_load_takes_no_more_changes()
     {
         var load = Start(lifetimeHours: 1);

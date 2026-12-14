@@ -192,6 +192,23 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
                 item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray());
 
+    /// <summary>How many reads of saved options in one go were asked.</summary>
+    public int SavedOptionReads { get; private set; }
+
+    public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListSavedOptionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        SavedOptionReads++;
+        return Task.FromResult<IReadOnlyList<FormCatalogStoredItemRow>>(Catalogs.Items.Where(item => ids.Contains(item.Id))
+            .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
+                item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray());
+    }
+
+    /// <summary>The state of each saved response, for the loads that conversed them.</summary>
+    public Dictionary<Guid, string> RecordStates { get; } = [];
+
+    public Task<IReadOnlyDictionary<Guid, string>> ListStatesAsync(IReadOnlyCollection<Guid> recordIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string>>(RecordStates.Where(pair => recordIds.Contains(pair.Key)).ToDictionary());
+
     public Task<PagedResult<FormCatalogFilterOptionResponse>> ListPeopleAsync(Guid recipientUserId, FormCatalogFilterDefinition filters,
         FormEntryItemsQuery query, CancellationToken ct)
     {

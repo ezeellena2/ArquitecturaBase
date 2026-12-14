@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 
@@ -49,15 +50,15 @@ public sealed class FormConversationViewTests
         Assert.NotNull(view);
         // What, when, place and photos; the hidden question is not asked.
         Assert.Equal((3, 4), (view.RequiredFilled, view.RequiredTotal));
-        Assert.Equal(["Urgente", "Qué pasó", "Cuándo pasó", "Costo estimado", "Lugar", "Fotos"], view.Values.Select(value => value.Label));
-        Assert.Equal(false, view.Values[0].Value);
-        Assert.Equal("Se rompió la persiana", view.Values[1].Value);
-        Assert.Null(view.Values[2].Value);
-        Assert.Null(view.Values[3].Value);
-        Assert.Equal("Depósito", Assert.IsType<StructuredRecordChoiceValue>(view.Values[4].Value).Label);
-        Assert.Null(view.Values[5].Value);
+        Assert.Equal(["Urgente", "Qué pasó", "Cuándo pasó", "Costo estimado", "Lugar", "Fotos"], view.Questions.Select(value => value.Label));
+        Assert.Equal(false, view.Questions[0].Value);
+        Assert.Equal("Se rompió la persiana", view.Questions[1].Value);
+        Assert.Null(view.Questions[2].Value);
+        Assert.Null(view.Questions[3].Value);
+        Assert.Equal("Depósito", Assert.IsType<StructuredRecordChoiceValue>(view.Questions[4].Value).Label);
+        Assert.Null(view.Questions[5].Value);
         var english = await View(fixture, new Dictionary<string, string> { ["place"] = place.Options[0].ChoiceId.ToString("D") }, culture: "en");
-        Assert.Equal("Warehouse", Assert.IsType<StructuredRecordChoiceValue>(english!.Values[4].Value).Label);
+        Assert.Equal("Warehouse", Assert.IsType<StructuredRecordChoiceValue>(english!.Questions[4].Value).Label);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public sealed class FormConversationViewTests
 
         var view = await View(fixture, new Dictionary<string, string> { ["quantity"] = "3", ["price"] = "2.5" });
 
-        Assert.Equal(["3", "2.5", "7.5"], view!.Values.Select(value => (string)value.Value!));
+        Assert.Equal(["3", "2.5", "7.5"], view!.Questions.Select(value => (string)value.Value!));
         Assert.Equal((2, 2), (view.RequiredFilled, view.RequiredTotal));
     }
 
@@ -86,7 +87,62 @@ public sealed class FormConversationViewTests
 
         var view = await View(fixture, new Dictionary<string, string> { [$"field_{fixture.FieldId:N}"] = item.Id.ToString("D") });
 
-        Assert.Equal("Depósito", Assert.IsType<StructuredRecordChoiceValue>(view!.Values.Single().Value).Label);
+        Assert.Equal("Depósito", Assert.IsType<StructuredRecordChoiceValue>(view!.Questions.Single().Value).Label);
+    }
+
+    [Fact]
+    public async Task The_questions_come_in_their_sections_and_the_option_they_start_with_is_marked()
+    {
+        using var fixture = new FormEntryFixture();
+        var item = fixture.AddItem("Depósito", 1);
+        var what = Question("what", "shortText", false, "Qué pasó");
+        var place = Question("place", "choice", false, "Lugar") with { Source = new(fixture.Catalogs.Catalog.Id, Default: item.Id) };
+        fixture.SchemaJson = JsonSerializer.Serialize(new FormVersionSchema(1, [what, place],
+            [new(1, new Dictionary<string, string> { ["es"] = "Dónde", ["en"] = "Where" })]), JsonSerializerOptions.Web);
+
+        var view = await View(fixture, new Dictionary<string, string> { ["place"] = item.Id.ToString("D") });
+
+        Assert.Equal([(null, false), ("Dónde", true)], view!.Questions.Select(question => (question.Section, question.IsDefault)));
+    }
+
+    // The strip is read with every thread: it counts without reading a catalog, and the dialog reads every catalog at once.
+    [Fact]
+    public async Task A_strip_counts_without_reading_catalogs_and_the_values_read_them_at_once()
+    {
+        using var fixture = new FormEntryFixture();
+        var item = fixture.AddItem("Depósito", 1);
+        var answers = new Dictionary<string, string> { [$"field_{fixture.FieldId:N}"] = item.Id.ToString("D") };
+
+        var strip = await fixture.View.ViewAsync(new(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.Actor, "es",
+            answers, new Dictionary<Guid, int>(), WithValues: false), Ct);
+
+        Assert.Equal((1, 1, 0), (strip!.RequiredFilled, strip.RequiredTotal, strip.Questions.Count));
+        Assert.Equal(0, fixture.SavedOptionReads);
+        await View(fixture, answers);
+        Assert.Equal(1, fixture.SavedOptionReads);
+    }
+
+    // The saved responses of loads: the number as it is read everywhere and the state each has now, only of receipts that saved.
+    [Fact]
+    public async Task The_saved_responses_say_their_number_and_their_state()
+    {
+        using var fixture = new FormEntryFixture();
+        var (receipt, recordId, definitionId, versionId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var names = "{\"es\":\"Reporte\",\"en\":\"Report\"}";
+        var records = new FakeFormRecordReadBatch
+        {
+            Batch = new([new(receipt, recordId, 42, definitionId, "REP", versionId, 2, names, "{}", "[]")],
+                new Dictionary<Guid, FormResponseVersionRow> { [versionId] = new(versionId, 2, names, "{}", "es", ["es", "en"]) }),
+        };
+        fixture.RecordStates[recordId] = "PendingApproval";
+        var source = new BusinessFormConversationSource(fixture.View, records, fixture);
+
+        var saved = Assert.Single(await source.ListSavedAsync([receipt, receipt], "en", Ct));
+
+        Assert.Equal((receipt, recordId, "REP-000042", 2L, "Report", "PendingApproval"),
+            (saved.SourceReceiptId, saved.RecordId, saved.Number, saved.VersionNumber, saved.Name, saved.State));
+        Assert.Empty(await source.ListSavedAsync([], "es", Ct));
+        Assert.Equal(1, records.Reads);
     }
 
     [Fact]

@@ -21,15 +21,24 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
     /// Answers the tap here; or, for «Confirmar» of the latest summary, takes the receipt of its revision (step 1 of confirming), and
     /// the tap stays unmarked until the owner answers; or leaves it alone while its load is being confirmed.
     /// </summary>
-    public async Task<WhatsAppConversationalLoadTapResponse> ResolveAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, CancellationToken ct)
+    public async Task<WhatsAppConversationalLoadTapResponse> ResolveAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap,
+        WhatsAppMessage? message, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var load = WhatsAppConversationalLoadReplyCodec.TryParse(tap.ReplyId, out var loadId, out var revision, out var action)
             ? await conversations.GetLoadAsync(contact.Id, loadId, ct) : null;
         // Another round is confirming this load (this very tap, or one before it): what it answers comes first.
         if (load?.State == WhatsAppConversationalLoadState.Confirming) return WhatsAppConversationalLoadTapResponse.InFlight;
+        // What the chat shows of the tap (CC8-A), decided here and never deduced from the times later.
+        void Record(WhatsAppLoadTapOutcome outcome) =>
+            message?.RecordLoadTap(outcome, load is not null && load.Revision == revision ? load.ReceiptIssuedAtUtc : null);
         // CC-D9: with a person in charge the taps are only marked; back with the assistant, the latest summary goes on.
-        if (contact.Mode != WhatsAppConversationMode.Assistant) return WhatsAppConversationalLoadTapResponse.Answered;
+        if (contact.Mode != WhatsAppConversationMode.Assistant)
+        {
+            Record(load is { IsActive: true } ? WhatsAppLoadTapOutcome.Paused : WhatsAppLoadTapOutcome.Stale);
+            return WhatsAppConversationalLoadTapResponse.Answered;
+        }
+        Record(load is null || revision != load.Revision || load.ReceiptSpent ? WhatsAppLoadTapOutcome.Stale : WhatsAppLoadTapOutcome.Applied);
         if (load is null) return await ReplyAsync(contact, tap, null, (culture, _) => Text("LoadReplaced", culture), ct);
         // Rule 5: another account never inherits the load, and the notice does not say what changed.
         if (contact.UserId != load.ActorUserId || contact.LinkRevision != load.LinkRevision)

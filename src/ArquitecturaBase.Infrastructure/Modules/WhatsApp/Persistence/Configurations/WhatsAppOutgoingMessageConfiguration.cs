@@ -38,6 +38,7 @@ internal sealed class WhatsAppOutgoingMessageConfiguration : IEntityTypeConfigur
         builder.Property(item => item.IsNotice).HasDefaultValue(false);
         // VC1-A (task 29): the footer of the Flow of a load, only for Meta, and «Por qué lo propuso» of the notice of the loads.
         builder.Property(item => item.Footer).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
+        builder.Property(item => item.CarriesLoadValues).HasDefaultValue(false);
         builder.Property(item => item.SpreadsheetRowsJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.HasIndex(item => new { item.ContactId, item.OperatorUserId, item.RequestId }).IsUnique();
         builder.HasIndex(item => new { item.State, item.IsNotice, item.RequestedAtUtc, item.Id });

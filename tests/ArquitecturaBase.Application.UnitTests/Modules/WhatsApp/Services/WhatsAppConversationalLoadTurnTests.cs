@@ -69,6 +69,8 @@ public sealed class WhatsAppConversationalLoadTurnTests
         var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
         Assert.Equal("Falta *Prioridad* y *Cuándo pasó*.\n\nElegí *Prioridad*.", outgoing.Body);
         Assert.Equal(["Alta", "Media", "Baja"], outgoing.QuickReplies.Select(reply => reply.Title));
+        // AB-367: asking what is missing says no value of the form.
+        Assert.False(outgoing.CarriesLoadValues);
         Assert.All(outgoing.QuickReplies, reply => Assert.StartsWith(WhatsAppConversationalLoadReplyCodec.AnswerPrefix, reply.Id));
         Assert.Equal(2, arranged.Load.Revision);
         Assert.Equal("Se rompió la persiana", arranged.Load.Values["motivo"]);
@@ -88,6 +90,8 @@ public sealed class WhatsAppConversationalLoadTurnTests
         var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
         Assert.StartsWith("*Reporte de incidencia* · revisá antes de confirmar", outgoing.Body);
         Assert.Equal(["Confirmar", "Cambiar algo", "Cancelar"], outgoing.QuickReplies.Select(reply => reply.Title));
+        // AB-367: the summary says what was read, so the chat hides it without formrecords.read.
+        Assert.True(outgoing.CarriesLoadValues);
         Assert.All(outgoing.QuickReplies, reply =>
         {
             Assert.True(WhatsAppConversationalLoadReplyCodec.TryParse(reply.Id, out var loadId, out var revision, out _));

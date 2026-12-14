@@ -94,6 +94,8 @@ internal sealed class WhatsAppChatDispatchService(
                         operation.Kind is WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List
                             ? operation.QuickReplies.Select(reply => reply.Title).ToArray() : null,
                         operation.AssistantReplyJson, list: operation.Kind == WhatsAppOutgoingMessageKind.List);
+                    // AB-367: a summary of a load keeps in the chat that it says values of the form.
+                    if (operation.CarriesLoadValues) message.CarryLoadValues();
                     // VC1-A (task 29): the notice of the loads of a spreadsheet keeps «Por qué lo propuso» in the chat.
                     if (!message.RecordSpreadsheetRows(operation.SpreadsheetRowsJson))
                         throw new InvalidOperationException("The notice of the loads could not keep its rows.");

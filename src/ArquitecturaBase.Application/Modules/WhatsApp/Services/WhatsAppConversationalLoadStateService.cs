@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// failure between the two is counted until the confirmation gives up.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadStateService(IWhatsAppConversationRepository conversations, IWhatsAppAssistantReader reader,
-    IUnitOfWork unitOfWork, WhatsAppAssistantAutomaticPolicy automatic, WhatsAppConversationalLoadPolicy loads,
+    IUnitOfWork unitOfWork, WhatsAppAssistantAutomaticPolicy automatic, WhatsAppConversationalLoadPolicy loads, IWhatsAppMessageRepository messages,
     ILogger<WhatsAppConversationalLoadStateService> logger) : IWhatsAppConversationalLoadStateService
 {
     public Task<Result<WhatsAppConversationalLoadTapResponse>> AttendTapAsync(Guid contactId, WhatsAppAssistantChoiceRow tap, CancellationToken cancellationToken) =>
@@ -28,7 +28,7 @@ internal sealed class WhatsAppConversationalLoadStateService(IWhatsAppConversati
                 // Another round attended it first: the caller looks for the next one.
                 if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId)
                     return Result.Success(WhatsAppConversationalLoadTapResponse.Answered);
-                var response = await loads.ResolveAsync(contact, tap, ct);
+                var response = await loads.ResolveAsync(contact, tap, await messages.GetInboundAsync(tap.WaMessageId, ct), ct);
                 if (response == WhatsAppConversationalLoadTapResponse.Answered) await automatic.MarkChoiceAsync(tap, contactId, ct);
                 return Result.Success(response);
             }, CommitPolicy.OnSuccess, cancellationToken));
@@ -44,6 +44,9 @@ internal sealed class WhatsAppConversationalLoadStateService(IWhatsAppConversati
                     return Result.Success();
                 var tap = Tap(load);
                 await loads.CompleteAsync(contact, load, outcome, ct);
+                // The response the chat shows goes on the tap that took the receipt (CC8-A).
+                if (tap is not null && load.State == WhatsAppConversationalLoadState.Confirmed)
+                    (await messages.GetInboundAsync(tap.WaMessageId, ct))?.RecordLoadSaved(load.ReceiptId);
                 if (tap is not null) await automatic.MarkChoiceAsync(tap, contactId, ct);
                 return Result.Success();
             }, CommitPolicy.OnSuccess, cancellationToken));

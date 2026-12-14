@@ -128,15 +128,20 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             : WhatsAppConversationalLoadTextPolicy.Missing(lead, [.. missing.Select(line => line.Label)], Ask(missing[0]), culture);
         // Checked before the load changes: an answer that does not fit its six messages leaves the load as it was, for a person.
         if (messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.TooLong;
-        if (changed) Expect(load.Propose(made.Answers, load.Files, nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
+        if (changed)
+        {
+            Expect(load.Propose(made.Answers, load.Files, nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
+            // AB-367: «Ver la carga» marks «revisá» what this summary marks.
+            load.MarkToReview([.. made.Lines.Where(line => Deduced(line, made, before, plan, changed)).Select(line => line.FieldId)]);
+        }
         // «sí, guardalo»: the summary again; a refused receipt is shown again as another revision (rule 6), any other keeps its own.
         else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
-        return Answer(contact, row, plan.ProposalId, messages, summary ? messages.Count - 1 : -1, load);
+        return Answer(contact, row, plan.ProposalId, messages, summary ? messages.Count - 1 : -1, load, carriesValues: summary || lead is not null);
     }
 
     private WhatsAppConversationalLoadTurnResult Answer(WhatsAppContact contact, WhatsAppAssistantRequest first, Guid proposalId,
-        IReadOnlyList<WhatsAppConversationalLoadMessage> messages, int summaryButtons, WhatsAppConversationalLoad? load = null) =>
-        Queue(contact, first, proposalId, messages, summaryButtons, load) ? WhatsAppConversationalLoadTurnResult.Answered : WhatsAppConversationalLoadTurnResult.Stale;
+        IReadOnlyList<WhatsAppConversationalLoadMessage> messages, int summaryButtons, WhatsAppConversationalLoad? load = null, bool carriesValues = false) =>
+        Queue(contact, first, proposalId, messages, summaryButtons, load, carriesValues) ? WhatsAppConversationalLoadTurnResult.Answered : WhatsAppConversationalLoadTurnResult.Stale;
 
     // What the person still has to answer: the visible required questions without a value, not computed, and a question of files without
     // one of the load's.
@@ -187,7 +192,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     // Each message is a reference of its own after the first, as the actions of a reply, in order by milliseconds (H6). The summary's
     // buttons carry the load and its revision; the options of a question read as their titles.
     private bool Queue(WhatsAppContact contact, WhatsAppAssistantRequest first, Guid proposalId, IReadOnlyList<WhatsAppConversationalLoadMessage> messages,
-        int summaryButtons, WhatsAppConversationalLoad? load = null)
+        int summaryButtons, WhatsAppConversationalLoad? load = null, bool carriesValues = false)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         if (messages.Count is 0 or > WhatsAppAssistantRequest.MaxLoadMessages || contact.WaId is not { } waId) return false;
@@ -223,6 +228,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.RequestId.ToString("N") + proposalId.ToString("N"))));
             if (!row.Ready(proposalId, null, nowUtc) || !row.Accept(outgoing.Id, fingerprint, null, nowUtc))
                 throw new InvalidOperationException("A checked answer of a load could not be accepted.");
+            // AB-367: the chat shows what says values of the form only with formrecords.read.
+            if (carriesValues) outgoing.CarryLoadValues();
             conversations.Add(outgoing);
         }
         return true;

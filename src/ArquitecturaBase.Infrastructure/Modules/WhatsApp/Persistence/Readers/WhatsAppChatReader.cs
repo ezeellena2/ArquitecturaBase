@@ -36,12 +36,13 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
 
     public async Task<WhatsAppThreadRow?> FindThreadAsync(ListWhatsAppMessagesRequest request, Guid operatorUserId, CancellationToken cancellationToken)
     {
-        // CC8-A: with the contact, whether it has a load, so a thread without one costs no more commands.
+        // CC8-A: with the contact, whether it has a load, so a thread without one costs no more commands. A page of history has no strip.
+        var latest = request.BeforeAtUtc is null;
         var found = await Chats(null, operatorUserId).Where(item => item.Id == request.ContactId)
             .Select(item => new
             {
                 Contact = item,
-                HasActiveLoad = dbContext.Set<WhatsAppConversationalLoad>().Any(load => load.ContactId == item.Id
+                HasActiveLoad = latest && dbContext.Set<WhatsAppConversationalLoad>().Any(load => load.ContactId == item.Id
                     && (load.State == WhatsAppConversationalLoadState.InProgress || load.State == WhatsAppConversationalLoadState.Paused
                         || load.State == WhatsAppConversationalLoadState.Confirming)),
             }).SingleOrDefaultAsync(cancellationToken);
@@ -83,8 +84,9 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
                     : null, item.Origin, item.Kind == WhatsAppMessageKind.Audio && item.AudioState != null ? new WhatsAppAudioMessageRow(item.AudioState.Value,item.AudioStorageKey != null,item.AudioContentExpiresAtUtc,item.AudioFailureCode) : null)
                 // «Por qué lo mandó» goes once, with what was sent when deciding: the location request, or the Flow of a send without one
                 // (W1-A); the reply keeps it as before, and a location or a tap that resolved the send takes none, nor a resend (W3).
-                { IsLoadTap = item.Direction == WhatsAppMessageDirection.Inbound && item.ReplyId != null
-                      && item.ReplyId.StartsWith(WhatsAppConversationalLoadReplyCodec.Prefix),
+                { CarriesLoadValues = item.CarriesLoadValues,
+                  LoadTap = item.LoadTapOutcome != null
+                      ? new WhatsAppChatLoadTapRow(item.LoadTapOutcome.Value, item.LoadTapSummaryAtUtc, item.LoadTapReceiptId, item.ReplyId) : null,
                   Assistant = item.FlowSession != null && item.FlowSession.ProtectedAssistantContent != null && item.FlowSession.AssistantContentExpiresAtUtc != null
                     && (item.Kind == WhatsAppMessageKind.FlowReply || item.Kind == WhatsAppMessageKind.LocationRequest
                         || item.Kind == WhatsAppMessageKind.Flow && item.FlowSession.LocationState == WhatsAppFlowLocationState.None && !item.IsResend)
@@ -231,7 +233,7 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
                         || item.Kind == WhatsAppOutgoingMessageKind.Flow && item.FlowSession.LocationState == WhatsAppFlowLocationState.None && !item.IsResend)
                     ? new WhatsAppAssistantPresentationRow(item.FlowSession.Id,item.FlowSession.ContactId,item.FlowSession.UserId,item.FlowSession.VersionId,item.FlowSession.ProtectedAssistantContent,item.FlowSession.AssistantContentExpiresAtUtc.Value) : null, QuickRepliesJson = item.QuickRepliesJson,
             AssistantReplyJson = item.AssistantReplyJson, ListButton = item.Kind == WhatsAppOutgoingMessageKind.List ? item.ListButton : null,
-            SpreadsheetRowsJson = item.SpreadsheetRowsJson, ReviewedByUserId = item.DeliveryReviewedByUserId, ReviewedAtUtc = item.DeliveryReviewedAtUtc,
+            SpreadsheetRowsJson = item.SpreadsheetRowsJson, CarriesLoadValues = item.CarriesLoadValues, ReviewedByUserId = item.DeliveryReviewedByUserId, ReviewedAtUtc = item.DeliveryReviewedAtUtc,
             FailureCode = item.State == WhatsAppOutgoingMessageState.Failed ? item.FailureCode : null,
             // W3 (task 24): «Prellenado con» of a queued resend, while the retention keeps what was written.
             SharedPrefill = item.Kind == WhatsAppOutgoingMessageKind.Flow && item.IsResend && item.FlowSession != null && item.FlowSession.SharedContentJson != null

@@ -42,8 +42,8 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
         var pointer = row.Contact.HasLinkedAccount && row.Contact.Mode == WhatsAppConversationMode.Manual
             ? await presentation.FindCurrentAsync(request.ContactId, actor, cancellationToken) : null;
         // CC8-A (AB-338): with the responses, the load in course, the taps only marked and what a load saved.
-        var thread = await records.ReadThreadAsync(actor, culture, request.ContactId,
-            [.. row.Messages.Where(message => message.IsLoadTap).Select(message => message.Id)], row.HasActiveLoad, receiptIds, cancellationToken);
+        var thread = await records.ReadThreadAsync(actor, culture, request.ContactId, row.Messages, row.HasActiveLoad, receiptIds,
+            cancellationToken);
         var recordResult = thread.Records;
         // Review of task 9: the forms of «Por qué lo propuso» and «Por qué preguntó», named in the reader's language as they are now.
         var formNames = row.Messages.Any(message => message.Document?.Why is not null || message.SpreadsheetRowsJson is not null)
@@ -53,7 +53,8 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
             ? await audio.ReadAsync(cancellationToken) : null;
         return new WhatsAppThreadResponse(new(ToResponse(row.Contact), formContact),
             [.. row.Messages.Select(message => new WhatsAppMessageResponse(message.Id, message.Direction, message.Kind,
-                message.Purpose == WhatsAppMessagePurpose.Access || (message.Origin == WhatsAppMessageOrigin.FormAction || message.LoadsFile) && !recordResult.CanReadRecords
+                message.Purpose == WhatsAppMessagePurpose.Access
+                    || (message.Origin == WhatsAppMessageOrigin.FormAction || message.LoadsFile || message.CarriesLoadValues) && !recordResult.CanReadRecords
                     ? null : audios is null ? message.Body : audios.VisibleText(message), message.OccurredAtUtc,
                 message.InboundSequence, message.OperatorUserId, message.Status, message.ErrorCode, message.Purpose, message.AccessEventKind,
                 ToFormResponse(message.Form), ToFormReplyResponse(message.FormReply, recordResult, message.OccurredAtUtc), message.Origin, Assistant: presentation.Explain(message.Assistant, recordResult.CanReadRecords),
@@ -79,6 +80,7 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
                     && message.Purpose != WhatsAppMessagePurpose.Access ? WhatsAppSendErrors.FromMetaCode(message.ErrorCode)?.Code : null)
                 {
                     LoadTap = thread.PausedTaps.GetValueOrDefault(message.Id),
+                    LoadValues = message.CarriesLoadValues,
                 })
                 .Select(message => thread.SavedReplies.TryGetValue(message.Id, out var reply) ? message with { FormReply = reply } : message)],
             [.. row.Outgoing.Select(item => ToOutgoingResponse(item, recordResult.CanReadRecords, formNames))], row.BeforeAtUtc, row.BeforeId, recordResult.CanReadRecords)
@@ -104,7 +106,8 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
 
     private WhatsAppOutgoingMessageResponse ToOutgoingResponse(WhatsAppOutgoingMessageRow row, bool canReadRecords = true,
         IReadOnlyDictionary<Guid, string>? formNames = null) =>
-        new(row.Id, row.RequestId, row.OperatorUserId, (row.Origin == WhatsAppMessageOrigin.FormAction || row.LoadsFile) && !canReadRecords ? null : row.Body, row.RequestedAtUtc,
+        new(row.Id, row.RequestId, row.OperatorUserId,
+            (row.Origin == WhatsAppMessageOrigin.FormAction || row.LoadsFile || row.CarriesLoadValues) && !canReadRecords ? null : row.Body, row.RequestedAtUtc,
             row.State, row.WaMessageId, ToFormResponse(row.Form), Kind: WhatsAppOutgoingPresentationPolicy.Kind(row.Kind), Origin: row.Origin, Assistant: presentation.Explain(row.Assistant, canReadRecords),
             QuickReplies: row.Origin == WhatsAppMessageOrigin.FormAction && !canReadRecords ? null : WhatsAppAssistantPresentationPolicy.Titles(row.QuickRepliesJson, true),
             AssistantReply: WhatsAppOutgoingPresentationPolicy.Reply(row.AssistantReplyJson), ListButton: row.ListButton, LoadsFile: row.LoadsFile,
@@ -116,7 +119,10 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
             // H2: who reviewed a send of the chat; a notice's reviewer belongs to the forms' review, not to the thread.
             ReviewedByUserId: IsReviewedSend(row) ? row.ReviewedByUserId : null,
             ReviewedAtUtc: IsReviewedSend(row) ? row.ReviewedAtUtc : null,
-            FailureCode: row.State == WhatsAppOutgoingMessageState.Failed ? row.FailureCode : null);
+            FailureCode: row.State == WhatsAppOutgoingMessageState.Failed ? row.FailureCode : null)
+        {
+            LoadValues = row.CarriesLoadValues,
+        };
 
     private static bool IsReviewedSend(WhatsAppOutgoingMessageRow row) =>
         row.Origin == WhatsAppMessageOrigin.Conversation && row.State == WhatsAppOutgoingMessageState.Reviewed;

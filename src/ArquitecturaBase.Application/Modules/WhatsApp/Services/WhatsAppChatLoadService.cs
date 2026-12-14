@@ -17,11 +17,11 @@ internal sealed class WhatsAppChatLoadService(WhatsAppChatRecordsPolicy records,
         {
             if (currentUser.UserId is not { } actor) return WhatsAppChatErrors.SessionRequired;
             var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
-            if (await records.FindLoadAsync(contactId, culture, cancellationToken) is not { } found) return WhatsAppConversationalLoadErrors.NotFound;
+            if (await records.FindLoadAsync(contactId, culture, withValues: true, cancellationToken) is not { } found) return WhatsAppConversationalLoadErrors.NotFound;
             // Asked after reading the values: a permission revoked meanwhile returns none.
             var canRead = (await records.ReadAsync(actor, culture, [], cancellationToken)).CanReadRecords;
             var (load, view) = found;
             return new WhatsAppChatLoadDetailResponse(load.LoadId, load.Revision, load.State.ToString(), view.Form, load.CreatedAtUtc,
-                WhatsAppChatRecordsPolicy.ExpiresAt(load), canRead, canRead ? WhatsAppChatRecordsPolicy.Questions(load, view) : null);
+                WhatsAppChatRecordsPolicy.ExpiresAt(load), load.Uncertain, canRead, canRead ? WhatsAppChatRecordsPolicy.Questions(load, view) : null);
         });
 }
