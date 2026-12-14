@@ -1,0 +1,176 @@
+---
+title: "Carga conversacional: decisiones"
+description: El pedido, las decisiones del 13/12 y el 14/12/2026 con su porqué, AB-350 y cómo se verificó.
+---
+
+<Note>
+La carga conversacional todavía no se ofrece: se ofrece después del piloto de E6. Esta página reúne por qué es como es. El recorrido está en el [manual](/manual/formularios/conversando) y la implementación, en [desarrollo](/desarrollo/carga-conversacional).
+</Note>
+
+Las decisiones se tomaron sobre los tableros del lienzo «Carga conversacional por WhatsApp» (CC1 a CC9) y quedaron en [el plan](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13), en la [enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios) y en el [diseño del front](https://github.com/ezeellena2/ArquitecturaBaseFront/blob/main/docs/design/carga-conversacional.md). No se vuelven a preguntar. El ejemplo de los tableros, «Reporte de incidencia», representa cualquier formulario configurable: no es de ningún rubro.
+
+## El pedido (13/12/2026)
+
+Venía de dos pendientes de [procesos cargados a mano](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/2026-11-19-procesos-cargados-a-mano.md): C2, confirmar y corregir en el chat sin abrir el formulario, y PC3, si eso valía sólo en los formularios marcados como cortos o siempre en el formulario de WhatsApp, como hasta entonces: toda respuesta se confirmaba ahí. Guardar desde el chat era una excepción a la regla 6 del ADR 0034, que la dejaba para decidir aparte.
+
+El 13/12/2026 el titular pidió revisar y diseñar la carga. El objetivo, como quedó en el plan:
+
+- La persona elige o describe un formulario y completa sus preguntas conversando, sin abrir el formulario de WhatsApp.
+- El asistente dice qué falta y qué archivos admite, conserva lo que ya recibió, muestra un resumen y sólo registra la respuesta cuando la persona confirma el último.
+- Cancelar termina la carga, no la conversación.
+- La modalidad se configura por formulario; el formulario de WhatsApp y la conversación pueden convivir, y lo publicado no cambia solo.
+
+El diseño se hizo relevando el código: qué se reusa (el resumen con botones y «Cambiar algo» de armar formularios y del pedido al soporte, la transcripción, la lectura de documentos, la derivación, los topes del agente, los textos fijos por idioma y la captura idempotente por recibo) y qué no existía (un borrador de respuesta, un validador que diga qué pregunta falló, publicar por WhatsApp sin Flow, lugar en el turno automático, que usaba 15 de las 16 definiciones, y un origen «conversación»). Con eso se dibujaron los tableros CC1 a CC8 y el titular eligió lo recomendado en todas («Sí, las A»).
+
+## Decisiones del 13/12/2026
+
+### CC-D1 · Cómo se elige
+
+- **Qué:** «Dónde se completa» queda como hoy y, con WhatsApp, suma «Por WhatsApp, se completa» con dos casillas: «En el formulario de WhatsApp» y «Conversando con el asistente». Al menos una.
+- **Por qué:** las dos formas pueden convivir en un mismo formulario, y lo que ya estaba publicado no cambia sin que alguien lo marque. Se descartó un selector de cuatro modos (CC1-B). Las dos casillas con su descripción a la vista son una excepción elegida a la regla «nunca una lista de casillas» del front.
+- **Consecuencia:** la versión sella sus modos (`ChannelModes`) en lugar de sumar otro sí o no junto a `AppOnly`, y lo publicado antes se lee como «sólo el formulario de WhatsApp».
+
+### CC-D2 · Qué carga la conversación
+
+- **Qué:** la primera entrega carga texto, número, fecha, sí o no, opciones propias y de catálogo, CUIT y CBU, la opción inicial, condiciones, cálculos, títulos de sección, fotos y documentos. Elegir varias, la ubicación y las listas que dependen de otra respuesta quedan para una segunda; los renglones, para C1. La foto sólo con la cámara, nunca.
+- **Por qué:** nunca se omite una pregunta ni se afloja una validación, así que lo que no entra se dice en lugar de saltearse. Condiciones y cálculos los resuelve el servidor: un cálculo no se pregunta y el resumen lo muestra. La foto sólo con la cámara no entra porque en el chat no se sabe de dónde salió una foto.
+- **Consecuencia:** lo que no entra lo dice el editor al publicar. Con el formulario de WhatsApp marcado es un aviso y la versión no se ofrece conversando; sin él, apaga «Publicar».
+
+### CC-D3 · Guardar desde el chat
+
+- **Qué:** enmienda de la regla 6 del ADR 0034, sólo para los formularios marcados «Conversando con el asistente». Cierra C2 y PC3.
+- **Por qué:** el resumen muestra el formulario entero (las preguntas visibles, las vacías, la opción inicial, lo calculado y los adjuntos), así que la persona ve lo que queda por defecto antes de confirmar; eso contesta la alternativa que el ADR había descartado, confirmar en una tarjeta sin abrir la pantalla. No es una acción declarada porque el automático de WhatsApp no tiene lugar en el tope de definiciones.
+- **Consecuencia:** la respuesta pasa por Formularios con sus validaciones, numeración, reglas, aprobación y acciones, y un resumen da un solo registro. La IA propone y no guarda: sólo el toque de «Confirmar» guarda.
+
+### CC-D4 · Lo deducido
+
+- **Qué:** lo que sale de algo que la persona dijo («urgente» → Alta) va con «revisá» en el resumen. Si no hay de dónde deducirlo, se pregunta.
+- **Por qué:** la persona confirma lo que se guarda, así que tiene que ver qué interpretó el asistente; un valor sin origen sería inventado.
+- **Consecuencia:** el 14/12 se precisó cuándo se citan las palabras (abajo).
+
+### CC-D5 · Resumen largo
+
+- **Qué:** completo en mensajes de texto y los botones en un último mensaje corto. Se descartó la B, «Ver todo en la app».
+- **Por qué:** la persona tiene que ver todo lo que confirma (CC-D3). Un mensaje con botones admite 1.024 caracteres y uno de texto, 4.096: el resumen no siempre entra con sus botones, y nunca se recorta.
+- **Consecuencia:** se parte entre preguntas; una respuesta que sola no entra sigue con «(sigue)», entre palabras y nunca dentro de un carácter compuesto. El 14/12 se fijó el máximo de mensajes.
+
+### CC-D6 · Cancelar y pedir otra cosa
+
+- **Qué:** la cancelación la resuelve el servidor y el resto del mensaje se atiende en el mismo turno.
+- **Por qué:** cancelar termina la carga, no la conversación: ante «cancelá, quería otra cosa» la persona no tiene que repetir el pedido.
+- **Consecuencia:** si la intención es dudosa, pregunta sin cancelar ni guardar. Cómo se atiende el resto se decidió el 14/12.
+
+### CC-D7 · Topes
+
+- **Qué:** la carga gasta un ofrecimiento del día al empezar; sus mensajes no gastan las respuestas del día y tienen un tope propio de 20 interpretados, en «Límites» del agente. Al pasarlo, deriva con la carga a la vista.
+- **Por qué:** una carga necesita varios mensajes y el tope de respuestas la cortaría a la mitad; el tope propio la acota, y al pasarlo una persona sigue con lo cargado.
+- **Consecuencia:** el conteo vuelve a cero al volver de la atención manual. El lugar del campo es CC9-A.
+
+### CC-D8 · Vencimiento
+
+- **Qué:** el plazo de la sesión del formulario de WhatsApp desde el último cambio: 24 horas por defecto, ajustable de 1 a 168 (`FlowSessionLifetimeHours`). Cada cambio sella el vencimiento con el ajuste de ese momento, como la sesión del Flow.
+- **Por qué:** no suma otro ajuste, y una carga en curso no cambia de plazo porque alguien tocó la configuración.
+- **Consecuencia:** el nuevo plazo rige desde el próximo cambio de cada carga, y el aviso nombra el plazo sellado. Como la carga sólo contesta mensajes de la persona, el aviso sale cuando vuelve a escribir.
+
+### CC-D9 · Atención manual
+
+- **Qué:** la carga queda en pausa. El operador la ve y puede descartarla, los toques sólo se marcan y, al volver a Asistente, sigue con el último resumen.
+- **Por qué:** sólo la persona confirma lo suyo. Guardar por la persona es «cargar en nombre de otra persona», decidido para después.
+- **Consecuencia:** la vista del operador es CC8-A, con permisos propios.
+
+### CC-D10 · Otra versión publicada
+
+- **Qué:** la carga pasa a la versión nueva: conserva las respuestas de las preguntas que siguen, pregunta lo nuevo y vuelve a mostrar el resumen.
+- **Por qué:** lo publicado manda, y la persona no pierde lo que ya contó.
+- **Consecuencia:** Formularios dice la versión que hoy se conversa y lo que sigue de la carga (`FindConversationMoveAsync`). Si no hay ninguna, no se guarda y se dice.
+
+### CC8-A · La carga en una franja arriba del hilo
+
+- **Qué:** como «Necesita una persona», entre el encabezado y los mensajes, con «Ver la carga» y, en atención manual, «Descartar la carga». Se descartó CC8-B, una tarjeta en el hilo debajo del último resumen.
+- **Por qué:** la franja se ve aunque el resumen haya quedado arriba en el historial.
+- **Consecuencia:** la franja sale con `whatsapp.read` y sin valores; «Ver la carga», sólo con `formrecords.read`; «Descartar la carga», con `whatsapp.send` y la revisión esperada. Quien atiende no edita ni confirma.
+
+### CC9-A · El tope de una carga en «Límites» (14/12/2026)
+
+- **Qué:** «Tope de una carga conversando», obligatorio, en la columna de los topes debajo de «Tope de ofrecimientos de formularios»: 20 por defecto, de 1 a 100. Se descartó CC9-B, una sección propia «Carga conversando».
+- **Por qué:** es otro tope del agente, junto a los que ya hay, y una regla de negocio ajustable va a la configuración.
+- **Consecuencia:** se ve sólo con `form-conversation`, como las casillas del editor, y el `PUT` del agente lo toma como opcional.
+
+## Las cinco del 14/12/2026
+
+El titular las tomó mientras se programaba el segundo corte de E4, el turno de la carga.
+
+### Pedir otra cosa en el mismo mensaje
+
+- **Qué:** si el mensaje cancela y además pide otra cosa, la misma referencia se vuelve a interpretar con el catálogo general, con otra operación y sin otra fila, en la vuelta que despierta el cambio (`Reinterpret`).
+- **Por qué:** cumple CC-D6 sin mezclar los dos turnos. El turno de la carga sólo tiene su juego chico y textos fijos; el pedido nuevo necesita el catálogo general, y su respuesta redactada, los controles del ADR 0021.
+- **Consecuencia:** ante la duda pregunta, con el resumen, sin cancelar. En curso (E4, parte 4): la nota de la cancelación sale primero y la respuesta al pedido nuevo va detrás.
+
+### El resumen de hasta seis mensajes
+
+- **Qué:** un resumen largo va en hasta seis mensajes, cinco de texto y el de los botones. Las demás respuestas siguen con tres.
+- **Por qué:** CC-D5 pide el resumen completo, nunca recortado, y hace falta un límite.
+- **Consecuencia:** una respuesta que no entra en seis mensajes no sale: deriva a una persona, con la carga como estaba y un aviso en el log.
+
+### La pregunta por tipo
+
+- **Qué:** lo que falta se pregunta con un texto fijo por tipo, «Elegí **Prioridad**.» para las opciones y «Decime **Cuándo pasó**.» para el resto, en lugar del «¿Qué prioridad tiene?» del tablero CC2.
+- **Por qué:** la carga sólo usa textos fijos, en el idioma de la conversación, así que la pregunta no la redacta el modelo.
+- **Consecuencia:** las opciones van en botones (hasta tres) o en una lista (hasta diez); una foto o un documento obligatorio se pide con «Mandame **Comprobante** por acá.».
+
+### «Revisá» con las palabras tal cual
+
+- **Qué:** «(revisá: dijiste «urgente»)» sólo si esas palabras están tal cual en lo que escribió la persona; si no, «(revisá)». Todo valor tomado en el turno que no está tal cual en lo escrito lleva «(revisá)», aunque el modelo no diga de qué palabras salió.
+- **Por qué:** el resumen no le atribuye a la persona palabras que no dijo, y no depende de que el modelo declare de dónde sacó cada valor.
+- **Consecuencia:** precisa CC-D4. «Ver la carga» muestra al operador las mismas marcas del último resumen.
+
+### El tope de 20
+
+- **Qué:** el tope de CC-D7 es `MaxLoadInterpreted`, en los límites del agente, 20 por defecto; su campo en «Límites» es CC9-A.
+- **Por qué:** es una regla de negocio ajustable, así que va a la configuración y no al código.
+- **Consecuencia:** al pasarlo, la conversación pasa a una persona con la carga en pausa; pedir una persona deriva igual.
+
+## AB-350: en orden
+
+AB-350 resolvió un problema que ya existía en armar formularios y en el pedido al soporte: un toque seguido de otro mensaje. Si la persona seguía escribiendo, el toque dejaba de ser el último y quedaba sin atender, sin que nadie lo dijera; si el texto entraba mientras se creaba, lo creado quedaba sin respuesta. El titular eligió el 13/12/2026:
+
+- **A · En orden (elegida):** el toque del último resumen se atiende antes que lo que llegó después, como «Confirmar» en la carga.
+- **B · El texto gana, con aviso (descartada):** el mensaje nuevo deja sin efecto el toque y el asistente avisa. Resuelve mejor el «esperá», pero si el toque ya se estaba atendiendo lo crea igual: el resultado depende de milisegundos.
+
+**Por qué:** lo que la persona toca pasa, y siempre se entera. Si se arrepiente, el borrador ya está armado y se corrige en la app.
+
+**Consecuencia:** «Crear borrador», «Crear catálogo», «Revisar importación» y «Crear pedido» se atienden antes que lo que llegó después, y ese texto se atiende luego como un mensaje nuevo. Crear y contestar van juntos: si el proceso se reinicia en el medio, se retoma sin crear dos veces. Un toque que quedó atrás se atiende sólo durante un día; «Cambiar algo» y los demás siguen contando sólo cuando son el último mensaje. La carga usa el mismo camino para sus tres botones ([reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#ofrecimientos-automáticos--etapa-5)).
+
+## Cómo se verificó
+
+### La revisión independiente del 13/12/2026
+
+El mismo día de la decisión, una revisión independiente hecha con Codex dejó ocho hallazgos y cinco dudas. Se verificaron contra el código y se confirmaron los ocho. No cambiaron ninguna decisión: precisan cómo cumplir CC-D1 a CC-D10.
+
+1. El resumen largo parte también una respuesta que sola no entra en un mensaje.
+2. Los archivos que la retención borró se comprueban antes de mostrar un resumen y al confirmar.
+3. Confirmar es un coordinador de pasos, con un recibo por revisión y la oferta de catálogos fuera de la huella.
+4. Los permisos del operador sobre la franja, «Ver la carga» y «Descartar la carga».
+5. Con una carga en curso, los mensajes se atienden en orden por `InboundSequence`.
+6. El peor caso de la lectura de 16 KiB se mide al publicar, porque una lectura mayor corta el turno.
+7. Los modos pasan de E3 a E2, sólo para leer, un despliegue antes de que alguien los escriba.
+8. El vencimiento se sella en cada cambio.
+
+La revisión sumó además la guarda `form-conversation` hasta E6 y el inventario de quién lee las versiones, con una prueba por fila. La carrera del toque, que ya existía, quedó en AB-350.
+
+### Las revisiones adversarias de cada etapa
+
+- **E1** (AB-153 y AB-154): hecha y revisada el 13/12/2026. La captura de siempre no cambió: la cubren pruebas de oro.
+- **E2** (AB-355 y AB-365): aprobada el 14/12/2026. La revisión cambió el reintento de «confirmando» (manda los archivos sellados al tomar el recibo, sin leer la copia), sumó el abandono a una persona con el recibo sin gastar, el resumen gastado por un rechazo, el mismo resumen cuando Formularios no puede tomarla, el tipo de un archivo en la versión nueva y el toque que espera el turno anterior.
+- **E3** (AB-366): aprobada el 14/12/2026. Confirma con una prueba cada fila de quién lee las versiones; el relevamiento había encontrado que una versión «Sólo en la app» daba 500 al listar sus versiones.
+- **E4, la vista del operador** (AB-367): corregida tras su revisión. Al cerrar apareció que la guarda de salida no reconocía los botones de la carga, así que ningún resumen ni pregunta con opciones salía a Meta; se arregló con una prueba que manda de verdad.
+- **E4, el turno** (AB-368): la revisión del segundo corte pidió, como alta, que con el recibo incierto el resumen no muestre cambios, y como medias y bajas, entre otras, «(revisá)» en todo valor que no esté tal cual, la ráfaga entera, el tope al volver de una persona y los catálogos de más de 200 opciones. Se corrigieron en la parte 3; la parte 4 espera su revisión junto con la 3, antes de cerrar E4.
+
+Lo que falta verificar es de E6, en curso: la composición con la captura real de Formularios, la calificación del modelo con casos reales y adversos, y el piloto con WhatsApp, IA y almacenamiento reales. Recién entonces WhatsApp registra el canal y se muestra la casilla.
+
+## Lo que queda para después
+
+- Cargar en nombre de otra persona, que incluye que el operador guarde por la persona: decidido para después.
+- La calificación del perfil de IA, antes de ofrecerla.
+- La segunda entrega: elegir varias, la ubicación compartida en el chat y las listas que dependen de otra respuesta. Los renglones van con C1.
+- La retención de las respuestas, todavía sin decidir, que no frena la purga de la carga.

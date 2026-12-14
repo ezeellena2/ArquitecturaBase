@@ -1,0 +1,139 @@
+---
+title: Completar un formulario conversando por WhatsApp
+description: La persona cuenta lo que pasó, revisa un resumen y lo confirma, sin abrir el formulario de WhatsApp.
+---
+
+<Warning>
+**Todavía no está disponible.** Se ofrece después del piloto de la etapa E6. Hasta entonces la casilla «Conversando con el asistente» no aparece en el editor, el campo del tope no aparece en «Límites» y nadie carga conversando. Esta página describe cómo va a funcionar, según lo decidido el 13/12/2026 y lo que ya está programado.
+</Warning>
+
+## Qué es y cuándo conviene
+
+Una persona elige o describe un formulario y completa sus preguntas conversando con el asistente de WhatsApp. Puede mandar texto, audios, fotos o documentos. El asistente le dice qué falta, conserva lo que ya recibió y le muestra un resumen con todo. La respuesta se guarda recién cuando la persona toca **Confirmar** en el último resumen.
+
+Conviene cuando contar lo que pasó es más natural que llenar pantallas. Por ejemplo: «Se rompió la persiana del depósito y no cierra, prioridad alta, pasó ayer» alcanza para empezar un «Reporte de incidencia». La respuesta guardada es la misma que la del formulario de WhatsApp o la de la app: pasa por las mismas validaciones, la numeración, las reglas, la aprobación y las acciones de siempre.
+
+Cada formulario elige si se completa así. El formulario de WhatsApp y la conversación pueden convivir, y lo publicado antes no cambia solo: sigue con el formulario de WhatsApp hasta que alguien marque la conversación y publique otra versión.
+
+## Configurar el formulario
+
+![Editor con las dos casillas de «Por WhatsApp, se completa» y el aviso de una pregunta que no entra](/imagenes/cc1-editor-es-1440.png)
+
+*Escena de prueba con un formulario ficticio. La casilla todavía no aparece en ninguna instalación.*
+
+En el editor, **Dónde se completa** queda como hoy. Con **En la app y por WhatsApp** aparece el grupo **Por WhatsApp, se completa**, con dos casillas; marcá al menos una:
+
+- **En el formulario de WhatsApp:** se abre con «Abrir formulario». Publicar espera la aprobación de Meta.
+- **Conversando con el asistente:** la persona lo cuenta por texto, audio, fotos o documentos y confirma un resumen. No espera a Meta.
+
+Debajo de las casillas, un aviso nombra las preguntas que no se pueden cargar conversando, con su motivo:
+
+- elegir varias;
+- la ubicación;
+- una lista que depende de otra respuesta, o elegir primero por un campo;
+- los bloques de renglones;
+- la foto sólo con la cámara, porque en el chat no se sabe de dónde salió una foto.
+
+El aviso también nombra las preguntas que más pesan cuando el formulario lleno no entra en lo que el asistente puede leer de una vez. Bajar el largo máximo de esas preguntas lo hace entrar.
+
+Con el formulario de WhatsApp marcado, el aviso no frena: la versión se publica sin la conversación. Con sólo la conversación, son problemas y **Publicar** queda apagado hasta corregirlos. Nunca se saltea una pregunta ni se afloja una validación.
+
+### Publicar sin Meta
+
+![Diálogo de publicar con sólo la conversación: «Se publica enseguida»](/imagenes/cc1-publish-only-es-1440.png)
+
+*Escena de prueba; no se publicó nada.*
+
+Con sólo la conversación, el botón dice **Publicar** y el diálogo muestra «Dónde se completa: En la app y conversando por WhatsApp» y «Se publica enseguida: la conversación no espera a Meta.». La versión queda publicada al instante, sin crear un formulario en Meta. «Enviar formulario», las plantillas y las sugerencias que mandan el formulario de WhatsApp no la ofrecen: la persona llega a ella conversando con el asistente.
+
+### El tope de una carga, en «Límites» del agente
+
+En **WhatsApp › Asistente › Límites**, debajo de «Tope de ofrecimientos de formularios», va **Tope de una carga conversando**: cuántos mensajes de la persona interpreta el asistente mientras carga un formulario. Son 20 por defecto, de 1 a 100. Al pasarlo, la conversación pasa a una persona con la carga a la vista. Estos mensajes no cuentan en el tope de respuestas del día. El campo aparece con la carga conversacional, como las casillas del editor.
+
+La carga gasta un ofrecimiento del día al empezar, como mandar un formulario. El plazo para terminarla es el de la sesión del formulario de WhatsApp («Tiempo para contestar un formulario», en **Administración › Configuración › WhatsApp**: 24 horas por defecto, de 1 a 168) y corre desde el último cambio.
+
+## Qué ve la persona en WhatsApp
+
+Los textos son fijos, en el idioma de la conversación, con el nombre del formulario y de cada pregunta en negrita. Si hay varios formularios posibles, el asistente pregunta cuál, entre los que se publicaron para conversar y la persona puede completar.
+
+<Steps>
+<Step title="Lo que falta">
+«Vamos a cargar **Reporte de incidencia**. Falta **Prioridad** y **Cuándo pasó**. Podés sumar hasta 3 fotos y el comprobante.». Lo que falta se pregunta de a una pregunta: «Elegí **Prioridad**.», con botones si tiene hasta tres opciones o una lista si tiene hasta diez, o «Decime **Cuándo pasó**.». Una foto o un documento obligatorio se pide con «Mandame **Comprobante** por acá.».
+</Step>
+<Step title="El resumen">
+Cuando no falta nada llega «**Reporte de incidencia** · revisá antes de confirmar», con una línea por cada pregunta visible: «—» en las vacías, «(por defecto)» en la opción con que empieza, lo calculado y los adjuntos contados. «(cambió)» marca un valor que cambió. Lo que el asistente dedujo va con «(revisá)», o con «(revisá: dijiste «urgente»)» cuando las palabras están tal cual en el mensaje. Los botones son **Confirmar**, **Cambiar algo** y **Cancelar**.
+</Step>
+<Step title="Confirmar">
+«Listo: guardé **INC-000042**. La ves en la app: …», con el número como lo muestra el formulario. Si una regla pide aprobarla, suma «Queda por aprobar.». Tocar de nuevo devuelve el mismo número: nunca se guarda dos veces.
+</Step>
+</Steps>
+
+Un resumen que no entra en un mensaje va completo en varios mensajes de texto («… · resumen (1 de 2)») y los botones llegan en un último mensaje corto: «¿Guardo **Reporte de incidencia** con estos N datos y M fotos?». Una respuesta que sola no entra sigue en el mensaje siguiente con «(sigue)». Nada se recorta.
+
+**Cambiar algo**, o escribir la corrección, cambia el dato y vuelve a mostrar el resumen. Lo que no se pudo tomar se dice con su motivo, por ejemplo «No tomé lo que dijiste para **Prioridad**. Puede ser más de una de sus opciones.», y lo demás se conserva.
+
+Sólo guarda el toque de **Confirmar**. Escribir «sí, guardalo» vuelve a mostrar el resumen con sus botones: el asistente nunca confirma por la persona. Los botones de un resumen anterior contestan «Ese resumen ya cambió. Usá los botones del último.».
+
+### Cancelar, otro formulario y otra versión
+
+- **Cancelar**, con el botón o con palabras: «Cancelé la carga de **Reporte de incidencia**. No se guardó nada.». Si el mismo mensaje pide otra cosa («cancelá, quería otra cosa»), el asistente cancela y atiende el pedido nuevo. Si no queda claro, pregunta «¿Querés cancelar **…**?» con el resumen y no cancela.
+- **Otro formulario:** pide cancelar primero el que está a medias. Nunca se mezclan datos de dos formularios.
+- **Otra versión publicada:** la carga pasa a la versión nueva, conserva las respuestas que siguen valiendo y pregunta lo nuevo: «El formulario se actualizó, así que todavía no guardé la respuesta.», con lo que falta o el resumen nuevo.
+- **Un «Confirmar» ya tomado** le gana a «Cancelar» y a «Cambiar algo»: contestan con el número guardado.
+- **Si el formulario se dio de baja,** pasó a «Sólo en la app» o dejó la conversación, o si cambió el permiso o la cuenta vinculada, no se guarda y se dice.
+
+### El vencimiento
+
+La carga vence si pasa el plazo sin cambios. El aviso sale cuando la persona vuelve a escribir, nunca por iniciativa del asistente: «La carga de **Reporte de incidencia** venció porque pasaron 24 horas sin cambios. No se guardó nada. Si querés, contame de nuevo y la empezamos.». El plazo es el que quedó sellado en la última modificación: cambiar el ajuste rige desde el próximo cambio de cada carga.
+
+### Audio, fotos y documentos
+
+Un audio se transcribe y se toma como un texto. Las fotos y los documentos del chat se suman a sus preguntas, con su mínimo y su máximo; un archivo se nombra por su hora o por su nombre. Un PDF o una foto se adjuntan sin leerlos; si además traen el dato de otra pregunta, el asistente pregunta si lo usa. Si «sacá la foto» puede ser más de una, pregunta cuál.
+
+Los archivos siguen la retención de los mensajes que fija la administración. Si la retención ya borró uno, sale de la carga y se dice: «La foto de las 10:40 ya no está guardada. Mandala de nuevo si la querés sumar.». Si su pregunta era obligatoria, vuelve a faltar.
+
+<Note>
+Audio, fotos y documentos son la etapa E5, en curso: hasta que termine, un mensaje con un archivo sigue por el turno de siempre del asistente.
+</Note>
+
+## Qué ve quien atiende el chat
+
+![Franja «Carga en curso» arriba del hilo, con «Ver la carga»](/imagenes/whatsapp-load-course-es-1440.png)
+
+*Escena de prueba con contactos y datos ficticios; no muestra una carga real.*
+
+Mientras atiende el asistente, una franja arriba del hilo muestra la carga: «Carga en curso: **Reporte de incidencia** · 4 de 4 obligatorias · falta que confirme · vence 14/12/2026 14:52», con **Ver la carga**. Se ve aunque el resumen haya quedado arriba en el historial. Mientras se confirma no hay vencimiento; si la confirmación anterior no terminó, la franja lo dice.
+
+![Carga en pausa con atención manual y el toque marcado en el hilo](/imagenes/whatsapp-load-paused-es-1440.png)
+
+*Escena de prueba; el toque y los mensajes son simulados.*
+
+Con **atención manual**, la carga queda en pausa: «Carga en pausa: …», con **Ver la carga** y **Descartar la carga**. Los toques de la persona no hacen nada y quedan en el hilo como «Tocó «Confirmar» del resumen de las 14:52», con «La carga está en pausa: no se guardó» (o «no se canceló» o «no se aplicó», según el botón). Al volver a **Asistente**, la carga sigue con el último resumen.
+
+![Diálogo «Ver la carga» con los datos de la última revisión](/imagenes/whatsapp-load-view-es-1440.png)
+
+*Escena de prueba con datos ficticios.*
+
+**Ver la carga** muestra los datos de la última revisión como el resumen, por sus títulos de sección, con «(revisá)» y «(por defecto)». Quien atiende no la edita ni la confirma: «Sólo la persona puede confirmarla. Descartarla no le manda nada.». **Descartar la carga** pide la confirmación de siempre; si la confirmación anterior no terminó, avisa que la respuesta puede estar guardada y que hay que revisarla en Formularios.
+
+![Respuesta guardada en el hilo con «Cargada conversando»](/imagenes/whatsapp-load-saved-es-1440.png)
+
+*Escena de prueba. El texto de guardado de la escena es el de la primera etapa; con E4 la persona recibe «Listo: guardé **INC-000042**…».*
+
+Guardada, la franja se va y la respuesta aparece en el hilo como las del formulario de WhatsApp, con «Cargada conversando», su estado y **Ver respuesta**. La planilla, el detalle y el Excel la muestran como cualquier otra respuesta.
+
+Si la persona pasa el tope de mensajes o pide hablar con alguien, la conversación pasa a una persona («Necesita una persona») con la carga en pausa y a la vista.
+
+## Permisos
+
+| Quién | Qué necesita |
+| --- | --- |
+| La persona que carga | Una cuenta vinculada y activa, en español o inglés, y el permiso de completar formularios (`formrecords.create`). No hay permisos por formulario. Se comprueban al empezar, en cada cambio y al confirmar. |
+| Quien diseña el formulario | Los permisos de siempre para editar y publicar. |
+| La franja | Leer WhatsApp (`whatsapp.read`). No muestra valores. |
+| «Ver la carga» y los valores que repite el asistente | Además, leer respuestas (`formrecords.read`). Sin ese permiso el botón no aparece y lo que el asistente repite de la carga sale sin su texto. |
+| «Descartar la carga» | Enviar por WhatsApp (`whatsapp.send`), el mismo de pasar a atención manual. |
+
+Los permisos se leen en cada pedido. Si se revocan con el diálogo abierto, la próxima lectura vuelve sin valores y descartar da el «sin permiso» de siempre.
+
+Más información: [reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13), [los modos en Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13), [cómo está hecha](/desarrollo/carga-conversacional) y [por qué es así](/decisiones/carga-conversacional).

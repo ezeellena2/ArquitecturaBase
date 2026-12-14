@@ -1,0 +1,150 @@
+---
+title: Carga conversacional
+description: Completar un formulario conversando por WhatsApp, con la carga en curso, el turno de la IA y confirmar en pasos.
+---
+
+<Warning>
+**Registrada y sin ofrecer (I4).** Cada etapa entra al código sin que nadie la use. WhatsApp registra el canal que carga conversando recién en E6, después del piloto; hasta entonces el servidor no declara `form-conversation`, la casilla del editor no aparece y sólo las pruebas siembran versiones y cargas. E4, E5 y E6 están en curso.
+</Warning>
+
+La carga conversacional (AB-338) deja que una persona complete un formulario conversando con el asistente automático de WhatsApp y lo guarde con **Confirmar** del último resumen. Cruza dos módulos opcionales, Formularios (`BusinessForms`) y WhatsApp, sin que uno nombre al otro: hablan por puertos neutrales del núcleo, en `Application/Interfaces/Channels`. El recorrido de la persona está en el [manual](/manual/formularios/conversando) y el porqué de cada decisión, en [decisiones](/decisiones/carga-conversacional).
+
+Las fuentes vigentes, que esta página resume y no reemplaza:
+
+- [El plan y sus etapas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13): decisiones, las ocho reglas, el mapa de implementación y lo que falta.
+- [Reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13) y [sus servicios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp-servicios.md#carga-conversacional).
+- [Los modos en Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13) y [sus servicios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios-servicios.md).
+- [La enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios) y el [diseño del front](https://github.com/ezeellena2/ArquitecturaBaseFront/blob/main/docs/design/carga-conversacional.md) (CC1-A a CC9-A).
+
+```mermaid
+flowchart LR
+    P["Mensaje de la persona"] --> T["Turno de la carga<br/>form-load y propose"]
+    T -->|"cambios por FieldId"| F["Formularios<br/>modo propuesta"]
+    F --> R["Otra revisión<br/>con su recibo"]
+    R --> M["Faltantes o resumen<br/>textos fijos"]
+    M -->|"toque «Confirmar»"| C["Coordinador de pasos"]
+    C -->|"CaptureConversationAsync"| G["Respuesta guardada<br/>con su número"]
+```
+
+## Etapas
+
+Cada casilla sigue TDD donde hay lógica y cierra con el build, los tests rápidos del área, la revisión del diff y su resumen; entra sin ofrecer. E1 a E3 pasaron además una revisión adversaria, y E4 espera la suya.
+
+| Etapa | Qué hace | Estado |
+| --- | --- | --- |
+| E0 · Decidir y dibujar | Tableros CC1 a CC8, CC-D1 a CC-D10, CC8-A, la enmienda del ADR 0034 y el diseño del front | Hecha el 13/12/2026 |
+| E1 · Validar por pregunta | Las etapas 1 y 2 de C1 (ADR 0037): un manejador por tipo (`FormAnswerTypeIndex`), `FormProposabilityPolicy` y `FormRecordAnswerPolicy.Check` con los modos captura y propuesta, cada problema con su pregunta, su ítem y su código | Hecha y revisada el 13/12/2026 (AB-153 y AB-154) |
+| E2 · La carga en curso | Los modos sellados por versión, sólo para leer; la carga con su revisión, recibo y vencimiento; confirmar en pasos; los archivos del chat y el origen. Sin IA | Aprobada en la revisión adversaria del 14/12/2026 (AB-355 y AB-365) |
+| E3 · Configurar y publicar | El contrato, la guarda `form-conversation`, la medida de la lectura, publicar sin Meta, los lectores de versiones y el editor del front | Aprobada en la revisión adversaria del 14/12/2026 (AB-366) |
+| E4 · Conversar por texto | El turno de la carga, faltantes y resumen, cancelar con palabras, el tope y la vista del operador (AB-367) | En curso (AB-368): la parte 4 espera su revisión |
+| E5 · Audio, fotos y documentos | Transcripción, emparejar archivos con sus preguntas, leer o sólo adjuntar, quitar y reemplazar, cupo y archivo ilegible | En curso |
+| E6 · Calificar, probar y ofrecer | Casos reales y adversos, integración con Meta y proveedor simulados, el piloto real y recién ahí el registro del canal | En curso |
+
+Lo que le falta a cada una está en [el plan](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13). E4 todavía tiene abiertos, entre otros, que un toque repetido puede no decir «Queda por aprobar» mientras la regla no corrió, y que ninguna prueba cubre el enlace con la dirección pública de la instalación.
+
+## Los modos y la guarda
+
+La versión sella sus modos de canal en `ChannelModes`, en lugar de sumar otro sí o no junto a `AppOnly`. La columna admite nulo: una versión anterior se lee como «sólo el formulario de WhatsApp» o, con `AppOnly`, «sólo en la app». El contrato del borrador es `draft.channelModes`, con `["conversation"]` o `["channelForm", "conversation"]`; con sólo el formulario de WhatsApp se omite, así los borradores de antes conservan sus bytes.
+
+- **Las consultas.** `FormOfferableVersionQuery.ConversationVersions` da las versiones que se cargan conversando y `ChannelFormVersions`, las que tienen formulario de WhatsApp. Enviar formulario, su selector, las plantillas, las sugerencias, «Abrir formulario», los documentos y las planillas piden el formulario de WhatsApp. Sólo conversación no es «sólo en la app»: no figura entre los formularios que faltan.
+- **Publicar sin Meta.** Sólo conversación no crea un Flow: nace publicada, sella sus idiomas completos, no sella la lectura de documentos y avisa al canal que retire el Flow de la versión que reemplaza.
+- **La guarda `form-conversation` (I4).** Como `form-channels`, `FormClientCapabilitySource` la declara en `installedFeatures` sólo si hay registrado un `IStructuredConversationChannel`. Sin ella, guardar con la conversación da `Forms.Conversation.Unavailable` y publicar un borrador que la tenga es un problema: un error con su código, no un valor que se ignora. `FormConversationGuard` anota `conversationProblems` en lo que devuelven guardar y leer. La casilla oculta no alcanza: sin la capacidad, nadie puede usar el modo aunque arme el contrato a mano.
+
+`FormConversationPolicy` dice qué preguntas no se cargan conversando, con su motivo: elegir varias, la ubicación, una lista que depende de otra, elegir primero, renglones y la foto sólo con la cámara.
+
+## Los puertos
+
+Formularios es el dueño de las respuestas; WhatsApp, de la conversación. Cada puerto tiene su versión apagada en el núcleo, así cada módulo se puede quitar.
+
+| Puerto | Lo implementa | Para qué |
+| --- | --- | --- |
+| `IStructuredRecordSink.CaptureConversationAsync` | Formularios (`FormConversationCapturePolicy`) | Captura con el recibo de la revisión. Responde primero un recibo ya guardado; después arma la oferta de catálogos como la carga desde la app, fuera de la huella, y dentro del límite y bajo el lock de la definición exige que la versión siga ofrecida para conversar (`Forms.Record.ConversationUnavailable`). El rechazo vuelve con su pregunta e ítem. |
+| `IStructuredRecordSink.FindConversationMoveAsync` | Formularios (`FormConversationMovePolicy`) | Ante `ConversationUnavailable`, la versión que hoy se conversa y lo que sigue de la carga (CC-D10). Sin una, la carga termina sin guardar. |
+| `IStructuredConversationProposalSource` | Formularios (`FormConversationProposalPolicy`) | Aplica por `FieldId`, en el modo propuesta, lo que propone el asistente y devuelve la lectura, las respuestas por clave, las líneas del resumen y cada dato no tomado con su código. |
+| `IStructuredConversationSource` | Formularios | Sólo lee: nombres, valores y obligatorias para la franja del operador, «Ver la carga» y los textos que nombran el formulario. |
+| `IStructuredRecordOriginSource` | WhatsApp (`WhatsAppStructuredRecordOriginSource`) | Reconoce el recibo de una carga confirmada como origen: WhatsApp, enviada por el asistente, desde el chat de la persona. |
+| `IStructuredConversationChannel` | WhatsApp, en E6 | Su registro prende `form-conversation`. |
+
+Una opción se toma por su id o por las palabras de su nombre (`FormNameWords`): el nombre entero o la única que tiene todas las palabras. Los motivos de lo no tomado son códigos estables de `FormRecordErrors`: `NotAnOption`, `AmbiguousOption`, `NotADate`, `NotANumber`, `NotYesOrNo`, `TooLong`, `NotStorable`, `NotAsked` y `AnswerRequired`.
+
+## La carga en curso
+
+`WhatsAppConversationalLoad`, en la tabla `WhatsAppConversationalLoads`, es la fuente de verdad, no el historial del chat. Hay una en curso por conversación.
+
+- **Qué guarda:** la versión, los valores por clave de pregunta, los archivos del chat con su mensaje, su pregunta y su tipo, la revisión con su recibo y el vencimiento sellado. Valores y archivos van cifrados (H16).
+- **Estados:** `InProgress`, `Paused`, `Confirming`, `Confirmed`, `Cancelled` y `Expired`.
+- **Revisión y recibo.** Cada cambio es otra revisión, y cada revisión sella su recibo (un `Guid`). Un rechazo gasta ese resumen: su «Confirmar» pasa a ser un botón viejo y el próximo resumen es otra revisión con otro recibo (`Reissue`). Si Formularios no puede tomarla ahora, el mismo resumen vuelve a probar.
+- **Recibo incierto.** Una carga «confirmando» repite la captura antes que nada, con el mismo recibo y los archivos sellados, aunque la retención haya borrado la copia en el medio. Con cinco fallas y 15 minutos desde la primera, la carga queda en pausa y la conversación pasa a una persona, sin gastar el recibo, porque Formularios pudo haberlo guardado (`ReceiptUncertain`). Ninguna revisión lo reemplaza, la carga no vence y el próximo «Confirmar» repite lo sellado. En ese estado el turno no cambia valores y cancelar no promete «no guardé nada».
+- **Vencimiento sellado.** Cada cambio sella `ExpiresAtUtc` con `FlowSessionLifetimeHours` del momento (CC-D8): cambiar el ajuste rige desde el próximo cambio de cada carga. La carga sólo contesta mensajes de la persona, así que nunca escribe fuera de la ventana.
+- **Purga.** Al confirmar, cancelar o vencer se vacían los valores y los archivos; la fila queda, sin ellos, para leer el origen. La retención diaria vence las cargas que nadie retoma, una unidad de trabajo por contacto bajo su lock, sin escribirle a nadie.
+- **Archivos.** Son las copias del chat y siguen la retención de su mensaje. Antes de un resumen y al confirmar, el servidor comprueba que cada archivo conserve su copia; si no, sale de la carga y se dice.
+
+## Confirmar en pasos
+
+Confirmar es un coordinador de pasos (enmienda del [ADR 0001](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0001-transaccion-explicita-por-caso-de-uso.md)), como la respuesta del Flow: `WhatsAppConversationalLoadService` está declarado en `StepCoordinators` y no guarda por sí mismo.
+
+```mermaid
+sequenceDiagram
+    participant W as WhatsApp
+    participant F as Formularios
+    W->>W: UoW 1 · AttendTapAsync: acceso, vínculo, vigencia y archivos, y «confirmando» con el recibo (SealAsync)
+    W->>W: Fuera de la UoW · OpenAsync arma los archivos sellados
+    W->>F: CaptureConversationAsync con ese recibo
+    F->>F: Su transacción: permiso, vigencia, Normalize y oferta
+    F-->>W: Número y presentación, o el motivo
+    W->>W: UoW 2 · CompleteAsync: confirmada con el número, o «en curso» con el motivo
+```
+
+Una propuesta sin problemas no es una respuesta completa: el modo propuesta no informa lo obligatorio que falta ni los ítems por debajo del mínimo. Lo que se guarda pasa siempre por la captura (`Normalize`). Las copias que la captura escribe antes de su transacción y un rechazo deja sin registro las borra el barrido de archivos privados (`PrivateFileCleanupService`).
+
+## El orden de los toques
+
+Los tres botones del resumen llevan la carga y su revisión: `FORM_CONVERSATION:{carga}:{revisión}:{acción}` (`WhatsAppConversationalLoadReplyCodec`). Entran por el camino de [AB-350](/decisiones/carga-conversacional#ab-350-en-orden): con una carga en curso, la vuelta del contacto atiende sus mensajes pendientes en el orden de `InboundSequence`, por la cola `whatsapp-inbound` y el lock del contacto que ya existían.
+
+- Un toque se resuelve y se marca antes del mensaje que le sigue: «Confirmar» seguido de un texto guarda primero y después atiende el texto, ya sin carga.
+- Un toque espera la interpretación en curso de un mensaje anterior, o ese mensaje sin atender, y nunca la reemplaza. Si la carga cambió, es un botón viejo.
+- Un «Confirmar» ya tomado le gana a «Cancelar» y a «Cambiar algo»; un toque repetido devuelve el mismo número. Un toque que un mensaje posterior dejó atrás más de un día ya no se atiende.
+- Ninguna transacción queda abierta mientras se espera a la IA: preparar, correr y completar van por separado. Al arrancar, el escaneo suma los contactos con una carga «confirmando» (`ListConfirmingContactsAsync`).
+- En curso (E4, parte 4): el toque de una opción, `FORM_LOAD_ANSWER:{carga}:{revisión}:{lugar}`, lo decodifica el servidor sin el modelo y sin contarlo entre los interpretados.
+
+La guarda de salida (`WhatsAppOutgoingSendGuard`) tiene que reconocer estos ids: en la revisión de AB-367 apareció que no los reconocía y ningún resumen con botones salía a Meta.
+
+## El turno de la IA
+
+Con una carga en curso, el despacho sella un juego propio y chico en lugar del catálogo general (`WhatsAppAssistantAccessPolicy.ForConversationalLoad`), dentro del tope de 16 definiciones. Las dos capacidades las da `WhatsAppConversationalLoadCapabilitySource`, registradas sin ofrecerse:
+
+- **`whatsapp.form-load@1`** lee la carga con su formulario: la lectura de E3, precargada, con `OutputBytes` 16384.
+- **`whatsapp.form-load.propose@1`** propone qué hace el mensaje: cambiar valores, pedir guardar, cancelar, cancelar y pedir otra cosa, la duda, otro formulario o una persona. Exige haber leído la carga en el turno y nombra la carga y la revisión que leyó.
+
+La IA propone y no guarda: ninguna capacidad confirma (`AiAssistantCapabilityBoundaryTests`). `WhatsAppConversationalLoadTurnPolicy.PrepareAsync` le pide a Formularios, fuera de la unidad de trabajo, qué hace la propuesta; `ApplyAsync`, bajo el lock del contacto, toma los valores, reemite el resumen gastado o cancela, y encola los textos fijos, hasta seis mensajes por referencia (`CreateLoadMessage`). Con agente, el turno lee la ráfaga entera desde la última respuesta. Cancelar y pedir otra cosa deja la misma referencia para volver a interpretarse con el catálogo general (`Reinterpret`), cuya respuesta redactada pasa por los controles del ADR 0021; la carga sólo usa textos fijos.
+
+### La lectura de 16 KiB
+
+Una lectura de más de 16 KiB no se recorta: corta el turno (`AiAssistantExecutionService`). Por eso el peor caso se mide al publicar, como el compilador del Flow mide el de su respuesta:
+
+- La lectura la arma sólo `FormConversationReadingPolicy`, el mismo armador para la medida y para la carga: la definición sin ítems de catálogo y cada respuesta, con los títulos de opción a 30 caracteres, los nombres de archivo a 25 y las respuestas escritas enteras.
+- La medida llena cada pregunta hasta su largo máximo y cuenta los bytes UTF-8 del JSON del motor, con su sobre `{state, payload}`, en el idioma más pesado.
+- Si no entra, esa versión no se ofrece conversando y el editor nombra las preguntas que más pesan. Así ninguna carga se pierde por su tamaño.
+
+Cambiar la forma de la lectura cambia la medida con ella. Bajar `Limits:ToolResultBytes` de 16384 puede dejar afuera la lectura de una carga ([configurar la IA](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/configurar-ia.md)).
+
+### El tope de interpretados
+
+La carga cuenta los mensajes que interpreta (`InterpretedCount`). Con `MaxLoadInterpreted` (20 por defecto, de 1 a 100, en los límites del agente; su campo en «Límites» es CC9-A) la conversación pasa a una persona con la carga en pausa (`loadInterpretedLimit`); pedir una persona deriva igual (`loadAskedPerson`). Sus mensajes no gastan las respuestas del día y la carga cuenta desde cero al volver a Asistente. Empezar una carga gasta un ofrecimiento del día. Si el motor falla, deriva como siempre (H5) y la carga queda en pausa.
+
+## Privacidad y permisos
+
+- **La persona:** `formrecords.create`, una cuenta vinculada y activa e idioma es o en, comprobados al empezar, en cada cambio y al confirmar. No se infiere autorización de lo que dice la IA, y el texto de una revocación no dice qué cambió.
+- **El operador:** la franja sale con `whatsapp.read` y sin valores; «Ver la carga» (`GET api/whatsapp/chats/{id}/load`) trae valores sólo con `formrecords.read`, leído en cada pedido; «Descartar la carga» (`POST …/load/{loadId}/discard`, con `expectedRevision`) pide `whatsapp.send`, sólo en pausa, con 409 si la revisión cambió y 404 si venció.
+- **Lo que repite valores** (el resumen y lo que el asistente dice de la carga) queda marcado en el mensaje: sin `formrecords.read`, el hilo lo muestra sin su texto.
+- **Los datos:** cifrados en la carga y vaciados al terminar. Con otra cuenta en el chat, el aviso va al número sin decir qué cambió. Los logs siguen la regla de siempre: nunca códigos, tokens, secretos ni teléfonos enteros.
+
+## Qué probar
+
+Con lo que cambió, según [revisar y validar un cambio](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/validar-un-cambio.md):
+
+- **Dominio:** `WhatsAppConversationalLoadTests`, `WhatsAppConversationalLoadConfirmationTests` y `WhatsAppConversationalLoadTurnTests` (el conteo, los seis mensajes y volver a interpretar).
+- **Application:** `WhatsAppConversationalLoadServiceTests` (el coordinador), `WhatsAppConversationalLoadTurnTests` (el turno por el despacho real), `WhatsAppConversationalLoadTextPolicyTests` (escape, sangría y más de 4.096 caracteres), `WhatsAppConversationalLoadCapabilitySourceTests` (los contratos), `FormConversationViewTests` y `FormConversationCapturePolicyTests`.
+- **Integración con PostgreSQL:** `WhatsAppConversationalLoadIntegrationTests` y sus partes (`.Rounds`, `.Operator`, `.Turn`), y `FormConversationCaptureIntegrationTests` en Formularios, porque una prueba de WhatsApp no nombra ese módulo (`ModuleBoundaryTests`).
+- **Front:** `WhatsAppChatLoad.test.tsx` y las escenas `whatsapp-load` y `formConversation`.
+- **Lo que queda para E6:** la composición con la captura real de Formularios, la calificación del modelo con casos reales y adversos, y el piloto con WhatsApp, IA y almacenamiento reales. Evidencia local, calificación y piloto se informan por separado.

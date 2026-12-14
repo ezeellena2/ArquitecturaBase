@@ -20,4 +20,6 @@ Las capturas `forms-editor-*`, `forms-publication-confirm-*`, `form-overview-act
 
 Las capturas `cw10-correction-*` y `cw11-dialog-*` provienen de la evidencia de `formAmendments.spec.ts`: representan corrección y anulación simuladas. Revisá sus textos y efectos contra las reglas vigentes antes de actualizar la guía.
 
+Las capturas `cc1-editor-*` y `cc1-publish-only-*` provienen de la evidencia `test-results/` de `formConversation.spec.ts` (CC1-A); las `whatsapp-load-*` son referencias de `whatsapp-load.spec.ts`. Muestran la carga conversacional, que todavía no se ofrece: la página que las usa lo avisa. La de guardado conserva el texto de la primera etapa. Cuando exista la escena de «Límites» con el tope de una carga (CC9-A), sumala a la página.
+
 Las capturas `form-entry-keep-saved-*` y `forms-publication-blocked-*` proceden de las evidencias de carga y publicación del front. Muestran el aviso de una respuesta simulada y una comprobación bloqueada, respectivamente; ninguna prueba un envío externo.
