@@ -1,5 +1,3 @@
-using System.Text;
-using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
@@ -13,9 +11,6 @@ internal static class FormConversationPolicy
     // What a capability reading may take (AiAssistantLimits.ToolResultBytes): a longer one stops the turn.
     public const int MaxReadingBytes = 16384;
     private const int MaxHeaviest = 5;
-    // Worst case of a character in the JSON the engine writes (\uXXXX), and of the answers that are not text: a number, a date, a
-    // boolean, a choice (its id and its title of up to 30 characters) and the name and time of a file.
-    private const int CharBytes = 6, NumberBytes = 42, DateBytes = 12, BooleanBytes = 5, ChoiceBytes = 222, FileBytes = 160;
 
     public sealed record Problem(Guid FieldId, string Path, Error Error);
 
@@ -49,51 +44,16 @@ internal static class FormConversationPolicy
     // The questions that push the worst reading over the limit, the widest first, in the language where it is largest.
     private static IEnumerable<int> Heaviest(FormDefinitionResponse saved)
     {
-        var cultures = FormPublicationPolicy.CheckCultures(saved).Where(culture => culture.IsOriginal || culture.IsComplete)
-            .Select(culture => culture.Culture).ToArray();
-        var worst = cultures.Select(culture => Weigh(saved, culture)).MaxBy(weight => weight.Total);
-        var excess = worst.Total - MaxReadingBytes;
-        foreach (var (index, bytes) in worst.Questions.OrderByDescending(question => question.Bytes).ThenBy(question => question.Index).Take(MaxHeaviest))
+        var worst = FormPublicationPolicy.CheckCultures(saved).Where(culture => culture.IsOriginal || culture.IsComplete)
+            .Select(culture => FormConversationReadingPolicy.Worst(saved, culture.Culture))
+            .MaxBy(FormConversationReadingPolicy.Bytes)!;
+        var excess = FormConversationReadingPolicy.Bytes(worst) - MaxReadingBytes;
+        var indexes = saved.Draft.Fields.Select((field, index) => (field.FieldId, index)).ToDictionary(item => item.FieldId, item => item.index);
+        foreach (var question in worst.Questions.OrderByDescending(FormConversationReadingPolicy.Bytes).ThenBy(question => indexes[question.FieldId]).Take(MaxHeaviest))
         {
             if (excess <= 0) yield break;
-            excess -= bytes;
-            yield return index;
+            excess -= FormConversationReadingPolicy.Bytes(question);
+            yield return indexes[question.FieldId];
         }
     }
-
-    private static (int Total, (int Index, int Bytes)[] Questions) Weigh(FormDefinitionResponse saved, string culture)
-    {
-        var fields = saved.Draft.Fields;
-        string Text(IReadOnlyDictionary<string, string> texts) =>
-            texts.TryGetValue(culture, out var text) && !string.IsNullOrWhiteSpace(text) ? text : texts[saved.Draft.Culture];
-        var questions = new List<(int Index, int Bytes)>();
-        var readings = new List<StructuredConversationQuestion>();
-        for (var index = 0; index < fields.Count; index++)
-        {
-            var field = fields[index];
-            if (field.Repeated == true || field.Type == "group") continue;
-            var reading = new StructuredConversationQuestion(field.FieldId, field.Type, Text(field.Label),
-                field.Help is { } help && help.Count > 0 ? help.GetValueOrDefault(culture) ?? help.GetValueOrDefault(saved.Draft.Culture) : null,
-                field.Required, field.MaxLength, field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId,
-                    new Dictionary<string, string> { [culture] = Text(option.Label) })).ToArray(), field.Files?.MinFiles, field.Files?.MaxFiles);
-            readings.Add(reading);
-            var value = field.Type switch
-            {
-                "shortText" or "longText" => 2 + CharBytes * (field.MaxLength ?? 0),
-                "decimal" => NumberBytes,
-                "date" => DateBytes,
-                "boolean" => BooleanBytes,
-                "choice" or "multiChoice" => ChoiceBytes,
-                "photo" or "document" => 2 + FileBytes * (field.Files?.MaxFiles ?? 0),
-                _ => NumberBytes,
-            };
-            // `,"value":` and the question as the engine writes it.
-            questions.Add((index, Bytes(reading) + 9 + value));
-        }
-        var total = Bytes(new { state = "read", payload = new StructuredConversationReading(Text(saved.Name), []) })
-            + questions.Sum(question => question.Bytes + 1);
-        return (total, questions.ToArray());
-    }
-
-    private static int Bytes<T>(T value) => Encoding.UTF8.GetByteCount(FormDraftPolicy.Serialize(value));
 }

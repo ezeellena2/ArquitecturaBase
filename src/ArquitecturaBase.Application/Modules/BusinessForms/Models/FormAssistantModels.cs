@@ -1,4 +1,3 @@
-using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 
@@ -10,8 +9,6 @@ public sealed record FormAssistantCandidateRow(Guid DefinitionId, Guid VersionId
 {
     public FormAssistantPresentationRow? Presentation { get; init; }
 
-    // How a channel completes the version (AB-338): the assistant only proposes to open its form when it has one.
-    public FormChannelModes Modes { get; init; } = FormChannelModes.ChannelForm;
     public override string ToString() => "FormAssistantCandidateRow { Content = [REDACTED] }";
 }
 

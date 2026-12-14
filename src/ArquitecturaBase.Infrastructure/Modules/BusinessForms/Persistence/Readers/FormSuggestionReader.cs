@@ -39,18 +39,22 @@ internal sealed class FormSuggestionReader(ApplicationDbContext dbContext) : IFo
             && dbContext.Set<BusinessFormDefinition>().Any(definition => definition.Id == id && definition.ActiveSuggestionSetId == set.Id))
             .Select(set => set.SuggestionsJson).SingleOrDefaultAsync(ct);
         var referencedIds = current is null ? [] : Read<FormSuggestion[]>(current).Select(suggestion => suggestion.DestinationDefinitionId).Distinct().ToArray();
+        var withChannelForm = FormOfferableVersionQuery.WithChannelForm(dbContext.Set<BusinessFormVersion>());
         var unavailable = await dbContext.Set<BusinessFormDefinition>().AsNoTracking()
             .IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilter])
             .Where(definition => referencedIds.Contains(definition.Id) && (definition.IsDeleted || definition.DeactivatedAtUtc != null
-                || dbContext.Set<BusinessFormVersion>().Any(version => version.Id == definition.ActiveVersionId && version.AppOnly)))
+                || definition.ActiveVersionId != null && !withChannelForm.Any(version => version.Id == definition.ActiveVersionId)))
             .OrderBy(definition => definition.Id).Select(definition => new { definition.Id, definition.NameJson, definition.IsDeleted,
-                Deactivated = definition.DeactivatedAtUtc != null }).ToArrayAsync(ct);
+                Deactivated = definition.DeactivatedAtUtc != null,
+                AppOnly = dbContext.Set<BusinessFormVersion>().Any(version => version.Id == definition.ActiveVersionId && version.AppOnly) })
+            .ToArrayAsync(ct);
         return new FormSuggestionOptionsResponse(new(source.DefinitionId, source.VersionId, Read<Dictionary<string, string>>(source.NameJson),
             source.Culture, Read<FormVersionSchema>(source.SchemaJson).Questions), destinations)
         {
             UnavailableDestinations = unavailable.Select(row => new FormSuggestionUnavailableDestinationResponse(row.Id,
                 Read<Dictionary<string, string>>(row.NameJson), row.IsDeleted ? FormSuggestionDestinationState.Deleted
-                    : row.Deactivated ? FormSuggestionDestinationState.Deactivated : FormSuggestionDestinationState.AppOnly)).ToArray(),
+                    : row.Deactivated ? FormSuggestionDestinationState.Deactivated
+                    : row.AppOnly ? FormSuggestionDestinationState.AppOnly : FormSuggestionDestinationState.ConversationOnly)).ToArray(),
         };
     }
     public Task<PagedResult<FormSuggestionRevisionStoredRow>> ListRevisionsAsync(Guid id,ListFormSuggestionRevisionsRequest request,CancellationToken ct)

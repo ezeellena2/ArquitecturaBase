@@ -217,6 +217,9 @@ $cohorts = @(
             "attribute-created-en.json", "person-options-en.json", "person-data-empty-en.json", "person-data-saved-en.json", "person-data-en.json", "people-en.json", "conflict-en.json", "invalid-value-en.json", "attribute-updated-en.json", "attributes-en.json", "forbidden-en.json", "source-in-use-en.json", "attribute-value-removal-confirmation-en.json", "attribute-conflict-en.json",
             "attribute-created-english-original-en.json", "attributes-english-original-es.json");
         Sources = @(($sourceRoot + "BusinessForms/FormPersonDataHttpTests.cs"), ($captureRoot + "Modules/BusinessForms/FormPersonDataContractCapture.cs")) },
+    @{ Name = "conversation"; Environment = "FORMS_HTTP_CONTRACT_OUTPUT"; Destination = "forms-conversation-http"; SourceDirectory = "conversation";
+        RequiredNames = @("created.json", "accepted.json", "status-es.json", "detail-es.json", "created-too-large.json", "suggestion-options-es.json");
+        Sources = @(($sourceRoot + "BusinessForms/FormConversationPublicationTests.cs"), ($captureRoot + "Modules/BusinessForms/TestConversationChannel.cs")) },
     @{ Name = "catalog-filters"; Environment = "FORMS_HTTP_CONTRACT_OUTPUT"; Destination = "catalogs-http/filters"; SourceDirectory = "catalog-filters";
         RequiredNames = @("options.json", "preview-request.json", "preview.json", "create-request.json", "created.json", "detail.json", "update-request.json", "updated.json");
         Sources = @(($sourceRoot + "BusinessForms/FormCatalogFiltersEndpointsTests.cs")) },

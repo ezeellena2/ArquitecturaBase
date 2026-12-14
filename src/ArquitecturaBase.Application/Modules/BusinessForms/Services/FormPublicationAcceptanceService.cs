@@ -100,6 +100,8 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
             // SA3-A: nothing outside the system waits for it (ADR 0018), so the version is active in this same boundary.
             var published = operation.PublishWithoutChannels(nowUtc); if (published.IsFailure) return published.Error;
             var activated = definition.ActivateVersion(operation.BaseActiveVersionId, version.Id); if (activated.IsFailure) return activated.Error;
+            // A version it replaces may have a Flow in the channel, which has to go (the dispatch of a channel publication does this).
+            publicationRepository.AddRetirementNotice();
         }
         publicationRepository.AddVersion(version); publicationRepository.AddOperation(operation);
         return Receipt(operation, !throughForm);

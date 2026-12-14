@@ -21,8 +21,6 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         request = request with { Name = FormDraftPolicy.NormalizeName(request.Name)!, Prefix = request.Prefix?.Trim().ToUpperInvariant()! };
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         if (request.ExpectedRevision.HasValue) return FieldErrors.On(FormDefinitionErrors.ContentInvalid, "expectedRevision");
-        if (FormChannelModePolicy.Converses(request.Draft.ChannelModes) && !reads.ConversationOffered)
-            return FieldErrors.On(FormConversationErrors.Unavailable, "draft.channelModes");
         request = FormDraftPolicy.Normalize(request);
         return await unitOfWork.ExecuteInTransactionAsync(ct => SaveAsync(null, request, access.Value, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
@@ -33,8 +31,6 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         request = request with { Name = FormDraftPolicy.NormalizeName(request.Name)!, Prefix = request.Prefix?.Trim().ToUpperInvariant()! };
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         if (!request.ExpectedRevision.HasValue) return FieldErrors.On(FormDefinitionErrors.ContentInvalid, "expectedRevision");
-        if (FormChannelModePolicy.Converses(request.Draft.ChannelModes) && !reads.ConversationOffered)
-            return FieldErrors.On(FormConversationErrors.Unavailable, "draft.channelModes");
         request = FormDraftPolicy.Normalize(request, supplyMissingSubmitLabel: false);
         return await unitOfWork.ExecuteInTransactionAsync(ct => SaveAsync(id, request, access.Value, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
@@ -62,6 +58,9 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
             var stored = protector.Unprotect(Context(previous), previous.ProtectedResult);
             return protector.Matches(stored, canonicalRequest) ? stored.Result : FormDefinitionErrors.RequestConflict;
         }
+        // After the replay, so repeating a save already confirmed answers it even if the channel is gone.
+        if (FormChannelModePolicy.Converses(request.Draft.ChannelModes) && !reads.ConversationOffered)
+            return FieldErrors.On(FormConversationErrors.Unavailable, "draft.channelModes");
         var identity = id.HasValue ? await repository.FindIdentityAsync(id.Value, ct) : null;
         // Only the expected revision proves that its identity will still apply after locking the definition.
         var locksGlobalDefinitions = !id.HasValue

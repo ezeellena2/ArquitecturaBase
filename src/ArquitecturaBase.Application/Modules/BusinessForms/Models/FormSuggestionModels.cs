@@ -25,7 +25,7 @@ public sealed record FormSuggestionPublishedForm(Guid DefinitionId, Guid Version
     public override string ToString() => "FormSuggestionPublishedForm { Content = [REDACTED] }";
 }
 // AppOnly: the destination is completed only in the app (SA2-A), so no channel can offer it after a response.
-public enum FormSuggestionDestinationState { Deactivated, Deleted, AppOnly }
+public enum FormSuggestionDestinationState { Deactivated, Deleted, AppOnly, ConversationOnly }
 public sealed record FormSuggestionUnavailableDestinationResponse(Guid DefinitionId, IReadOnlyDictionary<string, string> Name, FormSuggestionDestinationState State)
 {
     public override string ToString() => "FormSuggestionUnavailableDestinationResponse { Content = [REDACTED] }";

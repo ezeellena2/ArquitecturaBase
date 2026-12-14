@@ -50,7 +50,7 @@ foreach ($case in @("Configuration", "Merge", "Missing", "Collision")) {
                 Assert-Condition ($extras["WHATSAPP_FORM_REPLIES_HTTP_OUTPUT"] -eq "whatsapp-form-replies") "Replies require their own raw root."
                 Assert-Condition ($extras["WHATSAPP_FORM_PRIVACY_HTTP_OUTPUT"] -eq "whatsapp-form-privacy") "Privacy requires its own raw root."
                 $cohorts = @(Read-ExporterAssignment "cohorts")
-                Assert-Condition ($cohorts.Count -eq 28) "The joint export contains twenty-eight cohorts, including the Home assistant, its proposals, the dashboard, the received documents and the WhatsApp assistant agent."
+                Assert-Condition ($cohorts.Count -eq 30) "The joint export contains thirty cohorts, including the forms completed by chatting, the Home assistant, its proposals, the dashboard, the received documents and the WhatsApp assistant agent."
                 $dashboard = @($cohorts | Where-Object { $_.Name -eq "dashboard" })[0]
                 Assert-Condition ($null -ne $dashboard -and $dashboard.Environment -eq "FORM_DASHBOARD_HTTP_OUTPUT" -and $dashboard.Destination -eq "forms-dashboard-http") "The dashboard (DOC7-A) requires its own agreed output and destination."
                 $expectedDashboard = @("dashboard-day-es.json", "dashboard-week-en.json", "dashboard-month-es.json", "dashboard-filtered-es.json", "dashboard-own-es.json", "dashboard-empty-es.json", "dashboard-catalog-en.json", "dashboard-invalid-period-es.json", "dashboard-overflow-es.json", "dashboard-people-es.json")

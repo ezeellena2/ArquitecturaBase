@@ -13,6 +13,7 @@ internal sealed class FormLifecycleReader(ApplicationDbContext dbContext) : IFor
         CancellationToken cancellationToken)
     {
         if (definitionIds.Count == 0) return [];
+        var withChannelForm = FormOfferableVersionQuery.WithChannelForm(dbContext.Set<BusinessFormVersion>());
         return await (from definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking()
                       where definitionIds.Contains(definition.Id)
                       let maxVersionNumber = dbContext.Set<BusinessFormVersion>().Where(version => version.DefinitionId == definition.Id)
@@ -27,9 +28,9 @@ internal sealed class FormLifecycleReader(ApplicationDbContext dbContext) : IFor
                               dbContext.Users.Where(user => user.Id == definition.DeactivatedBy).Select(user => user.DisplayName).FirstOrDefault()),
                           dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == definition.Id
                               && operation.State != FormPublicationState.Published && operation.State != FormPublicationState.Failed),
-                          // Every version was published only in the app: nothing to deprecate in a channel when it is deleted.
+                          // No version has a form of the channel: nothing to deprecate there when it is deleted.
                           maxVersionNumber != null
-                              && !dbContext.Set<BusinessFormVersion>().Any(version => version.DefinitionId == definition.Id && !version.AppOnly)))
+                              && !withChannelForm.Any(version => version.DefinitionId == definition.Id)))
             .ToArrayAsync(cancellationToken);
     }
 

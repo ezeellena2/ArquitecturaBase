@@ -27,8 +27,7 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         ct.ThrowIfCancellationRequested();
         if (!await IsEligibleAsync(recipientUserId, recipientCulture, ct)) return new FormPreparedAssistantCandidates([], true);
         var rows = await reader.ListAssistantAsync(ct);
-        // These candidates end in «Abrir formulario»: a version only loaded by chatting has none (AB-338).
-        var candidates = rows.Take(100).Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen) && row.Modes.HasFlag(FormChannelModes.ChannelForm))
+        var candidates = rows.Take(100).Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen))
             .Select(row => (Row: row, Schema: FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson))).ToArray();
         var questions = candidates.SelectMany(candidate => candidate.Schema.Questions).Where(question => question.Source?.Catalog is not null).ToArray();
         var catalogIds = questions.Select(question => question.Source!.Catalog!.Value).Distinct().ToArray();

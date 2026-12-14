@@ -52,7 +52,8 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
     }
     public Task<FormAssistantCandidateRow?> FindAssistantAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         PublishedCandidates(Assistant().Where(version => version.DefinitionId == definitionId && version.Id == versionId)).SingleOrDefaultAsync(cancellationToken);
-    private IQueryable<BusinessFormVersion> Assistant() => Active().Where(version =>
+    // The candidates of the assistant end in «Abrir formulario»; loading them by chatting comes with its own query (E4).
+    private IQueryable<BusinessFormVersion> Assistant() => Sendable().Where(version =>
         dbContext.Set<BusinessFormDefinition>().Any(definition => definition.Id == version.DefinitionId
             && definition.OfferWhen != null && definition.OfferWhen != ""));
     private IQueryable<FormAssistantCandidateRow> PublishedCandidates(IQueryable<BusinessFormVersion> versions) =>
@@ -60,10 +61,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on version.DefinitionId equals definition.Id
         orderby definition.Id
         select new FormAssistantCandidateRow(definition.Id, version.Id, version.Number, definition.Prefix, version.NameJson!,
-            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson)
-        {
-            Modes = version.SealedChannelModes ?? FormChannelModes.ChannelForm,
-        };
+            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson);
 
     public Task<StructuredFormSelectionRow?> FindAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         Sendable().Where(version => version.DefinitionId == definitionId && version.Id == versionId)
@@ -77,7 +75,8 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
                 ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
             .SingleOrDefaultAsync(cancellationToken);
-    public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Active().AnyAsync(cancellationToken);
+    // Regla 8, row 1: it enables «Enviar formulario», which sends a form of the channel.
+    public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Sendable().AnyAsync(cancellationToken);
 
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(string recipientCulture, ListStructuredFormsRequest request, CancellationToken cancellationToken)
     {

@@ -21,8 +21,10 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
             row => (IReadOnlyDictionary<string, string>)JsonSerializer.Deserialize<Dictionary<string, string>>(row.NameJson)!);
     }
 
-    public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        (from row in WithAudit(dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definition.Id == id))
+    public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var withChannelForm = FormOfferableVersionQuery.WithChannelForm(dbContext.Set<BusinessFormVersion>());
+        return (from row in WithAudit(dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(definition => definition.Id == id))
          let maxVersionNumber = dbContext.Set<BusinessFormVersion>().Where(version => version.DefinitionId == row.Definition.Id)
              .Select(version => (long?)version.Number).Max()
          select new FormDefinitionStoredRow(row.Definition.Id, row.Definition.NameJson, row.Definition.Prefix,
@@ -51,8 +53,9 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
                  dbContext.Set<BusinessFormPublicationOperation>().Any(operation => operation.DefinitionId == row.Definition.Id
                      && operation.State != FormPublicationState.Published && operation.State != FormPublicationState.Failed),
                  maxVersionNumber != null
-                     && !dbContext.Set<BusinessFormVersion>().Any(version => version.DefinitionId == row.Definition.Id && !version.AppOnly)),
+                     && !withChannelForm.Any(version => version.DefinitionId == row.Definition.Id)),
          }).SingleOrDefaultAsync(cancellationToken);
+    }
     public async Task<FormPublicationOverviewResponse> FindPublicationAsync(Guid id, Guid? recoveryActor, CancellationToken cancellationToken)
     {
         var activeRow = await (from definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking().Where(value => value.Id == id)
