@@ -298,7 +298,7 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     (`Services/AnswerProposals`) es la única regla de qué se propone, con su motivo (`FormProposalErrors`);
   - `FormRecordAnswerPolicy.Check` devuelve cada problema con su pregunta, su ítem desde 0 y su código. En propuesta, lo
     obligatorio puede faltar y lo inválido queda afuera; los ítems que pasan el máximo se recortan y se informan.
-- [ ] **E2 · La carga en curso** (antes C2). Sin IA.
+- [x] **E2 · La carga en curso** (antes C2). Sin IA.
   - **Los modos sellados por versión, sólo para leer:** el dominio, la migración y la consulta de las versiones que se cargan
     conversando. Todavía no los escribe nadie: las pruebas siembran las versiones.
   - **La carga:** su revisión con su recibo, el vencimiento sellado, la pausa, la cancelación y la propiedad.
@@ -316,7 +316,12 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   Integración con PostgreSQL: un solo registro con sus efectos, ninguno si se cancela, el origen leído y la purga de los
   valores.
 
-  **Tramo de Formularios hecho el 2026-12-13** (AB-355), sin ofrecer y sin tildar E2: falta el de WhatsApp.
+  **Hecha y aprobada en la revisión adversarial del 2026-12-14** (AB-355 y AB-365), sin ofrecer: los modos que se leen, la
+  captura conversando con su recibo, la carga en curso, confirmar en pasos con su reintento y su abandono a una persona, el
+  orden de los toques, los archivos del chat y el origen. Lo vigente está en
+  [WhatsApp](../../features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13); lo que sigue, abajo.
+
+  **Tramo de Formularios hecho el 2026-12-13** (AB-355), sin ofrecer.
   - La versión guarda `ChannelModes` (columna nullable; nulo es una versión anterior: formulario de WhatsApp, o sólo la app
     con `AppOnly`). `FormOfferableVersionQuery.ConversationVersions` es la consulta; nadie escribe el modo todavía.
   - `IStructuredRecordSink.CaptureConversationAsync`: Formularios arma la oferta, la huella no la lleva, la vigencia
@@ -329,8 +334,8 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - **Para el tramo de WhatsApp:** `ConversationUnavailable` cubre dos casos. Ante ese rechazo, WhatsApp relee la versión
     que hoy se conversa: si hay una, la carga pasa a ella (CC-D10); si no hay, no se guarda y se dice (regla 5).
 
-  **Tramo de WhatsApp programado el 2026-12-13** ([AB-365](https://ezequielellena0003.atlassian.net/browse/AB-365)), sin
-  ofrecer y sin tildar E2; la revisión adversarial del 2026-12-14 está aplicada y espera que se confirme el diff antes de E4.
+  **Tramo de WhatsApp hecho el 2026-12-13 y aprobado el 2026-12-14** ([AB-365](https://ezequielellena0003.atlassian.net/browse/AB-365)),
+  sin ofrecer.
   - La carga en curso (`WhatsAppConversationalLoads`, una por conversación): la versión, los valores por clave de pregunta, los
     archivos del chat con su pregunta y su tipo, la revisión con su recibo y el vencimiento sellado en cada cambio. Al confirmar,
     cancelar o vencer se vacían los valores; la retención diaria vence las que nadie retoma, sin escribirle a nadie.
