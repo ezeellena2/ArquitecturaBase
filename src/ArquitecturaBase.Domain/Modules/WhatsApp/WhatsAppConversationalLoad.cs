@@ -14,6 +14,16 @@ public enum WhatsAppConversationalLoadState { InProgress, Paused, Confirming, Co
 public sealed record WhatsAppConversationalLoadFile(Guid FieldId, int Position, Guid MessageId, string Type);
 
 /// <summary>
+/// A file of the load as its capture sends it, sealed when the receipt is taken: the copy's key, name, type and SHA-256 enter the
+/// owner's fingerprint, so a retry after the retention emptied the message is still the same capture.
+/// </summary>
+public sealed record WhatsAppConversationalLoadSealedFile(Guid FieldId, int Position, Guid MessageId, string Type, string SourceId, string Name,
+    string ContentType, string Sha256)
+{
+    public WhatsAppConversationalLoadFile File => new(FieldId, Position, MessageId, Type);
+}
+
+/// <summary>
 /// AB-338, rule 2: the load in course of a conversation, its source of truth (not the history). It keeps the version, the values
 /// proposed by question (by the key the capture takes), the files of the chat and a revision with its receipt: every change is
 /// another revision, another receipt and the expiry sealed with the setting of that moment (CC-D8). Confirming takes the receipt of
@@ -60,6 +70,16 @@ public sealed class WhatsAppConversationalLoad : Entity
     /// <summary>The tap on «Confirmar» that took the receipt, and its id at Meta: completing the confirmation answers it and marks it.</summary>
     public Guid? ConfirmingTapId { get; private set; }
     public string? ConfirmingTapWaMessageId { get; private set; }
+
+    /// <summary>The files as the capture of the receipt sends them, sealed with it.</summary>
+    public string? ConfirmingFilesJson { get; private set; }
+
+    /// <summary>The receipt of the revision was refused: its summary is an old one, and showing it again is another revision (rule 6).</summary>
+    public bool ReceiptSpent { get; private set; }
+
+    /// <summary>The failures of the confirmation in course, counted like the acquisition of a file (<see cref="WhatsAppAcquisitionRetry"/>).</summary>
+    public int ConfirmFailureCount { get; private set; }
+    public DateTime? ConfirmFirstFailureAtUtc { get; private set; }
     public Guid? RecordId { get; private set; }
     public long? RecordNumber { get; private set; }
 
@@ -78,6 +98,12 @@ public sealed class WhatsAppConversationalLoad : Entity
 
     public IReadOnlyList<WhatsAppConversationalLoadFile> Files => FilesJson is null
         ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadFile[]>(FilesJson)!;
+
+    public IReadOnlyList<WhatsAppConversationalLoadSealedFile> ConfirmingFiles => ConfirmingFilesJson is null
+        ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadSealedFile[]>(ConfirmingFilesJson)!;
+
+    /// <summary>Confirmed, cancelled or expired.</summary>
+    public bool IsFinished => !IsActive;
 
     /// <summary>In course, paused or being confirmed: the one load of its conversation.</summary>
     public bool IsActive => State is WhatsAppConversationalLoadState.InProgress or WhatsAppConversationalLoadState.Paused
@@ -116,19 +142,66 @@ public sealed class WhatsAppConversationalLoad : Entity
         return Result.Success();
     }
 
-    /// <summary>Step 1 of confirming: «Confirmar» of the latest summary, before its time runs out, takes the receipt of its revision.</summary>
-    public Result BeginConfirm(long revision, Guid tapId, string tapWaMessageId, DateTime nowUtc)
+    /// <summary>
+    /// Step 1 of confirming: «Confirmar» of the latest summary, tapped before its time ran out, takes the receipt of its revision and seals
+    /// the files as their capture sends them. A revision whose receipt was refused is an old summary.
+    /// </summary>
+    public Result BeginConfirm(long revision, Guid tapId, string tapWaMessageId, IReadOnlyList<WhatsAppConversationalLoadSealedFile> files,
+        DateTime tappedAtUtc, DateTime nowUtc)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tapId, Guid.Empty);
         ArgumentException.ThrowIfNullOrWhiteSpace(tapWaMessageId);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(tapWaMessageId.Length, WhatsAppMessage.MaxWaMessageIdLength);
         if (State != WhatsAppConversationalLoadState.InProgress) return WhatsAppConversationalLoadErrors.NotInProgress;
-        if (revision != Revision) return WhatsAppConversationalLoadErrors.StaleSummary;
-        if (nowUtc >= ExpiresAtUtc) return WhatsAppConversationalLoadErrors.Expired;
+        if (revision != Revision || ReceiptSpent) return WhatsAppConversationalLoadErrors.StaleSummary;
+        if (tappedAtUtc >= ExpiresAtUtc) return WhatsAppConversationalLoadErrors.Expired;
+        if (!files.Select(file => file.File).OrderBy(Order).SequenceEqual(Files.OrderBy(Order))
+            || files.Any(file => string.IsNullOrWhiteSpace(file.SourceId) || string.IsNullOrWhiteSpace(file.Name)
+                || string.IsNullOrWhiteSpace(file.ContentType) || file.Sha256.Length != 64))
+            return WhatsAppConversationalLoadErrors.InvalidValues;
         State = WhatsAppConversationalLoadState.Confirming;
         ConfirmingTapId = tapId;
         ConfirmingTapWaMessageId = tapWaMessageId;
+        ConfirmingFilesJson = Serialize(files);
         UpdatedAtUtc = nowUtc;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// The same values in another revision with another receipt: a summary shown again, after its receipt was refused or when the
+    /// person asks to save by writing.
+    /// </summary>
+    public Result Reissue(DateTime nowUtc, int lifetimeHours)
+    {
+        if (State != WhatsAppConversationalLoadState.InProgress) return WhatsAppConversationalLoadErrors.NotInProgress;
+        if (nowUtc >= ExpiresAtUtc) return WhatsAppConversationalLoadErrors.Expired;
+        NextRevision(nowUtc, lifetimeHours);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// A confirmation that failed (the owner or the database did not answer): counted, and true once it gives up, with five failures
+    /// and a day since the first, as a file that cannot be acquired.
+    /// </summary>
+    public Result<bool> RegisterConfirmFailure(Guid receiptId, DateTime nowUtc)
+    {
+        if (Confirming(receiptId) is { } error) return error;
+        ConfirmFailureCount = WhatsAppAcquisitionRetry.Count(ConfirmFailureCount);
+        ConfirmFirstFailureAtUtc ??= nowUtc;
+        UpdatedAtUtc = nowUtc;
+        return WhatsAppAcquisitionRetry.GivesUp(ConfirmFailureCount, ConfirmFirstFailureAtUtc.Value, nowUtc);
+    }
+
+    /// <summary>
+    /// The confirmation gave up: the load pauses with its values for a person, who can discard it, and its summary is an old one. It
+    /// is not known whether the owner saved the receipt.
+    /// </summary>
+    public Result GiveUpConfirming(Guid receiptId, DateTime nowUtc)
+    {
+        if (Confirming(receiptId) is { } error) return error;
+        SetReason(WhatsAppConversationalLoadErrors.ConfirmFailed.Code, null, null);
+        LeaveConfirming(WhatsAppConversationalLoadState.Paused, nowUtc);
+        ReceiptSpent = true;
         return Result.Success();
     }
 
@@ -145,16 +218,27 @@ public sealed class WhatsAppConversationalLoad : Entity
     }
 
     /// <summary>
-    /// Step 3: the owner did not save it. The load goes back in course with the reason, in the same revision: the receipt keeps the
-    /// rejection, so «Confirmar» again repeats it, and the next summary is another revision with another receipt.
+    /// Step 3: the owner refused it. The load goes back in course with the reason and its revision is spent: «Confirmar» of that summary
+    /// is an old one, and the next summary is another revision with another receipt (<see cref="Reissue"/>).
     /// </summary>
     public Result Reject(Guid receiptId, string reasonCode, Guid? fieldId, int? row, DateTime nowUtc)
     {
         if (Confirming(receiptId) is { } error) return error;
         SetReason(reasonCode, fieldId, row);
-        State = WhatsAppConversationalLoadState.InProgress;
-        ClearConfirmingTap();
-        UpdatedAtUtc = nowUtc;
+        LeaveConfirming(WhatsAppConversationalLoadState.InProgress, nowUtc);
+        ReceiptSpent = true;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Step 3: the owner could not take it now and kept nothing. The load goes back in course with the reason, and the same summary can
+    /// be confirmed again with the same receipt.
+    /// </summary>
+    public Result ReturnUnsaved(Guid receiptId, string reasonCode, DateTime nowUtc)
+    {
+        if (Confirming(receiptId) is { } error) return error;
+        SetReason(reasonCode, null, null);
+        LeaveConfirming(WhatsAppConversationalLoadState.InProgress, nowUtc);
         return Result.Success();
     }
 
@@ -163,18 +247,18 @@ public sealed class WhatsAppConversationalLoad : Entity
     /// revision; asking what is new is the conversation's.
     /// </summary>
     public Result MoveToVersion(Guid receiptId, Guid versionId, IReadOnlyDictionary<string, string> keptValues,
-        IReadOnlyCollection<Guid> keptFileFieldIds, string reasonCode, DateTime nowUtc, int lifetimeHours)
+        IReadOnlyDictionary<Guid, string> keptFileTypes, string reasonCode, DateTime nowUtc, int lifetimeHours)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(versionId, Guid.Empty);
         if (Confirming(receiptId) is { } error) return error;
-        var files = Files.Where(file => keptFileFieldIds.Contains(file.FieldId)).ToArray();
+        // A file follows while its question still takes files, with the type it has in that version.
+        var files = Files.Where(file => keptFileTypes.ContainsKey(file.FieldId)).Select(file => file with { Type = keptFileTypes[file.FieldId] }).ToArray();
         if (!AreValid(keptValues, files)) return WhatsAppConversationalLoadErrors.InvalidValues;
         VersionId = versionId;
         ValuesJson = Serialize(keptValues);
         FilesJson = Serialize(files);
         SetReason(reasonCode, null, null);
-        State = WhatsAppConversationalLoadState.InProgress;
-        ClearConfirmingTap();
+        LeaveConfirming(WhatsAppConversationalLoadState.InProgress, nowUtc);
         NextRevision(nowUtc, lifetimeHours);
         return Result.Success();
     }
@@ -266,6 +350,7 @@ public sealed class WhatsAppConversationalLoad : Entity
         ArgumentOutOfRangeException.ThrowIfGreaterThan(lifetimeHours, WhatsAppSettings.MaxFlowSessionLifetimeHours);
         Revision++;
         ReceiptId = Guid.CreateVersion7();
+        ReceiptSpent = false;
         ReceiptIssuedAtUtc = nowUtc;
         LifetimeHours = lifetimeHours;
         ExpiresAtUtc = nowUtc.AddHours(lifetimeHours);
@@ -274,19 +359,25 @@ public sealed class WhatsAppConversationalLoad : Entity
 
     private void Finish(WhatsAppConversationalLoadState state, DateTime nowUtc)
     {
-        State = state;
+        LeaveConfirming(state, nowUtc);
         ValuesJson = null;
         FilesJson = null;
-        ClearConfirmingTap();
-        UpdatedAtUtc = nowUtc;
         FinishedAtUtc = nowUtc;
     }
 
-    private void ClearConfirmingTap()
+    // Out of «confirmando» (or never in it): the tap, the sealed files and the failures belong to the receipt that was confirming.
+    private void LeaveConfirming(WhatsAppConversationalLoadState state, DateTime nowUtc)
     {
+        State = state;
         ConfirmingTapId = null;
         ConfirmingTapWaMessageId = null;
+        ConfirmingFilesJson = null;
+        ConfirmFailureCount = 0;
+        ConfirmFirstFailureAtUtc = null;
+        UpdatedAtUtc = nowUtc;
     }
+
+    private static (Guid, int, Guid, string) Order(WhatsAppConversationalLoadFile file) => (file.FieldId, file.Position, file.MessageId, file.Type);
 
     private void SetReason(string reasonCode, Guid? fieldId, int? row)
     {

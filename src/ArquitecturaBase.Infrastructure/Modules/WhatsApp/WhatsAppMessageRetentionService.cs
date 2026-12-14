@@ -70,11 +70,20 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
         // AB-338 (CC-D8): a load whose time ran out empties its values even if the person never writes again; the notice goes only
         // when they do.
         var loads = 0;
+        IReadOnlyList<Guid> contacts;
         do
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await using var scope = scopeFactory.CreateAsyncScope();
-            batch = (await scope.ServiceProvider.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ExpireAsync(cancellationToken)).Value;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+                contacts = await scope.ServiceProvider.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ListExpiredAsync(cancellationToken);
+            // One unit of work per conversation; a batch where none expired (each resumed in between) ends the run.
+            batch = 0;
+            foreach (var contactId in contacts)
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var expired = await scope.ServiceProvider.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ExpireAsync(contactId, cancellationToken);
+                if (expired is { IsSuccess: true, Value: true }) batch++;
+            }
             loads += batch;
         }
         while (batch > 0);

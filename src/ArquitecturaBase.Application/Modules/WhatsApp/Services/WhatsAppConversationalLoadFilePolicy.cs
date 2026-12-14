@@ -41,30 +41,38 @@ internal sealed class WhatsAppConversationalLoadFilePolicy(IWhatsAppReceivedDocu
     }
 
     /// <summary>
-    /// Step 2 of confirming, outside any unit of work: the bytes of each copy for the capture, with the copy's key as its source, as the
-    /// Flow's file goes; the files whose copy went in the meantime are returned apart and never reach the owner.
+    /// Step 1 of confirming: each file as its capture sends it (the copy's key, name, type and SHA-256), sealed with the receipt; null
+    /// when a copy is no longer kept, which <see cref="ListGoneAsync"/> says first.
     /// </summary>
-    public async Task<(IReadOnlyList<StructuredRecordFileInput> Inputs, IReadOnlyList<WhatsAppConversationalLoadFile> Missing)> OpenAsync(Guid contactId,
-        IReadOnlyList<WhatsAppConversationalLoadFile> files, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WhatsAppConversationalLoadSealedFile>?> SealAsync(Guid contactId, IReadOnlyList<WhatsAppConversationalLoadFile> files,
+        CancellationToken cancellationToken)
     {
-        if (files.Count == 0) return ([], []);
-        var retained = await ListRetainedAsync(files, cancellationToken);
-        var inputs = new List<StructuredRecordFileInput>();
-        var missing = new List<WhatsAppConversationalLoadFile>();
+        var sealedFiles = new List<WhatsAppConversationalLoadSealedFile>();
         foreach (var file in files)
         {
-            var row = await documents.FindAsync(contactId, file.MessageId, cancellationToken);
-            var content = row is { StorageKey: { } key, CopySha256: not null } && retained.Contains(file.MessageId) && store.IsAvailable
-                ? await ReadAsync(key, cancellationToken) : null;
-            if (row is null || content is null)
-            {
-                missing.Add(file);
-                continue;
-            }
-            inputs.Add(new StructuredRecordFileInput(file.FieldId, file.Position, row.StorageKey!, file.Type, Name(row), ContentType(row.StorageKey!),
-                row.CopySha256!, content));
+            if (await documents.FindAsync(contactId, file.MessageId, cancellationToken) is not { StorageKey: { } key, CopySha256: { } sha256 } row) return null;
+            sealedFiles.Add(new(file.FieldId, file.Position, file.MessageId, file.Type, key, Name(row), ContentType(key), sha256));
         }
-        return (inputs, missing);
+        return sealedFiles;
+    }
+
+    /// <summary>
+    /// Step 2 of confirming, outside any unit of work: the sealed files with the bytes of each copy still kept. A copy that went is sent
+    /// without its bytes and never stops the capture: the owner answers a receipt it already saved without reading any file, and rejects
+    /// that file otherwise.
+    /// </summary>
+    public async Task<IReadOnlyList<StructuredRecordFileInput>> OpenAsync(IReadOnlyList<WhatsAppConversationalLoadSealedFile> files,
+        CancellationToken cancellationToken)
+    {
+        if (files.Count == 0) return [];
+        var retained = await ListRetainedAsync([.. files.Select(file => file.File)], cancellationToken);
+        var inputs = new List<StructuredRecordFileInput>();
+        foreach (var file in files)
+        {
+            var content = retained.Contains(file.MessageId) && store.IsAvailable ? await ReadAsync(file.SourceId, cancellationToken) : null;
+            inputs.Add(new StructuredRecordFileInput(file.FieldId, file.Position, file.SourceId, file.Type, file.Name, file.ContentType, file.Sha256, content));
+        }
+        return inputs;
     }
 
     private async Task<HashSet<Guid>> ListRetainedAsync(IReadOnlyList<WhatsAppConversationalLoadFile> files, CancellationToken cancellationToken)

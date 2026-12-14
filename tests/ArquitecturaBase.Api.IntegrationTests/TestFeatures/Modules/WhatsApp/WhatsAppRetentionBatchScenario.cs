@@ -37,7 +37,8 @@ internal sealed class WhatsAppRetentionBatchScenario : IAsyncDisposable
     {
         public Task<Result> DiscardAsync(DiscardWhatsAppConversationalLoadRequest request,CancellationToken cancellationToken)=>
             throw new NotSupportedException();
-        public Task<Result<int>> ExpireAsync(CancellationToken cancellationToken)=>Task.FromResult(Result.Success(0));
+        public Task<IReadOnlyList<Guid>> ListExpiredAsync(CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<Result<bool>> ExpireAsync(Guid contactId,CancellationToken cancellationToken)=>throw new NotSupportedException();
     }
     private sealed class Repository(WhatsAppRetentionBatchScenario host,Transaction transaction) : IWhatsAppMessageRetentionRepository,IDisposable
     {

@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// <summary>
 /// AB-338, rule 4: confirming a load in steps. The coordinator never saves: it repeats first the capture of a load being confirmed with
 /// the same receipt, captures between the state service's two units of work and, when the version is no longer conversed, asks the
-/// owner which one is (CC-D10).
+/// owner which one is (CC-D10). A failure of the capture is counted; past the cap, the confirmation gives up.
 /// </summary>
 public sealed class WhatsAppConversationalLoadServiceTests
 {
@@ -92,7 +92,7 @@ public sealed class WhatsAppConversationalLoadServiceTests
         var confirming = Host.Capture();
         host.Loads.Confirming = confirming;
         host.Sink.Next = new("Rejected", null, null, WhatsAppConversationalLoadService.ConversationUnavailableCode);
-        host.Sink.Move = new(Guid.NewGuid(), new Dictionary<string, string> { ["motivo"] = "Persiana" }, []);
+        host.Sink.Move = new(Guid.NewGuid(), new Dictionary<string, string> { ["motivo"] = "Persiana" }, new Dictionary<Guid, string>());
 
         await host.Service.ProcessTapAsync(ContactId, Ct);
 
@@ -118,26 +118,58 @@ public sealed class WhatsAppConversationalLoadServiceTests
     }
 
     [Fact]
-    public async Task The_copies_go_with_their_bytes_and_a_copy_that_went_never_reaches_the_owner()
+    public async Task A_tap_whose_load_another_round_is_confirming_is_left_to_that_round()
+    {
+        var host = new Host();
+        host.Reader.LoadTap = new(Guid.NewGuid(), "wamid.again", "FORM_CONVERSATION:x", Now);
+        host.State.Response = WhatsAppConversationalLoadTapResponse.InFlight;
+
+        var result = await host.Service.ProcessTapAsync(ContactId, Ct);
+
+        Assert.True(result is { IsSuccess: true, Value: false });
+        Assert.Empty(host.Sink.Captures);
+    }
+
+    [Fact]
+    public async Task The_sealed_files_go_with_the_bytes_of_each_copy_kept_and_a_copy_that_went_goes_without_them()
     {
         var host = new Host();
         var kept = host.Document("whatsapp/documents/kept.jpg", retained: true);
         var gone = host.Document("whatsapp/documents/gone.pdf", retained: false);
         await host.Store.WriteAsync("whatsapp/documents/kept.jpg", new MemoryStream([1, 2, 3]), "image/jpeg", Ct);
         var field = Guid.NewGuid();
-        host.Loads.Confirming = Host.Capture([new(field, 0, kept, "photo")]);
+        host.Loads.Confirming = Host.Capture([Host.Sealed(field, 0, kept, "photo", "whatsapp/documents/kept.jpg", "image/jpeg"),
+            Host.Sealed(field, 1, gone, "document", "whatsapp/documents/gone.pdf", "application/pdf")]);
 
         await host.Service.ProcessTapAsync(ContactId, Ct);
-        var file = Assert.Single(Assert.Single(host.Sink.Captures).Files!);
-        Assert.Equal((field, "photo", "whatsapp/documents/kept.jpg", "image/jpeg"), (file.FieldId, file.Type, file.SourceId, file.ContentType));
-        Assert.Equal(new byte[] { 1, 2, 3 }, file.Content);
 
-        var withGone = new Host();
-        withGone.Document("whatsapp/documents/gone.pdf", retained: false, id: gone);
-        withGone.Loads.Confirming = Host.Capture([new(field, 0, gone, "document")]);
-        await withGone.Service.ProcessTapAsync(ContactId, Ct);
-        Assert.Empty(withGone.Sink.Captures);
-        Assert.Equal(gone, Assert.Single(Assert.Single(withGone.State.Completed).MissingFiles).MessageId);
+        // The owner answers a receipt it saved without reading any file: what it compares is sealed, never read again from the chat.
+        var files = Assert.Single(host.Sink.Captures).Files!;
+        Assert.Equal((field, "photo", "whatsapp/documents/kept.jpg", "image/jpeg", new string('b', 64)),
+            (files[0].FieldId, files[0].Type, files[0].SourceId, files[0].ContentType, files[0].Sha256));
+        Assert.Equal(new byte[] { 1, 2, 3 }, files[0].Content);
+        Assert.Equal(("whatsapp/documents/gone.pdf", "application/pdf", "sello.pdf"), (files[1].SourceId, files[1].ContentType, files[1].Name));
+        Assert.Null(files[1].Content);
+        Assert.Single(host.State.Completed);
+    }
+
+    [Fact]
+    public async Task A_failed_capture_is_counted_and_stops_the_round_until_the_confirmation_gives_up()
+    {
+        var host = new Host();
+        var confirming = Host.Capture();
+        host.Loads.Confirming = confirming;
+        host.Sink.Failure = new HttpRequestException("owner down");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => host.Service.ProcessTapAsync(ContactId, Ct));
+        Assert.Equal((confirming.LoadId, confirming.ReceiptId), Assert.Single(host.State.Failures));
+
+        host.State.GivesUp = true;
+        var result = await host.Service.ProcessTapAsync(ContactId, Ct);
+
+        Assert.True(result is { IsSuccess: true, Value: true });
+        Assert.Equal(2, host.State.Failures.Count);
+        Assert.Empty(host.State.Completed);
     }
 
     private sealed class Host
@@ -160,9 +192,12 @@ public sealed class WhatsAppConversationalLoadServiceTests
                 NullLogger<WhatsAppConversationalLoadService>.Instance);
         }
 
-        public static WhatsAppConversationalLoadCaptureRow Capture(IReadOnlyList<WhatsAppConversationalLoadFile>? files = null) =>
+        public static WhatsAppConversationalLoadCaptureRow Capture(IReadOnlyList<WhatsAppConversationalLoadSealedFile>? files = null) =>
             new(Guid.NewGuid(), ContactId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "en", Now.AddMinutes(-5),
                 new Dictionary<string, string> { ["motivo"] = "Persiana" }, files ?? []);
+
+        public static WhatsAppConversationalLoadSealedFile Sealed(Guid fieldId, int position, Guid messageId, string type, string key, string contentType) =>
+            new(fieldId, position, messageId, type, key, contentType == "application/pdf" ? "sello.pdf" : "foto.jpg", contentType, new string('b', 64));
 
         public Guid Document(string key, bool retained, Guid? id = null)
         {
@@ -183,6 +218,9 @@ public sealed class WhatsAppConversationalLoadServiceTests
         public Task<WhatsAppConversationalLoadCaptureRow?> FindConfirmingAsync(Guid contactId, CancellationToken cancellationToken) =>
             Task.FromResult(Confirming);
 
+        public Task<IReadOnlyList<Guid>> ListConfirmingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<Guid>> ListExpiredContactsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
@@ -191,15 +229,26 @@ public sealed class WhatsAppConversationalLoadServiceTests
     {
         public List<WhatsAppAssistantChoiceRow> Attended { get; } = [];
         public List<WhatsAppConversationalLoadOutcome> Completed { get; } = [];
+        public List<(Guid LoadId, Guid ReceiptId)> Failures { get; } = [];
         public WhatsAppConversationalLoadCaptureRow? NextCapture { get; set; }
+        public WhatsAppConversationalLoadTapResponse? Response { get; set; }
+        public bool GivesUp { get; set; }
 
         // Step 1 takes the receipt: the load is «confirmando», as the reader finds it next.
-        public Task<Result<bool>> AttendTapAsync(Guid contactId, WhatsAppAssistantChoiceRow tap, CancellationToken cancellationToken)
+        public Task<Result<WhatsAppConversationalLoadTapResponse>> AttendTapAsync(Guid contactId, WhatsAppAssistantChoiceRow tap, CancellationToken cancellationToken)
         {
             host.Steps.Add("attend");
             Attended.Add(tap);
             host.Loads.Confirming = NextCapture;
-            return Task.FromResult(Result.Success(NextCapture is not null));
+            return Task.FromResult(Result.Success(Response ?? (NextCapture is null
+                ? WhatsAppConversationalLoadTapResponse.Answered : WhatsAppConversationalLoadTapResponse.Confirming)));
+        }
+
+        public Task<Result<bool>> RegisterFailureAsync(Guid contactId, Guid loadId, Guid receiptId, CancellationToken cancellationToken)
+        {
+            Failures.Add((loadId, receiptId));
+            if (GivesUp) host.Loads.Confirming = null;
+            return Task.FromResult(Result.Success(GivesUp));
         }
 
         public Task<Result> CompleteAsync(Guid contactId, WhatsAppConversationalLoadOutcome outcome, CancellationToken cancellationToken)
@@ -217,11 +266,13 @@ public sealed class WhatsAppConversationalLoadServiceTests
         public List<(Guid DefinitionId, Guid VersionId, IReadOnlyDictionary<string, string> Answers)> MoveRequests { get; } = [];
         public StructuredRecordCaptureResponse? Next { get; set; }
         public StructuredConversationVersionMove? Move { get; set; }
+        public Exception? Failure { get; set; }
 
         public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken)
         {
             host.Steps.Add("capture");
             Captures.Add(request);
+            if (Failure is not null) throw Failure;
             return Task.FromResult(Next ?? new StructuredRecordCaptureResponse("Completed", Guid.NewGuid(), 7, null));
         }
 

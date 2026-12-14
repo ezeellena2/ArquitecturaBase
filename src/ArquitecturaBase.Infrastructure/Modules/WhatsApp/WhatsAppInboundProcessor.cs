@@ -75,7 +75,11 @@ internal sealed partial class WhatsAppInboundProcessor(
             .ListContactsWithPendingRepliesAsync(attempted, BatchSize, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         var locations = await scope.ServiceProvider.GetRequiredService<IWhatsAppFlowSessionReader>()
             .ListContactsWithPendingLocationsAsync(attempted, BatchSize, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-        return inbound.Concat(audio).Concat(spreadsheets).Concat(documents).Concat(pending).Concat(replies).Concat(locations).Distinct().Take(BatchSize).ToArray();
+        // AB-338: a load left «confirmando» repeats its capture after a restart, even if nothing else is pending.
+        var loads = await scope.ServiceProvider.GetRequiredService<IWhatsAppConversationalLoadReader>()
+            .ListConfirmingContactsAsync(attempted, BatchSize, cancellationToken);
+        return inbound.Concat(audio).Concat(spreadsheets).Concat(documents).Concat(pending).Concat(replies).Concat(locations).Concat(loads)
+            .Distinct().Take(BatchSize).ToArray();
     }
 
     /// <summary>
@@ -109,7 +113,12 @@ internal sealed partial class WhatsAppInboundProcessor(
             var work = await PrepareAssistantAsync(contactId, cancellationToken);
             var completedAudio = await ProcessAudioAsync(contactId, cancellationToken);
             if (work is null && completedAudio) work = await PrepareAssistantAsync(contactId, cancellationToken);
-            if (work is not null) await ProcessAssistantAsync(contactId, work, cancellationToken);
+            if (work is not null)
+            {
+                await ProcessAssistantAsync(contactId, work, cancellationToken);
+                // AB-338: a load's tap that waited for this turn is answered now.
+                await ProcessCreationTapsAsync(contactId, cancellationToken);
+            }
             return replied && located ? WhatsAppInboundRoundOutcome.Done : WhatsAppInboundRoundOutcome.Failed;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)

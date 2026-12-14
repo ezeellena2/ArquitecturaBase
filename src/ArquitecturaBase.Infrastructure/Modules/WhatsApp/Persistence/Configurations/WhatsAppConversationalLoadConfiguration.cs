@@ -16,10 +16,14 @@ internal sealed class WhatsAppConversationalLoadConfiguration : IEntityTypeConfi
         builder.Ignore(load => load.Values);
         builder.Ignore(load => load.Files);
         builder.Ignore(load => load.IsActive);
+        builder.Ignore(load => load.IsFinished);
+        builder.Ignore(load => load.ConfirmingFiles);
         builder.Property(load => load.State).HasConversion<string>().HasMaxLength(16);
         builder.Property(load => load.Culture).HasMaxLength(2);
         builder.Property(load => load.ValuesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.Property(load => load.FilesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
+        // Rule 4: the files as the capture of the receipt sends them, sealed when it is taken and emptied when it ends.
+        builder.Property(load => load.ConfirmingFilesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.Property(load => load.ConfirmingTapWaMessageId).HasMaxLength(WhatsAppMessage.MaxWaMessageIdLength);
         builder.Property(load => load.ReasonCode).HasMaxLength(WhatsAppConversationalLoad.MaxReasonCodeLength);
         builder.HasOne<WhatsAppContact>().WithMany().HasForeignKey(load => load.ContactId).OnDelete(DeleteBehavior.Restrict);

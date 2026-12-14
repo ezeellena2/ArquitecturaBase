@@ -125,4 +125,5 @@
   <data name="LoadPhotoGone" xml:space="preserve"><value>La foto de las {0} ya no está guardada. Mandala de nuevo si la querés sumar.</value></data>
   <data name="LoadDocumentGone" xml:space="preserve"><value>El documento {0} ya no está guardado. Mandalo de nuevo si lo querés sumar.</value></data>
   <data name="LoadUnavailable" xml:space="preserve"><value>Esta respuesta ya no se puede guardar desde acá, así que no guardé nada.</value></data>
+  <data name="LoadNotSavedNow" xml:space="preserve"><value>No pude guardar la respuesta ahora. Probá de nuevo en un rato.</value></data>
 </root>

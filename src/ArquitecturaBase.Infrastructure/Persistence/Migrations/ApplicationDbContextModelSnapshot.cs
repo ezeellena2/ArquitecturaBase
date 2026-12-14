@@ -4994,6 +4994,15 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CancelledByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ConfirmFailureCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ConfirmFirstFailureAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("ConfirmingFilesJson")
+                        .HasColumnType("bytea");
+
                     b.Property<Guid?>("ConfirmingTapId")
                         .HasColumnType("uuid");
 
@@ -5045,6 +5054,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("ReceiptIssuedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ReceiptSpent")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("RecordId")
                         .HasColumnType("uuid");

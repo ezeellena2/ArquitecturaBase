@@ -28,7 +28,9 @@ internal sealed class FormConversationMovePolicy(IFormEntryReader reader)
         // A calculation is in the answers and in the problems when its value was sent: what has a problem does not follow.
         var follow = check.Answers.Select(value => value.FieldId).Except(check.Problems.Select(problem => problem.FieldId))
             .Select(id => questions[id].Key).Where(moved.ContainsKey).ToDictionary(key => key, key => moved[key], StringComparer.Ordinal);
-        var files = fileFieldIds.Where(id => questions.TryGetValue(id, out var question) && question.Type is "photo" or "document").ToArray();
+        // AB-365: with the type of its question in the version it moves to, which the capture compares.
+        var files = fileFieldIds.Where(id => questions.TryGetValue(id, out var question) && question.Type is "photo" or "document")
+            .ToDictionary(id => id, id => questions[id].Type);
         return new(next.VersionId, follow, files);
     }
 

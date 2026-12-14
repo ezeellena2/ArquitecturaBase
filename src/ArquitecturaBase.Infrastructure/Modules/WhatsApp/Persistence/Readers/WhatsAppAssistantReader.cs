@@ -17,10 +17,13 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     private IQueryable<WhatsAppMessage> BusinessInbound()=>db.Set<WhatsAppMessage>().AsNoTracking().Where(message=>message.Direction==WhatsAppMessageDirection.Inbound && message.Purpose!=WhatsAppMessagePurpose.Access);
     // Review of task 9 of the documents: a tap on a document question that was only answered (not a form chosen that continues the
     // operation) is no turn of the conversation, so the latest message is the one before it and an interpretation in course goes on.
+    // AB-338: a tap on a load's summary is no turn either: it waits for the one in course and never replaces it.
     private IQueryable<WhatsAppMessage> ConversationInbound()=>BusinessInbound().Where(message=>!(message.Kind==WhatsAppMessageKind.ButtonReply
         && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantDocumentReplyCodec.Prefix+"%") && message.AssistantProcessedAtUtc!=null
         && !db.Set<WhatsAppAssistantRequest>().Any(reference=>reference.ContactId==message.ContactId && reference.SourceMessageId==message.Id
-            && reference.PreviousRequestId!=null)));
+            && reference.PreviousRequestId!=null))
+        && !(message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null
+            && EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.Prefix+"%")));
     // A stored spreadsheet (IA, Stage 2) is a source with or without its caption while its copy and its prepared sheet last.
     private IQueryable<WhatsAppMessage> Sources(int days)=>BusinessInbound().Where(message=>message.ProcessedAtUtc!=null
         && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
@@ -234,8 +237,26 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         FindPendingTapAsync(contactId,WhatsAppAssistantAuthoringReplyCodec.Prefix,null,ct);
     public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>
         FindPendingTapAsync(contactId,WhatsAppAssistantSupportReplyCodec.Prefix,WhatsAppAssistantSupportReplyCodec.KindPrefix,ct);
-    public Task<WhatsAppAssistantChoiceRow?> FindPendingConversationalLoadTapAsync(Guid contactId,CancellationToken ct)=>
-        FindPendingTapAsync(contactId,WhatsAppConversationalLoadReplyCodec.Prefix,null,ct);
+    // AB-338: with the assistant, a tap on a load's summary waits for the turn before it: an interpretation in course, or the latest
+    // message before the tap still unattended and not taken by any turn (a burst can take it with a later one). What that turn changes
+    // makes the tap an old one; what follows the tap waits for it.
+    public async Task<WhatsAppAssistantChoiceRow?> FindPendingConversationalLoadTapAsync(Guid contactId,CancellationToken ct)
+    {
+        if(await FindPendingTapAsync(contactId,WhatsAppConversationalLoadReplyCodec.Prefix,null,ct) is not {} tap) return null;
+        var days=await RetentionDaysAsync(ct);
+        var nowUtc=clock.GetUtcNow().UtcDateTime;
+        var sequence=await BusinessInbound().Where(message=>message.Id==tap.Id).Select(message=>message.InboundSequence).SingleAsync(ct);
+        var before=ConversationInbound().Where(message=>message.ContactId==contactId && message.InboundSequence<sequence);
+        var latest=before.OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
+        var waits=await db.Set<WhatsAppContact>().AsNoTracking().AnyAsync(contact=>contact.Id==contactId && contact.Mode==WhatsAppConversationMode.Assistant
+            && (PendingReferences(nowUtc).Any(row=>row.ContactId==contactId && row.Kind==WhatsAppAssistantRequestKind.Automatic
+                    && before.Any(source=>source.Id==row.SourceMessageId))
+                || Sources(days).Any(source=>source.ContactId==contactId && latest.Contains(source.Id) && source.Kind!=WhatsAppMessageKind.FlowReply
+                    && source.AssistantProcessedAtUtc==null
+                    && !References().Any(row=>row.ContactId==contactId && row.Kind==WhatsAppAssistantRequestKind.Automatic
+                        && BusinessInbound().Any(taken=>taken.Id==row.SourceMessageId && taken.InboundSequence>=source.InboundSequence)))),ct);
+        return waits?null:tap;
+    }
     // The oldest first: the newest business inbound, or one of the creation taps a later message left behind. A creation tap of
     // either kind still waiting goes before anything after it, so authoring and support keep one order.
     private async Task<WhatsAppAssistantChoiceRow?> FindPendingTapAsync(Guid contactId,string prefix,string? otherPrefix,CancellationToken ct)

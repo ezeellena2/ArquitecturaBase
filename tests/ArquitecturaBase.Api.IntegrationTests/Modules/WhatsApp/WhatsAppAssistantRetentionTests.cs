@@ -48,7 +48,8 @@ public sealed class WhatsAppAssistantRetentionTests
     {
         public Task<Result> DiscardAsync(ArquitecturaBase.Application.Modules.WhatsApp.Models.DiscardWhatsAppConversationalLoadRequest request,CancellationToken ct)=>
             throw new NotSupportedException();
-        public Task<Result<int>> ExpireAsync(CancellationToken ct)=>Task.FromResult(Result.Success(0));
+        public Task<IReadOnlyList<Guid>> ListExpiredAsync(CancellationToken ct)=>Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<Result<bool>> ExpireAsync(Guid contactId,CancellationToken ct)=>throw new NotSupportedException();
     }
     private sealed class RetentionRepository(Transaction transaction,WhatsAppFlowSession session) : IWhatsAppMessageRetentionRepository
     {

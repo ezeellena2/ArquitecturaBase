@@ -18,9 +18,10 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 // AB-338, E2 (WhatsApp's part) with PostgreSQL and a neutral owner of the captures: the load in course, confirming in steps, the
 // order of the taps of its summary, the pause of Atención manual, the files the retention removed, another version and the expiry.
-// The summaries are seeded (writing them is E4's): a revision of the load and its buttons, as the person taps them.
+// The summaries are seeded (writing them is E4's): a revision of the load and its buttons, as the person taps them. The rounds, the
+// failures and the ids of the adversarial review are in the .Rounds part.
 [Collection(ApiTestGroup.Name)]
-public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factory)
+public sealed partial class WhatsAppConversationalLoadIntegrationTests(ApiFactory factory)
 {
     private const string Replaced = "Ese resumen ya cambió. Usá los botones del último.";
     private static readonly Guid DefinitionId = Guid.Parse("0193a5c2-0000-7000-8000-0000000003a1");
@@ -80,7 +81,7 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
     }
 
     [Fact]
-    public async Task Cancel_saves_nothing_and_a_confirm_of_that_summary_is_an_old_one()
+    public async Task Cancel_saves_nothing_and_a_confirm_of_that_summary_says_it_was_cancelled()
     {
         var sink = new ConversationalLoadRecordSink();
         await using var host = await CreateHostAsync(sink);
@@ -96,7 +97,7 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         Assert.Equal(WhatsAppConversationalLoadState.Cancelled, cancelled.State);
         Assert.Null(cancelled.ValuesJson);
         Assert.Equal("Listo: cancelé la carga y no guardé nada.", await ReplyAsync(host, contact, cancel));
-        Assert.Equal(Replaced, await ReplyAsync(host, contact, confirm));
+        Assert.Equal("Listo: cancelé la carga y no guardé nada.", await ReplyAsync(host, contact, confirm));
     }
 
     // Rule 4: a confirmation already taken wins, and «Cambiar algo» before it leaves the same summary to confirm.
@@ -212,7 +213,7 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         var sink = new ConversationalLoadRecordSink();
         var next = Guid.NewGuid();
         sink.Next.Enqueue(new("Rejected", null, null, WhatsAppConversationalLoadService.ConversationUnavailableCode));
-        sink.Move = new(next, new Dictionary<string, string> { ["motivo"] = "Se rompió la persiana" }, []);
+        sink.Move = new(next, new Dictionary<string, string> { ["motivo"] = "Se rompió la persiana" }, new Dictionary<Guid, string>());
         await using var host = await CreateHostAsync(sink);
         var contact = await host.ContactAsync(Ct, automatic: true);
         var load = await SeedLoadAsync(host, contact);
@@ -262,9 +263,15 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         await ProcessAsync(host, contact);
 
         var back = await LoadAsync(host, load.Id);
-        Assert.Equal((WhatsAppConversationalLoadState.InProgress, load.Revision, "Forms.Record.AuthorizationChanged"),
-            (back.State, back.Revision, back.ReasonCode));
+        Assert.Equal((WhatsAppConversationalLoadState.InProgress, load.Revision, "Forms.Record.AuthorizationChanged", true),
+            (back.State, back.Revision, back.ReasonCode, back.ReceiptSpent));
         Assert.Equal("Se rompió la persiana", back.Values["motivo"]);
+
+        // The refused summary is spent: «Confirmar» again is an old button, and the owner is not asked again.
+        var again = await TapAsync(host, contact, load, WhatsAppConversationalLoadReplyCodec.Confirm);
+        await ProcessAsync(host, contact);
+        Assert.Single(sink.Captures);
+        Assert.Equal(Replaced, await ReplyAsync(host, contact, again));
     }
 
     // Rule 5: another account never inherits the load.
@@ -304,8 +311,10 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         var outgoing = await OutgoingCountAsync(host, contact);
         host.Clock.Advance(TimeSpan.FromHours(25));
 
-        var expired = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ExpireAsync(Ct));
-        Assert.Equal(1, expired.Value);
+        var maintenance = (IServiceProvider services) => services.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>();
+        Assert.Equal([contact.ContactId], await host.ScopeAsync(services => maintenance(services).ListExpiredAsync(Ct)));
+        Assert.True((await host.ScopeAsync(services => maintenance(services).ExpireAsync(contact.ContactId, Ct))).Value);
+        Assert.Empty(await host.ScopeAsync(services => maintenance(services).ListExpiredAsync(Ct)));
         Assert.Equal(outgoing, await OutgoingCountAsync(host, contact));
         var tap = await TapAsync(host, contact, load, WhatsAppConversationalLoadReplyCodec.Confirm);
         await ProcessAsync(host, contact);
@@ -370,14 +379,18 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         }));
 
     private static Task<WhatsAppConversationalLoad> SeedLoadAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact contact,
-        IReadOnlyList<WhatsAppConversationalLoadFile>? files = null) => host.InTransactionAsync(async services =>
+        IReadOnlyList<WhatsAppConversationalLoadFile>? files = null, string culture = "es") => host.InTransactionAsync(async services =>
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
         var row = await db.Set<WhatsAppContact>().SingleAsync(item => item.Id == contact.ContactId, Ct);
         var now = host.Clock.GetUtcNow().UtcDateTime;
-        var load = WhatsAppConversationalLoad.Start(row.Id, DefinitionId, VersionId, contact.RecipientId, row.LinkRevision, "es", now, 24);
+        var load = WhatsAppConversationalLoad.Start(row.Id, DefinitionId, VersionId, contact.RecipientId, row.LinkRevision, culture, now, 24);
         Assert.True(load.Propose(new Dictionary<string, string> { ["motivo"] = "Se rompió la persiana" }, files ?? [], now, 24).IsSuccess);
         db.Add(load);
+        // The summary answers what the person sent (a text, a photo), which its interpretation attended (E4): a tap waits for what
+        // is still unattended before it.
+        foreach (var message in await db.Set<WhatsAppMessage>().Where(item => item.ContactId == row.Id && item.Direction == WhatsAppMessageDirection.Inbound
+            && item.Kind != WhatsAppMessageKind.ButtonReply && item.AssistantProcessedAtUtc == null).ToListAsync(Ct)) message.MarkAssistantProcessed(now);
         return load;
     }, Ct);
 
@@ -407,12 +420,14 @@ public sealed class WhatsAppConversationalLoadIntegrationTests(ApiFactory factor
         }, Ct);
 
     private static Task<Guid> TapAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact contact, WhatsAppConversationalLoad load, string action) =>
+        RawTapAsync(host, contact, WhatsAppConversationalLoadReplyCodec.Encode(load.Id, load.Revision, action));
+
+    private static Task<Guid> RawTapAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact contact, string replyId) =>
         host.InTransactionAsync(async services =>
         {
             var db = services.GetRequiredService<ApplicationDbContext>();
             var row = await db.Set<WhatsAppContact>().SingleAsync(item => item.Id == contact.ContactId, Ct);
             var now = host.Clock.GetUtcNow().UtcDateTime;
-            var replyId = WhatsAppConversationalLoadReplyCodec.Encode(load.Id, load.Revision, action);
             var message = WhatsAppMessage.Inbound(row.Id, MetaWebhook.UniqueWaMessageId(), WhatsAppMessageKind.ButtonReply, "Botón", replyId, now);
             message.Classify(WhatsAppMessagePurpose.Business);
             message.SetInboundSequence(row.RegisterInboundMessage());

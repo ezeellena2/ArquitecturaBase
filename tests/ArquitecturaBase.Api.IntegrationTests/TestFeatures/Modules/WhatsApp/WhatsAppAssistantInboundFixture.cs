@@ -87,6 +87,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddScoped<IWhatsAppAssistantDocumentService>(_=>new DocumentTaps())
             .AddScoped<IWhatsAppAssistantSupportService>(_=>new SupportTaps())
             .AddScoped<IWhatsAppConversationalLoadService>(_=>new LoadTaps())
+            .AddSingleton<IWhatsAppConversationalLoadReader>(new LoadTaps())
             .AddSingleton<IWhatsAppFormActionReader>(new ActionReplies())
             .AddScoped<IWhatsAppFormActionReplyService>(_=>new ActionReplies())
             // W1-A: the processor also asks which contacts have a location to resolve; none here.
@@ -123,9 +124,14 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success(false));
     }
     // Nor a tap on a load's summary (AB-338): the load has its own tests.
-    private sealed class LoadTaps : IWhatsAppConversationalLoadService
+    private sealed class LoadTaps : IWhatsAppConversationalLoadService, IWhatsAppConversationalLoadReader
     {
         public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success(false));
+        // Nor a load left «confirmando» for the scan.
+        public Task<IReadOnlyList<Guid>> ListConfirmingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,CancellationToken ct)=>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<WhatsAppConversationalLoadCaptureRow?> FindConfirmingAsync(Guid contactId,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListExpiredContactsAsync(DateTime nowUtc,int limit,CancellationToken ct)=>throw new NotSupportedException();
     }
     // Nor a tap on a form action button: those replies have their own tests (WhatsAppFormActionReplyTests).
     private sealed class Locations : IWhatsAppFlowSessionReader, IWhatsAppFlowLocationService

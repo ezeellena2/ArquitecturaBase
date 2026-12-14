@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
-using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -22,27 +21,41 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     WhatsAppAssistantAutomaticPolicy automatic, IWhatsAppSendQueue sendQueue, IPhoneNumberParser phoneNumbers, TimeProvider clock)
 {
     /// <summary>
-    /// Answers the tap with the text in the person's language and the business's zone; false when it is not answered (manual, no account,
-    /// already answered).
+    /// Answers the tap with the text in the load's language (the account's, without a load) and the business's zone; false when it is
+    /// not answered (manual, no account, already answered). The reference keeps the context as it is captured, so the dispatch revalidates it.
     /// </summary>
-    public async Task<bool> ReplyAsync(WhatsAppContact contact, Guid tapId, Func<AssistantChannelContext, string> body, CancellationToken cancellationToken)
+    public async Task<bool> ReplyAsync(WhatsAppContact contact, Guid tapId, string? culture, Func<string, string, string> body,
+        CancellationToken cancellationToken)
     {
         if (contact.Mode != WhatsAppConversationMode.Assistant || contact.WaId is null) return false;
         var captured = await access.CaptureAsync(contact, null, cancellationToken);
         if (captured.IsFailure || captured.Value.Context.SubjectUserId is not { } subject
             || await requests.GetBySourceAsync(contact.Id, tapId, WhatsAppAssistantRequestKind.Automatic, cancellationToken) is not null) return false;
         var context = captured.Value.Context;
+        var language = culture ?? context.Culture;
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tapId, subject, subject, WhatsAppAssistantRequestKind.Automatic,
             contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(context, JsonSerializerOptions.Web), nowUtc, nowUtc.AddDays(1));
         requests.Add(row);
-        return automatic.AcceptTerminal(contact, row, new WhatsAppAssistantTerminalResponse(row.RequestId, body(context), context.Culture))
+        return automatic.AcceptTerminal(contact, row, new WhatsAppAssistantTerminalResponse(row.RequestId, body(language, context.TimeZoneId), language))
             ? true : throw new InvalidOperationException("The WhatsApp assistant did not take the load's reply; the tap stays pending for the next round.");
     }
 
-    /// <summary>Rule 5: the account of the conversation changed. The notice says nothing of what changed and goes to the number.</summary>
+    /// <summary>
+    /// Rule 4, step 1: the person can still be answered and save from here, as when the load started: an active account linked to the
+    /// chat, with its number confirmed and its language, and the window open.
+    /// </summary>
+    public async Task<bool> CanConfirmAsync(WhatsAppContact contact, CancellationToken cancellationToken) =>
+        WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)
+        && (await access.CaptureAsync(contact, null, cancellationToken)).IsSuccess;
+
+    /// <summary>
+    /// Rule 5: the account of the conversation changed, or it can no longer save from here. The notice says nothing of what changed,
+    /// goes to the number and only while the window is open: the load answers only messages of the person.
+    /// </summary>
     public ValueTask<bool> NoticeUnavailableAsync(WhatsAppContact contact, string culture, CancellationToken cancellationToken) =>
-        contact.Mode != WhatsAppConversationMode.Assistant || WhatsAppIds.Parse(phoneNumbers, contact.WaId) is not { IsSuccess: true } phone
+        contact.Mode != WhatsAppConversationMode.Assistant || !WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)
+            || WhatsAppIds.Parse(phoneNumbers, contact.WaId) is not { IsSuccess: true } phone
             ? ValueTask.FromResult(false)
             : sendQueue.TryEnqueueAsync(new WhatsAppTextMessage(phone.Value, Text("LoadUnavailable", culture)), cancellationToken);
 
@@ -62,9 +75,6 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     /// Rule 2: a file whose copy the retention removed is named by its time (a photo, in the business's zone) or by its name, one per
     /// line.
     /// </summary>
-    public static string FilesGone(IReadOnlyList<WhatsAppConversationalLoadGoneFile> files, AssistantChannelContext context) =>
-        FilesGone(files, context.Culture, context.TimeZoneId);
-
     public static string FilesGone(IReadOnlyList<WhatsAppConversationalLoadGoneFile> files, string culture, string timeZoneId) =>
         string.Join('\n', files.Select(file => file.IsPhoto
             ? Text("LoadPhotoGone", culture, TimeZoneInfo.ConvertTimeFromUtc(file.ReceivedAtUtc, Zone(timeZoneId)).ToString("HH:mm", CultureInfo.InvariantCulture))

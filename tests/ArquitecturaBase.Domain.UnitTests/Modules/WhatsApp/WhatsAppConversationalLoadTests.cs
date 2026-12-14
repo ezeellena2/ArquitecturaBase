@@ -87,7 +87,7 @@ public sealed class WhatsAppConversationalLoadTests
     {
         var load = Start();
         load.Propose(Values(("motivo", "Persiana")), [], Now.AddMinutes(5), 24);
-        load.BeginConfirm(load.Revision, Tap, "wamid.tap", Now.AddMinutes(6));
+        load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now.AddMinutes(6), Now.AddMinutes(6));
         load.Reject(load.ReceiptId, "Forms.Record.AuthorizationChanged", null, null, Now.AddMinutes(7));
 
         Assert.Equal(Now.AddMinutes(5), load.ReceiptIssuedAtUtc);
@@ -98,7 +98,7 @@ public sealed class WhatsAppConversationalLoadTests
     {
         var load = Proposed();
 
-        var begun = load.BeginConfirm(load.Revision, Tap, "wamid.tap", Now);
+        var begun = load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now, Now);
 
         Assert.True(begun.IsSuccess);
         Assert.Equal(WhatsAppConversationalLoadState.Confirming, load.State);
@@ -111,7 +111,7 @@ public sealed class WhatsAppConversationalLoadTests
     {
         var load = Proposed();
 
-        Assert.Equal(WhatsAppConversationalLoadErrors.StaleSummary, load.BeginConfirm(load.Revision - 1, Tap, "wamid.tap", Now).Error);
+        Assert.Equal(WhatsAppConversationalLoadErrors.StaleSummary, load.BeginConfirm(load.Revision - 1, Tap, "wamid.tap", Sealed(load), Now, Now).Error);
         Assert.Equal(WhatsAppConversationalLoadState.InProgress, load.State);
     }
 
@@ -120,7 +120,7 @@ public sealed class WhatsAppConversationalLoadTests
     {
         var load = Proposed();
 
-        Assert.Equal(WhatsAppConversationalLoadErrors.Expired, load.BeginConfirm(load.Revision, Tap, "wamid.tap", load.ExpiresAtUtc).Error);
+        Assert.Equal(WhatsAppConversationalLoadErrors.Expired, load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), load.ExpiresAtUtc, load.ExpiresAtUtc).Error);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class WhatsAppConversationalLoadTests
         var load = Proposed();
         Assert.True(load.Pause());
 
-        Assert.Equal(WhatsAppConversationalLoadErrors.NotInProgress, load.BeginConfirm(load.Revision, Tap, "wamid.tap", Now).Error);
+        Assert.Equal(WhatsAppConversationalLoadErrors.NotInProgress, load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now, Now).Error);
     }
 
     [Fact]
@@ -270,11 +270,12 @@ public sealed class WhatsAppConversationalLoadTests
         var load = Start();
         var photo = Guid.NewGuid();
         load.Propose(Values(("motivo", "Persiana"), ("prioridad", "Alta")), [new(Photo, 0, photo, "photo"), new(Note, 0, Guid.NewGuid(), "document")], Now, 24);
-        load.BeginConfirm(load.Revision, Tap, "wamid.tap", Now);
+        load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now, Now);
         var receipt = load.ReceiptId;
         var version = Guid.NewGuid();
 
-        var moved = load.MoveToVersion(receipt, version, Values(("motivo", "Persiana")), [Photo], "Forms.Record.ConversationUnavailable", Now.AddHours(1), 12);
+        var moved = load.MoveToVersion(receipt, version, Values(("motivo", "Persiana")), new Dictionary<Guid, string> { [Photo] = "document" },
+            "Forms.Record.ConversationUnavailable", Now.AddHours(1), 12);
 
         Assert.True(moved.IsSuccess);
         Assert.Equal(WhatsAppConversationalLoadState.InProgress, load.State);
@@ -282,7 +283,7 @@ public sealed class WhatsAppConversationalLoadTests
         Assert.NotEqual(receipt, load.ReceiptId);
         Assert.Equal(3, load.Revision);
         Assert.Equal(["motivo"], load.Values.Keys);
-        Assert.Equal(photo, Assert.Single(load.Files).MessageId);
+        Assert.Equal(new WhatsAppConversationalLoadFile(Photo, 0, photo, "document"), Assert.Single(load.Files));
         Assert.Equal(Now.AddHours(13), load.ExpiresAtUtc);
         Assert.Equal("Forms.Record.ConversationUnavailable", load.ReasonCode);
     }
@@ -342,9 +343,13 @@ public sealed class WhatsAppConversationalLoadTests
     private static WhatsAppConversationalLoad Confirming()
     {
         var load = Proposed();
-        Assert.True(load.BeginConfirm(load.Revision, Tap, "wamid.tap", Now).IsSuccess);
+        Assert.True(load.BeginConfirm(load.Revision, Tap, "wamid.tap", Sealed(load), Now, Now).IsSuccess);
         return load;
     }
+
+    internal static WhatsAppConversationalLoadSealedFile[] Sealed(WhatsAppConversationalLoad load) =>
+        [.. load.Files.Select(file => new WhatsAppConversationalLoadSealedFile(file.FieldId, file.Position, file.MessageId, file.Type,
+            $"whatsapp/documents/{file.MessageId:N}.jpg", "foto.jpg", "image/jpeg", new string('a', 64)))];
 
     private static Dictionary<string, string> Values(params (string Key, string Value)[] values) =>
         values.ToDictionary(value => value.Key, value => value.Value, StringComparer.Ordinal);

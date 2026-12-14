@@ -1,4 +1,4 @@
-using ArquitecturaBase.Application.Models.Assistant;
+using System.Globalization;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -7,115 +7,156 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 /// <summary>
-/// AB-338: what a tap does with its load, and what the owner's answer does with it, in the unit of work of
-/// <see cref="WhatsAppConversationalLoadStateService"/> and under its lock of the contact. It never saves nor marks.
+/// AB-338: what a tap does with its load, what the owner's answer does with it, and when a confirmation that keeps failing gives up,
+/// in the unit of work of <see cref="WhatsAppConversationalLoadStateService"/> and under its lock of the contact. It never saves nor marks.
+/// The texts go in the load's language.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepository conversations, IWhatsAppSettingsReader settings,
     WhatsAppConversationalLoadReplyPolicy replies, WhatsAppConversationalLoadFilePolicy files, TimeProvider clock)
 {
+    /// <summary>The reason a contact is handed to a person when the confirmation of its load gives up.</summary>
+    internal const string ConfirmFailedHandoff = "conversationalLoad";
+
     /// <summary>
-    /// Answers the tap here, or, for «Confirmar» of the latest summary, takes the receipt of its revision (step 1 of confirming) and says
-    /// so: the tap stays unmarked until the owner answers.
+    /// Answers the tap here; or, for «Confirmar» of the latest summary, takes the receipt of its revision (step 1 of confirming), and
+    /// the tap stays unmarked until the owner answers; or leaves it alone while its load is being confirmed.
     /// </summary>
-    public async Task<bool> ResolveAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, CancellationToken ct)
+    public async Task<WhatsAppConversationalLoadTapResponse> ResolveAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var load = WhatsAppConversationalLoadReplyCodec.TryParse(tap.ReplyId, out var loadId, out var revision, out var action)
-            ? await conversations.GetLoadAsync(loadId, ct) : null;
+            ? await conversations.GetLoadAsync(contact.Id, loadId, ct) : null;
+        // Another round is confirming this load (this very tap, or one before it): what it answers comes first.
+        if (load?.State == WhatsAppConversationalLoadState.Confirming) return WhatsAppConversationalLoadTapResponse.InFlight;
         // CC-D9: with a person in charge the taps are only marked; back with the assistant, the latest summary goes on.
-        if (contact.Mode != WhatsAppConversationMode.Assistant) return false;
-        if (load is null || load.ContactId != contact.Id) return await ReplyAsync(contact, tap, context => Text("LoadReplaced", context), ct);
+        if (contact.Mode != WhatsAppConversationMode.Assistant) return WhatsAppConversationalLoadTapResponse.Answered;
+        if (load is null) return await ReplyAsync(contact, tap, null, (culture, _) => Text("LoadReplaced", culture), ct);
         // Rule 5: another account never inherits the load, and the notice does not say what changed.
         if (contact.UserId != load.ActorUserId || contact.LinkRevision != load.LinkRevision)
         {
-            load.EndForLink(nowUtc);
-            await replies.NoticeUnavailableAsync(contact, load.Culture, ct);
-            return false;
+            if (load.EndForLink(nowUtc).IsSuccess) await replies.NoticeUnavailableAsync(contact, load.Culture, ct);
+            return WhatsAppConversationalLoadTapResponse.Answered;
         }
         load.Resume();
-        // CC-D8: the person comes back after the sealed time (also once the retention expired it), so the notice names it.
-        if (load.Expire(nowUtc) || load.State == WhatsAppConversationalLoadState.Expired && revision == load.Revision)
-            return await ReplyAsync(contact, tap, context => WhatsAppConversationalLoadReplyPolicy.Expired(load.LifetimeHours, context.Culture), ct);
-        // A confirmation already taken wins over «Cambiar algo» and «Cancelar», and a repeated tap gives the same number (rule 4).
-        if (load.State == WhatsAppConversationalLoadState.Confirmed && revision == load.Revision && load.RecordNumber is { } number)
-            return await ReplyAsync(contact, tap, context => Saved(number, context), ct);
-        if (load.State != WhatsAppConversationalLoadState.InProgress || revision != load.Revision)
-            return await ReplyAsync(contact, tap, context => Text("LoadReplaced", context), ct);
+        // CC-D8: by when the tap arrived, not when it is attended.
+        if (load.IsActive && tap.OccurredAtUtc >= load.ExpiresAtUtc) load.Expire(nowUtc);
+        if (load.IsFinished) return await ReplyAsync(contact, tap, load.Culture, Finished(load), ct);
+        // Only the buttons of the latest summary act; one whose receipt was refused is an old one too (rule 6).
+        if (revision != load.Revision || load.ReceiptSpent) return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadReplaced", culture), ct);
         if (action == WhatsAppConversationalLoadReplyCodec.Cancel)
         {
             load.Cancel(null, nowUtc);
-            return await ReplyAsync(contact, tap, context => Text("LoadCancelled", context), ct);
+            return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadCancelled", culture), ct);
         }
-        if (action == WhatsAppConversationalLoadReplyCodec.Change) return await ReplyAsync(contact, tap, context => Text("LoadChange", context), ct);
-        // Rule 2: a file the retention removed leaves the load before it is confirmed; the summary that showed it is an old one.
+        if (action == WhatsAppConversationalLoadReplyCodec.Change)
+            return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadChange", culture), ct);
+        return await BeginConfirmAsync(contact, tap, load, revision, nowUtc, ct);
+    }
+
+    // Step 1: access, files and the receipt. Rule 4: the person can still save from here; rule 2: a file the retention removed leaves the
+    // load before it is confirmed, and the summary that showed it is an old one.
+    private async Task<WhatsAppConversationalLoadTapResponse> BeginConfirmAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap,
+        WhatsAppConversationalLoad load, long revision, DateTime nowUtc, CancellationToken ct)
+    {
+        if (!await replies.CanConfirmAsync(contact, ct))
+        {
+            await replies.NoticeUnavailableAsync(contact, load.Culture, ct);
+            return WhatsAppConversationalLoadTapResponse.Answered;
+        }
         var gone = await files.ListGoneAsync(contact.Id, load.Files, ct);
-        if (gone.Count > 0)
+        var sealedFiles = gone.Count == 0 ? await files.SealAsync(contact.Id, load.Files, ct) : null;
+        if (sealedFiles is null)
         {
             Expect(load.RemoveFiles([.. gone.Select(file => file.MessageId)], nowUtc, await LifetimeAsync(ct)));
-            return await ReplyAsync(contact, tap, context => WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, context), ct);
+            return await ReplyAsync(contact, tap, load.Culture, (culture, zone) => WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, culture, zone), ct);
         }
-        Expect(load.BeginConfirm(revision, tap.Id, tap.WaMessageId, nowUtc));
-        return true;
+        Expect(load.BeginConfirm(revision, tap.Id, tap.WaMessageId, sealedFiles, tap.OccurredAtUtc, nowUtc));
+        return WhatsAppConversationalLoadTapResponse.Confirming;
     }
 
     /// <summary>
-    /// Step 3: the number, the reason, the version it is conversed in now, or nothing to save; then the answer to the tap that confirmed.
-    /// A person who took the conversation meanwhile finds the load paused, and the tap is not answered.
+    /// Step 3: the number, the reason, the version it is conversed in now, or nothing to save; then the answer to the tap that confirmed,
+    /// only to the account that confirmed. A person who took the conversation meanwhile finds the load paused, and the tap is not answered.
     /// </summary>
     public async Task CompleteAsync(WhatsAppContact contact, WhatsAppConversationalLoad load, WhatsAppConversationalLoadOutcome outcome, CancellationToken ct)
     {
         var tapId = load.ConfirmingTapId;
+        var linked = contact.UserId == load.ActorUserId && contact.LinkRevision == load.LinkRevision;
         var reply = await SaveAsync(load, outcome, ct);
         if (contact.Mode != WhatsAppConversationMode.Assistant) load.Pause();
-        if (tapId is { } id) await replies.ReplyAsync(contact, id, reply, ct);
+        if (tapId is { } id && linked) await replies.ReplyAsync(contact, id, load.Culture, reply, ct);
     }
 
-    private async Task<Func<AssistantChannelContext, string>> SaveAsync(WhatsAppConversationalLoad load, WhatsAppConversationalLoadOutcome outcome,
-        CancellationToken ct)
+    /// <summary>
+    /// A confirmation that failed is counted; with five failures and a day since the first it gives up: the load pauses with its values
+    /// and the conversation goes to a person, who can discard it. True then.
+    /// </summary>
+    public bool RegisterFailure(WhatsAppContact contact, WhatsAppConversationalLoad load, Guid receiptId)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
-        if (outcome.MissingFiles.Count > 0)
-        {
-            Expect(load.Reject(outcome.ReceiptId, WhatsAppConversationalLoadErrors.FileUnavailable.Code, null, null, nowUtc));
-            var gone = await files.DescribeAsync(load.ContactId, outcome.MissingFiles, ct);
-            Expect(load.RemoveFiles([.. outcome.MissingFiles.Select(file => file.MessageId)], nowUtc, await LifetimeAsync(ct)));
-            return context => WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, context);
-        }
-        var capture = outcome.Capture ?? throw new InvalidOperationException("A load's confirmation completed without the owner's answer.");
+        var failed = load.RegisterConfirmFailure(receiptId, nowUtc);
+        if (failed.IsFailure || !failed.Value) return false;
+        Expect(load.GiveUpConfirming(receiptId, nowUtc));
+        contact.HandOff(ConfirmFailedHandoff, null, nowUtc);
+        return true;
+    }
+
+    private async Task<Func<string, string, string>> SaveAsync(WhatsAppConversationalLoad load, WhatsAppConversationalLoadOutcome outcome, CancellationToken ct)
+    {
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var capture = outcome.Capture;
         if (capture is { State: "Completed", RecordId: { } recordId, Number: { } number })
         {
             Expect(load.Confirm(outcome.ReceiptId, recordId, number, nowUtc));
-            return context => Saved(number, context);
+            return (culture, _) => Saved(number, culture);
         }
-        var code = capture.ErrorCode ?? WhatsAppConversationalLoadErrors.InvalidValues.Code;
+        // The owner could not take it now (not installed, or its storage is off): nothing was saved and the same summary can try again.
+        if (capture.ErrorCode is not { } code)
+        {
+            Expect(load.ReturnUnsaved(outcome.ReceiptId, WhatsAppConversationalLoadErrors.OwnerUnavailable.Code, nowUtc));
+            return (culture, _) => Text("LoadNotSavedNow", culture);
+        }
         if (code == WhatsAppConversationalLoadService.ConversationUnavailableCode)
         {
             if (outcome.Move is not { } move)
             {
                 Expect(load.EndUnavailable(outcome.ReceiptId, code, nowUtc));
-                return context => WhatsAppConversationalLoadReplyPolicy.NotSaved(code, context.Culture);
+                return (culture, _) => WhatsAppConversationalLoadReplyPolicy.NotSaved(code, culture);
             }
-            Expect(load.MoveToVersion(outcome.ReceiptId, move.VersionId, move.Answers, move.FileFieldIds, code, nowUtc, await LifetimeAsync(ct)));
-            return context => Text("LoadVersionChanged", context);
+            Expect(load.MoveToVersion(outcome.ReceiptId, move.VersionId, move.Answers, move.FileTypes, code, nowUtc, await LifetimeAsync(ct)));
+            return (culture, _) => Text("LoadVersionChanged", culture);
         }
+        var questionFiles = load.Files.Where(file => file.FieldId == capture.RejectedFieldId).ToArray();
         Expect(load.Reject(outcome.ReceiptId, code, capture.RejectedFieldId, capture.RejectedRow, nowUtc));
-        return context => WhatsAppConversationalLoadReplyPolicy.NotSaved(code, context.Culture);
+        // Only the owner's refusal of a file takes it out of the load (rule 2): the copies of that question the retention removed.
+        IReadOnlyList<WhatsAppConversationalLoadGoneFile> gone = questionFiles.Length == 0 ? [] : await files.ListGoneAsync(load.ContactId, questionFiles, ct);
+        if (gone.Count == 0) return (culture, _) => WhatsAppConversationalLoadReplyPolicy.NotSaved(code, culture);
+        Expect(load.RemoveFiles([.. gone.Select(file => file.MessageId)], nowUtc, await LifetimeAsync(ct)));
+        return (culture, zone) => WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, culture, zone);
     }
 
-    // Answered here: the tap is marked by the caller.
-    private async Task<bool> ReplyAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap,
-        Func<AssistantChannelContext, string> body, CancellationToken ct)
+    // A load that ended says how it ended (its number, cancelled or expired), whatever summary the button was of.
+    private static Func<string, string, string> Finished(WhatsAppConversationalLoad load) => load.State switch
     {
-        await replies.ReplyAsync(contact, tap.Id, body, ct);
-        return false;
+        WhatsAppConversationalLoadState.Confirmed when load.RecordNumber is { } number => (culture, _) => Saved(number, culture),
+        WhatsAppConversationalLoadState.Expired => (culture, _) => WhatsAppConversationalLoadReplyPolicy.Expired(load.LifetimeHours, culture),
+        _ when load.ReasonCode == WhatsAppConversationalLoadService.ConversationUnavailableCode =>
+            (culture, _) => WhatsAppConversationalLoadReplyPolicy.NotSaved(load.ReasonCode, culture),
+        _ => (culture, _) => Text("LoadCancelled", culture),
+    };
+
+    // Answered here: the tap is marked by the caller.
+    private async Task<WhatsAppConversationalLoadTapResponse> ReplyAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, string? culture,
+        Func<string, string, string> body, CancellationToken ct)
+    {
+        await replies.ReplyAsync(contact, tap.Id, culture, body, ct);
+        return WhatsAppConversationalLoadTapResponse.Answered;
     }
 
     // The number of a response is an identifier: it goes as text, without thousands.
-    private static string Saved(long number, AssistantChannelContext context) =>
-        Text("LoadSaved", context, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    private static string Saved(long number, string culture) => Text("LoadSaved", culture, number.ToString(CultureInfo.InvariantCulture));
 
-    private static string Text(string key, AssistantChannelContext context, params object[] values) =>
-        WhatsAppConversationalLoadReplyPolicy.Text(key, context.Culture, values);
+    private static string Text(string key, string culture, params object[] values) => WhatsAppConversationalLoadReplyPolicy.Text(key, culture, values);
 
     private async Task<int> LifetimeAsync(CancellationToken ct) => (await settings.FindAsync(ct)).FlowSessionLifetimeHours;
 

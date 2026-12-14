@@ -15,4 +15,6 @@ public static class WhatsAppConversationalLoadErrors
     public static readonly Error InvalidValues = Error.Validation("WhatsApp.ConversationalLoad.InvalidValues", "The values or files of the load are not valid.");
     public static readonly Error FileUnavailable = Error.Conflict("WhatsApp.ConversationalLoad.FileUnavailable", "A file of the load is no longer kept.");
     public static readonly Error LinkChanged = Error.Conflict("WhatsApp.ConversationalLoad.LinkChanged", "The account of the conversation changed.");
+    public static readonly Error ConfirmFailed = Error.Conflict("WhatsApp.ConversationalLoad.ConfirmFailed", "The confirmation kept failing and a person takes it.");
+    public static readonly Error OwnerUnavailable = Error.Conflict("WhatsApp.ConversationalLoad.OwnerUnavailable", "The forms could not save the response now.");
 }

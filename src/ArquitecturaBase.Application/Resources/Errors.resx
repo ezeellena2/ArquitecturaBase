@@ -805,4 +805,6 @@
   <data name="WhatsApp.ConversationalLoad.InvalidValues" xml:space="preserve"><value>Los valores o los archivos de la carga no son válidos.</value></data>
   <data name="WhatsApp.ConversationalLoad.FileUnavailable" xml:space="preserve"><value>Un archivo de la carga ya no está guardado.</value></data>
   <data name="WhatsApp.ConversationalLoad.LinkChanged" xml:space="preserve"><value>La cuenta de la conversación cambió.</value></data>
+  <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>La respuesta no se pudo guardar después de varios intentos y la sigue una persona.</value></data>
+  <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Los formularios no pudieron guardar la respuesta ahora.</value></data>
 </root>

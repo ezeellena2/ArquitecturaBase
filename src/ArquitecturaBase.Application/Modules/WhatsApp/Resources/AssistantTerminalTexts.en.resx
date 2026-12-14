@@ -125,4 +125,5 @@
   <data name="LoadPhotoGone" xml:space="preserve"><value>The photo from {0} is no longer stored. Send it again if you want to add it.</value></data>
   <data name="LoadDocumentGone" xml:space="preserve"><value>The document {0} is no longer stored. Send it again if you want to add it.</value></data>
   <data name="LoadUnavailable" xml:space="preserve"><value>This response can no longer be saved from here, so I saved nothing.</value></data>
+  <data name="LoadNotSavedNow" xml:space="preserve"><value>I could not save the response right now. Try again in a while.</value></data>
 </root>

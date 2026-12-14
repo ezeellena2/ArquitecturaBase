@@ -31,9 +31,9 @@ internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbCont
             FOR NO KEY UPDATE
             """), cancellationToken);
 
-    public Task<WhatsAppConversationalLoad?> GetLoadAsync(Guid loadId, CancellationToken cancellationToken) =>
+    public Task<WhatsAppConversationalLoad?> GetLoadAsync(Guid contactId, Guid loadId, CancellationToken cancellationToken) =>
         LoadAsync(dbContext.Set<WhatsAppConversationalLoad>().FromSql($"""
-            SELECT * FROM "WhatsAppConversationalLoads" WHERE "Id" = {loadId} FOR NO KEY UPDATE
+            SELECT * FROM "WhatsAppConversationalLoads" WHERE "Id" = {loadId} AND "ContactId" = {contactId} FOR NO KEY UPDATE
             """), cancellationToken);
 
     private async Task<WhatsAppConversationalLoad?> LoadAsync(IQueryable<WhatsAppConversationalLoad> query, CancellationToken cancellationToken)
