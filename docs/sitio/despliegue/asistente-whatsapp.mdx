@@ -1,0 +1,26 @@
+---
+title: Configurar el asistente de WhatsApp
+description: Perfil, casos, límites y prueba del agente de la aplicación.
+---
+
+El agente de ArquitecturaBase atiende conversaciones que estén en modo **Asistente** y tengan las capacidades y permisos necesarios. Su configuración no crea una app de Meta ni activa Meta Business Agent. La conexión, el webhook y las plantillas del canal se preparan por separado en [Meta y WhatsApp](/despliegue/meta-whatsapp).
+
+![Casos configurados del agente principal de WhatsApp](/imagenes/assistant-agent-cases-es-1440.png)
+
+*Escena de prueba con casos y formularios ficticios; las acciones disponibles dependen de los módulos y permisos.*
+
+En **WhatsApp › Asistente**, el agente principal reúne **Perfil**, **Conocimiento**, **Casos** y **Límites**. Los casos propios se ordenan y pueden activarse o editarse; los procedentes de formularios se mantienen en su formulario. El caso de soporte depende del módulo y **Cualquier otra cosa** es la alternativa final.
+
+## Preparar y probar
+
+1. Confirmá que el canal, la IA y el proveedor estén configurados, y que la cuenta tenga permiso para configurar el asistente.
+2. Revisá el perfil y la información del negocio. No agregues secretos ni instrucciones que dependan de un cliente específico.
+3. En **Casos**, definí cuándo corresponde cada comportamiento y elegí la acción disponible: por ejemplo, responder con texto exacto, usar información del negocio, preguntar con botones, derivar o no responder. Revisá el orden y qué ocurre con lo que no coincide.
+4. Ajustá **Límites** y guardá. Si otra persona cambió la configuración al mismo tiempo, revisá el conflicto y volvé a decidir antes de guardar.
+5. Usá **Probar** con mensajes ficticios y revisá las acciones y motivos que muestra la herramienta. Luego realizá las verificaciones del canal en un entorno y con un contacto de prueba autorizados.
+
+![Prueba del asistente y acciones propuestas](/imagenes/assistant-agent-test-es-1440.png)
+
+*Escena visual simulada: la conversación, las acciones y los resultados son de prueba; no acredita una llamada a Meta ni al proveedor de IA.*
+
+Una prueba de la pantalla no acredita que el mensaje haya llegado a un teléfono. En operación, la conversación puede volver a **Manual** para que atienda una persona; el modo es compartido y la aplicación vuelve a comprobar las reglas antes de enviar. [Casos y límites del asistente](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#casos-del-asistente--2026-11-11).

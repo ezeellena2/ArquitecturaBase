@@ -1,0 +1,38 @@
+---
+title: Configurar Jira para Soporte
+description: Cuenta de servicio, proyecto, credenciales y sincronización de pedidos.
+---
+
+Soporte guarda primero el pedido en la instalación y lo envía a Jira en segundo plano. La conexión de Jira se configura en el despliegue: **no hay una pantalla del cliente para editar su URL o token**. Los ajustes funcionales sí se administran en la aplicación.
+
+![Ajustes funcionales del módulo de Soporte](/imagenes/helpdesk-settings-es-1440.png)
+
+*Escena de prueba con límites ilustrativos. Esta pantalla configura video, confirmación y retención; no muestra ni modifica las credenciales de Jira.*
+
+## Datos de la conexión
+
+| Variable del despliegue | Función |
+| --- | --- |
+| `HELPDESK_JIRA_BASE_URL` | Origen HTTPS de Jira; su presencia habilita la conexión. Para cuenta de servicio con token con alcances, el proyecto documenta el gateway `https://api.atlassian.com/ex/jira/<cloudId>`. |
+| `HELPDESK_JIRA_PROJECT_KEY` | Clave del proyecto que recibe los pedidos. |
+| `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID` | Tipo de incidencia para problemas. |
+| `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID` | Tipo de incidencia para mejoras. |
+| `HELPDESK_JIRA_ACCOUNT_EMAIL` | Correo de la cuenta de servicio del soporte. |
+| `HELPDESK_JIRA_API_TOKEN` | Token de esa cuenta; se entrega como secreto, no se publica. |
+
+El script de Azure asigna una etiqueta de instalación `cliente-<nombre corto>` a los pedidos. Con la URL configurada faltando alguno de los datos requeridos, la validación bloquea el arranque o el aprovisionamiento; sin URL, el módulo queda apagado y no llama a Jira. [Variables y obtención de identificadores](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md#soporte-las-variables-de-jira).
+
+Usá una cuenta de servicio propia de cada instalación, limitada al proyecto de soporte y a las operaciones necesarias: consultar, crear, comentar, adjuntar y transicionar cuando corresponda. La configuración documentada usa `read:jira-work` y `write:jira-work`; además de los alcances del token, la cuenta necesita permisos efectivos en el proyecto. Los tokens con alcances de cuentas de servicio usan el gateway de Atlassian. [Cuentas y tokens de servicio](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) y [diagnóstico de 401](https://support.atlassian.com/atlassian-cloud/kb/401-unauthorized-error-when-service-account-accesses-jira-or-confluence-api/).
+
+## Cómo quedó documentado el ambiente de desarrollo
+
+El historial del repositorio registra que el 01/12/2026 se habilitó Soporte en Azure dev con la cuenta de servicio `PedidosDeSoporte`, el proyecto `SOP` y la etiqueta `cliente-dev`. La configuración mapea **Problema** al tipo «Error» y **Mejora** al tipo «Tarea». Se registró un pedido de prueba de cada tipo con capturas y un health check saludable. Es evidencia histórica, no una consulta actual a Jira ni una garantía sobre otra instalación. El historial anota renovar el token antes del **01/12/2027**; verificá el vencimiento efectivo en Atlassian. [Registro de Azure dev](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/azure-dev.md#comprobaciones-todavía-externas).
+
+## Comprobar el recorrido
+
+1. Verificá que el módulo esté habilitado y cargá las variables del ambiente mediante el procedimiento de despliegue, con el token en el gestor de secretos.
+2. Confirmá en Jira los tipos de incidencia, permisos y transiciones del proyecto. No uses la cuenta personal de una persona operadora ni copies el token a un ticket.
+3. En un entorno de prueba, creá un problema y una mejora desde [Soporte](/manual/soporte). Revisá primero el estado local y después que cada ticket aparezca en el proyecto esperado, con la etiqueta y los adjuntos que correspondan.
+4. Respondé o cambiá el estado en Jira y comprobá el seguimiento en la app. La sincronización corre en segundo plano: puede haber demora y una falla de Jira no implica que el pedido local se haya perdido. [Seguimiento](/manual/atencion/seguimiento-soporte).
+
+Si falla la conexión, revisá URL del gateway, vigencia y alcances del token, permisos efectivos y configuración del proyecto. Evitá volver a crear un pedido si su alta externa quedó incierta; revisá primero su estado. [Estados, reintentos y sincronización](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md#el-envío-a-jira).
