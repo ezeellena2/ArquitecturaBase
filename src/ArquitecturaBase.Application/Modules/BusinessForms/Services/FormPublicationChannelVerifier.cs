@@ -12,15 +12,17 @@ internal sealed class FormPublicationChannelVerifier(IEnumerable<IStructuredForm
     public Task<int> MaxFileSizeMiBAsync(CancellationToken cancellationToken) => catalogs.MaxFileSizeMiBAsync(cancellationToken);
     // SA5: without a form channel every publication is only in the app.
     public bool HasChannels => channels.Any();
-    // Only in the app (SA1-A) the local rules are checked again and no channel takes part: there are no profiles.
-    public async Task<Result<IReadOnlyList<FormPublicationProfile>>> CheckAsync(FormDefinitionResponse saved, bool appOnly, int maxFileSizeMiB,
+    public bool ConversationOffered => catalogs.ConversationOffered;
+    // Without a channel's form (only in the app, SA1-A, or only conversing, CC1-A) the local rules are checked again and no channel
+    // takes part: there are no profiles.
+    public async Task<Result<IReadOnlyList<FormPublicationProfile>>> CheckAsync(FormDefinitionResponse saved, bool withoutForm, int maxFileSizeMiB,
         CancellationToken cancellationToken)
     {
         if (saved.Draft.Fields.Any(field => field.Files is not null) && !files.IsAvailable) return FormPublicationErrors.FileStorageUnavailable;
         if (saved.Draft.Fields.Sum(field => field.Files?.MaxFiles ?? 0) > 10) return FormPublicationErrors.TooManyFiles;
         if ((await catalogs.ValidateCatalogsAsync(saved.Draft.Fields, cancellationToken,
-            FormPublicationPolicy.CheckCultures(saved).Where(culture => culture.IsComplete).Select(culture => culture.Culture).ToArray(), !appOnly)).Count > 0) return FormPublicationErrors.CheckExpired;
-        if (appOnly) return Array.Empty<FormPublicationProfile>();
+            FormPublicationPolicy.CheckCultures(saved).Where(culture => culture.IsComplete).Select(culture => culture.Culture).ToArray(), !withoutForm)).Count > 0) return FormPublicationErrors.CheckExpired;
+        if (withoutForm) return Array.Empty<FormPublicationProfile>();
         var installed = channels.OrderBy(channel => channel.ChannelId, StringComparer.Ordinal).ToArray();
         if (installed.Any(channel => string.IsNullOrWhiteSpace(channel.ChannelId))
             || installed.Select(channel => channel.ChannelId).Distinct(StringComparer.Ordinal).Count() != installed.Length)

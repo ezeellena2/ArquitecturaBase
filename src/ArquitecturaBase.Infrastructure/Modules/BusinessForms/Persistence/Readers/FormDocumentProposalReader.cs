@@ -37,12 +37,12 @@ internal sealed class FormDocumentProposalReader(ApplicationDbContext dbContext)
     // at a time; listed anyway, a blocked request would be reserved again every round for nothing and the oldest blocked would fill a batch).
     public async Task<IReadOnlyList<Guid>> ListRereadsDueAsync(DateTime nowUtc, int maximum, CancellationToken cancellationToken) =>
         await (from proposal in dbContext.Set<FormDocumentProposal>().AsNoTracking()
-               join version in FormOfferableVersionQuery.ChannelVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
+               join version in FormOfferableVersionQuery.ChannelFormVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
                where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
                    && (proposal.RereadVersionId == null || proposal.RereadVersionId != version.Id || proposal.PendingRereadIds.Length > 0)
                    && (proposal.PendingRereadIds.Length == 0 || proposal.RereadAfterUtc == null || proposal.RereadAfterUtc <= nowUtc)
                    && !(from other in dbContext.Set<FormDocumentProposal>().AsNoTracking()
-                        join otherVersion in FormOfferableVersionQuery.ChannelVersions(dbContext) on other.DefinitionId equals otherVersion.DefinitionId
+                        join otherVersion in FormOfferableVersionQuery.ChannelFormVersions(dbContext) on other.DefinitionId equals otherVersion.DefinitionId
                         where otherVersion.DocumentReadingJson != null && EF.Functions.JsonContains(otherVersion.DocumentReadingJson, ReadingOn)
                             && other.ActorUserId == proposal.ActorUserId && other.Id != proposal.Id
                             && other.PendingRereadIds.Length > 0 && other.RereadAfterUtc > nowUtc
@@ -80,7 +80,7 @@ internal sealed class FormDocumentProposalReader(ApplicationDbContext dbContext)
         }
 
         return await (from proposal in dbContext.Set<FormDocumentProposal>().AsNoTracking()
-                      join version in FormOfferableVersionQuery.ChannelVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
+                      join version in FormOfferableVersionQuery.ChannelFormVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
                       where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
                           && proposal.PendingRereadIds.Length > 0
                           && proposal.RereadAfterUtc != null && proposal.RereadAfterUtc > nowUtc

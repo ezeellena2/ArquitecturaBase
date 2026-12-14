@@ -3,6 +3,7 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
@@ -31,6 +32,7 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
                  dbContext.Users.Where(user => user.Id == row.LastChangedByUserId).Select(user => user.DisplayName).FirstOrDefault()),
              row.Definition.OfferWhen, row.Definition.AppOnly)
          {
+             ChannelModes = row.Definition.ChannelModes,
              StandardKey = row.Definition.StandardKey,
              StandardVersion = row.Definition.StandardVersion,
              StandardBindingsJson = row.Definition.StandardBindingsJson,
@@ -58,13 +60,13 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
                                join operation in dbContext.Set<BusinessFormPublicationOperation>() on version.Id equals operation.VersionId
                                where version.DefinitionId == id && operation.DefinitionId == id
                                select new { VersionId = version.Id, version.Number, operation.DraftRevision, OperationId = operation.Id,
-                                   version.AppOnly, version.PublishedCultures, ReadsDocuments = version.DocumentReadingJson != null }).SingleOrDefaultAsync(cancellationToken);
+                                   version.AppOnly, version.SealedChannelModes, version.PublishedCultures, ReadsDocuments = version.DocumentReadingJson != null }).SingleOrDefaultAsync(cancellationToken);
         FormActiveVersionResponse? active = null;
         if (activeRow is not null)
         {
             // The languages are the ones the version sealed: reading them does not open the protected manifest (F27).
             active = new(activeRow.VersionId, activeRow.Number, activeRow.DraftRevision, activeRow.PublishedCultures ?? [],
-                activeRow.AppOnly ? true : null, activeRow.ReadsDocuments ? true : null);
+                activeRow.AppOnly ? true : null, activeRow.ReadsDocuments ? true : null, FormChannelModePolicy.Contract(activeRow.SealedChannelModes));
         }
         var latest = await dbContext.Set<BusinessFormPublicationOperation>().AsNoTracking().Where(value => value.DefinitionId == id)
             .OrderByDescending(value => value.VersionNumber)

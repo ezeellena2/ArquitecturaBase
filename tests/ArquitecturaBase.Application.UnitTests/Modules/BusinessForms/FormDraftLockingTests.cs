@@ -163,7 +163,7 @@ public sealed class FormDraftLockingTests
             permissions.Permissions[Actor] = [BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage];
             var accounts = new InMemoryUserAccounts { UnknownAccountsAreActive = true };
             var guard = new FormDraftAccessGuard(user, permissions, accounts);
-            var readPolicy = new FormDefinitionReadPolicy(this, this, guard, this, Clock);
+            var readPolicy = new FormDefinitionReadPolicy(this, this, guard, this, Clock, new FormConversationGuard([]));
             Service = new FormDraftService(this, readPolicy, UnitOfWork,
                 RequestValidators.For(new SaveFormDraftRequestValidator(), new ListFormDefinitionsRequestValidator()),
                 guard, this, Clock, NullLogger<FormDraftService>.Instance);

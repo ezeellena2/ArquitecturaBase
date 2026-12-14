@@ -25,7 +25,7 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
     public FormCatalogMaximumOfferRow Maximum { get; set; } = new(0, "{}");
     public List<(string? Fixed, Guid[] Fields, Guid? GroupBy)> MaximumReads { get; } = [];
 
-    public FormPublicationGuard Guard => new(null!, this, null!, new FakeFormSettingsReader(), People, new(this));
+    public FormPublicationGuard Guard => new(null!, this, null!, new FakeFormSettingsReader(), People, new(this), new FormConversationGuard([]));
     public CanonicalFormField Field(string type = "multiChoice")
     {
         var id = Guid.CreateVersion7();

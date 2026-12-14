@@ -768,4 +768,31 @@
   <data name="Mcp.Tool.InvalidPermission" xml:space="preserve"><value>Choose a permission from the active catalog.</value></data>
   <data name="Mcp.Tool.Forbidden" xml:space="preserve"><value>This operation cannot use this tool.</value></data>
   <data name="Mcp.Tool.InvalidArguments" xml:space="preserve"><value>The parameters do not match the approved schema.</value></data>
+  <data name="Forms.Draft.ChannelModesInvalid" xml:space="preserve">
+    <value>Choose at least one way to complete it on WhatsApp.</value>
+  </data>
+  <data name="Forms.Conversation.Unavailable" xml:space="preserve">
+    <value>It cannot be completed by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.MultipleChoice" xml:space="preserve">
+    <value>Multiple-choice questions are not loaded by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.Location" xml:space="preserve">
+    <value>Location questions are not loaded by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.DependentList" xml:space="preserve">
+    <value>A list that depends on another answer is not loaded by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.ChooseFirst" xml:space="preserve">
+    <value>A list that asks first for a field is not loaded by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.Rows" xml:space="preserve">
+    <value>Blocks of rows are not loaded by chatting yet.</value>
+  </data>
+  <data name="Forms.Conversation.CameraOnly" xml:space="preserve">
+    <value>A camera-only photo cannot be loaded by chatting: in a chat its source is unknown.</value>
+  </data>
+  <data name="Forms.Conversation.ReadingTooLarge" xml:space="preserve">
+    <value>The filled form does not fit in what the assistant reads. Lower the maximum length of the longest questions.</value>
+  </data>
 </root>

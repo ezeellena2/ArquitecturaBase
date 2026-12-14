@@ -169,7 +169,7 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
         foreach (var definitionId in mapping.Forms.Select(form => form.DefinitionId).Distinct())
         {
             var found = await reader.FindActiveFormAsync(definitionId, ct);
-            forms[definitionId] = (found, found is { AppOnly: false } && (await options.PrepareAsync(request.SenderUserId, request.Culture,
+            forms[definitionId] = (found, found is { ChannelForm: true } && (await options.PrepareAsync(request.SenderUserId, request.Culture,
                 FormDraftPolicy.Read<FormVersionSchema>(found.SchemaJson), found.Culture, ct, inspectOnly: true)).CanSend);
         }
         return forms;

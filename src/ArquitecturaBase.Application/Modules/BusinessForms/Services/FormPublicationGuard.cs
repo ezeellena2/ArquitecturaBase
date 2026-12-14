@@ -8,8 +8,10 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuard, IFormCatalogReader catalogReader, IPrivateFileStore files,
-    IFormSettingsReader settings, IFormPersonDataReader people, FormCatalogRecipientMaximumPolicy maximums)
+    IFormSettingsReader settings, IFormPersonDataReader people, FormCatalogRecipientMaximumPolicy maximums, FormConversationGuard conversation)
 {
+    /// <summary>Regla 8 (AB-338): a channel carries the conversation.</summary>
+    public bool ConversationOffered => conversation.Offered;
     /// <summary>«Tamaño máximo por archivo» of Configuración › Formularios (RC4-A), read on every check: a version seals it when accepted.</summary>
     public async Task<int> MaxFileSizeMiBAsync(CancellationToken ct) => (await settings.FindAsync(ct)).MaxFileSizeMiB;
     public IReadOnlyList<FormPublicationIssueResponse> ValidateFiles(FormDefinitionResponse definition) =>

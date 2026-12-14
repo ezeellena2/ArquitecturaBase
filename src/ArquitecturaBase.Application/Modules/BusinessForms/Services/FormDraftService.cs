@@ -21,6 +21,8 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         request = request with { Name = FormDraftPolicy.NormalizeName(request.Name)!, Prefix = request.Prefix?.Trim().ToUpperInvariant()! };
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         if (request.ExpectedRevision.HasValue) return FieldErrors.On(FormDefinitionErrors.ContentInvalid, "expectedRevision");
+        if (FormChannelModePolicy.Converses(request.Draft.ChannelModes) && !reads.ConversationOffered)
+            return FieldErrors.On(FormConversationErrors.Unavailable, "draft.channelModes");
         request = FormDraftPolicy.Normalize(request);
         return await unitOfWork.ExecuteInTransactionAsync(ct => SaveAsync(null, request, access.Value, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
@@ -31,6 +33,8 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         request = request with { Name = FormDraftPolicy.NormalizeName(request.Name)!, Prefix = request.Prefix?.Trim().ToUpperInvariant()! };
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         if (!request.ExpectedRevision.HasValue) return FieldErrors.On(FormDefinitionErrors.ContentInvalid, "expectedRevision");
+        if (FormChannelModePolicy.Converses(request.Draft.ChannelModes) && !reads.ConversationOffered)
+            return FieldErrors.On(FormConversationErrors.Unavailable, "draft.channelModes");
         request = FormDraftPolicy.Normalize(request, supplyMissingSubmitLabel: false);
         return await unitOfWork.ExecuteInTransactionAsync(ct => SaveAsync(id, request, access.Value, ct), CommitPolicy.OnSuccess, cancellationToken);
     });
@@ -109,7 +113,8 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
             await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, usesPersonAttributes, ct);
         var updated = definition!.SetDraft(request.ExpectedRevision ?? 1, request.Name[draft.Culture], FormDraftPolicy.Serialize(request.Name), request.Prefix, draft.Culture,
             FormDraftPolicy.Serialize(draft.SubmitLabel), FormDraftPolicy.Serialize(new FormQuestionSchema(1, draft.Fields, draft.Sections)), FormDraftPolicy.QuestionCount(draft.Fields), creating, request.OfferWhen,
-            draft.AppOnly == true, draft.DocumentReading is { } reading ? FormDraftPolicy.Serialize(reading) : null);
+            draft.AppOnly == true, draft.DocumentReading is { } reading ? FormDraftPolicy.Serialize(reading) : null,
+            FormChannelModePolicy.Parse(draft.ChannelModes));
         if (updated.IsFailure) return updated.Error;
         if (creating && request.Standard is { } standard)
         {
@@ -118,7 +123,7 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
             if (standard.RecordAsync is { } record && await record(definition, resolved.Value.IdentityMap, ct) is { IsFailure: true } recorded) return recorded.Error;
         }
         var change = BusinessFormDraftChange.Create(actor, request.RequestId, definition.Id, kind, request.ExpectedRevision, definition.Revision, nowUtc.AddDays(30));
-        var response = new FormDraftCommitResponse(request.RequestId, FormDraftPolicy.Definition(definition), resolved.Value.IdentityMap,
+        var response = new FormDraftCommitResponse(request.RequestId, reads.Annotate(FormDraftPolicy.Definition(definition)), resolved.Value.IdentityMap,
             new(change.ResultExpiresAtUtc));
         var protectedResult = protector.Protect(Context(change), canonicalRequest, response);
         if (protectedResult.Length > 1048576) return FieldErrors.On(FormDefinitionErrors.ResultTooLarge, "draft");

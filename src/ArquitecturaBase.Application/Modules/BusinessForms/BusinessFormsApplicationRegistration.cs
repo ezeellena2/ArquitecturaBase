@@ -173,6 +173,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetFormFolderFormsRequest>, SetFormFolderFormsRequestValidator>());
         services.TryAddScoped<IFormDraftProposalService, FormDraftProposalService>();
         services.TryAddScoped<FormDefinitionReadPolicy>();
+        services.TryAddScoped<FormConversationGuard>();
         services.TryAddScoped<FormLifecycleAccessGuard>();
         services.TryAddScoped<IFormLifecycleService, FormLifecycleService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<DeactivateFormRequest>, DeactivateFormRequestValidator>());

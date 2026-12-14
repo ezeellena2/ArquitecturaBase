@@ -26,7 +26,7 @@ internal sealed class FormDocumentProposalRepository(ApplicationDbContext dbCont
 
     public Task<bool> ExistsRereadHeldAsync(Guid actorUserId, Guid exceptProposalId, DateTime nowUtc, CancellationToken cancellationToken) =>
         (from proposal in dbContext.Set<FormDocumentProposal>()
-         join version in FormOfferableVersionQuery.ChannelVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
+         join version in FormOfferableVersionQuery.ChannelFormVersions(dbContext) on proposal.DefinitionId equals version.DefinitionId
          where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
              && proposal.ActorUserId == actorUserId && proposal.Id != exceptProposalId
              && proposal.PendingRereadIds.Length > 0 && proposal.RereadAfterUtc > nowUtc

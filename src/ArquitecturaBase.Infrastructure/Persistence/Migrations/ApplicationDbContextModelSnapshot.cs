@@ -2203,6 +2203,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AppOnly")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("ChannelModes")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2332,6 +2335,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.ToTable("FormDefinitions", null, t =>
                         {
+                            t.HasCheckConstraint("CK_FormDefinitions_ChannelModes", "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 2 AND 3");
+
                             t.HasCheckConstraint("CK_FormDefinitions_Deactivation", "(\"DeactivatedAtUtc\" IS NULL) = (\"DeactivatedBy\" IS NULL)");
 
                             t.HasCheckConstraint("CK_FormDefinitions_Proposal", "(\"ProposalId\" IS NULL) = (\"ProposalEvidenceJson\" IS NULL)");

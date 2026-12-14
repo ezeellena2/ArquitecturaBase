@@ -8,8 +8,11 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFormLifecycleReader lifecycle, FormDraftAccessGuard access,
-    IStructuredFormChannelStateSource channelState, TimeProvider clock)
+    IStructuredFormChannelStateSource channelState, TimeProvider clock, FormConversationGuard conversation)
 {
+    public bool ConversationOffered => conversation.Offered;
+    public FormDefinitionResponse Annotate(FormDefinitionResponse definition) => conversation.Annotate(definition);
+
     public async Task<Result<FormDefinitionDetailResponse>> FindAsync(Guid id, Guid actor, CancellationToken ct)
     {
         var row = await reader.FindAsync(id, ct); if (row is null) return FormDefinitionErrors.NotFound;
@@ -22,7 +25,7 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
         var state = (await channelState.ListAsync([id], nowUtc, ct)).SingleOrDefault(value => value.DefinitionId == id);
         var canReadRecords = await access.HasPermissionAsync(actor, BusinessFormsPermissions.RecordsRead, ct);
         var definition = FormDraftPolicy.Definition(row.Id, row.NameJson, row.Prefix, row.PrefixLocked, row.Revision,
-            row.Culture, row.SubmitLabelJson, row.SchemaJson, row.OfferWhen, row.AppOnly, row.DocumentReadingJson) with
+            row.Culture, row.SubmitLabelJson, row.SchemaJson, row.OfferWhen, row.AppOnly, row.DocumentReadingJson, row.ChannelModes) with
         { Standard = FormStandardPolicy.Response(row.StandardKey, row.StandardVersion, row.StandardBindingsJson) };
         var sourceIds = definition.Draft.Fields.Select(field => field.Source?.Catalog).OfType<Guid>().Distinct().ToArray();
         var catalogNames = sourceIds.Length > 0 && await access.HasPermissionAsync(actor, BusinessFormsPermissions.CatalogsRead, ct)
@@ -31,9 +34,10 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
             catalogNames = null;
         var current = await access.CheckAsync(false, ct);
         if (current.IsFailure || current.Value != actor) return FormDefinitionErrors.Forbidden;
-        // The official preview is of a channel: a version published only in the app has none (SA2-A).
-        return new FormDefinitionDetailResponse(definition,
-            new(canSave, canPublish, publication.ActiveVersion is not null && publication.ActiveVersion.AppOnly != true),
+        // The official preview is of the channel's form: a version only in the app, or only conversing, has none (SA2-A).
+        return new FormDefinitionDetailResponse(conversation.Annotate(definition),
+            new(canSave, canPublish, publication.ActiveVersion is { AppOnly: not true } active
+                && FormChannelModePolicy.Requested(false, active.ChannelModes).HasFlag(FormChannelModes.ChannelForm)),
             new(row.CreatedAtUtc, row.ModifiedAtUtc, row.LastChangedAtUtc, row.Author), publication,
             FormDefinitionLifecyclePolicy.View(facts, state, nowUtc, canSave, canPublish, canReadRecords))
         { CatalogNames = catalogNames is { Count: > 0 } ? catalogNames : null };

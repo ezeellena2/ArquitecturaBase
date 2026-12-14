@@ -46,30 +46,39 @@ internal sealed class BusinessFormPublicationService : IBusinessFormPublicationS
         if (row.Revision != request.ExpectedRevision) return FormDraftErrors.RevisionConflict;
         input = FormDraftPolicy.Normalize(input);
         var saved = FormDraftPolicy.Definition(row.Id, row.NameJson, row.Prefix, row.PrefixLocked, row.Revision, row.Culture, row.SubmitLabelJson, row.SchemaJson,
-            appOnly: row.AppOnly, documentReadingJson: row.DocumentReadingJson);
+            appOnly: row.AppOnly, documentReadingJson: row.DocumentReadingJson, channelModes: row.ChannelModes);
         if (!FormPublicationSnapshotPolicy.Matches(input, saved)) return FormPublicationErrors.DraftMustBeSaved;
         var cultures = FormPublicationPolicy.CheckCultures(saved);
-        // SA1-A and SA5: a draft for the app, or no channel installed, publishes only in the app: no channel takes part and
-        // only the rules of the app apply.
-        var appOnly = saved.Draft.AppOnly == true || _channels.Length == 0;
+        // SA1-A and SA5: a draft for the app, or no channel installed, publishes only in the app. CC1-A: with the conversation alone no
+        // channel takes part either; only the rules of the app and of the conversation apply.
+        var requested = FormChannelModePolicy.Requested(saved.Draft.AppOnly == true || _channels.Length == 0, saved.Draft.ChannelModes);
+        var throughForm = requested.HasFlag(FormChannelModes.ChannelForm);
+        var converses = requested.HasFlag(FormChannelModes.Conversation);
         var channels = new List<FormPublicationChannelResponse>();
         var issues = cultures.Where(culture => culture.IsOriginal).SelectMany(culture => culture.Missing).ToList();
         issues.AddRange(_guard.ValidateFiles(saved));
         issues.AddRange(FormPublicationPolicy.ValidateRows(saved));
-        if (!appOnly) issues.AddRange(FormPublicationPolicy.RowIssues(saved));
+        if (throughForm) issues.AddRange(FormPublicationPolicy.RowIssues(saved));
         issues.AddRange(FormPublicationPolicy.ValidateSections(saved));
         issues.AddRange(FormPublicationPolicy.ValidateCalculations(saved));
         issues.AddRange(FormPublicationPolicy.ValidateConditions(saved));
         var catalogs = await _guard.InspectCatalogsAsync(saved.Draft.Fields, cancellationToken,
-            cultures.Where(culture => culture.IsComplete).Select(culture => culture.Culture).ToArray(), forChannels: !appOnly);
+            cultures.Where(culture => culture.IsComplete).Select(culture => culture.Culture).ToArray(), forChannels: throughForm);
         issues.AddRange(catalogs.Issues);
-        // DOC1: documents are read for the forms a channel completes (the editor hides the reading «Sólo en la app»), so only in the
-        // app no lookup is checked: an issue there would stop the publication with nothing on screen to fix it.
-        if (!appOnly) issues.AddRange(await _guard.ValidateDocumentReadingAsync(saved, cancellationToken));
+        // Regla 8: without the form, what does not load by chatting stops publishing; with it, it warns and the conversation is not offered.
+        var conversationWarnings = new List<FormPublicationWarningResponse>();
+        if (converses && !_guard.ConversationOffered) issues.Add(FormConversationGuard.Unavailable());
+        else if (converses)
+            foreach (var problem in FormConversationPolicy.Problems(saved))
+                if (throughForm) conversationWarnings.Add(new(problem.FieldId, problem.Path, problem.Error.Code, ErrorMessages.Get(problem.Error.Code)));
+                else issues.Add(new(null, problem.FieldId, null, problem.Path, problem.Error.Code, ErrorMessages.Get(problem.Error.Code), null, null));
+        // DOC1: documents are read for the forms a channel's form completes (the editor hides the reading otherwise), so without it no
+        // lookup is checked: an issue there would stop the publication with nothing on screen to fix it.
+        if (throughForm) issues.AddRange(await _guard.ValidateDocumentReadingAsync(saved, cancellationToken));
         var canonical = FormPublicationSnapshotPolicy.ChannelRequest(saved, await _guard.MaxFileSizeMiBAsync(cancellationToken));
         var profiles = new List<FormPublicationProfile>();
         var publicationAvailable = true;
-        foreach (var channel in issues.Count == 0 && !appOnly ? _channels : [])
+        foreach (var channel in issues.Count == 0 && throughForm ? _channels : [])
         {
             var result = await channel.CheckAsync(canonical, cancellationToken); if (result.IsFailure) return result.Error;
             var check = result.Value;
@@ -92,7 +101,7 @@ internal sealed class BusinessFormPublicationService : IBusinessFormPublicationS
         return new FormPublicationCheckResponse(id, row.Revision, compatibility, canAccept,
             open ? "InProgress" : publicationAvailable ? "Available" : "Unavailable", channels.AsReadOnly(), issues.AsReadOnly(),
             cultures, await DiffAsync(id, saved, cultures, cancellationToken), nextVersionNumber, token, expiresAtUtc)
-        { Warnings = [.. catalogs.Warnings, .. appOnly ? [] : FormPublicationPolicy.RowWarnings(saved)] };
+        { Warnings = [.. catalogs.Warnings, .. throughForm ? FormPublicationPolicy.RowWarnings(saved) : [], .. conversationWarnings] };
     });
     private async Task<FormPublicationDiffResponse> DiffAsync(Guid id, FormDefinitionResponse saved,
         IReadOnlyList<FormPublicationCultureResponse> cultures, CancellationToken ct)

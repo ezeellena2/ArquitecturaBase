@@ -45,7 +45,7 @@ internal sealed class FormDocumentRereadService(IFormDocumentProposalReader read
     public async Task<Result<FormDocumentRereadWorkResponse?>> ReserveAsync(Guid proposalId, CancellationToken cancellationToken)
     {
         if (await reader.FindAsync(proposalId, cancellationToken) is not { DefinitionId: { } definitionId } row
-            || await documents.FindActiveFormAsync(definitionId, cancellationToken) is not { AppOnly: false } form
+            || await documents.FindActiveFormAsync(definitionId, cancellationToken) is not { ChannelForm: true } form
             || FormDocumentFormPolicy.Reading(form) is not { Enabled: true })
             return Result.Success<FormDocumentRereadWorkResponse?>(null);
         var nowUtc = clock.GetUtcNow().UtcDateTime;

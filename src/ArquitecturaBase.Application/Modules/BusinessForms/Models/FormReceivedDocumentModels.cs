@@ -48,7 +48,7 @@ public sealed record FormDocumentRepetition(DateTime AtUtc, Guid? RecordId, stri
 
 // A form a document can be read for: its active version, sealed reading and the standard it came from.
 public sealed record FormDocumentFormRow(Guid DefinitionId, Guid VersionId, long DefinitionRevision, string Prefix, string NameJson, string Culture,
-    string SchemaJson, string? DocumentReadingJson, string? StandardKey, int? StandardVersion, string? StandardBindingsJson, bool AppOnly)
+    string SchemaJson, string? DocumentReadingJson, string? StandardKey, int? StandardVersion, string? StandardBindingsJson, bool ChannelForm)
 {
     public long VersionNumber { get; init; }
     public string SubmitLabelJson { get; init; } = "{}";

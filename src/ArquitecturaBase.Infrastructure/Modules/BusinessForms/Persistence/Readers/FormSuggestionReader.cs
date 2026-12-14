@@ -30,7 +30,7 @@ internal sealed class FormSuggestionReader(ApplicationDbContext dbContext) : IFo
     {
         var source = await FindSourceAsync(id, ct);
         if (source is null) return null;
-        var rows = await FormOfferableVersionQuery.ChannelVersions(dbContext).Where(version => version.DefinitionId != id)
+        var rows = await FormOfferableVersionQuery.ChannelFormVersions(dbContext).Where(version => version.DefinitionId != id)
             .OrderBy(version => version.DefinitionId)
             .Select(version => new { version.DefinitionId, version.Id, version.NameJson, version.Culture, version.SchemaJson }).ToArrayAsync(ct);
         var destinations = rows.Select(row => new FormSuggestionPublishedForm(row.DefinitionId, row.Id,

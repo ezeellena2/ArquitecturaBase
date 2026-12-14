@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.Resources;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -25,6 +26,8 @@ internal sealed partial class SaveFormDraftRequestValidator : AbstractValidator<
             var draft = request.Draft;
             if (draft is null) { Fail("draft"); return; }
             if (draft.Format != 1) Fail("draft.format");
+            if (draft.ChannelModes is { } modes && (draft.AppOnly == true || !FormChannelModePolicy.Valid(modes)))
+                Refuse("draft.channelModes", FormDraftErrors.ChannelModesInvalid);
             if (draft.Culture is not ("es" or "en")) { Fail("draft.culture"); return; }
             CheckText(request.Name, draft.Culture, 120, "name", Fail, true);
             if (draft.SubmitLabel is not null) CheckText(draft.SubmitLabel, draft.Culture, 160, "draft.submitLabel", Fail);

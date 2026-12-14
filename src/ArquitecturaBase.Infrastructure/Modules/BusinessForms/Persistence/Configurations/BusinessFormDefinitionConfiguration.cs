@@ -10,6 +10,9 @@ internal sealed class BusinessFormDefinitionConfiguration : IEntityTypeConfigura
         {
             table.HasCheckConstraint("CK_FormDefinitions_Deactivation", "(\"DeactivatedAtUtc\" IS NULL) = (\"DeactivatedBy\" IS NULL)");
             table.HasCheckConstraint("CK_FormDefinitions_Proposal", "(\"ProposalId\" IS NULL) = (\"ProposalEvidenceJson\" IS NULL)");
+            // CC1-A: the channel modes of the draft; null is the channel form alone. It names only its column, so the previous image,
+            // which does not know it, can still save a draft as completed only in the app (migration guide).
+            table.HasCheckConstraint("CK_FormDefinitions_ChannelModes", "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 2 AND 3");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.DeactivatedAtUtc).IsRequired(false);

@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFormSelectionReader
 {
     public async Task<IReadOnlyList<FormAssistantCandidateRow>> ListSuggestionTargetsAsync(IReadOnlyCollection<Guid> definitionIds, CancellationToken cancellationToken) =>
-        await PublishedCandidates(Active().Where(version => definitionIds.Contains(version.DefinitionId))).ToListAsync(cancellationToken);
+        await PublishedCandidates(Sendable().Where(version => definitionIds.Contains(version.DefinitionId))).ToListAsync(cancellationToken);
     public async Task<IReadOnlyList<FormAssistantCandidateRow>> ListAssistantAsync(CancellationToken cancellationToken)
     {
         var forms = await PublishedCandidates(Assistant()).Take(101).ToArrayAsync(cancellationToken);
@@ -60,10 +60,13 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on version.DefinitionId equals definition.Id
         orderby definition.Id
         select new FormAssistantCandidateRow(definition.Id, version.Id, version.Number, definition.Prefix, version.NameJson!,
-            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson);
+            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson)
+        {
+            Modes = version.SealedChannelModes ?? FormChannelModes.ChannelForm,
+        };
 
     public Task<StructuredFormSelectionRow?> FindAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
-        Active().Where(version => version.DefinitionId == definitionId && version.Id == versionId)
+        Sendable().Where(version => version.DefinitionId == definitionId && version.Id == versionId)
             .Select(version => new StructuredFormSelectionRow(version.DefinitionId, version.Id, version.Number,
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
                 ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
@@ -83,7 +86,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         var sortable = new Dictionary<string, Expression<Func<BusinessFormVersion, object?>>>(StringComparer.OrdinalIgnoreCase)
             { ["name"] = version => string.IsNullOrEmpty(EF.Property<string>(version, nameColumn))
                 ? EF.Property<string>(version, originalColumn) : EF.Property<string>(version, nameColumn) };
-        var query = Active();
+        var query = Sendable();
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var pattern = LikePatterns.Contains(request.Search.Trim());
@@ -97,6 +100,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
             .ToPagedResultAsync(request, cancellationToken);
     }
     private IQueryable<BusinessFormVersion> Active() => FormOfferableVersionQuery.ChannelVersions(dbContext);
+    private IQueryable<BusinessFormVersion> Sendable() => FormOfferableVersionQuery.ChannelFormVersions(dbContext);
     private IQueryable<BusinessFormVersion> Published() => FormOfferableVersionQuery.PublishedVersions(dbContext)
         .Where(version => dbContext.Set<BusinessFormDefinition>().Any(definition => definition.Id == version.DefinitionId));
     private static bool HasCatalogs(string json) =>

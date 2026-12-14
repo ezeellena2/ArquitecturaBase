@@ -16,6 +16,9 @@ public static class FormDraftErrors
     public static readonly Error IdentityRetired = Error.Conflict(
         "Forms.Draft.IdentityRetired", "A retired identity cannot be reused.");
 
+    public static readonly Error ChannelModesInvalid = Error.Validation(
+        "Forms.Draft.ChannelModesInvalid", "Choose at least one way to complete it by the channel.");
+
     public static readonly Error QuestionConfigurationInvalid = Error.Validation(
         "Forms.Draft.QuestionConfigurationInvalid", "The question configuration is not valid for its type.");
 

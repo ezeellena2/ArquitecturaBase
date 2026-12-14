@@ -1,3 +1,4 @@
+using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Application.Common.Pagination;
 using System.Text.Json.Serialization;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -17,7 +18,9 @@ public sealed record SaveFormDraftRequest(Guid RequestId, IReadOnlyDictionary<st
 public sealed record FormDraftInput(int Format, string Culture, IReadOnlyDictionary<string, string>? SubmitLabel, IReadOnlyList<FormFieldInput> Fields,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FormSection>? Sections = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AppOnly = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FormDocumentReading? DocumentReading = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FormDocumentReading? DocumentReading = null,
+    // CC1-A: «channelForm» and «conversation»; omitted for the channel form alone and only in the app.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ChannelModes = null)
 { public override string ToString() => "FormDraftInput { Content = [REDACTED] }"; }
 // A section title (CW15-B) is not a question: Start is how many questions go before it, and its title follows the language
 // rules of a label. Without titles the list is null, so drafts, versions and their fingerprints keep their bytes.
@@ -122,12 +125,15 @@ public sealed record FormQuestionSchema(int Format, IReadOnlyList<CanonicalFormF
 public sealed record FormDraftResponse(int Format, string Culture, IReadOnlyDictionary<string, string> SubmitLabel, IReadOnlyList<CanonicalFormField> Fields,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FormSection>? Sections = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AppOnly = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FormDocumentReading? DocumentReading = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FormDocumentReading? DocumentReading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ChannelModes = null)
 { public override string ToString() => "FormDraftResponse { Content = [REDACTED] }"; }
 public sealed record FormDefinitionResponse(Guid Id, IReadOnlyDictionary<string, string> Name, string Prefix, bool PrefixLocked, long Revision, FormDraftResponse Draft, string? OfferWhen = null)
 {
     /// <summary>BI1-A: the standard of the library it came from and its bound questions; omitted for any other form.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public FormDefinitionStandardResponse? Standard { get; init; }
+    /// <summary>AB-338: the saved questions that are not loaded by chatting, only while a channel carries the conversation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<FormConversationProblemResponse>? ConversationProblems { get; init; }
     public override string ToString() => "FormDefinitionResponse { Content = [REDACTED] }";
 }
 public sealed record FormFieldIdentityMap(string LocalId, Guid FieldId, string Key, Guid? ReplacesFieldId);
@@ -154,10 +160,13 @@ public sealed record FormDefinitionDetailResponse(FormDefinitionResponse Definit
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>? CatalogNames { get; init; }
 }
-// DocumentReading: true when the active version reads documents (DOC1); omitted otherwise, like AppOnly.
+public sealed record FormConversationProblemResponse(Guid FieldId, string Code);
+// DocumentReading: true when the active version reads documents (DOC1); omitted otherwise, like AppOnly. ChannelModes: how a
+// channel completes it (CC1-A); omitted for the channel form alone and only in the app.
 public sealed record FormActiveVersionResponse(Guid VersionId, long VersionNumber, long DraftRevision, IReadOnlyList<string> Cultures,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AppOnly = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DocumentReading = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DocumentReading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ChannelModes = null);
 public sealed record FormCurrentPublicationResponse(Guid VersionId, long VersionNumber, long DraftRevision, string State, string Stage,
     bool RequiresReview, bool CanRetry, Guid? RequestId);
 public sealed record FormPublicationOverviewResponse(FormActiveVersionResponse? ActiveVersion, FormCurrentPublicationResponse? CurrentOperation, string DisplayState);
@@ -199,6 +208,7 @@ public sealed record FormDefinitionStoredRow(Guid Id, string NameJson, string Pr
     string Culture, string SubmitLabelJson, string SchemaJson, DateTime CreatedAtUtc, DateTime? ModifiedAtUtc, DateTime LastChangedAtUtc, FormAuthorResponse? Author, string? OfferWhen = null,
     bool AppOnly = false)
 {
+    public FormChannelModes? ChannelModes { get; init; }
     // BI1-A: the standard it came from, its version and its bound questions (datum key → field id).
     public string? StandardKey { get; init; }
     public int? StandardVersion { get; init; }

@@ -768,4 +768,31 @@
   <data name="Mcp.Tool.InvalidPermission" xml:space="preserve"><value>Elegí un permiso del catálogo activo.</value></data>
   <data name="Mcp.Tool.Forbidden" xml:space="preserve"><value>La operación no tiene permiso para usar esta herramienta.</value></data>
   <data name="Mcp.Tool.InvalidArguments" xml:space="preserve"><value>Los parámetros no coinciden con el esquema aprobado.</value></data>
+  <data name="Forms.Draft.ChannelModesInvalid" xml:space="preserve">
+    <value>Marcá al menos una forma de completarlo por WhatsApp.</value>
+  </data>
+  <data name="Forms.Conversation.Unavailable" xml:space="preserve">
+    <value>Todavía no se puede completar conversando.</value>
+  </data>
+  <data name="Forms.Conversation.MultipleChoice" xml:space="preserve">
+    <value>Las preguntas de elegir varias todavía no se cargan conversando.</value>
+  </data>
+  <data name="Forms.Conversation.Location" xml:space="preserve">
+    <value>Las preguntas de ubicación todavía no se cargan conversando.</value>
+  </data>
+  <data name="Forms.Conversation.DependentList" xml:space="preserve">
+    <value>Una lista que depende de otra respuesta todavía no se carga conversando.</value>
+  </data>
+  <data name="Forms.Conversation.ChooseFirst" xml:space="preserve">
+    <value>Una lista que se elige primero por un campo todavía no se carga conversando.</value>
+  </data>
+  <data name="Forms.Conversation.Rows" xml:space="preserve">
+    <value>Los bloques de renglones todavía no se cargan conversando.</value>
+  </data>
+  <data name="Forms.Conversation.CameraOnly" xml:space="preserve">
+    <value>Una foto sólo con la cámara no se puede cargar conversando: en el chat no se sabe de dónde salió.</value>
+  </data>
+  <data name="Forms.Conversation.ReadingTooLarge" xml:space="preserve">
+    <value>El formulario lleno no entra en lo que lee el asistente. Bajá el largo máximo de las preguntas más largas.</value>
+  </data>
 </root>

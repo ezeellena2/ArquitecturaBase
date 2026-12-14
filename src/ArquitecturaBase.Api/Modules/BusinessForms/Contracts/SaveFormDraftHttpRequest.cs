@@ -5,9 +5,11 @@ public sealed record SaveFormDraftHttpRequest(Guid RequestId, IReadOnlyDictionar
 { public override string ToString() => "SaveFormDraftHttpRequest { Content = [REDACTED] }"; }
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 // AppOnly is «Dónde se completa» (SA1-A): true for «Sólo en la app»; omitted, the form is also completed by the installed channels.
-// DocumentReading is the reading of documents (DOC1), sent back as it came; omitted without one.
+// DocumentReading is the reading of documents (DOC1), sent back as it came; omitted without one. ChannelModes is «Por WhatsApp, se
+// completa» (CC1-A): «channelForm» and «conversation»; omitted for the channel form alone and only in the app.
 public sealed record FormDraftHttpRequest(int Format, string Culture, IReadOnlyDictionary<string, string>? SubmitLabel, IReadOnlyList<FormFieldHttpRequest> Fields,
-    IReadOnlyList<FormSectionHttpRequest>? Sections = null, bool? AppOnly = null, FormDocumentReadingHttpRequest? DocumentReading = null)
+    IReadOnlyList<FormSectionHttpRequest>? Sections = null, bool? AppOnly = null, FormDocumentReadingHttpRequest? DocumentReading = null,
+    IReadOnlyList<string>? ChannelModes = null)
 { public override string ToString() => "FormDraftHttpRequest { Content = [REDACTED] }"; }
 // DOC1: whether the reading is on, «Cómo reconocerlo» and up to five lookups in catalogs.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

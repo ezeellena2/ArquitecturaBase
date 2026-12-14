@@ -30,7 +30,7 @@ internal sealed class FormReceivedDocumentSendPolicy(IFormReceivedDocumentReader
         var unavailable = new StructuredDocumentSendPreparation(StructuredDocumentSendState.Unavailable);
         if (await ChoiceAsync(request, ct) is not { Row: var row, Candidate: var candidate }) return unavailable;
         var form = await reader.FindActiveFormAsync(request.DefinitionId, ct);
-        if (form is null || form.AppOnly || form.VersionId != candidate.VersionId) return unavailable;
+        if (form is null || !form.ChannelForm || form.VersionId != candidate.VersionId) return unavailable;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(form.SchemaJson);
         var prepared = await options.PrepareAsync(request.RecipientUserId, request.Culture, schema, form.Culture, ct);
         if (!prepared.CanSend) return new StructuredDocumentSendPreparation(StructuredDocumentSendState.NotSendable);

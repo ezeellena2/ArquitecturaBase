@@ -113,7 +113,7 @@ internal sealed class FormDocumentProposalFixture : IFormDocumentProposalReposit
             && proposal.PendingRereadIds.Length > 0 && proposal.RereadAfterUtc > nowUtc))
         {
             if (proposal.DefinitionId is { } definitionId
-                && await Inbox.FindActiveFormAsync(definitionId, cancellationToken) is { AppOnly: false } form
+                && await Inbox.FindActiveFormAsync(definitionId, cancellationToken) is { ChannelForm: true } form
                 && FormDocumentFormPolicy.Reading(form) is { Enabled: true })
             {
                 return true;

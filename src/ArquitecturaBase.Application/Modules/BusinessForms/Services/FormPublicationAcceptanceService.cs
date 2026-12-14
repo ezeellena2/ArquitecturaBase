@@ -49,9 +49,21 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
         if (!FormPublicationSnapshotPolicy.Matches(input, saved)) return FormPublicationErrors.DraftMustBeSaved;
         if (FormPublicationPolicy.MissingTranslations(saved).Count != 0) return FormPublicationErrors.MissingTranslation;
         if (await publicationRepository.ExistsOpenOperationAsync(id, ct)) return FormPublicationErrors.InProgress;
-        // SA1-A and SA5: only in the app when the draft says so or no channel is installed.
+        // SA1-A and SA5: only in the app when the draft says so or no channel is installed. CC1-A: the conversation is sealed only when
+        // the whole form loads by chatting (regla 8).
         var appOnly = saved.Draft.AppOnly == true || !channelVerifier.HasChannels;
-        var verified = await channelVerifier.CheckAsync(saved, appOnly, maxFileSizeMiB, ct); if (verified.IsFailure) return verified.Error;
+        var modes = FormChannelModePolicy.Requested(appOnly, saved.Draft.ChannelModes);
+        var throughForm = modes.HasFlag(FormChannelModes.ChannelForm);
+        if (modes.HasFlag(FormChannelModes.Conversation))
+        {
+            if (!channelVerifier.ConversationOffered) return FormConversationErrors.Unavailable;
+            if (FormConversationPolicy.Problems(saved).Count != 0)
+            {
+                if (!throughForm) return FormPublicationErrors.CheckExpired;
+                modes = FormChannelModes.ChannelForm;
+            }
+        }
+        var verified = await channelVerifier.CheckAsync(saved, !throughForm, maxFileSizeMiB, ct); if (verified.IsFailure) return verified.Error;
         var profiles = verified.Value;
         var publicationFingerprint = FormPublicationSnapshotPolicy.Fingerprint(saved, profiles);
         if (ticket.PublicationFingerprint != publicationFingerprint || ticket.ExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime)
@@ -70,32 +82,33 @@ internal sealed class FormPublicationAcceptanceService(IFormDraftRepository draf
         version.SealSchema(FormDraftPolicy.Serialize(schema));
         version.SealPresentation(FormDraftPolicy.Serialize(saved.Name), FormDraftPolicy.Serialize(saved.Draft.SubmitLabel), saved.Draft.Culture,
             FormDraftPolicy.QuestionCount(schema.Questions));
-        version.SealPublishedCultures(appOnly
+        version.SealPublishedCultures(!throughForm
             ? FormPublicationPolicy.CheckCultures(saved).Where(culture => culture.IsComplete).Select(culture => culture.Culture).ToArray()
             : profiles.SelectMany(profile => profile.Cultures).Select(culture => culture.Culture).Distinct(StringComparer.Ordinal).ToArray());
         if (appOnly) version.MarkAppOnly();
-        // DOC1: a version reads documents only when its reading was on and a channel completes it; turned off, or only in the app
+        else version.SealChannelModes(modes);
+        // DOC1: a version reads documents only when its reading was on and a channel's form completes it; turned off, or without it
         // (where the editor hides it), the draft keeps what was saved and the version does not read.
-        if (!appOnly && saved.Draft.DocumentReading is { Enabled: true } reading) version.SealDocumentReading(FormDraftPolicy.Serialize(reading));
+        if (throughForm && saved.Draft.DocumentReading is { Enabled: true } reading) version.SealDocumentReading(FormDraftPolicy.Serialize(reading));
         var operation = BusinessFormPublicationOperation.Accept(id, version.Id, actor, input.RequestId, saved.Revision,
             number, definition.ActiveVersionId, [], nowUtc);
         operation.SealManifest(protector.ProtectManifest(Context(operation), new(1, attemptFingerprint, publicationFingerprint,
             id, version.Id, saved.Revision, contentHash, saved.Name, saved.Prefix, saved.Draft.Culture, saved.Draft.SubmitLabel, profiles, saved.Draft.Fields.Any(field => field.Files is not null) ? maxFileSizeMiB : null)));
         definition.LockPrefix();
-        if (appOnly)
+        if (!throughForm)
         {
             // SA3-A: nothing outside the system waits for it (ADR 0018), so the version is active in this same boundary.
             var published = operation.PublishWithoutChannels(nowUtc); if (published.IsFailure) return published.Error;
             var activated = definition.ActivateVersion(operation.BaseActiveVersionId, version.Id); if (activated.IsFailure) return activated.Error;
         }
         publicationRepository.AddVersion(version); publicationRepository.AddOperation(operation);
-        return Receipt(operation, appOnly);
+        return Receipt(operation, !throughForm);
     }
 
     private static FormPublicationProtectionContext Context(BusinessFormPublicationOperation operation) =>
         new(operation.Id, operation.OperatorUserId, operation.RequestId, operation.DefinitionId, operation.VersionId);
-    // A publication only in the app is already published when it is accepted; a channel publication goes on after the receipt.
-    private static FormPublicationReceiptResponse Receipt(BusinessFormPublicationOperation operation, bool appOnly) => new(operation.RequestId,
+    // A publication without a channel's form (only in the app or only conversing) is published when accepted; the others go on after.
+    private static FormPublicationReceiptResponse Receipt(BusinessFormPublicationOperation operation, bool published) => new(operation.RequestId,
         operation.Id, operation.DefinitionId, operation.VersionId, operation.VersionNumber, operation.DraftRevision,
-        appOnly ? "Published" : "Accepted", operation.AcceptedAtUtc);
+        published ? "Published" : "Accepted", operation.AcceptedAtUtc);
 }

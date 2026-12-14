@@ -60,12 +60,12 @@ internal sealed class FormReceivedDocumentFixture : IFormReceivedDocumentReposit
 
     // IFormReceivedDocumentReader
     public Task<IReadOnlyList<FormDocumentFormRow>> ListReadingFormsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<FormDocumentFormRow>>(Forms.Where(form => !form.AppOnly && form.DocumentReadingJson is not null).Take(101).ToArray());
+        Task.FromResult<IReadOnlyList<FormDocumentFormRow>>(Forms.Where(form => form.ChannelForm && form.DocumentReadingJson is not null).Take(101).ToArray());
     // As the SQL asks it: a form published in a channel whose reading says it is on.
     public Task<bool> ExistsReadingFormAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(Forms.Any(form => !form.AppOnly && FormDocumentFormPolicy.Reading(form) is { Enabled: true }));
+        Task.FromResult(Forms.Any(form => form.ChannelForm && FormDocumentFormPolicy.Reading(form) is { Enabled: true }));
     public Task<IReadOnlyList<FormDocumentFormNameRow>> ListReadingFormNamesAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<FormDocumentFormNameRow>>(Forms.Where(form => !form.AppOnly && FormDocumentFormPolicy.Reading(form) is { Enabled: true })
+        Task.FromResult<IReadOnlyList<FormDocumentFormNameRow>>(Forms.Where(form => form.ChannelForm && FormDocumentFormPolicy.Reading(form) is { Enabled: true })
             .Take(100).Select(form => new FormDocumentFormNameRow(form.DefinitionId, form.NameJson, form.Culture)).ToArray());
     public Task<FormDocumentFormRow?> FindActiveFormAsync(Guid definitionId, CancellationToken cancellationToken) =>
         Task.FromResult(Forms.SingleOrDefault(form => form.DefinitionId == definitionId));
@@ -158,7 +158,7 @@ internal sealed class FormReceivedDocumentFixture : IFormReceivedDocumentReposit
         var form = new FormDocumentFormRow(Guid.CreateVersion7(), Guid.CreateVersion7(), 3, "REC", JsonSerializer.Serialize(new Dictionary<string, string> { ["es"] = name, ["en"] = name + " (en)" }),
             "es", JsonSerializer.Serialize(new FormVersionSchema(1, questions), JsonSerializerOptions.Web),
             reading ? JsonSerializer.Serialize(new FormDocumentReading(true, "Un comprobante de transferencia.", lookups ?? []), JsonSerializerOptions.Web) : null,
-            standardKey, standardKey is null ? null : 1, bindings is null ? null : JsonSerializer.Serialize(bindings, JsonSerializerOptions.Web), appOnly)
+            standardKey, standardKey is null ? null : 1, bindings is null ? null : JsonSerializer.Serialize(bindings, JsonSerializerOptions.Web), !appOnly)
         { VersionNumber = 1, SubmitLabelJson = "{\"es\":\"Enviar\"}", QuestionCount = questions.Count };
         Forms.Add(form);
         return form;

@@ -70,15 +70,15 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
     }
 
     public async Task<IReadOnlyList<FormDocumentFormRow>> ListReadingFormsAsync(CancellationToken cancellationToken) =>
-        await Forms(FormOfferableVersionQuery.ChannelVersions(dbContext).Where(version => version.DocumentReadingJson != null))
+        await Forms(FormOfferableVersionQuery.ChannelFormVersions(dbContext).Where(version => version.DocumentReadingJson != null))
             .Take(MaxForms).ToListAsync(cancellationToken);
 
     public Task<bool> ExistsReadingFormAsync(CancellationToken cancellationToken) =>
-        FormOfferableVersionQuery.ChannelVersions(dbContext)
+        FormOfferableVersionQuery.ChannelFormVersions(dbContext)
             .AnyAsync(version => version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn), cancellationToken);
 
     public async Task<IReadOnlyList<FormDocumentFormNameRow>> ListReadingFormNamesAsync(CancellationToken cancellationToken) =>
-        await (from version in FormOfferableVersionQuery.ChannelVersions(dbContext)
+        await (from version in FormOfferableVersionQuery.ChannelFormVersions(dbContext)
                where version.DocumentReadingJson != null && EF.Functions.JsonContains(version.DocumentReadingJson, ReadingOn)
                join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on version.DefinitionId equals definition.Id
                orderby definition.Id
@@ -278,7 +278,8 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
         join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on version.DefinitionId equals definition.Id
         orderby definition.Id
         select new FormDocumentFormRow(definition.Id, version.Id, definition.Revision, definition.Prefix, version.NameJson!, version.Culture!,
-            version.SchemaJson, version.DocumentReadingJson, definition.StandardKey, definition.StandardVersion, definition.StandardBindingsJson, version.AppOnly)
+            version.SchemaJson, version.DocumentReadingJson, definition.StandardKey, definition.StandardVersion, definition.StandardBindingsJson, !version.AppOnly && (version.SealedChannelModes == null
+                || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm))
         {
             VersionNumber = version.Number, SubmitLabelJson = version.SubmitLabelJson!, QuestionCount = version.QuestionCount!.Value,
         };
