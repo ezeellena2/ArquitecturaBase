@@ -59,6 +59,28 @@ internal static class FormRecordAnswerPolicy
             .Select(item => item.Problem).ToList();
     }
 
+    /// <summary>The block that came with more items than it takes, or null.</summary>
+    public static Guid? FindOversizedBlock(FormVersionSchema schema, IReadOnlyDictionary<string, string> answers)
+    {
+        foreach (var group in schema.Questions.Where(question => question.Rows is not null))
+        {
+            if (!answers.TryGetValue(group.Key, out var raw)) continue;
+            try
+            {
+                using var json = JsonDocument.Parse(raw);
+                if (json.RootElement.ValueKind == JsonValueKind.Array && json.RootElement.GetArrayLength() > Maximum(group.Rows!))
+                    return group.FieldId;
+            }
+            catch (JsonException)
+            {
+                // Not a block at all: the capture rejects it.
+            }
+        }
+        return null;
+    }
+
+    private static int Maximum(FormRowSettings limits) => Math.Min(limits.MaxRows, BusinessFormRecordValue.MaxRows);
+
     /// <summary>
     /// DOC1: the first checked answer, in the order of the version's questions and of the items of the block, whose question has a
     /// fixed validation it does not pass: an account (<see cref="BankAccountKey"/>) or a CUIT or CUIL (<see cref="CuitNumber"/>);
@@ -191,7 +213,7 @@ internal static class FormRecordAnswerPolicy
                 return null;
             }
             var count = json.RootElement.GetArrayLength();
-            var maximum = Math.Min(limits.MaxRows, BusinessFormRecordValue.MaxRows);
+            var maximum = Maximum(limits);
             if (count > maximum || count < limits.MinRows && mode == FormAnswerCheckMode.Capture)
             {
                 problems.Add(Invalid(group.FieldId));

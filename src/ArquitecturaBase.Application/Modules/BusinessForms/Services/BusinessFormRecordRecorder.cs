@@ -195,6 +195,9 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
         if (prepared.IsFailure && !HasMultipart(request))
             return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
+        // A block over its maximum is rejected as a whole, before what its offer found: that item may not even fit a receipt.
+        if (mode == CaptureMode.Conversation && FormRecordAnswerPolicy.FindOversizedBlock(schema, request.Answers) is { } block)
+            return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code, block);
         if (unoffered is not null)
         {
             var (fieldId, row) = FormEntryCatalogPolicy.Rejected(unoffered);
@@ -203,12 +206,25 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         var offers = request.Catalogs ?? [];
         if (!FilesFit(schema, request, kept) || !OffersFit(schema, offers))
             return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
-        var answers = FormRecordAnswerPolicy.Normalize(schema, request.Answers, offers);
-        if (answers is null)
-            return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
-        // DOC1: the fixed validations of the bound questions, at the question (and item) that does not pass them.
-        if (FormRecordAnswerPolicy.FindInvalid(schema, answers) is { } invalid)
-            return Reject(request, fingerprint, invalid.Error.Code, invalid.FieldId, invalid.Row, fixedValidation: true);
+        IReadOnlyList<FormRecordAnswer>? answers;
+        if (mode == CaptureMode.Conversation)
+        {
+            // AB-338, regla 6: the same rules as any capture, but the rejection names the first question (and item) to ask again.
+            var check = FormRecordAnswerPolicy.Check(schema, request.Answers, offers, FormAnswerCheckMode.Capture);
+            if (check.Problems is [var first, ..])
+                return Reject(request, fingerprint, first.Error.Code, first.FieldId == Guid.Empty ? null : first.FieldId, first.Row,
+                    fixedValidation: first.Error != FormRecordErrors.InvalidResponse);
+            answers = check.Answers;
+        }
+        else
+        {
+            answers = FormRecordAnswerPolicy.Normalize(schema, request.Answers, offers);
+            if (answers is null)
+                return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
+            // DOC1: the fixed validations of the bound questions, at the question (and item) that does not pass them.
+            if (FormRecordAnswerPolicy.FindInvalid(schema, answers) is { } invalid)
+                return Reject(request, fingerprint, invalid.Error.Code, invalid.FieldId, invalid.Row, fixedValidation: true);
+        }
         if (prepared.IsFailure) return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
         var files = prepared.Value;
 
