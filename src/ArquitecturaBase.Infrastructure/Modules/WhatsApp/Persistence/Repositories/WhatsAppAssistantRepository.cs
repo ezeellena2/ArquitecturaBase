@@ -19,7 +19,7 @@ internal sealed class WhatsAppAssistantRepository(ApplicationDbContext db) : IWh
     public async Task<WhatsAppAssistantRequest?> GetBySourceAsync(Guid contactId,Guid sourceMessageId,WhatsAppAssistantRequestKind kind,CancellationToken ct)
     {
         db.RequireTransaction();
-        var rows=await db.Set<WhatsAppAssistantRequest>().FromSql($"""SELECT * FROM "WhatsAppAssistantRequests" WHERE "ContactId"={contactId} AND "SourceMessageId"={sourceMessageId} AND "Kind"={kind.ToString()} FOR NO KEY UPDATE""").ToListAsync(ct);
+        var rows=await db.Set<WhatsAppAssistantRequest>().FromSql($"""SELECT * FROM "WhatsAppAssistantRequests" WHERE "ContactId"={contactId} AND "SourceMessageId"={sourceMessageId} AND "Kind"={kind.ToString()} AND "ActionOrdinal"=0 FOR NO KEY UPDATE""").ToListAsync(ct);
         var row=rows.SingleOrDefault();
         if(row is not null) await db.Entry(row).ReloadAsync(ct);
         return row;

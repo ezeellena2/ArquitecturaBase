@@ -2,12 +2,15 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +73,32 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         Assert.NotEqual(work.RequestId, again.RequestId);
         Assert.DoesNotContain(WhatsAppAssistantAccessPolicy.LoadProposal, again.Operation!.Context.AllowedCapabilities);
         Assert.Empty(sink.Captures);
+    }
+
+    [Fact]
+    public async Task A_summary_of_several_messages_leaves_one_reference_of_its_message_to_find()
+    {
+        var sink = new ConversationalLoadRecordSink();
+        await using var host = await CreateTurnHostAsync(sink);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var load = await SeedLoadAsync(host, contact);
+        await host.AddNewerSourceAsync(contact, Ct);
+
+        await CompleteTurnAsync(host, contact, await PrepareAsync(host, contact), load, WhatsAppConversationalLoadIntents.Change,
+            string.Join(' ', Enumerable.Repeat("palabra", 300)));
+
+        var rows = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppAssistantRequest>().AsNoTracking()
+            .Where(row => row.ContactId == contact.ContactId).ToListAsync(Ct));
+        Assert.True(rows.Count > 1);
+        var first = Assert.Single(rows, row => row.ActionOrdinal == 0);
+        WhatsAppAssistantRequest? found = null;
+        await host.ScopeAsync(services => services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
+        {
+            found = await services.GetRequiredService<IWhatsAppAssistantRepository>().GetBySourceAsync(contact.ContactId, first.SourceMessageId,
+                WhatsAppAssistantRequestKind.Automatic, token);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, Ct));
+        Assert.Equal(first.RequestId, found?.RequestId);
     }
 
     private Task<WhatsAppAssistantScenario> CreateTurnHostAsync(ConversationalLoadRecordSink sink) =>
