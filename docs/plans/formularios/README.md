@@ -330,7 +330,7 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     que hoy se conversa: si hay una, la carga pasa a ella (CC-D10); si no hay, no se guarda y se dice (regla 5).
 
   **Tramo de WhatsApp programado el 2026-12-13** ([AB-365](https://ezequielellena0003.atlassian.net/browse/AB-365)), sin
-  ofrecer y sin tildar E2; falta la revisión adversarial del chat de diseño antes de E4.
+  ofrecer y sin tildar E2; la revisión adversarial del 2026-12-14 está aplicada y espera que se confirme el diff antes de E4.
   - La carga en curso (`WhatsAppConversationalLoads`, una por conversación): la versión, los valores por clave de pregunta, los
     archivos del chat con su pregunta y su tipo, la revisión con su recibo y el vencimiento sellado en cada cambio. Al confirmar,
     cancelar o vencer se vacían los valores; la retención diaria vence las que nadie retoma, sin escribirle a nadie.
@@ -343,6 +343,12 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - **Para E4:** la carga guarda los valores por la clave de la pregunta, que es lo que toma la captura; la lectura de E3
     (`StructuredConversationQuestion`) trae el `FieldId`. Acordado al cerrar E3: la propuesta lleva el `FieldId`, como las
     demás herramientas del asistente, y E4 lo traduce a la clave.
+  - **Revisión del 2026-12-14:** el reintento de «confirmando» manda los archivos sellados al tomar el recibo, así que el
+    dueño contesta lo que guardó sin leer la copia; cinco fallas en un día pausan la carga y la pasan a una persona; un rechazo
+    gasta el resumen y E4 muestra otro con `Reissue`; si Formularios no puede tomarla ahora, el mismo resumen vuelve a probar;
+    un archivo toma su tipo en la versión nueva, y el toque espera el turno anterior sin reemplazarlo.
+  - **Para E6:** una composición con la captura real de Formularios, que una prueba de WhatsApp no puede escribir
+    (`ModuleBoundaryTests`).
 - [x] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
   - el contrato, y la capacidad `form-conversation` con su error cuando falta;
   - la compatibilidad y el peor caso de la lectura, con sus textos;
