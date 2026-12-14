@@ -126,4 +126,26 @@
   <data name="LoadDocumentGone" xml:space="preserve"><value>The document {0} is no longer stored. Send it again if you want to add it.</value></data>
   <data name="LoadUnavailable" xml:space="preserve"><value>This response can no longer be saved from here, so I saved nothing.</value></data>
   <data name="LoadNotSavedNow" xml:space="preserve"><value>I could not save the response right now. Try again in a while.</value></data>
+  <data name="LoadSummaryTitle" xml:space="preserve"><value>*{0}* · check before confirming</value></data>
+  <data name="LoadSummaryPart" xml:space="preserve"><value>*{0}* · summary ({1} of {2})</value></data>
+  <data name="LoadSummaryQuestion" xml:space="preserve"><value>Shall I save *{0}* with these {1} answers?</value></data>
+  <data name="LoadSummaryQuestionOne" xml:space="preserve"><value>Shall I save *{0}* with this answer?</value></data>
+  <data name="LoadEmpty" xml:space="preserve"><value>—</value></data>
+  <data name="LoadDefault" xml:space="preserve"><value>(default)</value></data>
+  <data name="LoadChanged" xml:space="preserve"><value>(changed)</value></data>
+  <data name="LoadReviewHeard" xml:space="preserve"><value>(check: you said “{0}”)</value></data>
+  <data name="LoadReview" xml:space="preserve"><value>(check)</value></data>
+  <data name="LoadContinued" xml:space="preserve"><value>(continued)</value></data>
+  <data name="LoadConfirmButton" xml:space="preserve"><value>Confirm</value></data>
+  <data name="LoadChangeButton" xml:space="preserve"><value>Change something</value></data>
+  <data name="LoadCancelButton" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LoadMissing" xml:space="preserve"><value>Still missing: {0}.</value></data>
+  <data name="LoadAnd" xml:space="preserve"><value>and</value></data>
+  <data name="LoadAskOption" xml:space="preserve"><value>Choose *{0}*.</value></data>
+  <data name="LoadAskWords" xml:space="preserve"><value>Write *{0}* and I will look it up among its options.</value></data>
+  <data name="LoadAskYesNo" xml:space="preserve"><value>*{0}*?</value></data>
+  <data name="LoadAskText" xml:space="preserve"><value>Tell me *{0}*.</value></data>
+  <data name="LoadYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="LoadNo" xml:space="preserve"><value>No</value></data>
+  <data name="LoadListButton" xml:space="preserve"><value>Choose</value></data>
 </root>

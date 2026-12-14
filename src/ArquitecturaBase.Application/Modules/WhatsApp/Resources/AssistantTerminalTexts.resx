@@ -126,4 +126,26 @@
   <data name="LoadDocumentGone" xml:space="preserve"><value>El documento {0} ya no está guardado. Mandalo de nuevo si lo querés sumar.</value></data>
   <data name="LoadUnavailable" xml:space="preserve"><value>Esta respuesta ya no se puede guardar desde acá, así que no guardé nada.</value></data>
   <data name="LoadNotSavedNow" xml:space="preserve"><value>No pude guardar la respuesta ahora. Probá de nuevo en un rato.</value></data>
+  <data name="LoadSummaryTitle" xml:space="preserve"><value>*{0}* · revisá antes de confirmar</value></data>
+  <data name="LoadSummaryPart" xml:space="preserve"><value>*{0}* · resumen ({1} de {2})</value></data>
+  <data name="LoadSummaryQuestion" xml:space="preserve"><value>¿Guardo *{0}* con estos {1} datos?</value></data>
+  <data name="LoadSummaryQuestionOne" xml:space="preserve"><value>¿Guardo *{0}* con este dato?</value></data>
+  <data name="LoadEmpty" xml:space="preserve"><value>—</value></data>
+  <data name="LoadDefault" xml:space="preserve"><value>(por defecto)</value></data>
+  <data name="LoadChanged" xml:space="preserve"><value>(cambió)</value></data>
+  <data name="LoadReviewHeard" xml:space="preserve"><value>(revisá: dijiste «{0}»)</value></data>
+  <data name="LoadReview" xml:space="preserve"><value>(revisá)</value></data>
+  <data name="LoadContinued" xml:space="preserve"><value>(sigue)</value></data>
+  <data name="LoadConfirmButton" xml:space="preserve"><value>Confirmar</value></data>
+  <data name="LoadChangeButton" xml:space="preserve"><value>Cambiar algo</value></data>
+  <data name="LoadCancelButton" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="LoadMissing" xml:space="preserve"><value>Falta {0}.</value></data>
+  <data name="LoadAnd" xml:space="preserve"><value>y</value></data>
+  <data name="LoadAskOption" xml:space="preserve"><value>Elegí *{0}*.</value></data>
+  <data name="LoadAskWords" xml:space="preserve"><value>Escribí *{0}* y lo busco entre sus opciones.</value></data>
+  <data name="LoadAskYesNo" xml:space="preserve"><value>¿*{0}*?</value></data>
+  <data name="LoadAskText" xml:space="preserve"><value>Decime *{0}*.</value></data>
+  <data name="LoadYes" xml:space="preserve"><value>Sí</value></data>
+  <data name="LoadNo" xml:space="preserve"><value>No</value></data>
+  <data name="LoadListButton" xml:space="preserve"><value>Elegir</value></data>
 </root>
