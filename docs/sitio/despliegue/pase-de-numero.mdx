@@ -1,0 +1,46 @@
+---
+title: "Pasar un número de WhatsApp a la app de su instalación"
+sidebarTitle: "Pase de un número"
+description: "Cómo mover un número que ya funciona a la app de Meta de su instalación sin perder mensajes: requisitos, revisión del ruteo, orden de los pasos y comprobación."
+keywords: ["WhatsApp", "Meta", "webhook", "pase", "número", "app", "ruteo"]
+---
+
+Un número que entrega por una app de Meta compartida pasa a la app propia de su instalación sin cortar la entrada de mensajes. El pase se apoya en dos conductas de la Api: responde 401 a un webhook firmado con otro App Secret, y Meta lo reintenta hasta 7 días; y descarta un mensaje repetido por su id de Meta. Mientras las dos apps están suscriptas, cada mensaje llega dos veces y se procesa una sola.
+
+## Antes de empezar
+
+- **La app nueva, publicada:** en Información básica, cargá la política de privacidad, la URL de borrado de datos y la categoría; después, Publicar › Publicar. En modo desarrollo, Meta no manda los webhooks de los mensajes reales.
+- **Su System User empleado:** con sólo la app, la cuenta de WhatsApp y la cuenta de mensajes del cliente asignadas. Su token se genera para esa app, sin vencimiento, con `whatsapp_business_messaging` y `whatsapp_business_management`.
+- **Las credenciales en los user-secrets:** el token, el App Secret de la app y una palabra de verificación al azar, bajo `Instalaciones:<nombre corto>:WhatsApp:`, junto con el id de la app, la cuenta y el número.
+- **El ruteo de conversaciones:** consultá `GET /<PHONE_NUMBER_ID>/routing_roles` con el token nuevo. Si responde «Conversation routing is not enabled», todas las apps suscriptas reciben todos los mensajes y el orden de abajo no pierde ninguno.
+
+<Warning>
+Si el número tiene ruteo de conversaciones, la app nueva no recibe mensajes mientras la vieja sea la principal. En ese caso sacá la app vieja (paso 5) antes de cargar las credenciales nuevas (paso 4): con una sola app, Meta borra el ruteo, y lo que la Api rechace en el medio llega con los reintentos.
+</Warning>
+
+## Pasos
+
+<Steps>
+  <Step title="Palabra de verificación nueva">
+    Cargala como secreto de la instalación con `az containerapp secret set` de `whatsapp-verify-token`. La toma la revisión siguiente: la de una corrida del provisionador sin WhatsApp o un reinicio. La app vieja sigue entregando.
+  </Step>
+  <Step title="Webhook de la app nueva">
+    `POST /<APP_ID>/subscriptions` con el token de la app, el callback `https://<origen>/webhooks/whatsapp`, la palabra nueva y los mismos campos que tenía la app vieja. Meta verifica el callback con esa palabra.
+  </Step>
+  <Step title="Suscribir la app nueva a la cuenta">
+    `POST /<WABA_ID>/subscribed_apps` con el token nuevo. Desde ahí cada mensaje llega por las dos apps: el de la nueva se rechaza por la firma y Meta lo reintenta.
+  </Step>
+  <Step title="Credenciales nuevas en la instalación">
+    Corré el provisionador con el token, el App Secret, la palabra y `WHATSAPP_META_APP_ID` de la app nueva. Desde la revisión que crea se acepta lo de la app nueva, también lo que Meta reintenta.
+  </Step>
+  <Step title="Sacar la app vieja">
+    Con su token, `DELETE /<WABA_ID>/subscribed_apps` y el webhook propio del número vacío (`override_callback_uri` en blanco dentro de `webhook_configuration`). Después quitale la cuenta del cliente a su System User, revocá sus tokens y renová su App Secret si otra instalación sigue usando esa app.
+  </Step>
+  <Step title="Comprobar con un mensaje real">
+    El mensaje llega a la bandeja, la instalación contesta y **Configuración › WhatsApp** muestra la app nueva.
+  </Step>
+</Steps>
+
+Con su propia app, a la instalación también le llegan los webhooks de plantillas y de alertas de la cuenta. Meta los manda siempre al callback de la app y no admiten el webhook propio de un número, así que con una app compartida llegaban a la instalación de esa app. [Webhook overrides](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override).
+
+Este recorrido resume el de [Producción por cliente](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/produccion-por-cliente.md#pasar-un-número-a-la-app-de-su-instalación). La configuración general de la integración está en [Configurar Meta y WhatsApp](/despliegue/meta-whatsapp).

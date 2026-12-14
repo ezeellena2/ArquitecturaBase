@@ -22,8 +22,8 @@
         { "group": "Áreas funcionales", "pages": ["desarrollo/identidad", "desarrollo/formularios", "desarrollo/whatsapp", "desarrollo/inteligencia-artificial", "desarrollo/soporte"] }
       ] },
       { "tab": "Despliegue", "groups": [
-        { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/azure", "despliegue/secretos", "despliegue/diagnostico"] },
-        { "group": "Integraciones", "pages": ["despliegue/meta-whatsapp", "despliegue/asistente-whatsapp", "despliegue/jira-soporte"] }
+        { "group": "Operación", "pages": ["despliegue/inicio", "despliegue/configuracion", "despliegue/local", "despliegue/azure", "despliegue/instalaciones", "despliegue/imagen-por-huella", "despliegue/reaplicar-provisionador", "despliegue/secretos", "despliegue/diagnostico"] },
+        { "group": "Integraciones", "pages": ["despliegue/meta-whatsapp", "despliegue/pase-de-numero", "despliegue/asistente-whatsapp", "despliegue/jira-soporte"] }
       ] },
       { "tab": "Reglas", "groups": [
         { "group": "Reglas del proyecto", "pages": ["reglas/inicio", "reglas/backend"] }

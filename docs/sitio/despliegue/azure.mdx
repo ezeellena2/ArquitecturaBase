@@ -7,11 +7,11 @@ Cada instalación necesita sus recursos, configuración y permisos. Antes de eje
 
 ## Preparar recursos
 
-La [puesta en marcha de Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/azure-setup.md) describe grupo de recursos, registro de imágenes, PostgreSQL Flexible Server, entorno y aplicación de Container Apps, configuración e identidad del pipeline. Revisá también Redis, red, DNS, certificados y accesos según el ambiente. No copies valores de una instalación a otra sin verificarlos.
+La [puesta en marcha de Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/azure-setup.md) describe grupo de recursos, registro de imágenes, PostgreSQL Flexible Server, entorno y aplicación de Container Apps, configuración e identidad del pipeline. Revisá también Redis, red, DNS, certificados y accesos según el ambiente. No copies valores de una instalación a otra sin verificarlos: cada una lleva sus propias credenciales ([Instalaciones por cliente](/despliegue/instalaciones)). Para volver a correr el script sobre una instalación que ya existe, seguí [Reaplicar el provisionador](/despliegue/reaplicar-provisionador).
 
 ## Publicar una versión
 
-El workflow prueba backend y front, arma el front y lo incorpora al paquete de la Api. Prepara una imagen identificada y un bundle de migración. En el flujo de dev, si está habilitado, la migración se aplica antes de actualizar la aplicación. Las condiciones, verificaciones y aprobaciones específicas de cada ambiente se describen en la guía de despliegue y el workflow.
+El workflow prueba backend y front, arma el front y lo incorpora al paquete de la Api. Prepara una imagen identificada y un bundle de migración; la revisión se crea con esa imagen fijada por su huella ([Imagen por huella](/despliegue/imagen-por-huella)). En el flujo de dev, si está habilitado, la migración se aplica antes de actualizar la aplicación. Las condiciones, verificaciones y aprobaciones específicas de cada ambiente se describen en la guía de despliegue y el workflow.
 
 ## Comprobar después
 

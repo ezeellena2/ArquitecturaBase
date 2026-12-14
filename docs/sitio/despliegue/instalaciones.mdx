@@ -1,0 +1,38 @@
+---
+title: "Instalaciones por cliente: lo propio y lo compartido"
+sidebarTitle: "Instalaciones por cliente"
+description: "Qué tiene propio cada instalación de Azure (recursos, Meta, Jira y correo), qué comparte con las demás y cómo comprobar que ninguna use credenciales de otra."
+keywords: ["instalación", "cliente", "credenciales", "Meta", "Jira", "correo", "registry"]
+---
+
+Hasta que exista el multitenant, cada empresa cliente corre en su propia instalación de Azure, separada de dev y de los demás clientes. Esta página resume qué es propio de cada instalación, qué se comparte a propósito y cómo comprobar el aislamiento sin mostrar ningún secreto. El procedimiento completo está en [Producción por cliente](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/produccion-por-cliente.md).
+
+## Qué tiene cada instalación
+
+| Pieza | Propio de la instalación | Compartido |
+| --- | --- | --- |
+| Azure | Grupo de recursos, Container Apps de la Api y de Redis, PostgreSQL, Storage e identidad de GitHub. Un cliente publica con su environment `prod-<cliente>`, que pide la aprobación del titular. | Sólo el registry de imágenes, en el grupo de dev. |
+| Imagen | La revisión corre la imagen fijada por su huella (`@sha256:`), la misma que se probó en dev. | Las imágenes las sube sólo la publicación en dev; los clientes las leen. |
+| Meta (WhatsApp) | Una app publicada, con su System User empleado, su token, su App Secret y su palabra de verificación. | El portfolio del titular. |
+| Jira (Soporte) | Una cuenta de servicio con su token. | El proyecto `SOP`, donde la etiqueta `cliente-<nombre corto>` distingue los pedidos. |
+| Correo | Una casilla con su contraseña: la del dominio del cliente o una Gmail aparte. | Nada. Dev usa la Gmail del titular con su propia contraseña de aplicación. |
+
+Las credenciales de cada cliente se guardan en los user-secrets del titular bajo `Instalaciones:<nombre corto>:`, y las de dev en la raíz. El provisionador las toma de ahí al [reaplicarse](/despliegue/reaplicar-provisionador). Cómo se crea cada una está en [credenciales propias](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación).
+
+## Lo que impide compartir una credencial
+
+Antes de cargar el token de Meta, el App Secret, la palabra de verificación, la contraseña del correo o el token de Jira, `provision-azure.sh` compara cada valor con los de las demás instalaciones, sin mostrarlo. Si otra instalación ya lo tiene, frena con «Cada instalación lleva sus propias credenciales, y estas ya las usa otra» y la nombra.
+
+Al apagar WhatsApp en una instalación (`MODULES_WHATSAPP_ENABLED=false`), el script le quita el número, los datos de su app y sus tres secretos: una instalación sin WhatsApp no guarda un token que alcance un número. La simulación `installation-credentials-script.test.sh` falla si se quita cualquiera de esos controles.
+
+## Lo que queda compartido a propósito
+
+- **El proyecto de Soporte:** todos los clientes crean sus pedidos en `SOP`, así que el token de cada cuenta de servicio puede leer los pedidos de los demás. El titular lo decidió el 14/12/2026, porque ese Jira es sólo suyo; un proyecto por cliente lo cerraría.
+- **El registry:** la identidad de GitHub de dev puede subir imágenes y, por su rol sobre el grupo de dev, también borrarlas. No puede cambiar lo que corre un cliente, porque una huella no se reescribe, pero un borrado dejaría sin imagen la próxima publicación o el arranque de una réplica nueva. [Imagen por huella](/despliegue/imagen-por-huella).
+
+## Cómo comprobarlo
+
+1. La Api y Redis corren una imagen con `@sha256:`. Mirala con `az containerapp show --resource-group <grupo> --name <app> --query "properties.template.containers[0].image"`.
+2. En el registry, la identidad de GitHub de un cliente tiene AcrPull y Reader, sin AcrPush; la de dev, AcrPush y Reader.
+3. Ningún secreto de Meta, correo o Jira se repite entre instalaciones. Compará los valores dentro de un script que no los imprima y que diga sólo qué instalaciones comparten cada uno.
+4. `/health` responde Healthy y un mensaje real de WhatsApp llega a la bandeja de su instalación.

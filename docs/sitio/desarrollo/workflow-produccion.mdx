@@ -8,7 +8,7 @@ description: Elegí una corrida verde y publicá su paquete en el destino autori
 1. Identificá la instalación y el environment correcto. Para producción, revisá las aprobaciones configuradas para ese environment.
 2. Elegí la corrida verde de Dev que contiene el paquete deseado. Si no se especifica una para producción, el workflow busca la última corrida exitosa compatible.
 3. El workflow verifica la procedencia de la corrida y que el artefacto `azure-dev-package` siga disponible. El paquete tiene una retención de 30 días.
-4. La publicación recupera la imagen, el bundle y el manifiesto, comprueba configuración y probes, y aplica las migraciones antes de actualizar la aplicación.
+4. La publicación recupera el bundle y el manifiesto y comprueba configuración y probes. No sube la imagen: la identidad de un cliente sólo lee el registry. Busca allí la huella de la imagen que subió Dev, comprueba que sea la del paquete y crea la revisión por `@sha256:`. Aplica las migraciones antes de actualizar la aplicación. [Imagen por huella](/despliegue/imagen-por-huella).
 5. Revisá el resultado de la ejecución, la revisión de la Container App y las comprobaciones posteriores del ambiente.
 
 ```mermaid

@@ -1,0 +1,40 @@
+---
+title: "Publicar por huella con un registry compartido"
+sidebarTitle: "Imagen por huella"
+description: "Cómo la publicación fija la imagen por su huella @sha256 en dev y en los clientes, quién puede subir al registry compartido y qué pruebas lo protegen."
+keywords: ["registry", "sha256", "huella", "digest", "AcrPull", "publicación"]
+---
+
+Todas las instalaciones toman su imagen del mismo registry de Azure, que vive en el grupo de dev. Una etiqueta se puede volver a subir con otro contenido; la huella `@sha256:` identifica exactamente la imagen que se probó. Por eso cada revisión, en dev y en los clientes, se crea con la huella y nunca con la etiqueta (AB-369).
+
+## Cómo se fija la huella
+
+<Steps>
+  <Step title="Dev arma el paquete">
+    `deploy.yml` prueba y empaqueta la imagen, el bundle de migraciones y un manifiesto con las revisiones del back y del front. El paquete se guarda 30 días.
+  </Step>
+  <Step title="Sólo dev sube la imagen">
+    En `publish-azure.yml`, el paso «Subir la imagen al registry» corre sólo para el environment `dev`. Una promoción a un cliente no sube nada: usa la imagen que ya subió la publicación en dev.
+  </Step>
+  <Step title="La publicación fija la huella">
+    El paso «Fijar la imagen por su huella» calcula la huella de la configuración de la imagen del paquete, busca en el registry la huella de su etiqueta y compara la configuración de ese manifiesto con la del paquete. Si coinciden, la revisión se crea con `<registry>.azurecr.io/<repositorio>@sha256:<huella>`.
+  </Step>
+</Steps>
+
+La publicación frena sin crear la revisión cuando la imagen no está en el registry, cuando la del registry no es la del paquete (por ejemplo, una etiqueta sobrescrita) o cuando se le pide una revisión por etiqueta. Redis también va fijado: el provisionador lo importa al registry por la huella de `REDIS_IMAGE_SOURCE` y crea su revisión con ella.
+
+## Quién puede escribir el registry
+
+| Identidad de GitHub | Rol en el registry | Para qué |
+| --- | --- | --- |
+| Dev | AcrPush y Reader | Subir la imagen de cada publicación en dev. |
+| Cada cliente | AcrPull y Reader, sin AcrPush | Leer la huella para crear su revisión. |
+
+El provisionador asigna estos roles al [reaplicarse](/despliegue/reaplicar-provisionador) y le quita AcrPush a un cliente que lo tenía. La identidad de un cliente no puede sobrescribir lo que usa otro, y ninguna identidad puede cambiar el contenido de una huella. Lo que todavía queda abierto en el registry está en [Instalaciones por cliente](/despliegue/instalaciones).
+
+## Pruebas que lo protegen
+
+- `.github/workflows/publish-azure.test.mjs`, que corre dentro de `publish-azure.yml` antes de publicar: la revisión sólo se crea por huella, y una etiqueta sobrescrita, una imagen que falta o un paquete desconocido no llegan a una revisión.
+- `registry-access-script.test.sh` y `redis-deployment-script.test.sh`, en `tests/ArquitecturaBase.ArchitectureTests`: los roles de dev y de los clientes, y Redis importado y desplegado por huella. Los corre el paso «Probar las simulaciones del provisionador» de `deploy.yml`.
+
+Para ver qué corre una instalación: `az containerapp show --resource-group <grupo> --name <app> --query "properties.template.containers[0].image"`. Una respuesta sin `@sha256:` indica una revisión creada a mano, fuera de la publicación.

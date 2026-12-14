@@ -1,0 +1,45 @@
+---
+title: "Volver a correr el provisionador en una instalación"
+sidebarTitle: "Reaplicar el provisionador"
+description: "Qué conserva y qué cambia provision-azure.sh al correrse sobre una instalación existente, qué variables hay que repetir y cómo comprobar el resultado."
+keywords: ["provision-azure.sh", "provisionador", "reaplicar", "Azure", "variables", "secretos"]
+---
+
+`provision-azure.sh` crea una instalación y también se vuelve a correr sobre una que ya existe: para cambiar una credencial, sumar un rol o una configuración, o aplicar un cambio del propio script. Aplica el estado deseado: lo que no se le pasa queda como está, y lo que se le pasa se vuelve a fijar. Cada corrida necesita el sí del titular, una por instalación.
+
+## Qué hay que repetir en cada corrida
+
+- **Los nombres de la instalación.** Los clientes usan los nombres por defecto. Dev conserva dos viejos y se corre con `PG=psql-arqbase-dev-cus-689638` y `ACA_ENV=cae-arquitecturabase-dev-cus`. Si la Container App ya existe y usa otro entorno u otro PostgreSQL que los de la corrida, el script frena antes de crear nada y dice con qué valores repetirla.
+- **Las banderas de módulos que difieren del valor por defecto.** `MODULES_EXTERNAL_DATABASES_ENABLED` y `MODULES_MCP_ENABLED` valen `false` por defecto: si la instalación los tiene prendidos, pasalos en `true`.
+- **`CUSTOM_DOMAIN`, si la instalación tiene dominio propio.** Sin él, el issuer y los redirect vuelven a la dirección de Azure.
+
+El script usa `--set-env-vars`, que suma variables sin borrar las demás. Si no pasás secretos ni las variables de SMTP, Google, WhatsApp o Soporte, quedan las que la instalación ya tiene. Si `WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID` tiene valor, hay un corte de WhatsApp en curso y el script frena.
+
+## Cómo pasar las credenciales
+
+Las credenciales salen de los user-secrets del titular, bajo `Instalaciones:<nombre corto>:` o en la raíz para dev, y entran al script como variables de entorno del mismo proceso, sin pasar por un archivo ni por la pantalla. Lo que no es secreto, como el servidor y el puerto del correo de un cliente, va en `EXTRA_SETTINGS_FILE`, una línea por opción (`Email__Smtp__Host=…`). Qué variable sale de qué user-secret está en [Publicar en Azure](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/README.md).
+
+## Antes y después
+
+<Steps>
+  <Step title="Foto de antes">
+    Guardá de la Api y de Redis la imagen, la revisión, los nombres de las variables y de los secretos (sin sus valores) y los roles de la identidad de GitHub en el registry.
+  </Step>
+  <Step title="La corrida">
+    Redis pasa a una revisión nueva y su caché queda vacío: es lo esperado. La Api crea una revisión nueva cuando cambia alguna variable.
+  </Step>
+  <Step title="Foto de después">
+    Compará: deberían cambiar sólo los valores que pasaste. Revisá la revisión activa, `/health` y los roles.
+  </Step>
+  <Step title="Si sólo cambiaron secretos">
+    Azure no crea una revisión nueva y avisa que hay que reiniciar («must be restarted»). Reiniciá la revisión activa para que lea los secretos nuevos.
+  </Step>
+</Steps>
+
+<Note>
+Si otra sesión puede estar editando el script en el mismo checkout, corré una copia de un commit: `git show <commit>:docs/deploy/provision-azure.sh`, junto con `external-db-tunnels.py`, el único archivo de su carpeta que lee. Antes mirá `git log <commit>..HEAD` sobre esos dos archivos: el script aplica el estado deseado, y una copia vieja deshace en la instalación lo que se haya agregado después.
+</Note>
+
+## Si falla a mitad de camino
+
+El script se puede repetir. Un `ConnectionResetError` de `az` no siempre significa que no se aplicó: mirá las revisiones antes de repetir. Si frenó por los nombres, no creó nada: repetilo con los valores que indica. La simulación `installation-names-script.test.sh` cubre esa guarda.

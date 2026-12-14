@@ -24,6 +24,16 @@ El script de Azure asigna una etiqueta de instalación `cliente-<nombre corto>` 
 
 Usá una cuenta de servicio propia de cada instalación, limitada al proyecto de soporte y a las operaciones necesarias: consultar, crear, comentar, adjuntar y transicionar cuando corresponda. La configuración documentada usa `read:jira-work` y `write:jira-work`; además de los alcances del token, la cuenta necesita permisos efectivos en el proyecto. Los tokens con alcances de cuentas de servicio usan el gateway de Atlassian. [Cuentas y tokens de servicio](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) y [diagnóstico de 401](https://support.atlassian.com/atlassian-cloud/kb/401-unauthorized-error-when-service-account-accesses-jira-or-confluence-api/).
 
+## Una cuenta por instalación
+
+Cada instalación con Soporte tiene su cuenta de servicio, con el rol «Usuario» de Jira y un token de un año. El esquema de permisos de `SOP` le da cinco permisos: navegar por los proyectos, crear incidencias, desplazar incidencias, añadir comentarios y crear archivos adjuntos. No puede editar ni borrar incidencias. El token de una instalación no sirve en otra, y el script frena si una instalación recibe el token de otra. [Instalaciones por cliente](/despliegue/instalaciones).
+
+Todas las instalaciones crean sus pedidos en el mismo proyecto y la etiqueta los distingue. Por eso el token de cada cuenta puede leer los pedidos de las demás: el titular lo decidió el 14/12/2026, y un proyecto por cliente lo cerraría.
+
+- **Para probar un token**, usá `GET …/rest/api/3/mypermissions?projectKey=SOP` con la cuenta y el token. `/myself` responde 401 aunque el token ande, porque no tiene el alcance `read:me`.
+- **Una cuenta recién creada** puede tardar horas en aparecer en el buscador de usuarios del esquema. Los permisos se dan igual por la API, uno por llamada: `POST /rest/api/3/permissionscheme/<id>/permission` con `holder: {type: "user", parameter: "<accountId>"}`. Con `value` en lugar de `parameter`, Jira responde «null is not a valid account ID». El `accountId` está en la dirección de la cuenta en Administración de Atlassian.
+- **Al cambiar de cuenta**, revocá el token de la cuenta anterior cuando ninguna instalación lo use: Administración de Atlassian muestra cuándo se usó cada token por última vez.
+
 ## Cómo quedó documentado el ambiente de desarrollo
 
 El historial del repositorio registra que el 01/12/2026 se habilitó Soporte en Azure dev con la cuenta de servicio `PedidosDeSoporte`, el proyecto `SOP` y la etiqueta `cliente-dev`. La configuración mapea **Problema** al tipo «Error» y **Mejora** al tipo «Tarea». Se registró un pedido de prueba de cada tipo con capturas y un health check saludable. Es evidencia histórica, no una consulta actual a Jira ni una garantía sobre otra instalación. El historial anota renovar el token antes del **01/12/2027**; verificá el vencimiento efectivo en Atlassian. [Registro de Azure dev](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/deploy/azure-dev.md#comprobaciones-todavía-externas).

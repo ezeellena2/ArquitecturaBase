@@ -27,6 +27,8 @@ flowchart TD
 
 La publicación a Dev se ejecuta sólo en `main`, si `DEV_DEPLOY_ENABLED` está activado y no se trata de la suite de un ticket. El workflow reutilizable valida configuración y probes, comprueba si el paquete quedó superado, autentica con OIDC, aplica migraciones antes de cambiar la aplicación y verifica la revisión y sus endpoints.
 
+Dev es el único destino que sube la imagen al registry compartido. Después, la publicación fija esa imagen por su huella `@sha256:` y crea la revisión con ella, nunca con la etiqueta. Un cliente que la promueve usa la misma huella. [Imagen por huella](/despliegue/imagen-por-huella).
+
 El grupo de concurrencia de Dev conserva una ejecución activa y sólo la última pendiente. Por eso varios pushes seguidos pueden cancelar una ejecución que esperaba: mirá el SHA y el resultado de la última, no sólo el de una ejecución anterior. [Guía de despliegue](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/despliegue.md#el-orden-bundle-después-imagen).
 
 ## Si falla
