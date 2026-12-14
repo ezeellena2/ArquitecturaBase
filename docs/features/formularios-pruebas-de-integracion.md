@@ -102,7 +102,7 @@ Con el mismo escenario, aun confirmando borrar valores, quitar un campo que filt
 
 La captura de mínimo 3 usa PostgreSQL/Redis reales para verificar valores tipados, recibo idempotente, conflicto de replay y pertenencia compuesta del FieldId. No usa el sink/source ficticio de los tests HTTP de WhatsApp.
 
-La captura conversando (AB-338) siembra las versiones con sus modos: sólo la activa, publicada, sin baja ni borrado y con el modo conversación se guarda (no las anteriores a los modos ni las de «Sólo en la app»), queda un registro con su número, sus reglas y sus acciones, y un reintento devuelve el mismo número aunque la opción se haya dado de baja o la versión deje de ofrecerse. Lo que el canal mande como oferta se ignora y la base sólo admite modos conocidos.
+La captura conversando (AB-338) siembra las versiones con sus modos: sólo la activa, publicada, sin baja ni borrado y con el modo conversación se guarda (no las anteriores a los modos ni las de «Sólo en la app»), queda un registro con su número, sus reglas y sus acciones, y un reintento devuelve el mismo número aunque la opción se haya dado de baja o la versión deje de ofrecerse. Lo que el canal mande como oferta se ignora y la base sólo admite modos conocidos. La mudanza (CC-D10) encuentra la versión que hoy se conversa, o ninguna.
 
 La captura de catálogo comprueba que PostgreSQL conserva el mapa ofrecido y devuelve etiquetas, detalles y nombre históricos es/en aun después de editar el catálogo. La migración agrega una columna nullable sin reescribir datos existentes.
 
