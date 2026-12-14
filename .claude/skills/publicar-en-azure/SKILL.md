@@ -38,43 +38,54 @@ los borra al terminar. Agregá las variables propias de la instalación (`INSTAL
 nombre corto del cliente, de 2 a 12 minúsculas y dígitos (por ejemplo `acme`): de ahí salen los nombres de los recursos y
 el environment `prod-<cliente>`, que se ve en el repo público. El nombre que ve la gente se carga en Apariencia.
 
+Las credenciales de Meta, Jira y correo son propias de cada instalación (AB-370). Las de dev están en la raíz de sus
+user-secrets, las mismas que usa la PC. Las de un cliente están bajo `Instalaciones:<instalación>:`, junto con sus datos no
+secretos: los ids de Meta, la cuenta y el proyecto de Jira, y el servidor y el puerto del correo. El bloque toma las de la
+instalación que se corre, nunca las de otra, y el script frena si alguna ya está cargada en otra instalación.
+
 ```bash
 export PATH="/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin:$PATH"
-S="<scratchpad>"
+S="<scratchpad>"; I=<instalación>
 dotnet user-secrets list --json --project src/ArquitecturaBase.Api > "$S/us.json"
-python -I - "$S/us.json" "$S/ai-settings.txt" "$S/env.sh" <<'PY'
+python -I - "$S/us.json" "$S/extra-settings.txt" "$S/env.sh" "$I" <<'PY'
 import sys, json, shlex
 raw = open(sys.argv[1], encoding="utf-8").read()
 d = json.loads(raw[raw.index("{"): raw.rindex("}") + 1])
+own = "" if sys.argv[4] == "dev" else f"Instalaciones:{sys.argv[4]}:"
+extra = [k.replace(":", "__") + "=" + v for k, v in sorted(d.items()) if k.startswith("ArtificialIntelligence:Assistant:")]
+extra += [f"Email__Smtp__{n}={d[own + 'Email:Smtp:' + n]}" for n in ("Host", "Port") if d.get(own + "Email:Smtp:" + n)]
 with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
-    for k, v in sorted(d.items()):
-        if k.startswith("ArtificialIntelligence:Assistant:"):
-            f.write(k.replace(":", "__") + "=" + v + "\n")
-names = {"SMTP_USERNAME": "Email:Smtp:UserName", "SMTP_PASSWORD": "Email:Smtp:Password",
-         "SMTP_FROM_ADDRESS": "Email:Smtp:FromAddress", "SEED_ADMIN_EMAIL": "Seed:AdminEmail",
-         "ALERT_EMAIL": "Seed:AdminEmail", "GOOGLE_CLIENT_ID": "Authentication:Google:ClientId",
-         "GOOGLE_CLIENT_SECRET": "Authentication:Google:ClientSecret",
-         "GOOGLE_PLACES_API_KEY": "ArtificialIntelligence:GooglePlaces:ApiKey",
-         "HELPDESK_JIRA_ACCOUNT_EMAIL": "Helpdesk:Jira:AccountEmail", "HELPDESK_JIRA_API_TOKEN": "Helpdesk:Jira:ApiToken"}
+    f.writelines(line + "\n" for line in extra)
+shared = {"SEED_ADMIN_EMAIL": "Seed:AdminEmail", "ALERT_EMAIL": "Seed:AdminEmail",
+          "GOOGLE_CLIENT_ID": "Authentication:Google:ClientId", "GOOGLE_CLIENT_SECRET": "Authentication:Google:ClientSecret",
+          "GOOGLE_PLACES_API_KEY": "ArtificialIntelligence:GooglePlaces:ApiKey"}
+mine = {"SMTP_USERNAME": "Email:Smtp:UserName", "SMTP_PASSWORD": "Email:Smtp:Password",
+        "SMTP_FROM_ADDRESS": "Email:Smtp:FromAddress", "WHATSAPP_PHONE_NUMBER_ID": "WhatsApp:PhoneNumberId",
+        "WHATSAPP_ACCESS_TOKEN": "WhatsApp:AccessToken", "WHATSAPP_APP_SECRET": "WhatsApp:AppSecret",
+        "WHATSAPP_VERIFY_TOKEN": "WhatsApp:VerifyToken", "WHATSAPP_WABA_ID": "WhatsApp:WabaId",
+        "WHATSAPP_DISPLAY_PHONE_NUMBER": "WhatsApp:DisplayPhoneNumber", "WHATSAPP_META_APP_ID": "WhatsApp:MetaAppId",
+        "WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE": "WhatsApp:SendArgentineMobilesWithoutNine",
+        "HELPDESK_JIRA_BASE_URL": "Helpdesk:Jira:BaseUrl", "HELPDESK_JIRA_PROJECT_KEY": "Helpdesk:Jira:ProjectKey",
+        "HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID": "Helpdesk:Jira:ProblemIssueTypeId",
+        "HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID": "Helpdesk:Jira:ImprovementIssueTypeId",
+        "HELPDESK_JIRA_ACCOUNT_EMAIL": "Helpdesk:Jira:AccountEmail", "HELPDESK_JIRA_API_TOKEN": "Helpdesk:Jira:ApiToken"}
 with open(sys.argv[3], "w", encoding="utf-8", newline="\n") as f:
-    for env, key in names.items():
+    for env, key in [(e, k) for e, k in shared.items()] + [(e, own + k) for e, k in mine.items()]:
         if d.get(key):
             f.write(f"export {env}={shlex.quote(d[key])}\n")
 PY
 rm -f "$S/us.json"; source "$S/env.sh"; rm -f "$S/env.sh"
-INSTALLATION=<instalación> LOCATION=centralus EXTRA_SETTINGS_FILE="$S/ai-settings.txt" \
+INSTALLATION=$I LOCATION=centralus EXTRA_SETTINGS_FILE="$S/extra-settings.txt" \
 AZURE_SUBSCRIPTION_ID=59608b9d-bdb8-466a-a5a3-149fe20a8e2b GITHUB_REPOSITORY=ezeellena2/ArquitecturaBase \
 bash docs/deploy/provision-azure.sh 2>&1 | tr '\r' '\n' | grep -v "Running \.\.\|^WARNING\|^$"
-rm -f "$S/ai-settings.txt"
+rm -f "$S/extra-settings.txt"
 ```
 
-WhatsApp sólo para la instalación dueña del número: sumá al diccionario `WHATSAPP_PHONE_NUMBER_ID` ← `WhatsApp:PhoneNumberId`,
-y lo mismo con `ACCESS_TOKEN`, `APP_SECRET`, `VERIFY_TOKEN`, `WABA_ID`, `DISPLAY_PHONE_NUMBER` y
-`SEND_ARGENTINE_MOBILES_WITHOUT_NINE`. El número de sus user-secrets es el de prueba: dev ya lo tiene (con su webhook
-propio hacia el túnel de la PC) y un cliente lleva siempre su propio número, nunca ése.
+WhatsApp: cada instalación con WhatsApp tiene su app de Meta. La raíz tiene la de dev, con el número de prueba. Un cliente
+lleva siempre su número y su app, nunca ésos.
 
-Soporte (los pedidos al Jira del titular), en la instalación que lo tenga: el correo y el token de la cuenta de servicio
-`PedidosDeSoporte` ya salen del diccionario, y el resto es fijo. Sumá a la línea del script
+Soporte (los pedidos al Jira del titular): cada instalación tiene su cuenta de servicio en `SOP`, con su token. En dev, la
+dirección y el proyecto no están en la raíz, porque la PC no manda a Jira: sumá a la línea del script
 `HELPDESK_JIRA_BASE_URL=https://api.atlassian.com/ex/jira/0caac051-09ee-4d6e-a737-964299043c05 HELPDESK_JIRA_PROJECT_KEY=SOP
 HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID=10016 HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID=10014`. La dirección es la del gateway
 de Atlassian, con el cloudId del sitio: el token de una cuenta de servicio no entra por la del sitio (responde 401). La
@@ -84,14 +95,18 @@ Antes de publicar la fase 3 de Soporte (el video del pedido) en una instalación
 el rol «Storage Blob Delegator» y el CORS de la subida de videos sólo los pone el script
 ([despliegue](../../../docs/guides/despliegue.md)). Como toda corrida, con su sí.
 
-El token vence el 2027-12-01. Para renovarlo, en su Chrome: Administración de Atlassian, en la organización
-`ezequielellena0003` (la que tiene Jira; la otra organización no lo tiene) › Directorio › Cuentas de servicio ›
-`PedidosDeSoporte` › Crear credenciales › Token de API, con un año y sólo `read:jira-work` y `write:jira-work`. Vos lo
-armás hasta «Crear»; él toca «Crear» y «Copiar» y lo guarda con este bloque. Después volvé a correr el script en cada
-instalación con Soporte.
+Cada instalación tiene su cuenta de servicio en Jira: dev, `PedidosDeSoporte`, y cada cliente, la suya. Cada token vence
+al año. Para renovarlo, en su Chrome: Administración de Atlassian, en la organización `ezequielellena0003` (la que tiene
+Jira; la otra organización no lo tiene) › Directorio › Cuentas de servicio › la cuenta › Crear credenciales › Token de
+API, con un año y sólo `read:jira-work` y `write:jira-work`. Vos lo armás hasta «Crear»; él toca «Crear» y «Copiar» y lo
+guarda con este bloque, con la clave de la instalación: `Helpdesk:Jira:ApiToken` para dev y
+`Instalaciones:<instalación>:Helpdesk:Jira:ApiToken` para un cliente. Después volvé a correr el script en esa instalación.
+Una cuenta nueva necesita, además, los cinco permisos de `PedidosDeSoporte` en el esquema de `SOP`: navegar, crear,
+desplazar, comentar y adjuntar. Para probar un token, `GET …/rest/api/3/mypermissions?projectKey=SOP`: `/myself` responde
+401 porque el token no tiene `read:me`.
 
 ```powershell
-$token = Read-Host -AsSecureString "Token (no se ve al pegarlo)"; @{ 'Helpdesk:Jira:ApiToken' = ([Net.NetworkCredential]::new('', $token).Password).Trim() } | ConvertTo-Json | dotnet user-secrets set --project "$HOME\source\repos\ArquitecturaBase\src\ArquitecturaBase.Api"
+$clave = 'Instalaciones:<instalación>:Helpdesk:Jira:ApiToken'; $token = Read-Host -AsSecureString "Token (no se ve al pegarlo)"; @{ $clave = ([Net.NetworkCredential]::new('', $token).Password).Trim() } | ConvertTo-Json | dotnet user-secrets set --project "$HOME\source\repos\ArquitecturaBase\src\ArquitecturaBase.Api"
 ```
 
 ## Después de crear o publicar
