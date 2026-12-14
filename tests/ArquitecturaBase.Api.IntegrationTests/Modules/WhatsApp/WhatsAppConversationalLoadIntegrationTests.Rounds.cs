@@ -48,30 +48,62 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         Assert.Equal(load.ReceiptId, Assert.Single(await OriginsAsync(host, host.ReadOnlyOperator, load.ReceiptId)).SourceReceiptId);
     }
 
-    // MEDIUM 2: five failures and a day since the first, as a file that cannot be acquired: the load pauses with its values and the
-    // conversation goes to a person, who can discard it.
+    // MEDIUM 2: five failures and fifteen minutes since the first, the window of a file that keeps failing: the load pauses with its
+    // values and its receipt, and the conversation goes to a person, who can discard it.
     [Fact]
-    public async Task A_confirmation_that_keeps_failing_gives_up_to_a_person_with_the_load_paused()
+    public async Task A_confirmation_that_keeps_failing_gives_up_to_a_person_after_fifteen_minutes()
     {
-        var sink = new ConversationalLoadRecordSink { Failures = 5 };
+        var sink = new ConversationalLoadRecordSink { Failures = 6 };
         await using var host = await CreateHostAsync(sink);
         var contact = await host.ContactAsync(Ct, automatic: true);
         var load = await SeedLoadAsync(host, contact);
         var confirm = await TapAsync(host, contact, load, WhatsAppConversationalLoadReplyCodec.Confirm);
 
-        for (var failure = 0; failure < 4; failure++) await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessAsync(host, contact));
-        host.Clock.Advance(TimeSpan.FromDays(1));
+        for (var failure = 0; failure < 5; failure++) await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessAsync(host, contact));
+        Assert.Equal(WhatsAppConversationalLoadState.Confirming, (await LoadAsync(host, load.Id)).State);
+        host.Clock.Advance(TimeSpan.FromMinutes(15));
         await ProcessAsync(host, contact);
 
-        Assert.Equal(5, sink.Captures.Count);
+        Assert.Equal(6, sink.Captures.Count);
         var paused = await LoadAsync(host, load.Id);
-        Assert.Equal((WhatsAppConversationalLoadState.Paused, WhatsAppConversationalLoadErrors.ConfirmFailed.Code, true),
-            (paused.State, paused.ReasonCode, paused.ReceiptSpent));
+        Assert.Equal((WhatsAppConversationalLoadState.Paused, WhatsAppConversationalLoadErrors.ConfirmFailed.Code, load.ReceiptId, false, true),
+            (paused.State, paused.ReasonCode, paused.ReceiptId, paused.ReceiptSpent, paused.ReceiptUncertain));
         Assert.Equal("Se rompió la persiana", paused.Values["motivo"]);
         var row = await ContactRowAsync(host, contact);
         Assert.Equal((WhatsAppConversationMode.Manual, WhatsAppConversationalLoadPolicy.ConfirmFailedHandoff), (row.Mode, row.HandoffReasonCode));
         Assert.True(await MarkedAsync(host, confirm));
         Assert.True((await DiscardAsync(host, host.FirstOperator, contact, paused, paused.Revision)).IsSuccess);
+    }
+
+    // The coordinator's review: giving up does not know whether the owner saved the receipt, so it keeps it. Back with the assistant,
+    // «Confirmar» of the same summary repeats it, also after the load's time, and the owner answers the number it saved: no second response.
+    [Fact]
+    public async Task A_confirmation_that_gave_up_after_the_owner_saved_answers_the_same_number_without_another_response()
+    {
+        var sink = new ConversationalLoadRecordSink { FailAfterSaveOnce = true };
+        await using var host = await CreateHostAsync(sink);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var load = await SeedLoadAsync(host, contact);
+        await TapAsync(host, contact, load, WhatsAppConversationalLoadReplyCodec.Confirm);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessAsync(host, contact));
+        sink.Failures = 4;
+        for (var failure = 0; failure < 3; failure++) await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessAsync(host, contact));
+        host.Clock.Advance(TimeSpan.FromMinutes(15));
+        await ProcessAsync(host, contact);
+        var paused = await LoadAsync(host, load.Id);
+        Assert.Equal((WhatsAppConversationalLoadState.Paused, true), (paused.State, paused.ReceiptUncertain));
+
+        host.Clock.Advance(TimeSpan.FromHours(25));
+        Assert.Empty(await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ListExpiredAsync(Ct)));
+        Assert.True(await SetModeAsync(host, contact, paused, WhatsAppConversationMode.Assistant));
+        var again = await TapAsync(host, contact, paused, WhatsAppConversationalLoadReplyCodec.Confirm);
+        await ProcessAsync(host, contact);
+
+        Assert.Equal(6, sink.Captures.Count);
+        Assert.All(sink.Captures, capture => Assert.Equal(load.ReceiptId, capture.SourceReceiptId));
+        var saved = await LoadAsync(host, load.Id);
+        Assert.Equal((WhatsAppConversationalLoadState.Confirmed, 41L), (saved.State, saved.RecordNumber!.Value));
+        Assert.Equal(Saved(41), await ReplyAsync(host, contact, again));
     }
 
     // MEDIUM 2: after a restart, the scan of the contacts finds a load left «confirmando» even when its tap is no longer one to attend.

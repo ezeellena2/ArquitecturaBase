@@ -54,7 +54,8 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
     }
 
     // Step 1: access, files and the receipt. Rule 4: the person can still save from here; rule 2: a file the retention removed leaves the
-    // load before it is confirmed, and the summary that showed it is an old one.
+    // load before it is confirmed, and the summary that showed it is an old one. A receipt whose confirmation gave up is taken again with
+    // the files it sealed: the owner may have saved it, and answers that before reading any file.
     private async Task<WhatsAppConversationalLoadTapResponse> BeginConfirmAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap,
         WhatsAppConversationalLoad load, long revision, DateTime nowUtc, CancellationToken ct)
     {
@@ -62,6 +63,11 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         {
             await replies.NoticeUnavailableAsync(contact, load.Culture, ct);
             return WhatsAppConversationalLoadTapResponse.Answered;
+        }
+        if (load.ReceiptUncertain)
+        {
+            Expect(load.BeginConfirm(revision, tap.Id, tap.WaMessageId, load.ConfirmingFiles, tap.OccurredAtUtc, nowUtc));
+            return WhatsAppConversationalLoadTapResponse.Confirming;
         }
         var gone = await files.ListGoneAsync(contact.Id, load.Files, ct);
         var sealedFiles = gone.Count == 0 ? await files.SealAsync(contact.Id, load.Files, ct) : null;
@@ -88,8 +94,8 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
     }
 
     /// <summary>
-    /// A confirmation that failed is counted; with five failures and a day since the first it gives up: the load pauses with its values
-    /// and the conversation goes to a person, who can discard it. True then.
+    /// A confirmation that failed is counted; with five failures and fifteen minutes since the first it gives up: the load pauses with its
+    /// values and its receipt, and the conversation goes to a person, who can discard it. True then.
     /// </summary>
     public bool RegisterFailure(WhatsAppContact contact, WhatsAppConversationalLoad load, Guid receiptId)
     {

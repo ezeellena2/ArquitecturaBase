@@ -17,6 +17,7 @@ internal sealed class WhatsAppConversationalLoadConfiguration : IEntityTypeConfi
         builder.Ignore(load => load.Files);
         builder.Ignore(load => load.IsActive);
         builder.Ignore(load => load.IsFinished);
+        builder.Ignore(load => load.ReceiptUncertain);
         builder.Ignore(load => load.ConfirmingFiles);
         builder.Property(load => load.State).HasConversion<string>().HasMaxLength(16);
         builder.Property(load => load.Culture).HasMaxLength(2);

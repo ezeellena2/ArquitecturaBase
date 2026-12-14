@@ -807,4 +807,5 @@
   <data name="WhatsApp.ConversationalLoad.LinkChanged" xml:space="preserve"><value>La cuenta de la conversación cambió.</value></data>
   <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>La respuesta no se pudo guardar después de varios intentos y la sigue una persona.</value></data>
   <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Los formularios no pudieron guardar la respuesta ahora.</value></data>
+  <data name="WhatsApp.ConversationalLoad.ReceiptInUse" xml:space="preserve"><value>El resumen sigue vigente con su recibo: se confirma como está.</value></data>
 </root>

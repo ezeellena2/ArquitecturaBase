@@ -20,7 +20,8 @@ internal sealed class WhatsAppConversationalLoadReader(ApplicationDbContext db) 
             .OrderBy(load => load.ContactId).Select(load => load.ContactId).Take(limit).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> ListExpiredContactsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) =>
+        // A receipt whose confirmation gave up keeps its sealed files and does not expire (ReceiptUncertain): the owner may have saved it.
         await Loads().Where(load => (load.State == WhatsAppConversationalLoadState.InProgress || load.State == WhatsAppConversationalLoadState.Paused)
-                && load.ExpiresAtUtc <= nowUtc)
+                && load.ExpiresAtUtc <= nowUtc && load.ConfirmingFilesJson == null)
             .OrderBy(load => load.ExpiresAtUtc).ThenBy(load => load.Id).Select(load => load.ContactId).Take(limit).ToListAsync(cancellationToken);
 }

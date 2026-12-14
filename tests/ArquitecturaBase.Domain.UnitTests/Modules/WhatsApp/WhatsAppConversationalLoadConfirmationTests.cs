@@ -4,7 +4,8 @@ namespace ArquitecturaBase.Domain.UnitTests.Modules.WhatsApp;
 
 /// <summary>
 /// AB-365, the adversarial review: what the capture of a receipt depends on is sealed when the receipt is taken, a rejected revision
-/// is spent, the expiry is the tap's time, and a confirmation that keeps failing gives up with the pattern of the files.
+/// is spent, the expiry is the tap's time, and a confirmation that keeps failing gives up with the window of the files, keeping a
+/// receipt the owner may have saved.
 /// </summary>
 public sealed class WhatsAppConversationalLoadConfirmationTests
 {
@@ -100,22 +101,71 @@ public sealed class WhatsAppConversationalLoadConfirmationTests
     }
 
     [Fact]
-    public void A_confirmation_that_keeps_failing_gives_up_with_five_failures_and_a_day_and_pauses_the_load()
+    public void A_confirmation_that_keeps_failing_gives_up_with_five_failures_and_fifteen_minutes_and_keeps_its_receipt()
     {
         var load = Confirming();
-        var receipt = load.ReceiptId;
+        var (receipt, revision, sealedFiles) = (load.ReceiptId, load.Revision, load.ConfirmingFiles);
 
         for (var failure = 0; failure < 4; failure++) Assert.False(load.RegisterConfirmFailure(receipt, Now).Value);
-        Assert.False(load.RegisterConfirmFailure(receipt, Now.AddHours(1)).Value);
+        Assert.False(load.RegisterConfirmFailure(receipt, Now.AddMinutes(14)).Value);
         Assert.Equal(5, load.ConfirmFailureCount);
-        Assert.True(load.RegisterConfirmFailure(receipt, load.ConfirmFirstFailureAtUtc!.Value.AddDays(1)).Value);
+        Assert.True(load.RegisterConfirmFailure(receipt, Now.AddMinutes(15)).Value);
 
-        Assert.True(load.GiveUpConfirming(receipt, Now.AddDays(1)).IsSuccess);
-        Assert.Equal(WhatsAppConversationalLoadState.Paused, load.State);
-        Assert.True(load.ReceiptSpent);
+        Assert.True(load.GiveUpConfirming(receipt, Now.AddMinutes(15)).IsSuccess);
+        // The owner may have saved it: the receipt is not spent and its files stay sealed for the next «Confirmar».
+        Assert.Equal((WhatsAppConversationalLoadState.Paused, revision, receipt, false, true),
+            (load.State, load.Revision, load.ReceiptId, load.ReceiptSpent, load.ReceiptUncertain));
+        Assert.Equal(sealedFiles, load.ConfirmingFiles);
         Assert.Equal(WhatsAppConversationalLoadErrors.ConfirmFailed.Code, load.ReasonCode);
         Assert.Equal("Persiana", load.Values["motivo"]);
-        Assert.True(load.Discard(Guid.NewGuid(), Now.AddDays(1)).IsSuccess);
+        Assert.True(load.Discard(Guid.NewGuid(), Now.AddMinutes(15)).IsSuccess);
+        Assert.False(load.ReceiptUncertain);
+    }
+
+    [Fact]
+    public void A_receipt_whose_confirmation_gave_up_is_confirmed_again_as_it_was_sealed()
+    {
+        var load = GaveUp();
+        var (receipt, revision, sealedFiles) = (load.ReceiptId, load.Revision, load.ConfirmingFiles);
+        Assert.True(load.Resume());
+        var other = sealedFiles.Select(file => file with { Sha256 = new string('b', 64) }).ToArray();
+
+        Assert.Equal(WhatsAppConversationalLoadErrors.InvalidValues, load.BeginConfirm(revision, Tap, "wamid.again", other, Now, Now).Error);
+        Assert.True(load.BeginConfirm(revision, Tap, "wamid.again", sealedFiles, Now, Now).IsSuccess);
+
+        Assert.Equal((WhatsAppConversationalLoadState.Confirming, receipt, revision), (load.State, load.ReceiptId, load.Revision));
+        Assert.True(load.Confirm(receipt, Guid.NewGuid(), 8, Now).IsSuccess);
+        Assert.False(load.ReceiptUncertain);
+    }
+
+    [Fact]
+    public void A_receipt_that_may_be_saved_is_never_replaced_by_another_revision()
+    {
+        var load = GaveUp();
+        Assert.True(load.Resume());
+
+        Assert.Equal(WhatsAppConversationalLoadErrors.ReceiptInUse, load.Reissue(Now, 24).Error);
+        Assert.Equal(WhatsAppConversationalLoadErrors.ReceiptInUse, load.Propose(load.Values, load.Files, Now, 24).Error);
+        Assert.Equal(WhatsAppConversationalLoadErrors.ReceiptInUse, load.RemoveFiles([load.Files[0].MessageId], Now, 24).Error);
+    }
+
+    [Fact]
+    public void A_receipt_that_may_be_saved_does_not_expire_and_its_summary_still_confirms_after_its_time()
+    {
+        var load = GaveUp();
+        var late = load.ExpiresAtUtc.AddHours(1);
+
+        Assert.False(load.Expire(late));
+        Assert.True(load.Resume());
+        Assert.True(load.BeginConfirm(load.Revision, Tap, "wamid.late", load.ConfirmingFiles, late, late).IsSuccess);
+    }
+
+    [Fact]
+    public void Only_a_refused_revision_is_shown_again_with_another_receipt()
+    {
+        var load = WithPhoto();
+
+        Assert.Equal(WhatsAppConversationalLoadErrors.ReceiptInUse, load.Reissue(Now, 24).Error);
     }
 
     [Fact]
@@ -143,6 +193,14 @@ public sealed class WhatsAppConversationalLoadConfirmationTests
     {
         var load = WhatsAppConversationalLoad.Start(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, "es", Now, 24);
         Assert.True(load.Propose(new Dictionary<string, string> { ["motivo"] = "Persiana" }, [new(Field, 0, Guid.NewGuid(), "photo")], Now, 24).IsSuccess);
+        return load;
+    }
+
+    private static WhatsAppConversationalLoad GaveUp()
+    {
+        var load = Confirming();
+        for (var failure = 0; failure < 5; failure++) load.RegisterConfirmFailure(load.ReceiptId, Now.AddMinutes(failure * 4));
+        Assert.True(load.GiveUpConfirming(load.ReceiptId, Now.AddMinutes(16)).IsSuccess);
         return load;
     }
 

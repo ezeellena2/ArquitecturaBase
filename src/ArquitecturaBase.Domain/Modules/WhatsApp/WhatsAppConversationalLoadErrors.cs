@@ -17,4 +17,5 @@ public static class WhatsAppConversationalLoadErrors
     public static readonly Error LinkChanged = Error.Conflict("WhatsApp.ConversationalLoad.LinkChanged", "The account of the conversation changed.");
     public static readonly Error ConfirmFailed = Error.Conflict("WhatsApp.ConversationalLoad.ConfirmFailed", "The confirmation kept failing and a person takes it.");
     public static readonly Error OwnerUnavailable = Error.Conflict("WhatsApp.ConversationalLoad.OwnerUnavailable", "The forms could not save the response now.");
+    public static readonly Error ReceiptInUse = Error.Conflict("WhatsApp.ConversationalLoad.ReceiptInUse", "The summary is still current with its receipt.");
 }
