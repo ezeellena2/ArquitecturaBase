@@ -394,6 +394,26 @@ public sealed class WhatsAppConversationalLoadTurnTests
         Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, outgoing => !outgoing.IsAssistantHandoff);
     }
 
+    [Fact]
+    public async Task With_an_agent_the_turn_of_the_load_reads_every_message_not_answered_since_the_last_answer()
+    {
+        var arranged = await BuildAsync("es urgente");
+        arranged.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
+            new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+        var latest = arranged.Host.Reader.Source!.OccurredAtUtc;
+        arranged.History.Messages.AddRange([
+            new(latest.AddMinutes(-9), WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "Hola"),
+            new(latest.AddMinutes(-8), WhatsAppMessageDirection.Outbound, WhatsAppMessageOrigin.Assistant, WhatsAppMessageKind.Text, "Falta *Qué pasó*."),
+            new(latest.AddSeconds(-10), WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "Se rompió la persiana"),
+            new(latest, WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "es urgente"),
+        ]);
+        arranged.Host.Context.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var work = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+
+        Assert.Equal("Se rompió la persiana\nes urgente", work.Value!.Operation!.Text);
+    }
+
     // A confirmation that gave up without knowing whether it was saved: the load paused with its receipt, back with the assistant.
     private static async Task<Arranged> UncertainAsync()
     {
@@ -406,7 +426,7 @@ public sealed class WhatsAppConversationalLoadTurnTests
     }
 
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch, Proposals Proposals,
-        WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox)
+        WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox, FakeWhatsAppAssistantAgentReader Agents, FakeWhatsAppAssistantHistoryReader History)
     {
         public Guid ContactId => Host.Context.Contact.Id;
     }
@@ -422,10 +442,11 @@ public sealed class WhatsAppConversationalLoadTurnTests
     {
         var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var agents = new FakeWhatsAppAssistantAgentReader();
+        var history = new FakeWhatsAppAssistantHistoryReader();
         var clock = host.Context.Clock;
         var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, clock, host.Conversation,
             host.Messages, new WhatsAppAssistantTerminalFixture().Policy, new(host.Reader, agents, clock),
-            WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, new FakeWhatsAppAssistantHistoryReader()));
+            WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
         var contact = host.Context.Contact;
         var now = clock.GetUtcNow().UtcDateTime;
         var load = WhatsAppConversationalLoad.Start(contact.Id, Definition, Version, contact.UserId!.Value, contact.LinkRevision, "es", now, 24);
@@ -444,7 +465,7 @@ public sealed class WhatsAppConversationalLoadTurnTests
         host.Conversation.Outgoing.Clear();
         host.Reader.Source = host.Reader.Source! with { Body = said };
         contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
-        return new(host, dispatch, proposals, load, Guid.Empty, outbox);
+        return new(host, dispatch, proposals, load, Guid.Empty, outbox, agents, history);
     }
 
     private static Task<Result> CompleteAsync(Arranged arranged, string intent, params (Guid FieldId, string? Value, string? Heard)[] changes) =>

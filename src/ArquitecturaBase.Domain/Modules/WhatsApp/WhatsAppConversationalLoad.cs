@@ -362,11 +362,15 @@ public sealed class WhatsAppConversationalLoad : Entity
         return true;
     }
 
-    /// <summary>Back to the assistant, the load goes on from its latest summary: same revision, same buttons, same expiry.</summary>
+    /// <summary>
+    /// Back to the assistant, the load goes on from its latest summary: same revision, same buttons, same expiry; its interpreted messages
+    /// count from the start again (CC-D7).
+    /// </summary>
     public bool Resume()
     {
         if (State != WhatsAppConversationalLoadState.Paused) return false;
         State = WhatsAppConversationalLoadState.InProgress;
+        InterpretedCount = 0;
         return true;
     }
 

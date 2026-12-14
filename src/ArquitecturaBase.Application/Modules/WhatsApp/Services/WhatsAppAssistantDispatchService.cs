@@ -117,11 +117,20 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         }
         var work = Work(row, latest!, true);
+        // AB-338, E4: with an agent, the load's turn reads the whole burst, which the general turn reads in its history.
+        if (WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)))
+            && work.Operation is { } operation && await automatic.BurstTextAsync(contactId, latest!.OccurredAtUtc, ct) is { } burst)
+            work = work with { Operation = operation with { Text = burst } };
         if (recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
             && !await automatic.HasOfferCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct))
             work = work with { RecoverOnly = true };
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);
     }
+
+    // What the person wrote for a load's turn: the burst it read, or the message alone.
+    private async Task<string?> SaidAsync(Guid contactId, Guid sourceMessageId, CancellationToken ct) =>
+        await reader.FindSourceAsync(contactId, sourceMessageId, ct) is { } source
+            ? await automatic.BurstTextAsync(contactId, source.OccurredAtUtc, ct) ?? source.Body : null;
 
     // AB-338, E4: the answer to a load's proposal is queued under the lock of the contact, in the caller's unit of work, while the
     // reference still makes the request of the latest message, as any other turn.
@@ -315,7 +324,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         // AB-338, E4: a load's proposal is made of the load outside; it is applied in the one unit of work below.
         var loadPlan = proposals.LoadTurns is { } loadTurns && original.State == WhatsAppAssistantRequestState.Pending && selectedDefinition is null
             && outcome.IsSuccess && WhatsAppConversationalLoadTurnPolicy.Handles(outcome.Value)
-            ? await loadTurns.PrepareAsync(original, outcome.Value, (await reader.FindSourceAsync(contactId, original.SourceMessageId, ct))?.Body, ct)
+            ? await loadTurns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct)
             : null;
         Result<WhatsAppAssistantTerminalResponse?>? terminal = null;
         // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.

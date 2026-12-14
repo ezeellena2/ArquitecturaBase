@@ -80,4 +80,18 @@ public sealed class WhatsAppConversationalLoadTurnTests
     private static WhatsAppAssistantRequest Automatic() =>
         WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
             Guid.CreateVersion7(), WhatsAppAssistantRequestKind.Automatic, 3, 7, "{load-context}", Now, Now.AddHours(1));
+
+    [Fact]
+    public void Back_from_a_person_the_load_counts_its_interpreted_messages_from_the_start()
+    {
+        var load = WhatsAppConversationalLoad.Start(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 3, "es", Now, 24);
+        for (var count = 0; count < 20; count++) Assert.True(load.CountInterpreted(20));
+        Assert.False(load.CountInterpreted(20));
+
+        Assert.True(load.Pause());
+        Assert.True(load.Resume());
+
+        Assert.Equal(0, load.InterpretedCount);
+        Assert.True(load.CountInterpreted(20));
+    }
 }

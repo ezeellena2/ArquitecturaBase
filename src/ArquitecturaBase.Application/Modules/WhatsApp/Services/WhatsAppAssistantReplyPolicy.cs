@@ -42,6 +42,26 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     /// at most 15 s since the first one of the burst, so it answers the whole burst (the history brings it). Without an agent the
     /// assistant answers as before.
     /// </summary>
+    /// <summary>
+    /// AB-338, E4: with an agent, a load's turn reads every message the person wrote since the last answer, as the general turn reads
+    /// them in its history: their texts, one per line, up to the latest. Null without an agent or with only the latest.
+    /// </summary>
+    public async Task<string?> BurstTextAsync(Guid contactId, DateTime latestUtc, CancellationToken ct)
+    {
+        if (await agents.FindMainAsync(ct) is null) return null;
+        var recent = await history.ListMessagesAsync(contactId, latestUtc.AddDays(-1), BurstMessages, ct);
+        var texts = new List<string>();
+        foreach (var message in recent.Where(message => message.OccurredAtUtc <= latestUtc).Reverse())
+        {
+            if (message.Direction != WhatsAppMessageDirection.Inbound) break;
+            if (!string.IsNullOrWhiteSpace(message.Body)) texts.Insert(0, message.Body);
+        }
+        return texts.Count > 1 ? string.Join('\n', texts) : null;
+    }
+
+    // The most messages of a burst a load's turn reads, as the history of the general turn.
+    private const int BurstMessages = 10;
+
     public async Task<bool> WaitsForBurstAsync(Guid contactId, DateTime latestUtc, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;

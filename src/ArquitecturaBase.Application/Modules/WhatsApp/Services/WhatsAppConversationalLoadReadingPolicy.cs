@@ -23,7 +23,8 @@ internal sealed class WhatsAppConversationalLoadReadingPolicy(IStructuredConvers
         var names = named
             .GroupBy(file => file.FieldId)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.OrderBy(file => file.Position).Select(file => file.Name)]);
+        // A load never proposed is at its first revision.
         return await proposals.ProposeAsync(new StructuredConversationProposalRequest(load.DefinitionId, load.VersionId, load.ActorUserId, load.Culture,
-            load.Values, names, changes), cancellationToken);
+            load.Values, names, changes) { Starting = load.Revision == 1 }, cancellationToken);
     }
 }
