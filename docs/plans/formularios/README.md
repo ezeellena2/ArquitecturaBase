@@ -432,6 +432,28 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
       `Number`): hace falta decidir si el puerto los suma. Cancelada y vencida nombran el formulario, que hoy el toque no lee.
     - En el front, cuando haya tablero: el campo del tope en «Límites» y los textos de los motivos `loadInterpretedLimit` y
       `loadAskedPerson`, que hoy se ven como «Lo derivó el asistente».
+  - **Parte 3, del 2026-12-14** (AB-368): corregido de la revisión `5ba95142f` (recibo incierto, cancelar sin prometer),
+    `6cd6ce48c` (archivos preguntados, «(revisá)» contra lo escrito, «(cambió)» en lo deducido, escape y sangría, más de 4.096,
+    más de seis mensajes deriva), `e180cbb79` (opción inicial con `Starting`, catálogos de más de 200, «No tomé» sólo de lo
+    cambiado, lectura sin lo oculto, `NotStorable`), `cae2d6957` (la ráfaga con agente, el tope al volver de una persona) y
+    `GetBySourceAsync` con el ordinal 0; diseño del front `b86ca4a6`. **Queda para la parte 4** (la sesión se cerró por contexto
+    y cupo): el toque `FORM_LOAD_ANSWER:` decodificado por el servidor sin el modelo (el id lleva pregunta y valor; el despacho
+    devuelve el trabajo sin operación y lo completa como `CompleteConfiguredAsync`; uno viejo contesta como botón viejo), la nota
+    de cancelación en el ordinal libre, y B1 a B3 (empezar desde la propuesta, CC-D10 con el resumen, los textos de guardada con
+    número, enlace y aprobación, y los que nombran el formulario), con sus pruebas: un `FORM_LOAD_ANSWER:` viejo y el turno
+    general completo después de `Reinterpret`. Para B1: candidatos y validación leen `FormSelectionReader.Assistant()`
+    (`Sendable()`), que deja afuera una versión sólo conversando, y un ofrecimiento se cuenta en `CountOffersAsync` por la
+    salida del Flow, así que una carga que empieza tiene que sumarse ahí; el turno general está en el tope de 16 definiciones.
+  - **Revisión adversarial del segundo corte** (chat de diseño, 2026-12-14), lo que pidió: Alta: con el
+    recibo incierto el resumen no muestra cambios («no cambio nada», texto fijo). Medias: `document` como archivo; «(por defecto)»
+    mientras nadie la cambió, y vaciarla si es opcional; «(revisá)» en todo valor que no esté tal cual en lo escrito durante la
+    carga, con el formato escapado y las líneas largas indentadas; la ráfaga con agente lee todos los mensajes sin atender; el
+    tope se reinicia al volver de la atención manual; faltantes y «No tomé…» partidos en 4.096; `FORM_LOAD_ANSWER:` decodificado por
+    el servidor (uno viejo contesta como botón viejo); cancelar con el recibo incierto no promete «no guardé nada»; catálogos de más
+    de 200 opciones y acentos preguntan en vez de elegir; `GetBySourceAsync` con varios mensajes. Bajas: más de seis mensajes deriva
+    con un log, la lectura sin lo oculto por `ShowWhen`, «Confirmar» sólo sin obligatorias faltando (también fotos), la nota de
+    cancelación en el ordinal libre, «(cambió)» también en lo deducido, sin «No tomé» cuando el servidor sacó el valor, y un texto
+    no guardable no es `TooLong`.
 
 - [ ] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
   quitar y reemplazar, cupo y archivo ilegible. Pruebas de audio antes y después de una foto, varios mensajes, cancelar durante
