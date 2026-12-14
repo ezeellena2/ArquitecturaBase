@@ -34,7 +34,7 @@ Si el número tiene ruteo de conversaciones, la app nueva no recibe mensajes mie
     Corré el provisionador con el token, el App Secret, la palabra y `WHATSAPP_META_APP_ID` de la app nueva. Desde la revisión que crea se acepta lo de la app nueva, también lo que Meta reintenta.
   </Step>
   <Step title="Sacar la app vieja">
-    Con su token, `DELETE /<WABA_ID>/subscribed_apps` y el webhook propio del número vacío (`override_callback_uri` en blanco dentro de `webhook_configuration`). Después quitale la cuenta del cliente a su System User, revocá sus tokens y renová su App Secret si otra instalación sigue usando esa app.
+    Con su token, primero vaciá el webhook propio del número (`override_callback_uri` en blanco dentro de `webhook_configuration`) y después desconectala con `DELETE /<WABA_ID>/subscribed_apps`. Comprobá con `GET /<WABA_ID>/subscribed_apps` que ya no figure: en el pase del 14/12/2026, vaciar el webhook propio después del `DELETE` la volvió a dejar suscripta, y hubo que repetirlo. Después quitale la cuenta del cliente a su System User, revocá sus tokens y renová su App Secret si otra instalación sigue usando esa app.
   </Step>
   <Step title="Comprobar con un mensaje real">
     El mensaje llega a la bandeja, la instalación contesta y **Configuración › WhatsApp** muestra la app nueva.

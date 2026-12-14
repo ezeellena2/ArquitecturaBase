@@ -80,9 +80,11 @@ que se rechace en el medio llega con los reintentos.
    por las dos apps; lo de la nueva se rechaza y Meta lo reintenta.
 4. Correr el script con el token, el App Secret, la palabra de verificación y `WHATSAPP_META_APP_ID` de la app nueva. Desde
    la revisión nueva se acepta lo de la app nueva, también lo que Meta reintenta.
-5. Sacar la app vieja: su webhook propio del número (`override_callback_uri` vacío, con su token) y su suscripción
-   (`DELETE /<WABA_ID>/subscribed_apps`). Después, quitarle la cuenta al System User viejo y renovar el App Secret de la app
-   vieja si la sigue usando otra instalación.
+5. Sacar la app vieja, en este orden y con su token: primero su webhook propio del número (`override_callback_uri` vacío)
+   y después su suscripción (`DELETE /<WABA_ID>/subscribed_apps`). Comprobar con `GET /<WABA_ID>/subscribed_apps` que ya no
+   figure: el 14/12, vaciar el webhook propio después del `DELETE` la volvió a dejar suscripta y hubo que repetirlo.
+   Después, quitarle la cuenta al System User viejo y renovar el App Secret de la app vieja si la sigue usando otra
+   instalación.
 6. Comprobar con un mensaje real: llega a la bandeja, la instalación contesta y la zona «Conexión» muestra la app nueva.
 
 ### 2. Crear la instalación
