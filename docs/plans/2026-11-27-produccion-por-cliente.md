@@ -415,10 +415,10 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      - `BackgroundPollingTests` (y sus casos de control en `BackgroundPollingControls`): ningún `IHostedService` o `BackgroundService` propio usa `Task.Delay` ni `PeriodicTimer`, ni queda vivo fuera de `*Startup` salvo los dos lectores explícitos de `Channel` en memoria (`HelpdeskFailureBackgroundService` y `ArcaCompanyRobotBackgroundService`); en Application, `Task.Delay` sólo se admite en los `*RoundService` de Wolverine y en la espera acotada dentro del POST activo (`HelpdeskRequestService.WaitForTicketAsync`, H14);
      - `WolverineHealthCheck` en `/health` (`Healthy` normal, `Degraded` si `wolverine.wolverine_dead_letters` tiene mensajes o si el almacenamiento falla, sin degradar `/alive` y cacheado 60 s sobre `TimeProvider`, H14), más prueba de cero líneas de log `Information` en vueltas ociosas (`WolverineHealthTests`);
      - documentación actualizada en [backend.md](../architecture/backend.md) y en las reglas funcionales (`identidad`, `inteligencia-artificial`, `soporte`, `arca` y `whatsapp`);
-   - pendiente tras el push (en Azure):
-     - sacar el parche del log (`Logging__LogLevel__<categoría>=Warning` en las cuatro categorías de las tres instalaciones);
-     - publicar en dev y medir en Container Apps las cuatro métricas por minuto (`Requests`, `CpuPercentage`, `RxBytes` y `Replicas`), el volumen del log y el paso a tarifa quieta;
-     - decidir H3 (`TypeLoadMode.Static`) con esa medición.
+   - en Azure, después del push:
+     - el parche del log ya no está en ninguna de las tres instalaciones;
+     - medido 18 h en las dos instalaciones de clientes el 13 y el 14/12 (paso 13 de la [revisión integral](../reviews/2026-12-12-claude-revision-integral.md), M1): el log en reposo quedó en cero, pero ningún minuto bajó de 0,01 vCPU y la CPU sube con la vida del proceso. Sigue en [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373);
+     - H3, pendiente de la decisión del titular: con esa medición se recomienda mantener `Dynamic`. El arranque cuesta 8 a 12 vCPU·s y la primera respuesta de WhatsApp, unos 3 s más.
 8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301)): lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
 
 ### Lo que dejó la revisión de Antigravity
