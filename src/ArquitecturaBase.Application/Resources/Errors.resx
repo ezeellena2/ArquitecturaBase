@@ -385,6 +385,7 @@
   <data name="Forms.Entry.Unavailable" xml:space="preserve"><value>El formulario se dio de baja y ya no se puede cargar.</value></data>
   <data name="Forms.Entry.QuestionNotFound" xml:space="preserve"><value>La pregunta no tiene catálogo en esta versión.</value></data>
   <data name="Forms.Record.CatalogItemInactive" xml:space="preserve"><value>Una opción se dio de baja. La respuesta no se guardó. Podés mandar otro formulario.</value></data>
+  <data name="Forms.Record.ConversationUnavailable" xml:space="preserve"><value>El formulario ya no se completa conversando así. La respuesta no se guardó.</value></data>
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Revisá la cuenta: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Revisá la CUIT o CUIL: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>Este comprobante ya se cargó en otra respuesta con los mismos datos. No se guarda de nuevo.</value></data>

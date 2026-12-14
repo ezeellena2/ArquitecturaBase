@@ -24,7 +24,7 @@ IClientCapabilitySource aporta identificadores instalados. Settings los compone 
 
 `IStructuredFormSource` aporta selección neutral al canal: destinatario e idioma resueltos por servidor, formularios publicados que el asistente puede mandar (`ListAssistantFormsAsync`, vacío apagado) y aclaración real por propuesta auténtica y destinatario con pregunta fija y referencias con etiquetas del dueño. El núcleo aporta fallback apagado (`TryAddSingleton`) y BusinessForms lo reemplaza verificando permisos y su lector SQL activo, sin intérprete de payloads opcionales en el núcleo.
 
-IStructuredRecordSink y IStructuredRecordSource son los puertos neutrales de captura/lectura de registros por un canal; el núcleo aporta fallbacks apagados y BusinessForms los reemplaza sólo cuando está instalado. No aceptar tipos de proveedor ni payloads JSON brutos.
+IStructuredRecordSink y IStructuredRecordSource son los puertos neutrales de captura/lectura de registros por un canal; el núcleo aporta fallbacks apagados y BusinessForms los reemplaza sólo cuando está instalado. No aceptar tipos de proveedor ni payloads JSON brutos. `IStructuredRecordSink.CaptureConversationAsync` (AB-338) guarda lo cargado conversando: el dueño arma la oferta, comprueba que la versión siga ofrecida para conversar y devuelve el error con su pregunta e ítem.
 
 `IStructuredRecordOriginSource` aporta origen histórico por lote para la planilla y el detalle. Se consume como colección opcional; sin adaptadores, el origen queda sin información. Sólo DTO neutral, actor y recibos opacos: sin consultas del módulo consumidor a tablas de otro módulo.
 

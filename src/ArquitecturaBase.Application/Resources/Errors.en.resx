@@ -385,6 +385,7 @@
   <data name="Forms.Entry.Unavailable" xml:space="preserve"><value>The form was deactivated and can no longer be loaded.</value></data>
   <data name="Forms.Entry.QuestionNotFound" xml:space="preserve"><value>The question has no catalog in this version.</value></data>
   <data name="Forms.Record.CatalogItemInactive" xml:space="preserve"><value>An option was deactivated. The response was not saved. You can send another form.</value></data>
+  <data name="Forms.Record.ConversationUnavailable" xml:space="preserve"><value>This form can no longer be completed by chatting this way. The response was not saved.</value></data>
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Check the account: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Check the CUIT or CUIL: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>This receipt was already loaded in another response with the same data. It is not saved again.</value></data>

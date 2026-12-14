@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 
@@ -33,4 +34,13 @@ public interface IBusinessFormRecordCaptureService
     Task<StructuredRecordCaptureResponse> CaptureDocumentAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken);
 
     Task<StructuredRecordCaptureResponse?> FindExistingDocumentAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records a response loaded conversing through a channel (AB-338), of a version still offered to converse. Its offer is rebuilt by the
+    /// server, so it stays out of the replay; <paramref name="unoffered"/> is why that offer could not be built, rejected on its question.
+    /// </summary>
+    Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, Error? unoffered,
+        CancellationToken cancellationToken);
+
+    Task<StructuredRecordCaptureResponse?> FindExistingConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken);
 }

@@ -12,6 +12,8 @@ public interface IFormRecordRepository
     Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormVersion?> GetVersionAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> ExistsPublishedAsync(Guid versionId, CancellationToken cancellationToken);
+    /// <summary>Whether this version is loaded conversing now: the active one of a form neither deactivated nor deleted, with that mode.</summary>
+    Task<bool> ExistsConversationVersionAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken);
     Task LockCatalogAsync(Guid catalogId, CancellationToken cancellationToken);
     /// <summary>The followed rows of the history of catalog fields of a form, for the catalogs given.</summary>
     Task<IReadOnlyList<BusinessFormRecordCatalogField>> ListCatalogFieldHistoryAsync(Guid definitionId, IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);

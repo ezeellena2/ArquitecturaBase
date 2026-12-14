@@ -158,6 +158,7 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
     public Task<BusinessFormCaptureReceipt?> GetReceiptAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<bool> ExistsPublishedAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<bool> ExistsConversationVersionAsync(Guid definitionId, Guid versionId, CancellationToken ct) => throw new NotSupportedException();
     public Task LockCatalogAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<BusinessFormRecordCatalogField>> ListCatalogFieldHistoryAsync(Guid definitionId, IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => throw new NotSupportedException();
     public void Add(BusinessFormRecordCatalogField field) => throw new NotSupportedException();

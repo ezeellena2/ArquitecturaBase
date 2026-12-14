@@ -172,6 +172,16 @@ internal sealed class FakeRecordRepository(BusinessFormDefinition definition, Bu
     public Task<BusinessFormDefinition?> GetDefinitionAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<BusinessFormDefinition?>(id == definition.Id ? definition : null);
     public Task<BusinessFormVersion?> GetVersionAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<BusinessFormVersion?>(id == version.Id ? version : null);
     public Task<bool> ExistsPublishedAsync(Guid versionId, CancellationToken cancellationToken) => Task.FromResult(versionId == version.Id);
+    /// <summary>Whether the version is still offered to converse (the query itself is checked against PostgreSQL).</summary>
+    public bool ConversationOffered { get; set; } = true;
+    public List<(Guid DefinitionId, Guid VersionId)> ConversationReads { get; } = [];
+    public Action? OnReadConversation { get; set; }
+    public Task<bool> ExistsConversationVersionAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken)
+    {
+        ConversationReads.Add((definitionId, versionId));
+        OnReadConversation?.Invoke();
+        return Task.FromResult(ConversationOffered);
+    }
     public List<BusinessFormRecordFile> FileReferences { get; } = [];
     public List<BusinessFormTask> Tasks { get; } = [];
     /// <summary>Stored metadata of the files a correction may keep, by file.</summary>

@@ -20,6 +20,12 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
     public Task<StructuredRecordCaptureResponse> CaptureAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
         CaptureAsync(request, CaptureMode.Channel, null, cancellationToken);
 
+    public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, Error? unoffered,
+        CancellationToken cancellationToken) => CaptureAsync(request, CaptureMode.Conversation, null, cancellationToken, unoffered);
+
+    public Task<StructuredRecordCaptureResponse?> FindExistingConversationAsync(StructuredRecordCaptureRequest request,
+        CancellationToken cancellationToken) => FindExistingAsync(request, CaptureMode.Conversation, null, cancellationToken);
+
     public Task<StructuredRecordCaptureResponse> CaptureEntryAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
         CaptureAsync(request, CaptureMode.Entry, null, cancellationToken);
 
@@ -41,12 +47,12 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
     public Task<StructuredRecordCaptureResponse?> FindExistingDocumentAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
         FindExistingAsync(request, CaptureMode.Document, null, cancellationToken);
 
-    // How a response arrives: through a channel, loaded in the app (also a correction) or a received document a reviewer passed to its form
-    // (task 7), which is not a response loaded in the app: the inbox gives its origin.
-    private enum CaptureMode { Channel, Entry, Document }
+    // How a response arrives: through a channel, loaded in the app (also a correction), a received document a reviewer passed to its form
+    // (task 7), which is not a response loaded in the app: the inbox gives its origin; or loaded conversing through a channel (AB-338).
+    private enum CaptureMode { Channel, Entry, Document, Conversation }
 
     private async Task<StructuredRecordCaptureResponse> CaptureAsync(StructuredRecordCaptureRequest request, CaptureMode mode, FormRecordCorrection? correction,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Error? unoffered = null)
     {
         OperationLog.Handling(logger, "CaptureBusinessFormRecord");
         if (request.SourceReceiptId == Guid.Empty || request.ActorUserId == Guid.Empty
@@ -74,7 +80,7 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
             ? Result.Failure<IReadOnlyList<PreparedFormFile>>(FormRecordErrors.InvalidResponse)
             : await fileRecorder.PrepareAsync(request, cancellationToken);
         var result = (await unitOfWork.ExecuteInTransactionAsync(
-            ct => CaptureCoreAsync(request, mode, correction, prepared, ct), CommitPolicy.OnSuccess, cancellationToken)).Value;
+            ct => CaptureCoreAsync(request, mode, correction, prepared, unoffered, ct), CommitPolicy.OnSuccess, cancellationToken)).Value;
         if (result.State == "Completed") OperationLog.Handled(logger, "CaptureBusinessFormRecord");
         else OperationLog.Failed(logger, "CaptureBusinessFormRecord", result.ErrorCode ?? FormRecordErrors.InvalidResponse.Code);
         return result;
@@ -140,7 +146,7 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         : await guard.CanCaptureAsync(request.ActorUserId, ct);
 
     private async Task<Result<StructuredRecordCaptureResponse>> CaptureCoreAsync(StructuredRecordCaptureRequest request, CaptureMode mode,
-        FormRecordCorrection? correction, Result<IReadOnlyList<PreparedFormFile>> prepared, CancellationToken ct)
+        FormRecordCorrection? correction, Result<IReadOnlyList<PreparedFormFile>> prepared, Error? unoffered, CancellationToken ct)
     {
         await records.LockSourceReceiptAsync(request.SourceReceiptId, ct);
         var fingerprint = Fingerprint(request, mode, correction);
@@ -159,6 +165,9 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
             return Reject(request, fingerprint, FormRecordErrors.AuthorizationChanged.Code);
 
         await records.LockDefinitionAsync(request.DefinitionId, ct);
+        // AB-338: a conversation sends nothing sealed, so the version must still be offered to converse when it is saved.
+        if (mode == CaptureMode.Conversation && !await records.ExistsConversationVersionAsync(request.DefinitionId, request.VersionId, ct))
+            return Reject(request, fingerprint, FormRecordErrors.ConversationUnavailable.Code);
         var definition = await records.GetDefinitionAsync(request.DefinitionId, ct);
         var version = await records.GetVersionAsync(request.VersionId, ct);
         if (definition is null || version is null || version.DefinitionId != request.DefinitionId
@@ -186,6 +195,11 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
         if (prepared.IsFailure && !HasMultipart(request))
             return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
+        if (unoffered is not null)
+        {
+            var (fieldId, row) = FormEntryCatalogPolicy.Rejected(unoffered);
+            return Reject(request, fingerprint, unoffered.Code, fieldId, row);
+        }
         var offers = request.Catalogs ?? [];
         if (!FilesFit(schema, request, kept) || !OffersFit(schema, offers))
             return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
@@ -309,6 +323,7 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
             Answers = request.Answers.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new { pair.Key, pair.Value }),
         });
         if (mode == CaptureMode.Entry) canonical += "app";
+        else if (mode == CaptureMode.Conversation) canonical += "conversation";
         // A received document's offer is rebuilt by the server too, for whoever sent it: its replay compares what the reviewer sent.
         else if (mode == CaptureMode.Document) canonical += "document";
         else if (request.Catalogs is { Count: > 0 }) canonical += JsonSerializer.Serialize(request.Catalogs.OrderBy(offer => offer.FieldId));

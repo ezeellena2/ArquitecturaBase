@@ -11,6 +11,9 @@ internal sealed class UnavailableStructuredRecordSink : IStructuredRecordSink
         return Task.FromResult(new StructuredRecordCaptureResponse("Unavailable", null, null, null));
     }
 
+    public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
+        CaptureAsync(request, cancellationToken);
+
     public Task<StructuredRecordCaptureResponse?> FindExistingReceiptAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -12,6 +12,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -78,6 +79,15 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
     }
 
     public IFormEntryService Service => _provider.GetRequiredService<IFormEntryService>();
+    internal FormConversationCapturePolicy Conversation => _provider.GetRequiredService<FormConversationCapturePolicy>();
+    /// <summary>What the capture conversing received, with the reason its offer could not be built.</summary>
+    public List<(StructuredRecordCaptureRequest Request, Error? Unoffered)> Conversations { get; } = [];
+    public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, Error? unoffered, CancellationToken ct)
+    {
+        Conversations.Add((request, unoffered));
+        return Task.FromResult(Captured);
+    }
+    public Task<StructuredRecordCaptureResponse?> FindExistingConversationAsync(StructuredRecordCaptureRequest request, CancellationToken ct) => Task.FromResult(Existing);
     public Guid FieldId => Catalogs.FieldId;
 
     public BusinessFormCatalogItem AddItem(string text, int position, string? detail = null, BusinessFormCatalogItem? answer = null, string? value = null)

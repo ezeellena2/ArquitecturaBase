@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,9 @@ internal sealed class FormRecordRepository(ApplicationDbContext dbContext) : IFo
     public Task<bool> ExistsPublishedAsync(Guid versionId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormPublicationOperation>().AnyAsync(value => value.VersionId == versionId
             && value.State == FormPublicationState.Published, cancellationToken);
+    public Task<bool> ExistsConversationVersionAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
+        FormOfferableVersionQuery.ConversationVersions(dbContext)
+            .AnyAsync(value => value.Id == versionId && value.DefinitionId == definitionId, cancellationToken);
     public async Task<IReadOnlyList<BusinessFormRecordCatalogField>> ListCatalogFieldHistoryAsync(Guid definitionId, IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken) =>
         await dbContext.Set<BusinessFormRecordCatalogField>().Where(value => value.DefinitionId == definitionId && catalogIds.Contains(value.CatalogId)).ToListAsync(cancellationToken);
     public void Add(BusinessFormRecordCatalogField field) { dbContext.RequireTransaction(); dbContext.Set<BusinessFormRecordCatalogField>().Add(field); }

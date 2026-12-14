@@ -52,6 +52,9 @@ internal sealed class CapturingStructuredRecordPort(StructuredFormCheckRequest s
     public Task<StructuredRecordCaptureResponse?> FindExistingReceiptAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(_rejections.GetValueOrDefault(request.SourceReceiptId));
 
+    public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     internal IStructuredRecordSource Source(IPermissionService permissions) => new ReadSource(this, permissions);
 
     private sealed class ReadSource(CapturingStructuredRecordPort owner, IPermissionService permissions) : IStructuredRecordSource

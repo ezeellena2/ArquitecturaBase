@@ -236,6 +236,18 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     private static string Cell(CanonicalFormField group, CanonicalFormField question, int row) =>
         $"answers.{group.FieldId:D}.{row.ToString(CultureInfo.InvariantCulture)}.{question.FieldId:D}";
 
+    /// <summary>The question, and in the block its item from 0, an error of <see cref="OffersAsync"/> goes to.</summary>
+    internal static (Guid? FieldId, int? Row) Rejected(Error error)
+    {
+        var path = (error as ValidationError)?.Errors.Keys.FirstOrDefault()?.Split('.');
+        return path switch
+        {
+            [_, var question] => (Guid.ParseExact(question, "D"), null),
+            [_, _, var row, var question] => (Guid.ParseExact(question, "D"), int.Parse(row, CultureInfo.InvariantCulture)),
+            _ => (null, null),
+        };
+    }
+
     // The offer of a catalog question with the options chosen in it, for the person whose data its filters use. An error goes to
     // field: given the option that does not correspond, or null when the whole list does not.
     private async Task<Result<(StructuredFormCatalogOffer Offer, FormPersonRecipientDataRow? PersonData)>> OfferAsync(Guid recipient,
