@@ -344,9 +344,10 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     (`StructuredConversationQuestion`) trae el `FieldId`. Acordado al cerrar E3: la propuesta lleva el `FieldId`, como las
     demás herramientas del asistente, y E4 lo traduce a la clave.
   - **Revisión del 2026-12-14:** el reintento de «confirmando» manda los archivos sellados al tomar el recibo, así que el
-    dueño contesta lo que guardó sin leer la copia; cinco fallas en un día pausan la carga y la pasan a una persona; un rechazo
-    gasta el resumen y E4 muestra otro con `Reissue`; si Formularios no puede tomarla ahora, el mismo resumen vuelve a probar;
-    un archivo toma su tipo en la versión nueva, y el toque espera el turno anterior sin reemplazarlo.
+    dueño contesta lo que guardó sin leer la copia; cinco fallas en 15 minutos pausan la carga y la pasan a una persona sin
+    gastar el recibo, que ninguna revisión reemplaza (`ReceiptUncertain`: el próximo «Confirmar» lo repite); un rechazo gasta el
+    resumen y sólo entonces E4 muestra otro con `Reissue`; si Formularios no puede tomarla ahora, el mismo resumen vuelve a
+    probar; un archivo toma su tipo en la versión nueva, y el toque espera el turno anterior sin reemplazarlo.
   - **Para E6:** una composición con la captura real de Formularios, que una prueba de WhatsApp no puede escribir
     (`ModuleBoundaryTests`).
 - [x] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
