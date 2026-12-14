@@ -51,7 +51,9 @@
 #                            y el token de la cuenta de servicio de la instalación, que no alcanza los pedidos de otra. El
 #                            token va como secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
 #   LOCATION, RG y los nombres de abajo tienen valores por defecto; los que deben ser únicos en Azure llevan un sufijo
-#   derivado de la suscripción, así una segunda corrida encuentra los mismos recursos.
+#   derivado de la suscripción, así una segunda corrida encuentra los mismos recursos. Una instalación con otros nombres
+#   los pasa en cada corrida (dev, PG y ACA_ENV: README.md): si su Container App usa otro entorno u otro PostgreSQL que
+#   los de la corrida, el script frena antes de crear nada y nombra los que usa (AB-372).
 set -euo pipefail
 
 # Git Bash convierte en rutas de Windows los argumentos que empiezan con «/» (los IDs de recursos y el -subj de
@@ -166,6 +168,34 @@ random_b64() { openssl rand -base64 "$1" | tr -d '\n'; }
 random_pg_password() { printf '%s%s' "$(random_hex 16)" "$(random_hex 8 | tr 'a-f' 'A-F')"; }
 
 az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+# Al volver a correr sobre una instalación que ya existe, los nombres de la corrida tienen que ser los de sus recursos:
+# con otros, el script crearía un entorno vacío al lado del real y le cambiaría la revisión a Redis antes de frenar en
+# PostgreSQL, como en dev sin sus PG y ACA_ENV (AB-372). Antes de crear nada se comparan con los que usa su Container App.
+log "Nombres de la instalación: entorno $ACA_ENV y PostgreSQL $PG"
+if exists az containerapp show --resource-group "$RG" --name "$APP"; then
+  names_in_use=() names_to_pass=()
+  app_environment=$(az containerapp show --resource-group "$RG" --name "$APP" --query properties.managedEnvironmentId \
+    --output tsv)
+  environment_id="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/managedEnvironments/$ACA_ENV"
+  # Azure no distingue mayúsculas en los IDs y a veces los devuelve en minúsculas.
+  if [[ "${app_environment,,}" != "${environment_id,,}" ]]; then
+    names_in_use+=("el entorno ${app_environment##*/}") names_to_pass+=("ACA_ENV=${app_environment##*/}")
+  fi
+  # La conexión lleva la contraseña: de ella sólo se toma el servidor, y no se muestra.
+  database_host='(^|;)Host=([^.;]+)'
+  app_database=$(az containerapp secret list --resource-group "$RG" --name "$APP" --show-values \
+    --query "[?name=='db-connection'].value | [0]" --output tsv)
+  if [[ "$app_database" =~ $database_host ]] && [[ "${BASH_REMATCH[2],,}" != "${PG,,}" ]]; then
+    names_in_use+=("el servidor PostgreSQL ${BASH_REMATCH[2]}") names_to_pass+=("PG=${BASH_REMATCH[2]}")
+  fi
+  unset app_database
+  if ((${#names_to_pass[@]})); then
+    echo "La instalación ya existe con otros nombres que los de esta corrida: su Container App $APP usa" \
+      "${names_in_use[0]}${names_in_use[1]:+ y ${names_in_use[1]}}. Volvé a correr el script con ${names_to_pass[*]};" \
+      "no se creó nada." >&2
+    exit 1
+  fi
+fi
 for namespace in Microsoft.App Microsoft.OperationalInsights Microsoft.ContainerRegistry Microsoft.DBforPostgreSQL \
   Microsoft.Storage Microsoft.ManagedIdentity Microsoft.Insights; do
   az provider register --namespace "$namespace" --wait --only-show-errors

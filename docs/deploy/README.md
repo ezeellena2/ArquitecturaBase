@@ -116,6 +116,9 @@ grupo, el environment y el redirect de Google.
   intento fallido deja el nombre del servidor ocupado un rato: `PG=` elige otro.
 - **Un secreto mal guardado** (por ejemplo, la conexión de una base que no llegó a crearse) se borra antes de volver a
   correr el script: él sólo agrega los que faltan.
+- **Una instalación con otros nombres:** dev lleva `PG` y `ACA_ENV` propios (arriba). Si la Container App usa otro
+  entorno u otro servidor PostgreSQL que los de la corrida, el script frena antes de crear nada y dice con qué valores
+  volver a correrlo. Sin esa guarda (AB-372), una corrida en dev sin ellos creó un entorno vacío al lado del real.
 - **Google Places:** la clave del navegador (restringida por referencia) no sirve desde un servidor y la Api lo registra
   como `Ai.Places.ConfigurationInvalid`.
 - **Asistente:** la clave de OpenAI no viaja con el script; sin los perfiles calificados tampoco anda aunque la clave esté.
