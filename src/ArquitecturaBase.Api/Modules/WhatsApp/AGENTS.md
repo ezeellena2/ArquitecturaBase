@@ -13,6 +13,8 @@ Antes de tocar esto, leé [`docs/features/whatsapp.md`](../../../../docs/feature
 
 - `WhatsAppChatsController` expone las siete rutas de bandeja, historial, lectura, respuesta, consulta propia, revisión propia por `requestId` y revisión por el id de la salida (cualquiera con send, H2), con read y send al escribir. `WhatsAppChatModeController` conserva el PUT de modo y pide sesión; su servicio exige Send para Manual o ConfigureAssistant para Assistant, sin agregar lectura ni el permiso del otro destino. El resultado200 informa modo/revisión y el hecho observado de un envío del asistente ya iniciado. No hay una política OR genérica. 202 en enviar confirma cola durable, no entrega. Las rutas desaparecen al apagar mensajería.
 
+- `WhatsAppChatLoadsController` (AB-338, CC8-A): `GET api/whatsapp/chats/{id}/load` (read; los valores sólo con `formrecords.read`) y `POST …/load/{loadId}/discard` (read y send, `expectedRevision`, 204 o 409), de la [carga conversacional](../../../../docs/features/whatsapp.md#la-vista-del-operador-cc8-a-e4-ab-367).
+
 - El webhook conserva contrato y autenticación por firma; las rutas de perfil usan sesión y las reglas del área.
 - Los contratos sensibles sobrescriben `ToString()`. El rate limit y los errores mantienen las garantías del borde.
 - Las rutas del módulo se inventarían y prueban en sus partes; no introducirlas en el registro o inventario del núcleo.

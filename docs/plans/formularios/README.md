@@ -384,6 +384,11 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - la vista del operador (CC8) con sus permisos y su revocación;
   - los topes.
 
+  **La vista del operador, programada el 2026-12-14** ([AB-367](https://ezequielellena0003.atlassian.net/browse/AB-367)), sin
+  ofrecer y para revisión adversarial: la franja, «Ver la carga», «Descartar la carga», el toque en pausa y la respuesta guardada
+  ([reglas](../../features/whatsapp.md#la-vista-del-operador-cc8-a-e4-ab-367)). El puerto de lectura es
+  `IStructuredConversationSource`. La hora del resumen de un toque sólo se conoce para la revisión actual.
+
   Hoy cada problema estructural sale como `Forms.Record.InvalidResponse`. Para decir por qué no se tomó un dato («no es
   una opción», «no es una fecha»), E4 suma los códigos que use, en `FormRecordErrors`.
 
