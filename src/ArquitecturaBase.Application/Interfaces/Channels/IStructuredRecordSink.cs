@@ -16,4 +16,12 @@ public interface IStructuredRecordSink
     /// permission keeps no receipt, so it is decided again.
     /// </summary>
     Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// CC-D10 (AB-338): after a conversation's capture was refused because its version is no longer conversed, the version the form is
+    /// conversed in now, with the answers and the questions with files of the load that follow in it; null when none is. The owner
+    /// decides what follows by the identity of its questions. Without an owner that knows, none: the load is not saved (rule 5).
+    /// </summary>
+    Task<StructuredConversationVersionMove?> FindConversationMoveAsync(Guid definitionId, Guid versionId, IReadOnlyDictionary<string, string> answers,
+        IReadOnlyCollection<Guid> fileFieldIds, CancellationToken cancellationToken) => Task.FromResult<StructuredConversationVersionMove?>(null);
 }
