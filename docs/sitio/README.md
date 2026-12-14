@@ -19,3 +19,5 @@ La captura `registro-escena.jpg` muestra la ruta real `/registro` desde la entra
 Las capturas `forms-editor-*`, `forms-publication-confirm-*`, `form-overview-active-*`, `rules-g1-*` y `forms-chat-send-*` provienen de las evidencias de `forms.spec.ts`, `formOverview.spec.ts`, `formRules.spec.ts` y `chatForms.spec.ts`. Inspeccioná las imágenes regeneradas antes de copiarlas: los estados y el idioma del destinatario son parte de cada escena simulada.
 
 Las capturas `cw10-correction-*` y `cw11-dialog-*` provienen de la evidencia de `formAmendments.spec.ts`: representan corrección y anulación simuladas. Revisá sus textos y efectos contra las reglas vigentes antes de actualizar la guía.
+
+Las capturas `form-entry-keep-saved-*` y `forms-publication-blocked-*` proceden de las evidencias de carga y publicación del front. Muestran el aviso de una respuesta simulada y una comprobación bloqueada, respectivamente; ninguna prueba un envío externo.

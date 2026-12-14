@@ -14,3 +14,11 @@ El módulo de WhatsApp conecta la aplicación con el canal de atención. Las per
 Para usarlo, una persona administradora debe configurar la conexión y los permisos. Si un mensaje no sale o un formulario no está disponible, revisá el estado de la conexión y los detalles registrados para la operación antes de reintentar.
 
 Más información: [reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md) y [configuración local](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/whatsapp-en-local.md).
+
+## Revisar el estado de la conexión
+
+![Configuración de WhatsApp con problemas de conexión](/imagenes/whatsapp-settings-degraded-es-1440.png)
+
+*Escena de prueba con número, credenciales y estados ficticios; no representa una conexión real con Meta.*
+
+Una persona con permisos puede abrir **Administración › Configuración › WhatsApp** y revisar el estado de la conexión. En el ejemplo se señalan un token vencido y una plantilla que no está en Meta. Corregí la configuración correspondiente y usá **Volver a comprobar**; revisá el resultado antes de intentar operar nuevamente.
