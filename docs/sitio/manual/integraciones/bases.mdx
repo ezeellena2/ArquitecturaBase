@@ -20,6 +20,12 @@ La conexión está orientada a lectura; un resultado sin verificar no demuestra 
 
 ## Interpretar la prueba
 
+![Resultados de prueba de conexiones a bases externas](/imagenes/external-databases-tested-es-1440.png)
+
+*Escena de prueba con destinos y resultados simulados; no comprueba una conexión real.*
+
+En el listado, **Última prueba** y **Probada** muestran el resultado y el momento de la comprobación. El ejemplo distingue una prueba exitosa, una conexión sin probar, permisos de escritura y un destino que no responde. Revisá el resultado de la conexión que modificaste y repetí la prueba cuando corresponda.
+
 La prueba comprueba los permisos efectivos del usuario en el servidor y en las bases que puede abrir. Si detecta permisos de escritura, ejecución o administración, informa que el usuario tiene permisos de escritura. Si no puede verificar todas las bases o encuentra servidores vinculados que no puede descartar, informa que la lectura no pudo verificarse.
 
 Una prueba exitosa tiene una vigencia de 24 horas para las lecturas. Cambiar la conexión invalida el resultado anterior. La prueba no ve permisos especiales dados a `public` sobre objetos de sistema de SQL Server; quien administra ese servidor debe revisarlos.
