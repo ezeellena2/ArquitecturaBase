@@ -700,6 +700,9 @@ public sealed partial class WhatsAppFlowReplyServiceTests
         public bool ThrowOnNextCapture { get; set; }
         public bool AlwaysThrow { get; set; }
         public List<StructuredRecordCaptureResponse> Results { get; } = [];
+        public Task<StructuredConversationVersionMove?> FindConversationMoveAsync(Guid definitionId, Guid versionId,
+            IReadOnlyDictionary<string, string> answers, IReadOnlyCollection<Guid> fileFieldIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public Task<StructuredRecordCaptureResponse> CaptureConversationAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public Task<StructuredRecordCaptureResponse> CaptureAsync(StructuredRecordCaptureRequest request, CancellationToken cancellationToken)

@@ -9,6 +9,9 @@ public interface IFormEntryReader
     /// <summary>A form that is not deleted, with the requested published version or, without one, the active one; null if the form does not exist.</summary>
     Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken);
 
+    /// <summary>The version of a form that is loaded conversing now (AB-338): its active one with that mode; null when none is.</summary>
+    Task<FormEntryVersionRow?> FindConversationVersionAsync(Guid definitionId, CancellationToken cancellationToken);
+
     /// <summary>The metadata of the named catalogs, including inactive catalogs used in historical response groups.</summary>
     Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 

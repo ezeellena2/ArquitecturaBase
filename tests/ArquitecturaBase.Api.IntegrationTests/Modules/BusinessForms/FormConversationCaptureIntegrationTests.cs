@@ -79,6 +79,29 @@ public sealed partial class FormResponseEndpointsTests
     }
 
     [Theory]
+    [InlineData("replaced", true)]
+    [InlineData("replacedByAppOnly", false)]
+    [InlineData("deactivated", false)]
+    public async Task A_load_moves_to_the_version_conversed_now(string change, bool moves)
+    {
+        var actorId = await ConversationActorAsync();
+        var field = Field("shortText", required: true);
+        var form = await SeedConversationFormAsync(actorId, [field], FormChannelModes.Conversation);
+        var next = await ChangeConversationFormAsync(actorId, form.DefinitionId, field, change);
+        using var scope = factory.Services.CreateScope();
+
+        var move = await scope.ServiceProvider.GetRequiredService<IStructuredRecordSink>().FindConversationMoveAsync(
+            form.DefinitionId, form.VersionId, new Dictionary<string, string> { [field.Key] = "answer" }, [], Ct);
+
+        if (!moves) Assert.Null(move);
+        else
+        {
+            Assert.Equal(next, move!.VersionId);
+            Assert.Equal("answer", move.Answers[field.Key]);
+        }
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(4)]
     public async Task The_database_keeps_only_known_channel_modes(int modes)

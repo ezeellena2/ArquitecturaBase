@@ -23,5 +23,5 @@ public interface IStructuredRecordSink
     /// decides what follows by the identity of its questions. Without an owner that knows, none: the load is not saved (rule 5).
     /// </summary>
     Task<StructuredConversationVersionMove?> FindConversationMoveAsync(Guid definitionId, Guid versionId, IReadOnlyDictionary<string, string> answers,
-        IReadOnlyCollection<Guid> fileFieldIds, CancellationToken cancellationToken) => Task.FromResult<StructuredConversationVersionMove?>(null);
+        IReadOnlyCollection<Guid> fileFieldIds, CancellationToken cancellationToken);
 }

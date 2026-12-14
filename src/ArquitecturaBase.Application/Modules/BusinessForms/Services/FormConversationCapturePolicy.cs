@@ -40,7 +40,7 @@ internal sealed class FormConversationCapturePolicy(IBusinessFormRecordCaptureSe
 
     // The options chosen in catalog questions, loose and by item of the block, from the answers in the capture's shape. What cannot be
     // read is not offered: the capture rejects it.
-    private static (Dictionary<Guid, IReadOnlyList<Guid>> Chosen, List<IReadOnlyDictionary<Guid, Guid>> Items) Chosen(
+    internal static (Dictionary<Guid, IReadOnlyList<Guid>> Chosen, List<IReadOnlyDictionary<Guid, Guid>> Items) Chosen(
         FormVersionSchema schema, IReadOnlyDictionary<string, string> answers)
     {
         var chosen = new Dictionary<Guid, IReadOnlyList<Guid>>();

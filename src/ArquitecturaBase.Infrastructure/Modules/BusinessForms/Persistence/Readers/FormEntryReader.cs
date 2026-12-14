@@ -26,6 +26,12 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
             }).SingleOrDefaultAsync(cancellationToken);
     }
 
+    public Task<FormEntryVersionRow?> FindConversationVersionAsync(Guid definitionId, CancellationToken cancellationToken) =>
+        FormOfferableVersionQuery.ConversationVersions(dbContext).Where(version => version.DefinitionId == definitionId)
+            .Select(version => new FormEntryVersionRow(version.Id, version.Number, version.NameJson!, version.SubmitLabelJson!,
+                version.Culture!, version.SchemaJson))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await dbContext.Set<BusinessFormCatalog>().AsNoTracking().Where(catalog => ids.Contains(catalog.Id))
             .Select(catalog => new FormCatalogSourceRow(catalog.Id, catalog.NameJson, catalog.Kind.ToString(), catalog.Revision,

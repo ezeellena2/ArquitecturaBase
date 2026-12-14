@@ -33,6 +33,9 @@ internal sealed class FormResponseEntryDouble : IFormEntryReader, IFormEntryManu
     public Task<FormEntryDefinitionRow?> FindDefinitionAsync(Guid definitionId, Guid? versionId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task<FormEntryVersionRow?> FindConversationVersionAsync(Guid definitionId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<IReadOnlyList<FormCatalogSourceRow>> ListCatalogSourcesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormCatalogSourceRow>>([]);
 

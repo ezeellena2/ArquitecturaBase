@@ -97,6 +97,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListFormRecordsRequest>, ListFormRecordsRequestValidator>());
         services.TryAddScoped<FormRecordCaptureGuard>();
         services.TryAddScoped<FormConversationCapturePolicy>();
+        services.TryAddScoped<FormConversationMovePolicy>();
         services.TryAddScoped<FormRecordCaptureOriginPolicy>();
         services.TryAddScoped<FormRecordRepetitionPolicy>();
         services.TryAddScoped<BusinessFormFileRecorder>();
