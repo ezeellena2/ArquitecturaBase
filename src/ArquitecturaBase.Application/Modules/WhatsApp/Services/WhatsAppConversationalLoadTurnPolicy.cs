@@ -53,8 +53,9 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             || load.LoadId != payload.LoadId || load.Revision != payload.Revision) return WhatsAppAssistantErrors.StateConflict;
         if (payload.Intent is WhatsAppConversationalLoadIntents.Cancel or WhatsAppConversationalLoadIntents.CancelAndAsk
             or WhatsAppConversationalLoadIntents.HandOff) return new WhatsAppConversationalLoadTurnPlan(proposal.Id, payload, null, new Dictionary<Guid, string>(), new HashSet<Guid>());
-        // Only a change carries values: another intent reads the load as it is.
-        IReadOnlyList<StructuredConversationChange> changes = payload.Intent == WhatsAppConversationalLoadIntents.Change
+        // Only a change carries values: another intent reads the load as it is, and so does a change over a receipt the owner may have
+        // saved, which no other revision replaces.
+        IReadOnlyList<StructuredConversationChange> changes = payload.Intent == WhatsAppConversationalLoadIntents.Change && !load.ReceiptUncertain
             ? [.. payload.Changes.Select(change => new StructuredConversationChange(change.FieldId, change.Value))] : [];
         var made = await readings.ProposeAsync(load, changes, ct);
         if (made is null) return WhatsAppAssistantErrors.Unavailable;
@@ -87,14 +88,14 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         switch (plan.Payload.Intent)
         {
             case WhatsAppConversationalLoadIntents.Cancel:
-                Expect(load.Cancel(null, nowUtc));
-                return Answer(contact, row, plan.ProposalId, [new(Text("LoadCancelled", culture))], -1);
+                var cancelled = Cancelled(load, nowUtc);
+                return Answer(contact, row, plan.ProposalId, [new(cancelled)], -1);
             case WhatsAppConversationalLoadIntents.CancelAndAsk:
-                Expect(load.Cancel(null, nowUtc));
+                var told = Cancelled(load, nowUtc);
                 // The note goes in the last place of the load's answer, which no reply of the general turn takes.
                 var note = WhatsAppAssistantRequest.CreateLoadMessage(row, Guid.CreateVersion7(), WhatsAppAssistantRequest.MaxLoadMessages - 1, nowUtc);
                 requests.Add(note);
-                if (Answer(contact, note, plan.ProposalId, [new(Text("LoadCancelled", culture))], -1) != WhatsAppConversationalLoadTurnResult.Answered)
+                if (Answer(contact, note, plan.ProposalId, [new(told)], -1) != WhatsAppConversationalLoadTurnResult.Answered)
                     return WhatsAppConversationalLoadTurnResult.Stale;
                 // ADR 0039: the same message waits for the general turn; its contact's entry wakes up with this unit of work.
                 outbox.Publish(new WhatsAppInboundPending(contact.Id));
@@ -113,10 +114,13 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         {
             WhatsAppConversationalLoadIntents.Unsure => Text("LoadAskCancel", culture, form),
             WhatsAppConversationalLoadIntents.OtherForm => Text("LoadOtherForm", culture, form),
+            // The summary as it was sealed: «Confirmar» repeats that receipt and the owner answers what it saved.
+            _ when load.ReceiptUncertain => Text("LoadReceiptUncertain", culture),
             _ => NotTaken(made, culture),
         };
         var missing = Missing(made, load);
-        var summary = missing.Count == 0 || plan.Payload.Intent is WhatsAppConversationalLoadIntents.Unsure or WhatsAppConversationalLoadIntents.OtherForm
+        var summary = missing.Count == 0 || load.ReceiptUncertain
+            || plan.Payload.Intent is WhatsAppConversationalLoadIntents.Unsure or WhatsAppConversationalLoadIntents.OtherForm
             || missing.All(line => FileTypes.Contains(line.Type));
         var messages = summary
             ? WhatsAppConversationalLoadTextPolicy.Summary(form, lead, Lines(made, before, plan, changed), culture)
@@ -217,6 +221,14 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out var value) && value == pair.Value);
 
     private static string Text(string key, string culture, params object[] values) => WhatsAppConversationalLoadReplyPolicy.Text(key, culture, values);
+
+    // Cancelled with words. A confirmation that gave up may have been saved, so the text does not say that nothing was.
+    private static string Cancelled(WhatsAppConversationalLoad load, DateTime nowUtc)
+    {
+        var uncertain = load.ReceiptUncertain;
+        Expect(load.Cancel(null, nowUtc));
+        return Text(uncertain ? "LoadCancelledUncertain" : "LoadCancelled", load.Culture);
+    }
 
     // The load was read under the same lock: a refusal here is a bug, not a rule of the business.
     private static void Expect(Result result)

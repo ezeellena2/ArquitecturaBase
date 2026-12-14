@@ -45,8 +45,10 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         if (revision != load.Revision || load.ReceiptSpent) return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadReplaced", culture), ct);
         if (action == WhatsAppConversationalLoadReplyCodec.Cancel)
         {
+            // A confirmation that gave up may have been saved: the text does not say that nothing was.
+            var cancelled = load.ReceiptUncertain ? "LoadCancelledUncertain" : "LoadCancelled";
             load.Cancel(null, nowUtc);
-            return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadCancelled", culture), ct);
+            return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text(cancelled, culture), ct);
         }
         if (action == WhatsAppConversationalLoadReplyCodec.Change)
             return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadChange", culture), ct);

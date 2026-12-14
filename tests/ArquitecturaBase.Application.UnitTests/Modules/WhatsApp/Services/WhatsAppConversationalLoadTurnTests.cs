@@ -298,6 +298,47 @@ public sealed class WhatsAppConversationalLoadTurnTests
         Assert.Equal([WhatsAppAssistantAccessPolicy.LoadProposal], work.Value!.Operation!.Context.AllowedCapabilities);
     }
 
+    [Fact]
+    public async Task With_its_receipt_uncertain_a_change_is_not_taken_and_the_summary_shows_the_load_as_it_was_sealed()
+    {
+        var arranged = await UncertainAsync();
+        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change, (Priority, "Baja", "baja"));
+
+        Assert.Empty(Assert.Single(arranged.Proposals.Requests).Changes);
+        Assert.Equal((2L, true, "Alta"), (arranged.Load.Revision, arranged.Load.ReceiptUncertain, arranged.Load.Values["prioridad"]));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.StartsWith("Todavía no sé si se guardó la confirmación anterior, así que no cambio nada. Tocá «Confirmar» para terminarla "
+            + "o pedí hablar con una persona.\n\n*Reporte de incidencia* · revisá antes de confirmar", outgoing.Body);
+        Assert.DoesNotContain("(cambió)", outgoing.Body);
+        Assert.True(WhatsAppConversationalLoadReplyCodec.TryParse(outgoing.QuickReplies[0].Id, out _, out var revision, out _));
+        Assert.Equal(2L, revision);
+    }
+
+    [Fact]
+    public async Task Cancelling_with_words_with_its_receipt_uncertain_does_not_promise_that_nothing_was_saved()
+    {
+        var arranged = await UncertainAsync();
+
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Cancel);
+
+        Assert.Equal(WhatsAppConversationalLoadState.Cancelled, arranged.Load.State);
+        Assert.Equal("Cancelé la carga. La confirmación anterior no terminó: la respuesta puede haberse guardado; revisala en la app.",
+            Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+    }
+
+    // A confirmation that gave up without knowing whether it was saved: the load paused with its receipt, back with the assistant.
+    private static async Task<Arranged> UncertainAsync()
+    {
+        var arranged = await BuildAsync(values: [("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026")]);
+        var now = arranged.Host.Context.Clock.GetUtcNow().UtcDateTime;
+        Assert.True(arranged.Load.BeginConfirm(2, Guid.NewGuid(), "wamid.tap", [], now, now).IsSuccess);
+        Assert.True(arranged.Load.GiveUpConfirming(arranged.Load.ReceiptId, now).IsSuccess);
+        var work = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        return arranged with { RequestId = work.Value!.RequestId };
+    }
+
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch, Proposals Proposals,
         WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox)
     {
