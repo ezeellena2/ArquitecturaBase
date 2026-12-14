@@ -35,7 +35,8 @@ clientes no se listan en el repo ([producción por cliente](produccion-por-clien
 | GitHub, backend | Environment `dev` o `prod-<cliente>` (éste con el titular como revisor) con las variables `AZURE_*`; variable de repositorio `DEV_DEPLOY_ENABLED=true` | `provision-azure.sh` con `gh` autenticado; la variable de repositorio, una vez ([etapa 4](azure-dev.md#etapa-4-conectar-github-con-azure)) |
 | GitHub, front | Secreto `BACKEND_WORKFLOW_TOKEN` (PAT fine-grained, vence el 2027-11-26) y `DEV_DEPLOY_ENABLED=true` | Una vez ([etapa 5](azure-dev.md#etapa-5-permitir-que-un-push-del-front-solicite-la-publicación)) |
 | Google Cloud, proyecto `arquitecturabase-509114` | En el cliente OAuth, el redirect `https://<origen>/signin-google` de cada instalación. La clave «ArquitecturaBase Places Servidor», sólo para Places API (New) y sin restricción de IP | A mano en la consola, una vez por instalación ([Places](../guides/configurar-google-places.md#credencial)) |
-| Meta, app de WhatsApp | Webhook de la app hacia Azure dev; el número de prueba con un webhook propio hacia el túnel de la PC; cada número de cliente, con un webhook propio hacia su instalación | El de cada cliente lo pone la publicación ([WhatsApp en local](../guides/whatsapp-en-local.md#el-túnel-para-recibir-los-webhooks)) |
+| Meta, una app por instalación con WhatsApp | La de dev, con el número de prueba y su webhook hacia Azure dev (o un webhook propio del número hacia el túnel de la PC); la de cada cliente, con su número y un webhook propio hacia su instalación. Cada una con su App Secret, su palabra de verificación y el token de un System User empleado que sólo alcanza su cuenta | El titular crea la app y el System User ([credenciales propias](produccion-por-cliente.md#credenciales-propias-de-cada-instalación)); el webhook del número de un cliente lo pone la publicación ([WhatsApp en local](../guides/whatsapp-en-local.md#el-túnel-para-recibir-los-webhooks)) |
+| Atlassian, Jira de Soporte | Una cuenta de servicio por instalación con Soporte, con los permisos de `SOP` de `PedidosDeSoporte` (la de dev) | El titular la crea y guarda su token ([credenciales propias](produccion-por-cliente.md#credenciales-propias-de-cada-instalación)) |
 | DNS del dominio del cliente | `CNAME` del subdominio hacia la Container App y `TXT` `asuid.<subdominio>` | El titular, con lo que imprime el script ([dominio](produccion-por-cliente.md#3-el-dominio)) |
 | La pantalla de cada instalación | Clave de OpenAI y modelo (`gpt-6.1-sol`) en Configuración › Inteligencia artificial, guardada cifrada en su base; información del negocio; usuarios | El administrador, después de publicar |
 
@@ -128,3 +129,11 @@ grupo, el environment y el redirect de Google.
   renovarlo antes de su vencimiento ([skill](../../.claude/skills/publicar-en-azure/SKILL.md)).
 - **Una credencial de otra instalación:** el script frena antes de cargarla y nombra la instalación que ya la tiene.
   Cada una lleva su app de Meta, su cuenta de Jira y su casilla de correo.
+- **Probar un token de Jira de Soporte:** `GET …/rest/api/3/mypermissions?projectKey=SOP` con la cuenta y el token.
+  `/myself` responde 401 aunque el token ande, porque no tiene `read:me`.
+- **Una cuenta de servicio nueva no aparece al dar permisos:** el buscador del esquema de `SOP` puede tardar horas en
+  mostrarla. Los cinco permisos se dan igual con `POST /rest/api/3/permissionscheme/<id>/permission` y
+  `holder: {type: "user", parameter: "<accountId>"}` (con `value` responde «null is not a valid account ID»); el
+  `accountId` está en la dirección de la cuenta en Administración de Atlassian.
+- **Una app de Meta en modo desarrollo** no recibe los webhooks de los mensajes reales: la de cada instalación va
+  publicada, como en [credenciales propias](produccion-por-cliente.md#credenciales-propias-de-cada-instalación).

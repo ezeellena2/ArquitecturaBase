@@ -41,10 +41,13 @@ Lo que el plan fija, con la opción más simple que cumple las reglas del proyec
 - **PR10. De quién es la cuenta de WhatsApp de cada cliente.** Para los primeros, el número del cliente queda en el
   portfolio del titular: misma app de Meta y un webhook propio por número hacia su instalación, como el de
   prueba hacia la PC; `publish-azure.yml` se lo pone al publicar. Para cuando sean más, es registrarse como proveedor de tecnología (Embedded Signup):
-  cada empresa conecta su propia cuenta, con su verificación y su medio de pago.
+  cada empresa conecta su propia cuenta, con su verificación y su medio de pago. **Revisada el 2026-12-14 (A3, AB-370):**
+  el número sigue en el portfolio del titular, pero en una app propia de la instalación, con su System User, su App
+  Secret y su palabra de verificación ([credenciales propias](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación)).
 - **PR11. Con qué cuenta salen los correos.** Por defecto, la de Gmail del titular, con su cupo de unos 500 por día
   repartido con `EMAIL_DAILY_LIMIT` entre las instalaciones que la usan. Una cuenta por cliente o un proveedor
-  transaccional, cuando el cupo no alcance.
+  transaccional, cuando el cupo no alcance. **Revisada el 2026-12-14 (A3, AB-370):** una casilla por instalación, la del
+  dominio del cliente cuando la tiene; dev sigue con la Gmail del titular.
 
 **Aclarada por el titular el 2026-11-30:**
 - **PR17. El nombre de cada instalación.** Cada instalación usa el nombre corto de su cliente, en minúsculas

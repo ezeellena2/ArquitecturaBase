@@ -33,14 +33,57 @@ idioma del navegador (`Accept-Language`); se cambia desde su menú.
 | Nombre corto del cliente, de 2 a 12 minúsculas y dígitos (por ejemplo `acme`) | Los nombres de los recursos y el environment `prod-<cliente>`; el nombre que ve la gente va en Apariencia |
 | Subdominio (por ejemplo `acme.midominio.com`) | El origen público; opcional al principio |
 | Correo del administrador del cliente | `SEED_ADMIN_EMAIL`: la única cuenta que se puede crear al empezar (InviteOnly); desde ahí invita al resto |
-| Cuenta SMTP | Por defecto la Gmail del titular; con varias instalaciones comparte el cupo de unos 500 por día, y conviene `EMAIL_DAILY_LIMIT` (más de 50, por la reserva de invitaciones) |
+| Cuenta SMTP propia de la instalación | Una casilla del cliente (su dominio, con el servidor de su hosting) o una Gmail aparte, con su contraseña: nunca la de otra instalación. `EMAIL_DAILY_LIMIT` va por debajo del cupo de esa casilla (más de 50, por la reserva de invitaciones) |
 | Módulos instalados | Indicá las banderas que cambian del valor por defecto, por ejemplo `MODULES_WHATSAPP_ENABLED=false`. Conservá esos valores al volver a correr el script. [Módulos por instalación](../guides/modulos-por-instalacion.md) |
-| Número de WhatsApp del cliente, registrado en la app de Meta del titular | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` y `WHATSAPP_DISPLAY_PHONE_NUMBER`; el token, el App Secret y la palabra de verificación son los de la app |
-| Soporte en el Jira del titular, si el cliente lo tiene | `HELPDESK_JIRA_BASE_URL`, `HELPDESK_JIRA_PROJECT_KEY`, `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID`, `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID`, `HELPDESK_JIRA_ACCOUNT_EMAIL` y `HELPDESK_JIRA_API_TOKEN`: la misma cuenta del soporte y el mismo proyecto para todos los clientes. La etiqueta de cada uno, `cliente-<nombre corto>`, la pone el script |
+| Número de WhatsApp del cliente, en su propia app de Meta | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_DISPLAY_PHONE_NUMBER` y `WHATSAPP_META_APP_ID`; el token, el App Secret y la palabra de verificación son los de esa app ([credenciales propias](#credenciales-propias-de-cada-instalación)) |
+| Soporte en el Jira del titular, si el cliente lo tiene | `HELPDESK_JIRA_BASE_URL`, `HELPDESK_JIRA_PROJECT_KEY`, `HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID`, `HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID`, `HELPDESK_JIRA_ACCOUNT_EMAIL` y `HELPDESK_JIRA_API_TOKEN`: el proyecto de soporte es el mismo, y la cuenta de servicio y su token son de la instalación. La etiqueta de cada uno, `cliente-<nombre corto>`, la pone el script |
 
-El número se registra en la app de Meta («Paso 2. Configuración de producción» › agregar número): el código que llega por
-SMS o llamada lo pone el titular. En esa cuenta de WhatsApp tienen que estar aprobadas las plantillas (`codigo_ingreso` e
-`invitacion_acceso`) y cargado un medio de pago para los mensajes que inicia la empresa.
+El número se registra en la app de Meta del cliente («Paso 2. Configuración de producción» › agregar número): el código
+que llega por SMS o llamada lo pone el titular. En esa cuenta de WhatsApp tienen que estar aprobadas las plantillas
+(`codigo_ingreso` e `invitacion_acceso`) y cargado un medio de pago para los mensajes que inicia la empresa.
+
+### Credenciales propias de cada instalación
+
+Ninguna instalación comparte credenciales de Meta, Jira o correo con otra (AB-370): quien obtuviera los secretos de una no
+alcanza el número, los webhooks ni la casilla de otra. El script frena antes de cargar una credencial que ya tiene otra
+instalación. Las crea el titular en cada consola; Claude las deja armadas hasta el botón y él las guarda en sus
+user-secrets con un bloque `Read-Host`, bajo `Instalaciones:<nombre corto>:` (las de dev van en la raíz).
+
+- **Meta:** una app por instalación con WhatsApp, en el portfolio del titular, con el caso de uso de WhatsApp y
+  **publicada** (Publicar › Publicar, después de cargar en Información básica la política de privacidad, la URL de
+  borrado de datos y la categoría): en modo desarrollo Meta no manda los webhooks de los mensajes reales. Su token es
+  el de un System User **empleado** que sólo tiene asignadas esa app y la cuenta de WhatsApp y la de mensajes del
+  cliente (uno administrador ve todas las del portfolio); se genera para esa app, sin vencimiento, con
+  `whatsapp_business_messaging` y `whatsapp_business_management`. Van además su App Secret y una palabra de verificación
+  al azar. Las plantillas, el nombre visible y el medio de pago son de la cuenta de WhatsApp, no de la app.
+- **Jira:** una cuenta de servicio por instalación con Soporte, con el rol «Usuario» de Jira y los cinco permisos del
+  esquema de `SOP` (navegar, crear, desplazar, comentar y adjuntar), y un token de un año con `read:jira-work` y
+  `write:jira-work`. Todos los clientes usan el mismo proyecto y la etiqueta los distingue, así que cada token lee los
+  pedidos de todos: es una decisión del titular del 2026-12-14, y un proyecto por cliente lo cerraría.
+- **Correo:** una casilla por instalación. Si no es una Gmail, el servidor y el puerto van en `EXTRA_SETTINGS_FILE`
+  (`Email__Smtp__Host=…` y `Email__Smtp__Port=587`); el dominio del remitente tiene que autorizar ese servidor en su SPF.
+
+### Pasar un número a la app de su instalación
+
+Para llevar un número que ya funciona a una app nueva sin perder mensajes. La Api responde 401 a una firma que no es la
+suya (Meta reintenta hasta 7 días) y descarta un mensaje repetido por su id, así que durante el cambio las dos apps
+pueden recibir lo mismo. Eso vale si el número no tiene ruteo de conversaciones: `GET /<PHONE_NUMBER_ID>/routing_roles`
+responde «Conversation routing is not enabled» y cada app suscripta recibe todo. Si lo tiene, la app nueva no recibe
+nada mientras la vieja sea la principal: en ese caso el paso 5 va antes del 4 (con una sola app, Meta borra el ruteo) y lo
+que se rechace en el medio llega con los reintentos.
+
+1. Con la app nueva publicada y su System User creados, cargar en la instalación la palabra de verificación nueva
+   (`az containerapp secret set` de `whatsapp-verify-token`); la toma la revisión siguiente, la de una corrida del script
+   sin WhatsApp o un reinicio. La app vieja sigue entregando.
+2. En la app nueva: el webhook (`https://<origen>/webhooks/whatsapp`, con esa palabra) y los mismos campos que la vieja.
+3. Suscribir la app nueva a la cuenta de mensajes (`POST /<WABA_ID>/subscribed_apps` con su token). Desde ahí llega todo
+   por las dos apps; lo de la nueva se rechaza y Meta lo reintenta.
+4. Correr el script con el token, el App Secret, la palabra de verificación y `WHATSAPP_META_APP_ID` de la app nueva. Desde
+   la revisión nueva se acepta lo de la app nueva, también lo que Meta reintenta.
+5. Sacar la app vieja: su webhook propio del número (`override_callback_uri` vacío, con su token) y su suscripción
+   (`DELETE /<WABA_ID>/subscribed_apps`). Después, quitarle la cuenta al System User viejo y renovar el App Secret de la app
+   vieja si la sigue usando otra instalación.
+6. Comprobar con un mensaje real: llega a la bandeja, la instalación contesta y la zona «Conexión» muestra la app nueva.
 
 ### 2. Crear la instalación
 
@@ -100,7 +143,7 @@ deployments»), y después:
 2. crea la revisión, espera que quede sana y prueba `/health`, la web y el discovery desde Internet, en el origen público;
 3. le pone al número de WhatsApp del cliente un webhook propio hacia `https://<origen>/webhooks/whatsapp`
    ([webhook overrides](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override)).
-   El webhook de la app de Meta sigue en dev; cada número entrega sólo en su instalación.
+   Cada número entrega sólo en su instalación, y lo pone el token de la app de esa instalación.
 
 Después, el administrador del cliente entra con su correo y queda como Admin. Desde la pantalla:
 - **Configuración › Inteligencia artificial:** la clave del proveedor (OpenAI), el modelo con perfil calificado
@@ -126,6 +169,8 @@ van antes de la revisión nueva, igual que en dev ([despliegue](../guides/despli
 2. Sacarle al número su webhook propio (`override_callback_uri` vacío, [en local](../guides/whatsapp-en-local.md#el-túnel-para-recibir-los-webhooks)) y darlo de baja en la app de Meta.
 3. `az group delete --name rg-arquitecturabase-<cliente>`: borra la instalación entera, con su identidad de GitHub.
 4. Borrar el environment `prod-<cliente>` en GitHub y su redirect en la consola de Google, si tenía.
+5. Dar de baja sus credenciales: su app de Meta y su System User, su cuenta de servicio de Jira (y sus permisos en `SOP`)
+   y la contraseña de su casilla de correo.
 
 ## Restaurar
 
