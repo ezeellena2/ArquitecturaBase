@@ -386,6 +386,14 @@
   <data name="Forms.Entry.QuestionNotFound" xml:space="preserve"><value>La pregunta no tiene catálogo en esta versión.</value></data>
   <data name="Forms.Record.CatalogItemInactive" xml:space="preserve"><value>Una opción se dio de baja. La respuesta no se guardó. Podés mandar otro formulario.</value></data>
   <data name="Forms.Record.ConversationUnavailable" xml:space="preserve"><value>El formulario ya no se completa conversando así. La respuesta no se guardó.</value></data>
+  <data name="Forms.Record.NotAnOption" xml:space="preserve"><value>No es una de sus opciones.</value></data>
+  <data name="Forms.Record.AmbiguousOption" xml:space="preserve"><value>Puede ser más de una de sus opciones.</value></data>
+  <data name="Forms.Record.NotADate" xml:space="preserve"><value>No es una fecha.</value></data>
+  <data name="Forms.Record.NotANumber" xml:space="preserve"><value>No es un número que tome la pregunta.</value></data>
+  <data name="Forms.Record.NotYesOrNo" xml:space="preserve"><value>No es sí ni no.</value></data>
+  <data name="Forms.Record.TooLong" xml:space="preserve"><value>Es más largo de lo que admite la pregunta.</value></data>
+  <data name="Forms.Record.NotAsked" xml:space="preserve"><value>Esa pregunta no se completa ahora.</value></data>
+  <data name="Forms.Record.AnswerRequired" xml:space="preserve"><value>Es obligatoria y no puede quedar vacía.</value></data>
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Revisá la cuenta: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Revisá la CUIT o CUIL: los números no dan. Copiala del comprobante.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>Este comprobante ya se cargó en otra respuesta con los mismos datos. No se guarda de nuevo.</value></data>

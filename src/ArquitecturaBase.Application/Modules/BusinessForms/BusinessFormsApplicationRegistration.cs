@@ -21,6 +21,8 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantOperationCompletionSignal, BusinessFormAssistantOperationCompletionSignal>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredFormRetirementSource, BusinessFormRetirementSource>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredRecordSink, BusinessFormRecordCaptureSink>());
+        services.Replace(ServiceDescriptor.Scoped<IStructuredConversationProposalSource, BusinessFormConversationProposalSource>());
+        services.TryAddScoped<FormConversationProposalPolicy>();
         services.Replace(ServiceDescriptor.Scoped<IStructuredRecordSource, BusinessFormRecordSource>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredCatalogProposalSink, FormCatalogProposalService>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredAuthoringProposalChannel, BusinessFormAuthoringProposalChannel>());

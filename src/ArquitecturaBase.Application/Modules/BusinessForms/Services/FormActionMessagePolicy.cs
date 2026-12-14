@@ -103,7 +103,8 @@ internal static class FormActionMessagePolicy
         return answers.Length==0?number:number+" "+answers;
     }
     // An answer never carries the mark of a datum of a result (RE1-A): only the template places one.
-    private static string Value(StructuredRecordReadValue answer,string culture)=>FormActionResultTokenPolicy.Unmarked(RawValue(answer,culture));
+    // AB-338 (E4): also what a load conversed by a channel shows of each answer.
+    internal static string Value(StructuredRecordReadValue answer,string culture)=>FormActionResultTokenPolicy.Unmarked(RawValue(answer,culture));
     private static string RawValue(StructuredRecordReadValue answer,string culture)=>answer.Value switch
     {
         null=>"",bool value=>FormResponseTexts.Get(value?"true":"false",culture),StructuredRecordChoiceValue value=>value.Label,

@@ -18,15 +18,20 @@ internal static class FormConversationReadingPolicy
     private const int NumberChars = 30;
 
     public static StructuredConversationReading Build(FormDefinitionResponse form, string culture,
-        IReadOnlyDictionary<Guid, StructuredConversationAnswer>? answers = null)
+        IReadOnlyDictionary<Guid, StructuredConversationAnswer>? answers = null) =>
+        Build(form.Name, form.Draft.Fields, form.Draft.Culture, culture, answers);
+
+    // E4: the same reading of a sealed version, with its name, its questions and its original culture.
+    public static StructuredConversationReading Build(IReadOnlyDictionary<string, string> name, IReadOnlyList<CanonicalFormField> fields,
+        string originalCulture, string culture, IReadOnlyDictionary<Guid, StructuredConversationAnswer>? answers = null)
     {
         string Text(IReadOnlyDictionary<string, string> texts) =>
-            texts.TryGetValue(culture, out var text) && !string.IsNullOrWhiteSpace(text) ? text : texts[form.Draft.Culture];
-        var questions = form.Draft.Fields.Where(field => field.Type != "group" && field.Repeated != true).Select(field =>
+            texts.TryGetValue(culture, out var text) && !string.IsNullOrWhiteSpace(text) ? text : texts[originalCulture];
+        var questions = fields.Where(field => field.Type != "group" && field.Repeated != true).Select(field =>
         {
             var answer = answers?.GetValueOrDefault(field.FieldId);
             return new StructuredConversationQuestion(field.FieldId, field.Type, Text(field.Label),
-                field.Help is { Count: > 0 } help ? help.GetValueOrDefault(culture) ?? help.GetValueOrDefault(form.Draft.Culture) : null,
+                field.Help is { Count: > 0 } help ? help.GetValueOrDefault(culture) ?? help.GetValueOrDefault(originalCulture) : null,
                 field.Required, field.MaxLength,
                 field.Options?.Select(option => new StructuredFormChoice(option.ChoiceId,
                     new Dictionary<string, string> { [culture] = Clip(Text(option.Label), TitleChars) })).ToArray(),
@@ -34,7 +39,7 @@ internal static class FormConversationReadingPolicy
                 answer?.Title is { } title ? Clip(title, TitleChars) : null,
                 answer?.Files?.Select(name => Clip(name, FileNameChars)).ToArray());
         }).ToArray();
-        return new(Text(form.Name), questions);
+        return new(Text(name), questions);
     }
 
     // The reading with every question answered as large as it can be.

@@ -386,6 +386,14 @@
   <data name="Forms.Entry.QuestionNotFound" xml:space="preserve"><value>The question has no catalog in this version.</value></data>
   <data name="Forms.Record.CatalogItemInactive" xml:space="preserve"><value>An option was deactivated. The response was not saved. You can send another form.</value></data>
   <data name="Forms.Record.ConversationUnavailable" xml:space="preserve"><value>This form can no longer be completed by chatting this way. The response was not saved.</value></data>
+  <data name="Forms.Record.NotAnOption" xml:space="preserve"><value>It is not one of its options.</value></data>
+  <data name="Forms.Record.AmbiguousOption" xml:space="preserve"><value>It could be more than one of its options.</value></data>
+  <data name="Forms.Record.NotADate" xml:space="preserve"><value>It is not a date.</value></data>
+  <data name="Forms.Record.NotANumber" xml:space="preserve"><value>It is not a number the question takes.</value></data>
+  <data name="Forms.Record.NotYesOrNo" xml:space="preserve"><value>It is neither yes nor no.</value></data>
+  <data name="Forms.Record.TooLong" xml:space="preserve"><value>It is longer than the question takes.</value></data>
+  <data name="Forms.Record.NotAsked" xml:space="preserve"><value>That question is not filled in now.</value></data>
+  <data name="Forms.Record.AnswerRequired" xml:space="preserve"><value>It is required and cannot be left empty.</value></data>
   <data name="Forms.Record.BankAccountInvalid" xml:space="preserve"><value>Check the account: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.TaxIdInvalid" xml:space="preserve"><value>Check the CUIT or CUIL: the digits don't add up. Copy it from the receipt.</value></data>
   <data name="Forms.Record.Repeated" xml:space="preserve"><value>This receipt was already loaded in another response with the same data. It is not saved again.</value></data>

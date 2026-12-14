@@ -267,7 +267,7 @@ internal static class FormRecordAnswerPolicy
     private static FormRecordAnswerFailure Invalid(Guid fieldId, int? row = null) => new(FormRecordErrors.InvalidResponse, fieldId, row);
 
     // CO1-A: whether the earlier question a condition names has one of its answers.
-    private static bool Shown(FormShowWhen showWhen, IReadOnlyList<FormRecordAnswer> known) =>
+    internal static bool Shown(FormShowWhen showWhen, IReadOnlyList<FormRecordAnswer> known) =>
         known.FirstOrDefault(answer => answer.FieldId == showWhen.QuestionId) is { } answer && (answer.ChoiceId is { } choice
             ? showWhen.Values.Contains(choice.ToString("D"))
             : answer.Boolean is { } boolean && showWhen.Values.Contains(boolean ? "true" : "false"));

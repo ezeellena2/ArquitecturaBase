@@ -80,6 +80,7 @@ internal sealed class FormEntryFixture : IFormEntryReader, IBusinessFormRecordCa
 
     public IFormEntryService Service => _provider.GetRequiredService<IFormEntryService>();
     internal FormConversationMovePolicy Move => _provider.GetRequiredService<FormConversationMovePolicy>();
+    internal FormConversationProposalPolicy Proposals => _provider.GetRequiredService<FormConversationProposalPolicy>();
     /// <summary>CC-D10: the version conversed now, when another one replaced the loaded one.</summary>
     public FormEntryVersionRow? ConversationVersion { get; set; }
     public Task<FormEntryVersionRow?> FindConversationVersionAsync(Guid definitionId, CancellationToken ct) =>
