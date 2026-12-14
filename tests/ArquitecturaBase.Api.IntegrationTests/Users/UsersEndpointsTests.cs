@@ -336,9 +336,18 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
     public async Task Filter_counts_return_ordered_roles_and_date_windows_in_one_role_query_without_reading_users()
     {
         _ = await CreateCountsCohortAsync();
-        var emptyRole = "rolfiltro-" + Guid.NewGuid().ToString("N")[..8];
-        await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
-            .CreateAsync(emptyRole, description: null, [], Ct));
+        // La base es compartida y otros tests dejan roles que PostgreSQL y .NET ordenan distinto («-a_b» y «-axb»): el
+        // orden se mira entre roles propios, sin usuarios y creados desordenados.
+        var prefix = "rolfiltro-" + Guid.NewGuid().ToString("N")[..8];
+        string[] ownRoles = [prefix + "-a", prefix + "-b", prefix + "-c"];
+        await factory.InTransactionAsync(async services =>
+        {
+            var repository = services.GetRequiredService<IRoleRepository>();
+            foreach (var role in new[] { ownRoles[2], ownRoles[0], ownRoles[1] })
+            {
+                await repository.CreateAsync(role, description: null, [], Ct);
+            }
+        });
 
         await factory.ExecuteScopeAsync(async services =>
         {
@@ -369,10 +378,9 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
         Assert.Single(httpSql.Commands, command => command.CommandText.Contains("\"AspNetRoles\"", StringComparison.Ordinal));
         Assert.False(options.TryGetProperty("status", out _));
         var roles = Strings(options, "roles");
-        Assert.Equal(roles.Order(StringComparer.OrdinalIgnoreCase), roles);
+        Assert.Equal(ownRoles, roles.Where(role => role.StartsWith(prefix, StringComparison.Ordinal)));
         Assert.Contains(SystemRoles.Admin, roles);
         Assert.Contains(SystemRoles.User, roles);
-        Assert.Contains(emptyRole, roles);
         Assert.Equal(
             [7, 30],
             options.GetProperty("createdWithin").EnumerateArray().Select(item => item.GetInt32()));

@@ -37,9 +37,18 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task The_role_options_list_returns_ordered_summaries_without_counts_or_claims()
     {
-        var customName = "rolopt-" + Guid.NewGuid().ToString("N")[..8];
-        await factory.InTransactionAsync(services => services.GetRequiredService<IRoleRepository>()
-            .CreateAsync(customName, "Selector liviano", [Permissions.Users.Read], Ct));
+        // La base es compartida y otros tests dejan roles que PostgreSQL y .NET ordenan distinto («-a_b» y «-axb»): el
+        // orden se mira entre roles propios, creados desordenados.
+        var prefix = "rolopt-" + Guid.NewGuid().ToString("N")[..8];
+        var customName = prefix + "-b";
+        string[] ownNames = [prefix + "-a", customName, prefix + "-c"];
+        await factory.InTransactionAsync(async services =>
+        {
+            var roles = services.GetRequiredService<IRoleRepository>();
+            await roles.CreateAsync(prefix + "-c", description: null, [], Ct);
+            await roles.CreateAsync(customName, "Selector liviano", [Permissions.Users.Read], Ct);
+            await roles.CreateAsync(prefix + "-a", description: null, [], Ct);
+        });
         var adminId = await RequestSessions.SignInSeedAdminAsync(factory);
         using var client = factory.CreateClient();
 
@@ -56,7 +65,7 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
         Assert.Contains("FROM \"AspNetRoleClaims\"", permissionQuery.CommandText, StringComparison.Ordinal);
         Assert.Single(sql.Commands, command => command.CommandText.Contains("\"AspNetRoles\"", StringComparison.Ordinal));
         var names = options.Select(option => option.GetProperty("name").GetString()!).ToArray();
-        Assert.Equal(names.Order(StringComparer.OrdinalIgnoreCase), names);
+        Assert.Equal(ownNames, names.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)));
         var admin = options.Single(option => option.GetProperty("name").GetString() == SystemRoles.Admin);
         var custom = options.Single(option => option.GetProperty("name").GetString() == customName);
         Assert.True(admin.GetProperty("isSystemRole").GetBoolean());
