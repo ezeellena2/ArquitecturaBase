@@ -1697,6 +1697,32 @@ Están el backend (2026-11-09) y el front (2026-11-11). Los ejemplos HTTP de un 
   reglas: avisar por WhatsApp no es completar.
 - **El front** sabe que hay un canal por `form-channels` en `installedFeatures`.
 
+## Los modos de WhatsApp: el formulario o conversando — CC1-A, 2026-12-13
+
+Con WhatsApp, «Dónde se completa» suma «Por WhatsApp, se completa» con «En el formulario de WhatsApp» y «Conversando con el
+asistente», con al menos una (`Forms.Draft.ChannelModesInvalid`). La elección y el diseño son los de la
+[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (AB-338). Todavía
+no la ve nadie: hasta que WhatsApp registre el canal que carga conversando (E6) la casilla no aparece.
+
+- **Contrato.** `draft.channelModes` es `["conversation"]` o `["channelForm", "conversation"]`; con sólo el formulario de
+  WhatsApp, o sólo en la app, se omite, así los borradores de antes conservan sus bytes. Lo publicado antes queda con sólo el
+  formulario: nada cambia sin que alguien lo marque.
+- **La guarda.** `form-conversation` está en `installedFeatures` sólo si hay un `IStructuredConversationChannel` registrado. Sin
+  él, guardar con la conversación da `Forms.Conversation.Unavailable`, y publicar un borrador que la tenga lo dice como problema.
+- **Qué no se carga conversando.** Elegir varias, la ubicación, una lista que depende de otra respuesta, elegir primero, los
+  bloques de renglones y la foto sólo con la cámara, además de las preguntas más pesadas cuando el formulario lleno no entra en los
+  16 KiB de una lectura del asistente (la definición sin ítems de catálogo más cada pregunta llena hasta su largo máximo, en bytes
+  UTF-8 del JSON del motor). Con el servicio encendido, el borrador guardado y leído trae `conversationProblems` (pregunta y código)
+  y el editor los nombra debajo de las casillas. Con el formulario de WhatsApp marcado son avisos y la versión se publica sin el modo
+  conversación; sin él, son problemas y apagan «Publicar».
+- **Publicar.** La versión sella sus modos (`ChannelModes`). Sólo conversación no llama a Meta ni crea un Flow: nace publicada,
+  sella sus idiomas completos y no sella la lectura de documentos. La aceptación dice `Published`.
+- **Quién la ofrece.** Enviar formulario, su selector, las plantillas, las sugerencias, «Abrir formulario», los documentos y las
+  planillas piden el formulario de WhatsApp (`FormOfferableVersionQuery.ChannelFormVersions`). Los candidatos, los nombres y si hay
+  algo que ofrecer del asistente incluyen las de sólo conversación, con sus modos; hoy la propuesta de «Abrir formulario» las deja
+  fuera. Sólo conversación no es «sólo en la app»: no figura entre los formularios que faltan ni como `AppOnly` en las sugerencias.
+  La vista oficial no está disponible.
+
 ## La pregunta «Ubicación» — UB1-A a UB4-A, 2026-11-11
 
 Un formulario puede pedir la ubicación de quien lo completa, en el momento de completarlo: un punto, no un recorrido. Es lo

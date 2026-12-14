@@ -14,7 +14,8 @@ Es el detalle de las guías de persistencia de Formularios en Infrastructure: [P
 
 - Una operación abierta por definición (índice filtrado), única por actor/UUID y por versión; número único por definición. El detalle abre sólo el manifiesto de la activa; el `RequestId`, sólo para el actor que recupera.
 - `NextCheckAtUtc` programa la próxima mirada de una operación abierta (F3); descartarla la deja `Failed` con la etapa `Discarded` y la operación guarda la traza con que se creó (`TraceParent`, F18).
-- `BusinessFormVersions.ChannelModes` (int nullable, `CK_BusinessFormVersions_ChannelModes` entre 1 y 3) sella cómo la completa un canal (`FormChannelModes`); nulo es una versión anterior, que se lee de `AppOnly`. Todavía no la escribe nadie; `FormOfferableVersionQuery.ConversationVersions` toma el modo sellado como «se puede ofrecer». Migración `AddFormVersionChannelModes`.
+- `BusinessFormVersions.ChannelModes` (int nullable, `CK_BusinessFormVersions_ChannelModes` entre 1 y 3) sella cómo la completa un canal (`FormChannelModes`); nulo es una versión anterior, que se lee de `AppOnly`. La escribe la aceptación de una publicación de canal; `FormOfferableVersionQuery.ConversationVersions` toma el modo sellado como «se puede ofrecer» y `ChannelFormVersions`, las que tienen formulario de WhatsApp (las anteriores a los modos lo tienen). Migración `AddFormVersionChannelModes`.
+- `FormDefinitions.ChannelModes` (int nullable, `CK_FormDefinitions_ChannelModes` entre 2 y 3, que nombra sólo su columna para que la imagen anterior pueda seguir guardando) es el del borrador; nulo es el formulario solo. Migración `AddFormDraftChannelModes`.
 - `BusinessFormVersions.DocumentReadingJson` (jsonb, nullable) sella la lectura prendida al aceptar; el detalle lee si la versión activa la tiene. Migración `AddFormDocumentReading`.
 
 ## Catálogos

@@ -336,6 +336,15 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - el editor y el diálogo del front, con sus contratos.
 
   La casilla queda oculta y la capacidad sin declarar hasta E6.
+
+  **Hecha el 2026-12-13** (AB-366), sin tildar hasta la revisión adversarial. Lo que sigue vigente está en
+  [formularios](../../features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13). Para las que
+  siguen:
+  - La lectura de la carga tiene la forma medida al publicar (`StructuredConversationReading`, `FormConversationPolicy`): E4 la
+    usa o ajusta la medida junto con ella.
+  - La propuesta de «Abrir formulario» del asistente deja fuera las versiones sin formulario de WhatsApp; los candidatos ya traen
+    sus modos. E4 suma la de cargar conversando.
+  - E6 registra `IStructuredConversationChannel`.
 - [ ] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga:
   - faltantes, resumen y resumen largo, también con una respuesta que no entra en un mensaje;
   - cambios y botones viejos;

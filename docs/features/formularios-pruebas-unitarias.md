@@ -71,6 +71,8 @@ Preview PDF verifica fotos y arrays de ejemplo dentro de Selection sin persisten
 
 ## Canales: composición, captura y lectura
 
+FormChannelModeDraftTests y FormConversationPolicyTests (CC1-A): los modos viajan en orden y el formulario solo se omite, lo inválido y los modos con «sólo en la app» se rechazan, `form-conversation` aparece sólo con un canal registrado; cada motivo por el que una pregunta no se carga conversando, el bloque nombrado una vez y la medida de la lectura contra 16 KiB.
+
 Composición de chequeo rechaza ChannelId duplicado/vacío. FormAppOnlyDraftTests: «Sólo en la app» viaja como true y lo demás se omite, el borrador guardado lo devuelve, el chequeo y la aceptación sólo coinciden con un borrador del mismo modo y `form-channels` aparece sólo con un canal registrado.
 
 FormChannelRequestTests: el pedido al canal lleva `Calculated` en un cálculo (CA1-A) y `ShowWhen` (la pregunta y sus valores) en una condición (CO1-A), y los omite sin ellos.
