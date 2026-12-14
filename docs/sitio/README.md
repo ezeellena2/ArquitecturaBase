@@ -5,3 +5,7 @@ El sitio está en esta carpeta y organiza el manual, el desarrollo, el despliegu
 Para previsualizar desde esta carpeta, instalá la CLI oficial `mint` y ejecutá `mint dev`. Antes de publicar, ejecutá `mint validate` y `mint broken-links`. Consultá la [guía oficial de la CLI](https://mintlify.com/docs/cli) para instalación y requisitos.
 
 Para publicarlo, conectá el repositorio en Mintlify y configurá `docs/sitio` como directorio de documentación. La conexión y la publicación requieren que los cambios estén disponibles en el repositorio remoto; este sitio no se publica por crear estos archivos.
+
+## Capturas del manual
+
+Las imágenes de `imagenes/` son copias sin editar de las referencias de pruebas visuales de `../ArquitecturaBaseFront/src/test/visual/screenshots/`. La prueba monta rutas y componentes reales del front con respuestas simuladas y datos ficticios: no acredita una operación contra el backend ni una instalación de producción. Cada página lo indica y explica que las opciones pueden variar por versión, permisos y módulos. Para actualizar una imagen, regenerá y revisá la escena visual correspondiente en el repositorio del front, verificá que no contenga secretos ni datos reales y copiá la referencia con el mismo nombre; contrastá también el texto de la página con la interfaz y las reglas vigentes.
