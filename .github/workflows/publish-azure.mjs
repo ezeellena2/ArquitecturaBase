@@ -19,6 +19,8 @@ const appQuery = '{mode:properties.configuration.activeRevisionsMode, revision:p
 const revisionQuery = `${template}.{ ${revisionFields} }`;
 const placeholderImage = 'mcr.microsoft.com/k8se/quickstart:latest';
 const inactiveTurnWaitMs = 60_000;
+const digestPattern = /^sha256:[a-f0-9]{64}$/;
+const pinnedImagePattern = /^[a-z0-9][a-z0-9.-]*\.azurecr\.io\/[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}$/;
 
 function az(inputs, command, ...args) {
   return inputs.run('az', ['containerapp', ...command.split(' '), '--resource-group', inputs.group,
@@ -93,6 +95,32 @@ function isFirstPublish(inputs, app) {
     revisions.every(revision => revision.image === placeholderImage);
 }
 
+// Sólo dev sube imágenes al registry compartido (AB-369). Cada instalación publica la huella que la imagen tiene ahí,
+// y sólo si su configuración es la del paquete: una etiqueta pisada después no cambia lo que corre una instalación.
+export function resolveImage(inputs) {
+  const separator = inputs.packageImage?.lastIndexOf(':') ?? -1;
+  if (!digestPattern.test(inputs.packageConfig ?? '') || separator < 1) {
+    throw new Error('No se pudo leer la imagen del paquete.');
+  }
+  const repository = inputs.packageImage.slice(0, separator);
+  let digest = '';
+  try {
+    digest = inputs.run('az', ['acr', 'repository', 'show', '--name', inputs.registry, '--image', inputs.packageImage,
+      '--query', 'digest', '--output', 'tsv']);
+  } catch {
+    // Sin la imagen en el registry, el mensaje de abajo dice qué falta.
+  }
+  if (!digestPattern.test(digest)) {
+    throw new Error('La imagen del paquete no está en el registry: la sube sólo la publicación en dev.');
+  }
+  const manifest = JSON.parse(inputs.run('az', ['acr', 'manifest', 'show', '--registry', inputs.registry,
+    '--name', `${repository}@${digest}`, '--raw']));
+  if (manifest.config?.digest !== inputs.packageConfig) {
+    throw new Error('La imagen del registry no es la del paquete: no se publica.');
+  }
+  return `${inputs.registry}.azurecr.io/${repository}@${digest}`;
+}
+
 export function prepareRelease(inputs) {
   const format = targetFormat(inputs);
   const app = readApp(inputs);
@@ -112,6 +140,9 @@ export function prepareRelease(inputs) {
 }
 
 export async function createRevision(inputs) {
+  if (!pinnedImagePattern.test(inputs.image ?? '')) {
+    throw new Error('La revisión se crea con la imagen fijada por su huella (@sha256:), nunca por etiqueta.');
+  }
   const { app, secretRef, signature, cut } = prepareRelease(inputs);
   if (cut) {
     await inputs.wait(inactiveTurnWaitMs);
@@ -149,7 +180,13 @@ function run(program, args) {
 }
 
 async function main() {
-  const { backend } = JSON.parse(readFileSync('package/manifest.json', 'utf8'));
+  const { backend, image } = JSON.parse(readFileSync('package/manifest.json', 'utf8'));
+  if (process.argv[2] === 'image') {
+    const target = resolveImage({ registry: process.env.AZURE_REGISTRY, packageImage: image,
+      packageConfig: process.env.PACKAGE_CONFIG, run });
+    appendFileSync(process.env.GITHUB_OUTPUT, `target=${target}\n`);
+    return;
+  }
   const inputs = {
     backend, image: process.env.IMAGE, repository: process.env.GITHUB_REPOSITORY,
     targetRef: process.env.AZURE_LOGIN_CODE_HASH_KEY_SECRET_REF, cutPackage: process.env.AZURE_WHATSAPP_CUT_PACKAGE,

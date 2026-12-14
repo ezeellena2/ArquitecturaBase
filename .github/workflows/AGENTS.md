@@ -9,6 +9,7 @@
 
 - Conservá el orden migración antes de revisión nueva: una migración fallida no debe publicar código contra un esquema incompatible.
 - Incluí todo dist en wwwroot, verificá la integridad del publicado y registrá ambos commits. Un paquete superado por main se omite; no uses latest para elegir la revisión.
+- Sólo dev sube la imagen. Cada instalación crea su revisión con la huella (`@sha256:`) que la imagen tiene en el registry, y sólo si su configuración es la del paquete; un cliente sólo lee el registry (AB-369). `publish-azure.test.mjs` y `registry-access-script.test.sh` fallan si la revisión va por etiqueta o si un cliente recibe AcrPush.
 - Antes de subir la imagen, el deploy exige los probes Startup y Liveness en `/alive` y Readiness en `/health`, sin configurarlos.
 - Conservá la exclusión entre despliegues (una publicación por environment) y la espera de la revisión concreta antes de probar salud, SPA y discovery en el issuer configurado. La pipeline no resetea la base ni crea infraestructura: la crea `docs/deploy/provision-azure.sh`.
 - Un cambio de formato o alias de los turnos, incluida la reversión desde Dev, sigue el [corte de WhatsApp](../../docs/guides/despliegue.md#cambio-de-clave-de-los-turnos-de-whatsapp) del workflow compartido.

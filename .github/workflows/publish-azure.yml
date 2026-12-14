@@ -1,7 +1,8 @@
 name: Publicar una instalación en Azure
 
 # El paso que publica, compartido: deploy.yml lo llama para dev con su propio paquete, y deploy-production.yml para un
-# cliente con el paquete de una corrida verde de dev. Nunca compila: sube la imagen probada, migra y cambia la revisión.
+# cliente con el paquete de una corrida verde de dev. Nunca compila: dev sube la imagen probada, y cada instalación migra y
+# cambia la revisión a esa imagen, fijada por su huella.
 on:
   workflow_call:
     inputs:
@@ -135,19 +136,27 @@ jobs:
           bash .github/workflows/publish-azure.test.sh
           node .github/workflows/publish-azure.mjs check
 
-      # La imagen sale del manifest y no de una etiqueta calculada: al repetir sólo este job cambia el intento, no el
-      # paquete. En un cliente la imagen ya suele estar en el registry compartido; subirla otra vez no cambia nada.
-      - name: Subir imagen al registry
-        if: steps.current.outputs.deploy == 'true'
-        id: image
+      # Sólo dev sube imágenes al registry compartido: un cliente lo lee y publica la imagen que subió dev (AB-369). La
+      # imagen sale del manifest y no de una etiqueta calculada: al repetir sólo este job cambia el intento, no el paquete.
+      - name: Subir la imagen al registry
+        if: steps.current.outputs.deploy == 'true' && inputs.environment == 'dev'
         run: |
           image=$(jq -r .image package/manifest.json)
           az acr login --name "$AZURE_REGISTRY"
           docker load --input package/image.tar.gz
-          target="$AZURE_REGISTRY.azurecr.io/$image"
-          docker tag "$image" "$target"
-          docker push "$target"
-          echo "target=$target" >> "$GITHUB_OUTPUT"
+          docker tag "$image" "$AZURE_REGISTRY.azurecr.io/$image"
+          docker push "$AZURE_REGISTRY.azurecr.io/$image"
+
+      # La revisión usa la huella (@sha256:) que la imagen tiene en el registry, y sólo si su configuración es la del
+      # paquete: una etiqueta pisada después no cambia lo que corre una instalación. Va antes de migrar. `tar` reconoce
+      # solo si el archivo viene comprimido: hoy es un tar sin comprimir, aunque se llame .tar.gz.
+      - name: Fijar la imagen por su huella
+        if: steps.current.outputs.deploy == 'true'
+        id: image
+        run: |
+          config=$(tar -xOf package/image.tar.gz manifest.json | jq -r '.[0].Config')
+          PACKAGE_CONFIG="sha256:$(tar -xOf package/image.tar.gz "$config" | sha256sum | cut -d ' ' -f 1)" \
+            node .github/workflows/publish-azure.mjs image
 
       - name: Abrir acceso temporal para migraciones
         if: steps.current.outputs.deploy == 'true'

@@ -131,7 +131,7 @@ APP=${APP:-ca-arquitecturabase-$INSTALLATION}
 REDIS_APP=${REDIS_APP:-ca-redis-$INSTALLATION}
 DEPLOY_IDENTITY=${DEPLOY_IDENTITY:-id-github-arquitecturabase-$INSTALLATION}
 CACHE_KEY_PREFIX=${CACHE_KEY_PREFIX:-arquitecturabase:$INSTALLATION}
-REDIS_IMAGE_SOURCE=${REDIS_IMAGE_SOURCE:-docker.io/library/redis:8.6}
+REDIS_IMAGE_SOURCE=${REDIS_IMAGE_SOURCE:-docker.io/library/redis:8.6@sha256:fa066aacdbdca15b843799d30e0d7d210054ad6ed25646a6311f7ffe18dbe49a}
 BUDGET_USD=${BUDGET_USD:-70}
 
 if [[ -z "${GITHUB_OIDC_SUBJECT:-}" ]]; then
@@ -181,10 +181,16 @@ if ! exists az acr show --resource-group "$ACR_RESOURCE_GROUP" --name "$ACR"; th
   az acr create --resource-group "$RG" --name "$ACR" --location "$LOCATION" --sku Basic --admin-enabled false --output none
 fi
 ACR_ID=$(az acr show --resource-group "$ACR_RESOURCE_GROUP" --name "$ACR" --query id --output tsv)
-# Redis sale del registry propio: Container Apps no depende del límite de descargas anónimas de Docker Hub.
-redis_image="$ACR.azurecr.io/redis:${REDIS_IMAGE_SOURCE##*:}"
-if ! exists az acr repository show --name "$ACR" --image "redis:${REDIS_IMAGE_SOURCE##*:}"; then
-  az acr import --name "$ACR" --source "$REDIS_IMAGE_SOURCE" --image "redis:${REDIS_IMAGE_SOURCE##*:}" --output none
+# Redis sale del registry propio: Container Apps no depende del límite de descargas anónimas de Docker Hub. Corre fijado
+# por su huella, así una etiqueta pisada en el registry no cambia lo que corre una instalación (AB-369).
+[[ "$REDIS_IMAGE_SOURCE" =~ ^([^@]+):([^:@/]+)@(sha256:[a-f0-9]{64})$ ]] || {
+  echo "REDIS_IMAGE_SOURCE va con etiqueta y huella, como docker.io/library/redis:8.6@sha256:<huella>." >&2
+  exit 1
+}
+redis_source=${BASH_REMATCH[1]} redis_tag=${BASH_REMATCH[2]} redis_digest=${BASH_REMATCH[3]}
+redis_image="$ACR.azurecr.io/redis@$redis_digest"
+if ! exists az acr repository show --name "$ACR" --image "redis@$redis_digest"; then
+  az acr import --name "$ACR" --source "$redis_source@$redis_digest" --image "redis:$redis_tag" --force --output none
 fi
 
 log "Entorno de Container Apps $ACA_ENV"
@@ -645,11 +651,21 @@ fi
 RG_ID=$(az group show --name "$RG" --query id --output tsv)
 az role assignment create --assignee-object-id "$DEPLOY_PRINCIPAL" --assignee-principal-type ServicePrincipal \
   --role Contributor --scope "$RG_ID" --output none
+# Sólo dev sube imágenes al registry compartido. Un cliente publica la huella que subió dev y sólo lee el registry: ni
+# dev ni otro cliente pueden cambiar lo que corre (AB-369). Reader: la publicación busca el registry por nombre, y un
+# cliente tiene Contributor sólo en su grupo.
+if [[ "$INSTALLATION" == dev ]]; then registry_role=AcrPush; else registry_role=AcrPull; fi
 az role assignment create --assignee-object-id "$DEPLOY_PRINCIPAL" --assignee-principal-type ServicePrincipal \
-  --role AcrPush --scope "$ACR_ID" --output none
-# `az acr login` busca el registry por nombre: un cliente, con Contributor sólo en su grupo, necesita leerlo.
+  --role "$registry_role" --scope "$ACR_ID" --output none
 az role assignment create --assignee-object-id "$DEPLOY_PRINCIPAL" --assignee-principal-type ServicePrincipal \
   --role Reader --scope "$ACR_ID" --output none
+if [[ "$registry_role" != AcrPush ]]; then
+  push_assignments=$(az role assignment list --scope "$ACR_ID" \
+    --query "[?principalId=='$DEPLOY_PRINCIPAL' && roleDefinitionName=='AcrPush'].id" --output tsv)
+  for assignment in $push_assignments; do
+    az role assignment delete --ids "$assignment" --output none
+  done
+fi
 
 TENANT_ID=$(az account show --query tenantId --output tsv)
 github_variables=(

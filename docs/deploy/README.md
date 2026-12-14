@@ -10,13 +10,15 @@ procedimiento con el skill [`publicar-en-azure`](../../.claude/skills/publicar-e
   App), Redis interno, PostgreSQL, Storage, sus anillos de claves, su identidad de GitHub, un presupuesto y una alerta de
   errores. `dev` es donde se prueba y se rompe; cada cliente tiene la suya hasta que esté el multitenant
   ([producción por cliente](produccion-por-cliente.md)).
-- **Lo compartido:** el registry `acrarqbasedev689638` (en el grupo de dev; todas corren la misma imagen), la suscripción,
+- **Lo compartido:** el registry `acrarqbasedev689638` (en el grupo de dev; todas corren la misma imagen, fijada por su
+  huella, y sólo dev la sube), la suscripción,
   la app de Meta, el cliente OAuth de Google, la clave de Google Places y la Gmail que manda los correos.
 - **Región:** Central US, la más barata con PostgreSQL B1ms disponible para la suscripción
   ([por qué](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)).
 - **Publicar:** un push a `main` del back o del front corre `deploy.yml`, que compila, prueba, arma el paquete (imagen y
   bundle de migraciones) y lo publica en dev. Un cliente recibe ese mismo paquete con **«Publicar un paquete probado»** y la
-  aprobación del titular; nada se compila para producción ([despliegue](../guides/despliegue.md)).
+  aprobación del titular; nada se compila para producción ([despliegue](../guides/despliegue.md)). Cada revisión usa la
+  imagen por su huella (`@sha256:`): la sube dev, y un cliente la lee sin poder escribir el registry.
 - **La infraestructura** no la crea el pipeline: la crea [`provision-azure.sh`](provision-azure.sh), que se puede volver a
   correr sin regenerar contraseñas, certificados ni anillos.
 
@@ -29,6 +31,7 @@ clientes no se listan en el repo ([producción por cliente](produccion-por-clien
 |---|---|---|
 | Azure, Container App de cada instalación | Secretos generados (`db-connection`, `redis-connection`, `login-code-hash-key`, los tres PFX, `pfx-password`, anillos de IA y ARCA) y los del titular (SMTP, Google, Places, WhatsApp, el token de Soporte); las variables de entorno que los referencian; probes y tamaño | `provision-azure.sh`. Un cambio puntual, con `az containerapp secret set` y reinicio de la revisión |
 | Azure, grupo de cada instalación | Presupuesto mensual (USD 70) y alerta de errores 5xx al correo del titular | `provision-azure.sh` con `ALERT_EMAIL` |
+| Azure, registry compartido | La identidad de GitHub de dev sube imágenes (AcrPush); las de los clientes sólo leen (AcrPull y Reader); cada Api y cada Redis leen con su identidad (AcrPull). Redis va fijado por la huella que lleva el script | `provision-azure.sh` en cada instalación |
 | GitHub, backend | Environment `dev` o `prod-<cliente>` (éste con el titular como revisor) con las variables `AZURE_*`; variable de repositorio `DEV_DEPLOY_ENABLED=true` | `provision-azure.sh` con `gh` autenticado; la variable de repositorio, una vez ([etapa 4](azure-dev.md#etapa-4-conectar-github-con-azure)) |
 | GitHub, front | Secreto `BACKEND_WORKFLOW_TOKEN` (PAT fine-grained, vence el 2027-11-26) y `DEV_DEPLOY_ENABLED=true` | Una vez ([etapa 5](azure-dev.md#etapa-5-permitir-que-un-push-del-front-solicite-la-publicación)) |
 | Google Cloud, proyecto `arquitecturabase-509114` | En el cliente OAuth, el redirect `https://<origen>/signin-google` de cada instalación. La clave «ArquitecturaBase Places Servidor», sólo para Places API (New) y sin restricción de IP | A mano en la consola, una vez por instalación ([Places](../guides/configurar-google-places.md#credencial)) |
@@ -92,6 +95,8 @@ grupo, el environment y el redirect de Google.
 ## Comprobar
 
 - `az containerapp revision list -g <grupo> -n <app>`: la revisión activa `Healthy` y `Running`.
+- `az containerapp show -g <grupo> -n <app> --query "properties.template.containers[0].image"`: la Api y Redis van por
+  `@sha256:`, nunca por etiqueta.
 - `https://<origen>/health` responde `Healthy`.
 - Entrar en el navegador con el administrador: la cuenta nace con el idioma del navegador y se cambia desde su menú.
 - Logs de la Api: `az containerapp logs show -g <grupo> -n <app> --tail 100`.

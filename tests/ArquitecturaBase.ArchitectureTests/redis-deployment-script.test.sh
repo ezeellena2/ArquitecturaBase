@@ -12,7 +12,7 @@ awk '/^wait_for_app\(\)/ { copying = 1 } /^log "Container App \$APP/ { exit } co
 
 export REDIS_APP=fixture-redis RG=fixture-group ACR=fixture-acr ACR_ID=fixture-acr-id
 export apps_url=https://example.invalid/containerApps CONTAINER_APPS_API=2024-03-01
-export redis_image=fixture-acr.azurecr.io/redis:8.6
+export redis_image="fixture-acr.azurecr.io/redis@sha256:$(printf '%064d' 0)"
 expected_command=$(cat <<'COMMAND'
 exec redis-server --requirepass "$REDIS_PASSWORD" --maxmemory 256mb --maxmemory-policy allkeys-lru --save '' --appendonly no --rename-command FLUSHALL '' --rename-command FLUSHDB '' --rename-command CONFIG '' --rename-command DEBUG '' --rename-command REPLICAOF '' --rename-command SLAVEOF '' --rename-command MODULE ''
 COMMAND
@@ -67,6 +67,7 @@ done
 run_redis false:Tcp:6379:6379 outdated || fail 'The compatible ingress prevented the template update.'
 [[ $(cat "$tmp/events") == $'role\nregistry\npatch\nwait' ]] || fail 'A template update must wait for provisioning.'
 grep -Fq '"secretRef": "redis-password"' "$tmp/redis-template.json" || fail 'Redis lost its password reference.'
+grep -Fq "\"image\": \"$redis_image\"" "$tmp/redis-template.json" || fail 'The PATCH did not pin the Redis image digest.'
 grep -Fq "${expected_command//\"/\\\"}" "$tmp/redis-template.json" || fail 'The PATCH did not restore the expected arguments.'
 grep -Eq '"configuration"|"secrets"|"ingress"' "$tmp/redis-template.json" && fail 'Template PATCH contains app configuration.'
 

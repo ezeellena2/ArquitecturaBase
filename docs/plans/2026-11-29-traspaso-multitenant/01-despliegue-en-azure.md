@@ -62,8 +62,8 @@ un cliente, de 2 a 12 minúsculas y dígitos. Corre en Cloud Shell o en Git Bash
 - **El environment de GitHub:** crea `dev`, o `prod-<cliente>` con el titular como revisor obligatorio, los dos limitados a
   `main`, con las variables `AZURE_*`. GitHub no guarda ningún secreto: las migraciones leen la conexión del secreto
   `db-connection` de la Container App, la misma que usa la Api, con la identidad de OIDC, y la enmascaran.
-- **Para un cliente, además:** AcrPush y Reader sobre el registry compartido para su identidad de GitHub, y AcrPull para su
-  Api.
+- **Para un cliente, además:** AcrPull y Reader sobre el registry compartido para su identidad de GitHub (sólo dev sube
+  imágenes), y AcrPull para su Api.
 - **El dominio propio:** en la primera corrida el script no puede enlazarlo, así que imprime los dos registros que pide Azure
   (un `CNAME` hacia la Container App y un `TXT` `asuid.<subdominio>`). El titular los crea y vuelve a correrlo: enlaza el
   subdominio con un certificado administrado, gratis y renovado solo, y pasa el issuer y las URI del cliente `web` al
@@ -105,7 +105,7 @@ Publicar exige la variable de repositorio `DEV_DEPLOY_ENABLED=true`, que está p
    1. omite el paquete si `main` ya lo superó;
    2. valida la configuración sin mostrar valores y entra a Azure por OIDC;
    3. corta si la Container App no tiene sus probes (Startup y Liveness en `/alive`, Readiness en `/health`);
-   4. sube la imagen y abre un acceso temporal del runner a PostgreSQL;
+   4. sube la imagen (sólo dev), la fija por su huella (`@sha256:`) y abre un acceso temporal del runner a PostgreSQL;
    5. aplica las migraciones y cierra el acceso, también si algo falló;
    6. **recién entonces** crea la revisión nueva y espera que esa revisión quede sana;
    7. prueba desde Internet `/health`, `/`, `/silent-renew.html` y el discovery de OpenIddict.

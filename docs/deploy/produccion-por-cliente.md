@@ -3,7 +3,8 @@
 Cómo dar de alta, actualizar y dar de baja la instalación de una empresa cliente. Hasta que el multitenant esté listo,
 cada cliente tiene su instalación aislada en Azure ([plan y decisiones](../plans/2026-11-27-produccion-por-cliente.md)):
 su grupo de recursos, su entorno con la Api y Redis, su PostgreSQL, su Storage, sus anillos de claves, su origen público
-y su número de WhatsApp. Lo único compartido es el registry, porque todos corren la misma imagen. [Azure dev](azure-dev.md)
+y su número de WhatsApp. Lo único compartido es el registry, porque todos corren la misma imagen: la sube dev, y cada
+cliente la lee y la corre fijada por su huella (`@sha256:`), sin poder escribir el registry. [Azure dev](azure-dev.md)
 sigue siendo donde se prueba y se rompe.
 
 Un push a `main` publica sólo en dev. Un cliente cambia cuando el titular corre **«Publicar un paquete probado»**
@@ -71,7 +72,8 @@ Lo mismo que en dev ([etapa 2](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)
 con `az login`, genera dentro de Azure las contraseñas, los PFX y los anillos con un `InstallationId` propio, y se puede
 volver a correr sin regenerar nada. Para un cliente además:
 - crea el environment `prod-<cliente>`, limitado a `main` y con el titular como revisor obligatorio, con sus variables;
-- le da a la identidad de GitHub de la instalación AcrPush y Reader sobre el registry compartido, y a la Api, AcrPull;
+- le da a la identidad de GitHub de la instalación AcrPull y Reader sobre el registry compartido (sólo dev sube imágenes;
+  si tenía AcrPush, se lo saca), y a la Api y a Redis, AcrPull;
 - deja los respaldos de PostgreSQL en 14 días.
 
 Si la región no tiene B1ms para la suscripción, `PG_LOCATION` lo pone en otra cercana; un intento fallido deja el nombre
@@ -93,7 +95,8 @@ Para el ingreso con Google, `https://<subdominio>/signin-google` va a los redire
 En GitHub: **Actions › Publicar un paquete probado › Run workflow** desde `main`, con el environment `prod-<cliente>`. Sin corrida elegida,
 toma la última de dev en verde (su paquete se guarda 30 días). El job espera la aprobación del titular («Review
 deployments»), y después:
-1. comprueba los probes, sube la imagen si falta y aplica las migraciones con el acceso temporal del runner;
+1. comprueba los probes, fija la imagen por su huella (la que subió dev, y sólo si su configuración es la del paquete) y
+   aplica las migraciones con el acceso temporal del runner;
 2. crea la revisión, espera que quede sana y prueba `/health`, la web y el discovery desde Internet, en el origen público;
 3. le pone al número de WhatsApp del cliente un webhook propio hacia `https://<origen>/webhooks/whatsapp`
    ([webhook overrides](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override)).
@@ -112,8 +115,10 @@ Después, el administrador del cliente entra con su correo y queda como Admin. D
 
 ## Actualizar un cliente
 
-El mismo workflow, con la corrida de dev que se quiere llevar. Una publicación por instalación a la vez: si hay otra en
-curso, espera. Las migraciones van antes de la revisión nueva, igual que en dev ([despliegue](../guides/despliegue.md#el-orden-bundle-después-imagen)).
+El mismo workflow, con la corrida de dev que se quiere llevar. Su imagen tiene que estar en el registry, y la sube sólo
+la publicación en dev: un paquete que dev omitió por superado se publica antes en dev (`deploy-production.yml` con
+`environment=dev` y la corrida). Una publicación por instalación a la vez: si hay otra en curso, espera. Las migraciones
+van antes de la revisión nueva, igual que en dev ([despliegue](../guides/despliegue.md#el-orden-bundle-después-imagen)).
 
 ## Baja de un cliente
 

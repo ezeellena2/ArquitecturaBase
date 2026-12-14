@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac, hkdfSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { prepareRelease, createRevision } from './publish-azure.mjs';
+import { prepareRelease, createRevision, resolveImage } from './publish-azure.mjs';
 
 const backend = 'a'.repeat(40);
-const image = 'test.azurecr.io/arquitecturabase/app:dev-1-1';
+const image = `test.azurecr.io/arquitecturabase/app@sha256:${'b'.repeat(64)}`;
 const legacyRef = 'login-code-hash-key';
 const newRef = 'login-code-hash-v2';
 const revision = 'test-api--gh1-a1';
@@ -170,5 +170,62 @@ test('Single can run both workers before moving HTTP, but only matching Redis ke
     turns.set(previousKey, 6);
     assert.equal(maySend(nextKey, 5), simultaneously);
     assert.equal(maySend(nextKey, 6), true);
+  }
+});
+
+test('a revision is created only from an image digest, never from a tag', async () => {
+  for (const reference of [
+    'test.azurecr.io/arquitecturabase/app:dev-1-1',
+    `test.azurecr.io/arquitecturabase/app@sha256:${'b'.repeat(63)}`,
+    '',
+  ]) {
+    const { inputs, calls } = fixture();
+    inputs.image = reference;
+    await assert.rejects(() => createRevision(inputs), /@sha256/);
+    assert.deepEqual(calls, []);
+  }
+});
+
+const packageImage = 'arquitecturabase/app:dev-1-1';
+const packageConfig = `sha256:${'c'.repeat(64)}`;
+const registryDigest = `sha256:${'d'.repeat(64)}`;
+
+function registry({ digest = registryDigest, manifest = { config: { digest: packageConfig } }, missing = false,
+  config = packageConfig } = {}) {
+  const reads = [];
+  const inputs = {
+    registry: 'test', packageImage, packageConfig: config,
+    run(program, args) {
+      reads.push([program, ...args].join(' '));
+      const operation = args.slice(0, 3).join(' ');
+      if (operation === 'acr repository show') {
+        if (missing) throw new Error('Falló la operación az acr repository show.');
+        return digest;
+      }
+      if (operation === 'acr manifest show') return JSON.stringify(manifest);
+      assert.fail(`Unexpected command: ${program} ${args.join(' ')}`);
+    },
+  };
+  return { inputs, reads };
+}
+
+test('the published image is the registry digest whose configuration is the package one', () => {
+  const { inputs, reads } = registry();
+  assert.equal(resolveImage(inputs), `test.azurecr.io/arquitecturabase/app@${registryDigest}`);
+  assert.match(reads[0], /--image arquitecturabase\/app:dev-1-1/);
+  // The manifest is read by digest: a tag overwritten after the lookup cannot change what gets published.
+  assert.match(reads[1], new RegExp(`--name arquitecturabase/app@${registryDigest}`));
+});
+
+test('an overwritten tag, a missing image or an unknown package never reach a revision', () => {
+  for (const [config, error] of [
+    [{ manifest: { config: { digest: `sha256:${'e'.repeat(64)}` } } }, /paquete/],
+    [{ manifest: { manifests: [{ digest: registryDigest }] } }, /paquete/],
+    [{ missing: true }, /dev/],
+    [{ digest: 'latest' }, /dev/],
+    [{ config: '' }, /paquete/],
+  ]) {
+    const { inputs } = registry(config);
+    assert.throws(() => resolveImage(inputs), error);
   }
 });

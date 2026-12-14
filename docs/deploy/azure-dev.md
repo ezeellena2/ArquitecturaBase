@@ -107,13 +107,13 @@ Corre en Cloud Shell o en Git Bash con Azure CLI y `az login`. Los valores del t
 | Recurso | Responsabilidad | Configuración inicial a resolver |
 |---|---|---|
 | Resource Group | Agrupa los recursos del ambiente | `rg-arquitecturabase-dev`. |
-| Container Registry | Guarda imágenes, también la de Redis | Basic, sin usuario administrador; las apps leen con su identidad (AcrPull). |
+| Container Registry | Guarda imágenes, también la de Redis | Basic, sin usuario administrador; las apps leen con su identidad (AcrPull). Sólo dev sube imágenes, y cada instalación corre la Api y Redis fijados por su huella (`@sha256:`). |
 | Container Apps Environment | Entorno de ejecución y red | `cae-arquitecturabase-dev-cus`, plan de consumo, logs a Log Analytics. |
 | Container App | API y React | `ca-arquitecturabase-dev`: ingress HTTPS externo al 8080, revisiones Single, una réplica de 0,5 vCPU y 1 GiB, como los clientes (el 2026-11-27 se había achicado a 0,25 vCPU y 0,5 GiB para gastar menos; el 2026-12-13 volvió a este tamaño porque con 512 MiB vivía en el techo de memoria y el liveness probe la reiniciaba con la CPU al 100 %, AB-336), probes y apagado de 60 s. |
 | Redis | Caché y coordinación | `ca-redis-dev` ejecuta Redis 8.6 en otra Container App del entorno dedicado, con ingress TCP interno, contraseña y 256 MB de memoria. Las revisiones de la API comparten la instancia. Reaplicá el script después de publicar y verificar el respaldo de turnos de WhatsApp. Actualiza los argumentos aunque se conserve la imagen y espera a que la revisión quede provisionada. [Configuración Redis](../guides/despliegue.md#redis). |
 | PostgreSQL Flexible Server | Base appdb | B1ms, 32 GB, versión 18, respaldos de 7 días, TLS y regla para servicios de Azure. |
 | Storage Account GPv2 | Archivos privados | `files-content` privado, sin claves compartidas, con borrado temporal, versiones y restauración; la Api entra con su identidad. |
-| Identidad de GitHub | Publicar sin contraseña | `id-github-arquitecturabase-dev`, identidad administrada con credencial federada del environment dev, Contributor del grupo y AcrPush. |
+| Identidad de GitHub | Publicar sin contraseña | `id-github-arquitecturabase-dev`, identidad administrada con credencial federada del environment dev, Contributor del grupo y AcrPush: es la única que sube imágenes (las de los clientes tienen AcrPull y Reader). |
 
 Los nombres del registry, la base y el Storage llevan un sufijo derivado de la suscripción, porque son únicos en Azure. La [receta técnica](azure-setup.md) explica cada pieza y sus porqués. Un registry, una base, Redis y los logs generan cargos aunque no visites la web. Con `ALERT_EMAIL`, el script crea un presupuesto mensual del grupo (USD 70; avisa al 80 % del gasto real y al 100 % del pronosticado) y una alerta de errores 5xx de la Api; una alerta avisa, no corta el consumo.
 
@@ -233,7 +233,8 @@ Si llegan muchos pushes, GitHub ejecuta uno y conserva el último pendiente; no 
 | Lint / test / build | Código y dependencias. Azure todavía no recibió cambios. |
 | Azure login | IDs, permisos y subject exacto de OIDC/environment. |
 | Probes | Falta Startup o Liveness en /alive, o Readiness en /health, en la Container App ([receta](azure-setup.md#probes)). Azure todavía no recibió cambios. |
-| Subir imagen | AcrPush para GitHub, modo RBAC y nombre de ACR. |
+| Subir imagen (sólo dev) | AcrPush para GitHub, modo RBAC y nombre de ACR. |
+| Fijar la imagen por su huella | La imagen no está en el registry (sólo la sube la publicación en dev: publicá antes ese paquete en dev) o su configuración no es la del paquete (alguien pisó la etiqueta). La app y la base todavía no cambiaron. |
 | Migraciones | Conexión, TLS, firewall y migración. La nueva imagen aún no se activó. |
 | Crear/esperar revisión | AcrPull de la app, variables, certificados, Redis y logs de arranque. |
 | Comprobación pública | /health, ingreso HTTPS, issuer y presencia de React/silent-renew. |
