@@ -343,7 +343,7 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - **Para E4:** la carga guarda los valores por la clave de la pregunta, que es lo que toma la captura; la lectura de E3
     (`StructuredConversationQuestion`) trae el `FieldId`. Acordado al cerrar E3: la propuesta lleva el `FieldId`, como las
     demás herramientas del asistente, y E4 lo traduce a la clave.
-- [ ] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
+- [x] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
   - el contrato, y la capacidad `form-conversation` con su error cuando falta;
   - la compatibilidad y el peor caso de la lectura, con sus textos;
   - publicar sin Meta;
@@ -352,7 +352,7 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
 
   La casilla queda oculta y la capacidad sin declarar hasta E6.
 
-  **Hecha el 2026-12-13** (AB-366), sin tildar hasta la revisión adversarial. Lo que sigue vigente está en
+  **Hecha el 2026-12-13 y aprobada en la revisión adversarial del 2026-12-14** (AB-366). Lo que sigue vigente está en
   [formularios](../../features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13). Para las que
   siguen:
   - **Contrato de la lectura:** la arma sólo `FormConversationReadingPolicy` de Formularios, el mismo armador que la medida de
