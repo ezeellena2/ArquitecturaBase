@@ -56,6 +56,9 @@ public sealed class FormCatalogValueMigrationTests(ApiFactory factory)
             Assert.Equal(original, await FormCatalogValueMigrationFixture.HistoricalRowsAsync(db, Ct));
             // The HTTP pipeline uses current entities, so restore the current schema after exercising the value-type boundary.
             await migrator.MigrateAsync(cancellationToken: Ct);
+            // AB-355: the versions sealed before the channel modes stay without them, read from AppOnly.
+            Assert.Equal(0, await db.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM \"BusinessFormVersions\" WHERE \"ChannelModes\" IS NOT NULL").SingleAsync(Ct));
             // AddFormDocumentReading (DOC1) gives definitions and versions a nullable DocumentReadingJson: the legacy form comes back
             // exactly as it was, with that column null.
             Assert.Equal(await WithNullDocumentReadingAsync(db, original), await FormCatalogValueMigrationFixture.HistoricalRowsAsync(db, Ct));

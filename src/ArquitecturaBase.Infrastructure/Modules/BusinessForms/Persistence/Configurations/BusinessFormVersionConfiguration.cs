@@ -8,7 +8,9 @@ internal sealed class BusinessFormVersionConfiguration : IEntityTypeConfiguratio
 {
     public void Configure(EntityTypeBuilder<BusinessFormVersion> builder)
     {
-        builder.ToTable("BusinessFormVersions"); builder.HasKey(x => x.Id);
+        builder.ToTable("BusinessFormVersions", table => table.HasCheckConstraint("CK_BusinessFormVersions_ChannelModes",
+            "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 1 AND 3"));
+        builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.DefinitionId, x.Id });
         builder.HasIndex(x => new { x.DefinitionId, x.Number }).IsUnique();
         builder.Property(x => x.ContentHash).HasMaxLength(64);

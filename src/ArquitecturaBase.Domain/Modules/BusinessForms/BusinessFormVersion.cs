@@ -56,7 +56,11 @@ public sealed class BusinessFormVersion : Entity, IAuditable
             throw new ArgumentException("The publication cultures must include the original and unique supported languages.", nameof(cultures));
         PublishedCultures = cultures.ToArray();
     }
-    public void MarkAppOnly() => AppOnly = true;
+    public void MarkAppOnly()
+    {
+        if (SealedChannelModes is not null) throw new InvalidOperationException("A version with channel modes is not completed only in the app.");
+        AppOnly = true;
+    }
     public void SealChannelModes(FormChannelModes modes)
     {
         if (modes == FormChannelModes.None || (modes & ~(FormChannelModes.ChannelForm | FormChannelModes.Conversation)) != 0)

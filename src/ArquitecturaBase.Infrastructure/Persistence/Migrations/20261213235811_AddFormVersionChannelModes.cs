@@ -15,11 +15,20 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                 table: "BusinessFormVersions",
                 type: "integer",
                 nullable: true);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_BusinessFormVersions_ChannelModes",
+                table: "BusinessFormVersions",
+                sql: "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 1 AND 3");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_BusinessFormVersions_ChannelModes",
+                table: "BusinessFormVersions");
+
             migrationBuilder.DropColumn(
                 name: "ChannelModes",
                 table: "BusinessFormVersions");

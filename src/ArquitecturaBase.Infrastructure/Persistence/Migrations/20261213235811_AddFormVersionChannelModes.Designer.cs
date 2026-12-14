@@ -3645,7 +3645,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex("DefinitionId", "Number")
                         .IsUnique();
 
-                    b.ToTable("BusinessFormVersions", (string)null);
+                    b.ToTable("BusinessFormVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BusinessFormVersions_ChannelModes", "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormsSettings", b =>

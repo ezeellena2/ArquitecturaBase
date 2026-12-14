@@ -55,5 +55,15 @@ public sealed class FormChannelModesTests
         Assert.Throws<InvalidOperationException>(() => version.SealChannelModes(FormChannelModes.Conversation));
     }
 
+    [Fact]
+    public void A_version_with_channel_modes_is_not_completed_only_in_the_app()
+    {
+        var version = NewVersion();
+        version.SealChannelModes(FormChannelModes.Conversation);
+
+        Assert.Throws<InvalidOperationException>(version.MarkAppOnly);
+        Assert.False(version.AppOnly);
+    }
+
     private static BusinessFormVersion NewVersion() => BusinessFormVersion.Create(Guid.CreateVersion7(), 1, "hash");
 }
