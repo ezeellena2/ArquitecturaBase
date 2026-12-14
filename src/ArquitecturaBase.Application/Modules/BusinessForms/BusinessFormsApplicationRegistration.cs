@@ -24,6 +24,7 @@ public static class BusinessFormsApplicationRegistration
         services.Replace(ServiceDescriptor.Scoped<IStructuredConversationProposalSource, BusinessFormConversationProposalSource>());
         services.TryAddScoped<FormConversationProposalPolicy>();
         services.Replace(ServiceDescriptor.Scoped<IStructuredRecordSource, BusinessFormRecordSource>());
+        services.Replace(ServiceDescriptor.Scoped<IStructuredConversationSource, BusinessFormConversationSource>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredCatalogProposalSink, FormCatalogProposalService>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredAuthoringProposalChannel, BusinessFormAuthoringProposalChannel>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredAttachmentReader, BusinessFormAttachmentReader>());
@@ -100,6 +101,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<FormRecordCaptureGuard>();
         services.TryAddScoped<FormConversationCapturePolicy>();
         services.TryAddScoped<FormConversationMovePolicy>();
+        services.TryAddScoped<FormConversationViewPolicy>();
         services.TryAddScoped<FormRecordCaptureOriginPolicy>();
         services.TryAddScoped<FormRecordRepetitionPolicy>();
         services.TryAddScoped<BusinessFormFileRecorder>();
