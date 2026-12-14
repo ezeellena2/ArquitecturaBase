@@ -323,7 +323,11 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     (`Forms.Record.ConversationUnavailable`) y el permiso se comprueban dentro del límite, y el rechazo vuelve con su pregunta
     e ítem. Queda con `EnteredInApp` en falso y su recibo; el origen lo lee el tramo de WhatsApp.
   - **Para E3:** `ChannelVersions` sigue restando sólo `AppOnly`; al escribir los modos, una versión de sólo conversación
-    tiene que salir de ahí y de los demás consumidores de la tabla de la regla 8.
+    tiene que salir de ahí y de los demás consumidores de la tabla de la regla 8. E3 ajusta los lectores de esa tabla en el
+    mismo despliegue en que suma el modo al contrato, y no sella el modo conversación cuando el chequeo de las reglas 7 y 8
+    dice que no entra: `ConversationVersions` toma el modo sellado como «se puede ofrecer».
+  - **Para el tramo de WhatsApp:** `ConversationUnavailable` cubre dos casos. Ante ese rechazo, WhatsApp relee la versión
+    que hoy se conversa: si hay una, la carga pasa a ella (CC-D10); si no hay, no se guarda y se dice (regla 5).
 - [ ] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
   - el contrato, y la capacidad `form-conversation` con su error cuando falta;
   - la compatibilidad y el peor caso de la lectura, con sus textos;

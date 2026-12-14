@@ -9,6 +9,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -53,6 +54,44 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal(response, replay);
         Assert.Equal(expected is null ? 1 : 0, await factory.ExecuteDbContextAsync(db =>
             db.Set<BusinessFormRecord>().IgnoreQueryFilters().CountAsync(row => row.DefinitionId == form.DefinitionId, Ct)));
+    }
+
+    // The replay is answered before the vigencia: what was saved stays saved, and says the same number.
+    [Theory]
+    [InlineData("deactivated")]
+    [InlineData("replaced")]
+    [InlineData("replacedByAppOnly")]
+    public async Task A_retry_returns_the_saved_response_after_the_version_stops_being_offered(string change)
+    {
+        var actorId = await ConversationActorAsync();
+        var field = Field("shortText", required: true);
+        var form = await SeedConversationFormAsync(actorId, [field], FormChannelModes.Conversation);
+        var request = Conversation(actorId, form.DefinitionId, form.VersionId, new() { [field.Key] = "answer" });
+        var saved = await ConverseAsync(request);
+
+        await ChangeConversationFormAsync(actorId, form.DefinitionId, field, change);
+        var retry = await ConverseAsync(request);
+        var next = await ConverseAsync(request with { SourceReceiptId = Guid.NewGuid() });
+
+        Assert.Equal("Completed", saved.State);
+        Assert.Equal(saved, retry);
+        Assert.Equal(FormRecordErrors.ConversationUnavailable.Code, next.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public async Task The_database_keeps_only_known_channel_modes(int modes)
+    {
+        var actorId = await ConversationActorAsync();
+        var form = await SeedConversationFormAsync(actorId, [Field("shortText", required: false)], FormChannelModes.Conversation);
+
+        var failed = await Assert.ThrowsAsync<PostgresException>(() => factory.ExecuteDbContextAsync(async db =>
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE \"BusinessFormVersions\" SET \"ChannelModes\" = {modes} WHERE \"Id\" = {form.VersionId}", Ct);
+        }));
+
+        Assert.Equal("CK_BusinessFormVersions_ChannelModes", failed.ConstraintName);
     }
 
     [Fact]
@@ -103,8 +142,11 @@ public sealed partial class FormResponseEndpointsTests
         });
         var field = Field("choice", true) with { Source = new(catalog.Id) };
         var form = await SeedConversationFormAsync(actorId, [field], FormChannelModes.Conversation);
+        // What the channel sends as offer is ignored: another revision and a text the catalog never had.
+        var forged = new StructuredFormCatalogOffer(field.FieldId, field.Key, "Forged", catalog.Id, 99, "Manual", "Forged",
+            [new(item.Id, "Forged option", null)], null, "Text");
         var request = Conversation(actorId, form.DefinitionId, form.VersionId, new() { [field.Key] = item.Id.ToString("D") }) with
-        { PresentationCulture = "en" };
+        { PresentationCulture = "en", Catalogs = [forged] };
 
         var saved = await ConverseAsync(request);
         await factory.ExecuteDbContextAsync(async db =>
@@ -120,7 +162,7 @@ public sealed partial class FormResponseEndpointsTests
         Assert.Equal(saved, retry);
         var reference = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecordReference>()
             .SingleAsync(value => value.RecordId == saved.RecordId, Ct));
-        Assert.Equal((catalog.Id, item.Id, "One"), (reference.CatalogId, reference.ItemId, reference.Text));
+        Assert.Equal((catalog.Id, item.Id, "One", 1L), (reference.CatalogId, reference.ItemId, reference.Text, reference.CatalogRevision));
         Assert.Equal((FormRecordErrors.CatalogItemInactive.Code, (Guid?)field.FieldId), (rejected.ErrorCode, rejected.RejectedFieldId));
         Assert.Equal(rejected, rejectedAgain);
         Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormRecord>().CountAsync(row => row.DefinitionId == form.DefinitionId, Ct)));
@@ -207,7 +249,8 @@ public sealed partial class FormResponseEndpointsTests
             else if (change == "deleted") db.Remove(definition);
             else
             {
-                var next = ConversationVersion(definitionId, 2, [field], FormChannelModes.Conversation, appOnly: false);
+                var appOnly = change == "replacedByAppOnly";
+                var next = ConversationVersion(definitionId, 2, [field], appOnly ? null : FormChannelModes.Conversation, appOnly);
                 db.Set<BusinessFormVersion>().Add(next);
                 db.Set<BusinessFormPublicationOperation>().Add(FormPublishedVersionFixture.Create(factory, definition, next, actor, ["es", "en"]));
                 await db.SaveChangesAsync(Ct);
