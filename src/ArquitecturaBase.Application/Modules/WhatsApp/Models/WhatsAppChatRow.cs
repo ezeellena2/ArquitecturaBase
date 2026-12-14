@@ -56,6 +56,8 @@ public sealed record WhatsAppMessageRow(
     public WhatsAppSharedPrefillRow? SharedPrefill { get; init; }
     /// <summary>VC1-A (task 29): «Por qué lo propuso» of the notice of the loads of a spreadsheet, with the ids of its forms.</summary>
     public string? SpreadsheetRowsJson { get; init; }
+    /// <summary>CC8-A (AB-338): a tap on the buttons of a load's summary; only then the loads are read.</summary>
+    public bool IsLoadTap { get; init; }
     // The body, the point and the contact are what the person wrote or shared: the generated ToString would print them.
     public override string ToString() => $"{nameof(WhatsAppMessageRow)} ({Kind})";
 }
@@ -96,6 +98,8 @@ public sealed record WhatsAppThreadRow(
 {
     /// <summary>What the assistant decided without a message in the page's span («No responder», a handoff that sent nothing).</summary>
     public IReadOnlyList<WhatsAppAssistantEventRow> AssistantEvents { get; init; } = [];
+    /// <summary>CC8-A (AB-338): the conversation has a load in course, paused or being confirmed; only then it is read.</summary>
+    public bool HasActiveLoad { get; init; }
 }
 
 /// <summary>A decision of the assistant that sent nothing: its reference, when and its why.</summary>

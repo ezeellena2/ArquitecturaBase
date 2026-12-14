@@ -38,6 +38,8 @@ public sealed partial class ExplicitRouteInventoryTests
         "GET /api/whatsapp/chats/{id:guid}/outgoing/{requestid:guid}",
         "POST /api/whatsapp/chats/{id:guid}/outgoing/{requestid:guid}/review",
         "POST /api/whatsapp/chats/{id:guid}/outgoing-messages/{outgoingid:guid}/review",
+        "GET /api/whatsapp/chats/{id:guid}/load",
+        "POST /api/whatsapp/chats/{id:guid}/load/{loadid:guid}/discard",
         "GET /api/whatsapp/assistant-agent",
         "PUT /api/whatsapp/assistant-agent",
         "POST /api/whatsapp/assistant-agent/tests",
@@ -77,7 +79,7 @@ public sealed partial class ExplicitRouteInventoryTests
 
         AddModuleRoutes(routes);
 
-        Assert.Equal(36, WhatsAppRoutes.Length);
+        Assert.Equal(38, WhatsAppRoutes.Length);
         Assert.Subset(WhatsAppRoutes.ToHashSet(), WhatsAppFormRoutes.ToHashSet());
         Assert.Equal(InstalledWhatsAppRoutes, routes.Where(WhatsAppRoutes.Contains));
     }

@@ -36,8 +36,17 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
 
     public async Task<WhatsAppThreadRow?> FindThreadAsync(ListWhatsAppMessagesRequest request, Guid operatorUserId, CancellationToken cancellationToken)
     {
-        var contact = await Chats(null, operatorUserId).SingleOrDefaultAsync(item => item.Id == request.ContactId, cancellationToken);
-        if (contact is null) { return null; }
+        // CC8-A: with the contact, whether it has a load, so a thread without one costs no more commands.
+        var found = await Chats(null, operatorUserId).Where(item => item.Id == request.ContactId)
+            .Select(item => new
+            {
+                Contact = item,
+                HasActiveLoad = dbContext.Set<WhatsAppConversationalLoad>().Any(load => load.ContactId == item.Id
+                    && (load.State == WhatsAppConversationalLoadState.InProgress || load.State == WhatsAppConversationalLoadState.Paused
+                        || load.State == WhatsAppConversationalLoadState.Confirming)),
+            }).SingleOrDefaultAsync(cancellationToken);
+        if (found is null) { return null; }
+        var contact = found.Contact;
         var query = dbContext.Set<WhatsAppMessage>().AsNoTracking().Where(item => item.ContactId == request.ContactId);
         if (request.BeforeAtUtc is { } at && request.BeforeId is { } id)
         {
@@ -74,7 +83,9 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
                     : null, item.Origin, item.Kind == WhatsAppMessageKind.Audio && item.AudioState != null ? new WhatsAppAudioMessageRow(item.AudioState.Value,item.AudioStorageKey != null,item.AudioContentExpiresAtUtc,item.AudioFailureCode) : null)
                 // «Por qué lo mandó» goes once, with what was sent when deciding: the location request, or the Flow of a send without one
                 // (W1-A); the reply keeps it as before, and a location or a tap that resolved the send takes none, nor a resend (W3).
-                { Assistant = item.FlowSession != null && item.FlowSession.ProtectedAssistantContent != null && item.FlowSession.AssistantContentExpiresAtUtc != null
+                { IsLoadTap = item.Direction == WhatsAppMessageDirection.Inbound && item.ReplyId != null
+                      && item.ReplyId.StartsWith(WhatsAppConversationalLoadReplyCodec.Prefix),
+                  Assistant = item.FlowSession != null && item.FlowSession.ProtectedAssistantContent != null && item.FlowSession.AssistantContentExpiresAtUtc != null
                     && (item.Kind == WhatsAppMessageKind.FlowReply || item.Kind == WhatsAppMessageKind.LocationRequest
                         || item.Kind == WhatsAppMessageKind.Flow && item.FlowSession.LocationState == WhatsAppFlowLocationState.None && !item.IsResend)
                     ? new WhatsAppAssistantPresentationRow(item.FlowSession.Id,item.FlowSession.ContactId,item.FlowSession.UserId,item.FlowSession.VersionId,item.FlowSession.ProtectedAssistantContent,item.FlowSession.AssistantContentExpiresAtUtc.Value) : null, QuickReplyTitlesJson = item.QuickReplyTitlesJson,
@@ -128,7 +139,7 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
             .OrderByDescending(item => item.DecidedAtUtc).ThenByDescending(item => item.Id).Take(request.Limit)
             .Select(item => new WhatsAppAssistantEventRow(item.RequestId, item.DecidedAtUtc!.Value, item.OutcomeJson!)).ToListAsync(cancellationToken);
         events.Reverse();
-        return new(contact, items, outgoing, hasPrevious ? first?.OccurredAtUtc : null, hasPrevious ? first?.Id : null) { AssistantEvents = events };
+        return new(contact, items, outgoing, hasPrevious ? first?.OccurredAtUtc : null, hasPrevious ? first?.Id : null) { AssistantEvents = events, HasActiveLoad = found.HasActiveLoad };
     }
 
     // Task 9 of the documents: «Por qué lo propuso» or «Por qué preguntó» of the received documents of the page, from the latest automatic

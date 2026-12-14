@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhatsAppFormService forms,
-    IStructuredRecordSource recordSource,
+    WhatsAppChatRecordsPolicy records,
     IPhoneNumberParser phoneNumbers, IAssistantOperations assistant, WhatsAppAudioPresentationPolicy audio, WhatsAppAssistantPresentationPolicy presentation, ILogger<WhatsAppChatQueryService> logger) : IWhatsAppChatQueryService
 {
     public Task<Result<WhatsAppChatsResponse>> ListAsync(ListWhatsAppChatsRequest request, Guid actor, CancellationToken cancellationToken) =>
@@ -41,7 +41,10 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
         var availability = await assistant.GetAvailabilityAsync(cancellationToken);
         var pointer = row.Contact.HasLinkedAccount && row.Contact.Mode == WhatsAppConversationMode.Manual
             ? await presentation.FindCurrentAsync(request.ContactId, actor, cancellationToken) : null;
-        var recordResult = await recordSource.ReadAsync(actor, culture, receiptIds, cancellationToken);
+        // CC8-A (AB-338): with the responses, the load in course, the taps only marked and what a load saved.
+        var thread = await records.ReadThreadAsync(actor, culture, request.ContactId,
+            [.. row.Messages.Where(message => message.IsLoadTap).Select(message => message.Id)], row.HasActiveLoad, receiptIds, cancellationToken);
+        var recordResult = thread.Records;
         // Review of task 9: the forms of «Por qué lo propuso» and «Por qué preguntó», named in the reader's language as they are now.
         var formNames = row.Messages.Any(message => message.Document?.Why is not null || message.SpreadsheetRowsJson is not null)
             || row.Outgoing.Any(item => item.SpreadsheetRowsJson is not null)
@@ -73,7 +76,11 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
                 SpreadsheetRows: WhatsAppSpreadsheetRowsCodec.Read(message.SpreadsheetRowsJson, formNames),
                 // H9: what went out and Meta later reported as failed says why.
                 FailureCode: message.Direction == WhatsAppMessageDirection.Outbound && message.Status == WhatsAppMessageStatus.Failed
-                    && message.Purpose != WhatsAppMessagePurpose.Access ? WhatsAppSendErrors.FromMetaCode(message.ErrorCode)?.Code : null))],
+                    && message.Purpose != WhatsAppMessagePurpose.Access ? WhatsAppSendErrors.FromMetaCode(message.ErrorCode)?.Code : null)
+                {
+                    LoadTap = thread.PausedTaps.GetValueOrDefault(message.Id),
+                })
+                .Select(message => thread.SavedReplies.TryGetValue(message.Id, out var reply) ? message with { FormReply = reply } : message)],
             [.. row.Outgoing.Select(item => ToOutgoingResponse(item, recordResult.CanReadRecords, formNames))], row.BeforeAtUtc, row.BeforeId, recordResult.CanReadRecords)
             {
                 AssistantAvailability = availability, AssistantSuggestion = pointer,
@@ -81,6 +88,7 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
                 AssistantEvents = row.AssistantEvents.Select(item => WhatsAppOutgoingPresentationPolicy.Reply(item.OutcomeJson) is { } why
                     ? new WhatsAppAssistantEventResponse(item.RequestId, item.AtUtc, why) : null).OfType<WhatsAppAssistantEventResponse>().ToArray() is { Length: > 0 } lines
                     ? lines : null,
+                Load = thread.Load,
             };
     });
 
@@ -90,7 +98,7 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
     {
         var outgoing = await reader.FindOutgoingAsync(contactId, requestId, actor, cancellationToken);
         if (outgoing is null) return WhatsAppChatErrors.NotFound;
-        var access = await recordSource.ReadAsync(actor, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es", [], cancellationToken);
+        var access = await records.ReadAsync(actor, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es", [], cancellationToken);
         return ToOutgoingResponse(outgoing, access.CanReadRecords);
     });
 

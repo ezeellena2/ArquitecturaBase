@@ -50,7 +50,7 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
         public AssistantOperations Operations { get; } = new();
         public WhatsAppChatQueryService Service { get; }
         public Microsoft.Extensions.Time.Testing.FakeTimeProvider Clock { get; } = new(new DateTimeOffset(Now));
-        public Host() => Service = new(Reader, new Forms(), Source, new FakePhoneNumberParser(), Operations, new(new FakeWhatsAppSettings(),Clock), new(Presentation.Protector,Presentation.Reader,Source,Presentation.Context.Permissions,Presentation.Context.Clock,Presentation.Forms), NullLogger<WhatsAppChatQueryService>.Instance);
+        public Host() => Service = new(Reader, new Forms(), new(Source, new NoConversations(), new NoLoads(), Clock), new FakePhoneNumberParser(), Operations, new(new FakeWhatsAppSettings(),Clock), new(Presentation.Protector,Presentation.Reader,Source,Presentation.Context.Permissions,Presentation.Context.Clock,Presentation.Forms), NullLogger<WhatsAppChatQueryService>.Instance);
     }
     private sealed class Reader : IWhatsAppChatReader
     {
@@ -75,6 +75,18 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
             [Audio ?? new(Guid.NewGuid(), WhatsAppMessageDirection.Outbound, WhatsAppMessageKind.Text, PrivateBody, Now, 0, null, null, null, Origin: AssistantRow is null ? WhatsAppMessageOrigin.FormAction : WhatsAppMessageOrigin.Assistant) { Assistant=AssistantRow,QuickReplyTitlesJson=TitlesJson,AssistantReplyJson=ReplyJson }],
             [Outgoing ?? new(Guid.NewGuid(), Guid.NewGuid(), null, PrivateBody, Now, WhatsAppOutgoingMessageState.Pending, null, Origin: AssistantRow is null ? WhatsAppMessageOrigin.FormAction : WhatsAppMessageOrigin.Assistant) { Assistant=AssistantRow,QuickRepliesJson=TitlesJson is null?null:"[]",AssistantReplyJson=ReplyJson }], null, null) { AssistantEvents=Events });
         public Task<WhatsAppOutgoingMessageRow?> FindOutgoingAsync(Guid contact, Guid request, Guid actor, CancellationToken ct) => Task.FromResult<WhatsAppOutgoingMessageRow?>(null);
+    }
+    private sealed class NoLoads : IWhatsAppChatLoadReader
+    {
+        public Task<WhatsAppChatLoadRow?> FindActiveAsync(Guid contactId, DateTime nowUtc, CancellationToken ct) => Task.FromResult<WhatsAppChatLoadRow?>(null);
+        public Task<WhatsAppChatLoadMarksRow> FindMarksAsync(Guid contactId, IReadOnlyCollection<Guid> messageIds, CancellationToken ct) =>
+            Task.FromResult(new WhatsAppChatLoadMarksRow([], []));
+    }
+    private sealed class NoConversations : IStructuredConversationSource
+    {
+        public Task<StructuredConversationView?> ViewAsync(StructuredConversationViewRequest request, CancellationToken ct) => Task.FromResult<StructuredConversationView?>(null);
+        public Task<IReadOnlyList<StructuredConversationSaved>> ListSavedAsync(IReadOnlyCollection<Guid> receipts, string culture, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<StructuredConversationSaved>>([]);
     }
     private sealed class Source : IStructuredRecordSource
     {

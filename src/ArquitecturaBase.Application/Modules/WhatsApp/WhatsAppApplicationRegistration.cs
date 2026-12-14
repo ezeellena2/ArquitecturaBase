@@ -140,6 +140,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppChatResumePolicy>();
         services.AddScoped<IWhatsAppChatModeService, WhatsAppChatModeService>();
         services.AddScoped<IWhatsAppChatQueryService, WhatsAppChatQueryService>();
+        services.AddScoped<WhatsAppChatRecordsPolicy>();
+        services.AddScoped<IWhatsAppChatLoadService, WhatsAppChatLoadService>();
         services.AddScoped<IWhatsAppFormService, WhatsAppFormService>();
         services.AddScoped<WhatsAppFormBindingPolicy>();
         services.AddScoped<WhatsAppFormSendPolicy>();

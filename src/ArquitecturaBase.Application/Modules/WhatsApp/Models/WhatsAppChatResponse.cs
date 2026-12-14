@@ -48,7 +48,12 @@ public sealed record WhatsAppMessageResponse(
     // VC1-A (task 29): only the notice of the loads of a spreadsheet carries «Por qué lo propuso», seen with whatsapp.read.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] WhatsAppSpreadsheetRowsResponse? SpreadsheetRows = null,
     // H9: a message that went out and Meta later reported as failed says why, by the stable code of its error code.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FailureCode = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FailureCode = null)
+{
+    /// <summary>CC-D9 (AB-338): a tap on a load's summary while a person had the conversation, only marked; absent otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WhatsAppLoadTapResponse? LoadTap { get; init; }
+}
 public sealed record WhatsAppLocationPointResponse(decimal Latitude, decimal Longitude)
 {
     public override string ToString() => "WhatsAppLocationPointResponse { Content = [REDACTED] }";
@@ -82,6 +87,12 @@ public sealed record WhatsAppFormReplyResponse(string State, Guid? DefinitionId,
     /// <summary>W3 (task 24): a reply the send did not keep because it already had its response, with the number of the one it kept.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? SavedNumber { get; init; }
+    /// <summary>CC8-A (AB-338): the response of a load conversed with the assistant, on the tap that confirmed it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Conversational { get; init; }
+    /// <summary>Its approval, when it has one: «PendingApproval», «Approved» or «Rejected»; only a conversational one says it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Approval { get; init; }
 }
 public sealed record WhatsAppFormReplyValueResponse(Guid FieldId, string Key, string Type, string Label, object? Value);
 
@@ -121,6 +132,9 @@ public sealed record WhatsAppThreadResponse(
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<WhatsAppAssistantEventResponse>? AssistantEvents { get; init; }
+    /// <summary>CC8-A (AB-338): the load in course of the conversation, for the strip above the thread; absent when there is none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WhatsAppChatLoadResponse? Load { get; init; }
 }
 
 public sealed record ListWhatsAppMessagesRequest(Guid ContactId, DateTime? BeforeAtUtc = null, Guid? BeforeId = null, int Limit = 50);
