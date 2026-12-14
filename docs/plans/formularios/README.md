@@ -389,6 +389,29 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
 
   Pruebas de respuestas ambiguas, fallas del motor, modo manual y continuidad con el asistente, sin que la IA confirme por la
   persona.
+
+  **La conversación, primer corte del 2026-12-14** ([AB-368](https://ezequielellena0003.atlassian.net/browse/AB-368)), sin
+  ofrecer:
+  - Formularios: `IStructuredConversationProposalSource` aplica por `FieldId`, en el modo propuesta, lo que propone el asistente
+    (una opción por id o por las palabras de su nombre, la opción con que empieza, condiciones y cálculos del servidor) y devuelve la
+    lectura de E3, las respuestas por clave, las líneas del resumen y cada dato no tomado con su código. Los códigos por motivo
+    están en `FormRecordErrors` (`NotAnOption`, `AmbiguousOption`, `NotADate`, `NotANumber`, `NotYesOrNo`, `TooLong`, `NotAsked` y
+    `AnswerRequired`).
+  - WhatsApp: `WhatsAppConversationalLoadTextPolicy`, los textos fijos de faltantes y del resumen, también el largo con «(sigue)».
+    Todavía no los usa ningún turno.
+  - Falta, en este orden: la fuente de capacidades de la carga (`whatsapp.form-load@1`, la lectura con el estado `read` y
+    `OutputBytes` 16384, y la propuesta con su intención), el contexto propio en el despacho con el conteo de interpretados,
+    completar el turno (cambios, faltantes, resumen y «sí, guardalo»), cancelar con palabras, otro formulario, empezar desde la
+    propuesta de formulario de una versión conversando, CC-D10 preguntando lo nuevo, la vuelta de atención manual, el tope de 20 en
+    «Límites» y los textos del diseño para guardada, cancelada y vencida, que hoy son los de E2.
+  - Para decidir antes de seguir:
+    1. El pedido nuevo en el mismo turno (CC-D6) choca con el índice único de las referencias del asistente
+       (`ContactId`, `SourceMessageId`, `Kind`, `ActionOrdinal`): el mismo mensaje no puede tener otra interpretación automática.
+    2. El resumen largo necesita más salidas por referencia que las tres de `WhatsAppAssistantRequest.CreateAction`.
+    3. El tablero pregunta «¿Qué prioridad tiene?», que no sale de un texto fijo: va «Elegí *Prioridad*.» y «Decime *Cuándo pasó*.».
+    4. «(revisá: dijiste «urgente»)» repite palabras que da el modelo: la propuesta es mostrarlas sólo si están tal cual en el
+       mensaje de la persona y, si no, «(revisá)».
+    5. El tope de 20 va en «Límites» del agente, que está en el front de WhatsApp.
 - [ ] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
   quitar y reemplazar, cupo y archivo ilegible. Pruebas de audio antes y después de una foto, varios mensajes, cancelar durante
   una lectura y una foto sin leer.
