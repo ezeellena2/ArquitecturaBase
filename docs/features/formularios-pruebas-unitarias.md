@@ -77,6 +77,8 @@ FormChannelRequestTests: el pedido al canal lleva `Calculated` en un cálculo (C
 
 BusinessFormRecordSinkTests y BusinessFormRecordSourceTests verifican autorización, schema sellado, replay/conflicto, precisión y distinción de ausencia/false con dobles de repositorio/puertos; PostgreSQL y constraints se prueban en Api.IntegrationTests.
 
+Captura conversando (AB-338): FormChannelModesTests, cómo se lee el modo de una versión y que se sella una sola vez. FormConversationRecordTests: el modo propio del recorder (no queda cargada desde la app, la oferta fuera de la huella, la vigencia dentro del límite, el permiso antes que la oferta y el rechazo en su pregunta e ítem). FormConversationCapturePolicyTests: la oferta se arma con lo elegido en preguntas sueltas, «elegir varias» y los ítems del bloque, y un recibo guardado se responde sin armarla.
+
 ## Carga desde la app, corregir y anular
 
 `FormEntryCaptureTests` comprueba que el SHA del transporte acepta un recibo anterior, detecta un contenido distinto y que el replay, el conflicto y un obligatorio ausente no abren archivos ni escriben blobs.

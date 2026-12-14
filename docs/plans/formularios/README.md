@@ -315,6 +315,15 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
 
   Integración con PostgreSQL: un solo registro con sus efectos, ninguno si se cancela, el origen leído y la purga de los
   valores.
+
+  **Tramo de Formularios hecho el 2026-12-13** (AB-355), sin ofrecer y sin tildar E2: falta el de WhatsApp.
+  - La versión guarda `ChannelModes` (columna nullable; nulo es una versión anterior: formulario de WhatsApp, o sólo la app
+    con `AppOnly`). `FormOfferableVersionQuery.ConversationVersions` es la consulta; nadie escribe el modo todavía.
+  - `IStructuredRecordSink.CaptureConversationAsync`: Formularios arma la oferta, la huella no la lleva, la vigencia
+    (`Forms.Record.ConversationUnavailable`) y el permiso se comprueban dentro del límite, y el rechazo vuelve con su pregunta
+    e ítem. Queda con `EnteredInApp` en falso y su recibo; el origen lo lee el tramo de WhatsApp.
+  - **Para E3:** `ChannelVersions` sigue restando sólo `AppOnly`; al escribir los modos, una versión de sólo conversación
+    tiene que salir de ahí y de los demás consumidores de la tabla de la regla 8.
 - [ ] **E3 · Configurar y publicar** (antes C1). Escribe los modos, un despliegue después de E2:
   - el contrato, y la capacidad `form-conversation` con su error cuando falta;
   - la compatibilidad y el peor caso de la lectura, con sus textos;
