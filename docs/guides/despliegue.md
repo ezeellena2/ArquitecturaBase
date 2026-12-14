@@ -143,8 +143,9 @@ Desde el 2026-11-22 (RC3-A) el tiempo para contestar un formulario, los países 
 
 ### Soporte: las variables de Jira
 
-Cada variable de `provision-azure.sh` carga la clave de su mismo nombre; todas son iguales en cada instalación, salvo la
-etiqueta, que el script arma como `cliente-$INSTALLATION` ([Soporte](../features/soporte.md#la-conexión-por-despliegue)).
+Cada variable de `provision-azure.sh` carga la clave de su mismo nombre. La cuenta de servicio y su token son propios de
+cada instalación y no alcanzan los pedidos de otra (AB-370); la etiqueta la arma el script como `cliente-$INSTALLATION`
+([Soporte](../features/soporte.md#la-conexión-por-despliegue)).
 
 | Variable | Clave | Qué buscar en Jira |
 |---|---|---|

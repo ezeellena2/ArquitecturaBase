@@ -19,13 +19,15 @@
 #                            administrado de Container Apps. Hasta que estén sus registros DNS se usa el FQDN de Azure.
 #   ALERT_EMAIL, BUDGET_USD  opcionales: el correo de las alertas de errores 5xx y de presupuesto, y el presupuesto
 #                            mensual del grupo en dólares (70 por defecto).
-#   EMAIL_DAILY_LIMIT        opcional: el tope diario de correos de la instalación, si comparte la cuenta de Gmail.
+#   EMAIL_DAILY_LIMIT        opcional: el tope diario de correos de la instalación, por debajo del cupo de su casilla.
 #   GOOGLE_PLACES_API_KEY    opcional: la clave de Google Places de la pregunta de ubicación (configurar-google-places.md).
 #   EXTRA_SETTINGS_FILE      opcional: un archivo con una configuración no secreta por línea, `Clave__Anidada=valor`;
 #                            por ejemplo, los perfiles calificados del asistente (ArtificialIntelligence__Assistant__*).
 #   SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM_ADDRESS
 #                            obligatorias la primera vez: sin SMTP la Api no arranca en Production. La contraseña es
-#                            una contraseña de aplicación de Gmail.
+#                            una contraseña de aplicación de Gmail, propia de la instalación.
+#   Las credenciales de Meta, Jira y correo son propias de cada instalación: el script frena antes de cargar un secreto
+#   que ya tiene otra (AB-370).
 #   SEED_ADMIN_EMAIL         el correo del administrador inicial (InviteOnly: es la única cuenta que se puede crear).
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 #                            opcionales: con ellas se prende el ingreso con Google.
@@ -35,16 +37,19 @@
 #   EXTERNAL_DB_TUNNELS      opcional: hostname:puerto separados por coma, dentro de 14330–14399. Usa los secretos
 #                            cf-access-client-id y cf-access-client-secret ya cargados en la Container App.
 #   WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_WABA_ID,
-#   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE
-#                            opcionales: con el número se prende WhatsApp. En dev el webhook de la app de Meta se carga
-#                            a mano; en un cliente, la publicación le pone al número un webhook propio hacia su origen.
+#   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE, WHATSAPP_META_APP_ID
+#                            opcionales: con el número se prende WhatsApp. Cada instalación tiene su app de Meta
+#                            (WHATSAPP_META_APP_ID), con su App Secret, su palabra de verificación y el token de un System
+#                            User que sólo alcanza su WABA. En dev el webhook de la app se carga a mano; en un cliente, la
+#                            publicación le pone al número un webhook propio hacia su origen. Con
+#                            MODULES_WHATSAPP_ENABLED=false se retiran el número, los datos de Meta y sus secretos.
 #   HELPDESK_JIRA_BASE_URL, HELPDESK_JIRA_PROJECT_KEY, HELPDESK_JIRA_PROBLEM_ISSUE_TYPE_ID,
 #   HELPDESK_JIRA_IMPROVEMENT_ISSUE_TYPE_ID, HELPDESK_JIRA_ACCOUNT_EMAIL, HELPDESK_JIRA_API_TOKEN
 #                            opcionales: con la dirección de la API de Jira se prende Soporte, y hacen falta todas. Con
-#                            la cuenta de servicio del soporte es la del gateway, https://api.atlassian.com/ex/jira/<cloudId>
-#                            (despliegue.md). Son las mismas para todas las instalaciones: el proyecto de soporte, los ids
-#                            de los tipos «Error» y «Tarea», y el correo y el token de la cuenta del soporte. El token va
-#                            como secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
+#                            una cuenta de servicio es la del gateway, https://api.atlassian.com/ex/jira/<cloudId>
+#                            (despliegue.md): el proyecto de soporte, los ids de los tipos «Error» y «Tarea», y el correo
+#                            y el token de la cuenta de servicio de la instalación, que no alcanza los pedidos de otra. El
+#                            token va como secreto; la etiqueta de la instalación es cliente-$INSTALLATION.
 #   LOCATION, RG y los nombres de abajo tienen valores por defecto; los que deben ser únicos en Azure llevan un sufijo
 #   derivado de la suscripción, así una segunda corrida encuentra los mismos recursos.
 set -euo pipefail
@@ -512,7 +517,38 @@ fi
 if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   new_secrets+=("helpdesk-jira-token=$HELPDESK_JIRA_API_TOKEN")
 fi
+# Cada instalación lleva sus propias credenciales de Meta, Jira y correo (AB-370): con las de otra, quien obtuviera los
+# secretos de una podría mandar desde el número de otra, firmar sus webhooks o leer sus pedidos. Antes de cargarlas se
+# comparan con las de las demás instalaciones, sin mostrar ningún valor.
+refuse_shared_secrets() { # los secretos «nombre=valor» que se van a cargar
+  local own=() secret name value other_group other_app installations values reused=()
+  for secret in "$@"; do
+    case "${secret%%=*}" in
+      whatsapp-access-token | whatsapp-app-secret | whatsapp-verify-token | smtp-password | helpdesk-jira-token)
+        own+=("$secret") ;;
+    esac
+  done
+  ((${#own[@]})) || return 0
+  installations=$(az containerapp list --query "[?starts_with(name, 'ca-arquitecturabase-')].[resourceGroup, name]" \
+    --output tsv)
+  while read -r other_group other_app; do
+    [[ -n "$other_app" && "$other_app" != "$APP" ]] || continue
+    values=$(az containerapp secret list --resource-group "$other_group" --name "$other_app" --show-values \
+      --query "[?name=='whatsapp-access-token' || name=='whatsapp-app-secret' || name=='whatsapp-verify-token' || name=='smtp-password' || name=='helpdesk-jira-token'].[name, value]" \
+      --output tsv)
+    while IFS=$'\t' read -r name value; do
+      for secret in "${own[@]}"; do
+        if [[ "$secret" == "$name=$value" ]]; then reused+=("$name (${other_app#ca-arquitecturabase-})"); fi
+      done
+    done <<< "$values"
+  done <<< "$installations"
+  if ((${#reused[@]})); then
+    echo "Cada instalación lleva sus propias credenciales, y estas ya las usa otra: ${reused[*]}." >&2
+    return 1
+  fi
+}
 if ((${#new_secrets[@]})); then
+  refuse_shared_secrets "${new_secrets[@]}"
   az containerapp secret set --resource-group "$RG" --name "$APP" --secrets "${new_secrets[@]}" --output none
 fi
 unset new_secrets
@@ -544,7 +580,7 @@ settings=(
 [[ -n "${SMTP_USERNAME:-}" ]] && settings+=("Email__Smtp__UserName=$SMTP_USERNAME")
 [[ -n "${SMTP_FROM_ADDRESS:-}" ]] && settings+=("Email__Smtp__FromAddress=$SMTP_FROM_ADDRESS")
 [[ -n "${SEED_ADMIN_EMAIL:-}" ]] && settings+=("Seed__AdminEmail=$SEED_ADMIN_EMAIL")
-# Varias instalaciones con la misma cuenta de Gmail comparten su cupo: cada una cuenta sólo lo suyo (despliegue.md).
+# El tope diario queda por debajo del cupo de la casilla de la instalación (despliegue.md, «Cupo del correo»).
 [[ -n "${EMAIL_DAILY_LIMIT:-}" ]] && settings+=("Email__DailyLimit=$EMAIL_DAILY_LIMIT")
 if [[ "$MODULES_AI_ENABLED" == true ]]; then
   settings+=(ArtificialIntelligence__SecretProtection__InstallationId=secretref:ai-installation-id
@@ -593,6 +629,7 @@ if [[ "$MODULES_WHATSAPP_ENABLED" == true && -n "${WHATSAPP_PHONE_NUMBER_ID:-}" 
     WhatsApp__VerifyToken=secretref:whatsapp-verify-token
   )
   [[ -n "${WHATSAPP_WABA_ID:-}" ]] && settings+=("WhatsApp__WabaId=$WHATSAPP_WABA_ID")
+  [[ -n "${WHATSAPP_META_APP_ID:-}" ]] && settings+=("WhatsApp__MetaAppId=$WHATSAPP_META_APP_ID")
   [[ -n "${WHATSAPP_DISPLAY_PHONE_NUMBER:-}" ]] && settings+=("WhatsApp__DisplayPhoneNumber=$WHATSAPP_DISPLAY_PHONE_NUMBER")
   [[ -n "${WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE:-}" ]] &&
     settings+=("WhatsApp__SendArgentineMobilesWithoutNine=$WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE")
@@ -618,8 +655,26 @@ settings+=(
   "Modules__ExternalDatabases__Enabled=$MODULES_EXTERNAL_DATABASES_ENABLED"
   "Modules__Mcp__Enabled=$MODULES_MCP_ENABLED"
 )
+# Al apagar WhatsApp se retiran el número, los datos de su app de Meta y sus secretos (AB-370): una instalación sin
+# WhatsApp no guarda un token que alcance un número. Los secretos salen después de la revisión que deja de usarlos.
+retired_settings=()
+if [[ "$MODULES_WHATSAPP_ENABLED" == false ]]; then
+  whatsapp_settings=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "properties.template.containers[0].env[?starts_with(name, 'WhatsApp__')].name" --output tsv)
+  [[ -z "$whatsapp_settings" ]] || retired_settings=(--remove-env-vars $whatsapp_settings)
+fi
 api_container=$(az containerapp show --resource-group "$RG" --name "$APP" --query 'properties.template.containers[0].name' --output tsv)
-az containerapp update --resource-group "$RG" --name "$APP" --container-name "$api_container" --set-env-vars "${settings[@]}" --output none
+az containerapp update --resource-group "$RG" --name "$APP" --container-name "$api_container" --set-env-vars "${settings[@]}" \
+  "${retired_settings[@]}" --output none
+if [[ "$MODULES_WHATSAPP_ENABLED" == false ]]; then
+  retired_secrets=()
+  for name in whatsapp-access-token whatsapp-app-secret whatsapp-verify-token; do
+    if has_secret "$name"; then retired_secrets+=("$name"); fi
+  done
+  if ((${#retired_secrets[@]})); then
+    az containerapp secret remove --resource-group "$RG" --name "$APP" --secret-names "${retired_secrets[@]}" --output none
+  fi
+fi
 
 if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
   managed_tunnels=$(az containerapp show --resource-group "$RG" --name "$APP" \

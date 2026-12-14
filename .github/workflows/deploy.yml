@@ -189,14 +189,15 @@ jobs:
         run: dotnet build ArquitecturaBase.slnx --configuration Release --no-restore
 
       # Corre bloques reales del provisionador con un az simulado: si alguien quita el control del ingress o cambia los
-      # argumentos de Redis, o si Redis deja de ir por su huella o un cliente puede escribir el registry, falla acá. Va
-      # una sola vez, con «resto».
+      # argumentos de Redis, si Redis deja de ir por su huella o un cliente puede escribir el registry, o si dos
+      # instalaciones pueden recibir la misma credencial de Meta, Jira o correo, falla acá. Va una sola vez, con «resto».
       - name: Probar las simulaciones del provisionador
         if: matrix.part == 'resto'
         working-directory: backend
         run: |
           bash tests/ArquitecturaBase.ArchitectureTests/redis-deployment-script.test.sh
           bash tests/ArquitecturaBase.ArchitectureTests/registry-access-script.test.sh
+          bash tests/ArquitecturaBase.ArchitectureTests/installation-credentials-script.test.sh
 
       # Las pruebas del robot de ARCA (ADR 0026) recorren páginas simuladas con Chromium, en la versión que pide Playwright.
       - name: Instalar Chromium para el robot de ARCA

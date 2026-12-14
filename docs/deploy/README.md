@@ -11,8 +11,8 @@ procedimiento con el skill [`publicar-en-azure`](../../.claude/skills/publicar-e
   errores. `dev` es donde se prueba y se rompe; cada cliente tiene la suya hasta que esté el multitenant
   ([producción por cliente](produccion-por-cliente.md)).
 - **Lo compartido:** el registry `acrarqbasedev689638` (en el grupo de dev; todas corren la misma imagen, fijada por su
-  huella, y sólo dev la sube), la suscripción,
-  la app de Meta, el cliente OAuth de Google, la clave de Google Places y la Gmail que manda los correos.
+  huella, y sólo dev la sube), la suscripción, el cliente OAuth de Google y la clave de Google Places. Meta, Jira y el
+  correo van con credenciales propias de cada instalación: el script frena si una ya la tiene otra (AB-370).
 - **Región:** Central US, la más barata con PostgreSQL B1ms disponible para la suscripción
   ([por qué](azure-dev.md#etapa-2-elegir-y-crear-los-recursos)).
 - **Publicar:** un push a `main` del back o del front corre `deploy.yml`, que compila, prueba, arma el paquete (imagen y
@@ -51,8 +51,12 @@ entorno, sin escribirlos en archivos del repositorio ni mostrarlos.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `Authentication:Google:ClientId`, `Authentication:Google:ClientSecret` |
 | `GOOGLE_PLACES_API_KEY` | `ArtificialIntelligence:GooglePlaces:ApiKey` |
 | `EXTRA_SETTINGS_FILE` | Cada `ArtificialIntelligence:Assistant:*`, con `__` en lugar de `:`, una por línea: sin esos perfiles el asistente no anda |
-| `WHATSAPP_*` | `WhatsApp:PhoneNumberId`, `AccessToken`, `AppSecret`, `VerifyToken`, `WabaId`, `DisplayPhoneNumber`, `SendArgentineMobilesWithoutNine`; sólo en la instalación dueña de ese número |
-| `HELPDESK_JIRA_ACCOUNT_EMAIL`, `HELPDESK_JIRA_API_TOKEN` | `Helpdesk:Jira:AccountEmail`, `Helpdesk:Jira:ApiToken`: la cuenta de servicio del soporte, la misma en todas las instalaciones con Soporte. Solas no prenden Soporte en la PC, porque falta la dirección |
+| `WHATSAPP_*` | `WhatsApp:PhoneNumberId`, `AccessToken`, `AppSecret`, `VerifyToken`, `WabaId`, `DisplayPhoneNumber`, `SendArgentineMobilesWithoutNine`, `MetaAppId`; los de la app de Meta de esa instalación |
+| `HELPDESK_JIRA_ACCOUNT_EMAIL`, `HELPDESK_JIRA_API_TOKEN` | `Helpdesk:Jira:AccountEmail`, `Helpdesk:Jira:ApiToken`: la cuenta de servicio de Soporte de esa instalación. Solas no prenden Soporte en la PC, porque falta la dirección |
+
+Las credenciales de Meta, Jira y correo son propias de cada instalación. Las de dev están en la raíz de los user-secrets,
+las mismas que usa la PC; las de un cliente, bajo `Instalaciones:<instalación>:` con el mismo nombre (por ejemplo
+`Instalaciones:<instalación>:Email:Smtp:Password`), junto con sus datos no secretos de Meta, Jira y correo.
 
 No se copian `FileStorage:*` (la cuenta de Storage del desarrollo local), los `SecretProtection` de IA y ARCA (cada
 instalación genera su anillo) ni los user-secrets del AppHost. Fijos: `AZURE_SUBSCRIPTION_ID=59608b9d-bdb8-466a-a5a3-149fe20a8e2b`,
@@ -117,5 +121,7 @@ grupo, el environment y el redirect de Google.
 - **Asistente:** la clave de OpenAI no viaja con el script; sin los perfiles calificados tampoco anda aunque la clave esté.
 - **WhatsApp:** mientras dev use el número de prueba, que apunta al túnel de la PC, Azure dev no recibe mensajes.
 - **Soporte:** el token de la cuenta de servicio entra sólo por el gateway (`https://api.atlassian.com/ex/jira/<cloudId>`).
-  Con la dirección del sitio, Jira responde 401 y los pedidos terminan en «No se pudo enviar». El token vence al año:
-  renovarlo antes del 2027-12-01 ([skill](../../.claude/skills/publicar-en-azure/SKILL.md)).
+  Con la dirección del sitio, Jira responde 401 y los pedidos terminan en «No se pudo enviar». Cada token vence al año:
+  renovarlo antes de su vencimiento ([skill](../../.claude/skills/publicar-en-azure/SKILL.md)).
+- **Una credencial de otra instalación:** el script frena antes de cargarla y nombra la instalación que ya la tiene.
+  Cada una lleva su app de Meta, su cuenta de Jira y su casilla de correo.

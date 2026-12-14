@@ -87,10 +87,10 @@ ajustables de video, retención y confirmación van aparte en [Configuración �
 - **Apagado** (sin la dirección): la convención de rutas del módulo las saca del registro, como las de WhatsApp, y
   responden 404; `installedFeatures` (`IClientCapabilitySource`) no trae `helpdesk`, y el front no muestra la sección.
   Nadie llama a Jira. Los pedidos que se guardaron antes quedan en la base y se envían si se vuelve a prender.
-- **Una sola cuenta de Jira** para todas las instalaciones, propia del soporte y nunca la de una persona, con permisos
-  sólo para ver, crear, comentar y adjuntar en el proyecto de soporte y, desde la fase 6, transicionar incidencias
-  ([reabrir](#reabrir-en-jira-sin-repetir)). Es una cuenta de servicio de Atlassian
-  (`PedidosDeSoporte`, desde el 2026-12-01): no ocupa un asiento ni entra a la pantalla, y su token, con sólo
+- **Una cuenta de Jira por instalación** (AB-370), que no alcanza los pedidos de otra, propia del soporte y nunca la de una
+  persona, con permisos sólo para ver, crear, comentar y adjuntar en el proyecto de soporte y, desde la fase 6,
+  transicionar incidencias ([reabrir](#reabrir-en-jira-sin-repetir)). Es una cuenta de servicio de Atlassian
+  (la de dev, `PedidosDeSoporte`, desde el 2026-12-01): no ocupa un asiento ni entra a la pantalla, y su token, con sólo
   `read:jira-work` y `write:jira-work`, vence al año. Esos permisos se los da el esquema propio de `SOP`
   («Soporte (SOP)»), y los demás espacios del sitio son privados, así no los ve
   ([las variables](../guides/despliegue.md#soporte-las-variables-de-jira)). El token no sale del servidor: ni en logs,
