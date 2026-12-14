@@ -17,6 +17,9 @@ public sealed class BusinessFormVersion : Entity, IAuditable
     public string[]? PublishedCultures { get; private set; }
     // Published without channels: it is completed only in the app (SA1-A). Versions sealed before that went through a channel.
     public bool AppOnly { get; private set; }
+    // The channel modes sealed with the version; null for the versions sealed before them, which AppOnly describes.
+    public FormChannelModes? SealedChannelModes { get; private set; }
+    public FormChannelModes ChannelModes => AppOnly ? FormChannelModes.None : SealedChannelModes ?? FormChannelModes.ChannelForm;
     // The reading of documents it was published with (DOC1); null for a version that does not read documents.
     public string? DocumentReadingJson { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -54,6 +57,13 @@ public sealed class BusinessFormVersion : Entity, IAuditable
         PublishedCultures = cultures.ToArray();
     }
     public void MarkAppOnly() => AppOnly = true;
+    public void SealChannelModes(FormChannelModes modes)
+    {
+        if (modes == FormChannelModes.None || (modes & ~(FormChannelModes.ChannelForm | FormChannelModes.Conversation)) != 0)
+            throw new ArgumentOutOfRangeException(nameof(modes));
+        if (SealedChannelModes is not null || AppOnly) throw new InvalidOperationException("The channel modes of a form version are immutable.");
+        SealedChannelModes = modes;
+    }
     public void SealDocumentReading(string documentReadingJson)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentReadingJson);

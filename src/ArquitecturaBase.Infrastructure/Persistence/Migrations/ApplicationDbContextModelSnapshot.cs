@@ -3630,6 +3630,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<int?>("SealedChannelModes")
+                        .HasColumnType("integer")
+                        .HasColumnName("ChannelModes");
+
                     b.Property<string>("SubmitLabelJson")
                         .HasColumnType("jsonb");
 

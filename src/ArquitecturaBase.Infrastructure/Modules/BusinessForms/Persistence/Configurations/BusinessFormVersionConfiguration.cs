@@ -17,6 +17,8 @@ internal sealed class BusinessFormVersionConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.SubmitLabelJson).HasColumnType("jsonb");
         builder.Property(x => x.Culture).HasMaxLength(2);
         builder.Property(x => x.PublishedCultures).HasColumnType("text[]");
+        // CC-D1: null is a version sealed before the channel modes (FormChannelModes), read from AppOnly.
+        builder.Property(x => x.SealedChannelModes).HasColumnName("ChannelModes");
         // DOC1: the reading of documents sealed at acceptance, null for a version that does not read documents.
         builder.Property(x => x.DocumentReadingJson).HasColumnType("jsonb");
         builder.Property<string>("DisplayNameEs").HasMaxLength(120)

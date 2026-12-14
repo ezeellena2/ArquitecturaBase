@@ -16,6 +16,11 @@ internal static class FormOfferableVersionQuery
     internal static IQueryable<BusinessFormVersion> ChannelVersions(ApplicationDbContext dbContext) =>
         Versions(dbContext).Where(version => !version.AppOnly);
 
+    // What is loaded conversing (AB-338): an active version that sealed that mode. No version before the channel modes has it.
+    // Compared with == so that a version without modes stays out: EF reads «null != 0» as true.
+    internal static IQueryable<BusinessFormVersion> ConversationVersions(ApplicationDbContext dbContext) =>
+        ChannelVersions(dbContext).Where(version => (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation);
+
     internal static IQueryable<BusinessFormVersion> PublishedVersions(ApplicationDbContext dbContext) =>
         dbContext.Set<BusinessFormVersion>().AsNoTracking().Where(version => version.NameJson != null
             && version.SubmitLabelJson != null && version.QuestionCount != null && version.Culture != null
