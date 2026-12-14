@@ -39,6 +39,21 @@ public sealed class WhatsAppAssistantHandoffTests
         Assert.Same(outgoing, Assert.Single(host.Repository.Added));
     }
 
+    // CC-D9 (AB-338): the person in charge finds the load in course paused, with its summary.
+    [Fact]
+    public async Task Handing_off_pauses_the_load_in_course()
+    {
+        var host = new Host();
+        var load = WhatsAppConversationalLoad.Start(host.Repository.Contact.Id, Guid.NewGuid(), Guid.NewGuid(), host.Recipient, 1, "es",
+            Now.UtcDateTime, 24);
+        host.Repository.Loads.Add(load);
+
+        await host.Policy.HandOffAsync(host.Repository.Contact, host.Recipient, Guid.CreateVersion7(), "case", null, null, Ct);
+
+        Assert.Equal(WhatsAppConversationalLoadState.Paused, load.State);
+        Assert.Equal(1, load.Revision);
+    }
+
     [Fact]
     public async Task Without_the_window_the_mark_stays_and_nothing_is_queued()
     {
@@ -126,6 +141,9 @@ public sealed class WhatsAppAssistantHandoffTests
     {
         public WhatsAppContact Contact { get; } = WhatsAppContact.Create("5493413654813", null, "Ana", DateTime.MinValue.ToUniversalTime());
         public List<WhatsAppOutgoingMessage> Added { get; } = [];
+        public List<WhatsAppConversationalLoad> Loads { get; } = [];
+        public Task<WhatsAppConversationalLoad?> GetActiveLoadAsync(Guid contactId, CancellationToken ct) =>
+            Task.FromResult(Loads.SingleOrDefault(load => load.ContactId == contactId && load.IsActive));
 
         public Repository(Guid recipient, DateTime nowUtc)
         {

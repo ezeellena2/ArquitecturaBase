@@ -67,6 +67,20 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
 
         if (assistant > 0) LogAssistantCleared(logger, assistant);
 
+        // AB-338 (CC-D8): a load whose time ran out empties its values even if the person never writes again; the notice goes only
+        // when they do.
+        var loads = 0;
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var scope = scopeFactory.CreateAsyncScope();
+            batch = (await scope.ServiceProvider.GetRequiredService<IWhatsAppConversationalLoadMaintenanceService>().ExpireAsync(cancellationToken)).Value;
+            loads += batch;
+        }
+        while (batch > 0);
+
+        if (loads > 0) LogLoadsExpired(logger, loads);
+
         LogCleared(logger, cleared > 0 ? LogLevel.Information : LogLevel.Debug, cleared, retentionDays);
 
         return cleared;
@@ -78,6 +92,9 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The WhatsApp retention cleared expired assistant content from {Count} sessions")]
     private static partial void LogAssistantCleared(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The WhatsApp retention expired {Count} conversational loads and emptied their values")]
+    private static partial void LogLoadsExpired(ILogger logger, int count);
 
     // Solo cuántos y con qué plazo: nunca un texto, un número ni un id de mensaje. Sin nada que vaciar es una vuelta ociosa, en Debug (M1).
     [LoggerMessage(Message = "The WhatsApp message retention cleared the text of {Count} messages older than {RetentionDays} days")]

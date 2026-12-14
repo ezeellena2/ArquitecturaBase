@@ -54,6 +54,9 @@ internal sealed class WhatsAppChatModeFixture
         public bool StartedAssistantMessage { get; set; }
         public List<WhatsAppOutgoingMessage> Outgoing { get; } = [];
         public List<WhatsAppAssistantRequest> Pending { get; } = [];
+        public List<WhatsAppConversationalLoad> Loads { get; } = [];
+        public Task<WhatsAppConversationalLoad?> GetActiveLoadAsync(Guid contactId, CancellationToken ct) =>
+            Task.FromResult(Loads.SingleOrDefault(load => load.ContactId == contactId && load.IsActive));
         public Task<WhatsAppContact?> GetForUpdateAsync(Guid id, CancellationToken ct)
         { Locks++; return Task.FromResult<WhatsAppContact?>(!Missing && id == Contact.Id ? Contact : null); }
         public Task<bool> ExistsUnresolvedOutgoingAsync(Guid id, CancellationToken ct) => Task.FromResult(Outgoing.Any(item => item.State is WhatsAppOutgoingMessageState.Pending or WhatsAppOutgoingMessageState.Sending or WhatsAppOutgoingMessageState.Uncertain));

@@ -113,4 +113,16 @@
   <data name="SupportRateLimited" xml:space="preserve"><value>Llegaste al tope de {0} pedidos por hora. Probá de nuevo a las {1}.</value></data>
   <data name="SupportNoPermission" xml:space="preserve"><value>Tu cuenta ya no puede pedir ayuda al soporte desde acá.</value></data>
   <data name="SupportNotCreated" xml:space="preserve"><value>No pude crear el pedido. Tocá «Cambiar algo» y probá de nuevo, o envialo desde la app.</value></data>
+  <data name="LoadReplaced" xml:space="preserve"><value>Ese resumen ya cambió. Usá los botones del último.</value></data>
+  <data name="LoadSaved" xml:space="preserve"><value>Listo: guardé tu respuesta con el número {0}.</value></data>
+  <data name="LoadCancelled" xml:space="preserve"><value>Listo: cancelé la carga y no guardé nada.</value></data>
+  <data name="LoadChange" xml:space="preserve"><value>Decime qué querés cambiar, por escrito o con un audio.</value></data>
+  <data name="LoadNotSaved" xml:space="preserve"><value>No guardé la respuesta: {0}</value></data>
+  <data name="LoadNotSavedGeneric" xml:space="preserve"><value>No pude guardar la respuesta. Revisá el resumen y probá de nuevo.</value></data>
+  <data name="LoadVersionChanged" xml:space="preserve"><value>El formulario se actualizó, así que todavía no guardé la respuesta. Revisá el resumen de nuevo antes de confirmar.</value></data>
+  <data name="LoadExpiredOneHour" xml:space="preserve"><value>Esa carga venció: pasó 1 hora sin cambios y no guardé nada.</value></data>
+  <data name="LoadExpiredHours" xml:space="preserve"><value>Esa carga venció: pasaron {0} horas sin cambios y no guardé nada.</value></data>
+  <data name="LoadPhotoGone" xml:space="preserve"><value>La foto de las {0} ya no está guardada. Mandala de nuevo si la querés sumar.</value></data>
+  <data name="LoadDocumentGone" xml:space="preserve"><value>El documento {0} ya no está guardado. Mandalo de nuevo si lo querés sumar.</value></data>
+  <data name="LoadUnavailable" xml:space="preserve"><value>Esta respuesta ya no se puede guardar desde acá, así que no guardé nada.</value></data>
 </root>

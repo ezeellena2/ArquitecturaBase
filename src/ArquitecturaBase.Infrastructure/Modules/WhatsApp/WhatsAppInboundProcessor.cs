@@ -189,7 +189,9 @@ internal sealed partial class WhatsAppInboundProcessor(
 
     // IA3-A and Fase 7: a tap on an authoring summary's or a support proposal's button is answered with fixed texts and, for
     // «Crear», what its owner created. AB-350: every waiting tap is attended, each in its own scope, before what arrived after it
-    // is interpreted. The reader gives a creation tap before anything that followed it, so the two kinds alternate until none is left.
+    // is interpreted. The reader gives a creation tap before anything that followed it, so the kinds alternate until none is left.
+    // AB-338 (rule 4): a load's summary too, whose step first repeats the capture of a load found «confirmando»; a «Confirmar»
+    // followed by a text saves first, and the text is interpreted after, without a load.
     private async Task ProcessCreationTapsAsync(Guid contactId, CancellationToken cancellationToken)
     {
         bool attended;
@@ -199,7 +201,9 @@ internal sealed partial class WhatsAppInboundProcessor(
                 (service, token) => service.ProcessTapAsync(contactId, token), cancellationToken);
             var support = await ProcessTapAsync<IWhatsAppAssistantSupportService>(
                 (service, token) => service.ProcessTapAsync(contactId, token), cancellationToken);
-            attended = authoring || support;
+            var load = await ProcessTapAsync<IWhatsAppConversationalLoadService>(
+                (service, token) => service.ProcessTapAsync(contactId, token), cancellationToken);
+            attended = authoring || support || load;
         }
         while (attended);
     }

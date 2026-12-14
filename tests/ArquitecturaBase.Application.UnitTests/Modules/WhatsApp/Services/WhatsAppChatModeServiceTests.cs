@@ -33,6 +33,25 @@ public sealed class WhatsAppChatModeServiceTests
         Assert.Equal(1, host.UnitOfWork.Commits);
     }
 
+    // CC-D9 (AB-338): a person in charge pauses the load in course, and the assistant takes it back from its latest summary.
+    [Fact]
+    public async Task Manual_attention_pauses_the_load_and_the_assistant_resumes_it_with_its_summary()
+    {
+        var host = new WhatsAppChatModeFixture([WhatsAppPermissions.Send, Configure]);
+        var contact = host.Repository.Contact;
+        contact.ChangeMode(AssistantMode, null, DateTime.UnixEpoch);
+        var load = WhatsAppConversationalLoad.Start(contact.Id, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, "es", WhatsAppChatModeFixture.Now, 24);
+        host.Repository.Loads.Add(load);
+        var revision = load.Revision;
+
+        Assert.True((await host.Service.ChangeAsync(new(contact.Id, WhatsAppConversationMode.Manual, contact.ModeRevision), Ct)).IsSuccess);
+        Assert.Equal(WhatsAppConversationalLoadState.Paused, load.State);
+        Assert.True((await host.Service.ChangeAsync(new(contact.Id, AssistantMode, contact.ModeRevision), Ct)).IsSuccess);
+
+        Assert.Equal(WhatsAppConversationalLoadState.InProgress, load.State);
+        Assert.Equal(revision, load.Revision);
+    }
+
     // H19: the change keeps who made it and when.
     [Fact]
     public async Task A_change_keeps_who_made_it_and_when()

@@ -33,6 +33,9 @@ internal sealed class WhatsAppChatModeService(IWhatsAppConversationRepository re
                 if (request.Mode == WhatsAppConversationMode.Assistant && (await assistant.GetAvailabilityAsync(ct)).State != "available")
                     return WhatsAppChatErrors.AssistantUnavailable;
                 contact.ChangeMode(request.Mode, actor, clock.GetUtcNow().UtcDateTime);
+                // CC-D9 (AB-338): a person in charge pauses the load in course; back with the assistant it goes on from its latest summary.
+                if (await repository.GetActiveLoadAsync(contact.Id, ct) is { } load)
+                    _ = request.Mode == WhatsAppConversationMode.Manual ? load.Pause() : load.Resume();
                 if (request.Mode == WhatsAppConversationMode.Manual)
                 {
                     foreach (var pending in await repository.ListPendingAutomaticRequestsAsync(contact.Id, ct))

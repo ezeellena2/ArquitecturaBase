@@ -32,6 +32,13 @@ public interface IWhatsAppAssistantReader
     /// </summary>
     Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId, CancellationToken ct) =>
         Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
+    /// <summary>
+    /// AB-338, rule 4: the oldest unanswered tap on a button of a load's summary («Confirmar», «Cambiar algo» or «Cancelar»), by
+    /// <c>InboundSequence</c>: the newest business inbound, or one that a later message left behind less than a day ago. A creation tap
+    /// of authoring or support still waiting goes first, and the other way around.
+    /// </summary>
+    Task<WhatsAppAssistantChoiceRow?> FindPendingConversationalLoadTapAsync(Guid contactId, CancellationToken ct) =>
+        Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
     /// <summary>Fase 7: the operation of the latest proposed support request sent to the contact: only its buttons count.</summary>
     Task<Guid?> FindLatestSupportRequestAsync(Guid contactId, CancellationToken ct) =>
         Task.FromResult<Guid?>(null);

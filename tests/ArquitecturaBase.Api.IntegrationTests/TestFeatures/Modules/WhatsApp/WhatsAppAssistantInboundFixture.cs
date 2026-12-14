@@ -86,6 +86,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddScoped<IWhatsAppAssistantAuthoringService>(sp=>new Taps(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IWhatsAppAssistantDocumentService>(_=>new DocumentTaps())
             .AddScoped<IWhatsAppAssistantSupportService>(_=>new SupportTaps())
+            .AddScoped<IWhatsAppConversationalLoadService>(_=>new LoadTaps())
             .AddSingleton<IWhatsAppFormActionReader>(new ActionReplies())
             .AddScoped<IWhatsAppFormActionReplyService>(_=>new ActionReplies())
             // W1-A: the processor also asks which contacts have a location to resolve; none here.
@@ -118,6 +119,11 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     }
     // Nor a tap on a support proposal (Fase 7): the support circuit has its own tests.
     private sealed class SupportTaps : IWhatsAppAssistantSupportService
+    {
+        public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success(false));
+    }
+    // Nor a tap on a load's summary (AB-338): the load has its own tests.
+    private sealed class LoadTaps : IWhatsAppConversationalLoadService
     {
         public Task<Result<bool>> ProcessTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Result.Success(false));
     }

@@ -62,6 +62,13 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<IWhatsAppAssistantAuthoringService, WhatsAppAssistantAuthoringService>();
         services.AddScoped<WhatsAppAssistantSupportPolicy>();
         services.AddScoped<IWhatsAppAssistantSupportService, WhatsAppAssistantSupportService>();
+        // AB-338: the load in course of a conversation and the steps that confirm it.
+        services.AddScoped<WhatsAppConversationalLoadReplyPolicy>();
+        services.AddScoped<WhatsAppConversationalLoadFilePolicy>();
+        services.AddScoped<WhatsAppConversationalLoadPolicy>();
+        services.AddScoped<IWhatsAppConversationalLoadStateService, WhatsAppConversationalLoadStateService>();
+        services.AddScoped<IWhatsAppConversationalLoadMaintenanceService, WhatsAppConversationalLoadMaintenanceService>();
+        services.AddScoped<IWhatsAppConversationalLoadService, WhatsAppConversationalLoadService>();
         services.AddScoped<WhatsAppAssistantDocumentPolicy>();
         services.AddScoped<WhatsAppAssistantSpreadsheetPolicy>();
         services.AddScoped<WhatsAppAssistantLoadAcceptancePolicy>();

@@ -64,8 +64,10 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
     // - Las respuestas de Flow marcan su estado (WhatsAppFlowReplyStateService) antes y después de bajar los archivos y de la captura.
     // - El documento y la planilla del asistente se registran en la bandeja de Formularios y después se eligen o se preparan para cargar.
     // - La preparación de un documento recibido registra el rechazo en una sola rama de varias: el IL las cuenta todas.
+    // - Confirmar una carga conversando (AB-338, regla 4) toma el recibo, captura en Formularios y guarda lo que volvió.
     public IReadOnlyCollection<string> StepCoordinators =>
     [
+        "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppConversationalLoadService",
         "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppWebhookService",
         "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppFlowReplyService",
         "ArquitecturaBase.Application.Modules.WhatsApp.Services.WhatsAppAssistantDocumentPolicy",

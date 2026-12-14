@@ -13,7 +13,7 @@ Implementa puertos neutrales de `Application/Interfaces/Channels` con lo que sab
 | `WhatsAppLiveNoticeTypeSource` | `ILiveNoticeTypeSource` | `whatsapp.chat`, `whatsapp.thread` y `whatsapp.read-state`, con permiso `whatsapp.read` (ADR 0043) |
 | `WhatsAppStructuredFormChannel` | `IStructuredFormChannel` (`phone`) | chequeo local; Accept, Status y Preview por los servicios de Flows |
 | `WhatsAppStructuredRecordActionChannel` | `IStructuredRecordActionChannel` (`phone`) | avisos de reglas por `IWhatsAppFormActionService`, con botones si traen opciones |
-| `WhatsAppStructuredRecordOriginSource` | `IStructuredRecordOriginSource` | canal, remitente e instante de respuestas, por lote |
+| `WhatsAppStructuredRecordOriginSource` | `IStructuredRecordOriginSource` | canal, remitente e instante de respuestas, por lote; también el recibo de una carga conversacional confirmada (AB-338) |
 | `WhatsAppFormRetirementSignal` | `IStructuredFormRetirementSignal` (`Replace`, scoped) | publica `WhatsAppFlowDeprecationsPending` cuando cambia una versión del dueño (MW4) |
 | `WhatsAppAssistantCapabilitySource` | `IAssistantCapabilitySource` | `whatsapp.offered-forms`, `whatsapp.no-reply` y `whatsapp.decline-form` |
 | `WhatsAppAssistantAgentCapabilitySource` | `IAssistantCapabilitySource` | lecturas `whatsapp.agent`, `whatsapp.agent-knowledge` y `whatsapp.agent-history`; propuestas `whatsapp.reply` y `whatsapp.draft-reply` (Casos del asistente) |

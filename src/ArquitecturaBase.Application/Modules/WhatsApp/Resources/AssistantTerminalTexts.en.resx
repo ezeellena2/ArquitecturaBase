@@ -113,4 +113,16 @@
   <data name="SupportRateLimited" xml:space="preserve"><value>You reached the limit of {0} requests per hour. Try again at {1}.</value></data>
   <data name="SupportNoPermission" xml:space="preserve"><value>Your account can no longer request support from here.</value></data>
   <data name="SupportNotCreated" xml:space="preserve"><value>I couldn't create the request. Tap "Change something" and try again, or send it from the app.</value></data>
+  <data name="LoadReplaced" xml:space="preserve"><value>That summary has changed. Use the buttons of the latest one.</value></data>
+  <data name="LoadSaved" xml:space="preserve"><value>Done: I saved your response with number {0}.</value></data>
+  <data name="LoadCancelled" xml:space="preserve"><value>Done: I cancelled it and saved nothing.</value></data>
+  <data name="LoadChange" xml:space="preserve"><value>Tell me what you want to change, in writing or with a voice message.</value></data>
+  <data name="LoadNotSaved" xml:space="preserve"><value>I did not save the response: {0}</value></data>
+  <data name="LoadNotSavedGeneric" xml:space="preserve"><value>I could not save the response. Check the summary and try again.</value></data>
+  <data name="LoadVersionChanged" xml:space="preserve"><value>The form was updated, so I have not saved the response yet. Check the summary again before you confirm.</value></data>
+  <data name="LoadExpiredOneHour" xml:space="preserve"><value>That response expired: 1 hour passed without changes and I saved nothing.</value></data>
+  <data name="LoadExpiredHours" xml:space="preserve"><value>That response expired: {0} hours passed without changes and I saved nothing.</value></data>
+  <data name="LoadPhotoGone" xml:space="preserve"><value>The photo from {0} is no longer stored. Send it again if you want to add it.</value></data>
+  <data name="LoadDocumentGone" xml:space="preserve"><value>The document {0} is no longer stored. Send it again if you want to add it.</value></data>
+  <data name="LoadUnavailable" xml:space="preserve"><value>This response can no longer be saved from here, so I saved nothing.</value></data>
 </root>

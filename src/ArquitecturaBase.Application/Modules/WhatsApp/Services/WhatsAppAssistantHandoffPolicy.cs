@@ -21,6 +21,8 @@ internal sealed class WhatsAppAssistantHandoffPolicy(IWhatsAppConversationReposi
         ArgumentNullException.ThrowIfNull(contact);
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         contact.HandOff(reasonCode, reason, nowUtc);
+        // CC-D9 (AB-338): the person in charge finds the load in course paused.
+        (await conversations.GetActiveLoadAsync(contact.Id, cancellationToken))?.Pause();
         if (string.IsNullOrWhiteSpace(message) || contact.WaId is not { } waId
             || await recipients.ValidateAsync(contact, recipientUserId, null, cancellationToken) is not null) return null;
         var outgoing = WhatsAppOutgoingMessage.CreateAssistantHandoff(recipientUserId, contact.Id, requestId, message.Trim(), nowUtc,

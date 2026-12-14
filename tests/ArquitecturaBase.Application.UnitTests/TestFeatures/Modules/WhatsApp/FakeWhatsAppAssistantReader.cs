@@ -31,6 +31,9 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestAuthoringRequest);
     public WhatsAppAssistantChoiceRow? SupportTap {get;set;}
     public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(SupportTap);
+    /// <summary>AB-338: the next tap on a load's summary; null when none waits.</summary>
+    public WhatsAppAssistantChoiceRow? LoadTap { get; set; }
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingConversationalLoadTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LoadTap);
     public Guid? LatestSupportRequest {get;set;}
     public Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestSupportRequest);
     public Dictionary<Guid,IReadOnlyList<WhatsAppSupportPhotoRow>> SupportPhotos {get;}=[];

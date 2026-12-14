@@ -222,16 +222,20 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
     }
     // AB-350: the taps that ask to create (or to review an import) keep their turn when a later message arrives, for a day, while
-    // the reply can still go out. Its predicate fits IX_WhatsAppMessages_PendingTaps.
+    // the reply can still go out. Its predicate fits IX_WhatsAppMessages_PendingTaps. AB-338 (rule 4): so do the three buttons of a
+    // load's summary, which is resolved and marked before the message that follows it.
     private IQueryable<WhatsAppMessage> CreationTaps(DateTime nowUtc)=>BusinessInbound().Where(message=>message.Kind==WhatsAppMessageKind.ButtonReply
         && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null && message.OccurredAtUtc>nowUtc.AddDays(-1) && message.ReplyId!=null
         && (EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%:"+WhatsAppAssistantAuthoringReplyCodec.Create)
             || EF.Functions.Like(message.ReplyId,WhatsAppAssistantAuthoringReplyCodec.Prefix+"%:"+WhatsAppAssistantAuthoringReplyCodec.Review)
-            || EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%:"+WhatsAppAssistantSupportReplyCodec.Create)));
+            || EF.Functions.Like(message.ReplyId,WhatsAppAssistantSupportReplyCodec.Prefix+"%:"+WhatsAppAssistantSupportReplyCodec.Create)
+            || EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.Prefix+"%")));
     public Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId,CancellationToken ct)=>
         FindPendingTapAsync(contactId,WhatsAppAssistantAuthoringReplyCodec.Prefix,null,ct);
     public Task<WhatsAppAssistantChoiceRow?> FindPendingSupportTapAsync(Guid contactId,CancellationToken ct)=>
         FindPendingTapAsync(contactId,WhatsAppAssistantSupportReplyCodec.Prefix,WhatsAppAssistantSupportReplyCodec.KindPrefix,ct);
+    public Task<WhatsAppAssistantChoiceRow?> FindPendingConversationalLoadTapAsync(Guid contactId,CancellationToken ct)=>
+        FindPendingTapAsync(contactId,WhatsAppConversationalLoadReplyCodec.Prefix,null,ct);
     // The oldest first: the newest business inbound, or one of the creation taps a later message left behind. A creation tap of
     // either kind still waiting goes before anything after it, so authoring and support keep one order.
     private async Task<WhatsAppAssistantChoiceRow?> FindPendingTapAsync(Guid contactId,string prefix,string? otherPrefix,CancellationToken ct)

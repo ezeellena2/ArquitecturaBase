@@ -34,13 +34,21 @@ public sealed class WhatsAppAssistantRetentionTests
         await using var provider=new ServiceCollection().AddSingleton<IWhatsAppMessageRetentionRepository>(repository)
             .AddSingleton<IWhatsAppSettingsReader>(new FixedWhatsAppSettingsReader())
             .AddSingleton<IWhatsAppAssistantContentRetentionService>(new WhatsAppAssistantContentRetentionService(repository,transaction,new FakeTimeProvider(now),
-                new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance)).BuildServiceProvider();
+                new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance))
+            .AddSingleton<IWhatsAppConversationalLoadMaintenanceService>(new NoExpiredLoads()).BuildServiceProvider();
         using var service=new WhatsAppMessageRetentionService(provider.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new WhatsAppMessageRetentionOptions{ApplyMessageRetentionInBackground=false}),new FakeTimeProvider(now),
             NullLogger<WhatsAppMessageRetentionService>.Instance);
         Assert.Equal(1,await service.ClearExpiredTextsAsync(TestContext.Current.CancellationToken));
         Assert.Empty(session.ProtectedAssistantContent);Assert.Equal(new byte[]{8},session.ProtectedPayload);
         Assert.Equal(2,transaction.Count);Assert.Equal(1,repository.Bodies);Assert.True(repository.Limit>0);
+    }
+    // AB-338: the loads that expire have their own tests; here, none.
+    private sealed class NoExpiredLoads : IWhatsAppConversationalLoadMaintenanceService
+    {
+        public Task<Result> DiscardAsync(ArquitecturaBase.Application.Modules.WhatsApp.Models.DiscardWhatsAppConversationalLoadRequest request,CancellationToken ct)=>
+            throw new NotSupportedException();
+        public Task<Result<int>> ExpireAsync(CancellationToken ct)=>Task.FromResult(Result.Success(0));
     }
     private sealed class RetentionRepository(Transaction transaction,WhatsAppFlowSession session) : IWhatsAppMessageRetentionRepository
     {

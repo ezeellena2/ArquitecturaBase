@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
@@ -25,11 +26,19 @@ internal sealed class WhatsAppRetentionBatchScenario : IAsyncDisposable
             .AddScoped<IWhatsAppMessageRetentionRepository,Repository>().AddScoped<Transaction>().AddScoped<IUnitOfWork>(services=>services.GetRequiredService<Transaction>())
             .AddScoped<IWhatsAppAssistantContentRetentionService>(services=>new WhatsAppAssistantContentRetentionService(
                 services.GetRequiredService<IWhatsAppMessageRetentionRepository>(),services.GetRequiredService<IUnitOfWork>(),clock,
-                new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance)).BuildServiceProvider();
+                new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance))
+            // AB-338: the loads that expire have their own batch and tests; here, none.
+            .AddScoped<IWhatsAppConversationalLoadMaintenanceService,NoExpiredLoads>().BuildServiceProvider();
         Service=new(provider.GetRequiredService<IServiceScopeFactory>(),Options.Create(new WhatsAppMessageRetentionOptions()),clock,
             NullLogger<WhatsAppMessageRetentionService>.Instance);
     }
     public async ValueTask DisposeAsync(){Service.Dispose();await provider.DisposeAsync();}
+    private sealed class NoExpiredLoads : IWhatsAppConversationalLoadMaintenanceService
+    {
+        public Task<Result> DiscardAsync(DiscardWhatsAppConversationalLoadRequest request,CancellationToken cancellationToken)=>
+            throw new NotSupportedException();
+        public Task<Result<int>> ExpireAsync(CancellationToken cancellationToken)=>Task.FromResult(Result.Success(0));
+    }
     private sealed class Repository(WhatsAppRetentionBatchScenario host,Transaction transaction) : IWhatsAppMessageRetentionRepository,IDisposable
     {
         private readonly Guid id=Guid.NewGuid();
