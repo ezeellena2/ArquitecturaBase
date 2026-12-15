@@ -1,4 +1,5 @@
 using System.Net;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
@@ -94,7 +95,7 @@ public sealed class WhatsAppLogPrivacyTests
                 [
                     record.Message,
                     record.Exception?.ToString() ?? string.Empty,
-                    .. record.StructuredState?.Select(pair => pair.Value ?? string.Empty) ?? [],
+                    .. record.StateTexts(),
                     .. record.Scopes.Select(scope => scope?.ToString() ?? string.Empty),
                 ]))
             .ToList();

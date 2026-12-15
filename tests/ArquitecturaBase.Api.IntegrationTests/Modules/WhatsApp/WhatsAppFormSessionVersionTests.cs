@@ -83,7 +83,7 @@ public sealed partial class WhatsAppFormSendingTests
         Assert.Equal(firstVersionId, receipt.GetProperty("form").GetProperty("versionId").GetGuid());
         var logs = string.Join("\n", collector.GetSnapshot().Select(record => string.Join("\n", [record.Message,
             record.Exception?.ToString() ?? string.Empty,
-            .. record.StructuredState?.Select(pair => pair.Value ?? string.Empty) ?? []])));
+            .. record.StateTexts()])));
         Assert.Contains("Handling PrepareWhatsAppFlowMessage", logs, StringComparison.Ordinal);
         Assert.Contains("Handled PrepareWhatsAppFlowMessage", logs, StringComparison.Ordinal);
         Assert.DoesNotContain(request.message, logs, StringComparison.Ordinal);

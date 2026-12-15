@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -99,7 +100,7 @@ public sealed class WhatsAppWebhookLogPrivacyTests(ApiFactory factory)
                     record.Category ?? string.Empty,
                     record.Message,
                     record.Exception?.ToString() ?? string.Empty,
-                    .. record.StructuredState?.Select(pair => pair.Value ?? string.Empty) ?? [],
+                    .. record.StateTexts(),
                     .. record.Scopes.Select(scope => scope?.ToString() ?? string.Empty),
                 ]))
             .ToList();

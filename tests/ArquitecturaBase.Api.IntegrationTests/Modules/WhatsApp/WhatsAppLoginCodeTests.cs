@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.Modules.WhatsApp.Contracts;
 using ArquitecturaBase.Application.Interfaces.Integrations.Security;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -426,7 +427,7 @@ public sealed class WhatsAppLoginCodeTests(ApiFactory factory)
                 [
                     record.Message,
                     record.Exception?.ToString() ?? string.Empty,
-                    .. record.StructuredState?.Select(pair => pair.Value ?? string.Empty) ?? [],
+                    .. record.StateTexts(),
                     .. record.Scopes.Select(scope => scope?.ToString() ?? string.Empty),
                 ]))
             .ToList();

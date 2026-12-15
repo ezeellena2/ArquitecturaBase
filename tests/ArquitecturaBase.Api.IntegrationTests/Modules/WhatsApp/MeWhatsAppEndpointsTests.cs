@@ -5,11 +5,12 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.Modules.WhatsApp.Contracts;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Identity;
-using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
@@ -994,7 +995,7 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
                 [
                     record.Message,
                     record.Exception?.ToString() ?? string.Empty,
-                    .. record.StructuredState?.Select(pair => pair.Value ?? string.Empty) ?? [],
+                    .. record.StateTexts(),
                     .. record.Scopes.Select(scope => scope?.ToString() ?? string.Empty),
                 ]))
             .ToList();
