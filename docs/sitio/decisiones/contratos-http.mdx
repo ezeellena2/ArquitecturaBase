@@ -1,0 +1,20 @@
+---
+title: Contratos HTTP
+description: Separar los datos que llegan por la API de los modelos de aplicación.
+---
+
+Los datos de un body o una consulta entran por tipos de `Api/Contracts/<Área>`. El controller los transforma a mano en modelos de Application y llama a un servicio; así la aplicación no necesita conocer los detalles de MVC.
+
+```mermaid
+flowchart LR
+    A["Cliente HTTP"] --> B["Contrato de entrada"]
+    B --> C["Controller: mapeo"]
+    C --> D["Servicio de aplicación"]
+    D --> E{"Resultado"}
+    E -->|"Éxito"| F["Respuesta HTTP"]
+    E -->|"Error"| G["ProblemDetails"]
+```
+
+Los contratos de entrada que contienen datos privados protegen su representación en logs. Las respuestas serializan los modelos `Response` de Application: modificar una propiedad también puede modificar lo que recibe el front. Al cambiar un contrato existente, revisá sus consumidores, OpenAPI y ejemplos.
+
+**Fuentes:** [ADR 0002](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0002-contratos-http.md) y [borde HTTP](/desarrollo/http).

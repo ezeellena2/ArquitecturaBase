@@ -1,0 +1,21 @@
+---
+title: Robustez proporcional al efecto
+description: La recuperación depende de lo que puede perderse o repetirse.
+---
+
+Guardar configuración interna y enviar un mensaje a Meta no tienen el mismo riesgo. La solución se elige según el efecto concreto, para protegerlo sin agregar mecanismos innecesarios.
+
+```mermaid
+flowchart TD
+    A["Operación"] --> B{"¿Tiene efecto externo o costoso de repetir?"}
+    B -->|"No: configuración interna"| C["Transacción y control de revisión"]
+    C --> D["Conflicto: responder 409"]
+    B -->|"Sí: envío, archivo o proveedor"| E["Reservar y registrar estado durable"]
+    E --> F["Realizar efecto externo"]
+    F --> G["Confirmar o reconciliar resultado"]
+    G --> H["No repetir a ciegas un resultado incierto"]
+```
+
+En operaciones externas se usan mecanismos como reservas, recuperación y reconciliación cuando el efecto lo necesita. Cada integración define sus garantías; el gráfico muestra el criterio, no una promesa de que todas las operaciones tengan idéntico mecanismo.
+
+**Fuentes:** [ADR 0018 y enmiendas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0018-robustez-proporcional-al-efecto.md), [transacciones](/decisiones/transacciones) y [validación de cambios](/desarrollo/cambios).

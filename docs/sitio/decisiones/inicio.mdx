@@ -1,20 +1,15 @@
 ---
 title: Decisiones de arquitectura
-description: Los motivos detrás de las reglas de la plantilla.
+description: Por qué funciona así la plantilla y qué consecuencias tienen sus decisiones.
 ---
 
-Los registros de decisión, o ADR, explican el contexto y las consecuencias de elecciones estructurales. El [índice completo](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/README.md) contiene su estado y sus enlaces.
+Estas guías explican las decisiones principales con ejemplos y diagramas, sin salir del sitio. Los ADR originales conservan el contexto completo y sus enmiendas; cada página enlaza sus fuentes.
 
-Algunos puntos de partida:
+- [Una transacción por caso de uso](/decisiones/transacciones): cómo se guardan juntas las escrituras.
+- [Contratos HTTP](/decisiones/contratos-http): cómo llega una petición al servicio.
+- [Caché compartido con Redis](/decisiones/cache-redis): cómo conviven Redis y PostgreSQL, incluso ante una caída.
+- [Robustez proporcional al efecto](/decisiones/robustez): cuándo basta un control de revisión y cuándo hace falta recuperar un efecto externo.
+- [Mensajes y trabajos programados](/decisiones/mensajes-y-jobs): qué responsabilidad tienen Wolverine y Hangfire.
+- [Carga conversacional de formularios](/decisiones/carga-conversacional): decisiones de producto y diseño del recorrido por WhatsApp.
 
-- [Transacción explícita por caso de uso](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0001-transaccion-explicita-por-caso-de-uso.md).
-- [Contratos HTTP](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0002-contratos-http.md).
-- [Redis como único caché compartido](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0009-redis-como-unico-cache-de-datos.md).
-- [Robustez proporcional al efecto](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0018-robustez-proporcional-al-efecto.md).
-- [Mensajería con Wolverine y jobs con Hangfire](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).
-
-Algunos desarrollos reúnen sus decisiones de producto y diseño en una página propia, con su porqué y su consecuencia:
-
-- [Carga conversacional de formularios por WhatsApp](/decisiones/carga-conversacional) (AB-338), con la [enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios).
-
-Las decisiones vigentes se leen junto con las [premisas de la plantilla](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/architecture/premisas-de-la-plantilla.md) y la implementación actual.
+Para otras decisiones y su estado, consultá el [índice completo de ADR](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/README.md). Las explicaciones de este sitio se mantienen junto con las fuentes canónicas y la implementación.

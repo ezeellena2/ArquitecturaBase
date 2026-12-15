@@ -29,7 +29,7 @@
         { "group": "Reglas del proyecto", "pages": ["reglas/inicio", "reglas/backend"] }
       ] },
       { "tab": "Decisiones", "groups": [
-        { "group": "Arquitectura", "pages": ["decisiones/inicio"] },
+        { "group": "Arquitectura", "pages": ["decisiones/inicio", "decisiones/transacciones", "decisiones/contratos-http", "decisiones/cache-redis", "decisiones/robustez", "decisiones/mensajes-y-jobs"] },
         { "group": "Desarrollos", "pages": ["decisiones/carga-conversacional"] }
       ] }
     ]

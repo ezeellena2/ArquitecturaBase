@@ -1,0 +1,19 @@
+---
+title: Caché compartido con Redis
+description: Una caché compartida por réplicas con respaldo en la fuente de datos.
+---
+
+Varias copias de la API necesitan compartir los mismos datos cacheados. Redis es el único caché de datos compartido; el cliente queda encapsulado en Infrastructure. Cada dato define su clave, vencimiento y descarte después de confirmar una escritura.
+
+```mermaid
+flowchart LR
+    A["Copia de la API"] --> B{"Redis disponible y dato vigente"}
+    B -->|"Sí"| C["Devolver dato cacheado"]
+    B -->|"No"| D["Consultar la fuente"]
+    D --> E["Devolver resultado"]
+    D -. "Si corresponde y está disponible" .-> F[("Redis compartido")]
+```
+
+La disponibilidad se revisó después de la decisión original: ante una caída de Redis, las lecturas con respaldo consultan su fuente y la aplicación sigue; `/health` informa estado degradado. Los permisos se consultan en PostgreSQL y se memorizan sólo durante el pedido, no en Redis. Cada integración puede tener límites propios: consultá su guía antes de asumir qué ocurre durante una caída.
+
+**Fuentes:** [ADR 0009](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0009-redis-como-unico-cache-de-datos.md), [enmienda ADR 0032](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0032-sin-redis-la-app-sigue.md) y [caché](/desarrollo/cache).

@@ -1,0 +1,22 @@
+---
+title: Una transacción por caso de uso
+description: El límite de guardado se declara en el servicio.
+---
+
+Un caso de uso puede modificar varias cosas: por ejemplo, una cuenta y sus roles. Si se confirma cada escritura por separado, un error intermedio podría dejar la operación a medias. Por eso el servicio declara el límite de la operación con `IUnitOfWork.ExecuteInTransactionAsync`.
+
+```mermaid
+flowchart LR
+    A["Petición"] --> B["Servicio de aplicación"]
+    B --> C["Abrir transacción"]
+    C --> D["Reglas y escrituras"]
+    D --> E{"Resultado y política"}
+    E -->|"Corresponde guardar"| F["Confirmar juntas"]
+    E -->|"No corresponde guardar"| G["Deshacer cambios"]
+```
+
+Normalmente `OnSuccess` confirma cuando el resultado es exitoso. `OnAnyResult` se reserva para casos que deben guardar incluso un resultado de negocio fallido, como un intento. Una excepción impide confirmar el trabajo. Los repositorios no abren su propia transacción y los guardados de Identity ocurren dentro de este límite.
+
+Las llamadas externas no se mantienen dentro de una transacción abierta: un coordinador puede ordenar pasos separados de reserva, llamada y confirmación. Cada paso conserva su propio límite y el estado necesario para continuar.
+
+**Fuentes:** [ADR 0001 y enmiendas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0001-transaccion-explicita-por-caso-de-uso.md), [persistencia](/desarrollo/persistencia) y [robustez](/decisiones/robustez).

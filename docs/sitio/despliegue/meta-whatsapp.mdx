@@ -13,6 +13,19 @@ En **Administración › Configuración › WhatsApp**, una persona autorizada p
 
 ## Qué se conecta
 
+```mermaid
+flowchart LR
+    P["Portfolio empresarial"] --> A["App de Meta"]
+    P --> W["Cuenta de WhatsApp Business"]
+    W --> N["Número de teléfono"]
+    W --> T["Plantillas y Flows"]
+    U["Usuario del sistema autorizado"] -->|"Token"| A
+    A -->|"Webhook: mensajes y estados"| API["API de ArquitecturaBase"]
+    API -->|"Graph API: envíos y consultas"| N
+```
+
+El diagrama muestra las relaciones que hay que comprobar, no implica que asignar uno de los activos conceda automáticamente acceso a todos los demás.
+
 | Pieza | Para qué sirve | Dónde se configura |
 | --- | --- | --- |
 | Aplicación de Meta | Agrupa la integración y su configuración de webhook. Cada instalación con WhatsApp tiene la suya, publicada. | Meta; `WHATSAPP_META_APP_ID` identifica la app de la instalación. |
@@ -27,6 +40,28 @@ El token de acceso, el secreto de la app (`WHATSAPP_APP_SECRET`) y la palabra de
 La cuenta del usuario del sistema debe tener acceso a los activos correspondientes y los permisos necesarios, entre ellos `whatsapp_business_messaging` para enviar y `whatsapp_business_management` para administrar y leer los recursos usados. Usá un System User **empleado**: alcanza sólo lo que se le asigna, es decir la app, la cuenta de WhatsApp y la cuenta de mensajes de su instalación. Uno administrador ve todas las cuentas del portfolio. Generá su token para la app de la instalación, sin vencimiento. Revisá los permisos efectivos y la documentación de Meta antes de habilitar un entorno. [Referencia de plantillas de Meta](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates).
 
 ## Recorrido de configuración
+
+### Encontrar la pantalla de webhooks
+
+En la interfaz observada el 15/12/2026, ingresá a [Meta for Developers](https://developers.facebook.com/apps/), elegí la app de la instalación y abrí **Casos de uso › Conectar en WhatsApp › Configuración básica › Paso 2: Configuración de producción › Configurar Webhooks**. Los nombres y la ubicación pueden cambiar según la versión del panel o los permisos de la cuenta.
+
+En esa pantalla, la URL de devolución indica a qué API llegan los eventos; el identificador de verificación se compara durante el desafío inicial. La tabla de campos permite comprobar qué eventos están suscritos: para esta integración se necesita `messages`. En la app de desarrollo revisada, ese campo figuraba suscrito el 15/12/2026; comprobalo de nuevo para cada ambiente, porque el estado puede cambiar. Un campo suscrito no demuestra por sí solo que el endpoint reciba y procese mensajes correctamente.
+
+```mermaid
+sequenceDiagram
+    participant Persona
+    participant Meta as WhatsApp de Meta
+    participant API as API de ArquitecturaBase
+    Persona->>Meta: Envía un mensaje al número
+    Meta->>API: Notificación al webhook configurado
+    API->>API: Verifica y procesa el evento
+    API->>Meta: Envía respuesta mediante Graph API
+    Meta-->>API: Notifica estados al webhook
+```
+
+Además del webhook, el paso de configuración de producción presenta accesos para registrar el número, agregar un método de pago y enviar un mensaje. Revisá cada uno en la cuenta de la instalación antes de una prueba productiva. No cambies un webhook activo sin coordinar el destino: puede afectar la recepción del entorno que lo usa. [Guía de webhooks de Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started).
+
+### Preparar y comprobar la integración
 
 1. En Meta, identificá la app, la WABA y el número que pertenecen al ambiente. Verificá que el `PhoneNumberId` esté dentro de esa WABA; no lo confundas con el identificador de la app ni con el teléfono visible. La app tiene que estar publicada: en modo desarrollo, Meta no manda los webhooks de los mensajes reales.
 2. Prepará el token del usuario del sistema, el App Secret y una palabra de verificación propia. Cargalos por el mecanismo de secretos del ambiente, junto con los identificadores correspondientes.
