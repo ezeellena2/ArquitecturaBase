@@ -38,7 +38,10 @@ public sealed class AiConnectionCheckServiceTests
             (result.Value.State, result.Value.Connection, result.Value.ToolCall, result.Value.ToolResult));
         Assert.Equal((30L, 7L), (result.Value.InputTokens!.Value, result.Value.OutputTokens!.Value));
         Assert.Equal(2, host.Work.Transactions);
+        var first = host.Client.Requests[0];
         var second = host.Client.Requests[1];
+        Assert.Equal(AiConnectionProbePolicy.LookupTool, first.PreferredToolName);
+        Assert.Equal(AiConnectionProbePolicy.AnswerTool, second.PreferredToolName);
         Assert.Equal(("https://llm.example.com/v1", "fictional-key", "local-model"), (second.Endpoint, second.ApiKey, second.Model));
         var result42 = Assert.Single(second.ToolResults);
         Assert.Equal("probe_lookup", result42.Name);

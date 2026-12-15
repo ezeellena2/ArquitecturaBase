@@ -11,6 +11,8 @@ public sealed record LlmConversationRequest(AiProvider Provider, string Model, s
 {
     /// <summary>ADR 0046: the saved connection's region or URL, the one its key belongs to; null for a fixed destination.</summary>
     public string? Endpoint { get; init; }
+    /// <summary>AB-330: when set, asks native provider protocols to require this tool from <see cref="Tools"/>; Chat Completions omits <c>tool_choice</c>.</summary>
+    public string? PreferredToolName { get; init; }
     public AssistantAudioInput? Audio { get; init; }
     public int AudioMaximumBytes { get; init; }
     /// <summary>ReadDocument: the private document, the bytes its sealed profile takes and whether it asks for a low reasoning effort.</summary>

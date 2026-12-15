@@ -27,12 +27,20 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
             }).ToArray();
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.openai.com/v1/responses"));
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
-            message.Content = JsonContent.Create(new
-            {
-                model = request.Model, instructions = request.SystemPrompt, input = items, tools,
-                max_output_tokens = request.MaxOutputTokens, store = false, parallel_tool_calls = false,
-                include = ContinuationIncludes
-            });
+            message.Content = request.PreferredToolName is { } preferred
+                ? JsonContent.Create(new
+                {
+                    model = request.Model, instructions = request.SystemPrompt, input = items, tools,
+                    tool_choice = new { type = "function", name = LlmConversationHttpTransport.PreferredToolName(names, preferred) },
+                    max_output_tokens = request.MaxOutputTokens, store = false, parallel_tool_calls = false,
+                    include = ContinuationIncludes
+                })
+                : JsonContent.Create(new
+                {
+                    model = request.Model, instructions = request.SystemPrompt, input = items, tools,
+                    max_output_tokens = request.MaxOutputTokens, store = false, parallel_tool_calls = false,
+                    include = ContinuationIncludes
+                });
             return await transport.SendAsync(client, message, request, root => Parse(root, items, names, request.MaxContinuationBytes), cancellationToken);
         }
         catch (JsonException) { return AiAssistantErrors.Invalid; }

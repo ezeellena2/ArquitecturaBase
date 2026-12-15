@@ -58,6 +58,19 @@ public sealed class AiProviderAdapterContractTests
     }
 
     [Fact]
+    public async Task Chat_completions_omit_tool_choice_even_when_a_preferred_tool_is_requested()
+    {
+        var handler = new Recorder(ChatToolCall("call-1", "probe_lookup", """{\"code\":\"ABC\"}"""));
+        var client = new ChatCompletionsConversationClient(new Factory(handler), Transport());
+
+        var result = await client.SendAsync(Request(AiProvider.DeepSeek, "deepseek-reasoner") with { PreferredToolName = "probe.lookup" }, Ct);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.False(body.RootElement.TryGetProperty("tool_choice", out _));
+    }
+
+    [Fact]
     public async Task The_tool_result_goes_back_with_the_assistant_message_and_its_reasoning()
     {
         var handler = new Recorder(ChatToolCall("call-1", "probe_lookup", """{\"code\":\"ABC\"}""", reasoning: "fictional reasoning"),
@@ -178,10 +191,30 @@ public sealed class AiProviderAdapterContractTests
         Assert.Equal("probe_lookup", declaration.GetProperty("name").GetString());
         Assert.Equal("object", declaration.GetProperty("parametersJsonSchema").GetProperty("type").GetString());
         Assert.Equal(256, body.RootElement.GetProperty("generationConfig").GetProperty("maxOutputTokens").GetInt32());
+        Assert.False(body.RootElement.TryGetProperty("toolConfig", out _));
         Assert.Equal("user", body.RootElement.GetProperty("contents")[0].GetProperty("role").GetString());
         var call = Assert.Single(result.Value.ToolCalls);
         Assert.Equal("probe.lookup", call.Name);
         Assert.Equal((20L, 7L), (result.Value.Usage!.InputTokens!.Value, result.Value.Usage.OutputTokens!.Value));
+    }
+
+    [Fact]
+    public async Task Gemini_enforces_the_preferred_tool_with_any_mode_and_allowed_function_names()
+    {
+        var handler = new Recorder(GeminiCall("probe_lookup", """{"code":"ABC"}"""));
+        var client = new GeminiConversationClient(new HttpClient(handler) { BaseAddress = AiProviderDestinations.Gemini }, Transport());
+
+        var undeclared = await client.SendAsync(Request(AiProvider.Gemini, "gemini-2.5-flash") with { PreferredToolName = "unknown.tool" }, Ct);
+        Assert.Equal("Ai.Assistant.Invalid", undeclared.Error.Code);
+        Assert.Empty(handler.Requests);
+
+        var result = await client.SendAsync(Request(AiProvider.Gemini, "gemini-2.5-flash") with { PreferredToolName = "probe.lookup" }, Ct);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        var config = body.RootElement.GetProperty("toolConfig").GetProperty("functionCallingConfig");
+        Assert.Equal("ANY", config.GetProperty("mode").GetString());
+        Assert.Equal(["probe_lookup"], config.GetProperty("allowedFunctionNames").EnumerateArray().Select(name => name.GetString()));
     }
 
     [Fact]

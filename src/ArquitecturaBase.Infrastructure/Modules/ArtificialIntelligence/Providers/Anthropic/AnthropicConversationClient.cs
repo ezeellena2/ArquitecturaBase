@@ -25,11 +25,21 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.anthropic.com/v1/messages"));
             message.Headers.Add("x-api-key", request.ApiKey);
             message.Headers.Add("anthropic-version", "2023-06-01");
-            message.Content = JsonContent.Create(new
-            {
-                model = request.Model, system = request.SystemPrompt, messages, tools, max_tokens = request.MaxOutputTokens,
-                tool_choice = new { type = "auto", disable_parallel_tool_use = true }
-            });
+            message.Content = request.PreferredToolName is { } preferred
+                ? JsonContent.Create(new
+                {
+                    model = request.Model, system = request.SystemPrompt, messages, tools, max_tokens = request.MaxOutputTokens,
+                    tool_choice = new
+                    {
+                        type = "tool", name = LlmConversationHttpTransport.PreferredToolName(names, preferred),
+                        disable_parallel_tool_use = true
+                    }
+                })
+                : JsonContent.Create(new
+                {
+                    model = request.Model, system = request.SystemPrompt, messages, tools, max_tokens = request.MaxOutputTokens,
+                    tool_choice = new { type = "auto", disable_parallel_tool_use = true }
+                });
             return await transport.SendAsync(client, message, request, root => Parse(root, messages, names, request.MaxContinuationBytes), cancellationToken);
         }
         catch (JsonException) { return AiAssistantErrors.Invalid; }

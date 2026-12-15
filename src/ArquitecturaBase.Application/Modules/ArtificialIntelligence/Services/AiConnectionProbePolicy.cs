@@ -20,7 +20,8 @@ internal sealed class AiConnectionProbePolicy(ILlmConversationClient client, AiA
     internal const int Value = 42;
 
     private const string Instructions = "This is a connectivity check with fictional data. First call probe_lookup with the code you are given. "
-        + "When you receive its result, call probe_answer with the number in that result. Always answer by calling exactly one tool.";
+        + "When you receive its result, immediately call probe_answer with the integer value in that result. "
+        + "Never reply with plain text in either step: every response must be a single tool call (probe_lookup first, then probe_answer).";
     private const string LookupSchema = """{"type":"object","properties":{"code":{"type":"string"}},"required":["code"],"additionalProperties":false}""";
     private const string AnswerSchema = """{"type":"object","properties":{"value":{"type":"integer"}},"required":["value"],"additionalProperties":false}""";
 
@@ -33,7 +34,7 @@ internal sealed class AiConnectionProbePolicy(ILlmConversationClient client, AiA
     public async Task<AiConnectionProbeOutcome> RunAsync(AiConnectionRow connection, string apiKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        var first = await client.SendAsync(Request(connection, apiKey, null, []), cancellationToken);
+        var first = await client.SendAsync(Request(connection, apiKey, null, [], LookupTool), cancellationToken);
         if (first.IsFailure) return Failed(first.Error, connectionPassed: IsModelAnswer(first.Error), null);
         var usage = first.Value.Usage;
         var lookup = first.Value.ToolCalls.Count == 1 && first.Value.ToolCalls[0] is { Name: LookupTool } call && Argument(call, "code") is JsonElement
@@ -43,7 +44,8 @@ internal sealed class AiConnectionProbePolicy(ILlmConversationClient client, AiA
                 false, usage?.InputTokens, usage?.OutputTokens);
 
         var result = JsonSerializer.Serialize(new { code = Code, value = Value });
-        var second = await client.SendAsync(Request(connection, apiKey, first.Value.Continuation, [new(lookup.CallId, LookupTool, result)]), cancellationToken);
+        var second = await client.SendAsync(
+            Request(connection, apiKey, first.Value.Continuation, [new(lookup.CallId, LookupTool, result)], AnswerTool), cancellationToken);
         if (second.IsFailure) return Failed(second.Error, connectionPassed: true, usage, toolCallPassed: true);
         var total = Add(usage, second.Value.Usage);
         var answered = second.Value.State == "tools" && second.Value.ToolCalls.Count == 1 && second.Value.ToolCalls[0] is { Name: AnswerTool } answer
@@ -52,9 +54,14 @@ internal sealed class AiConnectionProbePolicy(ILlmConversationClient client, AiA
             answered ? null : FailureOf(second.Value), false, total?.InputTokens, total?.OutputTokens);
     }
 
-    private LlmConversationRequest Request(AiConnectionRow connection, string apiKey, string? continuation, IReadOnlyList<LlmToolResult> results) =>
+    private LlmConversationRequest Request(AiConnectionRow connection, string apiKey, string? continuation, IReadOnlyList<LlmToolResult> results,
+        string preferredToolName) =>
         new(connection.Provider, connection.Model, apiKey, Instructions, continuation is null ? [new("user", $"Check code {Code}.")] : [],
-            Tools, results, continuation, limits.OutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes) { Endpoint = connection.Endpoint };
+            Tools, results, continuation, limits.OutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes)
+        {
+            Endpoint = connection.Endpoint,
+            PreferredToolName = preferredToolName,
+        };
 
     // A failure that only the model's answer can produce (an unexpected shape or tool) shows the provider was reached.
     private static bool IsModelAnswer(Error error) => error == AiAssistantErrors.InvalidOutput || error == AiAssistantErrors.ToolRejected;

@@ -36,12 +36,27 @@ internal sealed class GeminiConversationClient(HttpClient client, LlmConversatio
             var model = AiModelIdentifier.Normalize(AiProvider.Gemini, request.Model);
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(AiProviderDestinations.Gemini, $"v1beta/models/{Uri.EscapeDataString(model)}:generateContent"));
             message.Headers.Add("x-goog-api-key", request.ApiKey);
-            message.Content = JsonContent.Create(new
-            {
-                systemInstruction = new { parts = new[] { new { text = request.SystemPrompt } } }, contents,
-                tools = new[] { new { functionDeclarations = declarations } },
-                generationConfig = new { maxOutputTokens = request.MaxOutputTokens },
-            });
+            message.Content = request.PreferredToolName is { } preferred
+                ? JsonContent.Create(new
+                {
+                    systemInstruction = new { parts = new[] { new { text = request.SystemPrompt } } }, contents,
+                    tools = new[] { new { functionDeclarations = declarations } },
+                    toolConfig = new
+                    {
+                        functionCallingConfig = new
+                        {
+                            mode = "ANY",
+                            allowedFunctionNames = new[] { LlmConversationHttpTransport.PreferredToolName(names, preferred) },
+                        },
+                    },
+                    generationConfig = new { maxOutputTokens = request.MaxOutputTokens },
+                })
+                : JsonContent.Create(new
+                {
+                    systemInstruction = new { parts = new[] { new { text = request.SystemPrompt } } }, contents,
+                    tools = new[] { new { functionDeclarations = declarations } },
+                    generationConfig = new { maxOutputTokens = request.MaxOutputTokens },
+                });
             return await transport.SendAsync(client, message, request, root => Parse(root, contents, names, request.MaxContinuationBytes), cancellationToken);
         }
         catch (JsonException) { return AiAssistantErrors.Invalid; }

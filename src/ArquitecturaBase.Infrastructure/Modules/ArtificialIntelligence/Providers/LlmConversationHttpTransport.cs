@@ -131,6 +131,13 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
         return names;
     }
 
+    public static string PreferredToolName(IReadOnlyDictionary<string, string> names, string preferred)
+    {
+        var providerName = ProviderToolName(preferred);
+        if (!names.ContainsKey(providerName)) throw new JsonException("Preferred tool is not in the tool definitions.");
+        return providerName;
+    }
+
     public List<JsonElement> ReadItems(LlmConversationRequest request, AiProvider provider)
     {
         if (request.Continuation is null)

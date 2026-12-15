@@ -65,6 +65,7 @@ public sealed partial class AiAssistantProviderContractTests
         {
             Assert.False(body.RootElement.GetProperty("store").GetBoolean());
             Assert.False(body.RootElement.GetProperty("parallel_tool_calls").GetBoolean());
+            Assert.False(body.RootElement.TryGetProperty("tool_choice", out _));
             Assert.True(tool.GetProperty("strict").GetBoolean());
             Assert.False(body.RootElement.TryGetProperty("previous_response_id", out _));
         }
@@ -72,6 +73,35 @@ public sealed partial class AiAssistantProviderContractTests
         {
             Assert.Equal("2023-06-01", Assert.Single(handler.Versions));
             Assert.Equal("Query authorized facts.", body.RootElement.GetProperty("system").GetString());
+            var choice = body.RootElement.GetProperty("tool_choice");
+            Assert.Equal("auto", choice.GetProperty("type").GetString());
+            Assert.True(choice.GetProperty("disable_parallel_tool_use").GetBoolean());
+            Assert.False(choice.TryGetProperty("name", out _));
+        }
+    }
+
+    [Theory]
+    [InlineData(AiProvider.OpenAI, "function")]
+    [InlineData(AiProvider.Anthropic, "tool")]
+    public async Task Native_protocols_enforce_the_preferred_tool_and_reject_an_undeclared_choice(AiProvider provider, string choiceType)
+    {
+        using var handler = new RecordingHandler(provider == AiProvider.OpenAI ? OpenAiTool : AnthropicTool);
+        using var http = new HttpClient(handler);
+        var client = Client(provider, http);
+
+        var undeclared = await client.SendAsync(Request(provider) with { PreferredToolName = "unknown.tool" }, Ct);
+        Assert.Equal("Ai.Assistant.Invalid", undeclared.Error.Code);
+        Assert.Empty(handler.Bodies);
+
+        var result = await client.SendAsync(Request(provider) with { PreferredToolName = "users.summary" }, Ct);
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        using var body = JsonDocument.Parse(Assert.Single(handler.Bodies));
+        var choice = body.RootElement.GetProperty("tool_choice");
+        Assert.Equal(choiceType, choice.GetProperty("type").GetString());
+        Assert.Equal("users_summary", choice.GetProperty("name").GetString());
+        if (provider == AiProvider.Anthropic)
+        {
+            Assert.True(choice.GetProperty("disable_parallel_tool_use").GetBoolean());
         }
     }
 
