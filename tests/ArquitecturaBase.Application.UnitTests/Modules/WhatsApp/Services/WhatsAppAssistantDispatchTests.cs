@@ -178,17 +178,20 @@ public sealed class WhatsAppAssistantDispatchTests
     // AB-338: the summary of a load and the options of its missing question go out, each as the outgoing its own reference accepted.
     [Theory]
     [InlineData("summary",true)] [InlineData("options",true)] [InlineData("list",true)] [InlineData("outgoing",false)]
-    [InlineData("order",false)] [InlineData("loads",false)] [InlineData("revisions",false)] [InlineData("mixed",false)] [InlineData("shape",false)]
+    [InlineData("order",false)] [InlineData("loads",false)] [InlineData("revisions",false)] [InlineData("fields",false)]
+    [InlineData("mixed",false)] [InlineData("shape",false)]
     public async Task A_message_of_a_load_goes_out_with_the_buttons_of_one_load_and_revision(string change,bool allowed)
     {
         var host=await WhatsAppAssistantDispatchFixture.CreateAsync();
         var reference=host.Reader.Reference!;
         var load=Guid.NewGuid();
+        var field=Guid.NewGuid();
         string Summary(string action,Guid? of=null,long revision=2)=>WhatsAppConversationalLoadReplyCodec.Encode(of??load,revision,action);
-        string Option(int place)=>$"{WhatsAppConversationalLoadReplyCodec.AnswerPrefix}{load:N}:2:{place}";
+        string Option(int place,Guid? question=null)=>WhatsAppConversationalLoadReplyCodec.EncodeAnswer(load,2,question??field,place);
         string[] ids=change switch
         {
             "options" or "list"=>[Option(0),Option(1)],
+            "fields"=>[Option(0),Option(1,Guid.NewGuid())],
             "shape"=>[Option(0),WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"cualquiera"],
             "order"=>[Summary("change"),Summary("confirm"),Summary("cancel")],
             "loads"=>[Summary("confirm"),Summary("change",Guid.NewGuid()),Summary("cancel")],

@@ -106,8 +106,9 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                 row.CarryAttachment(attachment);
             requests.Add(row);
             // CC-D7: the load's messages count against its own cap, not the replies of the day; past it a person follows, with the load in view.
-            // A tap on an option is no interpreted message: the server reads it.
-            if(loading && !IsLoadAnswer(latest) && !IsLoadFile(latest) && !await loadTurns!.CountAsync(load!,ct))
+            // A tap on an option is no interpreted message: the server reads it; without formrecords.create, the server answers directly too.
+            var loadCanCreate = !loading || await loadTurns!.CanCreateAsync(contact.UserId!.Value, ct);
+            if(loading && loadCanCreate && !IsLoadAnswer(latest) && !IsLoadFile(latest) && !await loadTurns!.CountAsync(load!,ct))
             {
                 await automatic.HandOffLoadAsync(contact,row,WhatsAppConversationalLoadTurnPolicy.LimitCode,ct);
                 return Result.Success<WhatsAppAssistantWorkResponse?>(null);
@@ -126,8 +127,9 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         }
         // AB-338, E4: a tap on an option of a load's missing question is decoded by the server, like a configured suggestion: no operation.
-        if (proposals.LoadTurns is not null && (IsLoadAnswer(latest) || IsLoadFile(latest)
-                && LoadsConversation(WhatsAppAssistantSuggestionPolicy.Reference(row))))
+        if (proposals.LoadTurns is not null && (IsLoadAnswer(latest)
+                || LoadsConversation(WhatsAppAssistantSuggestionPolicy.Reference(row))
+                    && (IsLoadFile(latest) || !await proposals.LoadTurns.CanCreateAsync(row.SubjectUserId, ct))))
             return Result.Success<WhatsAppAssistantWorkResponse?>(new(row.RequestId, null) { ShouldSubmit = false });
         var work = Work(row, latest!, true);
         // AB-338, E4: with an agent, the load's turn reads the whole burst, which the general turn reads in its history.
@@ -311,21 +313,33 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if(original is null || original.State!=WhatsAppAssistantRequestState.Pending)return Result.Success();
         // AB-338, E4: a tap on an option of a load's missing question is decoded by the server, outside the unit of work.
         Result<WhatsAppConversationalLoadTurnPlan>? answer=null;
+        WhatsAppConversationalLoadReplacedAnswer? replacedAnswer=null;
         Result<WhatsAppConversationalLoadTurnPlan>? filed=null;
+        var loadPermissionRevoked = false;
         var tap=!original.IsAlways && proposals.LoadTurns is not null ? await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) : null;
-        if(tap is not null && IsLoadAnswer(tap))
+        if (!original.IsAlways && proposals.LoadTurns is not null && LoadsConversation(original)
+            && !await proposals.LoadTurns.CanCreateAsync(original.SubjectUserId, ct))
+        {
+            loadPermissionRevoked = true;
+        }
+        else if(tap is not null && IsLoadAnswer(tap))
+        {
             answer=await proposals.LoadTurns!.PrepareAnswerAsync(original,tap.ReplyId,tap.Body,ct);
+            if (answer is { IsFailure: true } && answer.Error == WhatsAppAssistantErrors.StateConflict)
+                replacedAnswer = await proposals.LoadTurns.PrepareReplacedAnswerAsync(original, tap.ReplyId, ct);
+        }
         // AB-338, E5: a photo or a document that came alone and was not read is attached by the server, without the model.
         else if(tap is not null && IsLoadFile(tap) && LoadsConversation(original))
             filed=await proposals.LoadTurns!.PrepareFileAsync(original,tap.Document!,ct);
         else if(!original.IsAlways)return Result.Success();
-        var view=answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
+        var view=!loadPermissionRevoked && answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
         Result<WhatsAppFormSendContext?>? prepared=null;
         if(original.Kind==WhatsAppAssistantRequestKind.Automatic && view is {IsSuccess:true})
             prepared=await automatic.ResolveAsync(contactId,view.Value,ct);
         return await unitOfWork.ExecuteInTransactionAsync(async token=>
         {
-            if(answer is {} planned)return await CompleteLoadAnswerAsync(contactId,original,planned,token);
+            if (loadPermissionRevoked) return await CompleteLoadUnavailableAsync(contactId, original, token);
+            if(answer is {} planned)return await CompleteLoadAnswerAsync(contactId,original,planned,replacedAnswer,token);
             if(filed is {} attached)return await ApplyLoadAsync(contactId,original.RequestId,attached,proposals.LoadTurns!,token);
             var configured=view!;
             var contact=await conversations.GetForUpdateAsync(contactId,token);
@@ -347,7 +361,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
     // AB-338, E4 (review of 2026-12-14): the option a tap chose is taken as a change of the load, as a turn, in the caller's unit of work;
     // an old one is answered as an old button, without the model.
     private async Task<Result> CompleteLoadAnswerAsync(Guid contactId, WhatsAppAssistantReferenceRow original, Result<WhatsAppConversationalLoadTurnPlan> plan,
-        CancellationToken token)
+        WhatsAppConversationalLoadReplacedAnswer? replaced, CancellationToken token)
     {
         var turns = proposals.LoadTurns!;
         if (plan.IsSuccess || plan.Error != WhatsAppAssistantErrors.StateConflict)
@@ -358,7 +372,24 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
             row.FinishWithoutReply(true, proposals.NowUtc);
         else if (await reader.FindLatestSourceAsync(contactId, token) is not { } latest || !MakesRequest(row, latest)) row.Replace(proposals.NowUtc);
-        else if (await turns.AnswerReplacedAsync(contact, row, WhatsAppAssistantSuggestionPolicy.Context(original).Culture, token)
+        else if (await turns.AnswerReplacedAsync(contact, row, WhatsAppAssistantSuggestionPolicy.Context(original).Culture, token, replaced)
+            != WhatsAppConversationalLoadTurnResult.Answered) row.FinishWithoutReply(true, proposals.NowUtc);
+        else if (await reader.FindLatestSourceAsync(contactId, token) is { AssistantProcessedAtUtc: null } next && next.Id != row.SourceMessageId
+            && await requests.GetBySourceAsync(contactId, next.Id, WhatsAppAssistantRequestKind.Automatic, token) is null)
+            turns.Wake(contactId);
+        return Result.Success();
+    }
+
+    private async Task<Result> CompleteLoadUnavailableAsync(Guid contactId, WhatsAppAssistantReferenceRow original, CancellationToken token)
+    {
+        var turns = proposals.LoadTurns!;
+        var contact = await conversations.GetForUpdateAsync(contactId, token);
+        var row = await requests.GetByRequestAsync(original.RequestId, token);
+        if (contact is null || row?.ContactId != contactId || row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
+        if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
+            row.FinishWithoutReply(true, proposals.NowUtc);
+        else if (await reader.FindLatestSourceAsync(contactId, token) is not { } latest || !MakesRequest(row, latest)) row.Replace(proposals.NowUtc);
+        else if (await turns.AnswerUnavailableAsync(contact, row, WhatsAppAssistantSuggestionPolicy.Context(original).Culture, token)
             != WhatsAppConversationalLoadTurnResult.Answered) row.FinishWithoutReply(true, proposals.NowUtc);
         return Result.Success();
     }
@@ -423,9 +454,11 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if (selectedDefinition.HasValue && (observed.IsSuccess && observed.Value.Prefill?.Form.VersionId != selectedVersion
             || outcome.IsSuccess && outcome.Value.Proposal?.Id != original.ProposalId)) observed = WhatsAppAssistantErrors.InvalidProposal;
         // B1 (AB-338, E4): a form conversed starts a load with what Formularios makes of the proposal's values instead of sending its form,
-        // also with both modes; the form of WhatsApp stays for when the load cannot be read.
+        // also with both modes; the form of WhatsApp stays for when the load cannot be read. Suggestions after a capture keep sending the Flow.
         WhatsAppConversationalLoadStart? start = null;
-        if (original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
+        var failedConversationOnlyStart = false;
+        if (original.Kind == WhatsAppAssistantRequestKind.Automatic && original.SourceRecordId is null && proposals.CanStartConversationalLoad
+            && observed.IsSuccess && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
             && proposals.LoadTurns is { } starter && observed.Value.Prefill is { Form.Converses: true } prefill && observed.Value.Operation?.Proposal is { } offered)
         {
             var culture = WhatsAppAssistantSuggestionPolicy.Context(original).Culture;
@@ -433,11 +466,24 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                     original.LinkRevision, culture, WhatsAppConversationalLoadState.InProgress, 1, false, false, new Dictionary<string, string>(), []),
                 [.. prefill.Fields.Select(field => new StructuredConversationChange(field.FieldId, field.Value))], ct);
             if (made is not null)
-                start = new(prefill.Form.DefinitionId, prefill.Form.VersionId, culture, offered.Id, made, await SaidAsync(contactId, original.SourceMessageId, ct));
+            {
+                var existingActive = await starter.PrepareExistingActiveAsync(contactId, original, offered.Id, ct);
+                start = new(prefill.Form.DefinitionId, prefill.Form.VersionId, culture, offered.Id, made,
+                    await SaidAsync(contactId, original.SourceMessageId, ct))
+                {
+                    ExistingActive = existingActive,
+                };
+            }
+            else if (!prefill.Form.SendsChannelForm)
+            {
+                failedConversationOnlyStart = true;
+            }
         }
         Result<WhatsAppFormSendContext?>? prepared = null;
-        if (start is null && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
-            && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready)
+        if ((start is null || observed is { IsSuccess: true, Value.Prefill.Form.SendsChannelForm: true })
+            && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
+            && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
+            && (observed.Value.Prefill is null || observed.Value.Prefill.Form.SendsChannelForm))
             prepared = await automatic.ResolveAsync(contactId, observed.Value, ct);
         // H5: the engine did not answer the person's message; a spreadsheet over the day's quota was already told so.
         var failed = selectedDefinition is null && WhatsAppAssistantReplyPolicy.EngineFailed(original, outcome)
@@ -520,7 +566,13 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             {
                 if (row.Kind == WhatsAppAssistantRequestKind.Automatic)
                 {
-                    if (start is { } starting && view.Prefill?.Form.VersionId == starting.VersionId) return await StartLoadAsync(contact, row, starting, token);
+                    if (row.SourceRecordId is null && failedConversationOnlyStart)
+                    {
+                        await automatic.HandOffFailureAsync(contact, row, token);
+                        return Result.Success();
+                    }
+                    if (row.SourceRecordId is null && start is { } starting && view.Prefill?.Form.VersionId == starting.VersionId)
+                        return await StartLoadAsync(contact, row, view, starting, prepared, token);
                     var accepted = prepared is { IsSuccess: true } context ? await automatic.AcceptAsync(contact, row, view, context.Value, token) : null;
                     // O36: over the day's offers a person answers the person's message, with the reason; a suggestion after a capture,
                     // which nobody asked for, just stops.
@@ -544,25 +596,48 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
 
     // B1 and CC-D7: a load spends an offer of the day when it starts, unless the question that chose its form already spent it; over the
     // day's offers a person answers the message (O36), and so does an answer longer than its six messages (H5).
-    private async Task<Result> StartLoadAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppConversationalLoadStart start, CancellationToken ct)
+    private async Task<Result> StartLoadAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantSuggestionView view,
+        WhatsAppConversationalLoadStart start, Result<WhatsAppFormSendContext?>? prepared, CancellationToken ct)
     {
-        if (row.QuestionOutgoingId is null && !await automatic.HasOfferCapacityAsync(contact.Id,
-                WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct, row.RequestId))
+        var active = await conversations.GetActiveLoadAsync(contact.Id, ct);
+        var hasActiveForPerson = active is not null && active.ActorUserId == contact.UserId && active.LinkRevision == contact.LinkRevision
+            && (active.ReceiptUncertain || proposals.NowUtc < active.ExpiresAtUtc);
+        if (!hasActiveForPerson)
         {
-            if (row.SourceRecordId is null) await automatic.HandOffOfferLimitAsync(contact, row, ct);
-            else row.FinishWithoutReply(true, proposals.NowUtc);
-            return Result.Success();
-        }
-        if (row.QuestionOutgoingId.HasValue && row.DefinitionId is null && !row.SelectDefinition(start.DefinitionId, proposals.NowUtc))
-        {
-            row.FinishWithoutReply(true, proposals.NowUtc);
-            return Result.Success();
+            if (!await automatic.CanOfferAutomaticFormAsync(contact.Id, row.RequestId, start.DefinitionId,
+                    view.Suggestion?.CreatesAutomaticLoop == true, ct))
+            {
+                row.FinishWithoutReply(true, proposals.NowUtc);
+                return Result.Success();
+            }
+            if (row.QuestionOutgoingId is null && !await automatic.HasOfferCapacityAsync(contact.Id,
+                    WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct, row.RequestId))
+            {
+                if (row.SourceRecordId is null) await automatic.HandOffOfferLimitAsync(contact, row, ct);
+                else row.FinishWithoutReply(true, proposals.NowUtc);
+                return Result.Success();
+            }
+            if (row.QuestionOutgoingId.HasValue && row.DefinitionId is null && !row.SelectDefinition(start.DefinitionId, proposals.NowUtc))
+            {
+                row.FinishWithoutReply(true, proposals.NowUtc);
+                return Result.Success();
+            }
         }
         switch (await proposals.LoadTurns!.StartAsync(contact, row, start, ct))
         {
             case WhatsAppConversationalLoadTurnResult.Answered:
                 break;
             case WhatsAppConversationalLoadTurnResult.TooLong:
+                if (prepared is { IsSuccess: true, Value: not null })
+                {
+                    var fallback = await automatic.AcceptAsync(contact, row, view, prepared.Value, ct);
+                    if (fallback.IsSuccess) break;
+                    if (fallback.Error == WhatsAppAssistantErrors.OfferLimitReached && row.SourceRecordId is null)
+                    {
+                        await automatic.HandOffOfferLimitAsync(contact, row, ct);
+                        break;
+                    }
+                }
                 LogLoadAnswerTooLong(logger, WhatsAppAssistantRequest.MaxLoadMessages);
                 await automatic.HandOffFailureAsync(contact, row, ct);
                 break;

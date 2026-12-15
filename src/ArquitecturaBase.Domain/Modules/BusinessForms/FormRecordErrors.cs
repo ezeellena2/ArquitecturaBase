@@ -25,6 +25,7 @@ public static class FormRecordErrors
     // AB-338, E4: why a value proposed while conversing was not taken, so the person is told which question and why.
     public static readonly Error NotAnOption = Error.Validation("Forms.Record.NotAnOption", "The value is not one of the options of the question.");
     public static readonly Error AmbiguousOption = Error.Validation("Forms.Record.AmbiguousOption", "The value matches more than one option of the question.");
+    public static readonly Error ExactOptionRequired = Error.Validation("Forms.Record.ExactOptionRequired", "Write the exact name of the option.");
     public static readonly Error NotADate = Error.Validation("Forms.Record.NotADate", "The value is not a date.");
     public static readonly Error NotANumber = Error.Validation("Forms.Record.NotANumber", "The value is not a number the question takes.");
     public static readonly Error NotYesOrNo = Error.Validation("Forms.Record.NotYesOrNo", "The value is neither yes nor no.");

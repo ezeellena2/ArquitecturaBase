@@ -25,7 +25,12 @@ internal sealed class WhatsAppConversationalLoadReadingPolicy(IStructuredConvers
             .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.OrderBy(file => file.Position).Select(file => file.Name)]);
         // A load never proposed is at its first revision.
         return await proposals.ProposeAsync(new StructuredConversationProposalRequest(load.DefinitionId, load.VersionId, load.ActorUserId, load.Culture,
-            load.Values, names, changes) { Starting = load.Revision == 1 }, cancellationToken);
+            load.Values, names, changes)
+        {
+            Starting = load.Revision == 1 && load.FillDefaultFieldIds is null,
+            DefaultFieldIds = load.DefaultFieldIds,
+            FillDefaultFieldIds = load.FillDefaultFieldIds,
+        }, cancellationToken);
     }
 
     /// <summary>B3: the name of a load's form in its language, as Formularios reads the load; null when it cannot read it.</summary>

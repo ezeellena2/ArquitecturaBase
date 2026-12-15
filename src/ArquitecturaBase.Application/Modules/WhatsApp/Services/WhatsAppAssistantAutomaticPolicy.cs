@@ -145,6 +145,12 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         var accepted=await acceptance.AcceptAutomaticAsync(contact,row,view,context,ct);
         return accepted.IsSuccess?Result.Success():accepted.Error;
     }
+    public async Task<bool> CanOfferAutomaticFormAsync(Guid contactId, Guid requestId, Guid definitionId, bool createsAutomaticLoop,
+        CancellationToken ct) =>
+        !await reader.ExistsUnresolvedOfferAsync(contactId, requestId, ct)
+        && !createsAutomaticLoop
+        && !await reader.ExistsDeclinedAsync(contactId, definitionId, ct);
+
     public Task<bool> HasOfferCapacityAsync(Guid contactId, AssistantChannelContext channel, CancellationToken ct, Guid? excludingRequestId = null) =>
         capacity.HasCapacityAsync(contactId, channel, ct, excludingRequestId);
 

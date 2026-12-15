@@ -46,4 +46,9 @@ internal sealed class FakeWhatsAppAssistantHistoryReader : IWhatsAppAssistantHis
     public DateTime? BurstStartUtc { get; set; }
 
     public Task<DateTime?> FindBurstStartAsync(Guid contactId, CancellationToken cancellationToken) => Task.FromResult(BurstStartUtc);
+
+    public DateTime? LastQueuedOutboundAtUtc { get; set; }
+
+    public Task<DateTime?> FindLastQueuedOutboundAtUtcAsync(Guid contactId, CancellationToken cancellationToken) =>
+        Task.FromResult(LastQueuedOutboundAtUtc);
 }

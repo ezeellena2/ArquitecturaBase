@@ -64,6 +64,8 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
             version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson)
         {
             Converses = (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation,
+            SendsChannelForm = !version.AppOnly && (version.SealedChannelModes == null
+                || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm),
         };
 
     public Task<StructuredFormSelectionRow?> FindAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
@@ -73,10 +75,16 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
                 ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
             .SingleOrDefaultAsync(cancellationToken);
     public Task<StructuredFormSelectionRow?> FindPublishedAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
-        Published().Where(version => version.DefinitionId == definitionId && version.Id == versionId)
+        Published().Where(version => !version.AppOnly && version.DefinitionId == definitionId && version.Id == versionId)
             .Select(version => new StructuredFormSelectionRow(version.DefinitionId, version.Id, version.Number,
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
-                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
+                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson))
+            {
+                DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single(),
+                Converses = (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation,
+                SendsChannelForm = !version.AppOnly && (version.SealedChannelModes == null
+                    || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm),
+            })
             .SingleOrDefaultAsync(cancellationToken);
     // Regla 8, row 1: it enables «Enviar formulario», which sends a form of the channel.
     public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Sendable().AnyAsync(cancellationToken);

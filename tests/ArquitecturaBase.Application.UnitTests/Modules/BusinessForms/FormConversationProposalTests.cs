@@ -245,11 +245,23 @@ public sealed class FormConversationProposalTests
         using var fixture = Fixture(null);
         for (var index = 1; index <= 210; index++) fixture.AddItem("Lugar " + index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture), index);
         var north = fixture.AddItem("Sucursal Norte", 300);
+        var accented = fixture.AddItem("Depósito Central", 301);
 
         var some = await Propose(fixture, [], (fixture.FieldId, "norte"));
+        fixture.ItemQueries.Clear();
+        var unaccented = await Propose(fixture, [], (fixture.FieldId, "deposito central"));
+        var unaccentedReads = fixture.ItemQueries.Count;
+        fixture.ItemQueries.Clear();
+        var exactAccented = await Propose(fixture, [], (fixture.FieldId, "Depósito Central"));
+        var exactReads = fixture.ItemQueries.Count(query => query.Ids is null);
         var whole = await Propose(fixture, [], (fixture.FieldId, "sucursal norte"));
 
-        Assert.Equal(FormRecordErrors.AmbiguousOption.Code, Assert.Single(some!.Problems).Code);
+        Assert.Equal(FormRecordErrors.ExactOptionRequired.Code, Assert.Single(some!.Problems).Code);
+        Assert.Equal(FormRecordErrors.ExactOptionRequired.Code, Assert.Single(unaccented!.Problems).Code);
+        // 1 search + 4 pages compared (5 reads; plus 1 options check when still empty = 6 total ListItemsAsync calls).
+        Assert.Equal(5, exactReads);
+        Assert.Equal(6, unaccentedReads);
+        Assert.Equal(accented.Id.ToString("D"), exactAccented!.Answers[CatalogKey(fixture)]);
         Assert.Equal(north.Id.ToString("D"), whole!.Answers[CatalogKey(fixture)]);
     }
 
@@ -257,12 +269,46 @@ public sealed class FormConversationProposalTests
     public async Task A_text_that_cannot_be_saved_is_not_said_to_be_too_long()
     {
         var what = Question("what", "shortText", true, "Qué pasó", maxLength: 10);
-        using var fixture = Fixture(null, what);
+        var unbounded = new CanonicalFormField(Guid.NewGuid(), "notes", "longText",
+            new Dictionary<string, string> { ["es"] = "Notas", ["en"] = "Notes" }, null, false, null, null);
+        using var fixture = Fixture(null, what, unbounded);
 
-        var unsaved = await Propose(fixture, [], (what.FieldId, "ho\u0000la"));
+        var unsaved = await Propose(fixture, [], (what.FieldId, "ho\u0000la"), (unbounded.FieldId, "no\u0000tas"));
         var longer = await Propose(fixture, [], (what.FieldId, "una frase demasiado larga"));
 
-        Assert.Equal(FormRecordErrors.NotStorable.Code, Assert.Single(unsaved!.Problems).Code);
+        Assert.All(unsaved!.Problems, problem => Assert.Equal(FormRecordErrors.NotStorable.Code, problem.Code));
+        Assert.Equal(2, unsaved.Problems.Count);
         Assert.Equal(FormRecordErrors.TooLong.Code, Assert.Single(longer!.Problems).Code);
+    }
+
+    [Fact]
+    public async Task Choosing_the_initial_option_explicitly_clears_the_default_mark_and_moved_questions_fill_their_defaults()
+    {
+        using var fixture = Fixture(null);
+        var general = fixture.AddItem("General", 1);
+        var schema = FormDraftPolicy.Read<FormVersionSchema>(fixture.SchemaJson!);
+        fixture.SchemaJson = JsonSerializer.Serialize(schema with
+        {
+            Questions = schema.Questions.Select(question => question.FieldId == fixture.FieldId
+                ? question with { Source = question.Source! with { Default = general.Id } } : question).ToArray(),
+        }, JsonSerializerOptions.Web);
+
+        var explicitChoice = await fixture.Proposals.ProposeAsync(new(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.Actor, "es",
+            new Dictionary<string, string>(), new Dictionary<Guid, IReadOnlyList<string>>(), [new(fixture.FieldId, "General")])
+        {
+            Starting = true,
+            DefaultFieldIds = [],
+        }, Ct);
+        var movedFill = await fixture.Proposals.ProposeAsync(new(fixture.Catalogs.DefinitionId, fixture.Catalogs.Version.Id, fixture.Actor, "es",
+            new Dictionary<string, string>(), new Dictionary<Guid, IReadOnlyList<string>>(), [])
+        {
+            Starting = false,
+            DefaultFieldIds = [],
+            FillDefaultFieldIds = [fixture.FieldId],
+        }, Ct);
+
+        Assert.False(Assert.Single(explicitChoice!.Lines).IsDefault);
+        Assert.True(Assert.Single(movedFill!.Lines).IsDefault);
+        Assert.Equal(general.Id.ToString("D"), movedFill.Answers[CatalogKey(fixture)]);
     }
 }

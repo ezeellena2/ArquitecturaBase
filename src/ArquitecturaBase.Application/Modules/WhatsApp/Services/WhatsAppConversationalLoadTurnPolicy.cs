@@ -21,8 +21,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// cancelling; another form asks to cancel this one first. It never saves.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversationalLoadReader loads, WhatsAppConversationalLoadReadingPolicy readings,
-    IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests, IWhatsAppSettingsReader settings,
-    IWhatsAppAssistantAgentReader agents, TimeProvider clock, IMessageOutbox outbox)
+    WhatsAppConversationalLoadOutcomePolicy outcomes, IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests,
+    TimeProvider clock, IMessageOutbox outbox)
 {
     /// <summary>The code of a handoff because the load went over its interpreted messages (CC-D7).</summary>
     public const string LimitCode = "loadInterpretedLimit";
@@ -40,11 +40,13 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     /// CC-D7: counts one more message of the load against the agent's cap (20 without an agent); false once it is reached, when the
     /// conversation goes to a person with the load in view.
     /// </summary>
-    public async Task<bool> CountAsync(WhatsAppConversationalLoad load, CancellationToken ct) =>
-        load.CountInterpreted((await agents.FindMainAsync(ct))?.Limits.MaxLoadInterpreted ?? WhatsAppAssistantAgentLimits.DefaultLoadInterpreted);
+    public Task<bool> CountAsync(WhatsAppConversationalLoad load, CancellationToken ct) => outcomes.CountInterpretedAsync(load, ct);
 
     /// <summary>ADR 0039: wakes the contact's inbound queue when another message or file of the burst still waits behind this turn.</summary>
     public void Wake(Guid contactId) => outbox.Publish(new WhatsAppInboundPending(contactId));
+
+    /// <summary>Rule 1: whether the linked account still holds the permission to create responses.</summary>
+    public Task<bool> CanCreateAsync(Guid actorUserId, CancellationToken ct) => outcomes.CanCreateAsync(actorUserId, ct);
 
     /// <summary>What Formularios makes of the proposal, for the load and revision it was made on; a conflict when the load moved since.</summary>
     public async Task<Result<WhatsAppConversationalLoadTurnPlan>> PrepareAsync(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation,
@@ -217,7 +219,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             foreach (var pair in await DescribeAsync(load, pendingId, ct)) merged[pair.Key] = pair.Value;
             described = merged;
         }
-        var cutoffUtc = clock.GetUtcNow().UtcDateTime.AddDays(-(await settings.FindAsync(ct)).MessageRetentionDays);
+        var cutoffUtc = clock.GetUtcNow().UtcDateTime.AddDays(-(await outcomes.FindSettingsAsync(ct)).MessageRetentionDays);
         var retained = await readings.ListRetainedAsync(load.ContactId, checkIds, cutoffUtc, ct);
         if (load.ReceiptUncertain) return (described, retained, load.Files, []);
         var gone = load.Files.Where(file => !retained.Contains(file.MessageId)).Select(file => described[file.MessageId]).ToList();
@@ -236,19 +238,24 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     public async Task<Result<WhatsAppConversationalLoadTurnPlan>> PrepareAnswerAsync(WhatsAppAssistantReferenceRow reference, string? replyId, string? title,
         CancellationToken ct)
     {
-        if (!WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replyId, out var loadId, out var revision, out var place)
+        if (!WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replyId, out var loadId, out var revision, out var fieldHash, out var place)
             || await loads.FindActiveAsync(reference.ContactId, ct) is not { State: WhatsAppConversationalLoadState.InProgress, ReceiptUncertain: false } load
             || load.LoadId != loadId || load.Revision != revision
             || load.ActorUserId != reference.SubjectUserId || load.LinkRevision != reference.LinkRevision)
             return WhatsAppAssistantErrors.StateConflict;
         var zone = WhatsAppAssistantSuggestionPolicy.Context(reference).TimeZoneId;
         var (described, retained, keptFiles, gone) = await InspectFilesAsync(load, null, ct);
-        var asked = await readings.ProposeAsync(load, [], ct);
+        var asked = await readings.ProposeAsync(load with { Files = keptFiles }, [], ct);
         if (asked is null) return WhatsAppAssistantErrors.Unavailable;
         // E5: the revision asked about a file; the tap answers that, read against it.
         if (load.Pending is { } pending)
+        {
+            if (fieldHash != WhatsAppConversationalLoadReplyCodec.FieldHash(Guid.Empty)) return WhatsAppAssistantErrors.StateConflict;
             return await AnswerFileAsync(reference, load, asked, pending, place, title, zone, described, retained, keptFiles, gone, ct);
-        if (Missing(asked, load.Files) is not [var line, ..] || Ask(line) is not { Kind: WhatsAppConversationalLoadAskKind.YesNo or WhatsAppConversationalLoadAskKind.Options } ask)
+        }
+        if (Missing(asked, keptFiles) is not [var line, ..]
+            || fieldHash != WhatsAppConversationalLoadReplyCodec.FieldHash(line.FieldId)
+            || Ask(line, asked) is not { Kind: WhatsAppConversationalLoadAskKind.YesNo or WhatsAppConversationalLoadAskKind.Options } ask)
             return WhatsAppAssistantErrors.StateConflict;
         IReadOnlyList<string> titles = ask.Kind == WhatsAppConversationalLoadAskKind.YesNo
             ? [Text("LoadYes", load.Culture), Text("LoadNo", load.Culture)] : ask.Options ?? [];
@@ -261,6 +268,65 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         // What the person chose is what was written: the value goes without «(revisá)».
         return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>(), made.Lines.FirstOrDefault(shown => shown.FieldId == line.FieldId)?.Display)
+            { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+    }
+
+    /// <summary>Outside the unit of work, prepares what an outdated or changed <c>FORM_LOAD_ANSWER:</c> tap needs to answer accurately.</summary>
+    public async Task<WhatsAppConversationalLoadReplacedAnswer> PrepareReplacedAnswerAsync(WhatsAppAssistantReferenceRow reference, string? replyId,
+        CancellationToken ct)
+    {
+        var parsed = WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replyId, out var tappedLoadId, out var tappedRevision, out var fieldHash, out _);
+        var active = await loads.FindActiveAsync(reference.ContactId, ct);
+        if (active is null || active.ActorUserId != reference.SubjectUserId || active.LinkRevision != reference.LinkRevision)
+            return new(parsed ? tappedLoadId : null, tappedRevision, fieldHash, null);
+        var zone = WhatsAppAssistantSuggestionPolicy.Context(reference).TimeZoneId;
+        if (active.ReceiptUncertain)
+        {
+            var (described, _, _, _) = await InspectFilesAsync(active, null, ct);
+            var made = await readings.ProposeAsync(active, [], ct);
+            var plan = made is null ? null : new WhatsAppConversationalLoadTurnPlan(reference.RequestId,
+                new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.Confirm, []),
+                made, new Dictionary<Guid, string>(), new HashSet<Guid>())
+                { Form = made.Reading.Form, Described = described, TimeZoneId = zone };
+            return new(parsed ? tappedLoadId : null, tappedRevision, fieldHash, plan);
+        }
+        if (parsed && active.LoadId == tappedLoadId && active.Revision == tappedRevision && active.Pending is null
+            && active.State == WhatsAppConversationalLoadState.InProgress)
+        {
+            var (described, _, keptFiles, gone) = await InspectFilesAsync(active, null, ct);
+            var made = await readings.ProposeAsync(active with { Files = keptFiles }, [], ct);
+            if (made is not null && Missing(made, keptFiles) is [var currentLine, ..]
+                && WhatsAppConversationalLoadReplyCodec.FieldHash(currentLine.FieldId) == fieldHash)
+            {
+                var visibleFiles = NormalizeFiles(keptFiles, WhatsAppConversationalLoadFileStepPolicy.Questions(made));
+                var step = !visibleFiles.SequenceEqual(active.Files) ? new WhatsAppConversationalLoadFileStep(visibleFiles, null, null, null) : null;
+                var plan = new WhatsAppConversationalLoadTurnPlan(reference.RequestId,
+                    new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.Change, []),
+                    made, new Dictionary<Guid, string>(), new HashSet<Guid>())
+                    { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+                return new(tappedLoadId, tappedRevision, fieldHash, plan);
+            }
+        }
+        return new(parsed ? tappedLoadId : null, tappedRevision, fieldHash, null);
+    }
+
+    /// <summary>Outside the unit of work, prepares the active load's state when a form offer arrives while another load is already active.</summary>
+    public async Task<WhatsAppConversationalLoadTurnPlan?> PrepareExistingActiveAsync(Guid contactId, WhatsAppAssistantReferenceRow reference,
+        Guid proposalId, CancellationToken ct)
+    {
+        if (await loads.FindActiveAsync(contactId, ct) is not { } active
+            || active.ActorUserId != reference.SubjectUserId || active.LinkRevision != reference.LinkRevision)
+            return null;
+        var (described, _, keptFiles, gone) = await InspectFilesAsync(active, null, ct);
+        var made = await readings.ProposeAsync(active with { Files = keptFiles }, [], ct);
+        if (made is null) return null;
+        var zone = WhatsAppAssistantSuggestionPolicy.Context(reference).TimeZoneId;
+        var visibleFiles = active.ReceiptUncertain ? active.Files : NormalizeFiles(keptFiles, WhatsAppConversationalLoadFileStepPolicy.Questions(made));
+        var step = !active.ReceiptUncertain && !visibleFiles.SequenceEqual(active.Files)
+            ? new WhatsAppConversationalLoadFileStep(visibleFiles, null, null, null) : null;
+        return new WhatsAppConversationalLoadTurnPlan(proposalId,
+            new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.OtherForm, []),
+            made, new Dictionary<Guid, string>(), new HashSet<Guid>())
             { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
@@ -309,10 +375,57 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             { Form = made.Reading.Form, FileStep = step with { Files = normalizedFiles, Use = null }, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
-    /// <summary>An old button of a load's missing question: the text of any old button, in the load's language or the conversation's.</summary>
+    /// <summary>An old button of a load's missing question: current question when option title changed, uncertain summary, finished text, or replaced.</summary>
     public async Task<WhatsAppConversationalLoadTurnResult> AnswerReplacedAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, string culture,
+        CancellationToken ct, WhatsAppConversationalLoadReplacedAnswer? replaced = null)
+    {
+        var active = await conversations.GetActiveLoadAsync(contact.Id, ct);
+        if (contact.UserId is not { } actor || !await CanCreateAsync(actor, ct))
+            return await AnswerAsync(contact, row, row.RequestId, [new(Text("LoadUnavailable", active?.Culture ?? culture))], -1, ct);
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        if (active is not null && (active.ActorUserId != actor || active.LinkRevision != contact.LinkRevision))
+        {
+            active.EndForLink(nowUtc);
+            active = null;
+        }
+        if (active is not null && !active.ReceiptUncertain && nowUtc >= active.ExpiresAtUtc)
+        {
+            active.Expire(nowUtc);
+            if (replaced?.TappedLoadId == active.Id)
+            {
+                var form = await outcomes.ViewFormNameAsync(active, ct);
+                return await AnswerAsync(contact, row, row.RequestId,
+                    [new(WhatsAppConversationalLoadReplyPolicy.Expired(active.LifetimeHours, active.Culture, form))], -1, ct);
+            }
+            active = null;
+        }
+        if (active is not null)
+        {
+            if (active.ReceiptUncertain && replaced?.Plan is { } uncertainPlan && active.Id == uncertainPlan.Payload.LoadId)
+            {
+                active.Resume();
+                return await ProposeAsync(contact, row, active, uncertainPlan, null, null, ct);
+            }
+            if (!active.ReceiptUncertain && replaced?.Plan is { } currentPlan && active.Id == currentPlan.Payload.LoadId
+                && active.Revision == currentPlan.Payload.Revision)
+            {
+                active.Resume();
+                return await ProposeAsync(contact, row, active, currentPlan, null, null, ct);
+            }
+        }
+        if (replaced?.TappedLoadId is { } endedId && endedId != active?.Id
+            && await conversations.GetLoadAsync(contact.Id, endedId, ct) is { IsFinished: true } ended
+            && ended.ActorUserId == actor && ended.LinkRevision == contact.LinkRevision)
+        {
+            var finishedText = await outcomes.FinishedTextAsync(ended, ct);
+            return await AnswerAsync(contact, row, row.RequestId, [new(finishedText)], -1, ct);
+        }
+        return await AnswerAsync(contact, row, row.RequestId, [new(Text("LoadReplaced", active?.Culture ?? culture))], -1, ct);
+    }
+
+    public async Task<WhatsAppConversationalLoadTurnResult> AnswerUnavailableAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, string culture,
         CancellationToken ct) =>
-        await AnswerAsync(contact, row, row.RequestId, [new(Text("LoadReplaced", (await conversations.GetActiveLoadAsync(contact.Id, ct))?.Culture ?? culture))],
+        await AnswerAsync(contact, row, row.RequestId, [new(Text("LoadUnavailable", (await conversations.GetActiveLoadAsync(contact.Id, ct))?.Culture ?? culture))],
             -1, ct);
 
     /// <summary>
@@ -329,10 +442,29 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     public async Task<WhatsAppConversationalLoadTurnResult> StartAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppConversationalLoadStart start,
         CancellationToken ct)
     {
-        if (contact.UserId is not { } actor || contact.WaId is null || await conversations.GetActiveLoadAsync(contact.Id, ct) is not null)
+        if (contact.UserId is not { } actor || contact.WaId is null || !await CanCreateAsync(actor, ct))
             return WhatsAppConversationalLoadTurnResult.Stale;
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var existing = await conversations.GetActiveLoadAsync(contact.Id, ct);
+        if (existing is not null && (existing.ActorUserId != actor || existing.LinkRevision != contact.LinkRevision))
+        {
+            existing.EndForLink(nowUtc);
+            existing = null;
+        }
+        if (existing is not null && !existing.ReceiptUncertain && nowUtc >= existing.ExpiresAtUtc)
+        {
+            existing.Expire(nowUtc);
+            existing = null;
+        }
+        if (existing is not null)
+        {
+            if (start.ExistingActive is not { } activePlan || activePlan.Payload.LoadId != existing.Id)
+                return WhatsAppConversationalLoadTurnResult.Stale;
+            existing.Resume();
+            return await ProposeAsync(contact, row, existing, activePlan, null, null, ct);
+        }
         var load = WhatsAppConversationalLoad.Start(contact.Id, start.DefinitionId, start.VersionId, actor, contact.LinkRevision, start.Culture,
-            clock.GetUtcNow().UtcDateTime, (await settings.FindAsync(ct)).FlowSessionLifetimeHours);
+            nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours);
         var plan = new WhatsAppConversationalLoadTurnPlan(start.ProposalId, new(load.Id, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             start.Made, new Dictionary<Guid, string>(), new HashSet<Guid>(), start.Said) { Form = start.Made.Reading.Form };
         var answered = await ProposeAsync(contact, row, load, plan, Text("LoadStart", load.Culture, start.Made.Reading.Form), start.DefinitionId, ct);
@@ -352,9 +484,11 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var filesDescribed = described ?? (load.Files.Count == 0
             ? new Dictionary<Guid, WhatsAppConversationalLoadGoneFile>()
             : await DescribeAsync(WhatsAppConversationalLoadRow.From(load), null, ct));
-        return await ProposeAsync(contact, row, load, new WhatsAppConversationalLoadTurnPlan(proposalId,
+        var result = await ProposeAsync(contact, row, load, new WhatsAppConversationalLoadTurnPlan(proposalId,
             new(load.Id, load.Revision, WhatsAppConversationalLoadIntents.Change, []), made, new Dictionary<Guid, string>(), new HashSet<Guid>())
             { Form = made.Reading.Form, Described = filesDescribed, TimeZoneId = timeZoneId }, Text("LoadVersionMoved", load.Culture), null, ct);
+        if (result == WhatsAppConversationalLoadTurnResult.Answered) load.ClearUnavailableReason();
+        return result;
     }
 
     /// <summary>
@@ -368,6 +502,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         if (load is null || load.Id != plan.Payload.LoadId || load.Revision != plan.Payload.Revision || load.State != WhatsAppConversationalLoadState.InProgress
             || contact.UserId != load.ActorUserId || contact.LinkRevision != load.LinkRevision || contact.WaId is null)
             return WhatsAppConversationalLoadTurnResult.Stale;
+        if (!await CanCreateAsync(load.ActorUserId, ct))
+            return await AnswerAsync(contact, row, plan.ProposalId, [new(Text("LoadUnavailable", load.Culture))], -1, ct);
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var culture = load.Culture;
         // CC-D8: its time ran out before the retention marked it; the notice goes when the person writes again, with the sealed time.
@@ -415,7 +551,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var gone = new List<WhatsAppConversationalLoadGoneFile>(plan.Gone);
         if (!load.ReceiptUncertain && files.Count > 0)
         {
-            var cutoffUtc = nowUtc.AddDays(-(await settings.FindAsync(ct)).MessageRetentionDays);
+            var cutoffUtc = nowUtc.AddDays(-(await outcomes.FindSettingsAsync(ct)).MessageRetentionDays);
             var keptIds = await readings.ListRetainedAsync(contact.Id, [.. files.Select(file => file.MessageId)], cutoffUtc, ct);
             if (keptIds.Count < files.Count)
             {
@@ -431,11 +567,14 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         // condition hides) or clearing a pending question about a file. Never over a receipt the owner may have saved.
         var changed = !load.ReceiptUncertain
             && (!Same(before, made.Answers) || !files.SequenceEqual(load.Files) || load.Pending is not null || step?.Pending is not null);
+        var missing = Missing(made, files);
+        // «Confirmar» only when nothing required is missing, files included: what is missing is asked first.
+        var summary = step?.Question is null && (missing.Count == 0 || load.ReceiptUncertain);
         var form = made.Reading.Form;
         var lead = plan.Payload.Intent switch
         {
-            WhatsAppConversationalLoadIntents.Unsure => Text("LoadAskCancel", culture, form),
-            WhatsAppConversationalLoadIntents.OtherForm => Text("LoadOtherForm", culture, form),
+            WhatsAppConversationalLoadIntents.Unsure => Text(summary ? "LoadAskCancel" : "LoadAskCancelMissing", culture, form),
+            WhatsAppConversationalLoadIntents.OtherForm => Text(summary ? "LoadOtherForm" : "LoadOtherFormMissing", culture, form),
             // The summary as it was sealed: «Confirmar» repeats that receipt and the owner answers what it saved.
             _ when load.ReceiptUncertain => Text("LoadReceiptUncertain", culture),
             _ => NotTaken(made, culture),
@@ -447,37 +586,32 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             lead = lead is null ? goneLead : goneLead + "\n\n" + lead;
         }
         if (opening is not null) lead = lead is null ? opening : opening + "\n\n" + lead;
-        var missing = Missing(made, files);
-        // «Confirmar» only when nothing required is missing, files included: what is missing is asked first.
-        var summary = missing.Count == 0 || load.ReceiptUncertain
-            || plan.Payload.Intent is WhatsAppConversationalLoadIntents.Unsure or WhatsAppConversationalLoadIntents.OtherForm;
+        var reviewIds = load.ReceiptUncertain ? load.ReviewFieldIds : NextReviewFieldIds(load, made, before, plan, changed);
+        var defaultIds = NextDefaultFieldIds(made);
+        var answerFieldId = step?.Question is not null ? Guid.Empty : !summary && missing.Count > 0 ? missing[0].FieldId : (Guid?)null;
         var messages = step?.Question is { } question
             ? lead is null ? question : [new(lead), .. question]
             : summary
-            ? WhatsAppConversationalLoadTextPolicy.Summary(form, lead, Lines(made, before, plan, changed, load.Files, files, culture), culture)
+            ? WhatsAppConversationalLoadTextPolicy.Summary(form, lead, Lines(made, before, plan, changed, load.Files, files, reviewIds, culture), culture)
             : WhatsAppConversationalLoadTextPolicy.Missing(lead, [.. missing.Select(line => line.Label)], Ask(missing[0], made), culture);
-        if (step?.Question is not null) summary = false;
         // Checked before the load changes: an answer that does not fit its six messages leaves the load as it was, for a person.
         if (messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.TooLong;
         if (changed)
-        {
-            Expect(load.Propose(made.Answers, files, nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours, step?.Pending));
-            // AB-367: «Ver la carga» marks «revisá» what this summary marks.
-            load.MarkToReview([.. made.Lines.Where(line => Deduced(line, made, before, plan, changed)).Select(line => line.FieldId)]);
-        }
+            Expect(load.Propose(made.Answers, files, nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours, step?.Pending));
         // «sí, guardalo»: the summary again; a refused receipt is shown again as another revision (rule 6), any other keeps its own.
-        else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await settings.FindAsync(ct)).FlowSessionLifetimeHours));
+        else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours));
+        if (!load.ReceiptUncertain) load.MarkToReview(reviewIds, defaultIds);
         return await AnswerAsync(contact, row, plan.ProposalId, messages, summary ? messages.Count - 1 : -1, ct, load,
-            carriesValues: summary || lead is not null || step?.Pending?.Kind == WhatsAppConversationalLoadPendingKind.Use, offer);
+            carriesValues: summary || lead is not null || step?.Pending?.Kind == WhatsAppConversationalLoadPendingKind.Use, offer, answerFieldId);
     }
 
     private async Task<WhatsAppConversationalLoadTurnResult> AnswerAsync(WhatsAppContact contact, WhatsAppAssistantRequest first, Guid proposalId,
         IReadOnlyList<WhatsAppConversationalLoadMessage> messages, int summaryButtons, CancellationToken ct, WhatsAppConversationalLoad? load = null,
-        bool carriesValues = false, Guid? offer = null)
+        bool carriesValues = false, Guid? offer = null, Guid? answerFieldId = null)
     {
         // After the note of a load cancelled with words, what the same message answers goes after it (CC-D6).
         var taken = messages.Count > 1 ? await requests.CountActionsAsync(contact.Id, first.SourceMessageId, ct) : 0;
-        return Queue(contact, first, proposalId, messages, summaryButtons, taken, load, carriesValues, offer)
+        return Queue(contact, first, proposalId, messages, summaryButtons, taken, load, carriesValues, offer, answerFieldId)
             ? WhatsAppConversationalLoadTurnResult.Answered : WhatsAppConversationalLoadTurnResult.Stale;
     }
 
@@ -503,8 +637,10 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
 
     private static List<WhatsAppConversationalLoadLine> Lines(StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
         WhatsAppConversationalLoadTurnPlan plan, bool changed, IReadOnlyList<WhatsAppConversationalLoadFile> filesBefore,
-        IReadOnlyList<WhatsAppConversationalLoadFile> files, string culture) =>
-        [.. made.Lines.Select(line =>
+        IReadOnlyList<WhatsAppConversationalLoadFile> files, IReadOnlyCollection<Guid> reviewFieldIds, string culture)
+    {
+        var reviewSet = reviewFieldIds.ToHashSet();
+        return [.. made.Lines.Select(line =>
         {
             if (FileTypes.Contains(line.Type))
             {
@@ -512,22 +648,42 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
                 return new WhatsAppConversationalLoadLine(line.Label, display, line.Section,
                     Changed: moved && filesBefore.Any(file => file.FieldId == line.FieldId), Files: count);
             }
-            var deduced = Deduced(line, made, before, plan, changed);
-            // The words go only as the person wrote them.
+            var taken = Taken(line, made, before, changed);
+            var review = reviewSet.Contains(line.FieldId);
+            // The words go only as the person wrote them in the turn that took the value.
             return new WhatsAppConversationalLoadLine(line.Label, line.Display, line.Section, line.IsDefault,
-                Taken(line, made, before, changed) && before.ContainsKey(line.Key), deduced,
-                deduced && plan.Said.Contains(line.FieldId) ? plan.Heard[line.FieldId] : null);
+                taken && before.ContainsKey(line.Key), review,
+                review && taken && plan.Said.Contains(line.FieldId) ? plan.Heard[line.FieldId] : null);
         })];
+    }
 
     private static bool Taken(StructuredConversationLine line, StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
         bool changed) => changed && made.Answers.GetValueOrDefault(line.Key) != before.GetValueOrDefault(line.Key);
 
-    // Deduced (CC-D4): a value taken now that is not, as the summary shows it, in what the person wrote in the turn, whatever words the
-    // assistant says it came from.
-    private static bool Deduced(StructuredConversationLine line, StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
-        WhatsAppConversationalLoadTurnPlan plan, bool changed) =>
-        Taken(line, made, before, changed) && line.Display is { } shown
-        && !(plan.Written is { } written && written.Contains(Normalize(shown), StringComparison.OrdinalIgnoreCase));
+    private static Guid[] NextDefaultFieldIds(StructuredConversationProposal made) =>
+        [.. made.Lines.Where(line => line.IsDefault).Select(line => line.FieldId)];
+
+    // Deduced (CC-D4): a value taken that is not an untouched initial default and is not, by whole words or numbers, in what the person
+    // wrote; persists across revisions until the person writes it literally or changes it.
+    private static Guid[] NextReviewFieldIds(WhatsAppConversationalLoad load, StructuredConversationProposal made,
+        IReadOnlyDictionary<string, string> before, WhatsAppConversationalLoadTurnPlan plan, bool changed)
+    {
+        var previous = load.ReviewFieldIds.ToHashSet();
+        var result = new List<Guid>();
+        foreach (var line in made.Lines)
+        {
+            if (line.Display is null || line.IsDefault || line.IsComputed || FileTypes.Contains(line.Type)) continue;
+            if (Taken(line, made, before, changed))
+            {
+                if (!SaidContainsValue(plan.Written, line.Display)) result.Add(line.FieldId);
+            }
+            else if (previous.Contains(line.FieldId) && !SaidContainsValue(plan.Written, line.Display))
+            {
+                result.Add(line.FieldId);
+            }
+        }
+        return [.. result];
+    }
 
     private static string Normalize(string text) => text.Trim().TrimEnd('.', '!');
 
@@ -630,7 +786,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
     // buttons carry the load and its revision; the options of a question read as their titles. The first message of a load that starts
     // names its form: it is the offer of the day (B1, CC-D7).
     private bool Queue(WhatsAppContact contact, WhatsAppAssistantRequest first, Guid proposalId, IReadOnlyList<WhatsAppConversationalLoadMessage> messages,
-        int summaryButtons, int taken, WhatsAppConversationalLoad? load = null, bool carriesValues = false, Guid? offer = null)
+        int summaryButtons, int taken, WhatsAppConversationalLoad? load = null, bool carriesValues = false, Guid? offer = null,
+        Guid? answerFieldId = null)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         if (messages.Count is 0 or > WhatsAppAssistantRequest.MaxLoadMessages || contact.WaId is not { } waId) return false;
@@ -652,15 +809,19 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
                         1 => WhatsAppConversationalLoadReplyCodec.Change,
                         _ => WhatsAppConversationalLoadReplyCodec.Cancel,
                     })
-                    : WhatsAppConversationalLoadReplyCodec.AnswerPrefix + (load?.Id ?? Guid.Empty).ToString("N") + ":" + (load?.Revision ?? 0).ToString(CultureInfo.InvariantCulture) + ":"
+                    : load is not null
+                    ? WhatsAppConversationalLoadReplyCodec.EncodeAnswer(load.Id, load.Revision, answerFieldId ?? Guid.Empty, place)
+                    : WhatsAppConversationalLoadReplyCodec.AnswerPrefix + Guid.Empty.ToString("N") + ":0:"
+                        + WhatsAppConversationalLoadReplyCodec.FieldHash(answerFieldId ?? Guid.Empty) + ":"
                         + place.ToString(CultureInfo.InvariantCulture), title, 0)).ToArray();
+            var outgoingRequestId = index == 0 && row.QuestionOutgoingId.HasValue ? Guid.CreateVersion7() : row.RequestId;
             var outgoing = message switch
             {
-                { Rows: { } rows, ListButton: { } button } => WhatsAppOutgoingMessage.CreateAssistantList(row.SubjectUserId, contact.Id, row.RequestId,
+                { Rows: { } rows, ListButton: { } button } => WhatsAppOutgoingMessage.CreateAssistantList(row.SubjectUserId, contact.Id, outgoingRequestId,
                     message.Body, button, Ids(rows)!, requestedAtUtc, contact.LinkRevision, waId, row.ModeRevision),
-                { Buttons: { } buttons } => WhatsAppOutgoingMessage.CreateAssistantQuickReplies(row.SubjectUserId, contact.Id, row.RequestId,
+                { Buttons: { } buttons } => WhatsAppOutgoingMessage.CreateAssistantQuickReplies(row.SubjectUserId, contact.Id, outgoingRequestId,
                     message.Body, Ids(buttons)!, requestedAtUtc, contact.LinkRevision, waId, row.ModeRevision),
-                _ => WhatsAppOutgoingMessage.CreateAssistantText(row.SubjectUserId, contact.Id, row.RequestId, message.Body, requestedAtUtc,
+                _ => WhatsAppOutgoingMessage.CreateAssistantText(row.SubjectUserId, contact.Id, outgoingRequestId, message.Body, requestedAtUtc,
                     contact.LinkRevision, waId, row.ModeRevision),
             };
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.RequestId.ToString("N") + proposalId.ToString("N"))));

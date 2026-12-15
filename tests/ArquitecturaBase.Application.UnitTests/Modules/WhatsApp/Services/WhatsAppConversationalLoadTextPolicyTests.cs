@@ -182,14 +182,14 @@ public sealed class WhatsAppConversationalLoadTextPolicyTests
     [Fact]
     public void A_value_shown_escapes_the_marks_of_the_format_and_indents_its_lines_so_none_imitates_a_question()
     {
-        WhatsAppConversationalLoadLine[] lines = [new("Qué pasó", "Tengo *dos* _puertas_ ~rotas~ `hoy`\n*Prioridad:* Baja"),
-            new("Prioridad", "Alta", Review: true, Heard: "*ya*")];
+        WhatsAppConversationalLoadLine[] lines = [new("Qué pasó", "Tengo *dos* _puertas_ ~rotas~ `hoy`\n*Prioridad:* Baja\rLínea CR\u2028Línea LS\u2029Línea PS"),
+            new("Prioridad", "Alta", Review: true, Heard: "*ya*\n*Otra:* falsa")];
 
         var body = Assert.Single(WhatsAppConversationalLoadTextPolicy.Summary(Form, null, lines, "es")).Body;
 
         const string Z = "\u200C";
-        Assert.Contains($"*Qué pasó:* Tengo {Z}*{Z}dos{Z}*{Z} {Z}_{Z}puertas{Z}_{Z} {Z}~{Z}rotas{Z}~{Z} {Z}`{Z}hoy{Z}`{Z}\n    {Z}*{Z}Prioridad:{Z}*{Z} Baja", body);
-        Assert.Contains($"*Prioridad:* Alta (revisá: dijiste «{Z}*{Z}ya{Z}*{Z}»)", body);
+        Assert.Contains($"*Qué pasó:* Tengo {Z}*{Z}dos{Z}*{Z} {Z}_{Z}puertas{Z}_{Z} {Z}~{Z}rotas{Z}~{Z} {Z}`{Z}hoy{Z}`{Z}\n    {Z}*{Z}Prioridad:{Z}*{Z} Baja\n    Línea CR\n    Línea LS\n    Línea PS", body);
+        Assert.Contains($"*Prioridad:* Alta (revisá: dijiste «{Z}*{Z}ya{Z}*{Z}\n    {Z}*{Z}Otra:{Z}*{Z} falsa»)", body);
     }
 
     [Fact]
@@ -200,7 +200,12 @@ public sealed class WhatsAppConversationalLoadTextPolicyTests
 
         var messages = WhatsAppConversationalLoadTextPolicy.Missing(lead, missing, new("Prioridad", WhatsAppConversationalLoadAskKind.Text), "es");
 
-        Assert.All(messages, message => Assert.InRange(message.Body.Length, 1, WhatsAppConversationalLoadTextPolicy.TextMax));
+        Assert.All(messages, message =>
+        {
+            Assert.InRange(message.Body.Length, 1, WhatsAppConversationalLoadTextPolicy.TextMax);
+            // Bold formatting markers are never left unclosed in any split message.
+            Assert.Equal(0, message.Body.Count(ch => ch == '*') % 2);
+        });
         var all = string.Join(' ', messages.Select(message => message.Body));
         Assert.Contains("*Pregunta 119*", all);
         Assert.Contains("*Pregunta larga número 299*", all);

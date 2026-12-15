@@ -45,6 +45,9 @@ public sealed record StructuredFormCatalogOffer(Guid FieldId, string Key, string
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValueType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuredFormCatalogGrouping? Grouping = null)
 {
+    /// <summary>AB-338, E4: true when a single-choice catalog exceeds 200 options in a conversed version, asked by words with empty Options.</summary>
+    [JsonIgnore]
+    public bool ExceedsOfferLimit { get; init; }
     public override string ToString() => "StructuredFormCatalogOffer { Content = [REDACTED] }";
 }
 

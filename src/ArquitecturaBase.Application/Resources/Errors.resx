@@ -809,6 +809,7 @@
   <data name="Forms.Conversation.ReadingTooLarge" xml:space="preserve">
     <value>El formulario lleno no entra en lo que lee el asistente. Bajá el largo máximo de las preguntas más largas.</value>
   </data>
+  <data name="Forms.Record.ExactOptionRequired" xml:space="preserve"><value>Tiene muchas opciones: escribí el nombre exacto de la opción.</value></data>
   <data name="WhatsApp.ConversationalLoad.StaleSummary" xml:space="preserve"><value>Ese resumen ya cambió. Usá el último.</value></data>
   <data name="WhatsApp.ConversationalLoad.NotInProgress" xml:space="preserve"><value>La carga ya no está en curso.</value></data>
   <data name="WhatsApp.ConversationalLoad.NotPaused" xml:space="preserve"><value>Sólo se descarta una carga en pausa, con la conversación en atención manual.</value></data>

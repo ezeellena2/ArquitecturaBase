@@ -575,6 +575,28 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && (done.SourceMessageId==message.Id || done.AttachmentMessageId==message.Id))
         orderby message.InboundSequence,message.Id
         select message;
+    // AB-338, E4: a tap on an option of a load's missing question waits behind any earlier unanswered non-tap source message (such as a
+    // burst of text waiting for quiet or an interpretation in course), so the earlier text is interpreted first and never lost.
+    private IQueryable<WhatsAppMessage> UnattendedNonAnswerSources(int days)=>
+        from message in Sources(days)
+        where !(message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null
+                && EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"%"))
+            && message.Kind!=WhatsAppMessageKind.FlowReply && message.AssistantProcessedAtUtc==null
+            && !db.Set<WhatsAppOutgoingMessage>().AsNoTracking().Any(outgoing=>outgoing.ContactId==message.ContactId
+                && outgoing.State!=WhatsAppOutgoingMessageState.Failed && outgoing.RequestedAtUtc>=message.OccurredAtUtc)
+            && !References().Any(done=>done.ContactId==message.ContactId && done.Kind==WhatsAppAssistantRequestKind.Automatic
+                && done.State!=WhatsAppAssistantRequestState.Pending
+                && (done.SourceMessageId==message.Id
+                    || BusinessInbound().Any(later=>later.ContactId==message.ContactId && later.Id==done.SourceMessageId
+                        && !(later.Kind==WhatsAppMessageKind.ButtonReply && later.ReplyId!=null
+                            && EF.Functions.Like(later.ReplyId,WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"%"))
+                        && later.InboundSequence>=message.InboundSequence)))
+        select message;
+    private IQueryable<WhatsAppMessage> EffectiveConversationInbound(int days)=>
+        ConversationInbound().Where(message=>!(message.Kind==WhatsAppMessageKind.ButtonReply
+            && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"%")
+            && UnattendedNonAnswerSources(days).Any(earlier=>earlier.ContactId==message.ContactId
+                && earlier.InboundSequence<message.InboundSequence)));
     public async Task<WhatsAppAssistantSourceRow?> FindLatestSourceAsync(Guid contactId,CancellationToken ct)
     {
         var days=await RetentionDaysAsync(ct);
@@ -584,7 +606,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             return await ResolveAsync(await LoadSourceRows(Sources(days).Where(message=>message.ContactId==contactId && message.Id==fileId),days).SingleOrDefaultAsync(ct),ct);
         // H5: a message that is never a source (a sticker or a video, a place, a contact, a reaction or a notice of WhatsApp) is no turn,
         // so it neither replaces the request in course nor keeps it from handing off.
-        var latest=CurrentSourceMessages(ConversationInbound().Where(message=>message.ContactId==contactId && message.Kind!=WhatsAppMessageKind.Media
+        var latest=CurrentSourceMessages(EffectiveConversationInbound(days).Where(message=>message.ContactId==contactId && message.Kind!=WhatsAppMessageKind.Media
             && message.Kind!=WhatsAppMessageKind.Location && message.Kind!=WhatsAppMessageKind.Contact && message.Kind!=WhatsAppMessageKind.Other
             && message.Kind!=WhatsAppMessageKind.System)).Select(message=>message.Id);
         return await ResolveAsync(await LoadSourceRows(Sources(days).Where(message=>message.ContactId==contactId && latest.Contains(message.Id)),days).SingleOrDefaultAsync(ct),ct);
@@ -609,7 +631,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             orderby file.InboundSequence,file.Id
             select (DateTime?)file.OccurredAtUtc).FirstOrDefaultAsync(ct);
         if(loadFileUtc is not null) return loadFileUtc;
-        var latest=ConversationInbound().Where(message=>message.ContactId==contactId)
+        var latest=EffectiveConversationInbound(days).Where(message=>message.ContactId==contactId)
             .OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id);
         return await (from contact in db.Set<WhatsAppContact>().AsNoTracking()
             from source in Sources(days)
@@ -628,7 +650,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         // message that is never a source still ends the turn here: a text with a sticker after it is not listed as new work, so it is
         // interpreted in the round of the sticker, or not at all while the agent's burst still waits, as before.
         var automatic=from contact in db.Set<WhatsAppContact>().AsNoTracking()
-            let latest=ConversationInbound().Where(message=>message.ContactId==contact.Id).OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).FirstOrDefault()
+            let latest=EffectiveConversationInbound(days).Where(message=>message.ContactId==contact.Id).OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).FirstOrDefault()
             where contact.Mode==WhatsAppConversationMode.Assistant && latest!=null
                 && (Sources(days).Any(message=>message.Id==latest && message.Kind!=WhatsAppMessageKind.FlowReply && message.AssistantProcessedAtUtc==null)
                     || BusinessInbound().Any(message=>message.Id==latest && message.Kind==WhatsAppMessageKind.ButtonReply

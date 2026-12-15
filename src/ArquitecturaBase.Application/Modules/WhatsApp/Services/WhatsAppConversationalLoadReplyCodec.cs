@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
@@ -24,17 +26,39 @@ public static class WhatsAppConversationalLoadReplyCodec
         return $"{Prefix}{loadId:N}:{revision.ToString(CultureInfo.InvariantCulture)}:{action}";
     }
 
-    /// <summary>An option of a missing question, <c>FORM_LOAD_ANSWER:{load}:{revision}:{place}</c>.</summary>
-    public static bool TryParseAnswer(string? value, out Guid loadId, out long revision, out int place)
+    public static string FieldHash(Guid fieldId)
+    {
+        Span<byte> utf8 = stackalloc byte[32];
+        Encoding.ASCII.GetBytes(fieldId.ToString("N"), utf8);
+        Span<byte> digest = stackalloc byte[32];
+        SHA256.HashData(utf8, digest);
+        return Convert.ToHexStringLower(digest[..4]);
+    }
+
+    public static string EncodeAnswer(Guid loadId, long revision, Guid fieldId, int place)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(loadId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfLessThan(revision, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(place);
+        return $"{AnswerPrefix}{loadId:N}:{revision.ToString(CultureInfo.InvariantCulture)}:{FieldHash(fieldId)}:{place.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>An option of a missing question, <c>FORM_LOAD_ANSWER:{load}:{revision}:{field}:{place}</c>.</summary>
+    public static bool TryParseAnswer(string? value, out Guid loadId, out long revision, out string fieldHash, out int place)
     {
         loadId = Guid.Empty;
         revision = 0;
+        fieldHash = "";
         place = 0;
         if (value?.StartsWith(AnswerPrefix, StringComparison.Ordinal) != true) return false;
         var parts = value[AnswerPrefix.Length..].Split(':');
-        return parts.Length == 3 && Guid.TryParseExact(parts[0], "N", out loadId) && loadId != Guid.Empty
-            && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out revision) && revision >= 1
-            && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out place);
+        if (parts.Length != 4 || !Guid.TryParseExact(parts[0], "N", out loadId) || loadId == Guid.Empty
+            || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out revision) || revision < 1
+            || parts[2].Length != 8 || !parts[2].All(ch => ch is (>= '0' and <= '9') or (>= 'a' and <= 'f'))
+            || !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out place) || place < 0)
+            return false;
+        fieldHash = parts[2];
+        return true;
     }
 
     public static bool TryParse(string? value, out Guid loadId, out long revision, out string action)

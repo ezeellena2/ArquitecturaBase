@@ -194,7 +194,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
     }
 
     [Fact]
-    public async Task A_doubt_asks_without_cancelling()
+    public async Task A_doubt_asks_without_cancelling_and_shows_confirm_only_when_nothing_required_is_missing()
     {
         var arranged = await PendingAsync();
         arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"));
@@ -202,9 +202,16 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Unsure);
 
         Assert.Equal(WhatsAppConversationalLoadState.InProgress, arranged.Load.State);
-        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.StartsWith("¿Querés cancelar *Reporte de incidencia*?", outgoing.Body);
-        Assert.Equal("Cancelar", outgoing.QuickReplies[2].Title);
+        var missingOutgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.StartsWith("¿Querés cancelar *Reporte de incidencia*? Si es así, decime «cancelar»", missingOutgoing.Body);
+        Assert.Equal(["Alta", "Media", "Baja"], missingOutgoing.QuickReplies.Select(reply => reply.Title));
+
+        var ready = await PendingAsync(values: [("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026")]);
+        ready.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+        await CompleteAsync(ready, WhatsAppConversationalLoadIntents.Unsure);
+        var summaryOutgoing = Assert.Single(ready.Host.Conversation.Outgoing);
+        Assert.StartsWith("¿Querés cancelar *Reporte de incidencia*?", summaryOutgoing.Body);
+        Assert.Equal("Cancelar", summaryOutgoing.QuickReplies[2].Title);
     }
 
     [Fact]
@@ -217,7 +224,9 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
 
         Assert.Equal((WhatsAppConversationalLoadState.InProgress, "Se rompió la persiana"), (arranged.Load.State, arranged.Load.Values["motivo"]));
         Assert.Empty(Assert.Single(arranged.Proposals.Requests).Changes);
-        Assert.StartsWith("Para empezar otro formulario, primero cancelá *Reporte de incidencia*", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.StartsWith("Para empezar otro formulario, primero decime «cancelar» para descartar *Reporte de incidencia*", outgoing.Body);
+        Assert.Equal(["Alta", "Media", "Baja"], outgoing.QuickReplies.Select(reply => reply.Title));
     }
 
     [Fact]
@@ -512,24 +521,194 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         Assert.Equal((3L, "Alta", 0), (arranged.Load.Revision, arranged.Load.Values["prioridad"], arranged.Load.InterpretedCount));
     }
 
-    // The tap on an option of an older revision, or of a load that ended, is an old button: nothing of the load changes.
+    // Media 8 & 10: a tap from an older revision or another question answers Replaced; a changed option title re-asks the current question
+    // with its current buttons; a finished load answers its own finished text; an uncertain load answers its sealed summary.
     [Theory]
     [InlineData("revision")]
+    [InlineData("field")]
     [InlineData("title")]
     [InlineData("ended")]
-    public async Task An_old_tap_on_an_option_is_answered_as_an_old_button(string change)
+    [InlineData("uncertain")]
+    public async Task An_old_tap_on_an_option_is_answered_according_to_the_state_of_the_load(string change)
     {
-        var arranged = await BuildAsync(values: [("motivo", "Se rompió la persiana")]);
+        var arranged = change == "uncertain"
+            ? await BuildAsync(values: [("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026")])
+            : await BuildAsync(values: [("motivo", "Se rompió la persiana")]);
         if (change == "ended") Assert.True(arranged.Load.Cancel(null, arranged.Host.Context.Clock.GetUtcNow().UtcDateTime).IsSuccess);
-        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"));
-        Tapped(arranged, change == "revision" ? 1 : arranged.Load.Revision, 0, change == "title" ? "Urgente" : "Alta");
+        if (change == "uncertain")
+        {
+            var now = arranged.Host.Context.Clock.GetUtcNow().UtcDateTime;
+            Assert.True(arranged.Load.BeginConfirm(2, Guid.NewGuid(), "wamid.tap", [], now, now).IsSuccess);
+            Assert.True(arranged.Load.GiveUpConfirming(arranged.Load.ReceiptId, now).IsSuccess);
+            arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+        }
+        else
+        {
+            arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"));
+        }
+        Tapped(arranged, change == "revision" ? 1 : arranged.Load.Revision, 0, change == "title" ? "Urgente" : "Alta",
+            change == "field" ? Guid.NewGuid() : Priority);
 
         var work = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
         Assert.True((await arranged.Dispatch.CompleteConfiguredAsync(arranged.ContactId, work.Value!.RequestId, Ct)).IsSuccess);
 
-        Assert.Equal("Ese resumen ya cambió. Usá los botones del último.", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        switch (change)
+        {
+            case "title":
+                Assert.Equal("Falta *Prioridad* y *Cuándo pasó*.\n\nElegí *Prioridad*.", outgoing.Body);
+                Assert.Equal(["Alta", "Media", "Baja"], outgoing.QuickReplies.Select(reply => reply.Title));
+                break;
+            case "ended":
+                Assert.Equal("Cancelé la carga de *Reporte de incidencia*. No se guardó nada.", outgoing.Body);
+                break;
+            case "uncertain":
+                Assert.Contains("Todavía no sé si se guardó la confirmación anterior", outgoing.Body);
+                Assert.Equal(["Confirmar", "Cambiar algo", "Cancelar"], outgoing.QuickReplies.Select(reply => reply.Title));
+                break;
+            default:
+                Assert.Equal("Ese resumen ya cambió. Usá los botones del último.", outgoing.Body);
+                break;
+        }
         Assert.Equal(2, arranged.Load.Revision);
         Assert.DoesNotContain(arranged.Proposals.Requests, request => request.Changes.Count > 0);
+    }
+
+    [Fact]
+    public async Task Review_marks_persist_across_turns_match_only_whole_words_or_numbers_and_never_mark_untouched_defaults()
+    {
+        var arranged = await PendingAsync("En sucursal norte, así pasó el incidente 15");
+        var defaultLine = new StructuredConversationLine(Guid.NewGuid(), "canal", "choice", "Canal", null, false, "General", IsDefault: true, false, null);
+        var boolLine = new StructuredConversationLine(Guid.NewGuid(), "heridos", "boolean", "Heridos", null, false, "No", false, false, null);
+        var yesLine = new StructuredConversationLine(Guid.NewGuid(), "aviso", "boolean", "Aviso", null, false, "Sí", false, false, null);
+        var numLine = new StructuredConversationLine(Guid.NewGuid(), "piso", "decimal", "Piso", null, false, "1", false, false, null);
+        var baseMade = Made(("motivo", "En sucursal norte"), ("prioridad", "Alta"));
+        arranged.Proposals.Made = baseMade with
+        {
+            Answers = new Dictionary<string, string>(baseMade.Answers)
+            {
+                ["canal"] = "default-id", ["heridos"] = "false", ["aviso"] = "true", ["piso"] = "1",
+            },
+            Lines = [.. baseMade.Lines, defaultLine, boolLine, yesLine, numLine],
+        };
+
+        // Turn 1: «Cuándo pasó» is still missing; «Alta», «No» (not «norte»), «Sí» (not «así») and «1» (not «15») stay marked in ReviewFieldIds,
+        // while «General» (IsDefault) is NOT marked.
+        await CompleteAsync(arranged, WhatsAppConversationalLoadIntents.Change,
+            (Reason, "En sucursal norte", null), (Priority, "Alta", null), (boolLine.FieldId, "false", null),
+            (yesLine.FieldId, "true", null), (numLine.FieldId, "1", null));
+
+        Assert.Contains(Priority, arranged.Load.ReviewFieldIds);
+        Assert.Contains(boolLine.FieldId, arranged.Load.ReviewFieldIds);
+        Assert.Contains(yesLine.FieldId, arranged.Load.ReviewFieldIds);
+        Assert.Contains(numLine.FieldId, arranged.Load.ReviewFieldIds);
+        Assert.DoesNotContain(defaultLine.FieldId, arranged.Load.ReviewFieldIds);
+        Assert.Contains(defaultLine.FieldId, arranged.Load.DefaultFieldIds);
+
+        // Turn 2 fills «Cuándo pasó» without repeating «Alta»: «Alta» still shows «(revisá)» in the summary, and so does «sí, guardalo».
+        arranged.Host.Conversation.Outgoing.Clear();
+        arranged.Host.Requests.Rows.Clear();
+        arranged.Host.Reader.Source = arranged.Host.Reader.Source! with { Id = Guid.NewGuid(), Body = "13/12/2026" };
+        var turn2 = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        var fullMade = Made(("motivo", "En sucursal norte"), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+        arranged.Proposals.Made = fullMade with
+        {
+            Answers = new Dictionary<string, string>(fullMade.Answers)
+            {
+                ["canal"] = "default-id", ["heridos"] = "false", ["aviso"] = "true", ["piso"] = "1",
+            },
+            Lines = [.. fullMade.Lines, defaultLine, boolLine, yesLine, numLine],
+        };
+        await CompleteAsync(arranged with { RequestId = turn2.Value!.RequestId }, WhatsAppConversationalLoadIntents.Change, (When, "2026-12-13", null));
+
+        var summary2 = Assert.Single(arranged.Host.Conversation.Outgoing).Body;
+        Assert.Contains("*Prioridad:* Alta (revisá)", summary2);
+        Assert.Contains("*Canal:* General (por defecto)\n", summary2);
+        Assert.Contains("*Heridos:* No (revisá)", summary2);
+        Assert.Contains("*Aviso:* Sí (revisá)", summary2);
+        Assert.Contains("*Piso:* 1 (revisá)", summary2);
+
+        // Turn 3 («sí, guardalo»): «(revisá)» still appears; Turn 4 («sí, prioridad alta»): literal confirmation clears «Alta»!
+        arranged.Host.Conversation.Outgoing.Clear();
+        arranged.Host.Requests.Rows.Clear();
+        arranged.Host.Reader.Source = arranged.Host.Reader.Source! with { Id = Guid.NewGuid(), Body = "sí, prioridad alta" };
+        var turn4 = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        await CompleteAsync(arranged with { RequestId = turn4.Value!.RequestId }, WhatsAppConversationalLoadIntents.Confirm);
+        var summary4 = Assert.Single(arranged.Host.Conversation.Outgoing).Body;
+        Assert.Contains("*Prioridad:* Alta\n", summary4);
+        Assert.DoesNotContain(Priority, arranged.Load.ReviewFieldIds);
+    }
+
+    [Fact]
+    public async Task Revoking_create_permission_answers_unavailable_without_changing_the_load_on_turns_and_taps()
+    {
+        var arranged = await BuildAsync(values: [("motivo", "Se rompió la persiana")]);
+        arranged.Source.CanCreate = false;
+
+        var work = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        Assert.False(work.Value!.ShouldSubmit);
+        Assert.True((await arranged.Dispatch.CompleteConfiguredAsync(arranged.ContactId, work.Value.RequestId, Ct)).IsSuccess);
+        Assert.Equal("Esta respuesta ya no se puede guardar desde acá, así que no guardé nada.",
+            Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        Assert.Equal(2, arranged.Load.Revision);
+
+        arranged.Host.Conversation.Outgoing.Clear();
+        arranged.Host.Requests.Rows.Clear();
+        Tapped(arranged, arranged.Load.Revision, 0, "Alta");
+        var tap = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        Assert.True((await arranged.Dispatch.CompleteConfiguredAsync(arranged.ContactId, tap.Value!.RequestId, Ct)).IsSuccess);
+        Assert.Equal("Esta respuesta ya no se puede guardar desde acá, así que no guardé nada.",
+            Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        Assert.Equal(2, arranged.Load.Revision);
+    }
+
+    [Fact]
+    public async Task Starting_handles_active_loads_dual_mode_fallback_conversation_only_failure_and_queued_burst_cut()
+    {
+        // Baja 2: another active load asks to discard it without starting a second one.
+        var withActive = await BuildAsync();
+        var workActive = await withActive.Dispatch.PrepareAsync(withActive.ContactId, Ct);
+        withActive.Proposals.Made = Made(("motivo", "Se rompió la persiana"));
+        Conversed(withActive);
+        Assert.True((await ProposeFormAsync(withActive with { RequestId = workActive.Value!.RequestId })).IsSuccess);
+        Assert.StartsWith("Para empezar otro formulario, primero decime «cancelar» para descartar *Reporte de incidencia*",
+            Assert.Single(withActive.Host.Conversation.Outgoing).Body);
+
+        // Baja 3: dual-mode (Converses && SendsChannelForm) whose start exceeds 6 messages falls back to sending the Flow.
+        var dual = await BuildAsync();
+        dual.Host.Conversation.Load = null;
+        var workDual = await dual.Dispatch.PrepareAsync(dual.ContactId, Ct);
+        var tooLong = string.Join(' ', Enumerable.Repeat("palabra", 4000));
+        dual.Proposals.Made = Made(("motivo", tooLong), ("prioridad", "Alta"), ("cuando", "13/12/2026"));
+        Conversed(dual);
+        Assert.True((await ProposeFormAsync(dual with { RequestId = workDual.Value!.RequestId })).IsSuccess);
+        Assert.Null(dual.Host.Conversation.Load);
+        Assert.Equal(WhatsAppConversationMode.Assistant, dual.Host.Context.Contact.Mode);
+        Assert.NotEmpty(dual.Host.Sessions.Rows);
+
+        // Baja 4: conversation-only with Made == null hands off to a person (H5).
+        var convOnly = await BuildAsync();
+        convOnly.Host.Conversation.Load = null;
+        var workOnly = await convOnly.Dispatch.PrepareAsync(convOnly.ContactId, Ct);
+        convOnly.Proposals.Made = null;
+        var prefill = Conversed(convOnly);
+        convOnly.Host.Forms.Prefill = prefill with { Form = prefill.Form with { SendsChannelForm = false } };
+        Assert.True((await ProposeFormAsync(convOnly with { RequestId = workOnly.Value!.RequestId })).IsSuccess);
+        Assert.Equal(WhatsAppConversationMode.Manual, convOnly.Host.Context.Contact.Mode);
+
+        // Baja 10: BurstTextAsync cuts at LastQueuedOutboundAtUtc even before Meta accepts the outbound message.
+        var burst = await BuildAsync("nuevo dato");
+        burst.Agents.Agent = Agent();
+        var latest = burst.Host.Reader.Source!.OccurredAtUtc;
+        burst.History.LastQueuedOutboundAtUtc = latest.AddSeconds(-5);
+        burst.History.Messages.AddRange([
+            new(latest.AddSeconds(-10), WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "viejo ya respondido"),
+            new(latest.AddSeconds(-3), WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "primera línea nueva"),
+            new(latest, WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "nuevo dato"),
+        ]);
+        burst.Host.Context.Clock.Advance(TimeSpan.FromMinutes(1));
+        var burstWork = await burst.Dispatch.PrepareAsync(burst.ContactId, Ct);
+        Assert.Equal("primera línea nueva\nnuevo dato", burstWork.Value!.Operation!.Text);
     }
 
     // A confirmation that gave up without knowing whether it was saved: the load paused with its receipt, back with the assistant.
@@ -545,7 +724,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
 
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch, Proposals Proposals,
         WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox, FakeWhatsAppAssistantAgentReader Agents, FakeWhatsAppAssistantHistoryReader History,
-        Documents Files)
+        Documents Files, ConversationSource Source)
     {
         public Guid ContactId => Host.Context.Contact.Id;
     }
@@ -576,8 +755,9 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         var settings = FakeWhatsAppSettings.With();
         // E5: the documents' reader names the load's files.
         var documents = new Documents();
+        var source = new ConversationSource();
         var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, documents),
-            host.Conversation, host.Requests, settings, agents, clock, outbox);
+            new(settings, agents, source), host.Conversation, host.Requests, clock, outbox);
         var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, clock, host.Presentation, turns),
             host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
         host.Requests.Rows.Clear();
@@ -585,16 +765,17 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         host.Conversation.Outgoing.Clear();
         host.Reader.Source = host.Reader.Source! with { Body = said };
         contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
-        return new(host, dispatch, proposals, load, Guid.Empty, outbox, agents, history, documents);
+        return new(host, dispatch, proposals, load, Guid.Empty, outbox, agents, history, documents, source);
     }
 
     // The last message is a tap on an option of the question asked at that revision.
-    private static void Tapped(Arranged arranged, long revision, int place, string title) =>
+    private static void Tapped(Arranged arranged, long revision, int place, string title, Guid? fieldId = null) =>
         arranged.Host.Reader.Source = arranged.Host.Reader.Source! with
         {
             Id = Guid.NewGuid(), State = WhatsAppAssistantSourceState.Ready, Document = null,
             Body = title, Kind = WhatsAppMessageKind.ButtonReply,
-            ReplyId = WhatsAppConversationalLoadReplyCodec.AnswerPrefix + arranged.Load.Id.ToString("N") + ":" + revision + ":" + place,
+            ReplyId = WhatsAppConversationalLoadReplyCodec.EncodeAnswer(arranged.Load.Id, revision,
+                fieldId ?? (arranged.Load.Pending is not null ? Guid.Empty : Priority), place),
         };
 
     // The form the fixture proposes, sealed to be loaded conversing.
@@ -699,6 +880,20 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
     }
 
 
+
+    private sealed class ConversationSource : IStructuredConversationSource
+    {
+        public bool CanCreate { get; set; } = true;
+        public string FormName { get; set; } = Form;
+
+        public Task<StructuredConversationView?> ViewAsync(StructuredConversationViewRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<StructuredConversationView?>(new(FormName, 0, 3, []));
+
+        public Task<IReadOnlyList<StructuredConversationSaved>> ListSavedAsync(IReadOnlyCollection<Guid> sourceReceiptIds, string culture,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StructuredConversationSaved>>([]);
+
+        public Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken cancellationToken) => Task.FromResult(CanCreate);
+    }
 
     private sealed class Loads(WhatsAppAssistantSuggestionFixture.Conversations conversations) : IWhatsAppConversationalLoadReader
     {

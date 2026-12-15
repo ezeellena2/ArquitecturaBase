@@ -85,6 +85,7 @@ public sealed partial class WhatsAppChatQueryActionPrivacyTests
         public Task<StructuredConversationView?> ViewAsync(StructuredConversationViewRequest request, CancellationToken ct) => Task.FromResult<StructuredConversationView?>(null);
         public Task<IReadOnlyList<StructuredConversationSaved>> ListSavedAsync(IReadOnlyCollection<Guid> receipts, string culture, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StructuredConversationSaved>>([]);
+        public Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken ct) => Task.FromResult(true);
     }
     private sealed class Source : IStructuredRecordSource
     {

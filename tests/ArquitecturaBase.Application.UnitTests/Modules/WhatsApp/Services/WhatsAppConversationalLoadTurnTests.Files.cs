@@ -207,7 +207,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         Assert.True(arranged.Load.Propose(arranged.Load.Values, [new(PhotosField, 0, first, "photo"), new(PhotosField, 1, second, "photo")], now, 24).IsSuccess);
         var moved = WithFiles(Made(("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026")), photos: 1);
         var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(arranged.Host.Conversation), new(arranged.Proposals, arranged.Files),
-            arranged.Host.Conversation, arranged.Host.Requests, FakeWhatsAppSettings.With(), arranged.Agents, arranged.Host.Context.Clock, arranged.Outbox);
+            new(FakeWhatsAppSettings.With(), arranged.Agents), arranged.Host.Conversation, arranged.Host.Requests, arranged.Host.Context.Clock, arranged.Outbox);
         var contact = arranged.Host.Context.Contact;
         var row = WhatsAppAssistantRequest.Create(Guid.NewGuid(), contact.Id, Guid.NewGuid(), contact.UserId!.Value, contact.UserId.Value,
             WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision, "{}", now, now.AddDays(1));

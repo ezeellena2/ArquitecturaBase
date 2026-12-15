@@ -41,7 +41,8 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
             if (!request.WithValues) continue;
             questions.Add(new(question.FieldId, question.Key, question.Type, FormRecordPresentationPolicy.Text(question.Label, request.Culture),
                 answer is null ? null : Present(question, answer, offers, request.Culture), Section(schema, index, request.Culture),
-                question.Source?.Default is { } start && request.Answers.GetValueOrDefault(question.Key) == start.ToString("D")));
+                question.Source?.Default is { } start && request.Answers.GetValueOrDefault(question.Key) == start.ToString("D")
+                    && (request.DefaultFieldIds is null || request.DefaultFieldIds.Contains(question.FieldId))));
         }
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson);
         return new(FormRecordPresentationPolicy.Text(name, request.Culture), filled, required, questions);

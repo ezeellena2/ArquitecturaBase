@@ -25,5 +25,8 @@ public sealed record StructuredFormSelectionRow(Guid DefinitionId, Guid VersionI
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Converses { get; init; }
+    /// <summary>AB-338, E4: whether the version has a form of the channel (not conversation-only). Ignored in JSON to preserve sealed hashes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SendsChannelForm { get; init; } = true;
     public override string ToString() => "StructuredFormSelectionRow { Presentation = [REDACTED] }";
 }

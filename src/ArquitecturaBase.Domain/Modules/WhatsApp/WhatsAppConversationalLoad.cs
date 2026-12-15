@@ -132,7 +132,9 @@ public sealed class WhatsAppConversationalLoad : Entity
     public WhatsAppConversationalLoadPending? Pending => PendingJson is null
         ? null : JsonSerializer.Deserialize<WhatsAppConversationalLoadPending>(PendingJson);
 
-    public IReadOnlyList<Guid> ReviewFieldIds => ReviewJson is null ? [] : JsonSerializer.Deserialize<Guid[]>(ReviewJson)!;
+    public IReadOnlyList<Guid> ReviewFieldIds => ReadReviewState(ReviewJson).Review;
+
+    public IReadOnlyList<Guid> DefaultFieldIds => ReadReviewState(ReviewJson).Defaults;
 
     public IReadOnlyList<WhatsAppConversationalLoadSealedFile> ConfirmingFiles => ConfirmingFilesJson is null
         ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadSealedFile[]>(ConfirmingFilesJson)!;
@@ -194,11 +196,21 @@ public sealed class WhatsAppConversationalLoad : Entity
         return Result.Success();
     }
 
-    /// <summary>After <see cref="Propose"/>, the questions its summary marks «revisá».</summary>
-    public void MarkToReview(IReadOnlyCollection<Guid> fieldIds)
+    /// <summary>After <see cref="Propose"/>, the questions its summary marks «revisá» and those still holding an untouched default option.</summary>
+    public void MarkToReview(IReadOnlyCollection<Guid> fieldIds, IReadOnlyCollection<Guid>? defaultFieldIds = null)
     {
         if (State != WhatsAppConversationalLoadState.InProgress) return;
-        ReviewJson = fieldIds.Count == 0 ? null : Serialize(fieldIds.Distinct().ToArray());
+        var review = fieldIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        var defaults = (defaultFieldIds ?? DefaultFieldIds).Where(id => id != Guid.Empty).Distinct().ToArray();
+        ReviewJson = review.Length == 0 && defaults.Length == 0 ? null
+            : defaults.Length == 0 ? Serialize(review)
+            : Serialize(new StoredReviewState(review, defaults));
+    }
+
+    /// <summary>CC-D10: clears the temporary move reason once the moved version's proposal is presented without further value changes.</summary>
+    public void ClearUnavailableReason()
+    {
+        if (!ReceiptUncertain && ReasonCode == "Forms.Record.ConversationUnavailable") ClearReason();
     }
 
     /// <summary>
@@ -499,6 +511,17 @@ public sealed class WhatsAppConversationalLoad : Entity
         && pending.Choices.Count <= MaxFiles && pending.Choices.All(choice => choice != Guid.Empty) && pending.Choices.Distinct().Count() == pending.Choices.Count
         && (pending.Kind != WhatsAppConversationalLoadPendingKind.Use
             || pending.Values is { Count: > 0 and <= MaxValues } read && read.All(value => value.Key != Guid.Empty && value.Value is not null));
+
+    private sealed record StoredReviewState(Guid[] Review, Guid[] Defaults);
+
+    private static (IReadOnlyList<Guid> Review, IReadOnlyList<Guid> Defaults) ReadReviewState(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return ([], []);
+        if (json.AsSpan().TrimStart().StartsWith("[", StringComparison.Ordinal))
+            return (JsonSerializer.Deserialize<Guid[]>(json) ?? [], []);
+        var state = JsonSerializer.Deserialize<StoredReviewState>(json);
+        return (state?.Review ?? [], state?.Defaults ?? []);
+    }
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value);
 }

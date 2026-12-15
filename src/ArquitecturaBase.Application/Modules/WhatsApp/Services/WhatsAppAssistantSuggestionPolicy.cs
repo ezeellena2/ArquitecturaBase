@@ -12,12 +12,16 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader reader, IAssistantOperations operations,
     IStructuredFormSource forms, TimeProvider clock, WhatsAppAssistantPresentationPolicy presentation,
-    WhatsAppConversationalLoadTurnPolicy? loadTurns = null)
+    WhatsAppConversationalLoadTurnPolicy? loadTurns = null,
+    IEnumerable<IStructuredConversationChannel>? conversationChannels = null)
 {
     public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
 
     /// <summary>AB-338, E4: the turn of a load in course, whose proposal is the assistant's too; null where no load is conversed.</summary>
     public WhatsAppConversationalLoadTurnPolicy? LoadTurns => loadTurns;
+
+    /// <summary>AB-338, E4/E6: a load starts only when a channel carries the conversation (registered in E6, or in tests).</summary>
+    public bool CanStartConversationalLoad => loadTurns is not null && (conversationChannels?.Any() ?? true);
     public Task<WhatsAppAssistantReferenceRow?> FindAsync(Guid contactId, Guid requestId, CancellationToken ct) => reader.FindAsync(contactId, requestId, ct);
     public Task<WhatsAppAssistantSourceRow?> FindLatestSourceAsync(Guid contactId, CancellationToken ct) => reader.FindLatestSourceAsync(contactId, ct);
     public Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid contactId,Guid sourceMessageId,CancellationToken ct) => reader.FindSourceAsync(contactId,sourceMessageId,ct);
@@ -84,9 +88,10 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
                 return View(reference,WhatsAppAssistantRequestState.Blocked,operation);
             return View(reference,WhatsAppAssistantRequestState.NoReply,operation) with {DeclinedDefinitionId=decline.DefinitionId};
         }
+        var requiresChannelForm = reference.Kind == WhatsAppAssistantRequestKind.Manual || !CanStartConversationalLoad;
         if(reference.Kind==WhatsAppAssistantRequestKind.Automatic && proposal.Capability is {Id:"forms.clarify-registration",Version:1})
         {
-            var clarification=await forms.ValidateClarificationAsync(new(reference.SubjectUserId,Context(reference).Culture,proposal){SelectedDefinitionId=selectedDefinitionId},ct);
+            var clarification=await forms.ValidateClarificationAsync(new(reference.SubjectUserId,Context(reference).Culture,proposal){SelectedDefinitionId=selectedDefinitionId,RequiresChannelForm=requiresChannelForm},ct);
             if(clarification.IsFailure) return View(reference,WhatsAppAssistantRequestState.Blocked,operation);
             return new WhatsAppAssistantSuggestionView(new(reference.RequestId,reference.SourceMessageId,WhatsAppAssistantRequestState.Ready,null,null),operation,clarification.Value.SelectedForm,clarification.Value);
         }
@@ -99,7 +104,7 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
         }
         if (proposal.Capability is not { Id: "forms.propose-registration", Version: 1 })
             return View(reference, WhatsAppAssistantRequestState.Blocked, operation);
-        var prepared = await forms.ValidatePrefillAsync(new(reference.SubjectUserId, Context(reference).Culture, proposal), ct);
+        var prepared = await forms.ValidatePrefillAsync(new(reference.SubjectUserId, Context(reference).Culture, proposal) { RequiresChannelForm = requiresChannelForm }, ct);
         if (prepared.IsFailure)
         {
             if (prepared.Error.Type is ErrorType.Unauthorized or ErrorType.Forbidden) return prepared.Error;

@@ -11,4 +11,6 @@ internal sealed class UnavailableStructuredConversationSource : IStructuredConve
 
     public Task<IReadOnlyList<StructuredConversationSaved>> ListSavedAsync(IReadOnlyCollection<Guid> sourceReceiptIds, string culture,
         CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StructuredConversationSaved>>([]);
+
+    public Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken cancellationToken) => Task.FromResult(false);
 }

@@ -32,10 +32,11 @@ internal sealed class FormAssistantPrefillPolicy(FormAssistantCandidatePolicy ca
             return FormRecordErrors.InvalidResponse;
         var row = await reader.FindAssistantAsync(payload.DefinitionId, payload.VersionId, ct);
         if (row is null || string.IsNullOrWhiteSpace(row.OfferWhen)) return FormRecordErrors.InvalidResponse;
+        if ((request.ForSending || request.RequiresChannelForm) && !row.SendsChannelForm) return FormRecordErrors.InvalidResponse;
         if (row.DefinitionRevision != payload.ExpectedDefinitionRevision) return FormDraftErrors.RevisionConflict;
         var prepared = request.ForSending
             ? FormAssistantCandidatePolicy.Project(row, await preparation.PrepareAsync(request.RecipientUserId, request.Culture, row.DefinitionId, row.VersionId, true, ct))
-            : await candidates.PrepareAsync(row, request.RecipientUserId, request.Culture, ct);
+            : await candidates.PrepareAsync(row, request.RecipientUserId, request.Culture, ct, forSending: request.RequiresChannelForm);
         if (prepared.IsFailure) return prepared.Error;
         var current = prepared.Value;
         var culture = current.Culture;

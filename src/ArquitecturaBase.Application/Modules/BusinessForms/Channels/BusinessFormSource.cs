@@ -10,7 +10,7 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
-internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissionService permissions, IFormDraftRepository drafts, FormCatalogPreparationPolicy preparation, FormAssistantPrefillPolicy prefill, FormAssistantClarificationPolicy clarification, FormSuggestionRuntimePolicy suggestions) : IStructuredFormSource
+internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissionService permissions, IFormDraftRepository drafts, FormCatalogPreparationPolicy preparation, FormAssistantPrefillPolicy prefill, FormAssistantClarificationPolicy clarification, FormSuggestionRuntimePolicy suggestions, FormConversationGuard? conversationGuard = null) : IStructuredFormSource
 {
     public Task<Result<StructuredFormSuggestionsResponse>> ListSuggestionsAsync(Guid recipientUserId, string recipientCulture, Guid sourceRecordId, CancellationToken cancellationToken) =>
         suggestions.ListAsync(recipientUserId, recipientCulture, sourceRecordId, cancellationToken);
@@ -40,15 +40,18 @@ internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissio
         cancellationToken.ThrowIfCancellationRequested();
         if (recipientUserId == Guid.Empty || recipientCulture is not ("es" or "en")
             || !await permissions.HasPermissionAsync(recipientUserId, BusinessFormsPermissions.RecordsCreate, cancellationToken)) return null;
-        return await reader.FindPublishedAsync(definitionId, versionId, cancellationToken);
+        var row = await reader.FindPublishedAsync(definitionId, versionId, cancellationToken);
+        return row is null || !row.SendsChannelForm && (!row.Converses || !(conversationGuard?.Offered ?? true)) ? null : row;
     }
     public async Task<IReadOnlyList<StructuredAssistantFormRow>> ListAssistantFormsAsync(string culture, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (culture is not ("es" or "en")) return [];
         var rows = await reader.ListChannelFormsAsync(culture, cancellationToken);
+        var offersConversation = conversationGuard?.Offered ?? true;
         var order = StringComparer.Create(CultureInfo.GetCultureInfo(culture), ignoreCase: true);
-        return [.. rows.Select(row => new StructuredAssistantFormRow(row.DefinitionId, Name(row.NameJson, row.Culture, culture),
+        return [.. rows.Where(row => row.SendsChannelForm || row.Converses && offersConversation)
+            .Select(row => new StructuredAssistantFormRow(row.DefinitionId, Name(row.NameJson, row.Culture, culture),
                 string.IsNullOrWhiteSpace(row.OfferWhen) ? null : row.OfferWhen.Trim()))
             .OrderBy(form => form.Name, order)];
     }

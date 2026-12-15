@@ -52,7 +52,11 @@ internal sealed class WhatsAppChatRecordsPolicy(IStructuredRecordSource records,
     {
         if (await loads.FindActiveAsync(contactId, clock.GetUtcNow().UtcDateTime, cancellationToken) is not { } load) return null;
         var counts = load.Files.GroupBy(file => file.FieldId).ToDictionary(group => group.Key, group => group.Count());
-        var view = await conversations.ViewAsync(new(load.DefinitionId, load.VersionId, load.ActorUserId, culture, load.Values, counts, withValues),
+        var view = await conversations.ViewAsync(
+            new(load.DefinitionId, load.VersionId, load.ActorUserId, culture, load.Values, counts, withValues)
+            {
+                DefaultFieldIds = load.DefaultFieldIds,
+            },
             cancellationToken);
         return view is null ? null : (load, view);
     }

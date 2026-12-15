@@ -129,8 +129,9 @@ internal sealed class FormEntryRecorder(IBusinessFormRecordCaptureService captur
     }
 
     /// <summary>The state of a saved response as its author reads it: one a rule asked to approve is already pending.</summary>
-    internal static string State(FormEntryOutcomeRow outcome) =>
-        outcome.State == "Received" && outcome.ApprovalRequested ? "PendingApproval" : outcome.State;
+    public static string State(string state, bool approvalRequested) => FormEntryOutcomeRow.PresentedState(state, approvalRequested);
+
+    internal static string State(FormEntryOutcomeRow outcome) => State(outcome.State, outcome.ApprovalRequested);
 
     private static Error Rejection(StructuredRecordCaptureResponse captured, Guid? group)
     {

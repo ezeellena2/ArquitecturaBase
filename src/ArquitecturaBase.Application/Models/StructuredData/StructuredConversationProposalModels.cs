@@ -10,6 +10,12 @@ public sealed record StructuredConversationProposalRequest(Guid DefinitionId, Gu
     /// <summary>The load's first proposal: only then the option a catalog question starts with fills it, so emptying it stays.</summary>
     public bool Starting { get; init; }
 
+    /// <summary>Questions whose current value is still the untouched default option from when the load started or moved.</summary>
+    public IReadOnlyCollection<Guid>? DefaultFieldIds { get; init; }
+
+    /// <summary>CC-D10: new questions in a version move whose initial catalog default option should fill when empty.</summary>
+    public IReadOnlyCollection<Guid>? FillDefaultFieldIds { get; init; }
+
     public override string ToString() => "StructuredConversationProposalRequest { Content = [REDACTED] }";
 }
 

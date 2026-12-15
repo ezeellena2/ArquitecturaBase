@@ -6,6 +6,8 @@ namespace ArquitecturaBase.Application.Models.StructuredData;
 public sealed record StructuredConversationViewRequest(Guid DefinitionId, Guid VersionId, Guid ActorUserId, string Culture,
     IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<Guid, int> FileCounts, bool WithValues = true)
 {
+    public IReadOnlyCollection<Guid>? DefaultFieldIds { get; init; }
+
     public override string ToString() => "StructuredConversationViewRequest { Content = [REDACTED] }";
 }
 

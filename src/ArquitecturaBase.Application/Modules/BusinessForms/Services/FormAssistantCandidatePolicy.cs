@@ -11,8 +11,11 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerTypes;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
 internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, IUserReader users,
-    IPermissionService permissions, FormCatalogOptionsPolicy options, FormPresentationCulturePolicy presentation)
+    IPermissionService permissions, FormCatalogOptionsPolicy options, FormPresentationCulturePolicy presentation,
+    FormConversationGuard? conversationGuard = null)
 {
+    private bool OffersConversation => conversationGuard?.Offered ?? true;
+
     public async Task<bool> IsActiveRecipientAsync(Guid recipientUserId, string culture, CancellationToken ct) =>
         recipientUserId != Guid.Empty && culture is "es" or "en" &&
         await users.FindByIdAsync(recipientUserId, ct) is { IsActive: true } user && user.Culture == culture;
@@ -27,7 +30,8 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         ct.ThrowIfCancellationRequested();
         if (!await IsEligibleAsync(recipientUserId, recipientCulture, ct)) return new FormPreparedAssistantCandidates([], true);
         var rows = await reader.ListAssistantAsync(ct);
-        var candidates = rows.Take(100).Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen))
+        var candidates = rows.Take(100)
+            .Where(row => !string.IsNullOrWhiteSpace(row.OfferWhen) && (row.SendsChannelForm || row.Converses && OffersConversation))
             .Select(row => (Row: row, Schema: FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson))).ToArray();
         var questions = candidates.SelectMany(candidate => candidate.Schema.Questions).Where(question => question.Source?.Catalog is not null).ToArray();
         var catalogIds = questions.Select(question => question.Source!.Catalog!.Value).Distinct().ToArray();
@@ -45,20 +49,26 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
             ? new FormPreparedAssistantCandidates(result, rows.Count <= 100) : new FormPreparedAssistantCandidates([], true);
     }
 
-    public Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, Guid recipient, string culture, CancellationToken ct) =>
-        PrepareAsync(row, FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson), recipient, culture, ct);
+    public Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, Guid recipient, string culture,
+        CancellationToken ct, bool forSending = false) =>
+        PrepareAsync(row, FormDraftPolicy.Read<FormVersionSchema>(row.SchemaJson), recipient, culture, ct, forSending: forSending);
 
     private async Task<Result<FormPreparedAssistantCandidate>> PrepareAsync(FormAssistantCandidateRow row, FormVersionSchema schema,
-        Guid recipient, string culture, CancellationToken ct, FormAssistantCatalogBatch? batch = null)
+        Guid recipient, string culture, CancellationToken ct, FormAssistantCatalogBatch? batch = null, bool forSending = false)
     {
-        var prepared = await options.PrepareAsync(recipient, culture, schema, row.Culture, ct, inspectOnly: true, batch: batch);
+        if (forSending ? !row.SendsChannelForm : !row.SendsChannelForm && (!row.Converses || !OffersConversation))
+            return FormRecordErrors.InvalidResponse;
+        var allowLargeCatalogs = !forSending && row.Converses && OffersConversation;
+        var prepared = await options.PrepareAsync(recipient, culture, schema, row.Culture, ct, inspectOnly: true, batch: batch,
+            allowLargeCatalogs: allowLargeCatalogs);
         if (!prepared.CanSend) return FormRecordErrors.InvalidResponse;
         prepared = row.Presentation is { } source
             ? FormPresentationCulturePolicy.Prepare(row, source, culture, schema, prepared)
             : await presentation.PrepareAsync(row.DefinitionId, row.Culture, culture, row.NameJson, row.SubmitLabelJson, schema, prepared, ct);
         if (prepared.CanSend && prepared.Culture is { } effective && effective != culture)
-            prepared = await options.PrepareAsync(recipient, effective, schema, row.Culture, ct, batch: batch);
-        return Project(row, schema, FormCatalogOptionsPolicy.ValidatePrepared(prepared, schema));
+            prepared = await options.PrepareAsync(recipient, effective, schema, row.Culture, ct, batch: batch,
+                allowLargeCatalogs: allowLargeCatalogs);
+        return Project(row, schema, FormCatalogOptionsPolicy.ValidatePrepared(prepared, schema, allowLargeCatalogs));
     }
 
     internal static Result<FormPreparedAssistantCandidate> Project(FormAssistantCandidateRow row, StructuredFormPreparationResponse prepared) =>
@@ -71,7 +81,8 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         var questions = FormProposabilityPolicy.Proposable(schema).Select(FormAnswerTypeIndex.Question).ToArray();
         var form = new StructuredFormSelectionRow(row.DefinitionId, row.VersionId, row.VersionNumber, row.Prefix,
             FormDraftPolicy.Read<Dictionary<string, string>>(row.NameJson), row.QuestionCount,
-            FormDraftPolicy.Read<Dictionary<string, string>>(row.SubmitLabelJson), schema.Questions.Any(field => field.Source?.Catalog is not null)) { DefinitionRevision = row.DefinitionRevision, Converses = row.Converses };
+            FormDraftPolicy.Read<Dictionary<string, string>>(row.SubmitLabelJson), schema.Questions.Any(field => field.Source?.Catalog is not null))
+            { DefinitionRevision = row.DefinitionRevision, Converses = row.Converses, SendsChannelForm = row.SendsChannelForm };
         return new FormPreparedAssistantCandidate(form, row.DefinitionRevision, row.OfferWhen, row.Culture, questions, prepared.Catalogs, prepared.Culture!);
     }
 

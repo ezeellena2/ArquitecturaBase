@@ -17,4 +17,7 @@ public interface IStructuredConversationSource
     /// <summary>The responses saved by those receipts, with their number and state and no values.</summary>
     Task<IReadOnlyList<StructuredConversationSaved>> ListSavedAsync(IReadOnlyCollection<Guid> sourceReceiptIds, string culture,
         CancellationToken cancellationToken);
+
+    /// <summary>Rule 1 and 5: whether the linked account can still create form responses.</summary>
+    Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken cancellationToken);
 }

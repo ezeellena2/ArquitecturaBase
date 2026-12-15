@@ -1,15 +1,23 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
+using ArquitecturaBase.Domain.Modules.BusinessForms;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
 /// <summary>AB-338: what a channel shows of the loads it conversed and of the responses they saved.</summary>
-internal sealed class BusinessFormConversationSource(FormConversationViewPolicy views, IFormRecordReader records, IFormEntryReader entries)
+internal sealed class BusinessFormConversationSource(FormConversationViewPolicy views, IFormRecordReader records, IFormEntryReader entries,
+    IPermissionService? permissions = null)
     : IStructuredConversationSource
 {
+    public Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken cancellationToken) =>
+        recipientUserId != Guid.Empty && permissions is not null
+            ? permissions.HasPermissionAsync(recipientUserId, BusinessFormsPermissions.RecordsCreate, cancellationToken)
+            : Task.FromResult(false);
+
     public Task<StructuredConversationView?> ViewAsync(StructuredConversationViewRequest request, CancellationToken cancellationToken) =>
         views.ViewAsync(request, cancellationToken);
 

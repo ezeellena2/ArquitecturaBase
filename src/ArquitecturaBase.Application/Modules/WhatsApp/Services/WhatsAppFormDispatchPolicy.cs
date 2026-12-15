@@ -27,7 +27,7 @@ internal sealed class WhatsAppFormDispatchPolicy(IWhatsAppFormRecipientReader re
         var recipient = await recipients.FindAsync(row.ContactId,ct);
         if (recipient?.UserId != row.UserId || !recipient.IsActive
             || WhatsAppFormRecipientRevision.Create(actor,recipient) != payload.RecipientRevision) return FlowErrors.RecipientContextChanged;
-        if (await forms.FindAcceptedSessionAsync(row.UserId,row.Culture,row.DefinitionId,row.VersionId,ct) is null) return FlowErrors.FormUnavailable;
+        if (await forms.FindAcceptedSessionAsync(row.UserId,row.Culture,row.DefinitionId,row.VersionId,ct) is not { SendsChannelForm: true }) return FlowErrors.FormUnavailable;
         var initial = InitialValues(row,payload,content,shared);
         if (initial.IsFailure) return initial.Error;
         // r14 (task 9b): the marks and the notice the server sealed, as data of the first screen; nothing for another Flow.

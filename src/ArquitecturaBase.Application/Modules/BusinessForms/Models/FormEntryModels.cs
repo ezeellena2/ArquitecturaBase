@@ -193,6 +193,10 @@ public sealed record FormEntryGroupRow(string? Value, int Count)
     public override string ToString() => "FormEntryGroupRow { Content = [REDACTED] }";
 }
 
-public sealed record FormEntryOutcomeRow(DateTime SubmittedAtUtc, string State, bool ApprovalRequested);
+public sealed record FormEntryOutcomeRow(DateTime SubmittedAtUtc, string State, bool ApprovalRequested)
+{
+    public static string PresentedState(string state, bool approvalRequested) =>
+        state == "Received" && approvalRequested ? "PendingApproval" : state;
+}
 
 public sealed record FormEntryOriginRow(Guid SourceReceiptId, Guid ActorUserId, string? ActorName, DateTime SubmittedAtUtc);

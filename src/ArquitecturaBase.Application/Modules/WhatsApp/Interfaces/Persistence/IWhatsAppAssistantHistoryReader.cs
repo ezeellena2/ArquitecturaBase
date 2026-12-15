@@ -25,4 +25,8 @@ public interface IWhatsAppAssistantHistoryReader
     /// without one.
     /// </summary>
     Task<DateTime?> FindBurstStartAsync(Guid contactId, CancellationToken cancellationToken);
+
+    /// <summary>When the last non-failed outbound message was queued for this contact, before or after Meta accepted it.</summary>
+    Task<DateTime?> FindLastQueuedOutboundAtUtcAsync(Guid contactId, CancellationToken cancellationToken) =>
+        Task.FromResult<DateTime?>(null);
 }

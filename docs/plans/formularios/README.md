@@ -375,7 +375,7 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   - **Diálogo de baja (E4):** para una versión conversando, falta el renglón «las cargas en curso no se guardan»; es texto nuevo
     de un diálogo y va con su tablero.
   - E6 registra `IStructuredConversationChannel`.
-- [ ] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga:
+- [x] **E4 · Conversar por texto** (antes C3). El juego de herramientas de la carga:
   - faltantes, resumen y resumen largo, también con una respuesta que no entra en un mensaje;
   - cambios y botones viejos;
   - «sí, guardalo» por escrito;
@@ -466,14 +466,9 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     - **B3:** la captura conversando devuelve `StructuredRecordPresentation`: el número con su prefijo, la ruta de la app y si queda
       por aprobar, con el criterio de la carga desde la app. La guardada dice «Listo: guardé *INC-000042*. La ves en la app: …»
       (sin enlace si no hay dirección pública), y cancelada y vencida nombran el formulario, leído sin valores.
-    - **Pendiente:**
-      - Un toque repetido relee la aprobación del estado de la respuesta, así que puede no decirla mientras la regla todavía no
-        corrió.
-      - La integración `.Answers` y la composición con el Formularios real (E6) no prueban el enlace con la dirección pública de
-        la instalación.
-  - **Parte 5, pendiente: la revisión adversarial de las partes 3 y 4** (chat de diseño, 2026-12-14). No hay hallazgos altos:
-    la IA no guarda ni confirma, no hay bucles, se respeta I4 hasta E6 y la captura del Flow no cambió. Al corregir lo de abajo se
-    cierra E4.
+    - **Cerrada el 2026-12-15** (AB-368): resueltas las diez medias, las catorce bajas y los once casos de prueba de arriba, incluyendo `FORM_LOAD_ANSWER:{carga}:{revisión}:{pregunta}:{lugar}` coordinado con la guarda de salida, `ReviewFieldIds` y `DefaultFieldIds` persistidos en `ReviewJson` compatible hacia atrás, `CanCreateAsync` en inicio y cambios, separación `SendsChannelForm` / `Converses`, catálogos de más de 200 opciones con `ExactOptionRequired` y pruebas de dominio, Application e integración con PostgreSQL.
+  - **Parte 5, cerrada el 2026-12-15: la revisión adversarial de las partes 3 y 4** (chat de diseño, 2026-12-14). No hubo hallazgos altos:
+    la IA no guarda ni confirma, no hay bucles, se respeta I4 hasta E6 y la captura del Flow no cambió. Corregido todo lo de abajo:
     - **Orden.** E5 tiene su etapa 2 a medias en `WhatsAppConversationalLoadTurnPolicy`, el despacho, el lector y
       `WhatsAppConversationalLoadTextPolicy`. Primero va lo de Formularios y las pruebas; esos archivos se tocan recién cuando su
       commit (AB-376) esté en `git log`, y sobre ese `HEAD`.

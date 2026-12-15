@@ -125,6 +125,35 @@ public sealed class FormAssistantCandidatePolicyTests
         Assert.True(candidate.IsSuccess);
         Assert.Equal(text, Assert.Single(candidate.Value.Questions).FieldId);
     }
+    [Fact]
+    public async Task A_conversation_only_version_is_offered_only_with_a_conversation_channel_and_never_for_sending_a_flow()
+    {
+        var fixture = new FormAssistantFixture();
+        fixture.Rows[0] = fixture.Rows[0] with { Converses = true, SendsChannelForm = false };
+        var withoutChannel = new FormAssistantCandidatePolicy(fixture, fixture.Users, fixture.Permissions,
+            new(fixture.Catalog, fixture.Catalog, new FormCatalogPersonReader()), new(fixture.Catalog.Rules, fixture.Catalog),
+            new FormConversationGuard([]));
+
+        Assert.Empty((await withoutChannel.ListAsync(fixture.UserId, "es", Ct)).Value.Forms);
+        Assert.Single((await fixture.Candidates.ListAsync(fixture.UserId, "es", Ct)).Value.Forms);
+        Assert.True((await fixture.Prefill.ValidateAsync(new(fixture.UserId, "es", fixture.Proposal()) { ForSending = true }, Ct)).IsFailure);
+    }
+    [Fact]
+    public async Task A_conversed_version_accepts_a_catalog_over_two_hundred_options_while_sending_a_flow_rejects_it()
+    {
+        var fixture = new FormAssistantFixture();
+        for (var index = 1; index <= 205; index++)
+            fixture.Catalog.Items.Add(BusinessFormCatalogItem.Create(fixture.Catalog.Catalog.Id, "C" + index, "Lugar " + index, null, null, null, index));
+
+        // Flow-only: rejected by the 200-option Flow limit.
+        Assert.Empty((await fixture.Candidates.ListAsync(fixture.UserId, "es", Ct)).Value.Forms);
+
+        // Converses: offered without options in the prompt, while ForSending still rejects it.
+        fixture.Rows[0] = fixture.Rows[0] with { Converses = true, SendsChannelForm = true };
+        var candidate = Assert.Single((await fixture.Candidates.ListAsync(fixture.UserId, "es", Ct)).Value.Forms);
+        Assert.Empty(Assert.Single(candidate.Catalogs).Options);
+        Assert.True((await fixture.Candidates.PrepareAsync(fixture.Rows[0], fixture.UserId, "es", Ct, forSending: true)).IsFailure);
+    }
     private static CanonicalFormField Question(Guid id, string type) =>
         new(id, "field_" + id.ToString("N"), type, new Dictionary<string, string> { ["es"] = "Pregunta" }, null, false, null, null);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

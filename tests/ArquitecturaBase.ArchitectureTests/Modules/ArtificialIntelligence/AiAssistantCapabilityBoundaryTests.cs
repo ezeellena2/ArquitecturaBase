@@ -136,7 +136,7 @@ public sealed class AiAssistantCapabilityBoundaryTests
     private static readonly HashSet<Type> ReadPorts = new Type[]
     {
         typeof(IUserReader),typeof(IRoleReader),typeof(IPermissionService),typeof(IPermissionCatalog),typeof(IPermissionCatalogSource),typeof(TimeProvider),
-        typeof(IBusinessKnowledgeSource),typeof(IStructuredFormStandardSource),
+        typeof(IBusinessKnowledgeSource),typeof(IStructuredFormStandardSource),typeof(IStructuredConversationChannel),
     }.Concat(ModuleTestContributions.All.SelectMany(contribution => contribution.CapabilityReadPorts)).ToHashSet();
 
     private static bool IsForbiddenDependency(Type dependency)=>IsForbiddenDependency(dependency,Application);

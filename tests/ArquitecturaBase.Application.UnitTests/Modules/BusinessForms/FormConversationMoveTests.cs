@@ -34,13 +34,15 @@ public sealed class FormConversationMoveTests
     public async Task A_question_that_stays_keeps_its_answer_under_its_new_key_and_one_that_left_does_not()
     {
         var name = Question("name", "shortText");
-        var (fixture, next) = Conversed([name, Question("old", "shortText")], [Question("fullName", "shortText", name.FieldId), Question("new", "shortText")]);
+        var added = Question("new", "shortText");
+        var (fixture, next) = Conversed([name, Question("old", "shortText")], [Question("fullName", "shortText", name.FieldId), added]);
         using var _ = fixture;
 
         var move = await Move(fixture, new() { ["name"] = "Ana", ["old"] = "gone", ["unknown"] = "x" });
 
         Assert.Equal(next, move!.VersionId);
         Assert.Equal(new Dictionary<string, string> { ["fullName"] = "Ana" }, move.Answers);
+        Assert.Equal([added.FieldId], move.NewFieldIds);
         Assert.Empty(move.FileFieldIds);
     }
 

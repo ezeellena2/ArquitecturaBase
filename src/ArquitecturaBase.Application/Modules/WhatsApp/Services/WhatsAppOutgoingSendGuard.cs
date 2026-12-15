@@ -70,19 +70,20 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
         var summary = replies[0].Id.StartsWith(WhatsAppConversationalLoadReplyCodec.Prefix, StringComparison.Ordinal);
         string[] actions = [WhatsAppConversationalLoadReplyCodec.Confirm, WhatsAppConversationalLoadReplyCodec.Change, WhatsAppConversationalLoadReplyCodec.Cancel];
         if (summary && replies.Count != actions.Length) return false;
-        (Guid Load, long Revision)? first = null;
+        (Guid Load, long Revision, string Field)? first = null;
         for (var index = 0; index < replies.Count; index++)
         {
             Guid load;
             long revision;
+            var field = "";
             if (summary)
             {
                 if (!WhatsAppConversationalLoadReplyCodec.TryParse(replies[index].Id, out load, out revision, out var action) || action != actions[index])
                     return false;
             }
-            else if (!WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replies[index].Id, out load, out revision, out var place) || place != index)
+            else if (!WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replies[index].Id, out load, out revision, out field, out var place) || place != index)
                 return false;
-            if ((first ??= (load, revision)) != (load, revision)) return false;
+            if ((first ??= (load, revision, field)) != (load, revision, field)) return false;
         }
 
         return true;
@@ -114,7 +115,7 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
                 && session.ProtectedAssistantContent is { Length: > 0 }
                 // Review of task 9: a form that answers a file the person sent (its reference carries it) is no offer, so a decline does not stop it.
                 && (reference.AttachmentMessageId is not null || !await references.ExistsDeclinedAsync(reference.ContactId, session.DefinitionId, ct))
-                && await forms.FindAcceptedSessionAsync(session.UserId, session.Culture, session.DefinitionId, session.VersionId, ct) is not null;
+                && await forms.FindAcceptedSessionAsync(session.UserId, session.Culture, session.DefinitionId, session.VersionId, ct) is { SendsChannelForm: true };
         }
         // A case's question («Preguntar con botones») is, like an authoring summary, the outgoing its own reference accepted, so it is
         // told apart by its ids: every button belongs to that reference and keeps its place, which also bounds them to three.

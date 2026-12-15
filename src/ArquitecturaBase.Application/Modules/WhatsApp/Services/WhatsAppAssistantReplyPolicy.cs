@@ -49,11 +49,15 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public async Task<string?> BurstTextAsync(Guid contactId, DateTime latestUtc, CancellationToken ct)
     {
         if (await agents.FindMainAsync(ct) is null) return null;
-        var recent = await history.ListMessagesAsync(contactId, latestUtc.AddDays(-1), BurstMessages, ct);
+        var queuedUtc = await history.FindLastQueuedOutboundAtUtcAsync(contactId, ct);
+        var sinceUtc = queuedUtc is { } cut && cut > latestUtc.AddDays(-1) ? cut : latestUtc.AddDays(-1);
+        var recent = await history.ListMessagesAsync(contactId, sinceUtc, BurstMessages, ct);
         var texts = new List<string>();
         foreach (var message in recent.Where(message => message.OccurredAtUtc <= latestUtc).Reverse())
         {
+            if (queuedUtc is { } lastQueued && message.OccurredAtUtc <= lastQueued) break;
             if (message.Direction != WhatsAppMessageDirection.Inbound) break;
+            if (message.ReplyId?.StartsWith(WhatsAppConversationalLoadReplyCodec.AnswerPrefix, StringComparison.Ordinal) == true) continue;
             if (!string.IsNullOrWhiteSpace(message.Body)) texts.Insert(0, message.Body);
         }
         return texts.Count > 1 ? string.Join('\n', texts) : null;

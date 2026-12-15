@@ -271,14 +271,19 @@ internal static class WhatsAppConversationalLoadTextPolicy
             if (line.IsDefault) value.Append(' ').Append(Text("LoadDefault", culture));
             if (line.Changed) value.Append(' ').Append(Text("LoadChanged", culture));
             if (line.Review)
-                value.Append(' ').Append(line.Heard is { } heard ? Text("LoadReviewHeard", culture, Escape(heard)) : Text("LoadReview", culture));
+                value.Append(' ').Append(line.Heard is { } heard ? Text("LoadReviewHeard", culture, Shown(heard)) : Text("LoadReview", culture));
             blocks.Add(new(heading, "*" + line.Label + ":* ", value.ToString(), "*" + line.Label + ":* " + Text("LoadContinued", culture) + " "));
         }
         return blocks;
     }
 
     // What the person said or the server read, as a value: no mark formats it and every line after the first is indented.
-    private static string Shown(string value) => Escape(value).Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\n" + Indent, StringComparison.Ordinal);
+    private static string Shown(string value) => Escape(value)
+        .Replace("\r\n", "\n", StringComparison.Ordinal)
+        .Replace('\r', '\n')
+        .Replace('\u2028', '\n')
+        .Replace('\u2029', '\n')
+        .Replace("\n", "\n" + Indent, StringComparison.Ordinal);
 
     internal static string Escape(string text)
     {
@@ -373,15 +378,61 @@ internal static class WhatsAppConversationalLoadTextPolicy
         var boundaries = StringInfo.ParseCombiningCharacters(text);
         var end = 0;
         var space = -1;
+        var spaceOutsideBold = -1;
+        var openBold = false;
+        var cursor = 0;
         foreach (var boundary in boundaries.Skip(1).Append(text.Length))
         {
             if (boundary > room) break;
+            for (var index = cursor; index < boundary; index++)
+            {
+                if (text[index] == '*' && !(index > 0 && text[index - 1] == Unmarked)
+                    && !(index + 1 < text.Length && text[index + 1] == Unmarked))
+                    openBold = !openBold;
+            }
+            cursor = boundary;
             end = boundary;
-            if (char.IsWhiteSpace(text[boundary - 1])) space = boundary - 1;
+            if (char.IsWhiteSpace(text[boundary - 1]))
+            {
+                space = boundary - 1;
+                if (!openBold) spaceOutsideBold = boundary - 1;
+            }
         }
-        if (space > 0) return (text[..space], text[(space + 1)..]);
+        if (spaceOutsideBold > 0) return (text[..spaceOutsideBold], text[(spaceOutsideBold + 1)..]);
+        if (space > 0)
+        {
+            var left = text[..space];
+            var right = text[(space + 1)..];
+            return UnclosedBold(left) ? (left + "*", "*" + right) : (left, right);
+        }
         if (end == 0) end = boundaries.Length > 1 ? boundaries[1] : text.Length;
-        return (text[..end], text[end..]);
+        var head = text[..end];
+        var tail = text[end..];
+        return UnclosedBold(head) && room > 1 ? CutBoldBoundary(text, boundaries, room) : (head, tail);
+    }
+
+    private static (string Chunk, string Remainder) CutBoldBoundary(string text, int[] boundaries, int room)
+    {
+        var end = 0;
+        foreach (var boundary in boundaries.Skip(1).Append(text.Length))
+        {
+            if (boundary > room - 1) break;
+            end = boundary;
+        }
+        if (end == 0) end = boundaries.Length > 1 ? boundaries[1] : text.Length;
+        return (text[..end] + "*", "*" + text[end..]);
+    }
+
+    private static bool UnclosedBold(string segment)
+    {
+        var open = false;
+        for (var index = 0; index < segment.Length; index++)
+        {
+            if (segment[index] == '*' && !(index > 0 && segment[index - 1] == Unmarked)
+                && !(index + 1 < segment.Length && segment[index + 1] == Unmarked))
+                open = !open;
+        }
+        return open;
     }
 
     private static string Text(string key, string culture, params object[] values) => WhatsAppConversationalLoadReplyPolicy.Text(key, culture, values);

@@ -19,8 +19,10 @@ internal sealed class FormConversationMovePolicy(IFormEntryReader reader)
             || (await reader.FindDefinitionAsync(definitionId, versionId, ct))?.Version is not { } previous) return null;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(next.SchemaJson);
         var questions = schema.Questions.ToDictionary(question => question.FieldId);
+        var previousSchema = FormDraftPolicy.Read<FormVersionSchema>(previous.SchemaJson);
+        var previousFieldIds = previousSchema.Questions.Select(question => question.FieldId).ToHashSet();
         var moved = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var question in FormDraftPolicy.Read<FormVersionSchema>(previous.SchemaJson).Questions)
+        foreach (var question in previousSchema.Questions)
             if (answers.TryGetValue(question.Key, out var answer) && questions.TryGetValue(question.FieldId, out var same)
                 && same.Type != "group" && same.Repeated != true)
                 moved[same.Key] = answer;
@@ -31,7 +33,9 @@ internal sealed class FormConversationMovePolicy(IFormEntryReader reader)
         // AB-365: with the type of its question in the version it moves to, which the capture compares.
         var files = fileFieldIds.Where(id => questions.TryGetValue(id, out var question) && question.Type is "photo" or "document")
             .ToDictionary(id => id, id => questions[id].Type);
-        return new(next.VersionId, follow, files);
+        var newFieldIds = schema.Questions.Where(question => question.Type != "group" && question.Repeated != true
+            && !previousFieldIds.Contains(question.FieldId)).Select(question => question.FieldId).ToArray();
+        return new(next.VersionId, follow, files) { NewFieldIds = newFieldIds };
     }
 
     // What the check needs of each catalog question answered: which of the chosen options the catalog still has, active.

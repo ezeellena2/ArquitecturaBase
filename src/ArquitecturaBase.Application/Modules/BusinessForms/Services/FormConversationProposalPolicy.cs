@@ -47,7 +47,8 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
             else if (taken.Value is { } value) answers[question!.Key] = value;
             else answers.Remove(question!.Key);
         }
-        var defaults = loose.Where(question => request.Starting && question.Source?.Default is not null && !answers.ContainsKey(question.Key))
+        var defaults = loose.Where(question => (request.Starting || request.FillDefaultFieldIds?.Contains(question.FieldId) == true)
+                && question.Source?.Default is not null && !asked.Contains(question.FieldId) && !answers.ContainsKey(question.Key))
             .ToDictionary(question => question.Key, question => question.Source!.Default!.Value.ToString("D"), StringComparer.Ordinal);
         foreach (var (key, value) in defaults) answers[key] = value;
 
@@ -84,9 +85,12 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
                 question.Type == "choice" ? display : null, files.Count == 0 ? null : files);
             if (question.ShowWhen is { } showWhen && !FormRecordAnswerPolicy.Shown(showWhen, check.Answers)) continue;
             var options = answer is null && question.Type == "choice" ? await OptionsAsync(question, context, ct) : null;
+            var untouchedDefault = question.Source?.Default is { } start && answers.GetValueOrDefault(question.Key) == start.ToString("D")
+                && !asked.Contains(question.FieldId)
+                && (defaults.ContainsKey(question.Key)
+                    || (request.DefaultFieldIds is null ? !request.Starting : request.DefaultFieldIds.Contains(question.FieldId)));
             lines.Add(new(question.FieldId, question.Key, question.Type, context.Text(question.Label), Section(schema, index, context),
-                question.Required && question.Calculation is null, display,
-                question.Source?.Default is { } start && answers.GetValueOrDefault(question.Key) == start.ToString("D"),
+                question.Required && question.Calculation is null, display, untouchedDefault,
                 question.Calculation is not null, options));
         }
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson);
@@ -117,7 +121,8 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
         }
         if (FormAnswerTypeIndex.Find(question.Type)?.Answer(question, trimmed, []) is { IsSuccess: true }) return trimmed;
         // A text is refused for its length or for characters that cannot be saved.
-        return question.Type is "shortText" or "longText" && trimmed.Length <= question.MaxLength ? FormRecordErrors.NotStorable : Reason(question.Type);
+        return question.Type is "shortText" or "longText" && (question.MaxLength is null || trimmed.Length <= question.MaxLength)
+            ? FormRecordErrors.NotStorable : Reason(question.Type);
     }
 
     private async Task<Result<string>> ChooseAsync(CanonicalFormField question, string value, Context context, CancellationToken ct)
@@ -132,11 +137,16 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
         var exact = candidates.Where(candidate => FormNameWords.Of(candidate.Title, NoIgnoredWords).SetEquals(words)).ToArray();
         var chosen = exact.Length > 0 ? exact
             : candidates.Where(candidate => words.IsSubsetOf(FormNameWords.Of(candidate.Title, NoIgnoredWords))).ToArray();
-        if (!whole && chosen.Length > 0)
+        if (!whole)
         {
             // Not every option was compared and the search does not fold accents: only the name as it is written is sure.
             var written = candidates.Where(candidate => string.Equals(candidate.Title.Trim(), value, StringComparison.OrdinalIgnoreCase)).ToArray();
-            return written.Length == 1 ? written[0].Id.ToString("D") : FormRecordErrors.AmbiguousOption;
+            return written.Length switch
+            {
+                1 => written[0].Id.ToString("D"),
+                > 1 => FormRecordErrors.AmbiguousOption,
+                _ => FormRecordErrors.ExactOptionRequired,
+            };
         }
         return chosen.Length switch { 1 => chosen[0].Id.ToString("D"), 0 => FormRecordErrors.NotAnOption, _ => FormRecordErrors.AmbiguousOption };
     }

@@ -34,6 +34,9 @@ internal sealed class WhatsAppChatLoadReader(ApplicationDbContext db) : IWhatsAp
                     ?? string.Equals(file.Type, "photo", StringComparison.Ordinal);
                 return new WhatsAppChatLoadFileRow(file.FieldId, file.Position, photo || message?.DocumentFileName is null,
                     message?.DocumentFileName, message?.OccurredAtUtc ?? load.CreatedAtUtc);
-            })], load.ReviewFieldIds);
+            })], load.ReviewFieldIds)
+        {
+            DefaultFieldIds = load.DefaultFieldIds,
+        };
     }
 }

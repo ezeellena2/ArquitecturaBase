@@ -17,7 +17,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
 
     public async Task<StructuredFormPreparationResponse> PrepareAsync(Guid recipient, string culture,
         FormVersionSchema schema, string? originalCulture, CancellationToken ct, bool inspectOnly = false,
-        FormPersonRecipientDataRow? recipientData = null, FormAssistantCatalogBatch? batch = null)
+        FormPersonRecipientDataRow? recipientData = null, FormAssistantCatalogBatch? batch = null, bool allowLargeCatalogs = false)
     {
         var questions = schema.Questions.Where(question => question.Source?.Catalog is not null).ToArray();
         var offers = new List<StructuredFormCatalogOffer>();
@@ -46,17 +46,25 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
                 continue;
             }
             var (options, grouping, exceedsLimit) = await ReadOfferAsync(source, recipient, culture, groupBy, batch, ct);
-            if (exceedsLimit)
+            var largeConversed = allowLargeCatalogs && question.Selection is null && groupBy is null && (exceedsLimit || options.Count > 200);
+            if (exceedsLimit && !largeConversed)
             {
                 issues.Add(new(question.FieldId, label, question.Selection is null
                     ? FormRecordErrors.CatalogTooLarge.Code : FormRecordErrors.CatalogTooLargeForMultiple.Code));
                 continue;
             }
-            var offer = new StructuredFormCatalogOffer(question.FieldId, question.Key, label, catalog.Id, catalog.Revision, catalog.Kind,
+            var rawOffer = new StructuredFormCatalogOffer(question.FieldId, question.Key, label, catalog.Id, catalog.Revision, catalog.Kind,
                 Name(catalog.NameJson, culture, originalCulture), options,
                 FormDraftPolicy.Read<Dictionary<string, string>>(catalog.NameJson), valueType, grouping);
-            var issue = FormCatalogOfferPolicy.InvalidValues(offer) ? FormRecordErrors.CatalogOptionInvalid.Code
-                : inspectOnly ? null : FormCatalogOfferPolicy.Validate(question.Required, options, question.Selection, grouping);
+            var invalidValues = FormCatalogOfferPolicy.InvalidValues(rawOffer)
+                || !inspectOnly && largeConversed && (options.Any(FormCatalogOfferPolicy.IsInvalid)
+                    || options.Select(option => option.Id).Distinct().Count() != options.Count);
+            var offer = largeConversed && !invalidValues
+                ? rawOffer with { Options = inspectOnly ? rawOffer.Options : [], ExceedsOfferLimit = true }
+                : rawOffer;
+            var issue = invalidValues ? FormRecordErrors.CatalogOptionInvalid.Code
+                : inspectOnly || offer.ExceedsOfferLimit ? null
+                : FormCatalogOfferPolicy.Validate(question.Required, offer.Options, question.Selection, grouping);
             if (issue is not null) issues.Add(new(question.FieldId, label, issue, offer.CatalogName,
                 issue == FormRecordErrors.CatalogOptionInvalid.Code ? options.Count(option => FormCatalogOfferPolicy.IsInvalid(option)
                     || FormCatalogOfferPolicy.InvalidValue(option, valueType)) : null));
@@ -154,7 +162,8 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         return offers;
     }
 
-    public static StructuredFormPreparationResponse ValidatePrepared(StructuredFormPreparationResponse prepared, FormVersionSchema schema)
+    public static StructuredFormPreparationResponse ValidatePrepared(StructuredFormPreparationResponse prepared, FormVersionSchema schema,
+        bool allowLargeCatalogs = false)
     {
         if (!prepared.CanSend) return prepared;
         var questions = schema.Questions.ToDictionary(question => question.FieldId);
@@ -163,9 +172,14 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         foreach (var offer in prepared.Catalogs)
         {
             var question = questions[offer.FieldId];
-            var code = FormCatalogOfferPolicy.InvalidValues(offer) ? FormRecordErrors.CatalogOptionInvalid.Code
+            var largeValid = allowLargeCatalogs && offer.ExceedsOfferLimit && question.Selection is null && offer.Grouping is null;
+            var code = FormCatalogOfferPolicy.InvalidValues(offer)
+                || largeValid && (offer.Options.Any(FormCatalogOfferPolicy.IsInvalid)
+                    || offer.Options.Select(option => option.Id).Distinct().Count() != offer.Options.Count)
+                ? FormRecordErrors.CatalogOptionInvalid.Code
+                : largeValid ? null
                 : FormCatalogOfferPolicy.Validate(question.Required, offer.Options, question.Selection, offer.Grouping);
-            if (code is null) offers.Add(offer);
+            if (code is null) offers.Add(largeValid && offer.Options.Count > 0 ? offer with { Options = [] } : offer);
             else issues.Add(new(offer.FieldId, offer.Label, code, offer.CatalogName,
                 code == FormRecordErrors.CatalogOptionInvalid.Code ? offer.Options.Count(option => FormCatalogOfferPolicy.IsInvalid(option)
                     || FormCatalogOfferPolicy.InvalidValue(option, offer.ValueType)) : null));

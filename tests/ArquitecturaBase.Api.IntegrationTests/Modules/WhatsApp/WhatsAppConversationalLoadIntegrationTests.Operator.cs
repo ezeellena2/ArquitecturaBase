@@ -298,5 +298,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StructuredConversationSaved>>(
             [.. sourceReceiptIds.Where(Saved.Contains).Select(receipt => new StructuredConversationSaved(receipt, Guid.CreateVersion7(), "REP-000041",
                 DefinitionId, VersionId, 2, "Reporte", "PendingApproval"))]);
+
+        public Task<bool> CanCreateAsync(Guid recipientUserId, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

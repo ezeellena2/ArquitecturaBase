@@ -10,6 +10,7 @@ public sealed record WhatsAppChatLoadRow(Guid LoadId, Guid DefinitionId, Guid Ve
     WhatsAppConversationalLoadState State, DateTime CreatedAtUtc, DateTime ExpiresAtUtc, bool Uncertain,
     IReadOnlyDictionary<string, string> Values, IReadOnlyList<WhatsAppChatLoadFileRow> Files, IReadOnlyCollection<Guid> ReviewFieldIds)
 {
+    public IReadOnlyCollection<Guid>? DefaultFieldIds { get; init; }
     public override string ToString() => "WhatsAppChatLoadRow { Content = [REDACTED] }";
 }
 

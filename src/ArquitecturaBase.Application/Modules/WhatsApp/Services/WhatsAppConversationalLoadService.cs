@@ -83,6 +83,7 @@ internal sealed class WhatsAppConversationalLoadService(IWhatsAppAssistantReader
                 VersionId = move.VersionId, Values = move.Answers,
                 Files = [.. active.Files.Where(file => move.FileTypes.ContainsKey(file.FieldId))
                     .Select(file => file with { Type = move.FileTypes[file.FieldId] })],
+                FillDefaultFieldIds = move.NewFieldIds,
             };
         var moved = movedRow is null ? null : await readings.ProposeAsync(movedRow, [], cancellationToken);
         var described = movedRow is null || moved is null || movedRow.Files.Count == 0 ? null

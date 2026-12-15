@@ -21,7 +21,10 @@ internal sealed class WhatsAppAssistantHistoryReader(ApplicationDbContext db) : 
                 // H16: the body is encrypted, so only whether there is one; a blank one is stored as none.
                 && message.Body != null)
             .OrderByDescending(message => message.OccurredAtUtc).ThenByDescending(message => message.Id).Take(limit)
-            .Select(message => new WhatsAppAssistantHistoryMessageRow(message.OccurredAtUtc, message.Direction, message.Origin, message.Kind, message.Body))
+            .Select(message => new WhatsAppAssistantHistoryMessageRow(message.OccurredAtUtc, message.Direction, message.Origin, message.Kind, message.Body)
+            {
+                ReplyId = message.ReplyId,
+            })
             .ToListAsync(cancellationToken);
         rows.Reverse();
         return rows;
@@ -56,6 +59,11 @@ internal sealed class WhatsAppAssistantHistoryReader(ApplicationDbContext db) : 
         rows.Reverse();
         return rows;
     }
+
+    public Task<DateTime?> FindLastQueuedOutboundAtUtcAsync(Guid contactId, CancellationToken cancellationToken) =>
+        db.Set<WhatsAppOutgoingMessage>().AsNoTracking()
+            .Where(outgoing => outgoing.ContactId == contactId && outgoing.State != WhatsAppOutgoingMessageState.Failed)
+            .MaxAsync(outgoing => (DateTime?)outgoing.RequestedAtUtc, cancellationToken);
 
     public Task<int> CountRepliesAsync(Guid contactId, DateTime sinceUtc, CancellationToken cancellationToken) =>
         db.Set<WhatsAppOutgoingMessage>().AsNoTracking().CountAsync(outgoing => outgoing.ContactId == contactId

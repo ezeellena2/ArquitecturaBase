@@ -20,6 +20,8 @@ internal sealed class WhatsAppConversationalLoadConfiguration : IEntityTypeConfi
         builder.Ignore(load => load.ReceiptUncertain);
         builder.Ignore(load => load.ConfirmingFiles);
         builder.Ignore(load => load.Pending);
+        builder.Ignore(load => load.ReviewFieldIds);
+        builder.Ignore(load => load.DefaultFieldIds);
         builder.Property(load => load.State).HasConversion<string>().HasMaxLength(16);
         builder.Property(load => load.Culture).HasMaxLength(2);
         builder.Property(load => load.ValuesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Formatting;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Models.Assistant;
@@ -21,7 +22,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// person can no longer be answered there (another account), the notice goes to the number, as support's (Fase 7). It never saves.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAccessPolicy access, IWhatsAppAssistantRepository requests,
-    WhatsAppAssistantAutomaticPolicy automatic, IWhatsAppSendQueue sendQueue, IPhoneNumberParser phoneNumbers, IPublicOrigin origin, TimeProvider clock)
+    WhatsAppAssistantAutomaticPolicy automatic, IWhatsAppSendQueue sendQueue, IPhoneNumberParser phoneNumbers, IPublicOrigin origin, TimeProvider clock,
+    IStructuredConversationSource? conversationSource = null)
 {
     /// <summary>
     /// Answers the tap with the text in the load's language (the account's, without a load) and the business's zone; false when it is
@@ -67,7 +69,9 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     /// </summary>
     public async Task<bool> CanConfirmAsync(WhatsAppContact contact, CancellationToken cancellationToken) =>
         WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)
-        && (await access.CaptureAsync(contact, null, cancellationToken)).IsSuccess;
+        && (await access.CaptureAsync(contact, null, cancellationToken)).IsSuccess
+        && contact.UserId is { } actor
+        && (conversationSource is null || await conversationSource.CanCreateAsync(actor, cancellationToken));
 
     /// <summary>
     /// Rule 5: the account of the conversation changed, or it can no longer save from here. The notice says nothing of what changed,

@@ -9,5 +9,8 @@ public sealed record StructuredConversationVersionMove(Guid VersionId, IReadOnly
 {
     public IReadOnlyList<Guid> FileFieldIds => [.. FileTypes.Keys];
 
+    /// <summary>CC-D10: questions of the new version that were not in the previous one, so their initial catalog default fills.</summary>
+    public IReadOnlyList<Guid> NewFieldIds { get; init; } = [];
+
     public override string ToString() => "StructuredConversationVersionMove { Answers = [REDACTED] }";
 }

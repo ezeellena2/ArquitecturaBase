@@ -33,11 +33,13 @@ internal sealed class FormAssistantClarificationPolicy(FormAssistantCandidatePol
                 return FormRecordErrors.InvalidResponse;
             var row = await reader.FindAssistantAsync(selection.DefinitionId, selection.VersionId, ct);
             if (row is null || string.IsNullOrWhiteSpace(row.OfferWhen)) return FormRecordErrors.InvalidResponse;
+            if ((request.ForSending || request.RequiresChannelForm) && !row.SendsChannelForm) return FormRecordErrors.InvalidResponse;
             if (row.DefinitionRevision != selection.ExpectedDefinitionRevision) return FormDraftErrors.RevisionConflict;
             var current = request.SelectedDefinitionId == row.DefinitionId && request.ForSending
                 ? FormAssistantCandidatePolicy.Project(row, await preparation.PrepareAsync(request.RecipientUserId, request.Culture,
                     row.DefinitionId, row.VersionId, true, ct))
-                : await candidates.PrepareAsync(row, request.RecipientUserId, request.Culture, ct);
+                : await candidates.PrepareAsync(row, request.RecipientUserId, request.Culture, ct,
+                    forSending: request.ForSending || request.RequiresChannelForm);
             if (current.IsFailure) return current.Error;
             choices.Add(new(row.DefinitionId, row.VersionId,
                 FormAssistantCandidatePolicy.Text(current.Value.Form.Name, current.Value.Culture, current.Value.OriginalCulture), row.DefinitionRevision));

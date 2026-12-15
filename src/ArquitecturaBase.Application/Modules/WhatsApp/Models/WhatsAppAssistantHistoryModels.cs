@@ -6,6 +6,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 public sealed record WhatsAppAssistantHistoryMessageRow(DateTime OccurredAtUtc, WhatsAppMessageDirection Direction, WhatsAppMessageOrigin Origin,
     WhatsAppMessageKind Kind, string? Body)
 {
+    public string? ReplyId { get; init; }
     public override string ToString() => "WhatsAppAssistantHistoryMessageRow { Content = [REDACTED] }";
 }
 

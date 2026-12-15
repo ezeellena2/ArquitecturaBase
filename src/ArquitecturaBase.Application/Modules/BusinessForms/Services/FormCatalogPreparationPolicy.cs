@@ -12,7 +12,8 @@ internal sealed class FormCatalogPreparationPolicy(IFormRecordRepository records
         Guid definitionId, Guid versionId, bool forSending, CancellationToken ct)
     {
         var version = await records.GetVersionAsync(versionId, ct);
-        if (version is null || version.DefinitionId != definitionId)
+        if (version is null || version.DefinitionId != definitionId
+            || forSending && (version.AppOnly || version.SealedChannelModes is { } modes && (modes & FormChannelModes.ChannelForm) != FormChannelModes.ChannelForm))
             return new([], [new(Guid.Empty, "", FormRecordErrors.InvalidResponse.Code)]);
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
         if (forSending)

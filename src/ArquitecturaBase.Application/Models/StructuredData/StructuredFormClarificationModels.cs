@@ -6,6 +6,7 @@ public sealed record StructuredFormClarificationRequest(Guid RecipientUserId, st
 {
     public Guid? SelectedDefinitionId { get; init; }
     public bool ForSending { get; init; }
+    public bool RequiresChannelForm { get; init; }
     public override string ToString() => "StructuredFormClarificationRequest { Content = [REDACTED] }"; }
 public sealed record StructuredFormClarificationResponse(string Question, IReadOnlyList<StructuredFormClarificationChoice> Choices)
 {

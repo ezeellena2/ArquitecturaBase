@@ -107,10 +107,19 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn,
                 item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArrayAsync(cancellationToken);
 
-    public async Task<IReadOnlyDictionary<Guid, string>> ListStatesAsync(IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken) =>
-        await dbContext.Set<BusinessFormRecord>().AsNoTracking().Where(record => recordIds.Contains(record.Id))
-            .Select(record => new { record.Id, record.State })
-            .ToDictionaryAsync(record => record.Id, record => record.State.ToString(), cancellationToken);
+    public async Task<IReadOnlyDictionary<Guid, string>> ListStatesAsync(IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.Set<BusinessFormRecord>().AsNoTracking().Where(record => recordIds.Contains(record.Id))
+            .Select(record => new
+            {
+                record.Id,
+                State = record.State.ToString(),
+                ApprovalRequested = dbContext.Set<BusinessFormActionRun>().Any(run => run.RecordId == record.Id && run.Kind == "RequestApproval"
+                    && (run.State == FormActionRunState.Waiting || run.State == FormActionRunState.Running || run.State == FormActionRunState.Completed)),
+            })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => row.Id, row => FormEntryOutcomeRow.PresentedState(row.State, row.ApprovalRequested));
+    }
 
     public async Task<IReadOnlyList<FormEntryGroupRow>> ListGroupsAsync(Guid catalogId, string? containment, Guid fieldId,
         CancellationToken cancellationToken) =>

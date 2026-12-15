@@ -153,7 +153,9 @@
   <data name="LoadListButton" xml:space="preserve"><value>Choose</value></data>
   <data name="LoadNotTaken" xml:space="preserve"><value>I didn't take what you said for *{0}*. {1}</value></data>
   <data name="LoadAskCancel" xml:space="preserve"><value>Do you want to cancel *{0}*? If so, tap “Cancel” below; if not, we go on with it.</value></data>
+  <data name="LoadAskCancelMissing" xml:space="preserve"><value>Do you want to cancel *{0}*? If so, say “cancel”; if not, we go on with it.</value></data>
   <data name="LoadOtherForm" xml:space="preserve"><value>To start another form, first cancel *{0}* with “Cancel” below: I don't mix the data of the two.</value></data>
+  <data name="LoadOtherFormMissing" xml:space="preserve"><value>To start another form, first say “cancel” to discard *{0}*: I don't mix the data of the two.</value></data>
   <data name="LoadSavedLink" xml:space="preserve"><value>Done: I saved *{0}*. You can see it in the app: {1}</value></data>
   <data name="LoadSavedNumber" xml:space="preserve"><value>Done: I saved *{0}*.</value></data>
   <data name="LoadAwaitingApproval" xml:space="preserve"><value>It is waiting for approval.</value></data>

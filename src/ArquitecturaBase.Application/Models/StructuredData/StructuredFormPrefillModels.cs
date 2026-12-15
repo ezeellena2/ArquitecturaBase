@@ -5,6 +5,7 @@ namespace ArquitecturaBase.Application.Models.StructuredData;
 public sealed record StructuredFormPrefillRequest(Guid RecipientUserId, string Culture, AssistantObservedProposal Proposal,
     IReadOnlyList<Guid>? IncludedFieldIds = null, bool ForSending = false)
 {
+    public bool RequiresChannelForm { get; init; }
     public override string ToString() => "StructuredFormPrefillRequest { Content = [REDACTED] }";
 }
 

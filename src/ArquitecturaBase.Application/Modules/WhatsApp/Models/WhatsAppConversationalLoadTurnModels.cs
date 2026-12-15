@@ -14,10 +14,21 @@ public sealed record WhatsAppConversationalLoadRow(Guid LoadId, Guid ContactId, 
 {
     public static WhatsAppConversationalLoadRow From(WhatsAppConversationalLoad load) =>
         new(load.Id, load.ContactId, load.DefinitionId, load.VersionId, load.ActorUserId, load.LinkRevision, load.Culture, load.State,
-            load.Revision, load.ReceiptSpent, load.ReceiptUncertain, load.Values, load.Files) { Pending = load.Pending };
+            load.Revision, load.ReceiptSpent, load.ReceiptUncertain, load.Values, load.Files)
+        {
+            Pending = load.Pending,
+            ReviewFieldIds = load.ReviewFieldIds,
+            DefaultFieldIds = load.DefaultFieldIds,
+        };
 
     /// <summary>E5: what the revision asked about a file, which a tap on its options answers.</summary>
     public WhatsAppConversationalLoadPending? Pending { get; init; }
+
+    public IReadOnlyCollection<Guid> ReviewFieldIds { get; init; } = [];
+
+    public IReadOnlyCollection<Guid>? DefaultFieldIds { get; init; }
+
+    public IReadOnlyCollection<Guid>? FillDefaultFieldIds { get; init; }
 
     public override string ToString() => "WhatsAppConversationalLoadRow { Values = [REDACTED] }";
 }
@@ -100,5 +111,15 @@ public sealed record WhatsAppConversationalLoadTurnPlan(Guid ProposalId, WhatsAp
 public sealed record WhatsAppConversationalLoadStart(Guid DefinitionId, Guid VersionId, string Culture, Guid ProposalId,
     StructuredConversationProposal Made, string? Said)
 {
+    /// <summary>When another load is already active in the conversation, its current state so StartAsync asks to cancel it first.</summary>
+    public WhatsAppConversationalLoadTurnPlan? ExistingActive { get; init; }
+
     public override string ToString() => "WhatsAppConversationalLoadStart { Content = [REDACTED] }";
+}
+
+/// <summary>Context read outside the unit of work when a <c>FORM_LOAD_ANSWER:</c> tap no longer matches the active option as sent.</summary>
+public sealed record WhatsAppConversationalLoadReplacedAnswer(Guid? TappedLoadId, long TappedRevision, string FieldHash,
+    WhatsAppConversationalLoadTurnPlan? Plan)
+{
+    public override string ToString() => "WhatsAppConversationalLoadReplacedAnswer { Content = [REDACTED] }";
 }
