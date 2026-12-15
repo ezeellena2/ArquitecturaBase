@@ -447,6 +447,30 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     general completo después de `Reinterpret`. Para B1: candidatos y validación leen `FormSelectionReader.Assistant()`
     (`Sendable()`), que deja afuera una versión sólo conversando, y un ofrecimiento se cuenta en `CountOffersAsync` por la
     salida del Flow, así que una carga que empieza tiene que sumarse ahí; el turno general está en el tope de 16 definiciones.
+  - **Parte 4, del 2026-12-14** (AB-368), sin ofrecer y para la revisión adversarial de las partes 3 y 4 juntas, antes de cerrar E4:
+    - **El toque de una opción** lo decodifica el servidor, sin el modelo y sin contarlo entre los interpretados: el despacho
+      devuelve el trabajo sin operación y lo completa por `CompleteConfiguredAsync`. El id sigue siendo
+      `FORM_LOAD_ANSWER:{carga}:{revisión}:{lugar}`, el que valida la guarda de AB-367 (decisión del chat de diseño del 14/12).
+      Alcanza con la revisión porque fija los valores y la versión (una mudanza es otra revisión): el servidor relee la primera
+      pregunta que falta y toma la opción de ese lugar. Lo que la revisión no fija, una opción de catálogo apagada o reordenada,
+      cambia el título de ese lugar, y se compara con el tocado. Otra revisión, una carga terminada u otro título contestan como
+      botón viejo. `TryParseAnswer` entra con este commit; la guarda sigue siendo de AB-367.
+    - **La nota de cancelación** toma el próximo lugar libre del mensaje (`CountActionsAsync`), y la respuesta general o la carga
+      que empieza después van detrás (`taken` en `CreateAction` y `CreateLoadMessage`).
+    - **B1:** los candidatos, el prellenado y la aclaración toman las versiones que se conversan (`Converses`). WhatsApp empieza la
+      carga con los valores propuestos («Vamos a cargar *…*.»), aunque la versión tenga también formulario de WhatsApp, y vuelve
+      al formulario de WhatsApp sólo si Formularios no la puede leer. La referencia queda con su formulario y `CountOffersAsync` la
+      cuenta como el ofrecimiento del día, una sola vez aunque antes se haya preguntado cuál. El turno general sigue con sus 16
+      definiciones.
+    - **B2 (CC-D10):** después de la mudanza, «El formulario se actualizó…» con lo nuevo preguntado o el resumen de la revisión nueva.
+    - **B3:** la captura conversando devuelve `StructuredRecordPresentation`: el número con su prefijo, la ruta de la app y si queda
+      por aprobar, con el criterio de la carga desde la app. La guardada dice «Listo: guardé *INC-000042*. La ves en la app: …»
+      (sin enlace si no hay dirección pública), y cancelada y vencida nombran el formulario, leído sin valores.
+    - **Pendiente:**
+      - Un toque repetido relee la aprobación del estado de la respuesta, así que puede no decirla mientras la regla todavía no
+        corrió.
+      - La integración `.Answers` y la composición con el Formularios real (E6) no prueban el enlace con la dirección pública de
+        la instalación.
   - **Revisión adversarial del segundo corte** (chat de diseño, 2026-12-14), lo que pidió: Alta: con el
     recibo incierto el resumen no muestra cambios («no cambio nada», texto fijo). Medias: `document` como archivo; «(por defecto)»
     mientras nadie la cambió, y vaciarla si es opcional; «(revisá)» en todo valor que no esté tal cual en lo escrito durante la
