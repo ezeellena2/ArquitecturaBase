@@ -114,6 +114,32 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
     }
 
+    // CC9-A: `limits.maxLoadInterpreted` is optional in the closed body: absent keeps the stored one, and out of 1 to 100 answers at it.
+    [Fact]
+    public async Task The_load_limit_of_the_put_is_optional_and_keeps_the_stored_one()
+    {
+        await using var host = await Host.CreateAsync(factory, Ct);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        System.Text.Json.Nodes.JsonNode With(long revision, int limit) => WithLoadLimit(Agent(revision), limit);
+
+        using var saved = await host.SendAsync("PUT", Route, manager, With(0, 35));
+        using var invalid = await host.SendAsync("PUT", Route, manager, With(1, 101));
+        using var omitted = await host.SendAsync("PUT", Route, manager, Agent(1));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(35, (await saved.ReadJsonAsync()).GetProperty("limits").GetProperty("maxLoadInterpreted").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.True((await invalid.ReadJsonAsync()).GetProperty("errors").TryGetProperty("limits.maxLoadInterpreted", out _));
+        Assert.Equal(35, (await omitted.ReadJsonAsync()).GetProperty("limits").GetProperty("maxLoadInterpreted").GetInt32());
+    }
+
+    private static System.Text.Json.Nodes.JsonNode WithLoadLimit(object agent, int limit)
+    {
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(agent)!;
+        body["limits"]!["maxLoadInterpreted"] = limit;
+        return body;
+    }
+
     [Fact]
     public async Task Probar_writes_as_a_linked_account_in_its_own_channel_and_shows_what_would_go_out()
     {

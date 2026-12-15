@@ -40,6 +40,8 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
 
         if (request.Limits is not { } limits) context.AddFailure("Limits", ValidationMessages.Required);
         else Limits(context, limits);
+        if (request.MaxLoadInterpreted is < MinLoadInterpreted or > MaxLoadInterpreted)
+            context.AddFailure("Limits.MaxLoadInterpreted", Messages.OutOfRange(MinLoadInterpreted, MaxLoadInterpreted));
         if (request.Cases is not { } cases) context.AddFailure("Cases", ValidationMessages.Required);
         else
         {

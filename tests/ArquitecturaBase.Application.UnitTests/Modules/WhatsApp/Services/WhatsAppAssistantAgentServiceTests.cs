@@ -169,6 +169,32 @@ public sealed class WhatsAppAssistantAgentServiceTests
         Assert.Equal((5, 4, (int?)30), (saved.Value.Limits.MaxSpreadsheetLoads, saved.Value.Limits.MaxDocumentPages, saved.Value.Limits.DeclinedReofferDays));
     }
 
+    // CC9-A: the cap of a load is saved when it comes; a save without it keeps the one stored, as the support case.
+    [Fact]
+    public async Task The_load_limit_is_saved_when_it_comes_and_kept_when_it_does_not()
+    {
+        var host = new Host();
+
+        var saved = await host.Service.UpdateAsync(Request(0, "es") with { MaxLoadInterpreted = 35 }, Ct);
+        var omitted = await host.Service.UpdateAsync(Request(1, "es") with { Profile = Profile() with { Name = "Otro" } }, Ct);
+
+        Assert.Equal((35, 35), (saved.Value.Limits.MaxLoadInterpreted, omitted.Value.Limits.MaxLoadInterpreted));
+    }
+
+    [Theory]
+    [InlineData(WhatsAppAssistantAgentLimits.MinLoadInterpreted - 1)]
+    [InlineData(WhatsAppAssistantAgentLimits.MaxLoadInterpreted + 1)]
+    public async Task The_load_limit_answers_at_its_path_out_of_its_range(int limit)
+    {
+        var host = new Host();
+
+        var invalid = await host.Service.UpdateAsync(Request(0, "es") with { MaxLoadInterpreted = limit }, Ct);
+
+        var validation = Assert.IsType<ValidationError>(invalid.Error);
+        Assert.Equal(["limits.maxLoadInterpreted"], validation.Errors.Keys);
+        Assert.Equal(0, host.UnitOfWork.Transactions);
+    }
+
     // A text over its length names its limit with the thousands of its language (2026-11-12): AddFailure does not fill the
     // placeholder of the message by itself, so the validator gives it the limit.
     [Fact]

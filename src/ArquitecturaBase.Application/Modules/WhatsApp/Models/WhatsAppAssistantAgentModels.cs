@@ -10,7 +10,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 /// </summary>
 public sealed record UpdateWhatsAppAssistantAgentRequest(long ExpectedRevision, string OriginalCulture, WhatsAppAssistantProfile Profile,
     IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
-    bool? SupportCaseActive = null)
+    bool? SupportCaseActive = null, int? MaxLoadInterpreted = null)
 {
     public override string ToString() => "UpdateWhatsAppAssistantAgentRequest { content: [REDACTED] }";
 }

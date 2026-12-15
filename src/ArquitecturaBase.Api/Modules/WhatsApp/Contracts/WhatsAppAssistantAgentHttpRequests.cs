@@ -53,7 +53,7 @@ public sealed record WhatsAppAssistantButtonHttpRequest(WhatsAppAssistantTextHtt
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WhatsAppAssistantLimitsHttpRequest(IReadOnlyList<string> BlockedTopics, string CannotPromise, int MaxReplyLength,
     int DailyReplyLimit, int DailyOfferLimit, IReadOnlyList<WhatsAppAssistantActionKind> AllowedActions, int MaxSpreadsheetLoads, int MaxDocumentPages,
-    int? DeclinedReofferDays)
+    int? DeclinedReofferDays, int? MaxLoadInterpreted = null)
 {
     public override string ToString() => "WhatsAppAssistantLimitsHttpRequest { Content = [REDACTED] }";
 }
@@ -79,7 +79,7 @@ internal static class WhatsAppAssistantAgentRequestMapping
 {
     public static UpdateWhatsAppAssistantAgentRequest Map(UpdateWhatsAppAssistantAgentHttpRequest request) => new(request.ExpectedRevision,
         request.OriginalCulture, Map(request.Profile)!, request.Cases?.Select(Map).ToArray()!, Map(request.Fallback)!, Map(request.Limits)!,
-        request.SupportCaseActive);
+        request.SupportCaseActive, request.Limits?.MaxLoadInterpreted);
 
     private static WhatsAppAssistantProfile? Map(WhatsAppAssistantProfileHttpRequest? profile) => profile is null ? null
         : new(profile.Name, profile.Introduction, profile.Tone, profile.Does, profile.DoesNot, Map(profile.HandoffMessage)!);
