@@ -24,4 +24,18 @@ public sealed class AssistantTextsTests
     [Fact]
     public void A_failure_code_without_its_text_keeps_the_provider_unavailable_text() =>
         Assert.Equal(AssistantTexts.Get("Ai.Assistant.ProviderUnavailable"), AssistantTexts.Get("Ai.Assistant.Missing", "es"));
+
+    [Theory]
+    [InlineData("es", "texto plano", "Markdown")]
+    [InlineData("en", "plain text", "Markdown")]
+    public void Home_v2_instructions_require_plain_text_without_markdown(string culture, string plainText, string markdown)
+    {
+        var system = AssistantTexts.Prompt("Prompt.SystemV2", culture);
+        var terminal = AssistantTexts.Prompt("Prompt.TerminalAnswerV2Description", culture);
+
+        Assert.Contains(plainText, system, StringComparison.Ordinal);
+        Assert.Contains(markdown, system, StringComparison.Ordinal);
+        Assert.Contains(plainText, terminal, StringComparison.Ordinal);
+        Assert.Contains(markdown, terminal, StringComparison.Ordinal);
+    }
 }
