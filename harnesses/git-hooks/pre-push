@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+remote_name="${1:-origin}"
+
+resolve_terms_file() {
+  if [[ -n "${ARQUITECTURABASE_CLIENT_TERMS_FILE:-}" ]]; then
+    printf '%s\n' "$ARQUITECTURABASE_CLIENT_TERMS_FILE"
+    return
+  fi
+
+  local xdg_base="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
+  local xdg_candidate="${xdg_base}/arquitecturabase/client-terms.txt"
+  if [[ -f "$xdg_candidate" ]]; then
+    printf '%s\n' "$xdg_candidate"
+    return
+  fi
+
+  if [[ -n "${USERPROFILE:-}" ]]; then
+    local win_home="${USERPROFILE//\\//}"
+    local win_candidate="${win_home}/.arquitecturabase/client-terms.txt"
+    if [[ -f "$win_candidate" ]]; then
+      printf '%s\n' "$win_candidate"
+      return
+    fi
+  fi
+
+  printf '%s\n' "$xdg_candidate"
+}
+
+terms_file="$(resolve_terms_file)"
+if [[ "$terms_file" =~ ^[A-Za-z]:\\ ]]; then
+  terms_file="${terms_file//\\//}"
+fi
+
+if [[ ! -f "$terms_file" || ! -r "$terms_file" ]]; then
+  printf 'pre-push: client terms list not found at %s. Create it outside the repository before pushing.\n' "$terms_file" >&2
+  exit 1
+fi
+
+declare -a terms=()
+declare -a term_lines=()
+line_no=0
+while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+  line_no=$((line_no + 1))
+  if [[ "$line_no" -eq 1 ]]; then
+    raw_line="${raw_line#$'\xef\xbb\xbf'}"
+  fi
+  line="${raw_line%$'\r'}"
+  trimmed="${line#"${line%%[![:space:]]*}"}"
+  trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+  if [[ -z "$trimmed" || "$trimmed" == \#* ]]; then
+    continue
+  fi
+  terms+=("$trimmed")
+  term_lines+=("$line_no")
+done < "$terms_file"
+
+if [[ "${#terms[@]}" -eq 0 ]]; then
+  printf 'pre-push: client terms list at %s has no active terms.\n' "$terms_file" >&2
+  exit 1
+fi
+
+payload_file="$(mktemp)"
+commits_file="$(mktemp)"
+trap 'rm -f "$payload_file" "$commits_file"' EXIT
+
+check_commit() {
+  local commit="$1"
+  git show -s --format=%B "$commit" > "$payload_file"
+  git diff-tree --root --no-commit-id -r --name-only --diff-filter=ACMR "$commit" >> "$payload_file"
+  git show --root --format= --unified=0 --no-color --src-prefix=a/ --dst-prefix=b/ --text "$commit" \
+    | awk '/^\+\+\+ (b\/|\/dev\/null)/ { next } /^\+/ { print substr($0, 2) }' >> "$payload_file"
+
+  local i
+  for i in "${!terms[@]}"; do
+    if grep -qiF -- "${terms[$i]}" "$payload_file"; then
+      printf 'pre-push: blocked commit %s (matched client term at line %s of %s).\n' \
+        "$commit" "${term_lines[$i]}" "$terms_file" >&2
+      exit 1
+    fi
+  done
+}
+
+while read -r local_ref local_oid remote_ref remote_oid; do
+  local_oid="${local_oid%$'\r'}"
+  remote_oid="${remote_oid%$'\r'}"
+  if [[ -z "${local_oid:-}" || "$local_oid" =~ ^0+$ ]]; then
+    continue
+  fi
+
+  if [[ -z "${remote_oid:-}" || "$remote_oid" =~ ^0+$ ]] || ! git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
+    git rev-list "$local_oid" --not --remotes="$remote_name" > "$commits_file"
+  else
+    git rev-list "${remote_oid}..${local_oid}" > "$commits_file"
+  fi
+
+  while IFS= read -r commit; do
+    [[ -z "$commit" ]] && continue
+    check_commit "$commit"
+  done < "$commits_file"
+done
+
+exit 0

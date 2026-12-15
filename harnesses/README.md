@@ -52,6 +52,8 @@ El motor no escribe directamente: trabaja en lectura y devuelve cambios propuest
 harnesses/
 ├─ AGENTS.md y CLAUDE.md       reglas comunes de estas herramientas
 ├─ README.md                  esta explicación
+├─ git-hooks/
+│  └─ pre-push                guarda local antes de subir contra términos de clientes fuera del repo
 ├─ shared/
 │  ├─ core.mjs                controles y aplicación documental
 │  └─ engines/
@@ -78,6 +80,7 @@ harnesses/
 | [shared/engines/codex.mjs](shared/engines/codex.mjs) | Construye `codex exec` en lectura y obtiene su respuesta JSON. |
 | [shared/engines/claude.mjs](shared/engines/claude.mjs) | Construye `claude -p` con herramientas de lectura y extrae `structured_output`. |
 | [documentation/tests](documentation/tests/) | Repositorios temporales y respuestas simuladas para probar el código del arnés sin modelos. |
+| [git-hooks/pre-push](git-hooks/pre-push) | Chequeo local previo al `git push` contra una lista privada de nombres de clientes ubicada fuera del repositorio. |
 
 La coordinación está en JavaScript para compartir inventario, parsers, procesos y tests con
 Node ya instalado por el front. PowerShell conserva una entrada breve que podés ejecutar
@@ -106,6 +109,16 @@ los adaptadores cuando sus permisos/contrato sean compatibles. No crees carpetas
 para tareas todavía no implementadas.
 
 Reglas y detalle del primer arnés: [auditor documental](documentation/README.md).
+
+## Guarda local `pre-push` (producto genérico)
+
+[`git-hooks/pre-push`](git-hooks/pre-push) evita publicar por accidente nombres, dominios o identificadores de clientes reales en un repositorio público. No se activa solo; habilitalo una vez en cada clon local:
+
+```powershell
+git config core.hooksPath harnesses/git-hooks
+```
+
+La lista de términos nunca vive dentro del repositorio: el hook la lee de `${ARQUITECTURABASE_CLIENT_TERMS_FILE}` o, por defecto, de `${XDG_CONFIG_HOME:-~/.config}/arquitecturabase/client-terms.txt` (con respaldo en `%USERPROFILE%\.arquitecturabase\client-terms.txt` en Git Bash de Windows), un término por línea (ignora líneas vacías y comentarios con `#`). Si el archivo no existe o no tiene términos activos, el push falla cerrado; si un mensaje de commit o una línea añadida coincide sin distinguir mayúsculas, bloquea el push indicando el commit y el número de línea del archivo local sin imprimir el término.
 
 ## Carril para lo pesado
 
