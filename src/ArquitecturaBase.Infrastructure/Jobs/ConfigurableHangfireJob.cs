@@ -47,7 +47,8 @@ internal abstract class ConfigurableHangfireJob<TJob>(IServiceScopeFactory scope
                 ScheduledJobPolicy policy;
                 await using (var scope = ScopeFactory.CreateAsyncScope())
                 {
-                    var settings = await scope.ServiceProvider.GetRequiredService<ISystemSettingsRepository>().GetAsync(ct);
+                    var repository = scope.ServiceProvider.GetService<ISystemSettingsRepository>();
+                    var settings = repository is null ? null : await repository.GetAsync(ct);
                     policy = settings?.ScheduleFor(JobId) ?? ScheduledJobPolicy.Default;
                 }
 

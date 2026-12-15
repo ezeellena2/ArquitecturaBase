@@ -26,6 +26,7 @@ public sealed class OpenApiTests(ApiFactory factory)
     // (ControllerResultExtensions.ToAcceptedResult). Es la única respuesta de éxito de /api, fuera de los 204, sin esquema.
     private static readonly HashSet<string> AcceptedWithoutBody = new(StringComparer.Ordinal)
     {
+        "POST /api/settings/jobs/{jobId}/run",
         "POST /api/users/{id}/invitation",
     };
 

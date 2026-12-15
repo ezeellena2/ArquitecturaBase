@@ -23,6 +23,7 @@ public sealed class CachedSingletonAndConditionalGetTests(ApiFactory factory)
     private static readonly Dictionary<string, string> DirectReads = new(StringComparer.Ordinal)
     {
         ["/api/settings"] = "El editor de Configuración trae la fila con su revisión para el 409; lo abre sólo quien la administra.",
+        ["/api/settings/jobs"] = "El editor de Tareas automáticas trae la fila con su revisión para el 409; lo abre sólo quien la administra.",
     };
 
     private static readonly string[] SingletonTables =

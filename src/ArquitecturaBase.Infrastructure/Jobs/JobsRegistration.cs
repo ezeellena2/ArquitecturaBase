@@ -64,7 +64,11 @@ internal static class JobsRegistration
             provider => provider.GetRequiredService<QueuedDeliveriesRetentionJob>()));
         services.AddSingleton<HangfireRecurringJobRegistrar>();
         services.AddSingleton<IScheduledJobsRuntime>(provider => provider.GetRequiredService<HangfireRecurringJobRegistrar>());
-        services.ConfigureWolverine(options => options.Discovery.IncludeType<ScheduledJobsChangedHandler>());
+        services.ConfigureWolverine(options =>
+        {
+            options.Discovery.IncludeType<ScheduledJobsChangedHandler>();
+            options.CodeGeneration.AlwaysUseServiceLocationFor<IScheduledJobsRuntime>();
+        });
 
         if (configuration.GetValue("Hangfire:RunServerInBackground", true))
         {
