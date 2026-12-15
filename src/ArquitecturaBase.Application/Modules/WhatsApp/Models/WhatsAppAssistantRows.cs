@@ -23,6 +23,8 @@ public sealed record WhatsAppAssistantSourceRow(Guid Id, Guid ContactId, string 
     /// <summary>Task 9 of the documents: the read document the request carries, the message's own or the contiguous one, as a spreadsheet.</summary>
     public WhatsAppAssistantDocumentRow? Document {get;init;}
     public WhatsAppAssistantSourceState State {get;init;}
+    /// <summary>AB-338, E4: the id of the button a tap touched, which the server decodes without the model; null for any other message.</summary>
+    public string? ReplyId {get;init;}
     public override string ToString() => "WhatsAppAssistantSourceRow { Content = [REDACTED] }";
 }
 

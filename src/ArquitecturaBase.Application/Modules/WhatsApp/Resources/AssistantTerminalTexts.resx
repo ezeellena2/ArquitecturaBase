@@ -154,4 +154,12 @@
   <data name="LoadNotTaken" xml:space="preserve"><value>No tomé lo que dijiste para *{0}*. {1}</value></data>
   <data name="LoadAskCancel" xml:space="preserve"><value>¿Querés cancelar *{0}*? Si es así, tocá «Cancelar» abajo; si no, seguimos con la carga.</value></data>
   <data name="LoadOtherForm" xml:space="preserve"><value>Para empezar otro formulario, primero cancelá *{0}* con «Cancelar» abajo: no mezclo los datos de los dos.</value></data>
+  <data name="LoadSavedLink" xml:space="preserve"><value>Listo: guardé *{0}*. La ves en la app: {1}</value></data>
+  <data name="LoadSavedNumber" xml:space="preserve"><value>Listo: guardé *{0}*.</value></data>
+  <data name="LoadAwaitingApproval" xml:space="preserve"><value>Queda por aprobar.</value></data>
+  <data name="LoadCancelledNamed" xml:space="preserve"><value>Cancelé la carga de *{0}*. No se guardó nada.</value></data>
+  <data name="LoadExpiredNamedOneHour" xml:space="preserve"><value>La carga de *{0}* venció porque pasó 1 hora sin cambios. No se guardó nada. Si querés, contame de nuevo y la empezamos.</value></data>
+  <data name="LoadExpiredNamedHours" xml:space="preserve"><value>La carga de *{0}* venció porque pasaron {1} horas sin cambios. No se guardó nada. Si querés, contame de nuevo y la empezamos.</value></data>
+  <data name="LoadVersionMoved" xml:space="preserve"><value>El formulario se actualizó, así que todavía no guardé la respuesta.</value></data>
+  <data name="LoadStart" xml:space="preserve"><value>Vamos a cargar *{0}*.</value></data>
 </root>

@@ -57,7 +57,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         message.Kind==WhatsAppMessageKind.Audio && message.AudioContentExpiresAtUtc<message.OccurredAtUtc.AddDays(days)
             ? message.AudioContentExpiresAtUtc!.Value : message.OccurredAtUtc.AddDays(days))
         {CapturedRecordId=message.Kind==WhatsAppMessageKind.FlowReply?message.FlowRecordId:null,WaMessageId=message.WaMessageId,AssistantProcessedAtUtc=message.AssistantProcessedAtUtc,
-            Kind=message.Kind,InboundSequence=message.InboundSequence,
+            Kind=message.Kind,InboundSequence=message.InboundSequence,ReplyId=message.Kind==WhatsAppMessageKind.ButtonReply?message.ReplyId:null,
             Spreadsheet=message.Kind==WhatsAppMessageKind.Spreadsheet && message.SpreadsheetState==WhatsAppSpreadsheetState.Stored && message.SpreadsheetStorageKey!=null
                 && message.SpreadsheetSize!=null && message.SpreadsheetCopySha256!=null && message.SpreadsheetPreparedJson!=null
                 ? new WhatsAppAssistantSpreadsheetRow(message.Id,message.SpreadsheetStorageKey,OrEmpty(message.SpreadsheetFileName),message.SpreadsheetSize.Value,
@@ -600,7 +600,9 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             && db.Set<WhatsAppOutgoingMessage>().Any(outgoing=>
                 // A summary of a form or catalog to build (its own outgoing with buttons) is not an offer (IA3-A).
                 // W1-A: a send with a location opens with its request, which is the offer; its later Flow is not another one.
-                (outgoing.Id==reference.OutgoingId && (outgoing.Kind==WhatsAppOutgoingMessageKind.Flow || outgoing.Kind==WhatsAppOutgoingMessageKind.LocationRequest)
+                // AB-338, B1: a load that starts from the proposal of a form is the offer too, by the first message that names its form.
+                (outgoing.Id==reference.OutgoingId && (outgoing.Kind==WhatsAppOutgoingMessageKind.Flow || outgoing.Kind==WhatsAppOutgoingMessageKind.LocationRequest
+                        || reference.DefinitionId!=null)
                     || outgoing.Id==reference.QuestionOutgoingId && outgoing.Kind==WhatsAppOutgoingMessageKind.QuickReplies)
                 && outgoing.Origin==WhatsAppMessageOrigin.Assistant
                 && outgoing.State!=WhatsAppOutgoingMessageState.Failed && outgoing.RequestedAtUtc>=fromUtc && outgoing.RequestedAtUtc<toUtc),ct);

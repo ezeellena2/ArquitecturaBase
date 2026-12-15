@@ -219,4 +219,24 @@ public sealed class WhatsAppConversationalLoadTextPolicyTests
         Assert.Contains("*Pregunta 119*", string.Join(' ', messages.Select(message => message.Body)));
         Assert.Equal(3, messages[^1].Buttons!.Count);
     }
+
+    // AB-338, E4 (B3): the texts of a load that ended, as the design says them.
+    [Theory]
+    [InlineData("es", true, false, "Listo: guardé *INC-000042*. La ves en la app: https://app.example/formularios/x/respuestas/y")]
+    [InlineData("es", true, true, "Listo: guardé *INC-000042*. La ves en la app: https://app.example/formularios/x/respuestas/y Queda por aprobar.")]
+    [InlineData("es", false, true, "Listo: guardé *INC-000042*. Queda por aprobar.")]
+    [InlineData("en", true, true, "Done: I saved *INC-000042*. You can see it in the app: https://app.example/formularios/x/respuestas/y It is waiting for approval.")]
+    public void A_saved_response_is_named_by_its_number_with_where_the_app_shows_it_and_its_approval(string culture, bool linked, bool awaiting, string expected) =>
+        Assert.Equal(expected, WhatsAppConversationalLoadReplyPolicy.Saved(new("INC-000042", "/formularios/x/respuestas/y", awaiting), 42,
+            linked ? new Uri("https://app.example/") : null, culture));
+
+    [Fact]
+    public void A_load_cancelled_or_expired_names_its_form()
+    {
+        Assert.Equal("Cancelé la carga de *Reporte de incidencia*. No se guardó nada.", WhatsAppConversationalLoadReplyPolicy.Cancelled("Reporte de incidencia", "es"));
+        Assert.Equal("La carga de *Reporte de incidencia* venció porque pasaron 24 horas sin cambios. No se guardó nada. Si querés, contame de nuevo y la empezamos.",
+            WhatsAppConversationalLoadReplyPolicy.Expired(24, "es", "Reporte de incidencia"));
+        Assert.Equal("The load of *Incident report* expired because 1 hour passed without changes. Nothing was saved. If you want, tell me again and we start it over.",
+            WhatsAppConversationalLoadReplyPolicy.Expired(1, "en", "Incident report"));
+    }
 }

@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Formatting;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
+using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -18,7 +21,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// person can no longer be answered there (another account), the notice goes to the number, as support's (Fase 7). It never saves.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAccessPolicy access, IWhatsAppAssistantRepository requests,
-    WhatsAppAssistantAutomaticPolicy automatic, IWhatsAppSendQueue sendQueue, IPhoneNumberParser phoneNumbers, TimeProvider clock)
+    WhatsAppAssistantAutomaticPolicy automatic, IWhatsAppSendQueue sendQueue, IPhoneNumberParser phoneNumbers, IPublicOrigin origin, TimeProvider clock)
 {
     /// <summary>
     /// Answers the tap with the text in the load's language (the account's, without a load) and the business's zone; false when it is
@@ -27,18 +30,35 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     public async Task<bool> ReplyAsync(WhatsAppContact contact, Guid tapId, string? culture, Func<string, string, string> body,
         CancellationToken cancellationToken)
     {
-        if (contact.Mode != WhatsAppConversationMode.Assistant || contact.WaId is null) return false;
+        if (await ReferAsync(contact, tapId, cancellationToken) is not ({ } row, { } context)) return false;
+        return Answer(contact, row, context, culture, body);
+    }
+
+    /// <summary>Answers on a reference of <see cref="ReferAsync"/> with the text, in the load's language and the business's zone.</summary>
+    public bool Answer(WhatsAppContact contact, WhatsAppAssistantRequest row, AssistantChannelContext context, string? culture, Func<string, string, string> body)
+    {
+        var language = culture ?? context.Culture;
+        return automatic.AcceptTerminal(contact, row, new WhatsAppAssistantTerminalResponse(row.RequestId, body(language, context.TimeZoneId), language))
+            ? true : throw new InvalidOperationException("The WhatsApp assistant did not take the load's reply; the tap stays pending for the next round.");
+    }
+
+    /// <summary>
+    /// The reference that answers a tap, added pending, with the context as it is captured now; null when it is not answered (manual, no
+    /// account, already answered). CC-D10 answers on it with the load's own messages.
+    /// </summary>
+    public async Task<(WhatsAppAssistantRequest Row, AssistantChannelContext Context)?> ReferAsync(WhatsAppContact contact, Guid tapId,
+        CancellationToken cancellationToken)
+    {
+        if (contact.Mode != WhatsAppConversationMode.Assistant || contact.WaId is null) return null;
         var captured = await access.CaptureAsync(contact, null, cancellationToken);
         if (captured.IsFailure || captured.Value.Context.SubjectUserId is not { } subject
-            || await requests.GetBySourceAsync(contact.Id, tapId, WhatsAppAssistantRequestKind.Automatic, cancellationToken) is not null) return false;
+            || await requests.GetBySourceAsync(contact.Id, tapId, WhatsAppAssistantRequestKind.Automatic, cancellationToken) is not null) return null;
         var context = captured.Value.Context;
-        var language = culture ?? context.Culture;
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tapId, subject, subject, WhatsAppAssistantRequestKind.Automatic,
             contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(context, JsonSerializerOptions.Web), nowUtc, nowUtc.AddDays(1));
         requests.Add(row);
-        return automatic.AcceptTerminal(contact, row, new WhatsAppAssistantTerminalResponse(row.RequestId, body(language, context.TimeZoneId), language))
-            ? true : throw new InvalidOperationException("The WhatsApp assistant did not take the load's reply; the tap stays pending for the next round.");
+        return (row, context);
     }
 
     /// <summary>
@@ -62,9 +82,30 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     public static string Text(string key, string culture, params object[] values) =>
         values.Length == 0 ? AssistantTerminalTexts.Get(key, culture) : DisplayNumbers.Format(culture, AssistantTerminalTexts.Get(key, culture), values);
 
-    /// <summary>CC-D8: the notice names the sealed time.</summary>
-    public static string Expired(int hours, string culture) =>
-        hours == 1 ? Text("LoadExpiredOneHour", culture) : Text("LoadExpiredHours", culture, hours);
+    /// <summary>CC-D8: the notice names the sealed time and, when its owner gives it, the form (B3).</summary>
+    public static string Expired(int hours, string culture, string? form = null) => form is null
+        ? hours == 1 ? Text("LoadExpiredOneHour", culture) : Text("LoadExpiredHours", culture, hours)
+        : hours == 1 ? Text("LoadExpiredNamedOneHour", culture, form) : Text("LoadExpiredNamedHours", culture, form, hours);
+
+    /// <summary>B3: a load cancelled, naming its form when its owner gives it.</summary>
+    public static string Cancelled(string? form, string culture) =>
+        form is null ? Text("LoadCancelled", culture) : Text("LoadCancelledNamed", culture, form);
+
+    /// <summary>
+    /// B3: a saved response by its number as the form shows it, with the address of the app where it is seen (none without a public
+    /// origin) and whether it waits for an approval. Without what the owner says of it, its bare number. A number is an identifier: it
+    /// goes as text, without thousands.
+    /// </summary>
+    public string Saved(StructuredRecordPresentation? saved, long number, string culture) => Saved(saved, number, origin.Value, culture);
+
+    public static string Saved(StructuredRecordPresentation? saved, long number, Uri? appOrigin, string culture)
+    {
+        if (saved is null) return Text("LoadSaved", culture, number.ToString(CultureInfo.InvariantCulture));
+        var said = appOrigin is { } publicOrigin
+            ? Text("LoadSavedLink", culture, saved.Number, new Uri(publicOrigin, saved.AppPath.TrimStart('/')).AbsoluteUri)
+            : Text("LoadSavedNumber", culture, saved.Number);
+        return saved.AwaitingApproval ? said + " " + Text("LoadAwaitingApproval", culture) : said;
+    }
 
     /// <summary>The owner's reason, as its errors say it, or a generic text when it has none in that language.</summary>
     public static string NotSaved(string? code, string culture) =>

@@ -115,6 +115,7 @@ internal sealed class WhatsAppConversationRepository(ApplicationDbContext dbCont
     }
 
     public void Add(WhatsAppReadState state) => dbContext.Set<WhatsAppReadState>().Add(state);
+    public void Add(WhatsAppConversationalLoad load) => dbContext.Set<WhatsAppConversationalLoad>().Add(load);
     public void Add(WhatsAppOutgoingMessage outgoing)
     {
         // ADR 0039 (MW2d, H11): the outgoing of the contact hears of the send in the same unit of work: whoever adds one cannot forget it.

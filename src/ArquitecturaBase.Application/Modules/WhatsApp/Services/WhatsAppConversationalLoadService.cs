@@ -25,7 +25,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// </summary>
 internal sealed class WhatsAppConversationalLoadService(IWhatsAppAssistantReader reader, IWhatsAppConversationalLoadReader loads,
     IWhatsAppConversationalLoadStateService state, IStructuredRecordSink records, WhatsAppConversationalLoadFilePolicy files,
-    ILogger<WhatsAppConversationalLoadService> logger) : IWhatsAppConversationalLoadService
+    WhatsAppConversationalLoadReadingPolicy readings, ILogger<WhatsAppConversationalLoadService> logger) : IWhatsAppConversationalLoadService
 {
     /// <summary>The owner's refusal of a version no longer conversed (the plan's rule 5 and CC-D10 name it): another may be conversed now.</summary>
     internal const string ConversationUnavailableCode = "Forms.Record.ConversationUnavailable";
@@ -76,6 +76,12 @@ internal sealed class WhatsAppConversationalLoadService(IWhatsAppAssistantReader
             ? await records.FindConversationMoveAsync(load.DefinitionId, load.VersionId, load.Values,
                 [.. load.Files.Select(file => file.FieldId).Distinct()], cancellationToken)
             : null;
-        return await state.CompleteAsync(load.ContactId, new(load.LoadId, load.ReceiptId, capture, move), cancellationToken);
+        // And what Formularios makes of the load in it, so the answer asks what is new or shows the summary again.
+        var moved = move is null || await loads.FindActiveAsync(load.ContactId, cancellationToken) is not { } active || active.LoadId != load.LoadId ? null
+            : await readings.ProposeAsync(active with
+            {
+                VersionId = move.VersionId, Values = move.Answers, Files = [.. active.Files.Where(file => move.FileTypes.ContainsKey(file.FieldId))],
+            }, [], cancellationToken);
+        return await state.CompleteAsync(load.ContactId, new(load.LoadId, load.ReceiptId, capture, move) { Moved = moved }, cancellationToken);
     }
 }

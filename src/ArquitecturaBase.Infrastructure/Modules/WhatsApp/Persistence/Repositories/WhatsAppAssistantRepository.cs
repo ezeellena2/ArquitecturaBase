@@ -16,6 +16,10 @@ internal sealed class WhatsAppAssistantRepository(ApplicationDbContext db) : IWh
         if(row is not null) await db.Entry(row).ReloadAsync(ct);
         return row;
     }
+    // Under the lock of the contact, which every writer of its references takes first.
+    public Task<int> CountActionsAsync(Guid contactId,Guid sourceMessageId,CancellationToken ct)=>
+        db.Set<WhatsAppAssistantRequest>().CountAsync(row=>row.ContactId==contactId && row.SourceMessageId==sourceMessageId
+            && row.Kind==WhatsAppAssistantRequestKind.Automatic && row.ActionOrdinal>0,ct);
     public async Task<WhatsAppAssistantRequest?> GetBySourceAsync(Guid contactId,Guid sourceMessageId,WhatsAppAssistantRequestKind kind,CancellationToken ct)
     {
         db.RequireTransaction();

@@ -25,6 +25,9 @@ public sealed record WhatsAppConversationalLoadCaptureRow(Guid LoadId, Guid Cont
 public sealed record WhatsAppConversationalLoadOutcome(Guid LoadId, Guid ReceiptId, StructuredRecordCaptureResponse Capture,
     StructuredConversationVersionMove? Move)
 {
+    /// <summary>CC-D10: what Formularios makes of the load in the version it moves to; null when it could not say.</summary>
+    public StructuredConversationProposal? Moved { get; init; }
+
     public override string ToString() => "WhatsAppConversationalLoadOutcome { Content = [REDACTED] }";
 }
 

@@ -67,5 +67,18 @@ public static class WhatsAppConversationalLoadIntents
 public sealed record WhatsAppConversationalLoadTurnPlan(Guid ProposalId, WhatsAppConversationalLoadProposalPayload Payload,
     StructuredConversationProposal? Proposal, IReadOnlyDictionary<Guid, string> Heard, IReadOnlySet<Guid> Said, string? Written = null)
 {
+    /// <summary>B3: the name of the form, which cancelling and expiring say; null when its owner did not give it.</summary>
+    public string? Form { get; init; }
+
     public override string ToString() => "WhatsAppConversationalLoadTurnPlan { Content = [REDACTED] }";
+}
+
+/// <summary>
+/// B1: a load that starts from the proposal of a form conversed: the form and version, the conversation's language, the form's proposal
+/// (it names the offer of the day), what Formularios made of its values, and what the person wrote, against which they are checked (CC-D4).
+/// </summary>
+public sealed record WhatsAppConversationalLoadStart(Guid DefinitionId, Guid VersionId, string Culture, Guid ProposalId,
+    StructuredConversationProposal Made, string? Said)
+{
+    public override string ToString() => "WhatsAppConversationalLoadStart { Content = [REDACTED] }";
 }

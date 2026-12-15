@@ -46,6 +46,23 @@ public sealed class WhatsAppConversationalLoadTurnTests
         Assert.Throws<ArgumentException>(() => WhatsAppAssistantRequest.CreateAction(first, Guid.CreateVersion7(), 3, Now));
     }
 
+    // Review of 2026-12-14: the note of a load cancelled with words takes the message's next free ordinal, and what the same message
+    // answers when it is interpreted again goes after it, up to its own cap.
+    [Fact]
+    public void The_answer_of_a_message_interpreted_again_goes_after_the_ordinals_its_note_took()
+    {
+        var first = Automatic();
+
+        var note = WhatsAppAssistantRequest.CreateLoadMessage(first, Guid.CreateVersion7(), 1, Now);
+        var last = WhatsAppAssistantRequest.CreateLoadMessage(first, Guid.CreateVersion7(), 6, Now, taken: 1);
+        var action = WhatsAppAssistantRequest.CreateAction(first, Guid.CreateVersion7(), 3, Now, taken: 1);
+
+        Assert.Equal((1, 6, 3), (note.ActionOrdinal, last.ActionOrdinal, action.ActionOrdinal));
+        Assert.Throws<ArgumentException>(() => WhatsAppAssistantRequest.CreateLoadMessage(first, Guid.CreateVersion7(), 1, Now, taken: 1));
+        Assert.Throws<ArgumentException>(() => WhatsAppAssistantRequest.CreateLoadMessage(first, Guid.CreateVersion7(), 7, Now, taken: 1));
+        Assert.Throws<ArgumentException>(() => WhatsAppAssistantRequest.CreateAction(first, Guid.CreateVersion7(), 4, Now, taken: 1));
+    }
+
     [Fact]
     public void After_cancelling_the_same_reference_is_interpreted_again_with_another_operation_and_context()
     {

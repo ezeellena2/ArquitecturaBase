@@ -97,6 +97,8 @@ internal sealed class WhatsAppAssistantSuggestionFixture
         public Dictionary<Guid,IReadOnlyList<Guid>> SessionOutgoings {get;}=[];
         public Task<WhatsAppAssistantRequest?> GetBySessionAsync(Guid contactId,Guid sessionId,CancellationToken ct)=>Task.FromResult(Rows.FirstOrDefault(row=>row.ContactId==contactId
             && row.OutgoingId is {} outgoingId && SessionOutgoings.TryGetValue(sessionId,out var outgoings) && outgoings.Contains(outgoingId)));
+        public Task<int> CountActionsAsync(Guid contactId,Guid sourceMessageId,CancellationToken ct)=>Task.FromResult(Rows.Count(row=>row.ContactId==contactId
+            && row.SourceMessageId==sourceMessageId && row.Kind==WhatsAppAssistantRequestKind.Automatic && row.ActionOrdinal>0));
         public void Add(WhatsAppAssistantRequest row)=>Rows.Add(row);
     }
     public sealed class Operations(FakeUnitOfWork transaction) : IAssistantOperations
@@ -134,6 +136,7 @@ internal sealed class WhatsAppAssistantSuggestionFixture
         public Task<WhatsAppOutgoingMessage?> GetNextPendingAsync(Guid contactId, DateTime waitingSinceUtc, CancellationToken ct)=>throw new NotSupportedException();
         public Task<IReadOnlyList<WhatsAppOutgoingMessage>> ListExpiredSendingAsync(Guid contactId, DateTime cutoff,CancellationToken ct)=>throw new NotSupportedException();
         public void Add(WhatsAppReadState row)=>throw new NotSupportedException();
+        public void Add(WhatsAppConversationalLoad row)=>Load=row;
         public void Add(WhatsAppOutgoingMessage row)=>Outgoing.Add(row);
     }
 }

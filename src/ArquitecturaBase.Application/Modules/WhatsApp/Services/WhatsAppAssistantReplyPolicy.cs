@@ -226,13 +226,15 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 _ => true,
             }))
             return WhatsAppAssistantErrors.StateConflict;
+        // AB-338, CC-D6: after the note of a load cancelled with words, the same message's reply goes after it.
+        var taken = plan.Steps.Count > 1 ? await requests.CountActionsAsync(first.ContactId, first.SourceMessageId, ct) : 0;
         for (var index = 0; index < plan.Steps.Count; index++)
         {
             var step = plan.Steps[index];
             var row = first;
             if (index > 0)
             {
-                row = WhatsAppAssistantRequest.CreateAction(first, Guid.CreateVersion7(), index, nowUtc);
+                row = WhatsAppAssistantRequest.CreateAction(first, Guid.CreateVersion7(), taken + index, nowUtc, taken);
                 requests.Add(row);
             }
 

@@ -120,15 +120,19 @@ public sealed partial class WhatsAppAssistantRequest : Entity
     /// <summary>AB-338 (decision of 2026-12-14): a load's summary goes in up to six messages, five texts and the one with the buttons.</summary>
     public const int MaxLoadMessages = 6;
 
-    public static WhatsAppAssistantRequest CreateAction(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc) =>
-        CreateAction(first, requestId, ordinal, nowUtc, MaxActions);
+    /// <summary>
+    /// Another action of the same reply. <paramref name="taken"/> is how many ordinals the message took before this reply (AB-338, CC-D6:
+    /// the note of a load cancelled with words, when the same message is interpreted again), so the reply's own go after them.
+    /// </summary>
+    public static WhatsAppAssistantRequest CreateAction(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc, int taken = 0) =>
+        CreateAction(first, requestId, ordinal, nowUtc, MaxActions, taken);
 
     /// <summary>
     /// AB-338: another message of the same answer of a load (the parts of a long summary or the question after its text), a reference
     /// of its own like another action of a reply. The general turn keeps its three actions.
     /// </summary>
-    public static WhatsAppAssistantRequest CreateLoadMessage(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc) =>
-        CreateAction(first, requestId, ordinal, nowUtc, MaxLoadMessages);
+    public static WhatsAppAssistantRequest CreateLoadMessage(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc, int taken = 0) =>
+        CreateAction(first, requestId, ordinal, nowUtc, MaxLoadMessages, taken);
 
     /// <summary>
     /// AB-338, CC-D6 (decision of 2026-12-14): after the load was cancelled with words, the same message is interpreted again with the
@@ -145,12 +149,14 @@ public sealed partial class WhatsAppAssistantRequest : Entity
         return true;
     }
 
-    private static WhatsAppAssistantRequest CreateAction(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc, int limit)
+    private static WhatsAppAssistantRequest CreateAction(WhatsAppAssistantRequest first, Guid requestId, int ordinal, DateTime nowUtc, int limit,
+        int taken)
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentOutOfRangeException.ThrowIfEqual(requestId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfNegative(taken);
         if (first.ActionOrdinal != 0 || first.Kind != WhatsAppAssistantRequestKind.Automatic || first.ContextJson is null || first.ActorUserId is null
-            || ordinal < 1 || ordinal >= limit || nowUtc >= first.ContentExpiresAtUtc)
+            || ordinal <= taken || ordinal >= limit + taken || nowUtc >= first.ContentExpiresAtUtc)
             throw new ArgumentException("Another action belongs to the first automatic reference of the same reply, while its content lives.", nameof(first));
         return new()
         {

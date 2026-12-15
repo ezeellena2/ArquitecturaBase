@@ -29,4 +29,6 @@ public interface IWhatsAppConversationRepository
         Task.FromResult<WhatsAppConversationalLoad?>(null);
     void Add(WhatsAppReadState state);
     void Add(WhatsAppOutgoingMessage outgoing);
+    /// <summary>AB-338, B1: a load that starts from the proposal of a form, under the lock of its contact.</summary>
+    void Add(WhatsAppConversationalLoad load) => throw new NotSupportedException("Only the module's repository starts a load.");
 }

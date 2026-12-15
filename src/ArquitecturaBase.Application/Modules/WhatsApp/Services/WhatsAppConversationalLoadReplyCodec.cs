@@ -24,6 +24,19 @@ public static class WhatsAppConversationalLoadReplyCodec
         return $"{Prefix}{loadId:N}:{revision.ToString(CultureInfo.InvariantCulture)}:{action}";
     }
 
+    /// <summary>An option of a missing question, <c>FORM_LOAD_ANSWER:{load}:{revision}:{place}</c>.</summary>
+    public static bool TryParseAnswer(string? value, out Guid loadId, out long revision, out int place)
+    {
+        loadId = Guid.Empty;
+        revision = 0;
+        place = 0;
+        if (value?.StartsWith(AnswerPrefix, StringComparison.Ordinal) != true) return false;
+        var parts = value[AnswerPrefix.Length..].Split(':');
+        return parts.Length == 3 && Guid.TryParseExact(parts[0], "N", out loadId) && loadId != Guid.Empty
+            && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out revision) && revision >= 1
+            && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out place);
+    }
+
     public static bool TryParse(string? value, out Guid loadId, out long revision, out string action)
     {
         loadId = Guid.Empty;

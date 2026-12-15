@@ -1,4 +1,5 @@
-using System.Globalization;
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -9,10 +10,12 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// <summary>
 /// AB-338: what a tap does with its load, what the owner's answer does with it, and when a confirmation that keeps failing gives up,
 /// in the unit of work of <see cref="WhatsAppConversationalLoadStateService"/> and under its lock of the contact. It never saves nor marks.
-/// The texts go in the load's language.
+/// The texts go in the load's language; what they say of the form (its name, the number of a saved response) is read from its owner,
+/// without values, under the same lock.
 /// </summary>
 internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepository conversations, IWhatsAppSettingsReader settings,
-    WhatsAppConversationalLoadReplyPolicy replies, WhatsAppConversationalLoadFilePolicy files, TimeProvider clock)
+    WhatsAppConversationalLoadReplyPolicy replies, WhatsAppConversationalLoadFilePolicy files, WhatsAppConversationalLoadTurnPolicy turns,
+    IStructuredConversationSource forms, TimeProvider clock)
 {
     /// <summary>The reason a contact is handed to a person when the confirmation of its load gives up.</summary>
     internal const string ConfirmFailedHandoff = "conversationalLoad";
@@ -49,15 +52,17 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         load.Resume();
         // CC-D8: by when the tap arrived, not when it is attended.
         if (load.IsActive && tap.OccurredAtUtc >= load.ExpiresAtUtc) load.Expire(nowUtc);
-        if (load.IsFinished) return await ReplyAsync(contact, tap, load.Culture, Finished(load), ct);
+        if (load.IsFinished) return await ReplyAsync(contact, tap, load.Culture, await FinishedAsync(load, ct), ct);
         // Only the buttons of the latest summary act; one whose receipt was refused is an old one too (rule 6).
         if (revision != load.Revision || load.ReceiptSpent) return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadReplaced", culture), ct);
         if (action == WhatsAppConversationalLoadReplyCodec.Cancel)
         {
             // A confirmation that gave up may have been saved: the text does not say that nothing was.
-            var cancelled = load.ReceiptUncertain ? "LoadCancelledUncertain" : "LoadCancelled";
+            var uncertain = load.ReceiptUncertain;
+            var form = uncertain ? null : await NameAsync(load, ct);
             load.Cancel(null, nowUtc);
-            return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text(cancelled, culture), ct);
+            return await ReplyAsync(contact, tap, load.Culture,
+                (culture, _) => uncertain ? Text("LoadCancelledUncertain", culture) : WhatsAppConversationalLoadReplyPolicy.Cancelled(form, culture), ct);
         }
         if (action == WhatsAppConversationalLoadReplyCodec.Change)
             return await ReplyAsync(contact, tap, load.Culture, (culture, _) => Text("LoadChange", culture), ct);
@@ -101,7 +106,11 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         var linked = contact.UserId == load.ActorUserId && contact.LinkRevision == load.LinkRevision;
         var reply = await SaveAsync(load, outcome, ct);
         if (contact.Mode != WhatsAppConversationMode.Assistant) load.Pause();
-        if (tapId is { } id && linked) await replies.ReplyAsync(contact, id, load.Culture, reply, ct);
+        if (tapId is not { } id || !linked || await replies.ReferAsync(contact, id, ct) is not ({ } row, { } context)) return;
+        // CC-D10: in the version it moved to, what is new is asked, or the summary shown again; the text says it when that cannot go.
+        if (outcome.Moved is { } made && load.State == WhatsAppConversationalLoadState.InProgress && load.VersionId == outcome.Move?.VersionId
+            && await turns.AnswerMovedAsync(contact, row, load, outcome.ReceiptId, made, ct) == WhatsAppConversationalLoadTurnResult.Answered) return;
+        replies.Answer(contact, row, context, load.Culture, reply);
     }
 
     /// <summary>
@@ -125,7 +134,7 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         if (capture is { State: "Completed", RecordId: { } recordId, Number: { } number })
         {
             Expect(load.Confirm(outcome.ReceiptId, recordId, number, nowUtc));
-            return (culture, _) => Saved(number, culture);
+            return (culture, _) => replies.Saved(capture.Presentation, number, culture);
         }
         // The owner could not take it now (not installed, or its storage is off): nothing was saved and the same summary can try again.
         if (capture.ErrorCode is not { } code)
@@ -152,15 +161,31 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         return (culture, zone) => WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, culture, zone);
     }
 
-    // A load that ended says how it ended (its number, cancelled or expired), whatever summary the button was of.
-    private static Func<string, string, string> Finished(WhatsAppConversationalLoad load) => load.State switch
+    // A load that ended says how it ended (its number, cancelled or expired), whatever summary the button was of, naming the form.
+    private async Task<Func<string, string, string>> FinishedAsync(WhatsAppConversationalLoad load, CancellationToken ct)
     {
-        WhatsAppConversationalLoadState.Confirmed when load.RecordNumber is { } number => (culture, _) => Saved(number, culture),
-        WhatsAppConversationalLoadState.Expired => (culture, _) => WhatsAppConversationalLoadReplyPolicy.Expired(load.LifetimeHours, culture),
-        _ when load.ReasonCode == WhatsAppConversationalLoadService.ConversationUnavailableCode =>
-            (culture, _) => WhatsAppConversationalLoadReplyPolicy.NotSaved(load.ReasonCode, culture),
-        _ => (culture, _) => Text("LoadCancelled", culture),
-    };
+        if (load.State == WhatsAppConversationalLoadState.Confirmed && load.RecordNumber is { } number)
+        {
+            var saved = await SavedAsync(load, ct);
+            return (culture, _) => replies.Saved(saved, number, culture);
+        }
+        if (load.ReasonCode == WhatsAppConversationalLoadService.ConversationUnavailableCode && load.State != WhatsAppConversationalLoadState.Expired)
+            return (culture, _) => WhatsAppConversationalLoadReplyPolicy.NotSaved(load.ReasonCode, culture);
+        var form = await NameAsync(load, ct);
+        return load.State == WhatsAppConversationalLoadState.Expired
+            ? (culture, _) => WhatsAppConversationalLoadReplyPolicy.Expired(load.LifetimeHours, culture, form)
+            : (culture, _) => WhatsAppConversationalLoadReplyPolicy.Cancelled(form, culture);
+    }
+
+    // A tap repeated after saving says the same number; its approval, as the response is now.
+    private async Task<StructuredRecordPresentation?> SavedAsync(WhatsAppConversationalLoad load, CancellationToken ct) =>
+        (await forms.ListSavedAsync([load.ReceiptId], load.Culture, ct)).FirstOrDefault(saved => saved.SourceReceiptId == load.ReceiptId) is { } saved
+            ? new(saved.Number, saved.AppPath, saved.State == "PendingApproval") : null;
+
+    // As its strip says it, without reading values.
+    private async Task<string?> NameAsync(WhatsAppConversationalLoad load, CancellationToken ct) =>
+        (await forms.ViewAsync(new StructuredConversationViewRequest(load.DefinitionId, load.VersionId, load.ActorUserId, load.Culture,
+            new Dictionary<string, string>(), new Dictionary<Guid, int>(), WithValues: false), ct))?.Form;
 
     // Answered here: the tap is marked by the caller.
     private async Task<WhatsAppConversationalLoadTapResponse> ReplyAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, string? culture,
@@ -169,9 +194,6 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         await replies.ReplyAsync(contact, tap.Id, culture, body, ct);
         return WhatsAppConversationalLoadTapResponse.Answered;
     }
-
-    // The number of a response is an identifier: it goes as text, without thousands.
-    private static string Saved(long number, string culture) => Text("LoadSaved", culture, number.ToString(CultureInfo.InvariantCulture));
 
     private static string Text(string key, string culture, params object[] values) => WhatsAppConversationalLoadReplyPolicy.Text(key, culture, values);
 

@@ -188,8 +188,9 @@ public sealed class WhatsAppConversationalLoadServiceTests
             State = new(this);
             Sink = new(this);
             var clock = new FakeTimeProvider(new DateTimeOffset(Now));
+            // Without a load in course the owner is never asked what a moved load is (CC-D10).
             Service = new(Reader, Loads, State, Sink, new WhatsAppConversationalLoadFilePolicy(DocumentRows, new FakeWhatsAppSettings(), Store, clock),
-                NullLogger<WhatsAppConversationalLoadService>.Instance);
+                new WhatsAppConversationalLoadReadingPolicy(null!, null!), NullLogger<WhatsAppConversationalLoadService>.Instance);
         }
 
         public static WhatsAppConversationalLoadCaptureRow Capture(IReadOnlyList<WhatsAppConversationalLoadSealedFile>? files = null) =>
