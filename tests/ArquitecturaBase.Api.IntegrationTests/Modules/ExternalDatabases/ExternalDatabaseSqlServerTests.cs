@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using DotNet.Testcontainers.Builders;
@@ -49,8 +50,11 @@ public sealed class ExternalDatabaseSqlServerTests
                     ?? throw new InvalidOperationException("The disposable SQL Server must publish its test port.");
                 binding.HostIP = "127.0.0.1";
             })
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("bash", "-c",
-                "SQLCMDPASSWORD=\"$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -l 2 -b -Q 'SELECT 1'"))
+            .WithWaitStrategy(Wait.ForUnixContainer()
+                .UntilInternalTcpPortIsAvailable(1433)
+                .UntilCommandIsCompleted("bash", "-c",
+                    "SQLCMDPASSWORD=\"$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S tcp:127.0.0.1,1433 -U sa -C -l 5 -b -Q " +
+                    "\"IF (SELECT COUNT(*) FROM sys.databases WHERE name IN (N'master', N'tempdb', N'model', N'msdb') AND state_desc = N'ONLINE') <> 4 THROW 50000, 'System databases are not online yet.', 1;\""))
             .Build();
         await server.StartAsync(cancellationToken);
         var port = server.GetMappedPublicPort(1433);
@@ -65,8 +69,7 @@ public sealed class ExternalDatabaseSqlServerTests
             Pooling = false,
         };
         await using var owner = new SqlConnection(setup.ConnectionString);
-        await owner.OpenAsync(cancellationToken);
-        await ExecuteAsync(owner, "CREATE DATABASE external_databases_test; CREATE DATABASE external_databases_other;", cancellationToken);
+        await OpenAndCreateDatabasesAsync(owner, cancellationToken);
         await ExecuteAsync(owner, $"""
             DECLARE @login sysname;
             DECLARE logins CURSOR LOCAL FAST_FORWARD FOR
@@ -185,6 +188,33 @@ public sealed class ExternalDatabaseSqlServerTests
         forceencryption = 0
 
         """;
+
+    private static async Task OpenAndCreateDatabasesAsync(SqlConnection owner, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (owner.State != ConnectionState.Open)
+                {
+                    await owner.OpenAsync(cancellationToken);
+                }
+
+                await ExecuteAsync(owner, """
+                    IF DB_ID(N'external_databases_test') IS NULL CREATE DATABASE external_databases_test;
+                    IF DB_ID(N'external_databases_other') IS NULL CREATE DATABASE external_databases_other;
+                    """, cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (attempt < 5 && !cancellationToken.IsCancellationRequested
+                && exception is SqlException or InvalidOperationException or IOException)
+            {
+                await owner.CloseAsync();
+                SqlConnection.ClearPool(owner);
+                await Task.Delay(500, cancellationToken);
+            }
+        }
+    }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql, CancellationToken cancellationToken)
     {
