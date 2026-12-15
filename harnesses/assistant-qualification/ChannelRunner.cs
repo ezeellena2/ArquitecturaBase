@@ -99,6 +99,8 @@ internal static class QualificationChannelContexts
         if(entry.OperationKind==QualificationFormsDocuments.Operation) return QualificationFormsDocuments.Resume(entry);
         if(entry.OperationKind is QualificationSupportRequests.Operation or QualificationSupportRequests.ReadingOperation)
             return QualificationSupportRequests.Resume(entry);
+        // channel-form-load: the load's turn of the person's own conversation, as the dispatch sealed it.
+        if(entry.OperationKind==QualificationFormLoads.Operation) return QualificationFormLoads.Resume(entry);
         if(entry.OperationKind=="audio")
         {
             if(entry.ChannelId=="whatsapp-assistant")

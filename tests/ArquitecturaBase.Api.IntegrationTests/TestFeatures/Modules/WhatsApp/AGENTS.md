@@ -51,3 +51,5 @@ FailingFlowReplyStateService (revisión de la tarea 9c) hace fallar la unidad de
 FailingDispatchCoordinator (H3) es el turno por persona con Redis caído: falla las primeras veces como el cliente de Redis y, si se pide, también al liberarlo; WhatsAppFormActionScenario acepta uno propio. No prueba el `FailFast` real ni la espera de 30 s del turno tomado.
 
 CapturingStructuredDocumentRowsChannel es el dueño neutral de las filas de una planilla (VC1-A): contesta lo que fija el escenario, una vez por fuente. CapturingStructuredDocumentChannel es un dueño neutral de la bandeja: dice si algún formulario lee documentos y quién puede cargar, y registra lo que le entrega el canal sin leer la copia ni decidir, sin importar formularios. WhatsAppAssistantInboundFixture suma un documento con su lectura: Get primero, Submit y Complete.
+
+WhatsAppConversationChannelDouble es el canal que carga conversando (AB-338) hasta que WhatsApp registre el suyo en E6: sólo lo registran las composiciones, para publicar por HTTP un formulario sólo conversando. No importa formularios ni decide nada.

@@ -566,6 +566,13 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
   terminar, el cierre de siempre: build sin advertencias, unitarios y arquitectura enteros, integración afectada y escenas del
   front afectadas; evidencia local, calificación del modelo y piloto real por separado; las reglas a `features` y a las
   premisas, y el plan retirado según la guía.
+  - **Preparación offline cerrada el 2026-12-15** ([AB-375](https://ezequielellena0003.atlassian.net/browse/AB-375)), con `IStructuredConversationChannel` sin registrar en producción (I4):
+    - **Arnés de calificación (`channel-form-load`):** 28 casos (21 en español, 7 en inglés) en `harnesses/assistant-qualification`, con `FormLoadOracle`, `FormLoadRunner` y 11 controles en `--self-test` (extracciones múltiples, fechas relativas, correcciones, deducción con `heard`, ambigüedad, cancelar, cancelar y pedir otra cosa, «sí, guardalo» e inyecciones para confirmar).
+    - **Composición de punta a punta (`WhatsAppConversationalLoadCompositionTests`):** formulario sólo conversando creado y publicado por HTTP, webhook firmado, procesadores reales de entrada y salida, motor controlado, Meta simulado y captura real de Formularios: faltantes uno por vez y resumen con tres botones aceptados por la guarda de salida, corrección y botón viejo, confirmación única con enlace público (`IPublicOrigin`) y toque repetido, foto recibida por webhook adjuntada sin modelo y guardada en la respuesta, y cancelación por botón y con palabras.
+  - **Guía del piloto vivo (pendiente de corrida con proveedores reales antes de encender `IStructuredConversationChannel`):**
+    1. Correr `pwsh -NoProfile -File harnesses/assistant-qualification/run.ps1 -Live -CaseSet channel-form-load -RunId <runId> -OutputDirectory <dir>` con la conexión OpenAI calificada y confirmar 28/28 casos en verde.
+    2. En `dev` (con un despliegue previo que ya tenga registradas `whatsapp.form-load@1` y `whatsapp.form-load.propose@1`, I4), probar con WhatsApp, OpenAI y Azure Blob reales: texto y audio con obligatorias, foto adjuntada, corrección antes de confirmar, botón de resumen viejo rechazado, cancelación sin guardar y confirmación única con enlace a la respuesta.
+    3. Recién con 1 y 2 en verde, registrar `IStructuredConversationChannel` en `WhatsAppApplicationRegistration` para encender `form-conversation` y la casilla «Conversando con el asistente».
 
 **Dependencias abiertas:** el orden con C1, que comparte E1 (AB-152); la retención de las respuestas, todavía sin decidir (fila
 «Formularios: retención de respuestas» del [índice](../README.md)), que no frena la purga de la carga; la calificación del

@@ -28,10 +28,13 @@ internal static partial class Program
         "QualificationHomeDocuments.cs","AuthoringOracle.Document.cs","AiAssistantDocumentService.cs",
         "Program.ChannelDocuments.cs","QualificationChannelDocuments.cs","QualificationDocumentSeed.cs","ChannelDocumentOracle.cs",
         "Program.FormsDocuments.cs","QualificationFormsDocuments.cs","FormsDocumentRunner.cs","FormDocumentAuthoringPolicy.cs",
-        "Program.SupportRequests.cs","QualificationSupportRequests.cs","SupportRequestRunner.cs","SupportRequestOracle.cs"];
+        "Program.SupportRequests.cs","QualificationSupportRequests.cs","SupportRequestRunner.cs","SupportRequestOracle.cs",
+        "Program.FormLoads.cs","QualificationFormLoads.cs","FormLoadRunner.cs","FormLoadOracle.cs","WhatsAppAssistantDispatchService.cs",
+        "WhatsAppAssistantAccessPolicy.cs","WhatsAppConversationalLoadCapabilitySource.cs","FormPublicationAcceptanceService.cs","BusinessFormPublicationService.cs"];
 
     internal static readonly string[] CaseSets=["home-existing","channel-stage5","audio-es-en","stage5-all","home-authoring","channel-authoring","ia-authoring","channel-dictation",
-        "home-spreadsheets","channel-spreadsheets","ia-spreadsheets","document-reading","channel-agent","home-documents","channel-documents","forms-documents","channel-support"];
+        "home-spreadsheets","channel-spreadsheets","ia-spreadsheets","document-reading","channel-agent","home-documents","channel-documents","forms-documents","channel-support",
+        "channel-form-load"];
     // channel-dictation runs only the voice notes of channel-authoring (IA3-A by voice), without repeating the typed cases already qualified.
     internal static ChannelCase[] SelectChannelCases(string? selected,ChannelCase[] cases)=>
         selected=="channel-dictation"?cases.Where(item=>item.Audio is not null).ToArray():cases;
@@ -95,6 +98,8 @@ internal static partial class Program
             var formsDocuments=selected=="forms-documents";
             // channel-support: app support requests proposed in the WhatsApp automatic channel, on its own run and database.
             var channelSupport=selected==QualificationSupportRequests.CaseSetName;
+            // channel-form-load (AB-338, E6): the turn of a load in course by WhatsApp, on its own run and database.
+            var channelFormLoad=selected==QualificationFormLoads.CaseSetName;
             if(!args.Contains("--live",StringComparer.Ordinal))
             {
                 if(selected is "home-existing" or "stage5-all")foreach(var item in await CasesAsync<HomeCase>("home-cases.json",CancellationToken.None))Console.WriteLine(item.Id);
@@ -110,6 +115,7 @@ internal static partial class Program
                 if(channelDocuments)foreach(var item in (await QualificationChannelDocuments.LoadVerifiedAsync(CancellationToken.None)).Cases)Console.WriteLine(item.Id);
                 if(formsDocuments)foreach(var item in (await QualificationFormsDocuments.LoadVerifiedAsync(CancellationToken.None)).Cases)Console.WriteLine(item.Id);
                 if(channelSupport)foreach(var item in await QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None))Console.WriteLine(item.Id);
+                if(channelFormLoad)foreach(var item in await QualificationFormLoads.LoadVerifiedAsync(CancellationToken.None))Console.WriteLine(item.Id);
                 if(moduleSet is not null)foreach(var id in await moduleSet.ListAsync(CancellationToken.None))Console.WriteLine(id);
                 Console.WriteLine("Prepared only. No connection or secret store was opened.");return 0;
             }
@@ -121,13 +127,14 @@ internal static partial class Program
             var channelDocumentSet=channelDocuments && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationChannelDocuments.LoadVerifiedAsync(CancellationToken.None):null;
             var formsDocumentSet=formsDocuments && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationFormsDocuments.LoadVerifiedAsync(CancellationToken.None):null;
             var supportSet=channelSupport && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None):null;
+            var formLoadSet=channelFormLoad && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationFormLoads.LoadVerifiedAsync(CancellationToken.None):null;
             if(moduleSet is not null && !args.Contains("--resume",StringComparer.Ordinal))_=await moduleSet.ListAsync(CancellationToken.None);
             var settings=QualificationSettings.FromEnvironment(RequiredOption(args,"--run-id"),RequiredOption(args,"--repository"),RequiredOption(args,"--output"));
             using var timeout=new CancellationTokenSource(TimeSpan.FromHours(2));var ct=timeout.Token;
             if(diagnose)return await DiagnoseExistingFixtureAsync(settings,ct);
             Directory.CreateDirectory(settings.OutputDirectory);
             await SafeRunLedger.BindAsync(settings,continuing || args.Contains("--resume",StringComparer.Ordinal),ct);
-            using var host=QualificationHost.Build(settings,agentSet);
+            using var host=QualificationHost.Build(settings,agentSet,channelFormLoad);
             // The fixture is written and read before host.StartAsync, and the WhatsApp chat content it holds is encrypted (H16).
             await QualificationHost.FixChatContentProtectorAsync(host,ct);
             if(args.Contains("--resume",StringComparer.Ordinal))return await ResumeAsync(host,settings,ct);
@@ -139,6 +146,7 @@ internal static partial class Program
             // Before any seed or provider call: the Home authoring and spreadsheet cases expect what Home offers today, by Id and version.
             if((homeAuthoring || homeSpreadsheets || homeDocuments) && !HomeOffersAuthoring(host))return 2;
             QualificationFixture fixture;QualificationChannelFixture? forms=null;QualificationAgentFixture? agent=null;QualificationSupportFixture? support=null;
+            QualificationFormLoadFixture? formLoads=null;
             await using(var scope=host.Services.CreateAsyncScope())
             {
                 var db=scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -151,6 +159,7 @@ internal static partial class Program
                 if(formsDocuments)fixture=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateReviewersAsync(fixture,ct);
                 if(agentSet || channelSupport)agent=await scope.ServiceProvider.GetRequiredService<QualificationAgentSeed>().CreateAsync(fixture,forms!,ct);
                 if(channelSupport)support=await scope.ServiceProvider.GetRequiredService<QualificationSupportSeed>().CreateAsync(agent!,ct);
+                if(formLoadSet is not null)formLoads=await scope.ServiceProvider.GetRequiredService<QualificationFormLoadSeed>().CreateAsync(fixture,formLoadSet,ct);
                 if(homeAuthoring || channelAuthoring || spreadsheets || homeDocuments)
                 {
                     var authoring=scope.ServiceProvider.GetRequiredService<QualificationAuthoringSeed>();
@@ -174,6 +183,7 @@ internal static partial class Program
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
                 if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
+                if(formLoadSet is not null)if(!await RunFormLoadsAsync(host,settings,formLoads!,formLoadSet,ct))return 1;
                 if(moduleSet is not null)if(!await moduleSet.RunAsync(host,settings,ct))return 1;
                 return 0; // Mechanical checks do not declare production qualification.
             }

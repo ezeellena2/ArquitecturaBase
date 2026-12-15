@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Models.StructuredData;
@@ -6,6 +7,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms;
 using ArquitecturaBase.Application.Modules.WhatsApp;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
@@ -50,7 +52,7 @@ internal static partial class QualificationHost
     internal static readonly AiAssistantModelProfile DraftingProfile = TextProfile with { Version = 2, QualifiedToDraft = true };
     internal static AiAssistantModelProfile[] ModelProfiles(bool drafting) => [drafting ? DraftingProfile : TextProfile];
 
-    public static IHost Build(QualificationSettings settings, bool drafting = false)
+    public static IHost Build(QualificationSettings settings, bool drafting = false, bool conversation = false)
     {
         // This method is called only after an explicit --live and isolation checks.
         // No ApiFactory, Api Program, AppHost, web listener or InitializeDatabaseAsync.
@@ -85,6 +87,14 @@ internal static partial class QualificationHost
         builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure();
         builder.Services.AddWhatsAppApplication().AddWhatsAppInfrastructure(builder.Configuration);
         AddSupportModule(builder);
+        // channel-form-load only: a neutral channel that carries the conversation, as the app's tests register it, so «Reporte de incidencia»
+        // publishes only conversing; and WhatsApp said configured, so the dispatch prepares the turn of a reachable person. Every transport
+        // stays the disabled one registered without WhatsApp:PhoneNumberId.
+        if (conversation)
+        {
+            builder.Services.AddScoped<IStructuredConversationChannel, QualificationConversationChannel>();
+            builder.Services.Replace(ServiceDescriptor.Singleton<IWhatsAppAvailability>(new QualificationReachableWhatsApp()));
+        }
         QualificationDataProtection.Configure(builder.Services, settings);
         // The hypothesis is local to this isolated host. It is never a production qualification declaration.
         builder.Services.PostConfigure<AiAssistantOptions>(options =>
@@ -116,6 +126,8 @@ internal static partial class QualificationHost
         builder.Services.AddScoped<QualificationSupportSeed>();
         builder.Services.AddScoped<AgentRunner>();
         builder.Services.AddScoped<SupportRequestRunner>();
+        builder.Services.AddScoped<QualificationFormLoadSeed>();
+        builder.Services.AddScoped<FormLoadRunner>();
         builder.Services.RemoveAll<IPrivateFileStore>();
         builder.Services.AddSingleton<IPrivateFileStore>(_ => new QualificationPrivateFiles(Path.Combine(settings.OutputDirectory, "private-audio")));
         builder.Services.AddScoped<StatusRunner>();

@@ -154,6 +154,15 @@ internal static partial class Program
 
         public Task<IReadOnlyCollection<string>> ListPermissionsForUserAsync(Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyCollection<string>>(!revokeBeforeCall || ++reads == 1 ? [McpPermissions.Read] : []);
+
+        // M14: the batch read answers each account as the single one does.
+        public async Task<IReadOnlyDictionary<Guid, IReadOnlyCollection<string>>> ListPermissionsForUsersAsync(IReadOnlyCollection<Guid> userIds,
+            CancellationToken cancellationToken)
+        {
+            var permissions = new Dictionary<Guid, IReadOnlyCollection<string>>();
+            foreach (var userId in userIds) permissions[userId] = await ListPermissionsForUserAsync(userId, cancellationToken);
+            return permissions;
+        }
     }
 
     private sealed class McpFixtureReview : IMcpToolReviewService

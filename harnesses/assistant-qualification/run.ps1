@@ -3,7 +3,7 @@ param(
     [switch]$Mock,
     [switch]$Resume,
     [string]$RunId,
-    [ValidateSet("home-existing", "channel-stage5", "audio-es-en", "stage5-all", "home-authoring", "channel-authoring", "ia-authoring", "channel-dictation", "home-spreadsheets", "channel-spreadsheets", "ia-spreadsheets", "document-reading", "channel-agent", "home-documents", "channel-documents", "forms-documents", "channel-support", "helpdesk-classification", "mcp-read")]
+    [ValidateSet("home-existing", "channel-stage5", "audio-es-en", "stage5-all", "home-authoring", "channel-authoring", "ia-authoring", "channel-dictation", "home-spreadsheets", "channel-spreadsheets", "ia-spreadsheets", "document-reading", "channel-agent", "home-documents", "channel-documents", "forms-documents", "channel-support", "channel-form-load", "helpdesk-classification", "mcp-read")]
     [string]$CaseSet = "stage5-all",
     [string]$OutputDirectory
 )
