@@ -1,4 +1,5 @@
-param([string]$Artifacts = ".artifacts/assistant-validation/stage5-final")
+# -SoloCapturas runs only the classes that write captures, for a joint export outside the daily full run.
+param([string]$Artifacts = ".artifacts/assistant-validation/stage5-final", [switch]$SoloCapturas)
 function Merge-WhatsAppFormCaptures {
     param([string]$RepliesRoot, [string]$PrivacyRoot, [string]$Destination)
     $replies = @("reply-all-states", "reply-completed", "reply-inbox-read", "reply-inbox-without-read", "reply-latest-page", "reply-multiple-choice", "reply-older-page", "reply-pending", "reply-rejected", "reply-reloaded", "reply-rows", "reply-unrecognized", "reply-without-read")
@@ -288,7 +289,35 @@ try {
         }
         dotnet build ArquitecturaBase.slnx --no-restore *> (Join-Path $runRoot "backend-build.log")
         if ($LASTEXITCODE -ne 0) { throw "Build failed. Inspect backend-build.log in $runRoot." }
-        dotnet test --no-build --no-restore *> (Join-Path $runRoot "backend-tests.log")
+        $testCommand = "dotnet test --no-build --no-restore"
+        if ($SoloCapturas) {
+            # A class writes captures when it names one, or a scenario of TestFeatures that does. A class left out shows: its captures are
+            # missing in the required names of its cohort or in the front tests that read them.
+            $testProject = "tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj"
+            $files = @(Get-ChildItem (Split-Path (Join-Path $backendRoot $testProject)) -Recurse -Filter *.cs |
+                Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | ForEach-Object { @{ Text = [IO.File]::ReadAllText($_.FullName); Path = $_.FullName } })
+            $pattern = 'ContractCapture|_OUTPUT\b|QueueMeasurement|FormPdfRendererFixture|FormEndpointsTestBase'
+            $found = [Collections.Generic.HashSet[string]]::new()
+            do {
+                $added = $false
+                foreach ($file in $files) {
+                    if ($file.Path -match '[\\/]TestFeatures[\\/]' -and $file.Text -cmatch $pattern) {
+                        foreach ($match in [regex]::Matches($file.Text, '\b(?:static|sealed) (?:partial )?class (\w+(?:Scenario|Capture|Fixture|Measurement))\b')) {
+                            $name = $match.Groups[1].Value
+                            if ($found.Add($name)) { $pattern += "|\b$name\b"; $added = $true }
+                        }
+                    }
+                }
+            } while ($added)
+            $classes = @($files | Where-Object { $_.Text -cmatch $pattern } |
+                ForEach-Object { [regex]::Matches($_.Text, '\bclass (\w+Tests)\b') | ForEach-Object { "*." + $_.Groups[1].Value } } | Sort-Object -Unique)
+            if ($classes.Count -eq 0) { throw "No class writes captures." }
+            $testCommand = "dotnet test --project $testProject --no-build --no-restore -- --filter-class $($classes -join ' ')"
+            dotnet test --project $testProject --no-build --no-restore -- --filter-class @classes *> (Join-Path $runRoot "backend-tests.log")
+        }
+        else {
+            dotnet test --no-build --no-restore *> (Join-Path $runRoot "backend-tests.log")
+        }
         if ($LASTEXITCODE -ne 0) { throw "Tests failed. Inspect backend-tests.log in $runRoot." }
 
         if (-not (Test-Path -LiteralPath $measurementPath -PathType Leaf)) {
@@ -358,7 +387,7 @@ try {
             }
             $provenance = @{ schemaVersion = 1; artifactSet = $cohort.Name; runId = $runId; generatedAtUtc = $generatedAtUtc;
                 repositoryHead = $repositoryHead; sourceState = $sourceState;
-                command = "dotnet build ArquitecturaBase.slnx --no-restore; dotnet test --no-build --no-restore";
+                command = "dotnet build ArquitecturaBase.slnx --no-restore; $testCommand";
                 producer = ($cohort.Sources | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }) -join " and "; sources = $cohort.SourceHashes;
                 transport = "Actual HTTP; PostgreSQL/Redis Testcontainers; synthetic records and private files"; captures = $captures }
             $json = ($provenance | ConvertTo-Json -Depth 8).Replace([string][char]13, "") + [char]10
