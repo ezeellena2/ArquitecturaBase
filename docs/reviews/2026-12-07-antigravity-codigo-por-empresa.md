@@ -456,6 +456,10 @@ estaba subestimado.
 - **CE9:** postergada hasta el plan de pase al multitenant.
 - **CE2, CE3, CE5, CE6 y CE7** salen de CE1; cada una tiene su renglón arriba.
 
+### Resolución de AB-291 al 15/12/2026
+
+Tras la [comparación](2026-12-07-antigravity-codigo-por-empresa-comparacion.md#recomendación-para-este-caso-concreto), se adopta la opción A en el [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md). CE1 a CE8 quedan definidas en el [plan](../plans/2026-11-27-produccion-por-cliente.md#extensiones-privadas-por-empresa). CE9 sigue diferida. El análisis siguiente conserva las preguntas y estimaciones originales del 07/12.
+
 ### Lo que AB-291 tiene que resolver
 
 Lo elegido todavía no tiene su mecanismo. El ADR y el plan de AB-291 lo fijan con lo más simple que cumpla las reglas de la

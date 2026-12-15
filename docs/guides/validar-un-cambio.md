@@ -20,9 +20,11 @@ el usuario y operación), seguí [revisar la arquitectura de un desarrollo](revi
    pieza común ni contratos, permisos o estados del producto por suposición. Las decisiones
    nuevas se explicitan; un cambio de arquitectura requiere ADR y fuentes actualizadas.
 4. **El producto es genérico** (decisiones del usuario del 2026-10-31 y del 2026-11-19): la plantilla es una
-   plataforma para muchas empresas. El pedido de un cliente se resuelve con una capacidad general y configurable, que
-   cada empresa arma a mano o con la IA interna, nunca con código, pantallas o formularios para él: lo propio de una
-   empresa es configuración o datos. Un ejemplo del pedido («el alta de usuario», «cargar transportistas») es un caso de
+   plataforma para muchas empresas. Si el pedido puede resolverse con una capacidad reutilizable, se agrega desde
+   el primer caso y se configura por instalación. Cuando la regla, integración o pantalla es exclusiva, va a la carpeta
+   de la empresa en el repositorio privado ([ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md), 2026-12-15).
+   Para distinguir ambos casos, identificá qué cambia entre instalaciones y qué puede expresarse con datos.
+   Un ejemplo genérico del pedido («el alta de usuario», «cargar transportistas») es un caso de
    una regla: se diseña la regla para los casos parecidos (crear, editar, eliminar) y el tablero muestra varios, como
    las acciones del [ADR 0034](../decisions/0034-acciones-del-asistente.md); los motores para armar procesos son la
    propuesta del [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md). Lo genérico no es
