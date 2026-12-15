@@ -47,6 +47,8 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
     public List<string> Locks { get; } = [];
     public List<StructuredDocumentRegistrationRequest> Registrations { get; } = [];
     public List<Guid> LoadingAsked { get; } = [];
+    /// <summary>AB-338, E5: the conversation's active load, if any, as the turn reads it.</summary>
+    public WhatsAppConversationalLoad? Load { get; set; }
     public WhatsAppReceivedDocumentDispatchService Dispatch { get; }
     public WhatsAppContact Contact => Host.Context.Contact;
     public DateTime Now => Host.Context.Clock.GetUtcNow().UtcDateTime;
@@ -72,6 +74,10 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
         Dispatch = new(this, this, conversations, preparation, replies, reading, Host.UnitOfWork, NullLogger<WhatsAppReceivedDocumentDispatchService>.Instance);
     }
 
+    /// <summary>A load in course of this conversation, for the person and link of the chat unless another is given.</summary>
+    public WhatsAppConversationalLoad StartLoad(long? linkRevision = null) => Load = WhatsAppConversationalLoad.Start(Contact.Id, Guid.NewGuid(),
+        Guid.NewGuid(), Host.Context.Subject.Id, linkRevision ?? Contact.LinkRevision, "es", Now, 24);
+
     public static string Hash(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
     public string Key(string extension = ".pdf") => $"whatsapp/documents/{Message.Id:N}{extension}";
@@ -83,6 +89,7 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
     public WhatsAppReceivedDocumentSourceRow Row() => new()
     {
         RequestAwaitedUntilUtc = Message.DocumentRequestAwaitedUntilUtc, FollowedByText = FollowedByText, PairedRequest = PairedRequest,
+        LoadTakes = Load is { IsActive: true } load && load.ActorUserId == Contact.UserId && load.LinkRevision == Contact.LinkRevision,
         MessageId = Message.Id, ContactId = Contact.Id, OccurredAtUtc = Message.OccurredAtUtc, Mode = Contact.Mode, LinkedUserId = Contact.UserId,
         LinkRevision = Contact.LinkRevision, State = Message.DocumentState!.Value, Caption = Message.Body, MediaId = Message.DocumentMediaId,
         ContentType = Message.DocumentContentType, Sha256 = Message.DocumentSha256, FileName = Message.DocumentFileName, StorageKey = Message.DocumentStorageKey,

@@ -54,6 +54,10 @@ internal sealed class WhatsAppReceivedDocumentReader(ApplicationDbContext db, IW
             HasReading = message.DocumentReadingJson != null, RequestId = message.DocumentRequestId, ActorUserId = message.DocumentActorUserId,
             ContextJson = message.DocumentContextJson, CapturedLinkRevision = message.DocumentLinkRevision, ContentExpiresAtUtc = message.DocumentContentExpiresAtUtc,
             RequestAwaitedUntilUtc = message.DocumentRequestAwaitedUntilUtc,
+            // AB-338, E5: a load in course, paused or being confirmed, of the account and link the chat has now.
+            LoadTakes = db.Set<WhatsAppConversationalLoad>().Any(load => load.ContactId == contact.Id && load.ActorUserId == contact.UserId
+                && load.LinkRevision == contact.LinkRevision && (load.State == WhatsAppConversationalLoadState.InProgress
+                    || load.State == WhatsAppConversationalLoadState.Paused || load.State == WhatsAppConversationalLoadState.Confirming)),
             FollowedByText = db.Set<WhatsAppMessage>().Any(next => next.ContactId == message.ContactId && next.Direction == WhatsAppMessageDirection.Inbound
                 && next.InboundSequence > message.InboundSequence && (next.Kind == WhatsAppMessageKind.Text
                     || next.Kind == WhatsAppMessageKind.Audio && next.AudioState == WhatsAppAudioState.Completed)),

@@ -42,7 +42,8 @@ public static class WhatsAppAssistantSourcePolicy
                 // Review of task 9: over the day's reading quota it was answered with its fixed text too.
                 WhatsAppDocumentState.Unavailable when pair.DocumentFailureCode == WhatsAppReceivedDocumentPreparationPolicy.QuotaCode =>
                     source with { State = WhatsAppAssistantSourceState.Answered },
-                WhatsAppDocumentState.Read when pair.Document is { } document =>
+                // AB-338, E5: a stored one carries its copy only while a load in course takes it (the reader brings it then).
+                WhatsAppDocumentState.Read or WhatsAppDocumentState.Stored when pair.Document is { } document =>
                     source with { Document = document, ContentExpiresAtUtc = Earliest(source.ContentExpiresAtUtc, document.ExpiresAtUtc) },
                 _ => source,
             };

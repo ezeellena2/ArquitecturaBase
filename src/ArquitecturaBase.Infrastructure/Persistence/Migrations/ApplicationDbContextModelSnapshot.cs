@@ -5042,6 +5042,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<long>("LinkRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<byte[]>("PendingJson")
+                        .HasColumnType("bytea");
+
                     b.Property<string>("ReasonCode")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");

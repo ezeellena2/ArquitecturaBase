@@ -24,6 +24,24 @@ public sealed record WhatsAppConversationalLoadSealedFile(Guid FieldId, int Posi
 }
 
 /// <summary>
+/// AB-338, E5: what a revision asks about a file of the chat. Which question it goes to (<see cref="Question"/>, the questions as
+/// choices), which file to take out (<see cref="Remove"/>, the files), whether to replace the one of a question that takes one
+/// (<see cref="Replace"/>), whether to use what the file was read to say (<see cref="Use"/>, the values by question), or which to take
+/// out to make room for it in a full question (<see cref="Room"/>).
+/// </summary>
+public enum WhatsAppConversationalLoadPendingKind { Question, Remove, Replace, Use, Room }
+
+/// <summary>
+/// AB-338, E5: what the current revision asked about a file: the message of the file it is about, the choices it gave (questions or
+/// files) and, to use what a file was read to say, its values by question, content of the chat as the load's own.
+/// </summary>
+public sealed record WhatsAppConversationalLoadPending(WhatsAppConversationalLoadPendingKind Kind, Guid? MessageId, IReadOnlyList<Guid> Choices,
+    IReadOnlyDictionary<Guid, string>? Values = null)
+{
+    public override string ToString() => "WhatsAppConversationalLoadPending { Values = [REDACTED] }";
+}
+
+/// <summary>
 /// AB-338, rule 2: the load in course of a conversation, its source of truth (not the history). It keeps the version, the values
 /// proposed by question (by the key the capture takes), the files of the chat and a revision with its receipt: every change is
 /// another revision, another receipt and the expiry sealed with the setting of that moment (CC-D8). Confirming takes the receipt of
@@ -63,6 +81,9 @@ public sealed class WhatsAppConversationalLoad : Entity
 
     /// <summary>The questions the latest summary asked to check («revisá», CC-D4), which «Ver la carga» says too: their ids, no value.</summary>
     public string? ReviewJson { get; private set; }
+
+    /// <summary>E5: what the current revision asked about a file, read back by a tap on its options; the next revision forgets it.</summary>
+    public string? PendingJson { get; private set; }
 
     /// <summary>The setting sealed with the last change, which the notice of the expiry names.</summary>
     public int LifetimeHours { get; private set; }
@@ -108,6 +129,9 @@ public sealed class WhatsAppConversationalLoad : Entity
     public IReadOnlyList<WhatsAppConversationalLoadFile> Files => FilesJson is null
         ? [] : JsonSerializer.Deserialize<WhatsAppConversationalLoadFile[]>(FilesJson)!;
 
+    public WhatsAppConversationalLoadPending? Pending => PendingJson is null
+        ? null : JsonSerializer.Deserialize<WhatsAppConversationalLoadPending>(PendingJson);
+
     public IReadOnlyList<Guid> ReviewFieldIds => ReviewJson is null ? [] : JsonSerializer.Deserialize<Guid[]>(ReviewJson)!;
 
     public IReadOnlyList<WhatsAppConversationalLoadSealedFile> ConfirmingFiles => ConfirmingFilesJson is null
@@ -148,15 +172,16 @@ public sealed class WhatsAppConversationalLoad : Entity
     }
 
     /// <summary>
-    /// The values and files of a new summary: another revision, with its receipt and the expiry of the setting of now. Never over a
-    /// receipt the owner may have saved (<see cref="ReceiptUncertain"/>).
+    /// The values and files of a new summary: another revision, with its receipt and the expiry of the setting of now, and what it asks
+    /// about a file (E5), if anything. Never over a receipt the owner may have saved (<see cref="ReceiptUncertain"/>).
     /// </summary>
-    public Result Propose(IReadOnlyDictionary<string, string> values, IReadOnlyList<WhatsAppConversationalLoadFile> files, DateTime nowUtc, int lifetimeHours)
+    public Result Propose(IReadOnlyDictionary<string, string> values, IReadOnlyList<WhatsAppConversationalLoadFile> files, DateTime nowUtc, int lifetimeHours,
+        WhatsAppConversationalLoadPending? pending = null)
     {
         if (State != WhatsAppConversationalLoadState.InProgress) return WhatsAppConversationalLoadErrors.NotInProgress;
         if (ReceiptUncertain) return WhatsAppConversationalLoadErrors.ReceiptInUse;
         if (nowUtc >= ExpiresAtUtc) return WhatsAppConversationalLoadErrors.Expired;
-        if (!AreValid(values, files)) return WhatsAppConversationalLoadErrors.InvalidValues;
+        if (!AreValid(values, files) || pending is not null && !IsValid(pending)) return WhatsAppConversationalLoadErrors.InvalidValues;
         var json = Serialize(values);
         if (json.Length > MaxValuesJsonLength) return WhatsAppConversationalLoadErrors.InvalidValues;
         ValuesJson = json;
@@ -165,6 +190,7 @@ public sealed class WhatsAppConversationalLoad : Entity
         ReviewJson = null;
         ClearReason();
         NextRevision(nowUtc, lifetimeHours);
+        PendingJson = pending is null ? null : Serialize(pending);
         return Result.Success();
     }
 
@@ -410,6 +436,8 @@ public sealed class WhatsAppConversationalLoad : Entity
         ArgumentOutOfRangeException.ThrowIfLessThan(lifetimeHours, WhatsAppSettings.MinFlowSessionLifetimeHours);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(lifetimeHours, WhatsAppSettings.MaxFlowSessionLifetimeHours);
         Revision++;
+        // What the revision before asked about a file is no longer the question.
+        PendingJson = null;
         ReceiptId = Guid.CreateVersion7();
         ReceiptSpent = false;
         ReceiptIssuedAtUtc = nowUtc;
@@ -424,6 +452,7 @@ public sealed class WhatsAppConversationalLoad : Entity
         ValuesJson = null;
         FilesJson = null;
         ReviewJson = null;
+        PendingJson = null;
         FinishedAtUtc = nowUtc;
     }
 
@@ -463,6 +492,13 @@ public sealed class WhatsAppConversationalLoad : Entity
             && !string.IsNullOrWhiteSpace(file.Type) && file.Type.Length <= MaxFileTypeLength)
         && files.Select(file => file.MessageId).Distinct().Count() == files.Count
         && files.Select(file => (file.FieldId, file.Position)).Distinct().Count() == files.Count;
+
+    // A question names its file and at most a load's files or questions, each once; using what was read needs what it read.
+    private static bool IsValid(WhatsAppConversationalLoadPending pending) =>
+        pending.MessageId != Guid.Empty && (pending.MessageId.HasValue || pending.Kind == WhatsAppConversationalLoadPendingKind.Remove)
+        && pending.Choices.Count <= MaxFiles && pending.Choices.All(choice => choice != Guid.Empty) && pending.Choices.Distinct().Count() == pending.Choices.Count
+        && (pending.Kind != WhatsAppConversationalLoadPendingKind.Use
+            || pending.Values is { Count: > 0 and <= MaxValues } read && read.All(value => value.Key != Guid.Empty && value.Value is not null));
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value);
 }

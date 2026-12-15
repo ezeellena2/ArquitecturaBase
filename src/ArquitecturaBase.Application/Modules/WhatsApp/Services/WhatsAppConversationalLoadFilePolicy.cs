@@ -98,6 +98,58 @@ internal sealed class WhatsAppConversationalLoadFilePolicy(IWhatsAppReceivedDocu
         return buffer.ToArray();
     }
 
+    /// <summary>The type of a question of photos and of one of documents, as the capture compares them.</summary>
+    public const string PhotoType = "photo";
+    public const string DocumentType = "document";
+
+    // A list asks among ten at most.
+    private const int MaxChoices = 10;
+
+    /// <summary>
+    /// E5 (rules 2 and 3): where a file of the chat goes in the load. A photo goes to the questions of photos, or to those of documents
+    /// when the version has none; a PDF or a Word only to those of documents. More than one asks which, in the order of the version;
+    /// <paramref name="fieldId"/> is the one the person chose. One with room takes it while the load holds less than its ten files; a
+    /// full one that takes a single file asks to replace it, and one that takes more asks which to take out. Never the same file twice.
+    /// </summary>
+    public static WhatsAppConversationalLoadPlacement Place(bool photo, Guid messageId, IReadOnlyList<WhatsAppConversationalLoadFileQuestion> questions,
+        IReadOnlyList<WhatsAppConversationalLoadFile> files, Guid? fieldId = null)
+    {
+        if (files.Any(file => file.MessageId == messageId)) return new(WhatsAppConversationalLoadPlacementKind.Already, []);
+        var takes = questions.Where(question => question.Type == DocumentType || photo && question.Type == PhotoType).ToArray();
+        var candidates = fieldId is { } chosen ? takes.Where(question => question.FieldId == chosen).ToArray()
+            : photo && takes.Any(question => question.Type == PhotoType) ? takes.Where(question => question.Type == PhotoType).ToArray()
+            : takes;
+        if (candidates.Length == 0) return new(WhatsAppConversationalLoadPlacementKind.NoQuestion, []);
+        if (candidates.Length > 1)
+            return new(WhatsAppConversationalLoadPlacementKind.Ask, [.. candidates.Take(MaxChoices).Select(question => question.FieldId)]);
+        var question = candidates[0];
+        var held = files.Where(file => file.FieldId == question.FieldId).OrderBy(file => file.Position).ToArray();
+        if (held.Length >= question.MaxFiles && question.MaxFiles == 1)
+            return new(WhatsAppConversationalLoadPlacementKind.Replace, [question.FieldId], held[0].MessageId);
+        if (files.Count >= WhatsAppConversationalLoad.MaxFiles) return new(WhatsAppConversationalLoadPlacementKind.LoadFull, []);
+        return held.Length >= question.MaxFiles
+            ? new(WhatsAppConversationalLoadPlacementKind.Room, [question.FieldId])
+            : new(WhatsAppConversationalLoadPlacementKind.Attach, [question.FieldId]);
+    }
+
+    /// <summary>The files with this one last in its question.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadFile> Attach(IReadOnlyList<WhatsAppConversationalLoadFile> files, Guid fieldId, string type,
+        Guid messageId) => [.. files, new(fieldId, files.Count(file => file.FieldId == fieldId), messageId, type)];
+
+    /// <summary>The files without this one, each question numbered again in its order.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadFile> Remove(IReadOnlyList<WhatsAppConversationalLoadFile> files, Guid messageId)
+    {
+        var kept = files.Where(file => file.MessageId != messageId).ToArray();
+        var positions = kept.GroupBy(file => file.FieldId)
+            .SelectMany(question => question.OrderBy(file => file.Position).Select((file, position) => (file.MessageId, position)))
+            .ToDictionary(file => file.MessageId, file => file.position);
+        return [.. kept.Select(file => file with { Position = positions[file.MessageId] })];
+    }
+
+    /// <summary>The files with another in the place of one.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadFile> Replace(IReadOnlyList<WhatsAppConversationalLoadFile> files, Guid replaced, Guid messageId) =>
+        [.. files.Select(file => file.MessageId == replaced ? file with { MessageId = messageId } : file)];
+
     internal static WhatsAppConversationalLoadGoneFile Describe(WhatsAppConversationalLoadFile file, WhatsAppReceivedDocumentSourceRow? row) =>
         new(file.MessageId, row is null || IsPhoto(row) || row.FileName is null, row?.FileName ?? "", row?.OccurredAtUtc ?? DateTime.UnixEpoch);
 

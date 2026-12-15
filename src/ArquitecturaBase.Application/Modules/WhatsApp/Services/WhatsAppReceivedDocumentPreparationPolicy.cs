@@ -111,16 +111,19 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
         var (maxPages, supportPossible) = await support.FindDocumentSupportAsync(subject, ct);
         var canSupport = IsPhoto(source.ContentType) && supportPossible;
         var canBuild = (await attachments.CanAttachAsync(subject, ct)).Documents;
+        // AB-338, E5 (rule 2): a load in course of this account and link takes the chat's photos and documents, so one is downloaded at
+        // once, without waiting for a request, whoever sends it. Attaching never reads: it is read only as it would be without the load.
+        var attaches = source.LoadTakes;
         // Only someone who can load, build forms or attach a support screenshot gets it downloaded; anyone else is told so only while some form reads documents.
-        if (!loading.CanLoad && !canBuild && !canSupport)
+        if (!loading.CanLoad && !canBuild && !canSupport && !attaches)
             return loading.AnyFormReads ? new(WhatsAppReceivedDocumentDecision.NotAllowed, recipient.Culture) : WhatsAppReceivedDocumentPlan.Keep;
         if (!files.IsAvailable) return WhatsAppReceivedDocumentPlan.Keep;
         var engineReads = (await operations.GetAvailabilityAsync(ct)).ReadsDocuments;
         var requested = HasRequest(source);
         if (!engineReads && NeedsEngine(source.ContentType))
         {
-            if (!canSupport) return WhatsAppReceivedDocumentPlan.Keep;
-            if (!requested)
+            if (!canSupport && !attaches) return WhatsAppReceivedDocumentPlan.Keep;
+            if (!requested && !attaches)
             {
                 return MayStillBeAsked(source, nowUtc)
                     ? new(WhatsAppReceivedDocumentDecision.Wait, recipient.Culture) { AwaitedUntilUtc = source.OccurredAtUtc + WhatsAppAssistantSourcePolicy.PairingWindow }
@@ -132,9 +135,9 @@ internal sealed class WhatsAppReceivedDocumentPreparationPolicy(IWhatsAppMediaCl
         }
         // One without a request that the person could not load waits for the request that may follow it (task 9: the text or the
         // audio that follows is its request), without being downloaded; then, while no form reads documents (and it is no support photo), it stays as today.
-        if (!requested && !loading.CanLoad && MayStillBeAsked(source, nowUtc))
+        if (!requested && !loading.CanLoad && !attaches && MayStillBeAsked(source, nowUtc))
             return new(WhatsAppReceivedDocumentDecision.Wait, recipient.Culture) { AwaitedUntilUtc = source.OccurredAtUtc + WhatsAppAssistantSourcePolicy.PairingWindow };
-        if (!loading.AnyFormReads && !requested && !canSupport) return WhatsAppReceivedDocumentPlan.Keep;
+        if (!loading.AnyFormReads && !requested && !canSupport && !attaches) return WhatsAppReceivedDocumentPlan.Keep;
         return new(WhatsAppReceivedDocumentDecision.Download, recipient.Culture)
             { Reads = requested || loading.CanLoad || canSupport, CanLoad = loading.CanLoad, CanSupport = canSupport, EngineReads = engineReads, MaxDocumentPages = maxPages };
     }

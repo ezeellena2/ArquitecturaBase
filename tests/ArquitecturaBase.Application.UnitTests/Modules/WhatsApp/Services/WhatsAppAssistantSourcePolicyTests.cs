@@ -119,6 +119,20 @@ public sealed class WhatsAppAssistantSourcePolicyTests
         Assert.Equal(WhatsAppAssistantSourceState.Waiting, WhatsAppAssistantSourcePolicy.Resolve(source, document with { DocumentState = WhatsAppDocumentState.Reading }).State);
     }
 
+    // AB-338, E5: with a load in course the reader brings a stored photo or document, unread, as the neighbor's document; the text that
+    // follows carries it, as it carries a read one. Without a load the reader brings none, and the text goes on alone as today.
+    [Fact]
+    public void A_text_after_a_stored_file_of_a_load_carries_it()
+    {
+        var stored = new WhatsAppAssistantDocumentRow(Guid.NewGuid(), "whatsapp/documents/foto.jpg", "image.jpg", 10, new string('a', 64), null, Now.AddDays(90), "")
+            { ReceivedAtUtc = Now.AddMinutes(-2) };
+        var document = new WhatsAppAssistantNeighborRow(stored.MessageId, WhatsAppMessageKind.ReceivedDocument, Now.AddMinutes(-2), Now.AddDays(90))
+            { DocumentState = WhatsAppDocumentState.Stored, Document = stored };
+
+        Assert.Equal(stored, WhatsAppAssistantSourcePolicy.Resolve(Text(), document).Document);
+        Assert.Null(WhatsAppAssistantSourcePolicy.Resolve(Text(), document with { Document = null }).Document);
+    }
+
     [Fact]
     public void A_spreadsheet_stops_waiting_for_an_audio_whose_download_keeps_failing()
     {

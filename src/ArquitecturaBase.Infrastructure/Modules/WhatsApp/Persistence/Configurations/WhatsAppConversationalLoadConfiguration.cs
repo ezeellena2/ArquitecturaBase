@@ -19,12 +19,15 @@ internal sealed class WhatsAppConversationalLoadConfiguration : IEntityTypeConfi
         builder.Ignore(load => load.IsFinished);
         builder.Ignore(load => load.ReceiptUncertain);
         builder.Ignore(load => load.ConfirmingFiles);
+        builder.Ignore(load => load.Pending);
         builder.Property(load => load.State).HasConversion<string>().HasMaxLength(16);
         builder.Property(load => load.Culture).HasMaxLength(2);
         builder.Property(load => load.ValuesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         builder.Property(load => load.FilesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         // Rule 4: the files as the capture of the receipt sends them, sealed when it is taken and emptied when it ends.
         builder.Property(load => load.ConfirmingFilesJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
+        // E5: what the revision asked about a file, with what a file was read to say: content of the chat, encrypted like the values.
+        builder.Property(load => load.PendingJson).HasConversion(WhatsAppChatContent.Text).HasColumnType("bytea");
         // The ids of the questions its summary asked to check: no value of a response.
         builder.Property(load => load.ReviewJson).HasMaxLength(16 * 1024);
         builder.Property(load => load.ConfirmingTapWaMessageId).HasMaxLength(WhatsAppMessage.MaxWaMessageIdLength);

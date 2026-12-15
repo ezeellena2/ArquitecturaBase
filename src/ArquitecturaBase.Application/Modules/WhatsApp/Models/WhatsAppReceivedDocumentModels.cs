@@ -27,6 +27,8 @@ public sealed record WhatsAppReceivedDocumentSourceRow
     /// than ten minutes apart and without an assistant reply requested in between (WhatsAppAssistantSourcePolicy).
     /// </summary>
     public bool PairedRequest { get; init; }
+    /// <summary>AB-338, E5: the chat has a load in course of its account and link, which takes its photos and documents.</summary>
+    public bool LoadTakes { get; init; }
     public Guid MessageId { get; init; }
     public Guid ContactId { get; init; }
     public DateTime OccurredAtUtc { get; init; }
