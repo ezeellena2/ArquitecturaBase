@@ -65,6 +65,7 @@ internal static class FormAuthoringSummaryPolicy
     };
 
     public static string FormPath(Guid definitionId) => $"/formularios/{definitionId:D}";
+    public static string RecordPath(Guid definitionId, Guid recordId) => $"{FormPath(definitionId)}/respuestas/{recordId:D}";
     public static string CatalogPath(Guid catalogId) => $"/catalogos/{catalogId:D}";
 
     // A people catalog (H4) says what its description says about who is in it.

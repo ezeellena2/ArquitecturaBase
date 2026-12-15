@@ -27,5 +27,8 @@ public sealed record StructuredConversationViewQuestion(Guid FieldId, string Key
 public sealed record StructuredConversationSaved(Guid SourceReceiptId, Guid RecordId, string Number, Guid DefinitionId, Guid VersionId,
     long VersionNumber, string Name, string State)
 {
+    /// <summary>AB-338, E4: the path of the app that shows it, relative to the app; the channel puts its public origin before it.</summary>
+    public string AppPath { get; init; } = "";
+
     public override string ToString() => "StructuredConversationSaved { Content = [REDACTED] }";
 }

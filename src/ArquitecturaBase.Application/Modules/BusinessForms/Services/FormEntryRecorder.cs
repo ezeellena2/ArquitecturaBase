@@ -124,9 +124,13 @@ internal sealed class FormEntryRecorder(IBusinessFormRecordCaptureService captur
             return Rejection(captured, group);
         var outcome = await reader.FindOutcomeAsync(recordId, cancellationToken)
             ?? throw new InvalidOperationException("The captured response is missing.");
-        return new FormEntrySubmitResponse(recordId, prefix + "-" + number.ToString("D6", CultureInfo.InvariantCulture),
-            outcome.State == "Received" && outcome.ApprovalRequested ? "PendingApproval" : outcome.State, outcome.SubmittedAtUtc);
+        return new FormEntrySubmitResponse(recordId, prefix + "-" + number.ToString("D6", CultureInfo.InvariantCulture), State(outcome),
+            outcome.SubmittedAtUtc);
     }
+
+    /// <summary>The state of a saved response as its author reads it: one a rule asked to approve is already pending.</summary>
+    internal static string State(FormEntryOutcomeRow outcome) =>
+        outcome.State == "Received" && outcome.ApprovalRequested ? "PendingApproval" : outcome.State;
 
     private static Error Rejection(StructuredRecordCaptureResponse captured, Guid? group)
     {

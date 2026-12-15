@@ -19,5 +19,11 @@ public sealed record StructuredFormSelectionRow(Guid DefinitionId, Guid VersionI
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public long DefinitionRevision { get; init; }
+    /// <summary>
+    /// AB-338, E4: the version is loaded conversing, so a channel that converses starts a load with the proposal instead of sending its
+    /// form; with both modes too. Omitted when false, so what was sealed before keeps its bytes.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Converses { get; init; }
     public override string ToString() => "StructuredFormSelectionRow { Presentation = [REDACTED] }";
 }

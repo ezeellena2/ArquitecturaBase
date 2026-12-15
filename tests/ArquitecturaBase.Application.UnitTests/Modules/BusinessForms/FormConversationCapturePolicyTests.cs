@@ -25,13 +25,39 @@ public sealed class FormConversationCapturePolicyTests
 
         var response = await fixture.Conversation.CaptureAsync(request, CancellationToken.None);
 
-        Assert.Equal(fixture.Captured, response);
+        Assert.Equal(fixture.Captured, response with { Presentation = null });
         var (sent, unoffered) = Assert.Single(fixture.Conversations);
         Assert.Null(unoffered);
         Assert.Equal("en", sent.PresentationCulture);
         var offer = Assert.Single(sent.Catalogs!);
         Assert.Equal((fixture.FieldId, chosen.Id), (offer.FieldId, Assert.Single(offer.Options).Id));
         Assert.Equal(request.SourceReceiptId, sent.SourceReceiptId);
+    }
+
+    // AB-338, E4 (B3): what the channel says of a saved response, as the app says it: its number with the form's prefix, the path of the
+    // app that shows it, and whether a rule asked for its approval.
+    [Theory]
+    [InlineData("Received", false, false)]
+    [InlineData("Received", true, true)]
+    [InlineData("PendingApproval", false, true)]
+    public async Task A_saved_response_says_its_number_where_the_app_shows_it_and_whether_it_waits_for_approval(string state, bool requested, bool awaiting)
+    {
+        using var fixture = new FormEntryFixture();
+        fixture.Outcome = fixture.Outcome with { State = state, ApprovalRequested = requested };
+
+        var response = await fixture.Conversation.CaptureAsync(Request(fixture, []), CancellationToken.None);
+
+        Assert.Equal(new StructuredRecordPresentation("VIS-000042",
+            $"/formularios/{fixture.Catalogs.DefinitionId:D}/respuestas/{fixture.Captured.RecordId:D}", awaiting), response.Presentation);
+    }
+
+    [Fact]
+    public async Task A_refused_capture_says_nothing_of_a_saved_response()
+    {
+        using var fixture = new FormEntryFixture();
+        fixture.Captured = new("Rejected", null, null, "Forms.Record.InvalidResponse");
+
+        Assert.Null((await fixture.Conversation.CaptureAsync(Request(fixture, []), CancellationToken.None)).Presentation);
     }
 
     [Fact]
@@ -104,7 +130,9 @@ public sealed class FormConversationCapturePolicyTests
         var response = await fixture.Conversation.CaptureAsync(
             Request(fixture, new() { [Key(fixture)] = Guid.NewGuid().ToString("D") }), CancellationToken.None);
 
-        Assert.Equal(fixture.Existing, response);
+        // What it saved, presented as the first time (B3).
+        Assert.Equal(fixture.Existing, response with { Presentation = null });
+        Assert.NotNull(response.Presentation);
         Assert.Empty(fixture.Conversations);
         Assert.Empty(fixture.ItemQueries);
     }

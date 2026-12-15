@@ -52,8 +52,8 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
     }
     public Task<FormAssistantCandidateRow?> FindAssistantAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         PublishedCandidates(Assistant().Where(version => version.DefinitionId == definitionId && version.Id == versionId)).SingleOrDefaultAsync(cancellationToken);
-    // The candidates of the assistant end in «Abrir formulario»; loading them by chatting comes with its own query (E4).
-    private IQueryable<BusinessFormVersion> Assistant() => Sendable().Where(version =>
+    // The candidates of the assistant: a version with the channel's form ends in «Abrir formulario» and one conversed starts a load (AB-338, E4).
+    private IQueryable<BusinessFormVersion> Assistant() => Active().Where(version =>
         dbContext.Set<BusinessFormDefinition>().Any(definition => definition.Id == version.DefinitionId
             && definition.OfferWhen != null && definition.OfferWhen != ""));
     private IQueryable<FormAssistantCandidateRow> PublishedCandidates(IQueryable<BusinessFormVersion> versions) =>
@@ -61,7 +61,10 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         join definition in dbContext.Set<BusinessFormDefinition>().AsNoTracking() on version.DefinitionId equals definition.Id
         orderby definition.Id
         select new FormAssistantCandidateRow(definition.Id, version.Id, version.Number, definition.Prefix, version.NameJson!,
-            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson);
+            version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson)
+        {
+            Converses = (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation,
+        };
 
     public Task<StructuredFormSelectionRow?> FindAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         Sendable().Where(version => version.DefinitionId == definitionId && version.Id == versionId)

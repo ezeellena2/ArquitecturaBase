@@ -22,6 +22,16 @@ public sealed record StructuredRecordCaptureResponse(string State, Guid? RecordI
     public bool? FixedValidation { get; init; }
     /// <summary>Task 9b: the response a rejected capture repeats (its number and when it was received); task 9c: its replay says it again.</summary>
     public StructuredRecordRepetition? Repetition { get; init; }
+    /// <summary>
+    /// AB-338 (E4): a conversation's saved response as the person reads it: its number with its form's prefix, the path of the app that
+    /// shows it and whether it waits for an approval. Only the capture of a conversation (<c>CaptureConversationAsync</c>) says them.
+    /// </summary>
+    public StructuredRecordPresentation? Presentation { get; init; }
+}
+
+public sealed record StructuredRecordPresentation(string Number, string AppPath, bool AwaitingApproval)
+{
+    public override string ToString() => "StructuredRecordPresentation { Content = [REDACTED] }";
 }
 
 public sealed record StructuredRecordRepetition(string? RecordNumber, DateTime AtUtc);

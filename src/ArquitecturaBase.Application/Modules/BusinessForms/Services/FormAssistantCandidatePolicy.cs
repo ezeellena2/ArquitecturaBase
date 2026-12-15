@@ -71,7 +71,7 @@ internal sealed class FormAssistantCandidatePolicy(IFormSelectionReader reader, 
         var questions = FormProposabilityPolicy.Proposable(schema).Select(FormAnswerTypeIndex.Question).ToArray();
         var form = new StructuredFormSelectionRow(row.DefinitionId, row.VersionId, row.VersionNumber, row.Prefix,
             FormDraftPolicy.Read<Dictionary<string, string>>(row.NameJson), row.QuestionCount,
-            FormDraftPolicy.Read<Dictionary<string, string>>(row.SubmitLabelJson), schema.Questions.Any(field => field.Source?.Catalog is not null)) { DefinitionRevision = row.DefinitionRevision };
+            FormDraftPolicy.Read<Dictionary<string, string>>(row.SubmitLabelJson), schema.Questions.Any(field => field.Source?.Catalog is not null)) { DefinitionRevision = row.DefinitionRevision, Converses = row.Converses };
         return new FormPreparedAssistantCandidate(form, row.DefinitionRevision, row.OfferWhen, row.Culture, questions, prepared.Catalogs, prepared.Culture!);
     }
 

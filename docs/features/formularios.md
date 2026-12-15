@@ -1722,9 +1722,11 @@ no la ve nadie: hasta que WhatsApp registre el canal que carga conversando (E6) 
   sella sus idiomas completos, no sella la lectura de documentos y avisa al canal que retire el Flow de la versión que reemplaza.
   La aceptación dice `Published`.
 - **Quién la ofrece.** Enviar formulario (también si hay algo que mandar), su selector, las plantillas, las sugerencias,
-  «Abrir formulario», los candidatos del asistente, los documentos y las planillas piden el formulario de WhatsApp
-  (`FormOfferableVersionQuery.ChannelFormVersions`); los nombres que lista el asistente incluyen las de sólo conversación. La
-  carga conversando del asistente llega con E4. Sólo conversación no es «sólo en la app»: no figura entre los formularios que
+  «Abrir formulario», los documentos y las planillas piden el formulario de WhatsApp
+  (`FormOfferableVersionQuery.ChannelFormVersions`); los nombres que lista el asistente incluyen las de sólo conversación. Los
+  candidatos del asistente, su prellenado y su aclaración toman las dos (E4, B1): la propuesta dice si la versión se conversa
+  (`Converses`) y entonces el canal empieza la carga en lugar de mandar el formulario. La captura conversando devuelve el número
+  con el prefijo, la ruta de la app y si una regla pidió aprobarla (`StructuredRecordPresentation`). Sólo conversación no es «sólo en la app»: no figura entre los formularios que
   faltan, y una sugerencia hacia ella queda no disponible como `ConversationOnly`. La vista oficial no está disponible.
 - **Baja y eliminación.** `publishedOnlyInApp` significa que ninguna versión tuvo formulario de WhatsApp, y el diálogo de baja de
   una versión sin él no habla del chat, del asistente ni de las sugerencias.

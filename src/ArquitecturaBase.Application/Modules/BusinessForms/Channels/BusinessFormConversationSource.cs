@@ -26,7 +26,10 @@ internal sealed class BusinessFormConversationSource(FormConversationViewPolicy 
             var name = FormDraftPolicy.Read<Dictionary<string, string>>(row.NameJson);
             saved.Add(new(row.SourceReceiptId, row.RecordId, row.Prefix + "-" + row.Number.ToString("D6", CultureInfo.InvariantCulture),
                 row.DefinitionId, row.VersionId, row.VersionNumber,
-                FormRecordPresentationPolicy.Text(name, batch.Versions[row.VersionId].DisplayCulture(culture)), state));
+                FormRecordPresentationPolicy.Text(name, batch.Versions[row.VersionId].DisplayCulture(culture)), state)
+            {
+                AppPath = FormAuthoringSummaryPolicy.RecordPath(row.DefinitionId, row.RecordId),
+            });
         }
         return saved;
     }

@@ -9,6 +9,9 @@ public sealed record FormAssistantCandidateRow(Guid DefinitionId, Guid VersionId
 {
     public FormAssistantPresentationRow? Presentation { get; init; }
 
+    /// <summary>AB-338, E4: the version is loaded conversing, so the assistant starts a load instead of sending the form.</summary>
+    public bool Converses { get; init; }
+
     public override string ToString() => "FormAssistantCandidateRow { Content = [REDACTED] }";
 }
 

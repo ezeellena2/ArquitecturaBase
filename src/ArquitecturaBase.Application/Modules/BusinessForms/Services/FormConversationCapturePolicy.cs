@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
@@ -18,9 +19,24 @@ internal sealed class FormConversationCapturePolicy(IBusinessFormRecordCaptureSe
     public async Task<StructuredRecordCaptureResponse> CaptureAsync(StructuredRecordCaptureRequest request, CancellationToken ct)
     {
         var sent = request with { Catalogs = null };
-        if (await capture.FindExistingConversationAsync(sent, ct) is { } prior) return prior;
+        if (await capture.FindExistingConversationAsync(sent, ct) is { } prior) return await PresentAsync(sent, prior, ct);
         var (offered, unoffered) = await OfferAsync(sent, ct);
-        return await capture.CaptureConversationAsync(offered, unoffered, ct);
+        return await PresentAsync(sent, await capture.CaptureConversationAsync(offered, unoffered, ct), ct);
+    }
+
+    // AB-338, E4: what the channel says of a saved response, as a response loaded in the app says it: its number with the form's prefix,
+    // where the app shows it and whether a rule asked for its approval.
+    private async Task<StructuredRecordCaptureResponse> PresentAsync(StructuredRecordCaptureRequest request, StructuredRecordCaptureResponse captured,
+        CancellationToken ct)
+    {
+        if (captured.State != "Completed" || captured.RecordId is not { } recordId || captured.Number is not { } number
+            || await reader.FindDefinitionAsync(request.DefinitionId, null, ct) is not { } definition
+            || await reader.FindOutcomeAsync(recordId, ct) is not { } outcome) return captured;
+        return captured with
+        {
+            Presentation = new(definition.Prefix + "-" + number.ToString("D6", CultureInfo.InvariantCulture),
+                FormAuthoringSummaryPolicy.RecordPath(request.DefinitionId, recordId), FormEntryRecorder.State(outcome) == "PendingApproval"),
+        };
     }
 
     // The request with the offer of its catalogs, or why it could not be built. Without the version, or without the form, there is

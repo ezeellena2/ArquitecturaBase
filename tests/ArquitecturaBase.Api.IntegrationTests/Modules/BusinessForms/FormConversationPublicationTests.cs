@@ -83,8 +83,9 @@ public sealed partial class FormPublicationEndpointsTests
         Assert.Null(read.Selection);
         Assert.DoesNotContain(read.List, row => row.DefinitionId == id);
         Assert.Empty(read.SuggestionTargets);
-        Assert.DoesNotContain(read.Assistant, row => row.DefinitionId == id);
-        Assert.Null(read.AssistantCandidate);
+        // AB-338, B1 (E4): a version conversed is a candidate of the assistant, which starts a load with it instead of sending a form.
+        Assert.Contains(read.Assistant, row => row.DefinitionId == id && row.Converses);
+        Assert.NotNull(read.AssistantCandidate);
         Assert.Contains(read.ChannelForms, row => row.DefinitionId == id);
         await AssertOnlyOfferedWithAChannelFormAsync(host, id, version.Id);
         Assert.DoesNotContain(read.AppOnly, row => row.DefinitionId == id);
