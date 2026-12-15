@@ -471,6 +471,63 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
         corrió.
       - La integración `.Answers` y la composición con el Formularios real (E6) no prueban el enlace con la dirección pública de
         la instalación.
+  - **Parte 5, pendiente: la revisión adversarial de las partes 3 y 4** (chat de diseño, 2026-12-14). No hay hallazgos altos:
+    la IA no guarda ni confirma, no hay bucles, se respeta I4 hasta E6 y la captura del Flow no cambió. Al corregir lo de abajo se
+    cierra E4.
+    - **Orden.** E5 tiene su etapa 2 a medias en `WhatsAppConversationalLoadTurnPolicy`, el despacho, el lector y
+      `WhatsAppConversationalLoadTextPolicy`. Primero va lo de Formularios y las pruebas; esos archivos se tocan recién cuando su
+      commit (AB-376) esté en `git log`, y sobre ese `HEAD`.
+    - **Medias:**
+      1. `StartLoadAsync` sólo mira el cupo del día. Al empezar, aplicar también lo de `AcceptAsync` del automático: el
+         formulario rechazado (`ExistsDeclinedAsync`), una oferta sin resolver (`ExistsUnresolvedOfferAsync`) y el bucle de una
+         sugerencia (`CreatesAutomaticLoop`).
+      2. Una sugerencia después de una captura (`SourceRecordId`) no empieza una carga: sigue mandando el Flow, como «Always».
+         B1 es sólo para candidatos, prellenado y aclaración.
+      3. Separar los usos de `FormSelectionReader.Assistant()`, que pasó a `Active()`: lo que manda un Flow (manual, «Probar»,
+         «Abrir formulario») usa `Sendable()`; lo que conversa, `Converses` (regla 8).
+      4. Preparar el candidato de una versión que se conversa sin el tope de 200 opciones del Flow
+         (`FormCatalogOptionsPolicy`, `CatalogTooLarge`): la conversación pregunta por palabras.
+      5. Comprobar `formrecords.create` al empezar (dentro de la transacción) y en cada cambio, el toque decodificado y el turno
+         con el modelo, y contestar la salida que hay (regla 1). Hoy sólo pasa por `RevalidateAsync`.
+      6. «(revisá)» persiste en la carga (`ReviewFieldIds`) hasta que la persona lo dice tal cual o lo cambia. Lo leen el resumen
+         siguiente, «sí, guardalo», «Cambiar algo» y el resumen después de un rechazo. Hoy `Lines` marca sólo lo del turno y
+         `Propose` borra `ReviewJson`; es el camino normal de B1.
+      7. El literal de «(revisá)» se compara por palabras o números enteros, con mayúsculas y acentos normalizados, no por
+         subcadena: hoy «No» pasa con «norte», «Sí» con «así» y «1» con «15».
+      8. El toque de una opción puede caer en otra pregunta: una opción apagada de una obligatoria ya contestada la vuelve la
+         primera que falta, o hay dos preguntas del mismo catálogo. Hay que sumar al id un hash corto del `fieldId` (sin pasar el
+         largo de Meta), verificarlo y ajustar `TryParseAnswer`. Este formato cambia lo que espera la guarda de AB-367: hay que
+         coordinarlo con esa sesión o tocar su guarda sobre el `HEAD` del momento.
+      9. El toque `FORM_LOAD_ANSWER` no puede tapar el texto anterior. Con agente, «fue ayer» seguido del toque «Alta» deja el
+         texto sin interpretar (regla de whatsapp.md: un toque no reemplaza una interpretación en curso).
+      10. El botón viejo de una pregunta (`AnswerReplacedAsync`): con otro título, la pregunta vigente con sus botones; con el
+          recibo incierto, el resumen sellado con su texto; en una carga terminada, su propio texto.
+      11. **Pruebas que faltan:**
+          - B1 con PostgreSQL y el despacho real: pasado el cupo; pregunta y después elección con un solo ofrecimiento; con una
+            carga activa; `made == null` con los dos modos y con sólo conversación; formulario rechazado; sugerencia después de
+            una captura; modo manual.
+          - B3 con `PresentAsync` real, y el toque repetido después de guardar.
+          - Cancelada y vencida con nombre por la ruta del toque.
+          - Más de 200 opciones con acentos, contando las lecturas.
+          - El toque sobre dos preguntas del mismo catálogo.
+    - **Bajas, a arreglar también:**
+      - La aprobación del toque repetido, con `FormEntryRecorder.State`.
+      - Con otra carga activa, pedir descartarla en lugar de callar (`StartAsync` devuelve `Stale`).
+      - Una respuesta de inicio que no entra: con los dos modos, «Abrir formulario» en lugar de derivar.
+      - Sólo conversación con `made == null`: derivar (H5).
+      - Después de una mudanza, limpiar `ConversationUnavailable` si la propuesta siguiente no cambia nada, y leer con la opción
+        inicial para las preguntas nuevas.
+      - No empezar sin un `IStructuredConversationChannel` registrado.
+      - «(por defecto)» depende de que nadie la cambió, no del valor, y un valor inicial no lleva «(revisá)».
+      - Con «unsure» y «otherForm», sin «Confirmar» mientras falten obligatorias: preguntar lo que falta.
+      - Catálogos de más de 200 sin coincidencia exacta: el texto pide el nombre exacto.
+      - Cortar la ráfaga en el último saliente encolado, no en el aceptado por Meta.
+      - No partir la negrita al cortar la lista de faltantes.
+      - Sangría también después de `\r`, U+2028 y U+2029, y en `heard`.
+      - Un texto no guardable con `MaxLength` nulo da `NotStorable`, no `TooLong`.
+      - `MinFiles` en `Missing` pasa a E5.
+    - **Cómo se cierra:** TDD viendo el rojo, por el carril con lo afectado y `ArchitectureTests`, y commits con el índice
+      privado.
   - **Revisión adversarial del segundo corte** (chat de diseño, 2026-12-14), lo que pidió: Alta: con el
     recibo incierto el resumen no muestra cambios («no cambio nada», texto fijo). Medias: `document` como archivo; «(por defecto)»
     mientras nadie la cambió, y vaciarla si es opcional; «(revisá)» en todo valor que no esté tal cual en lo escrito durante la
