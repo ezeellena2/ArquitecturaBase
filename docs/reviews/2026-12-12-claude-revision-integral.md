@@ -48,7 +48,7 @@ Lo que dice «subido» entró a `origin/main` el 13/12, hasta `4717803da`, y cor
 | 10 | M12 | Arreglado y subido; el titular confirmó el 13/12 que el dueño renueve la lease de llenado | `8f88d6126`, `26b95e7ec` y `4689844c8` (AB-340) | Con Jira lento y dos hosts, cinco lecturas llaman a lo sumo dos veces, sin el aviso de Redis (en HEAD, seis). Integración de las nueve clases, 55/55. `ArcaInvoicingCacheTests`, en rojo primero: los cachés de WSFEv1 no vuelven a leer cuando vence la espera |
 | 11 | M3, M13 | Arreglado y aplicado: Redis reaplicado el 13/12 en dev y en los dos clientes | `117af310d` (AB-316) | En las tres, `INFO` da 256 MB y `allkeys-lru`, `CONFIG` responde «unknown command» y la Api conecta; `/health` da Healthy. `redis-deployment-script.test.sh` corre en «resto», pasó en `49172332292` y falla si se quita el control del ingress |
 | 12 | M2 | Arreglado y subido | `3d93438e7` y `e1ad562d9` (AB-318) | Con una fila vieja real en `hangfire.lock` el registro espera su vencimiento y reintenta hasta completar. `/health` muestra `hangfire-registration` en Degraded desde el arranque hasta registrar todos los recurrentes, sólo donde corre el servidor |
-| 13 | M1, MW7 | Código arreglado y publicado. Medido en Azure 18 h, del 13/12 22:43 al 14/12 16:45 UTC: el titular cortó la medición antes de las 24 h para publicar. El log en reposo quedó en cero, pero la CPU no llega a la tarifa quieta (ver M1; sigue en AB-373). H3: se recomienda mantener `Dynamic`; decide el titular | `1a9b758ca` (AB-300, AB-328) | La prueba de reposo dispara cada job como si llegara su hora y exige cero líneas en `Information`; el sync de Jira sin actividad reciente corre una vez por hora. Pasó en las 10 ejecuciones de «resto» desde el arreglo |
+| 13 | M1, MW7 | Código arreglado y publicado. Medido en Azure 18 h, del 13/12 22:43 al 14/12 16:45 UTC: el titular cortó la medición antes de las 24 h para publicar. El log en reposo quedó en cero, pero la CPU no llega a la tarifa quieta (ver M1; sigue en AB-373). H3 (AB-300): el titular decidió mantener `TypeLoadMode.Dynamic` en Wolverine | `1a9b758ca` (AB-300, AB-328) | La prueba de reposo dispara cada job como si llegara su hora y exige cero líneas en `Information`; el sync de Jira sin actividad reciente corre una vez por hora. Pasó en las 10 ejecuciones de «resto» desde el arreglo |
 | 14 | M5, M6 | Arreglado y subido | M5: `c91f233a5`, `e29b4b51c` y la regla escrita en `c0622d1b3` (AB-342). M6: `5cb86ccd2` (AB-343) | `UserGuardTests` y `RolePermissionsModuleLifecycleTests`: quien administra cuentas recibe 403 al dar un rol con sólo `whatsapp.read` con WhatsApp apagado. `WhatsAppConnectionEndpointsTests`: un webhook de otra instalación ya no sale «Conectado». Las dos, en rojo primero |
 | 15 | Diferimiento de módulos apagados | Arreglado y subido | `779625d7a` y `1fa05bda3` (AB-345) | Sobre una base aislada, el aviso de un módulo apagado queda estacionado sin pasadas ni logs y su handler corre una sola vez al prenderlo. `DisabledModuleMessageReleaseTests`: una falla pasajera al soltarlos se reintenta con `/health` en Degraded, salen todos aunque tengan la misma hora, y el que una revisión vieja vuelve a estacionar se suelta otra vez |
 | 16 | R1 a R8 | R1 y R2 subidas (AB-344). La deuda de R1 (AB-346 a AB-348) y R3 a R8 (AB-349) entraron a `origin/main` el 14/12, hasta `cd8f59166`, con la suite entera en verde (corrida `49267600968`); dev las tiene desde el 14/12 (publicación `49297121729`) | R1 y R2: back `3863c3d47`, `0ae0f3ee9`, `b26999ae7` y `dcc5a304e`, front `20cbe465`. R3 a R8: back `af5a536b7` y front `a5e55ca9` | `QueryIndexPlanTests` (R1): las rutas GET sin parámetros, sobre una base propia y con `enable_seqscan` apagado, ya sin deuda: índices para aprobaciones, diseños y catálogos (AB-346, migración `AddFormApprovalAndListIndexes`), «Mis pedidos» como unión de dos lecturas por índice (AB-347) y las corridas del robot de ARCA, dos a lo sumo, entre las tablas que se leen enteras (AB-348). `ConstantQueryCountTests` (R2): cuentas y roles con 2 y 25 filas; en el front, `recordRequests`. R3: `BoundedReaderQueryTests` y `RowReadBudgetTests` (deuda AB-358 y AB-359). R4: `NoExternalCallsOnScreenReadTests` (AB-361). R5: `pickerPagination.test.ts` (AB-362 y AB-363). R6: `AsyncPersistenceAndStreamingTests`, sin deuda. R7: `queryDiscipline.test.ts` (AB-333 y AB-364). R8: `ResourceLockKeyTests` (AB-360) y `CachedSingletonAndConditionalGetTests`. Cada una falló con su regresión puesta a mano en una copia: el sync de Jira previo a M1, el lock global al borrar opciones, los usos con el historial, un `ToDictionary` sincrónico, el tablero sin `refetchOnWindowFocus: false` y el `FolderFormsDialog` previo |
@@ -299,17 +299,18 @@ toda la base con el lock global**
   - **La curva:** la copia local quedó plana 17 h en 14–15 ms/s, con el GC en ~45 MB y los timers en 17–18. El
     crecimiento aparece sólo en Azure. La copia no tiene el almacenamiento de archivos, Soporte, ARCA ni datos reales,
     y corre con cgroup v2. Falta contar timers y trabajos del pool dentro de Azure.
-  - **H3 (decide el titular):** se recomienda seguir con `TypeLoadMode.Dynamic`. El arranque cuesta 8 a 12 vCPU·s por
-    encima del piso en los primeros cinco minutos (menos de USD 0,001). Además, la primera respuesta de WhatsApp de cada
-    arranque tarda 7,3 s, contra 4,2 s antes de Wolverine (MW2). Con una réplica fija eso pasa sólo al publicar o
-    reiniciar. Fuera del primer uso de cada mensaje, la generación de código no gasta CPU, y el heap de Roslyn sólo
-    ocupa memoria, que se cobra por lo asignado. `Static` pediría los cambios de H3 (pruebas de arquitectura, guías,
-    `.editorconfig`, `dotnet ef`) para ganar esos 3 s por publicación. Conviene revisarlo si alguna instalación pasa a
-    escalar a cero.
-- **Estado al 14/12:** el log en reposo quedó arreglado y lo protege la prueba de reposo (AB-328, estable en 10
-  ejecuciones de CI). La tarifa quieta no se alcanza: un proceso nuevo arranca en 0,014 vCPU y sube. Sigue en AB-373:
-  probar en dev `DOTNET_ThreadPool_UnfairSemaphoreSpinLimit=0` (con el sí del titular), sacar los latidos de los
-  limitadores y encontrar qué crece en Azure.
+  - **H3 (decidido en AB-300):** el titular decidió mantener `TypeLoadMode.Dynamic` en Wolverine. Con `minReplicas: 1`,
+    el arranque cuesta 8 a 12 vCPU·s por encima del piso en los primeros cinco minutos (menos de USD 0,001) y ~3 s una
+    sola vez en el primer mensaje tras despliegue o reinicio (7,3 s contra 4,2 s antes de Wolverine en MW2), sin acoplar la
+    compilación, `dotnet ef` ni las pruebas a la generación estática (`Static` pediría los cambios de H3 en pruebas de
+    arquitectura, guías y `.editorconfig` para ganar esos ~3 s por publicación). Fuera del primer uso de cada mensaje, la
+    generación de código no gasta CPU, y el heap de Roslyn sólo ocupa memoria, que se cobra por lo asignado. Sólo se
+    reabriría si alguna instalación pasara a escalar a cero.
+- **Estado al 15/12:** el log en reposo quedó arreglado y lo protege la prueba de reposo (AB-328, estable en 10
+  ejecuciones de CI). En dev se probó `DOTNET_ThreadPool_UnfairSemaphoreSpinLimit=0` durante 18 h en
+  `ca-arquitecturabase-dev--jobsdialog-261214-a1` (14/12 18:10 al 15/12 12:15 UTC): la media horaria quedó entre 0,0102 y
+  0,0183 vCPU, por lo que `SpinLimit=0` solo no baja de la tarifa quieta de 0,01 vCPU. Sigue en AB-373: sacar los latidos
+  de los limitadores y encontrar qué crece en Azure.
 
 **M2 · MW6 (AB-318), Dev · El registro de jobs recurrentes quedó incompleto después de un reinicio**
 - **Evidencia en Dev:** tras el arranque del 11/12 15:21:17 UTC (misma revisión), `HangfireRecurringJobRegistrar`
@@ -736,7 +737,7 @@ hallazgos de la sección 2 por cerrar. «Ajustar» quiere decir que un criterio 
 | MW4 | AB-297 · En curso | Correcto con pendientes | Las cinco colas sin bucle de 0 ms, relecturas sin huérfanas y `RereadThrowIds` consecutivo, con tests. Quedan M4 (guarda global) y la latencia de 30 s de un dependiente. |
 | MW5 | AB-298 · Por hacer | Correcto con pendientes | Sin riesgo de un segundo CAE ni de doble clasificación. Quedan M4 (`HelpdeskSyncRoundService`) y el resto de V7. |
 | MW6 | AB-299 · Por hacer | Correcto con pendientes | CSRF del panel y vencimiento de fallidos cerrados con tests. Quedan M2 (AB-318 no alcanzó en Dev), el filtro que reemplaza `FailedState`, opciones muertas y retenciones de módulos apagados. |
-| MW7 | AB-300 · Por hacer | **Ajustar (cierre operativo)** | Guardas y salud con tests, pero M1: en Dev el reposo no llega a la tarifa quieta, la CPU en reposo crece con el proceso, el job de Jira corre cada 2 min con logs `Information`, y H3 no está decidido. |
+| MW7 | AB-300 · Por hacer | **Ajustar (cierre operativo)** | Guardas y salud con tests, pero M1: en Dev el reposo no llega a la tarifa quieta, la CPU en reposo crece con el proceso (sigue en AB-373) y el job de Jira corría cada 2 min con logs `Information` (arreglado en `1a9b758ca`). H3 decidido en AB-300: el titular mantuvo `TypeLoadMode.Dynamic` (sólo se reabriría si alguna instalación pasara a escalar a cero). |
 
 | V | Arreglo | Test que lo protege | Trazado |
 |---|---|---|---|
