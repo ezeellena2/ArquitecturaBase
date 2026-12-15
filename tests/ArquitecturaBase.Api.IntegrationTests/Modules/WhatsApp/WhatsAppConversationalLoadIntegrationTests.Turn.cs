@@ -163,7 +163,8 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
 
     private static Task<WhatsAppOutgoingMessage> LatestOutgoingAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact contact) =>
         host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>().AsNoTracking()
-            .Where(row => row.ContactId == contact.ContactId).OrderByDescending(row => row.RequestedAtUtc).FirstAsync(Ct));
+            .Where(row => row.ContactId == contact.ContactId)
+            .OrderByDescending(row => row.RequestedAtUtc).ThenByDescending(row => row.Id).FirstAsync(Ct));
 
     // A form of one required question, «Qué pasó» (the key «motivo»): what the load has, with the proposed value applied.
     private sealed class NeutralConversationOwner : IStructuredConversationProposalSource

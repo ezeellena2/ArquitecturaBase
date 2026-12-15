@@ -1,6 +1,9 @@
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp;
 
@@ -80,5 +83,27 @@ public sealed class WhatsAppReceivedDocumentLoadTests
 
         Assert.Equal((WhatsAppDocumentState.Rejected, "unreadable"), (f.Message.DocumentState, f.Message.DocumentFailureCode));
         Assert.Equal("No pude abrir el archivo. Mandámelo de nuevo como PDF o como foto.", Assert.Single(f.Replies).Body);
+    }
+
+    [Theory]
+    [InlineData("quota")]
+    [InlineData("failed")]
+    public async Task With_a_load_in_course_a_stored_copy_whose_reading_fails_or_hits_quota_falls_back_to_stored_without_inbox_or_quota_reply(string failure)
+    {
+        var f = new WhatsAppReceivedDocumentFixture(caption: null);
+        f.StartLoad();
+        var work = (await f.Dispatch.PrepareAsync(f.Contact.Id, Ct)).Value!;
+        var outcome = failure == "quota"
+            ? Result.Failure<AssistantOperationResponse>(
+                Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "Quota.", new Dictionary<string, object?> { ["retryAfter"] = 3600 }))
+            : Result.Success(new AssistantOperationResponse(work.RequestId, "failed", null, null, "Ai.Assistant.Failed"));
+
+        Assert.True((await f.Dispatch.CompleteAsync(f.Contact.Id, work.RequestId, outcome, Ct)).IsSuccess);
+
+        Assert.Equal((WhatsAppDocumentState.Stored, f.Key(), (string?)null),
+            (f.Message.DocumentState, f.Message.DocumentStorageKey, f.Message.DocumentReadingJson));
+        Assert.Equal(failure == "quota" ? WhatsAppReceivedDocumentPreparationPolicy.QuotaCode : "Ai.Assistant.Failed", f.Message.DocumentFailureCode);
+        Assert.Empty(f.Registrations);
+        Assert.Empty(f.Replies);
     }
 }

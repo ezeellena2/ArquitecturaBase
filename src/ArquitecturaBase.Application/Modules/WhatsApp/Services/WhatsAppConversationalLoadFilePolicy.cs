@@ -124,11 +124,12 @@ internal sealed class WhatsAppConversationalLoadFilePolicy(IWhatsAppReceivedDocu
             return new(WhatsAppConversationalLoadPlacementKind.Ask, [.. candidates.Take(MaxChoices).Select(question => question.FieldId)]);
         var question = candidates[0];
         var held = files.Where(file => file.FieldId == question.FieldId).OrderBy(file => file.Position).ToArray();
-        if (held.Length >= question.MaxFiles && question.MaxFiles == 1)
-            return new(WhatsAppConversationalLoadPlacementKind.Replace, [question.FieldId], held[0].MessageId);
-        if (files.Count >= WhatsAppConversationalLoad.MaxFiles) return new(WhatsAppConversationalLoadPlacementKind.LoadFull, []);
-        return held.Length >= question.MaxFiles
-            ? new(WhatsAppConversationalLoadPlacementKind.Room, [question.FieldId])
+        if (held.Length >= question.MaxFiles)
+            return question.MaxFiles == 1
+                ? new(WhatsAppConversationalLoadPlacementKind.Replace, [question.FieldId], held[0].MessageId)
+                : new(WhatsAppConversationalLoadPlacementKind.Room, [question.FieldId]);
+        return files.Count >= WhatsAppConversationalLoad.MaxFiles
+            ? new(WhatsAppConversationalLoadPlacementKind.LoadFull, [])
             : new(WhatsAppConversationalLoadPlacementKind.Attach, [question.FieldId]);
     }
 

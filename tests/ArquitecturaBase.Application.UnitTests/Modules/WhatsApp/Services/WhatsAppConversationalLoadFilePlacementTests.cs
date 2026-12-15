@@ -76,6 +76,11 @@ public sealed class WhatsAppConversationalLoadFilePlacementTests
 
         Assert.Equal(WhatsAppConversationalLoadPlacementKind.LoadFull, Place(photo: true, [wide], ten).Kind);
         Assert.Equal(WhatsAppConversationalLoadPlacementKind.Already, Place(photo: true, [wide], [new(Photos, 0, New, "photo")]).Kind);
+        // When the target multi-file question is itself full, making room swaps one out without exceeding the load's ten files.
+        var threePhotosAndSevenDocs = Enumerable.Range(0, 3).Select(position => new WhatsAppConversationalLoadFile(Photos, position, Guid.NewGuid(), "photo"))
+            .Concat(Enumerable.Range(0, 7).Select(position => new WhatsAppConversationalLoadFile(Receipt, position, Guid.NewGuid(), "document")))
+            .ToArray();
+        Assert.Equal(WhatsAppConversationalLoadPlacementKind.Room, Place(photo: true, [PhotosQuestion], threePhotosAndSevenDocs).Kind);
     }
 
     [Fact]

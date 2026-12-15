@@ -31,4 +31,38 @@ internal sealed class WhatsAppConversationalLoadReadingPolicy(IStructuredConvers
     /// <summary>B3: the name of a load's form in its language, as Formularios reads the load; null when it cannot read it.</summary>
     public async Task<string?> NameAsync(WhatsAppConversationalLoadRow load, CancellationToken cancellationToken) =>
         (await ProposeAsync(load, [], cancellationToken))?.Reading.Form;
+
+    /// <summary>
+    /// E5: how the load's files, and the one that came, are named, by message (a photo by its time, a document by its name), as the
+    /// texts and the summary say them. Only the names: the copies are never opened here.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile>> DescribeAsync(WhatsAppConversationalLoadRow load, Guid? arrived,
+        CancellationToken cancellationToken)
+    {
+        var described = new Dictionary<Guid, WhatsAppConversationalLoadGoneFile>();
+        foreach (var messageId in load.Files.Select(file => file.MessageId).Append(arrived ?? Guid.Empty).Where(id => id != Guid.Empty).Distinct())
+            described[messageId] = WhatsAppConversationalLoadFilePolicy.Describe(new(Guid.Empty, 0, messageId, ""),
+                await documents.FindAsync(load.ContactId, messageId, cancellationToken));
+        return described;
+    }
+
+    /// <summary>
+    /// E5 (rule 2): the message ids among <paramref name="messageIds"/> whose private copy is still kept within the message retention.
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> ListRetainedAsync(Guid contactId, IReadOnlyCollection<Guid> messageIds, DateTime cutoffUtc,
+        CancellationToken cancellationToken)
+    {
+        if (messageIds.Count == 0) return new HashSet<Guid>();
+        var distinct = messageIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinct.Length == 0) return new HashSet<Guid>();
+        var retained = (await documents.ListRetainedMessageIdsAsync(distinct, cutoffUtc, cancellationToken)).ToHashSet();
+        var kept = new HashSet<Guid>();
+        foreach (var messageId in distinct)
+        {
+            if (retained.Contains(messageId)
+                && await documents.FindAsync(contactId, messageId, cancellationToken) is { StorageKey: not null, CopySha256: not null })
+                kept.Add(messageId);
+        }
+        return kept;
+    }
 }

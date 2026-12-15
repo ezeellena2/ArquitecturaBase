@@ -16,9 +16,13 @@ internal sealed class WhatsAppConversationalLoadReader(ApplicationDbContext db) 
             .SingleOrDefaultAsync(cancellationToken) is { } load ? WhatsAppConversationalLoadCaptureRow.From(load) : null;
 
     public async Task<WhatsAppConversationalLoadRow?> FindActiveAsync(Guid contactId, CancellationToken cancellationToken) =>
-        await Loads().Where(load => load.ContactId == contactId && (load.State == WhatsAppConversationalLoadState.InProgress
-                || load.State == WhatsAppConversationalLoadState.Paused || load.State == WhatsAppConversationalLoadState.Confirming))
-            .SingleOrDefaultAsync(cancellationToken) is { } load ? WhatsAppConversationalLoadRow.From(load) : null;
+        await (from load in Loads()
+                join contact in db.Set<WhatsAppContact>().AsNoTracking() on load.ContactId equals contact.Id
+                where load.ContactId == contactId && contact.UserId == load.ActorUserId && contact.LinkRevision == load.LinkRevision
+                    && (load.State == WhatsAppConversationalLoadState.InProgress || load.State == WhatsAppConversationalLoadState.Paused
+                        || load.State == WhatsAppConversationalLoadState.Confirming)
+                select load)
+            .SingleOrDefaultAsync(cancellationToken) is { } active ? WhatsAppConversationalLoadRow.From(active) : null;
 
     public async Task<IReadOnlyList<Guid>> ListConfirmingContactsAsync(IReadOnlyCollection<Guid> excluded, int limit, CancellationToken cancellationToken) =>
         await Loads().Where(load => load.State == WhatsAppConversationalLoadState.Confirming && !excluded.Contains(load.ContactId))

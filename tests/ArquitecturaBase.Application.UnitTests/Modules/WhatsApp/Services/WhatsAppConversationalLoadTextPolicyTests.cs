@@ -187,7 +187,7 @@ public sealed class WhatsAppConversationalLoadTextPolicyTests
 
         var body = Assert.Single(WhatsAppConversationalLoadTextPolicy.Summary(Form, null, lines, "es")).Body;
 
-        const string Z = "\u200B";
+        const string Z = "\u200C";
         Assert.Contains($"*Qué pasó:* Tengo {Z}*{Z}dos{Z}*{Z} {Z}_{Z}puertas{Z}_{Z} {Z}~{Z}rotas{Z}~{Z} {Z}`{Z}hoy{Z}`{Z}\n    {Z}*{Z}Prioridad:{Z}*{Z} Baja", body);
         Assert.Contains($"*Prioridad:* Alta (revisá: dijiste «{Z}*{Z}ya{Z}*{Z}»)", body);
     }

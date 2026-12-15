@@ -14,7 +14,10 @@ public sealed record WhatsAppConversationalLoadRow(Guid LoadId, Guid ContactId, 
 {
     public static WhatsAppConversationalLoadRow From(WhatsAppConversationalLoad load) =>
         new(load.Id, load.ContactId, load.DefinitionId, load.VersionId, load.ActorUserId, load.LinkRevision, load.Culture, load.State,
-            load.Revision, load.ReceiptSpent, load.ReceiptUncertain, load.Values, load.Files);
+            load.Revision, load.ReceiptSpent, load.ReceiptUncertain, load.Values, load.Files) { Pending = load.Pending };
+
+    /// <summary>E5: what the revision asked about a file, which a tap on its options answers.</summary>
+    public WhatsAppConversationalLoadPending? Pending { get; init; }
 
     public override string ToString() => "WhatsAppConversationalLoadRow { Values = [REDACTED] }";
 }
@@ -32,7 +35,11 @@ public sealed record WhatsAppConversationalLoadReadingPayload(string Form, IRead
 /// It never confirms: «Confirmar» of the latest summary is the only thing that saves.
 /// </summary>
 public sealed record WhatsAppConversationalLoadProposalPayload(Guid LoadId, long Revision, string Intent,
-    IReadOnlyList<WhatsAppConversationalLoadProposedChange> Changes) : AssistantCapabilityPayload;
+    IReadOnlyList<WhatsAppConversationalLoadProposedChange> Changes) : AssistantCapabilityPayload
+{
+    /// <summary>E5: the file to take out, as the person named it (its time or its name), or null.</summary>
+    public string? File { get; init; }
+}
 
 /// <summary>One value the assistant proposes for a question (null empties it) and the person's words it took it from, if any.</summary>
 public sealed record WhatsAppConversationalLoadProposedChange(Guid FieldId, string? Value, string? Heard)
@@ -43,7 +50,7 @@ public sealed record WhatsAppConversationalLoadProposedChange(Guid FieldId, stri
 /// <summary>
 /// What a message does to a load: changes values; asks to save it («sí, guardalo», answered with the summary and its buttons); cancels it;
 /// cancels it and asks for something else (the rest is attended by the general turn, CC-D6); may want to cancel it (asked, never
-/// cancelled); asks for another form (it asks to cancel this one first); or needs a person.
+/// cancelled); asks for another form (it asks to cancel this one first); needs a person; or takes a file out (E5).
 /// </summary>
 public static class WhatsAppConversationalLoadIntents
 {
@@ -54,8 +61,9 @@ public static class WhatsAppConversationalLoadIntents
     public const string Unsure = "unsure";
     public const string OtherForm = "otherForm";
     public const string HandOff = "handOff";
+    public const string RemoveFile = "removeFile";
 
-    public static readonly IReadOnlyList<string> All = [Change, Confirm, Cancel, CancelAndAsk, Unsure, OtherForm, HandOff];
+    public static readonly IReadOnlyList<string> All = [Change, Confirm, Cancel, CancelAndAsk, Unsure, OtherForm, HandOff, RemoveFile];
 }
 
 /// <summary>
@@ -69,6 +77,18 @@ public sealed record WhatsAppConversationalLoadTurnPlan(Guid ProposalId, WhatsAp
 {
     /// <summary>B3: the name of the form, which cancelling and expiring say; null when its owner did not give it.</summary>
     public string? Form { get; init; }
+
+    /// <summary>E5: what a file of the chat, or a tap on what the revision asked about one, does to the load's files.</summary>
+    public WhatsAppConversationalLoadFileStep? FileStep { get; init; }
+
+    /// <summary>E5: how the load's files are named (and the one that came), by message, in the business's zone.</summary>
+    public IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile> Described { get; init; } =
+        new Dictionary<Guid, WhatsAppConversationalLoadGoneFile>();
+
+    /// <summary>E5 (rule 2): the files whose copy is no longer kept, noticed before building the answer.</summary>
+    public IReadOnlyList<WhatsAppConversationalLoadGoneFile> Gone { get; init; } = [];
+
+    public string TimeZoneId { get; init; } = "UTC";
 
     public override string ToString() => "WhatsAppConversationalLoadTurnPlan { Content = [REDACTED] }";
 }

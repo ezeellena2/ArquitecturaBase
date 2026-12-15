@@ -181,6 +181,7 @@ internal sealed partial class WhatsAppReceivedDocumentDispatchService(IWhatsAppR
             // Over the day's reading quota the document goes to the inbox unclassified before its state is final, outside the transaction;
             // registering it again answers the same.
             if (WhatsAppReceivedDocumentReadingPolicy.IsQuota(outcome) && await reader.FindByRequestAsync(contactId, requestId, ct) is { State: WhatsAppDocumentState.Reading } quoted
+                && !quoted.LoadTakes
                 && await reading.RevalidateAsync(quoted, ct) is { IsSuccess: true } sealedContext)
                 await preparation.RegisterOverQuotaAsync(quoted, sealedContext.Value.Culture, ct);
             return await unitOfWork.ExecuteInTransactionAsync(token => ApplyAsync(contactId, requestId, outcome, token), CommitPolicy.OnSuccess, ct);
@@ -203,9 +204,15 @@ internal sealed partial class WhatsAppReceivedDocumentDispatchService(IWhatsAppR
             message.SetDocumentReadingState(WhatsAppDocumentState.Unavailable, authorized.Error.Code);
             return Result.Success();
         }
+        var loadKeepsCopy = source.LoadTakes && message.DocumentStorageKey is not null;
         if (outcome.IsFailure)
         {
             if (WhatsAppReceivedDocumentReadingPolicy.IsRetryable(outcome.Error)) message.SetDocumentReadingState(WhatsAppDocumentState.Reading);
+            else if (loadKeepsCopy)
+            {
+                message.KeepDocumentStoredWithoutReading(WhatsAppReceivedDocumentReadingPolicy.IsQuota(outcome)
+                    ? WhatsAppReceivedDocumentPreparationPolicy.QuotaCode : outcome.Error.Code);
+            }
             else if (WhatsAppReceivedDocumentReadingPolicy.IsQuota(outcome))
             {
                 // Task 9: the day's quota is said once, with its fixed text (the inbox registered it unclassified before).
@@ -221,7 +228,8 @@ internal sealed partial class WhatsAppReceivedDocumentDispatchService(IWhatsAppR
             case "completed":
                 if (outcome.Value.DocumentReading is not { } read)
                 {
-                    message.SetDocumentReadingState(WhatsAppDocumentState.Failed);
+                    if (loadKeepsCopy) message.KeepDocumentStoredWithoutReading();
+                    else message.SetDocumentReadingState(WhatsAppDocumentState.Failed);
                     return Result.Success();
                 }
                 return message.CompleteDocumentReading(requestId, WhatsAppReceivedDocumentReadingPolicy.SerializeReading(read), reading.NowUtc);
@@ -229,13 +237,15 @@ internal sealed partial class WhatsAppReceivedDocumentDispatchService(IWhatsAppR
                 message.SetDocumentReadingState(WhatsAppDocumentState.Reading);
                 break;
             case "uncertain":
-                message.SetDocumentReadingState(WhatsAppDocumentState.Uncertain, outcome.Value.FailureCode);
+                if (loadKeepsCopy) message.KeepDocumentStoredWithoutReading(outcome.Value.FailureCode);
+                else message.SetDocumentReadingState(WhatsAppDocumentState.Uncertain, outcome.Value.FailureCode);
                 break;
             case "expired":
                 message.SetDocumentReadingState(WhatsAppDocumentState.Expired);
                 break;
             default:
-                message.SetDocumentReadingState(WhatsAppDocumentState.Failed, outcome.Value.FailureCode);
+                if (loadKeepsCopy) message.KeepDocumentStoredWithoutReading(outcome.Value.FailureCode);
+                else message.SetDocumentReadingState(WhatsAppDocumentState.Failed, outcome.Value.FailureCode);
                 break;
         }
         return Result.Success();

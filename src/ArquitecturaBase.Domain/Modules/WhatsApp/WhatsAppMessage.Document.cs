@@ -250,6 +250,19 @@ public sealed partial class WhatsAppMessage
     }
 
     /// <summary>
+    /// AB-338, E5: a document whose private copy is already kept for an active load falls back to stored when its reading fails or hits
+    /// the day's reading quota, so the load still attaches the copy without reading it.
+    /// </summary>
+    public void KeepDocumentStoredWithoutReading(string? code = null)
+    {
+        if (DocumentState != WhatsAppDocumentState.Reading || DocumentStorageKey is null
+            || code is not null && !IsFailureCode(code)) return;
+        DocumentReadingJson = null;
+        DocumentState = WhatsAppDocumentState.Stored;
+        DocumentFailureCode = code;
+    }
+
+    /// <summary>
     /// The person's file name as the chat, the inbox and the engine take it, normalized once like a spreadsheet's: without folders or
     /// control characters and bounded, with «…» when it is cut. Without a name, one by its type.
     /// </summary>

@@ -77,11 +77,16 @@ internal sealed class WhatsAppConversationalLoadService(IWhatsAppAssistantReader
                 [.. load.Files.Select(file => file.FieldId).Distinct()], cancellationToken)
             : null;
         // And what Formularios makes of the load in it, so the answer asks what is new or shows the summary again.
-        var moved = move is null || await loads.FindActiveAsync(load.ContactId, cancellationToken) is not { } active || active.LoadId != load.LoadId ? null
-            : await readings.ProposeAsync(active with
+        var movedRow = move is null || await loads.FindActiveAsync(load.ContactId, cancellationToken) is not { } active || active.LoadId != load.LoadId ? null
+            : active with
             {
-                VersionId = move.VersionId, Values = move.Answers, Files = [.. active.Files.Where(file => move.FileTypes.ContainsKey(file.FieldId))],
-            }, [], cancellationToken);
-        return await state.CompleteAsync(load.ContactId, new(load.LoadId, load.ReceiptId, capture, move) { Moved = moved }, cancellationToken);
+                VersionId = move.VersionId, Values = move.Answers,
+                Files = [.. active.Files.Where(file => move.FileTypes.ContainsKey(file.FieldId))
+                    .Select(file => file with { Type = move.FileTypes[file.FieldId] })],
+            };
+        var moved = movedRow is null ? null : await readings.ProposeAsync(movedRow, [], cancellationToken);
+        var described = movedRow is null || moved is null || movedRow.Files.Count == 0 ? null
+            : await readings.DescribeAsync(movedRow, null, cancellationToken);
+        return await state.CompleteAsync(load.ContactId, new(load.LoadId, load.ReceiptId, capture, move) { Moved = moved, Described = described }, cancellationToken);
     }
 }

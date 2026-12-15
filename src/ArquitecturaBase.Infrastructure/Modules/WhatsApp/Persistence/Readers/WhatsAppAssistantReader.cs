@@ -24,6 +24,13 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             && reference.PreviousRequestId!=null))
         && !(message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null
             && EF.Functions.Like(message.ReplyId,WhatsAppConversationalLoadReplyCodec.Prefix+"%")));
+    // AB-338, E5: a load in course or paused of the account and link the conversation has now (never one confirming or of a former link).
+    private IQueryable<WhatsAppConversationalLoad> ActiveLoads()=>
+        from load in db.Set<WhatsAppConversationalLoad>().AsNoTracking()
+        join contact in db.Set<WhatsAppContact>().AsNoTracking() on load.ContactId equals contact.Id
+        where (load.State==WhatsAppConversationalLoadState.InProgress || load.State==WhatsAppConversationalLoadState.Paused)
+            && contact.UserId!=null && load.ActorUserId==contact.UserId && load.LinkRevision==contact.LinkRevision
+        select load;
     // A stored spreadsheet (IA, Stage 2) is a source with or without its caption while its copy and its prepared sheet last.
     private IQueryable<WhatsAppMessage> Sources(int days)=>BusinessInbound().Where(message=>message.ProcessedAtUtc!=null
         && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
@@ -39,7 +46,11 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 // tap that was only answered is no source, so it never replaces an interpretation in course.
                 || message.Kind==WhatsAppMessageKind.ButtonReply && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantDocumentReplyCodec.Prefix+"%")
                     && db.Set<WhatsAppAssistantRequest>().Any(reference=>reference.ContactId==message.ContactId && reference.SourceMessageId==message.Id
-                        && reference.AttachmentMessageId!=null && reference.PreviousRequestId!=null))
+                        && reference.AttachmentMessageId!=null && reference.PreviousRequestId!=null)
+                // AB-338, CC-D6: a file with a caption whose load was cancelled and is reinterpreted by the general turn keeps its caption as source.
+                || message.Kind==WhatsAppMessageKind.ReceivedDocument
+                    && db.Set<WhatsAppAssistantRequest>().Any(reference=>reference.ContactId==message.ContactId && reference.SourceMessageId==message.Id
+                        && reference.Kind==WhatsAppAssistantRequestKind.Automatic && reference.State==WhatsAppAssistantRequestState.Pending))
                 // H16: the body is encrypted, so only whether there is one; a blank one is stored as none.
                 && message.Body!=null
             || message.Kind==WhatsAppMessageKind.FlowReply && message.FlowCaptureState==WhatsAppFlowCaptureState.Completed && message.FlowRecordId!=null
@@ -48,11 +59,18 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             // Task 9 of the documents: a read document, with its copy and its reading, like a stored spreadsheet.
             || message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentState==WhatsAppDocumentState.Read && message.DocumentStorageKey!=null
                 && message.DocumentSize!=null && message.DocumentCopySha256!=null && message.DocumentReadingJson!=null
+            // AB-338, E5: a stored photo or document (or one whose reading failed while its copy was kept), while a load in course takes it.
+            || message.Kind==WhatsAppMessageKind.ReceivedDocument
+                && (message.DocumentState==WhatsAppDocumentState.Stored || message.DocumentState==WhatsAppDocumentState.Failed
+                    || message.DocumentState==WhatsAppDocumentState.Uncertain || message.DocumentState==WhatsAppDocumentState.Unavailable)
+                && message.DocumentStorageKey!=null && message.DocumentSize!=null && message.DocumentCopySha256!=null
+                && ActiveLoads().Any(load=>load.ContactId==message.ContactId)
             // Fase 7: a stored JPEG/PNG screenshot when the installation does not read documents.
             || message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentState==WhatsAppDocumentState.Stored && message.DocumentStorageKey!=null
                 && (EF.Functions.Like(message.DocumentStorageKey,"%.jpg") || EF.Functions.Like(message.DocumentStorageKey,"%.png"))
                 && message.DocumentSize!=null && message.DocumentCopySha256!=null));
-    private static IQueryable<WhatsAppAssistantSourceRow> SourceRows(IQueryable<WhatsAppMessage> messages,int days)=>messages.Select(message=>new WhatsAppAssistantSourceRow(
+    private static IQueryable<WhatsAppAssistantSourceRow> SourceRows(IQueryable<WhatsAppMessage> messages,int days)=>
+        messages.Select(message=>new WhatsAppAssistantSourceRow(
         message.Id,message.ContactId!.Value,SourceBody(message.Kind,message.Body),message.OccurredAtUtc,
         message.Kind==WhatsAppMessageKind.Audio && message.AudioContentExpiresAtUtc<message.OccurredAtUtc.AddDays(days)
             ? message.AudioContentExpiresAtUtc!.Value : message.OccurredAtUtc.AddDays(days))
@@ -62,10 +80,31 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.SpreadsheetSize!=null && message.SpreadsheetCopySha256!=null && message.SpreadsheetPreparedJson!=null
                 ? new WhatsAppAssistantSpreadsheetRow(message.Id,message.SpreadsheetStorageKey,OrEmpty(message.SpreadsheetFileName),message.SpreadsheetSize.Value,
                     message.SpreadsheetCopySha256,message.OccurredAtUtc.AddDays(days),OrEmpty(message.SpreadsheetPreparedJson)) : null,
-            Document=message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentState==WhatsAppDocumentState.Read && message.DocumentStorageKey!=null
-                && message.DocumentSize!=null && message.DocumentCopySha256!=null && message.DocumentReadingJson!=null
+            Document=message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentStorageKey!=null && message.DocumentSize!=null && message.DocumentCopySha256!=null
+                && message.DocumentState==WhatsAppDocumentState.Read && message.DocumentReadingJson!=null
                 ? new WhatsAppAssistantDocumentRow(message.Id,message.DocumentStorageKey,OrEmpty(message.DocumentFileName),message.DocumentSize.Value,
                     message.DocumentCopySha256,message.DocumentPages,message.OccurredAtUtc.AddDays(days),OrEmpty(message.DocumentReadingJson))
+                    {ReceivedAtUtc=message.OccurredAtUtc} : null});
+    // AB-338, E5: a stored photo or document carries its copy while a load of the current link is in course or paused; only a read one carries its reading.
+    private IQueryable<WhatsAppAssistantSourceRow> LoadSourceRows(IQueryable<WhatsAppMessage> messages,int days)=>
+        messages.Select(message=>new WhatsAppAssistantSourceRow(
+        message.Id,message.ContactId!.Value,SourceBody(message.Kind,message.Body),message.OccurredAtUtc,
+        message.Kind==WhatsAppMessageKind.Audio && message.AudioContentExpiresAtUtc<message.OccurredAtUtc.AddDays(days)
+            ? message.AudioContentExpiresAtUtc!.Value : message.OccurredAtUtc.AddDays(days))
+        {CapturedRecordId=message.Kind==WhatsAppMessageKind.FlowReply?message.FlowRecordId:null,WaMessageId=message.WaMessageId,AssistantProcessedAtUtc=message.AssistantProcessedAtUtc,
+            Kind=message.Kind,InboundSequence=message.InboundSequence,ReplyId=message.Kind==WhatsAppMessageKind.ButtonReply?message.ReplyId:null,
+            Spreadsheet=message.Kind==WhatsAppMessageKind.Spreadsheet && message.SpreadsheetState==WhatsAppSpreadsheetState.Stored && message.SpreadsheetStorageKey!=null
+                && message.SpreadsheetSize!=null && message.SpreadsheetCopySha256!=null && message.SpreadsheetPreparedJson!=null
+                ? new WhatsAppAssistantSpreadsheetRow(message.Id,message.SpreadsheetStorageKey,OrEmpty(message.SpreadsheetFileName),message.SpreadsheetSize.Value,
+                    message.SpreadsheetCopySha256,message.OccurredAtUtc.AddDays(days),OrEmpty(message.SpreadsheetPreparedJson)) : null,
+            Document=message.Kind==WhatsAppMessageKind.ReceivedDocument && message.DocumentStorageKey!=null && message.DocumentSize!=null && message.DocumentCopySha256!=null
+                && (message.DocumentState==WhatsAppDocumentState.Read && message.DocumentReadingJson!=null
+                    || (message.DocumentState==WhatsAppDocumentState.Stored || message.DocumentState==WhatsAppDocumentState.Failed
+                        || message.DocumentState==WhatsAppDocumentState.Uncertain || message.DocumentState==WhatsAppDocumentState.Unavailable)
+                        && ActiveLoads().Any(load=>load.ContactId==message.ContactId))
+                ? new WhatsAppAssistantDocumentRow(message.Id,message.DocumentStorageKey,OrEmpty(message.DocumentFileName),message.DocumentSize.Value,
+                    message.DocumentCopySha256,message.DocumentPages,message.OccurredAtUtc.AddDays(days),
+                    OrEmpty(message.DocumentState==WhatsAppDocumentState.Read?message.DocumentReadingJson:null))
                     {ReceivedAtUtc=message.OccurredAtUtc} : null});
     // H16 (ADR 0030): what a message says is encrypted, so nothing goes next to it in SQL (a constant there would go through its converter):
     // these run on what was read. What the key ring no longer opens reads as null while SQL still sees it, so a prepared sheet or a reading
@@ -82,10 +121,21 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 message.SpreadsheetState,message.SpreadsheetStorageKey,message.SpreadsheetFileName,message.SpreadsheetSize,message.SpreadsheetCopySha256,
                 message.SpreadsheetPreparedJson,
                 db.Set<WhatsAppOutgoingMessage>().Any(outgoing=>outgoing.ContactId==source.ContactId && outgoing.Origin==WhatsAppMessageOrigin.Assistant
-                    && outgoing.State!=WhatsAppOutgoingMessageState.Failed && outgoing.RequestedAtUtc>message.OccurredAtUtc && outgoing.RequestedAtUtc<source.OccurredAtUtc))
+                    && outgoing.State!=WhatsAppOutgoingMessageState.Failed && outgoing.RequestedAtUtc>message.OccurredAtUtc && outgoing.RequestedAtUtc<source.OccurredAtUtc)
+                || ActiveLoads().Any(load=>load.ContactId==source.ContactId)
+                    && References().Any(reference=>reference.ContactId==source.ContactId
+                        && reference.Kind==WhatsAppAssistantRequestKind.Automatic && reference.State!=WhatsAppAssistantRequestState.Pending
+                        && BusinessInbound().Any(answered=>answered.ContactId==source.ContactId
+                            && answered.InboundSequence>=message.InboundSequence && answered.InboundSequence<source.InboundSequence
+                            && answered.DocumentState!=WhatsAppDocumentState.Rejected && answered.SpreadsheetState!=WhatsAppSpreadsheetState.Rejected
+                            && (reference.SourceMessageId==answered.Id || reference.AttachmentMessageId==answered.Id))))
             {
                 DocumentState=message.DocumentState,DocumentFailureCode=message.DocumentFailureCode,DocumentStorageKey=message.DocumentStorageKey,DocumentFileName=message.DocumentFileName,
                 DocumentSize=message.DocumentSize,DocumentCopySha256=message.DocumentCopySha256,DocumentPages=message.DocumentPages,DocumentReadingJson=message.DocumentReadingJson,
+                LoadTakes=message.Kind==WhatsAppMessageKind.ReceivedDocument
+                    && (message.DocumentState==WhatsAppDocumentState.Stored || message.DocumentState==WhatsAppDocumentState.Failed
+                        || message.DocumentState==WhatsAppDocumentState.Uncertain || message.DocumentState==WhatsAppDocumentState.Unavailable)
+                    && ActiveLoads().Any(load=>load.ContactId==message.ContactId),
                 // H11: the download failures of its file, the one its kind has.
                 AcquisitionFailures=message.Kind==WhatsAppMessageKind.Audio?message.AudioFailureCount:message.Kind==WhatsAppMessageKind.Spreadsheet?message.SpreadsheetFailureCount
                     :message.Kind==WhatsAppMessageKind.ReceivedDocument?message.DocumentFailureCount:0,
@@ -105,6 +155,8 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         public string? DocumentCopySha256 {get;init;}
         public int? DocumentPages {get;init;}
         public string? DocumentReadingJson {get;init;}
+        // AB-338, E5: a stored one, not read, that a load in course takes.
+        public bool LoadTakes {get;init;}
         public int AcquisitionFailures {get;init;}
         public DateTime? FirstAcquisitionFailureAtUtc {get;init;}
         public override string ToString()=>"PreviousRow { Content = [REDACTED] }";
@@ -125,10 +177,12 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             AudioState=previous.AudioState,SpreadsheetState=previous.SpreadsheetState,AnsweredSince=previous.AnsweredSince,DocumentState=previous.DocumentState,
             DocumentFailureCode=previous.DocumentFailureCode,
             AcquisitionStalled=WhatsAppAcquisitionRetry.StopsHolding(previous.AcquisitionFailures,previous.FirstAcquisitionFailureAtUtc,nowUtc),
-            Document=live && previous.Kind==WhatsAppMessageKind.ReceivedDocument && previous.DocumentState==WhatsAppDocumentState.Read
+            Document=live && previous.Kind==WhatsAppMessageKind.ReceivedDocument
                 && previous.DocumentStorageKey is {} documentKey && previous.DocumentSize is {} documentSize && previous.DocumentCopySha256 is {} documentSha256
-                && previous.DocumentReadingJson is {} reading
-                ? new(previous.Id,documentKey,previous.DocumentFileName??string.Empty,documentSize,documentSha256,previous.DocumentPages,previous.OccurredAtUtc.AddDays(days),reading)
+                && (previous.DocumentState==WhatsAppDocumentState.Read && previous.DocumentReadingJson is not null
+                    || previous.LoadTakes)
+                ? new(previous.Id,documentKey,previous.DocumentFileName??string.Empty,documentSize,documentSha256,previous.DocumentPages,previous.OccurredAtUtc.AddDays(days),
+                    previous.DocumentState==WhatsAppDocumentState.Read?previous.DocumentReadingJson??string.Empty:string.Empty)
                     {ReceivedAtUtc=previous.OccurredAtUtc} : null,
             Spreadsheet=live && previous.Kind==WhatsAppMessageKind.Spreadsheet && previous.SpreadsheetState==WhatsAppSpreadsheetState.Stored
                 && previous.SpreadsheetStorageKey is {} key && previous.SpreadsheetSize is {} size && previous.SpreadsheetCopySha256 is {} sha256
@@ -213,7 +267,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     public async Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid contactId,Guid sourceMessageId,CancellationToken ct)
     {
         var days=await RetentionDaysAsync(ct);
-        return await ResolveAsync(await SourceRows(Sources(days).Where(message=>message.ContactId==contactId && message.Id==sourceMessageId),days).SingleOrDefaultAsync(ct),ct);
+        return await ResolveAsync(await LoadSourceRows(Sources(days).Where(message=>message.ContactId==contactId && message.Id==sourceMessageId),days).SingleOrDefaultAsync(ct),ct);
     }
     public async Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId,CancellationToken ct)
     {
@@ -253,6 +307,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         var waits=await db.Set<WhatsAppContact>().AsNoTracking().AnyAsync(contact=>contact.Id==contactId && contact.Mode==WhatsAppConversationMode.Assistant
             && (PendingReferences(nowUtc).Any(row=>row.ContactId==contactId && row.Kind==WhatsAppAssistantRequestKind.Automatic
                     && before.Any(source=>source.Id==row.SourceMessageId))
+                || UnattendedLoadFiles(days).Any(file=>file.ContactId==contactId && file.InboundSequence<sequence)
                 || Sources(days).Any(source=>source.ContactId==contactId && latest.Contains(source.Id) && source.Kind!=WhatsAppMessageKind.FlowReply
                     && source.AssistantProcessedAtUtc==null
                     && !References().Any(row=>row.ContactId==contactId && row.Kind==WhatsAppAssistantRequestKind.Automatic
@@ -505,15 +560,34 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 : source.Id==recent.Id
             select source;
     }
+    // AB-338, E5: the files of an active load that arrived for it and still wait for the assistant (or whose own turn is in course),
+    // oldest first by InboundSequence, so a burst of photos or a photo followed by another message never loses an earlier file.
+    private IQueryable<WhatsAppMessage> UnattendedLoadFiles(int days)=>
+        from message in Sources(days)
+        join load in ActiveLoads() on message.ContactId equals load.ContactId
+        where message.Kind==WhatsAppMessageKind.ReceivedDocument && message.AssistantProcessedAtUtc==null
+            && message.OccurredAtUtc>=load.CreatedAtUtc.AddSeconds(-1)
+            && !References().Any(started=>started.ContactId==message.ContactId && started.Kind==WhatsAppAssistantRequestKind.Automatic
+                && started.DefinitionId!=null
+                && BusinessInbound().Any(trigger=>trigger.Id==started.SourceMessageId && trigger.InboundSequence>=message.InboundSequence))
+            && !References().Any(done=>done.ContactId==message.ContactId && done.Kind==WhatsAppAssistantRequestKind.Automatic
+                && done.State!=WhatsAppAssistantRequestState.Pending
+                && (done.SourceMessageId==message.Id || done.AttachmentMessageId==message.Id))
+        orderby message.InboundSequence,message.Id
+        select message;
     public async Task<WhatsAppAssistantSourceRow?> FindLatestSourceAsync(Guid contactId,CancellationToken ct)
     {
+        var days=await RetentionDaysAsync(ct);
+        var loadFileId=await UnattendedLoadFiles(days).Where(message=>message.ContactId==contactId)
+            .Select(message=>(Guid?)message.Id).FirstOrDefaultAsync(ct);
+        if(loadFileId is {} fileId)
+            return await ResolveAsync(await LoadSourceRows(Sources(days).Where(message=>message.ContactId==contactId && message.Id==fileId),days).SingleOrDefaultAsync(ct),ct);
         // H5: a message that is never a source (a sticker or a video, a place, a contact, a reaction or a notice of WhatsApp) is no turn,
         // so it neither replaces the request in course nor keeps it from handing off.
         var latest=CurrentSourceMessages(ConversationInbound().Where(message=>message.ContactId==contactId && message.Kind!=WhatsAppMessageKind.Media
             && message.Kind!=WhatsAppMessageKind.Location && message.Kind!=WhatsAppMessageKind.Contact && message.Kind!=WhatsAppMessageKind.Other
             && message.Kind!=WhatsAppMessageKind.System)).Select(message=>message.Id);
-        var days=await RetentionDaysAsync(ct);
-        return await ResolveAsync(await SourceRows(Sources(days).Where(message=>message.ContactId==contactId && latest.Contains(message.Id)),days).SingleOrDefaultAsync(ct),ct);
+        return await ResolveAsync(await LoadSourceRows(Sources(days).Where(message=>message.ContactId==contactId && latest.Contains(message.Id)),days).SingleOrDefaultAsync(ct),ct);
     }
     public async Task<IReadOnlyList<Guid>> ListPendingContactsAsync(IReadOnlyCollection<Guid> excluded,int limit,DateTime nowUtc,CancellationToken ct)=>
         await PendingContactRows(excluded,limit,nowUtc,await RetentionDaysAsync(ct)).ToListAsync(ct);
@@ -528,6 +602,13 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     public async Task<DateTime?> FindWaitingSourceAsync(Guid contactId,CancellationToken ct)
     {
         var days=await RetentionDaysAsync(ct);
+        var loadFileUtc=await (from contact in db.Set<WhatsAppContact>().AsNoTracking()
+            from file in UnattendedLoadFiles(days)
+            where contact.Id==contactId && contact.Mode==WhatsAppConversationMode.Assistant && file.ContactId==contactId
+                && !References().Any(row=>row.ContactId==contactId && row.SourceMessageId==file.Id && row.Kind==WhatsAppAssistantRequestKind.Automatic)
+            orderby file.InboundSequence,file.Id
+            select (DateTime?)file.OccurredAtUtc).FirstOrDefaultAsync(ct);
+        if(loadFileUtc is not null) return loadFileUtc;
         var latest=ConversationInbound().Where(message=>message.ContactId==contactId)
             .OrderByDescending(message=>message.InboundSequence).ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id);
         return await (from contact in db.Set<WhatsAppContact>().AsNoTracking()
@@ -590,7 +671,13 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             from tap in CreationTaps(nowUtc)
             where contact.Mode==WhatsAppConversationMode.Assistant && tap.ContactId==contact.Id
             select contact.Id;
-        return pending.Union(automatic).Union(captured).Union(behind).Where(id=>!excluded.Contains(id)).OrderBy(id=>id).Take(limit);
+        // AB-338, E5: an earlier file of an active load still waiting behind a later message.
+        var loadFiles=from contact in db.Set<WhatsAppContact>().AsNoTracking()
+            from file in UnattendedLoadFiles(days)
+            where contact.Mode==WhatsAppConversationMode.Assistant && file.ContactId==contact.Id
+                && !References().Any(row=>row.ContactId==contact.Id && row.SourceMessageId==file.Id && row.Kind==WhatsAppAssistantRequestKind.Automatic)
+            select contact.Id;
+        return pending.Union(automatic).Union(captured).Union(behind).Union(loadFiles).Where(id=>!excluded.Contains(id)).OrderBy(id=>id).Take(limit);
     }
     // A load that answers a file the person sent (a document or a spreadsheet, the reference carries it) is not an offer either.
     public Task<int> CountOffersAsync(Guid contactId,DateTime fromUtc,DateTime toUtc,CancellationToken ct,Guid? excludingRequestId=null)=>

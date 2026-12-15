@@ -109,7 +109,8 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
         if (tapId is not { } id || !linked || await replies.ReferAsync(contact, id, ct) is not ({ } row, { } context)) return;
         // CC-D10: in the version it moved to, what is new is asked, or the summary shown again; the text says it when that cannot go.
         if (outcome.Moved is { } made && load.State == WhatsAppConversationalLoadState.InProgress && load.VersionId == outcome.Move?.VersionId
-            && await turns.AnswerMovedAsync(contact, row, load, outcome.ReceiptId, made, ct) == WhatsAppConversationalLoadTurnResult.Answered) return;
+            && await turns.AnswerMovedAsync(contact, row, load, outcome.ReceiptId, made, ct, context.TimeZoneId, outcome.Described)
+                == WhatsAppConversationalLoadTurnResult.Answered) return;
         replies.Answer(contact, row, context, load.Culture, reply);
     }
 

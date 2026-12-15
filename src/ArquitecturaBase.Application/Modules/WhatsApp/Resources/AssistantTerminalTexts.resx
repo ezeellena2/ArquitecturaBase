@@ -162,4 +162,43 @@
   <data name="LoadExpiredNamedHours" xml:space="preserve"><value>La carga de *{0}* venció porque pasaron {1} horas sin cambios. No se guardó nada. Si querés, contame de nuevo y la empezamos.</value></data>
   <data name="LoadVersionMoved" xml:space="preserve"><value>El formulario se actualizó, así que todavía no guardé la respuesta.</value></data>
   <data name="LoadStart" xml:space="preserve"><value>Vamos a cargar *{0}*.</value></data>
+  <data name="LoadSummaryQuestionFiles" xml:space="preserve"><value>¿Guardo *{0}* con {1} y {2}?</value></data>
+  <data name="LoadSummaryQuestionOnlyFiles" xml:space="preserve"><value>¿Guardo *{0}* con {1}?</value></data>
+  <data name="LoadDataOne" xml:space="preserve"><value>este dato</value></data>
+  <data name="LoadDataMany" xml:space="preserve"><value>estos {0} datos</value></data>
+  <data name="LoadFileOne" xml:space="preserve"><value>1 adjunto</value></data>
+  <data name="LoadFilesMany" xml:space="preserve"><value>{0} adjuntos</value></data>
+  <data name="LoadPhotosOne" xml:space="preserve"><value>1 (la de las {0})</value></data>
+  <data name="LoadPhotosMany" xml:space="preserve"><value>{0} (las de las {1})</value></data>
+  <data name="LoadFilesNamed" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="LoadPhotoNamed" xml:space="preserve"><value>la foto de las {0}</value></data>
+  <data name="LoadPhotoTitle" xml:space="preserve"><value>La de las {0}</value></data>
+  <data name="LoadPhotoAttachedCount" xml:space="preserve"><value>Sumé la foto a *{0}* ({1} de {2}).</value></data>
+  <data name="LoadPhotoAttached" xml:space="preserve"><value>Sumé la foto a *{0}*.</value></data>
+  <data name="LoadFileAttached" xml:space="preserve"><value>Lo adjunto en *{0}*.</value></data>
+  <data name="LoadAskPhotoQuestion" xml:space="preserve"><value>¿En qué pregunta va la foto?</value></data>
+  <data name="LoadAskFileQuestion" xml:space="preserve"><value>¿En qué pregunta va *{0}*?</value></data>
+  <data name="LoadAskReplace" xml:space="preserve"><value>*{0}* ya tiene {1}. ¿Lo reemplazo por {2}?</value></data>
+  <data name="LoadReplaceButton" xml:space="preserve"><value>Reemplazar</value></data>
+  <data name="LoadKeepButton" xml:space="preserve"><value>Dejar el anterior</value></data>
+  <data name="LoadAskRoom" xml:space="preserve"><value>*{0}* ya tiene {1}. Decime cuál saco o no la sumo.</value></data>
+  <data name="LoadNotAddButton" xml:space="preserve"><value>No la sumo</value></data>
+  <data name="LoadAskRemovePhoto" xml:space="preserve"><value>¿Cuál foto saco de *{0}*?</value></data>
+  <data name="LoadAskRemove" xml:space="preserve"><value>¿Cuál saco de *{0}*?</value></data>
+  <data name="LoadPhotoRemoved" xml:space="preserve"><value>Saqué la foto de las {0}.</value></data>
+  <data name="LoadFileRemoved" xml:space="preserve"><value>Saqué {0}.</value></data>
+  <data name="LoadFileReplaced" xml:space="preserve"><value>Listo, lo reemplacé.</value></data>
+  <data name="LoadFileKept" xml:space="preserve"><value>Listo, dejé el anterior.</value></data>
+  <data name="LoadFileNotAdded" xml:space="preserve"><value>Listo, no la sumé.</value></data>
+  <data name="LoadAskUseOne" xml:space="preserve"><value>El archivo trae *{1}*. ¿Lo uso como *{0}*?</value></data>
+  <data name="LoadAskUseOneQuestion" xml:space="preserve"><value>¿Lo uso como *{0}*?</value></data>
+  <data name="LoadAskUseMany" xml:space="preserve"><value>El archivo trae estos datos:</value></data>
+  <data name="LoadAskUseManyQuestion" xml:space="preserve"><value>¿Los uso?</value></data>
+  <data name="LoadUseButton" xml:space="preserve"><value>Sí, usarlo</value></data>
+  <data name="LoadUseManyButton" xml:space="preserve"><value>Sí, usarlos</value></data>
+  <data name="LoadNotUsed" xml:space="preserve"><value>Listo, no lo uso.</value></data>
+  <data name="LoadNoPhotoQuestion" xml:space="preserve"><value>*{0}* no admite fotos. La foto queda en el chat.</value></data>
+  <data name="LoadNoFileQuestion" xml:space="preserve"><value>*{0}* no admite este archivo. Queda en el chat.</value></data>
+  <data name="LoadFilesFull" xml:space="preserve"><value>La carga ya tiene {0} archivos, el máximo. Sacá uno si querés sumar este.</value></data>
+  <data name="LoadAskFilesAtLeast" xml:space="preserve"><value>Mandame *{0}* por acá: hacen falta al menos {1}.</value></data>
 </root>

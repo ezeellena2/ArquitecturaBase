@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
@@ -24,8 +25,8 @@ internal static class WhatsAppConversationalLoadTextPolicy
     // The widest header of a part, so a part never passes TextMax whatever its number.
     private const int PartNumberWidth = 999;
 
-    // A zero-width space on each side of a mark leaves it without the word boundary WhatsApp needs to format.
-    private const char Unmarked = '\u200B';
+    // A zero-width non-joiner on each side of a mark leaves it without the word boundary WhatsApp needs to format, while staying visible.
+    private const char Unmarked = '\u200C';
     private const string Indent = "    ";
 
     /// <summary>The summary: one message with its three buttons, or the texts of a long one and a last message with the buttons.</summary>
@@ -53,10 +54,156 @@ internal static class WhatsAppConversationalLoadTextPolicy
         for (var index = 0; index < parts.Count; index++)
             messages.Add(new((index == 0 && lead is not null ? lead + "\n\n" : "")
                 + Text("LoadSummaryPart", culture, form, index + 1, parts.Count) + "\n\n" + parts[index]));
-        var filled = lines.Count(line => line.Display is not null);
-        messages.Add(new(filled == 1 ? Text("LoadSummaryQuestionOne", culture, form) : Text("LoadSummaryQuestion", culture, form, filled), buttons));
+        messages.Add(new(SummaryQuestion(form, lines, culture), buttons));
         return messages;
     }
+
+    // «¿Guardo *…* con estos N datos y M adjuntos?» (CC2): the questions answered, and the files apart (E5).
+    private static string SummaryQuestion(string form, IReadOnlyList<WhatsAppConversationalLoadLine> lines, string culture)
+    {
+        var filled = lines.Count(line => line.Display is not null && line.Files is null);
+        var attached = lines.Sum(line => line.Files ?? 0);
+        if (attached == 0)
+            return filled == 1 ? Text("LoadSummaryQuestionOne", culture, form) : Text("LoadSummaryQuestion", culture, form, filled);
+        var files = attached == 1 ? Text("LoadFileOne", culture) : Text("LoadFilesMany", culture, attached);
+        return filled == 0 ? Text("LoadSummaryQuestionOnlyFiles", culture, form, files)
+            : Text("LoadSummaryQuestionFiles", culture, form, filled == 1 ? Text("LoadDataOne", culture) : Text("LoadDataMany", culture, filled), files);
+    }
+
+    /// <summary>
+    /// E5 (rule 3): a question of files as the summary shows it, counted and named: the photos by their time in the business's zone
+    /// («2 (las de las 10:22 y 10:34)»), a document by its name, several by their names; none is empty («—»).
+    /// </summary>
+    public static string? Files(IReadOnlyList<WhatsAppConversationalLoadGoneFile> files, string culture, string timeZoneId)
+    {
+        if (files.Count == 0) return null;
+        if (files.All(file => file.IsPhoto))
+        {
+            var times = files.Select(file => Time(file, timeZoneId)).ToArray();
+            return times.Length == 1 ? Text("LoadPhotosOne", culture, times[0]) : Text("LoadPhotosMany", culture, times.Length, Listed(times, culture));
+        }
+        var names = files.Select(file => Name(file, culture, timeZoneId)).ToArray();
+        return names.Length == 1 ? names[0] : Text("LoadFilesNamed", culture, names.Length, Listed(names, culture));
+    }
+
+    /// <summary>A file as a text names it: a photo by its time («la foto de las 10:22»), a document by its name.</summary>
+    public static string Name(WhatsAppConversationalLoadGoneFile file, string culture, string timeZoneId) =>
+        file.IsPhoto ? Text("LoadPhotoNamed", culture, Time(file, timeZoneId)) : file.Name;
+
+    /// <summary>A file as an option names it: a photo by its time («La de las 10:22»), a document by its name.</summary>
+    public static string Title(WhatsAppConversationalLoadGoneFile file, string culture, string timeZoneId) =>
+        file.IsPhoto ? Text("LoadPhotoTitle", culture, Time(file, timeZoneId)) : file.Name;
+
+    /// <summary>What a file attached says before the rest of the answer: where it went and, for photos, how many there are.</summary>
+    public static string Attached(WhatsAppConversationalLoadFileQuestion question, bool photo, int count, string culture) =>
+        !photo ? Text("LoadFileAttached", culture, question.Label)
+        : question.MaxFiles > 1 ? Text("LoadPhotoAttachedCount", culture, question.Label, count, question.MaxFiles)
+        : Text("LoadPhotoAttached", culture, question.Label);
+
+    /// <summary>A file that no question takes stays in the chat; and a load full of files takes no other.</summary>
+    public static string NotTaken(string form, bool photo, string culture) =>
+        Text(photo ? "LoadNoPhotoQuestion" : "LoadNoFileQuestion", culture, form);
+
+    public static string LoadFull(string culture) => Text("LoadFilesFull", culture, WhatsAppConversationalLoad.MaxFiles);
+
+    /// <summary>Which question a file goes in, with a question of files as each option.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadMessage> AskQuestion(string? lead, bool photo, string name, IReadOnlyList<string> labels,
+        string culture) =>
+        Choose(lead, photo ? Text("LoadAskPhotoQuestion", culture) : Text("LoadAskFileQuestion", culture, Escape(name)), labels, culture);
+
+    /// <summary>A full question that takes one file: replace it, or keep it.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadMessage> AskReplace(string? lead, string label, string held, string arrived, string culture) =>
+        Choose(lead, Text("LoadAskReplace", culture, label, Escape(held), Escape(arrived)), ReplaceOptions(culture), culture);
+
+    /// <summary>A full question that takes more: which to take out for the new one, or not to add it, the last option.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadMessage> AskRoom(string? lead, string label, IReadOnlyList<string> held, string culture) =>
+        Choose(lead, Text("LoadAskRoom", culture, label, held.Count), [.. held, NotAdd(culture)], culture);
+
+    /// <summary>The last option of making room: not adding the file.</summary>
+    public static string NotAdd(string culture) => Text("LoadNotAddButton", culture);
+
+    /// <summary>Which file to take out of a question, when the person's words fit more than one.</summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadMessage> AskRemove(string? lead, string label, bool photos, IReadOnlyList<string> held,
+        string culture) =>
+        Choose(lead, Text(photos ? "LoadAskRemovePhoto" : "LoadAskRemove", culture, label), held, culture);
+
+    /// <summary>
+    /// Whether to use what a file was read to say, never taken without the yes: one value as «¿Lo uso como *…*?», several one per line.
+    /// </summary>
+    public static IReadOnlyList<WhatsAppConversationalLoadMessage> AskUse(string? lead, IReadOnlyList<(string Label, string Display)> read, string culture)
+    {
+        if (read.Count == 1)
+        {
+            var closing = Text("LoadAskUseOneQuestion", culture, read[0].Label);
+            if (closing.Length > ButtonBodyMax) closing = Text("LoadAskUseManyQuestion", culture);
+            return Choose(lead, Text("LoadAskUseOne", culture, read[0].Label, Shown(read[0].Display)), UseOptions(1, culture), culture, closing);
+        }
+        var said = new StringBuilder(Text("LoadAskUseMany", culture));
+        foreach (var (label, display) in read) said.Append('\n').Append('*').Append(label).Append(":* ").Append(Shown(display));
+        return Choose(lead, said.Append('\n').Append(Text("LoadAskUseManyQuestion", culture)).ToString(), UseOptions(read.Count, culture), culture,
+            Text("LoadAskUseManyQuestion", culture));
+    }
+
+    /// <summary>The options of a replacement: replace and keep, in the order of their places.</summary>
+    public static IReadOnlyList<string> ReplaceOptions(string culture) => [Text("LoadReplaceButton", culture), Text("LoadKeepButton", culture)];
+
+    /// <summary>The options of using what a file says: yes and no, in the order of their places.</summary>
+    public static IReadOnlyList<string> UseOptions(int values, string culture) =>
+        [Text(values == 1 ? "LoadUseButton" : "LoadUseManyButton", culture), Text("LoadNo", culture)];
+
+    /// <summary>
+    /// The titles of the options of a question about a file, as the buttons or the rows say them and a tap is compared with: buttons when
+    /// three fit, otherwise a list's rows, each cut to fit with «…» and numbered when two would read the same.
+    /// </summary>
+    public static IReadOnlyList<string> Titles(IReadOnlyList<string> options)
+    {
+        if (options.Count <= MaxButtons && options.All(option => option.Length <= ButtonTitleMax)
+            && options.Distinct(StringComparer.OrdinalIgnoreCase).Count() == options.Count) return options;
+        var fitted = options.Select(option => TruncateTitle(option, RowTitleMax)).ToArray();
+        if (fitted.Distinct(StringComparer.OrdinalIgnoreCase).Count() == fitted.Length) return fitted;
+        return [.. options.Select((option, place) =>
+        {
+            var number = (place + 1).ToString(CultureInfo.InvariantCulture) + ". ";
+            return number + TruncateTitle(option, RowTitleMax - number.Length);
+        })];
+    }
+
+    private static string TruncateTitle(string text, int maxLength)
+    {
+        if (text.Length <= maxLength) return text;
+        var limit = maxLength - 1;
+        var boundaries = StringInfo.ParseCombiningCharacters(text);
+        var end = 0;
+        foreach (var boundary in boundaries.Skip(1).Append(text.Length))
+        {
+            if (boundary > limit) break;
+            end = boundary;
+        }
+        return end == 0 ? "…" : text[..end].TrimEnd() + "…";
+    }
+
+    // A question with its options after a lead: in one message when it fits with them, otherwise the lead goes before in texts of its own
+    // and, when the question alone does not fit either, it goes whole in texts and a short closing question carries the options.
+    private static IReadOnlyList<WhatsAppConversationalLoadMessage> Choose(string? lead, string question, IReadOnlyList<string> options, string culture,
+        string? closing = null)
+    {
+        var titles = Titles(options);
+        WhatsAppConversationalLoadMessage Asked(string body) => titles.Count <= MaxButtons && titles.All(title => title.Length <= ButtonTitleMax)
+            ? new(body, titles) : new(body, Rows: titles, ListButton: Text("LoadListButton", culture));
+        var whole = (lead is null ? "" : lead + "\n\n") + question;
+        if (whole.Length <= ButtonBodyMax) return [Asked(whole)];
+        if (question.Length <= ButtonBodyMax) return [.. Pieces(lead!).Select(piece => new WhatsAppConversationalLoadMessage(piece)), Asked(question)];
+        return [.. Pieces(whole).Select(piece => new WhatsAppConversationalLoadMessage(piece)), Asked(closing ?? question)];
+    }
+
+    // «10:22 y 10:34», «a.pdf, b.pdf y c.pdf».
+    private static string Listed(string[] items, string culture) =>
+        items.Length <= 1 ? string.Concat(items) : string.Join(", ", items[..^1]) + " " + Text("LoadAnd", culture) + " " + items[^1];
+
+    /// <summary>A file's time as the chat shows it, in the business's zone («10:22»).</summary>
+    public static string Time(WhatsAppConversationalLoadGoneFile file, string timeZoneId) =>
+        TimeZoneInfo.ConvertTimeFromUtc(file.ReceivedAtUtc, TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone) ? zone : TimeZoneInfo.Utc)
+            .ToString("HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// What is missing and the one question asked next, after a lead (the start, «Anotado.» or what was not taken). A question with
@@ -93,7 +240,7 @@ internal static class WhatsAppConversationalLoadTextPolicy
             case WhatsAppConversationalLoadAskKind.Options:
                 return new(Text("LoadAskWords", culture, ask.Label));
             case WhatsAppConversationalLoadAskKind.File:
-                return new(Text("LoadAskFile", culture, ask.Label));
+                return new(ask.MinFiles > 1 ? Text("LoadAskFilesAtLeast", culture, ask.Label, ask.MinFiles) : Text("LoadAskFile", culture, ask.Label));
             default:
                 return new(Text("LoadAskText", culture, ask.Label));
         }
@@ -133,7 +280,7 @@ internal static class WhatsAppConversationalLoadTextPolicy
     // What the person said or the server read, as a value: no mark formats it and every line after the first is indented.
     private static string Shown(string value) => Escape(value).Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\n" + Indent, StringComparison.Ordinal);
 
-    private static string Escape(string text)
+    internal static string Escape(string text)
     {
         if (text.AsSpan().IndexOfAny("*_~`") < 0) return text;
         var escaped = new StringBuilder(text.Length + 8);

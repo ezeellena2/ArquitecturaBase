@@ -539,9 +539,31 @@ los cortes de la propuesta está en el tablero CC7; la revisión del 2026-12-13 
     cancelación en el ordinal libre, «(cambió)» también en lo deducido, sin «No tomé» cuando el servidor sacó el valor, y un texto
     no guardable no es `TooLong`.
 
-- [ ] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
+- [x] **E5 · Audio, fotos y documentos** (antes C4). Transcripción, emparejado de archivos con la carga, leer o sólo adjuntar,
   quitar y reemplazar, cupo y archivo ilegible. Pruebas de audio antes y después de una foto, varios mensajes, cancelar durante
   una lectura y una foto sin leer.
+
+
+  **Programada el 2026-12-14** ([AB-376](https://ezequielellena0003.atlassian.net/browse/AB-376)), sin ofrecer y para la revisión
+  adversarial del chat de diseño. Las reglas vigentes, en [WhatsApp](../../features/whatsapp.md#audio-fotos-y-documentos-e5-ab-376).
+  - **Bajar y leer:** con una carga del mismo actor y vínculo, la foto o el documento se bajan enseguida y se leen sólo como sin la
+    carga; adjuntar nunca lee. El ilegible es el rechazo de DOC4, una vez y con su motivo.
+  - **Adjuntar:** foto a las preguntas de fotos (a una de documentos si no hay), PDF o Word sólo a documentos; con más de una pregunta,
+    a cuál va; llena de uno, «¿Lo reemplazo?»; llena de varios, cuál saco o no la sumo; tope de diez por carga. Un archivo solo y sin
+    leer lo atiende el servidor, sin el modelo y sin contar en el tope de 20.
+  - **Lo que pregunta una revisión** queda en la carga (`PendingJson`, cifrado, migración `AddWhatsAppConversationalLoadPending`) y
+    el toque `FORM_LOAD_ANSWER:` lo relee; la revisión siguiente lo olvida.
+  - **Leer:** con un archivo leído, un valor que la persona no escribió se ofrece («¿Lo uso como …?») y sólo el sí lo toma.
+  - **Quitar:** la intención `removeFile` (con `file`) de `whatsapp.form-load.propose@1`, por hora o nombre; si puede ser más de uno,
+    pregunta cuál.
+  - **El resumen** cuenta y nombra los archivos con «(cambió)» y una pregunta de archivos falta hasta su mínimo.
+  - **Revisión adversarial corregida el 2026-12-15** (AB-376): escape de marcas con `U+200C` (aceptado por `IsVisibleBody` y aplicado también en `LoadFileRemoved` y `LoadDocumentGone`), descriptores cargados al tocar opciones y al mudar de versión, limpieza de `Pending` con avance de revisión al elegir «No» / «Dejar el anterior» / «No la sumo», atención en orden de `InboundSequence` de ráfagas de archivos de una carga activa, validación de copias retenidas antes del resumen y al responder un `Pending`, filtro de problemas/sin cambio y corte `> 1.024` en `AskUse`, degradación a `Stored` ante falla o cupo de lectura con copia ya guardada, cierre `EndForLink` en el despacho si cambió el vínculo, `Room` antes que `LoadFull` y completado por `removeFile` escrito, poda de preguntas ocultadas o excedentes tras `CC-D10`, numeración de títulos duplicados sin distinguir mayúsculas con corte por grafemas y horas `H:mm` sin cero inicial.
+  - **Pendiente:**
+    - Con un archivo leído y una pregunta sobre dónde va (a cuál, reemplazar o hacer lugar), lo que el archivo trae no se ofrece en
+      ese turno; se puede decir por escrito después.
+    - Un video o un sticker siguen como Media: no son fuente, así que la carga no dice que no los admite.
+    - La lectura de la carga nombra las fotos por su archivo (`image.jpg`); la persona las nombra por su hora y el servidor la
+      reconoce, pero el modelo no ve la hora.
 - [ ] **E6 · Calificar, probar y ofrecer** (antes C5). Casos reales y adversos de extracción, ambigüedad, errores, cancelación y
   cambio de intención; integración con Meta y proveedor simulados; después, el piloto con WhatsApp, IA y almacenamiento reales
   (texto, audio, foto, obligatorios, corrección, cancelación y confirmación única). Recién ahí WhatsApp registra el canal que

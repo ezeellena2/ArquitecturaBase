@@ -119,7 +119,7 @@ internal sealed class WhatsAppConversationalLoadReplyPolicy(WhatsAppAssistantAcc
     public static string FilesGone(IReadOnlyList<WhatsAppConversationalLoadGoneFile> files, string culture, string timeZoneId) =>
         string.Join('\n', files.Select(file => file.IsPhoto
             ? Text("LoadPhotoGone", culture, TimeZoneInfo.ConvertTimeFromUtc(file.ReceivedAtUtc, Zone(timeZoneId)).ToString("HH:mm", CultureInfo.InvariantCulture))
-            : Text("LoadDocumentGone", culture, file.Name)));
+            : Text("LoadDocumentGone", culture, WhatsAppConversationalLoadTextPolicy.Escape(file.Name))));
 
     private static TimeZoneInfo Zone(string timeZoneId) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone) ? zone : TimeZoneInfo.Utc;

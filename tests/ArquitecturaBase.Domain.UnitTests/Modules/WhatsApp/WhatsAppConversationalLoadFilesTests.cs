@@ -96,6 +96,20 @@ public sealed class WhatsAppConversationalLoadFilesTests
         Assert.Null(load.Pending);
     }
 
+    [Fact]
+    public void A_reading_that_fails_for_a_stored_copy_can_fall_back_to_stored_without_reading()
+    {
+        var message = WhatsAppMessage.Inbound(Guid.NewGuid(), "wamid.file", WhatsAppMessageKind.ReceivedDocument, null, null, Now);
+        Assert.True(message.SetDocumentDescriptor("1234", "application/pdf", new string('a', 64), "factura.pdf"));
+        Assert.True(message.StoreDocument("whatsapp/documents/" + message.Id.ToString("N") + ".pdf", 120, new string('b', 64), 1, null).IsSuccess);
+        Assert.True(message.RequestDocumentReading(Guid.NewGuid(), "{}", 1, Now.AddDays(1), Now).IsSuccess);
+
+        message.KeepDocumentStoredWithoutReading("quota");
+
+        Assert.Equal((WhatsAppDocumentState.Stored, (string?)null, "quota"),
+            (message.DocumentState, message.DocumentReadingJson, message.DocumentFailureCode));
+    }
+
     private static WhatsAppConversationalLoad Start() =>
         WhatsAppConversationalLoad.Start(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, "es", Now.AddMinutes(-5), 24);
 

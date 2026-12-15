@@ -162,4 +162,43 @@
   <data name="LoadExpiredNamedHours" xml:space="preserve"><value>The load of *{0}* expired because {1} hours passed without changes. Nothing was saved. If you want, tell me again and we start it over.</value></data>
   <data name="LoadVersionMoved" xml:space="preserve"><value>The form was updated, so I have not saved the response yet.</value></data>
   <data name="LoadStart" xml:space="preserve"><value>Let's fill in *{0}*.</value></data>
+  <data name="LoadSummaryQuestionFiles" xml:space="preserve"><value>Shall I save *{0}* with {1} and {2}?</value></data>
+  <data name="LoadSummaryQuestionOnlyFiles" xml:space="preserve"><value>Shall I save *{0}* with {1}?</value></data>
+  <data name="LoadDataOne" xml:space="preserve"><value>this answer</value></data>
+  <data name="LoadDataMany" xml:space="preserve"><value>these {0} answers</value></data>
+  <data name="LoadFileOne" xml:space="preserve"><value>1 attachment</value></data>
+  <data name="LoadFilesMany" xml:space="preserve"><value>{0} attachments</value></data>
+  <data name="LoadPhotosOne" xml:space="preserve"><value>1 (the one from {0})</value></data>
+  <data name="LoadPhotosMany" xml:space="preserve"><value>{0} (the ones from {1})</value></data>
+  <data name="LoadFilesNamed" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="LoadPhotoNamed" xml:space="preserve"><value>the photo from {0}</value></data>
+  <data name="LoadPhotoTitle" xml:space="preserve"><value>The one from {0}</value></data>
+  <data name="LoadPhotoAttachedCount" xml:space="preserve"><value>I added the photo to *{0}* ({1} of {2}).</value></data>
+  <data name="LoadPhotoAttached" xml:space="preserve"><value>I added the photo to *{0}*.</value></data>
+  <data name="LoadFileAttached" xml:space="preserve"><value>I'm attaching it to *{0}*.</value></data>
+  <data name="LoadAskPhotoQuestion" xml:space="preserve"><value>Which question does the photo go in?</value></data>
+  <data name="LoadAskFileQuestion" xml:space="preserve"><value>Which question does *{0}* go in?</value></data>
+  <data name="LoadAskReplace" xml:space="preserve"><value>*{0}* already has {1}. Shall I replace it with {2}?</value></data>
+  <data name="LoadReplaceButton" xml:space="preserve"><value>Replace</value></data>
+  <data name="LoadKeepButton" xml:space="preserve"><value>Keep the previous</value></data>
+  <data name="LoadAskRoom" xml:space="preserve"><value>*{0}* already has {1}. Tell me which to take out, or I won't add it.</value></data>
+  <data name="LoadNotAddButton" xml:space="preserve"><value>Don't add it</value></data>
+  <data name="LoadAskRemovePhoto" xml:space="preserve"><value>Which photo shall I take out of *{0}*?</value></data>
+  <data name="LoadAskRemove" xml:space="preserve"><value>Which one shall I take out of *{0}*?</value></data>
+  <data name="LoadPhotoRemoved" xml:space="preserve"><value>I took out the photo from {0}.</value></data>
+  <data name="LoadFileRemoved" xml:space="preserve"><value>I took out {0}.</value></data>
+  <data name="LoadFileReplaced" xml:space="preserve"><value>Done, I replaced it.</value></data>
+  <data name="LoadFileKept" xml:space="preserve"><value>Done, I kept the previous one.</value></data>
+  <data name="LoadFileNotAdded" xml:space="preserve"><value>Done, I didn't add it.</value></data>
+  <data name="LoadAskUseOne" xml:space="preserve"><value>The file says *{1}*. Shall I use it as *{0}*?</value></data>
+  <data name="LoadAskUseOneQuestion" xml:space="preserve"><value>Shall I use it as *{0}*?</value></data>
+  <data name="LoadAskUseMany" xml:space="preserve"><value>The file says:</value></data>
+  <data name="LoadAskUseManyQuestion" xml:space="preserve"><value>Shall I use them?</value></data>
+  <data name="LoadUseButton" xml:space="preserve"><value>Yes, use it</value></data>
+  <data name="LoadUseManyButton" xml:space="preserve"><value>Yes, use them</value></data>
+  <data name="LoadNotUsed" xml:space="preserve"><value>Done, I won't use it.</value></data>
+  <data name="LoadNoPhotoQuestion" xml:space="preserve"><value>*{0}* takes no photos. The photo stays in the chat.</value></data>
+  <data name="LoadNoFileQuestion" xml:space="preserve"><value>*{0}* takes no file like this one. It stays in the chat.</value></data>
+  <data name="LoadFilesFull" xml:space="preserve"><value>The load already has {0} files, the most it takes. Take one out if you want to add this one.</value></data>
+  <data name="LoadAskFilesAtLeast" xml:space="preserve"><value>Send me *{0}* here: at least {1} are needed.</value></data>
 </root>

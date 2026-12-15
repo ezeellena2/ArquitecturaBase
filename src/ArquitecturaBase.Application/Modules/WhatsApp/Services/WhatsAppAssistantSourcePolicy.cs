@@ -39,11 +39,12 @@ public static class WhatsAppAssistantSourcePolicy
                 WhatsAppDocumentState.Pending when !pair.AcquisitionStalled => source with { State = WhatsAppAssistantSourceState.Waiting },
                 WhatsAppDocumentState.Reading => source with { State = WhatsAppAssistantSourceState.Waiting },
                 WhatsAppDocumentState.Rejected => source with { State = WhatsAppAssistantSourceState.Answered },
-                // Review of task 9: over the day's reading quota it was answered with its fixed text too.
-                WhatsAppDocumentState.Unavailable when pair.DocumentFailureCode == WhatsAppReceivedDocumentPreparationPolicy.QuotaCode =>
+                // Review of task 9: over the day's reading quota it was answered with its fixed text too, unless a load takes its copy.
+                WhatsAppDocumentState.Unavailable when pair.Document is null
+                    && pair.DocumentFailureCode == WhatsAppReceivedDocumentPreparationPolicy.QuotaCode =>
                     source with { State = WhatsAppAssistantSourceState.Answered },
-                // AB-338, E5: a stored one carries its copy only while a load in course takes it (the reader brings it then).
-                WhatsAppDocumentState.Read or WhatsAppDocumentState.Stored when pair.Document is { } document =>
+                // AB-338, E5: a stored or unread copy is carried only while a load in course takes it (the reader brings it then).
+                _ when pair.Document is { } document =>
                     source with { Document = document, ContentExpiresAtUtc = Earliest(source.ContentExpiresAtUtc, document.ExpiresAtUtc) },
                 _ => source,
             };

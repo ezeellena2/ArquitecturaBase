@@ -19,7 +19,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// up to six messages. The assistant never confirms, cancelling with words cancels and the rest goes to the general turn, a doubt asks,
 /// another form asks to cancel first, and past its own cap the load goes to a person.
 /// </summary>
-public sealed class WhatsAppConversationalLoadTurnTests
+public sealed partial class WhatsAppConversationalLoadTurnTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly Guid Definition = Guid.Parse("0193b000-0000-7000-8000-000000000001");
@@ -544,7 +544,8 @@ public sealed class WhatsAppConversationalLoadTurnTests
     }
 
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch, Proposals Proposals,
-        WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox, FakeWhatsAppAssistantAgentReader Agents, FakeWhatsAppAssistantHistoryReader History)
+        WhatsAppConversationalLoad Load, Guid RequestId, Outbox Outbox, FakeWhatsAppAssistantAgentReader Agents, FakeWhatsAppAssistantHistoryReader History,
+        Documents Files)
     {
         public Guid ContactId => Host.Context.Contact.Id;
     }
@@ -573,8 +574,9 @@ public sealed class WhatsAppConversationalLoadTurnTests
         var proposals = new Proposals();
         var outbox = new Outbox();
         var settings = FakeWhatsAppSettings.With();
-        // Without files the documents' reader is never asked.
-        var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, null!),
+        // E5: the documents' reader names the load's files.
+        var documents = new Documents();
+        var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, documents),
             host.Conversation, host.Requests, settings, agents, clock, outbox);
         var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, clock, host.Presentation, turns),
             host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
@@ -583,13 +585,14 @@ public sealed class WhatsAppConversationalLoadTurnTests
         host.Conversation.Outgoing.Clear();
         host.Reader.Source = host.Reader.Source! with { Body = said };
         contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
-        return new(host, dispatch, proposals, load, Guid.Empty, outbox, agents, history);
+        return new(host, dispatch, proposals, load, Guid.Empty, outbox, agents, history, documents);
     }
 
     // The last message is a tap on an option of the question asked at that revision.
     private static void Tapped(Arranged arranged, long revision, int place, string title) =>
         arranged.Host.Reader.Source = arranged.Host.Reader.Source! with
         {
+            Id = Guid.NewGuid(), State = WhatsAppAssistantSourceState.Ready, Document = null,
             Body = title, Kind = WhatsAppMessageKind.ButtonReply,
             ReplyId = WhatsAppConversationalLoadReplyCodec.AnswerPrefix + arranged.Load.Id.ToString("N") + ":" + revision + ":" + place,
         };

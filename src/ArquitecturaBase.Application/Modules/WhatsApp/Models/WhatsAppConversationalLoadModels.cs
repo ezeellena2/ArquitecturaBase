@@ -28,6 +28,9 @@ public sealed record WhatsAppConversationalLoadOutcome(Guid LoadId, Guid Receipt
     /// <summary>CC-D10: what Formularios makes of the load in the version it moves to; null when it could not say.</summary>
     public StructuredConversationProposal? Moved { get; init; }
 
+    /// <summary>CC-D10 and E5: how the files that follow in the moved version are named, read outside the unit of work.</summary>
+    public IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile>? Described { get; init; }
+
     public override string ToString() => "WhatsAppConversationalLoadOutcome { Content = [REDACTED] }";
 }
 

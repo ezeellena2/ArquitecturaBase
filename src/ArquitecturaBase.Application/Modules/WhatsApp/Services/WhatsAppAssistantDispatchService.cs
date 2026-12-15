@@ -75,9 +75,15 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                 return Result.Success<WhatsAppAssistantWorkResponse?>(null);
             }
             // AB-338, rule 7: a text with a load in course goes to the load's own turn; back with the assistant, a paused load goes on from
-            // its latest summary (CC-D9). Its files are E5's: a message with one keeps the turn it has today.
+            // its latest summary (CC-D9). E5: so do a photo and a document, with or without their request; a spreadsheet keeps today's turn.
             var loadTurns=proposals.LoadTurns;
-            var load=loadTurns is null || latest.Document is not null || latest.Spreadsheet is not null ? null : await conversations.GetActiveLoadAsync(contactId,ct);
+            var load=loadTurns is null ? null : await conversations.GetActiveLoadAsync(contactId,ct);
+            if(load is not null && (load.ActorUserId!=contact.UserId || load.LinkRevision!=contact.LinkRevision))
+            {
+                load.EndForLink(proposals.NowUtc);
+                load=null;
+            }
+            if(latest.Spreadsheet is not null) load=null;
             if(load?.State==WhatsAppConversationalLoadState.Paused) load.Resume();
             var loading=load?.State==WhatsAppConversationalLoadState.InProgress;
             // A read document goes with the documents' capabilities: only them (plus support on a photo) when it comes alone, or with the whole conversation.
@@ -95,11 +101,13 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                 context.SubjectUserId!.Value,WhatsAppAssistantRequestKind.Automatic,contact.ModeRevision,contact.LinkRevision,
                 JsonSerializer.Serialize(context,JsonSerializerOptions.Web),proposals.NowUtc,latest.ContentExpiresAtUtc);
             if(previous is {} change && !loading) row.ContinueFrom(change);
-            if((latest.Spreadsheet?.MessageId ?? latest.Document?.MessageId) is {} attachment) row.CarryAttachment(attachment);
+            // E5: a file the load attaches without reading it carries nothing for the engine; one that was read carries its reading.
+            if(CarriedAttachment(latest) is {} attachment)
+                row.CarryAttachment(attachment);
             requests.Add(row);
             // CC-D7: the load's messages count against its own cap, not the replies of the day; past it a person follows, with the load in view.
             // A tap on an option is no interpreted message: the server reads it.
-            if(loading && !IsLoadAnswer(latest) && !await loadTurns!.CountAsync(load!,ct))
+            if(loading && !IsLoadAnswer(latest) && !IsLoadFile(latest) && !await loadTurns!.CountAsync(load!,ct))
             {
                 await automatic.HandOffLoadAsync(contact,row,WhatsAppConversationalLoadTurnPolicy.LimitCode,ct);
                 return Result.Success<WhatsAppAssistantWorkResponse?>(null);
@@ -118,10 +126,12 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         }
         // AB-338, E4: a tap on an option of a load's missing question is decoded by the server, like a configured suggestion: no operation.
-        if (proposals.LoadTurns is not null && IsLoadAnswer(latest)) return Result.Success<WhatsAppAssistantWorkResponse?>(new(row.RequestId, null) { ShouldSubmit = false });
+        if (proposals.LoadTurns is not null && (IsLoadAnswer(latest) || IsLoadFile(latest)
+                && LoadsConversation(WhatsAppAssistantSuggestionPolicy.Reference(row))))
+            return Result.Success<WhatsAppAssistantWorkResponse?>(new(row.RequestId, null) { ShouldSubmit = false });
         var work = Work(row, latest!, true);
         // AB-338, E4: with an agent, the load's turn reads the whole burst, which the general turn reads in its history.
-        if (WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)))
+        if (LoadsConversation(WhatsAppAssistantSuggestionPolicy.Reference(row))
             && work.Operation is { } operation && await automatic.BurstTextAsync(contactId, latest!.OccurredAtUtc, ct) is { } burst)
             work = work with { Operation = operation with { Text = burst } };
         if (recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
@@ -129,6 +139,10 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             work = work with { RecoverOnly = true };
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);
     }
+
+    // AB-338, E5: a photo or a document that came alone and was not read: the server attaches it, without the model.
+    private static bool IsLoadFile(WhatsAppAssistantSourceRow? source) =>
+        source?.Document is { ReadingJson.Length: 0 } && string.IsNullOrWhiteSpace(source.Body);
 
     private static bool IsLoadAnswer(WhatsAppAssistantSourceRow? source) =>
         source?.ReplyId?.StartsWith(WhatsAppConversationalLoadReplyCodec.AnswerPrefix, StringComparison.Ordinal) == true;
@@ -156,6 +170,11 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         else if (plan.IsFailure) row.FinishWithoutReply(true, nowUtc);
         else switch (await turns.ApplyAsync(contact, row, plan.Value, token))
         {
+            case WhatsAppConversationalLoadTurnResult.Answered:
+                if (await reader.FindLatestSourceAsync(contactId, token) is { AssistantProcessedAtUtc: null } next && next.Id != row.SourceMessageId
+                    && await requests.GetBySourceAsync(contactId, next.Id, WhatsAppAssistantRequestKind.Automatic, token) is null)
+                    turns.Wake(contactId);
+                break;
             case WhatsAppConversationalLoadTurnResult.Stale:
                 row.FinishWithoutReply(true, nowUtc);
                 break;
@@ -253,10 +272,16 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         MakesRequest(row.SourceMessageId,row.AttachmentMessageId,row.PreviousRequestId.HasValue,source);
 
     private static bool MakesRequest(Guid sourceMessageId,Guid? attachmentMessageId,bool continues,WhatsAppAssistantSourceRow source)=>source.Id==sourceMessageId
-        && (source.Spreadsheet?.MessageId ?? source.Document?.MessageId)==attachmentMessageId
+        && CarriedAttachment(source)==attachmentMessageId
         && (source.State==WhatsAppAssistantSourceState.Ready
             || source.State==WhatsAppAssistantSourceState.Alone && (continues || source.Document is not null
                 || WhatsAppAssistantSpreadsheetPolicy.Loads(source.Spreadsheet)));
+
+    private static Guid? CarriedAttachment(WhatsAppAssistantSourceRow source)=>
+        source.Spreadsheet?.MessageId ?? (source.Document is { ReadingJson.Length: > 0 } document ? document.MessageId : null);
+
+    private static bool LoadsConversation(WhatsAppAssistantReferenceRow reference)=>
+        reference.ContextJson is not null && WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(reference));
 
     private static WhatsAppAssistantWorkResponse Work(WhatsAppAssistantRequest row,WhatsAppAssistantSourceRow source,bool submit)
     {
@@ -286,16 +311,22 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if(original is null || original.State!=WhatsAppAssistantRequestState.Pending)return Result.Success();
         // AB-338, E4: a tap on an option of a load's missing question is decoded by the server, outside the unit of work.
         Result<WhatsAppConversationalLoadTurnPlan>? answer=null;
-        if(!original.IsAlways && proposals.LoadTurns is {} turns && await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) is {} tap && IsLoadAnswer(tap))
-            answer=await turns.PrepareAnswerAsync(original,tap.ReplyId,tap.Body,ct);
+        Result<WhatsAppConversationalLoadTurnPlan>? filed=null;
+        var tap=!original.IsAlways && proposals.LoadTurns is not null ? await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) : null;
+        if(tap is not null && IsLoadAnswer(tap))
+            answer=await proposals.LoadTurns!.PrepareAnswerAsync(original,tap.ReplyId,tap.Body,ct);
+        // AB-338, E5: a photo or a document that came alone and was not read is attached by the server, without the model.
+        else if(tap is not null && IsLoadFile(tap) && LoadsConversation(original))
+            filed=await proposals.LoadTurns!.PrepareFileAsync(original,tap.Document!,ct);
         else if(!original.IsAlways)return Result.Success();
-        var view=answer is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
+        var view=answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
         Result<WhatsAppFormSendContext?>? prepared=null;
         if(original.Kind==WhatsAppAssistantRequestKind.Automatic && view is {IsSuccess:true})
             prepared=await automatic.ResolveAsync(contactId,view.Value,ct);
         return await unitOfWork.ExecuteInTransactionAsync(async token=>
         {
             if(answer is {} planned)return await CompleteLoadAnswerAsync(contactId,original,planned,token);
+            if(filed is {} attached)return await ApplyLoadAsync(contactId,original.RequestId,attached,proposals.LoadTurns!,token);
             var configured=view!;
             var contact=await conversations.GetForUpdateAsync(contactId,token);
             var row=await requests.GetByRequestAsync(requestId,token);
@@ -356,7 +387,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         // AB-338, E4: a load's proposal is made of the load outside; it is applied in the one unit of work below.
         var loadPlan = proposals.LoadTurns is { } loadTurns && original.State == WhatsAppAssistantRequestState.Pending && selectedDefinition is null
             && outcome.IsSuccess && WhatsAppConversationalLoadTurnPolicy.Handles(outcome.Value)
-            ? await loadTurns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct)
+            ? await loadTurns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct,
+                (await reader.FindSourceAsync(contactId, original.SourceMessageId, ct))?.Document)
             : null;
         Result<WhatsAppAssistantTerminalResponse?>? terminal = null;
         // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.
