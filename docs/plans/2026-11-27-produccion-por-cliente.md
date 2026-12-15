@@ -154,6 +154,8 @@ clientes pueden pasar al multitenant. Lo que sólo sirve a una empresa se convie
 ([procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md)); si no se puede, va en un repo aparte que usa la API de su
 instalación, nunca en una copia de este.
 
+**Enmienda del 15/12/2026, AB-291.** La marca continúa como dato de instalación y PR3 sigue vigente. El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) reemplaza la salida a una aplicación aparte para necesidades exclusivas por [módulos privados dentro de la misma app](#extensiones-privadas-por-empresa). La composición privada sigue pendiente.
+
 Hoy cada instalación ya guarda cuatro colores, el nombre de la aplicación, el remitente y la dirección de un logo para
 los correos ([Apariencia](../features/administracion.md#apariencia-global-2026-10-01)). Faltan el logo dentro de la
 app, subirlo como archivo, el ícono de la pestaña y la letra. La prueba es una marca real: su logo y su paleta (azul
@@ -267,6 +269,82 @@ escenas de Apariencia (nuevas: `appearance-pieces*`). Publicado en dev el mismo 
 `37ecc019`, que arregla un test de plan de consulta que dependía de los datos de los otros tests) y probado a mano ahí:
 piezas propias del panel, el bloqueo por contraste, ↺, «Todos en automático» y las flechas con y sin panel; dev quedó sin
 piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con piezas propias de la marca cargadas a mano.
+
+## Extensiones privadas por empresa
+
+**15/12/2026 · AB-283 y AB-291 · Diseño aprobado, implementación pendiente.** El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) resuelve la [comparación de opciones](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md). El primer ensayo termina cuando una instalación aislada puede usar un módulo vacío y otra no puede verlo. Las reglas de negocio y la migración de datos de cada empresa tienen su propio plan privado.
+
+### Límites y armado
+
+- **CE1 y CE8.** Llevar a la base toda capacidad general desde el primer uso. Resolver valores, marca y opciones con configuración. Reservar el repositorio privado para comportamiento exclusivo. Un directorio por empresa con `backend/`, `frontend/`, `tests/` y `docs/` según se necesiten. El nombre del directorio es interno. Sólo identificadores opacos y estables en las rutas técnicas. Sin dependencias entre carpetas.
+- **CE2.** El núcleo ofrece puntos de composición explícitos vacíos que funcionan sin el repositorio privado. En el espacio privado se agregan las capas bajo `Modules/<id>`, las pruebas y las funciones de `src/features/<id>`. El manifiesto del armado fija el catálogo permitido. Ningún escaneo automático de ensamblados o carpetas en producción.
+- **CE6.** En la PC, clonar el repositorio privado al lado de los públicos. Un comando privado arma en una carpeta temporal externa a los árboles públicos y arranca Aspire y el SPA allí. Sólo se copian fuentes permitidas. Excluir documentación, datos operativos, archivos de entorno y credenciales. Cerrar con `aspire stop`. El CI público, los bots y la aplicación sin extensiones siguen funcionando de manera independiente.
+- **CE7.** Un cambio de cualquiera de los tres repositorios se prueba fijando los dos commits públicos de una misma ejecución verde y el commit privado. Volver a verificar ese conjunto ante cada actualización. Registrar las tres revisiones, versiones de herramientas, módulos, migraciones y huellas del paquete para poder reproducirlo. No mantener ramas por cliente.
+
+### Activación y datos
+
+1. **CE3.** Cada instalación recibe una asignación administrada por el operador. Cruzarla con los módulos presentes en el manifiesto y `Modules:<id>:Enabled`, apagado de origen. Una instalación sin asignación sigue sólo con la base. Si intenta activar un módulo ajeno o desconocido, rechazar el despliegue. Un administrador funcional no puede modificar la asignación. En dev trabajar con datos sintéticos y probar cada asignación por separado.
+2. Aplicar el [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md) también en la composición privada. Sin activación quedan afuera servicios, rutas, OpenAPI, permisos efectivos, recursos, avisos, jobs y consumidores. Al desactivar, detener y conciliar trabajos pendientes antes del cambio. Registrar permisos vía `IPermissionCatalogSource` y recursos localizados dentro de cada módulo. El cierre alcanza incluso a administradores.
+3. En la misma base de la instalación, asignar `DbContext`, esquema, historial, snapshot y bundle de EF propios por módulo. Aplicar primero el bundle común y luego únicamente los asignados y habilitados, en orden estable. Apagar conserva las tablas. No tocar el snapshot común. Una operación mixta usa una única llamada a `IUnitOfWork.ExecuteInTransactionAsync`. El contexto privado comparte conexión y transacción con el principal, se alista antes de escribir y guarda antes del único commit. Una falla revierte ambos y sus eventos. Probar con PostgreSQL real de ensayo.
+4. **CE4.** Compartir identidad, sesión, permisos y biblioteca visual. El servidor entrega sólo el manifiesto autorizado. Servir paquetes por identificador y verificar el acceso antes de estáticos y del fallback del SPA. Un módulo ausente devuelve 404 incluso por URL directa. Separar traducciones, fragmentos, mapas, cachés y precargas. Revisar `ModuleBoundaryTests`, `featureDependencies.test.ts`, `ErrorCodeTests` y `ResourceParityTests` en el armado privado.
+
+### Publicación y operación
+
+**CE5.** Mantener PR3. El flujo público sólo valida la base. El flujo privado descarga los insumos públicos fijados, compila y prueba las extensiones, y publica en un registro privado bajo control del operador. Una sola imagen probada en dev y un conjunto de bundles identificados por huella. Producción promueve ese mismo conjunto sin recompilar. Cada instalación ejecuta únicamente los bundles que le corresponden. Si falla una migración, detener la promoción y recuperar el estado probado antes de reintentar.
+
+Conservar la aprobación obligatoria para cada destino. En una promoción integrada, el control actual de producción sólo puede autorizar una referencia opaca a una corrida aprobada. El ejecutor privado debe verificar aprobación, destino y huella antes de usar una identidad acotada. Ningún secreto, fuente, nombre de empresa, vínculo de descarga o artefacto privado pasa por el flujo público. La identidad pública no debe poder leer la imagen compuesta. **Bloquear la salida** hasta demostrar esas garantías en ensayo, incluidos rechazo, repetición y pérdida de permisos. No asumir que trasladar el workflow a un repositorio privado preserva los revisores obligatorios de GitHub.
+
+La separación lógica no protege frente a quien pueda extraer la imagen completa. Si una instalación necesita acceso al registro o administración por un tercero, revisar el modelo antes de entregarle esa imagen. Para volver atrás verificar compatibilidad de esquema y huella anterior. Si hay cambios incompatibles, detener escrituras y ensayar restauración o avance correctivo. Medir minutos de CI y tiempos de promoción durante el piloto.
+
+**Documentación.** Un proyecto de documentación por empresa apunta sólo a su carpeta `docs/` con `docs.json` propio. Mantener nombre, colores, dominio, navegación y control de lectura independientes. El acceso al repositorio compartido queda reservado a mantenedores autorizados para todas las empresas. Separar el manual destinado al cliente de revisiones internas, consultas sensibles y operación de infraestructura. Antes de habilitar lectores probar acceso permitido y denegado de dos perfiles diferentes, búsqueda, enlaces, descargas y vistas previas. Un nombre o color diferente no garantiza aislamiento.
+
+**CE9.** El paso a multitenant queda para su plan. Antes de compartir proceso o base habrá que revisar resolución de empresa por solicitud, conexiones, migraciones, colas, cachés, identidad, archivos y trabajos programados.
+
+### Etapas de implementación
+
+Cada etapa se verifica con datos sintéticos, conserva la base pública operativa y registra evidencia antes de habilitar la siguiente. Los caminos de las guías son relativos a la raíz de cada repositorio.
+
+#### CE-P1 · Armado privado y desarrollo local reproducible (AB-377)
+
+- **Épica AB-1.** AB-291 y ADR 0048 disponibles. Usar una carpeta privada de prueba sin funciones comerciales.
+- **Leer.** Back: AGENTS.md, .github/workflows/AGENTS.md, src/ArquitecturaBase.AppHost/AGENTS.md, tests/AGENTS.md, tests/ArquitecturaBase.ArchitectureTests/AGENTS.md. Front: AGENTS.md y src/AGENTS.md.
+- **Prueba inicial.** Probar primero el armado público sin repositorio privado y el rechazo de un SHA no aprobado o una ruta que salga del espacio temporal.
+- **Implementar.** Fijar revisiones de back, front y módulos. Construir una copia temporal aislada para la solución, Aspire y el SPA. Ejecutar pruebas de módulos y generar manifiesto y huellas en privado. Mantener separados los sitios y las compilaciones. No publicar en Azure en este corte.
+- **Verificar.** Ensayar ausencia, presencia y actualización de la carpeta. Confirmar que ambos árboles públicos quedan limpios y que sus paquetes, registros y credenciales no incluyen material privado.
+
+#### CE-P2 · Composición por instalación y permisos del módulo privado (AB-378)
+
+- **Épica AB-2.** CE-P1. Usar dos identificadores ficticios y una instalación vacía.
+- **Leer.** Back: AGENTS.md, src/ArquitecturaBase.Api/AGENTS.md, src/ArquitecturaBase.Api/Hosting/AGENTS.md, src/ArquitecturaBase.Api/Authorization/AGENTS.md, src/ArquitecturaBase.Application/AGENTS.md, src/ArquitecturaBase.Domain/AGENTS.md, src/ArquitecturaBase.Infrastructure/AGENTS.md, src/ArquitecturaBase.Infrastructure/Jobs/AGENTS.md, src/ArquitecturaBase.Infrastructure/Messaging/AGENTS.md, tests/AGENTS.md, tests/ArquitecturaBase.ArchitectureTests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
+- **Prueba inicial.** Escribir primero pruebas de límites de módulos, rutas apagadas, arranque con asignación incoherente y ausencia de permisos o trabajos de otra instalación.
+- **Implementar.** Componer explícitamente sólo módulos autorizados y habilitados. Integrar catálogo de permisos, textos privados, OpenAPI, sesión, Wolverine y Hangfire. Mantener vacía la composición pública.
+- **Verificar.** Probar instalación vacía y dos instalaciones disjuntas. Sin autorización del módulo se obtiene 404 incluso con una sesión administrativa. Verificar 401 y 403 en rutas disponibles y paridad de recursos.
+
+#### CE-P3 · Transacción y migraciones por módulo privado (AB-379)
+
+- **Épica AB-2.** CE-P2. Requiere una base efímera de integración.
+- **Leer.** Back: AGENTS.md, src/ArquitecturaBase.Application/AGENTS.md, src/ArquitecturaBase.Infrastructure/AGENTS.md, src/ArquitecturaBase.Infrastructure/Persistence/AGENTS.md, src/ArquitecturaBase.Infrastructure/Persistence/Migrations/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
+- **Prueba inicial.** Primero forzar un fallo tras una escritura en cada contexto. Probar que no persisten filas ni eventos y que la instalación ajena no recibe esquema.
+- **Implementar.** Registrar el contexto exclusivo en la conexión y transacción de la unidad de trabajo. Crear esquema, historial y bundle separados. Aplicar primero la base y después sólo los módulos autorizados. Conservar datos al desactivar.
+- **Verificar.** Ensayar alta, actualización, repetición, fallo intermedio y recuperación. Comprobar que el snapshot público no contiene entidades particulares y que los avisos sólo salen tras confirmar.
+
+#### CE-P4 · Navegación y archivos privados del SPA por instalación (AB-380)
+
+- **Épica AB-7.** CE-P2. Dibujar estados y validar la experiencia antes de implementar.
+- **Leer.** Front: AGENTS.md, src/AGENTS.md, src/app/AGENTS.md, src/features/AGENTS.md, src/locales/AGENTS.md, src/test/AGENTS.md. Back: AGENTS.md, src/ArquitecturaBase.Api/AGENTS.md, src/ArquitecturaBase.Api/Hosting/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
+- **Prueba inicial.** Primero cubrir featureDependencies, URL profunda y descarga directa de archivos de un módulo apagado, incluidos mapas y caché.
+- **Implementar.** Integrar rutas y navegación mediante el punto explícito del SPA. Separar paquetes, recursos e idiomas por identificador opaco. Servirlos con control del servidor antes de estáticos y fallback. Reutilizar diseño, sesión y región de la instalación.
+- **Verificar.** Probar dos instalaciones y una vacía con el mismo paquete. Verificar menú, permisos y rutas con Playwright y Vitest. Inspeccionar precargas, traducciones y errores para descartar filtraciones.
+
+#### CE-P5 · Promoción privada por huella y ensayo de recuperación (AB-381)
+
+- **Épica AB-1.** CE-P3 y CE-P4. Antes de modificar producción, demostrar en ensayo la aprobación efectiva y el aislamiento del paquete.
+- **Leer.** Back: AGENTS.md, .github/workflows/AGENTS.md, docs/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md. Front: AGENTS.md.
+- **Prueba inicial.** Primero rechazar una huella cambiada, una corrida no probada, un destino incorrecto y una promoción sin aprobación. Probar que un reintento no duplica migraciones.
+- **Implementar.** Validar en dev el paquete privado completo y su manifiesto. Promover por digest sin recompilar bajo PR3. Mantener el control de producción existente y comprobar que el flujo público jamás obtiene el paquete privado. Ensayar el primer módulo vacío y su retirada en un entorno aislado.
+- **Verificar.** Comparar huellas, migraciones, identidad y salud. Ensayar vuelta al paquete previo compatible y bloqueo ante esquema incompatible. Documentar costos medidos y operación. La publicación real requiere una aprobación independiente.
+
+Para cerrar cada etapa, registrar revisión, pruebas, riesgos y recuperación en el plan. Actualizar las fuentes canónicas que correspondan y conservar fuera de la base pública toda evidencia particular de una instalación.
 
 ## Los workers esperan un aviso (AV, 2026-12-06)
 
