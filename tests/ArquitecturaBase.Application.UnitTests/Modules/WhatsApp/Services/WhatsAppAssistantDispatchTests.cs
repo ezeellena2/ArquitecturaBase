@@ -175,6 +175,37 @@ public sealed class WhatsAppAssistantDispatchTests
         host.Reader.Reference=reference with{OutgoingId=change=="outgoing"?Guid.NewGuid():outgoing.Id};
         Assert.Equal(allowed,(await host.Guard.ValidateAsync(contact,outgoing,Ct)).IsSuccess);
     }
+    // AB-338: the summary of a load and the options of its missing question go out, each as the outgoing its own reference accepted.
+    [Theory]
+    [InlineData("summary",true)] [InlineData("options",true)] [InlineData("list",true)] [InlineData("outgoing",false)]
+    [InlineData("order",false)] [InlineData("loads",false)] [InlineData("revisions",false)] [InlineData("mixed",false)] [InlineData("shape",false)]
+    public async Task A_message_of_a_load_goes_out_with_the_buttons_of_one_load_and_revision(string change,bool allowed)
+    {
+        var host=await WhatsAppAssistantDispatchFixture.CreateAsync();
+        var reference=host.Reader.Reference!;
+        var load=Guid.NewGuid();
+        string Summary(string action,Guid? of=null,long revision=2)=>WhatsAppConversationalLoadReplyCodec.Encode(of??load,revision,action);
+        string Option(int place)=>$"{WhatsAppConversationalLoadReplyCodec.AnswerPrefix}{load:N}:2:{place}";
+        string[] ids=change switch
+        {
+            "options" or "list"=>[Option(0),Option(1)],
+            "shape"=>[Option(0),WhatsAppConversationalLoadReplyCodec.AnswerPrefix+"cualquiera"],
+            "order"=>[Summary("change"),Summary("confirm"),Summary("cancel")],
+            "loads"=>[Summary("confirm"),Summary("change",Guid.NewGuid()),Summary("cancel")],
+            "revisions"=>[Summary("confirm"),Summary("change",revision:3),Summary("cancel")],
+            "mixed"=>[Summary("confirm"),Option(1),Summary("cancel")],
+            _=>[Summary("confirm"),Summary("change"),Summary("cancel")],
+        };
+        var options=ids.Select((id,place)=>new WhatsAppOutgoingQuickReply(id,$"Opción {place+1}",0)).ToArray();
+        var contact=host.Context.Contact;
+        var outgoing=change=="list"
+            ?WhatsAppOutgoingMessage.CreateAssistantList(host.Context.Subject.Id,contact.Id,reference.RequestId,"Elegí *Prioridad*.","Ver opciones",options,
+                host.Now,contact.LinkRevision,contact.WaId!,contact.ModeRevision)
+            :WhatsAppOutgoingMessage.CreateAssistantQuickReplies(host.Context.Subject.Id,contact.Id,reference.RequestId,"Revisá antes de confirmar.",options,
+                host.Now,contact.LinkRevision,contact.WaId!,contact.ModeRevision);
+        host.Reader.Reference=reference with{OutgoingId=change=="outgoing"?Guid.NewGuid():outgoing.Id};
+        Assert.Equal(allowed,(await host.Guard.ValidateAsync(contact,outgoing,Ct)).IsSuccess);
+    }
     // Review of task 9: a form that answers a document the person sent is no offer: a decline of that form as an offer does not stop it,
     // while an offered form the person declined still does not go out.
     [Theory]

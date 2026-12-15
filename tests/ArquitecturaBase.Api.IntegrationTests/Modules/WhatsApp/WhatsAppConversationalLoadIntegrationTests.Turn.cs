@@ -75,6 +75,35 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         Assert.Empty(sink.Captures);
     }
 
+    // AB-367 (review of 2026-12-14): the summary repeats what was read, so without formrecords.read the chat keeps it out, in the queue
+    // and once sent; what the person writes stays.
+    [Fact]
+    public async Task The_summary_of_a_load_is_shown_only_to_who_reads_responses()
+    {
+        var sink = new ConversationalLoadRecordSink();
+        await using var host = await CreateTurnHostAsync(sink);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var load = await SeedLoadAsync(host, contact);
+        await host.AddNewerSourceAsync(contact, Ct);
+        await CompleteTurnAsync(host, contact, await PrepareAsync(host, contact), load, WhatsAppConversationalLoadIntents.Change, "Se rompió la persiana del depósito");
+        using var reader = host.Client(host.ReadOnlyOperator);
+        using var records = host.Client(host.FirstOperator);
+        var route = $"/api/whatsapp/chats/{contact.ContactId}/messages";
+
+        // Without accents: the JSON of the response escapes them.
+        const string Read = "persiana del dep";
+        var queued = await GetJsonAsync(reader, route);
+        Assert.DoesNotContain(Read, queued.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains(Read, (await GetJsonAsync(records, route)).GetRawText(), StringComparison.Ordinal);
+
+        await new WhatsAppOutgoingDriver(host.Host.Services).ProcessContactAsync(contact.ContactId, Ct);
+
+        var sent = await GetJsonAsync(reader, route);
+        Assert.DoesNotContain(Read, sent.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains(sent.GetProperty("messages").EnumerateArray(), message => message.TryGetProperty("loadValues", out var mark) && mark.GetBoolean());
+        Assert.Contains(Read, (await GetJsonAsync(records, route)).GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_summary_of_several_messages_leaves_one_reference_of_its_message_to_find()
     {

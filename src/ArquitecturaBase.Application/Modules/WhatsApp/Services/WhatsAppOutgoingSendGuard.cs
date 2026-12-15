@@ -64,6 +64,30 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
         outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies && outgoing.FlowSessionId is { } sessionId
         && outgoing.QuickReplies is [var reply] && reply.Id == WhatsAppFlowLocationReply.Id(sessionId);
 
+    // «Confirmar», «Cambiar algo» and «Cancelar», or the options in their place; all of one load and revision.
+    private static bool IsLoadMessage(IReadOnlyList<WhatsAppOutgoingQuickReply> replies)
+    {
+        var summary = replies[0].Id.StartsWith(WhatsAppConversationalLoadReplyCodec.Prefix, StringComparison.Ordinal);
+        string[] actions = [WhatsAppConversationalLoadReplyCodec.Confirm, WhatsAppConversationalLoadReplyCodec.Change, WhatsAppConversationalLoadReplyCodec.Cancel];
+        if (summary && replies.Count != actions.Length) return false;
+        (Guid Load, long Revision)? first = null;
+        for (var index = 0; index < replies.Count; index++)
+        {
+            Guid load;
+            long revision;
+            if (summary)
+            {
+                if (!WhatsAppConversationalLoadReplyCodec.TryParse(replies[index].Id, out load, out revision, out var action) || action != actions[index])
+                    return false;
+            }
+            else if (!WhatsAppConversationalLoadReplyCodec.TryParseAnswer(replies[index].Id, out load, out revision, out var place) || place != index)
+                return false;
+            if ((first ??= (load, revision)) != (load, revision)) return false;
+        }
+
+        return true;
+    }
+
     private async Task<bool> ValidateAssistantContentAsync(WhatsAppOutgoingMessage outgoing, WhatsAppAssistantReferenceRow reference, CancellationToken ct)
     {
         if (outgoing.Kind == WhatsAppOutgoingMessageKind.Text) return true;
@@ -73,6 +97,11 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
             return outgoing.Id == reference.OutgoingId && reference.ProposalId is { } documentProposal && outgoing.QuickReplies.All(reply =>
                 WhatsAppAssistantDocumentReplyCodec.TryParse(reply.Id, out var requestId, out var proposal, out _)
                     && requestId == reference.RequestId && proposal == documentProposal);
+        // AB-338: the summary of a load and the options of its missing question, each the outgoing its own reference accepted.
+        if (outgoing.Kind is WhatsAppOutgoingMessageKind.QuickReplies or WhatsAppOutgoingMessageKind.List && outgoing.QuickReplies.Count > 0
+            && outgoing.QuickReplies.All(reply => reply.Id.StartsWith(WhatsAppConversationalLoadReplyCodec.Prefix, StringComparison.Ordinal)
+                || reply.Id.StartsWith(WhatsAppConversationalLoadReplyCodec.AnswerPrefix, StringComparison.Ordinal)))
+            return outgoing.Id == reference.OutgoingId && IsLoadMessage(outgoing.QuickReplies);
         // W1-A: a send of a form with a location opens with its request and, when optional, «Seguir sin ubicación»; they are checked
         // like its Flow, which goes out later with another RequestId, and none of them goes out once the content has expired.
         if (outgoing.Kind is WhatsAppOutgoingMessageKind.Flow or WhatsAppOutgoingMessageKind.LocationRequest || IsLocationSkip(outgoing))
