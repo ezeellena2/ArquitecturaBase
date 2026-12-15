@@ -23,9 +23,9 @@ public static class AiProviderEndpoint
         return provider switch
         {
             AiProvider.AlibabaModelStudio => text is not null && ModelStudioRegions.Contains(text, StringComparer.Ordinal)
-                ? Result.Success<string?>(text) : AiConnectionErrors.EndpointInvalid,
+                ? Result.Success<string?>(text) : AiConnectionErrors.RegionInvalid,
             AiProvider.OpenAICompatible => NormalizeUrl(text) is { } url ? Result.Success<string?>(url) : AiConnectionErrors.EndpointInvalid,
-            _ => text is null ? Result.Success<string?>(null) : AiConnectionErrors.EndpointInvalid,
+            _ => text is null ? Result.Success<string?>(null) : AiConnectionErrors.EndpointNotAllowed,
         };
     }
 

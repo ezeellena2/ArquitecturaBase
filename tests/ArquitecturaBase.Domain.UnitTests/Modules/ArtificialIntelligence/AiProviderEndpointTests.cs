@@ -13,7 +13,7 @@ public sealed class AiProviderEndpointTests
     {
         Assert.True(AiProviderEndpoint.Normalize(provider, null).IsSuccess);
         Assert.Null(AiProviderEndpoint.Normalize(provider, "  ").Value);
-        Assert.Equal(AiConnectionErrors.EndpointInvalid, AiProviderEndpoint.Normalize(provider, "https://api.example.com/v1").Error);
+        Assert.Equal(AiConnectionErrors.EndpointNotAllowed, AiProviderEndpoint.Normalize(provider, "https://api.example.com/v1").Error);
     }
 
     [Theory]
@@ -31,7 +31,7 @@ public sealed class AiProviderEndpointTests
     [InlineData("https://dashscope-intl.aliyuncs.com/compatible-mode/v1")]
     public void Model_Studio_rejects_a_missing_or_unknown_region(string? region)
     {
-        Assert.Equal(AiConnectionErrors.EndpointInvalid, AiProviderEndpoint.Normalize(AiProvider.AlibabaModelStudio, region).Error);
+        Assert.Equal(AiConnectionErrors.RegionInvalid, AiProviderEndpoint.Normalize(AiProvider.AlibabaModelStudio, region).Error);
     }
 
     [Theory]

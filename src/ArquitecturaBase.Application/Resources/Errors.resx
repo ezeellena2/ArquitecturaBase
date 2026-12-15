@@ -110,7 +110,9 @@
   <data name="Ai.Connection.Invalid" xml:space="preserve"><value>Revisá el proveedor y el modelo de la conexión.</value></data>
   <data name="Ai.Connection.CredentialRequired" xml:space="preserve"><value>Configurá una clave para usar o probar la conexión.</value></data>
   <data name="Ai.Connection.RetentionInvalid" xml:space="preserve"><value>Elegí cuántos días guardar las conversaciones: de 1 al techo de la instalación.</value></data>
-  <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Elegí una región de la lista o ingresá una URL HTTPS pública, sin usuario, clave ni parámetros.</value></data>
+  <data name="Ai.Connection.RegionInvalid" xml:space="preserve"><value>Elegí una región de la lista.</value></data>
+  <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Ingresá una URL HTTPS pública, sin usuario, clave ni parámetros.</value></data>
+  <data name="Ai.Connection.EndpointNotAllowed" xml:space="preserve"><value>Este proveedor tiene un destino fijo y no lleva región ni URL.</value></data>
   <data name="Ai.Connection.EndpointChanged" xml:space="preserve"><value>Al cambiar la región o la URL, ingresá la clave de nuevo o quitala: la guardada sólo vale para su destino.</value></data>
   <data name="Ai.ConnectionCheck.Invalid" xml:space="preserve"><value>El resultado de la prueba no es coherente.</value></data>
   <data name="Ai.ConnectionCheck.AlreadyFinished" xml:space="preserve"><value>Esa prueba ya terminó.</value></data>

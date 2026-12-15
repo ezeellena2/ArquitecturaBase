@@ -77,17 +77,17 @@ public sealed class AiConnectionTests
     }
 
     [Theory]
-    [InlineData(AiProvider.OpenAICompatible, null)]
-    [InlineData(AiProvider.OpenAICompatible, "http://llm.example.com")]
-    [InlineData(AiProvider.AlibabaModelStudio, null)]
-    [InlineData(AiProvider.DeepSeek, "https://api.deepseek.com")]
-    public void A_missing_or_misplaced_destination_keeps_the_connection(AiProvider provider, string? endpoint)
+    [InlineData(AiProvider.OpenAICompatible, null, "Ai.Connection.EndpointInvalid")]
+    [InlineData(AiProvider.OpenAICompatible, "http://llm.example.com", "Ai.Connection.EndpointInvalid")]
+    [InlineData(AiProvider.AlibabaModelStudio, null, "Ai.Connection.RegionInvalid")]
+    [InlineData(AiProvider.DeepSeek, "https://api.deepseek.com", "Ai.Connection.EndpointNotAllowed")]
+    public void A_missing_or_misplaced_destination_keeps_the_connection(AiProvider provider, string? endpoint, string expectedCode)
     {
         var connection = AiConnection.Create();
 
         var result = connection.Update(provider, "model", null, false, endpoint: endpoint);
 
-        Assert.Equal(AiConnectionErrors.EndpointInvalid, result.Error);
+        Assert.Equal(expectedCode, result.Error.Code);
         Assert.Equal(0, connection.Revision);
     }
 

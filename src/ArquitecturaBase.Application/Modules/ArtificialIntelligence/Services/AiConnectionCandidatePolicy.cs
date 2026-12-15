@@ -11,7 +11,7 @@ internal sealed class AiConnectionCandidatePolicy(IAiSecretProtector protector, 
 
     // I4: the key of a provider this version does not know serves no other one and is never sent: keeping it drops it, as Remove does.
     // ADR 0046: the saved key serves only the provider and destination it was entered for; another one needs it entered again. The
-    // destination is the normalized one (AiProviderEndpoint): an invalid one fails as EndpointInvalid before anything is encrypted.
+    // destination is the normalized one (AiProviderEndpoint): an invalid one fails before anything is encrypted.
     public Result<string?> Resolve(AiConnectionRow current, AiProvider provider, AiCredentialChange change, string? apiKey, string? endpoint = null)
     {
         if (change == AiCredentialChange.Keep && !AiProviders.IsSupported(current.Provider)) return Result.Success<string?>(null);

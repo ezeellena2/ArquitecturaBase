@@ -12,7 +12,6 @@ public static class ValidationMessages
     public static string Required => Get(nameof(Required));
     public static string AiProviderInvalid => Get(nameof(AiProviderInvalid));
     public static string AiModelInvalid => Get(nameof(AiModelInvalid));
-    public static string AiEndpointInvalid => Get(nameof(AiEndpointInvalid));
     public static string AiRevisionInvalid => Get(nameof(AiRevisionInvalid));
     public static string AiCredentialInvalid => Get(nameof(AiCredentialInvalid));
 

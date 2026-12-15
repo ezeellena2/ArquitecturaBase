@@ -8,8 +8,12 @@ public static class AiConnectionErrors
     public static readonly Error CredentialRequired = Error.Validation("Ai.Connection.CredentialRequired", "A credential is required.");
     public static readonly Error RetentionInvalid = Error.Validation("Ai.Connection.RetentionInvalid",
         "The days to keep Home conversations go from one to the installation's ceiling.");
+    public static readonly Error RegionInvalid = Error.Validation("Ai.Connection.RegionInvalid",
+        "Choose a region from the list.");
     public static readonly Error EndpointInvalid = Error.Validation("Ai.Connection.EndpointInvalid",
-        "The destination does not fit the provider: a listed region, or a public HTTPS URL without credentials or query.");
+        "Enter a public HTTPS URL, without user, password or parameters.");
+    public static readonly Error EndpointNotAllowed = Error.Validation("Ai.Connection.EndpointNotAllowed",
+        "This provider has a fixed destination and does not take a region or URL.");
     // ADR 0046: a key belongs to its provider and destination; a new destination needs a key entered again.
     public static readonly Error EndpointChanged = Error.Validation("Ai.Connection.EndpointChanged", "Changing the destination requires replacing or removing the credential.");
     public static readonly Error ProviderChanged = Error.Validation("Ai.Connection.ProviderChanged", "Changing provider requires replacing or removing the credential.");

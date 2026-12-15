@@ -110,7 +110,9 @@
   <data name="Ai.Connection.Invalid" xml:space="preserve"><value>Review the connection provider and model.</value></data>
   <data name="Ai.Connection.CredentialRequired" xml:space="preserve"><value>Configure a key to use or test the connection.</value></data>
   <data name="Ai.Connection.RetentionInvalid" xml:space="preserve"><value>Choose how many days to keep the conversations: from 1 to the installation ceiling.</value></data>
-  <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Choose a region from the list or enter a public HTTPS URL, without user, password or parameters.</value></data>
+  <data name="Ai.Connection.RegionInvalid" xml:space="preserve"><value>Choose a region from the list.</value></data>
+  <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Enter a public HTTPS URL, without user, password or parameters.</value></data>
+  <data name="Ai.Connection.EndpointNotAllowed" xml:space="preserve"><value>This provider has a fixed destination and does not take a region or URL.</value></data>
   <data name="Ai.Connection.EndpointChanged" xml:space="preserve"><value>When you change the region or the URL, enter the key again or remove it: the saved one only works for its destination.</value></data>
   <data name="Ai.ConnectionCheck.Invalid" xml:space="preserve"><value>The check result is inconsistent.</value></data>
   <data name="Ai.ConnectionCheck.AlreadyFinished" xml:space="preserve"><value>That check already finished.</value></data>

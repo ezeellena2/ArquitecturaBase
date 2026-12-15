@@ -17,7 +17,9 @@ internal sealed class ChatCompletionsModelsClient(AiProvider provider, IHttpClie
 
     public async Task<Result<AiModelCatalog>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
     {
-        if (AiProviderDestinations.ChatCompletionsBase(provider, request.Endpoint) is not { } baseUri) return AiConnectionErrors.EndpointInvalid;
+        var destination = AiProviderEndpoint.Normalize(provider, request.Endpoint);
+        if (destination.IsFailure) return destination.Error;
+        if (AiProviderDestinations.ChatCompletionsBase(provider, destination.Value) is not { } baseUri) return AiConnectionErrors.Invalid;
         using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "models"));
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
         var client = factory.CreateClient(AiProviderDestinations.IsCustom(provider)
