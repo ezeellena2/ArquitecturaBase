@@ -10,6 +10,7 @@
 - **Vueltas ociosas (M1, AB-328):** un job sin nada que hacer no escribe en Information. Su servicio usa `OperationLog.RunRoundAsync` (inicio y fin en Debug) y escribe en Information sólo lo que hizo. `WolverineHealthTests` dispara cada recurrente en reposo y exige cero líneas.
 - **Privacidad y errores (`H10`):** cada job implementa `IHangfireRecurringJob`, se suma con `TryAddEnumerable` desde su área o módulo, devuelve `Task` sin valor y recibe sólo `CancellationToken` (sin argumentos con datos personales). Toda vuelta pasa por `HangfireJobRunner`, y `SanitizedFailedStateFilter` con `HangfireJobExpirationFilter` impiden que `hangfire.state` guarde mensajes o pilas de excepciones de terceros.
 - **Idempotencia:** dos corridas seguidas de cualquier job no duplican efectos ni rompen estado; cada paso abre su propio scope.
+- **Configuración por instalación:** cada tarea declara el horario original y se registra con `ConfigurableHangfireJob<TJob>`. El registrador aplica la política de `SystemSettings` al arrancar y al recibir el aviso de configuración guardada. El mismo modo se comprueba al ejecutar. El catálogo toma los jobs de DI, incluidos los módulos instalados.
 
 ## Referencias
 

@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -13,31 +12,21 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Connection;
 internal sealed partial class ArcaCertificateNoticeJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ArcaCertificateNoticeJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<ArcaCertificateNoticeJob>(scopeFactory)
 {
     public const string Id = "arca-certificate-notice";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "5 * * * *";
+    public override string CronExpression => "5 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<ArcaCertificateNoticeJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IArcaCertificateNoticeService>().NotifyAsync(cancellationToken);
+    }
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            async ct =>
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IArcaCertificateNoticeService>().NotifyAsync(ct);
-            },
-            LogRunFailed,
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => LogRunFailed(exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The ARCA certificate expiry notice failed with {ExceptionType}; it runs again on the next interval.")]
     private partial void LogRunFailed(string exceptionType);

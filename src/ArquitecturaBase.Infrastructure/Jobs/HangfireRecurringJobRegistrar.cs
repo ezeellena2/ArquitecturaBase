@@ -1,6 +1,10 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Jobs;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Settings;
 using Hangfire;
 using Hangfire.Storage;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -18,7 +22,8 @@ internal sealed partial class HangfireRecurringJobRegistrar(
     JobStorage storage,
     IEnumerable<IHangfireRecurringJob> jobs,
     TimeProvider clock,
-    ILogger<HangfireRecurringJobRegistrar> logger)
+    ILogger<HangfireRecurringJobRegistrar> logger,
+    IServiceScopeFactory scopes) : IScheduledJobsRuntime
 {
     // Lo que tarda en volver una base que pestañea; después, la espera de un lock abandonado.
     private static readonly TimeSpan[] ShortDelays =
@@ -32,35 +37,58 @@ internal sealed partial class HangfireRecurringJobRegistrar(
     private volatile bool _incomplete = true;
 
     public IReadOnlyList<IHangfireRecurringJob> Jobs { get; } = [.. jobs];
+    public IReadOnlyList<ScheduledJobDefinition> Definitions => Jobs.Select(job => new ScheduledJobDefinition(job.JobId, job.CronExpression)).ToArray();
 
     /// <summary>Hasta que un registro completa, desde que el host arranca, falta programar algún recurrente.</summary>
     public bool IsIncomplete => _incomplete;
 
-    public void RegisterAll() => RegisterAll(CancellationToken.None);
-
-    private void RegisterAll(CancellationToken cancellationToken)
+    public async Task RegisterAllAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        using var connection = storage.GetConnection();
+        using var configurationLock = connection.AcquireDistributedLock("recurring-jobs:schedule", JobsRegistration.DistributedLockTimeout);
+        var settings = await ReadSettingsAsync(cancellationToken);
         var activeIds = Jobs.Select(job => job.JobId).ToHashSet(StringComparer.Ordinal);
-        using (var connection = storage.GetConnection())
+        foreach (var stored in connection.GetRecurringJobs())
         {
-            foreach (var stored in connection.GetRecurringJobs())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!activeIds.Contains(stored.Id))
-                {
-                    manager.RemoveIfExists(stored.Id);
-                }
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!activeIds.Contains(stored.Id)) manager.RemoveIfExists(stored.Id);
         }
 
         foreach (var job in Jobs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            job.Register(manager);
+            job.Register(manager, settings?.ScheduleFor(job.JobId) ?? ScheduledJobPolicy.Default);
         }
 
         _incomplete = false;
+    }
+
+    public IReadOnlyDictionary<string, ScheduledJobExecutions> ReadExecutions()
+    {
+        using var connection = storage.GetConnection();
+        return connection.GetRecurringJobs().Where(row => row.Cron is not null).ToDictionary(row => row.Id,
+            row => new ScheduledJobExecutions(row.LastExecution, row.NextExecution, row.Cron), StringComparer.Ordinal);
+    }
+
+    public async Task<bool> TryRunAsync(string jobId, CancellationToken cancellationToken)
+    {
+        var job = Jobs.Single(candidate => candidate.JobId == jobId);
+        using var connection = storage.GetConnection();
+        using var configurationLock = connection.AcquireDistributedLock("recurring-jobs:schedule", JobsRegistration.DistributedLockTimeout);
+        var settings = await ReadSettingsAsync(cancellationToken);
+        var policy = settings?.ScheduleFor(jobId) ?? ScheduledJobPolicy.Default;
+        if (!policy.AllowsExecution(manual: true)) return false;
+
+        job.Register(manager, policy);
+        manager.Trigger(jobId);
+        return true;
+    }
+
+    private async Task<SystemSettings?> ReadSettingsAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ISystemSettingsRepository>().GetAsync(cancellationToken);
     }
 
     public async Task RegisterAtStartupAsync(CancellationToken cancellationToken)
@@ -69,7 +97,7 @@ internal sealed partial class HangfireRecurringJobRegistrar(
         {
             try
             {
-                RegisterAll(cancellationToken);
+                await RegisterAllAsync(cancellationToken);
                 if (attempt > 1)
                 {
                     LogRegistrationRecovered(logger, attempt);

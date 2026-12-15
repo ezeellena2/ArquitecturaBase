@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -54,29 +53,20 @@ internal sealed partial class FormCatalogFeedProcessor(
 }
 
 internal sealed partial class FormCatalogFeedJob(
+    IServiceScopeFactory scopeFactory,
     FormCatalogFeedProcessor processor,
     ILogger<FormCatalogFeedJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<FormCatalogFeedJob>(scopeFactory)
 {
     public const string Id = "form-catalog-feeds";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "*/5 * * * *";
+    public override string CronExpression => "*/5 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<FormCatalogFeedJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override Task ExecuteAsync(CancellationToken cancellationToken) => processor.ProcessDueAsync(cancellationToken);
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            processor.ProcessDueAsync,
-            exceptionType => LogCycleFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => LogCycleFailed(logger, exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The round of fed catalogs failed after {ExceptionType}; the next one tries again.")]
     private static partial void LogCycleFailed(ILogger logger, string exceptionType);

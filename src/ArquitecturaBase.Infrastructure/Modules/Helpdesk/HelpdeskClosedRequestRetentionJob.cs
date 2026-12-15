@@ -1,7 +1,6 @@
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -14,27 +13,17 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 internal sealed partial class HelpdeskClosedRequestRetentionJob(
     IServiceScopeFactory scopes,
     ILogger<HelpdeskClosedRequestRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<HelpdeskClosedRequestRetentionJob>(scopes)
 {
     public const string Id = "helpdesk-closed-request-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "45 2 * * *";
+    public override string CronExpression => "45 2 * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<HelpdeskClosedRequestRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override Task ExecuteAsync(CancellationToken cancellationToken) => RunCoreAsync(cancellationToken);
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            RunCoreAsync,
-            exceptionType => LogRunFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => LogRunFailed(logger, exceptionType);
 
     private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
@@ -45,7 +34,7 @@ internal sealed partial class HelpdeskClosedRequestRetentionJob(
 
     private async Task<Result<bool>> PurgeBatchInScopeAsync(CancellationToken cancellationToken)
     {
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = ScopeFactory.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IHelpdeskClosedRequestRetentionService>().PurgeBatchAsync(cancellationToken);
     }
 

@@ -1,7 +1,6 @@
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -18,35 +17,25 @@ internal sealed partial class AiAssistantRetentionJob(
     IOptions<AiAssistantOptions> options,
     AiAssistantTelemetry telemetry,
     ILogger<AiAssistantRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<AiAssistantRetentionJob>(scopes)
 {
     public const string Id = "ai-assistant-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "10 * * * *";
+    public override string CronExpression => "10 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<AiAssistantRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override Task ExecuteAsync(CancellationToken cancellationToken) => RunCoreAsync(cancellationToken);
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            RunCoreAsync,
-            exceptionType =>
-            {
-                telemetry.RecordMaintenanceFailure();
-                LogMaintenanceFailed(logger, exceptionType);
-            },
-            cancellationToken);
+    protected override void OnFailure(string exceptionType)
+    {
+        telemetry.RecordMaintenanceFailure();
+        LogMaintenanceFailed(logger, exceptionType);
+    }
 
     private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = ScopeFactory.CreateAsyncScope())
         {
             var reconciled = await scope.ServiceProvider.GetRequiredService<IAiAssistantRetentionService>().ReconcileExpiredBatchAsync(cancellationToken);
             if (reconciled.IsFailure)
@@ -58,7 +47,7 @@ internal sealed partial class AiAssistantRetentionJob(
 
         await PurgeDueContentAsync(cancellationToken);
 
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = ScopeFactory.CreateAsyncScope())
         {
             telemetry.Observe(await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>()
                 .FindWorkloadAsync(timeProvider.GetUtcNow().UtcDateTime, options.Value.Limits.LeaseGraceSeconds, cancellationToken));
@@ -69,7 +58,7 @@ internal sealed partial class AiAssistantRetentionJob(
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            await using var scope = scopes.CreateAsyncScope();
+            await using var scope = ScopeFactory.CreateAsyncScope();
             var purged = await scope.ServiceProvider.GetRequiredService<IAiAssistantRetentionService>().PurgeBatchAsync(cancellationToken);
             if (purged.IsFailure)
             {

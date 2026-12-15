@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Integrations.Jobs;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Hangfire;
 using Hangfire.Common;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -61,6 +63,8 @@ internal static class JobsRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, QueuedDeliveriesRetentionJob>(
             provider => provider.GetRequiredService<QueuedDeliveriesRetentionJob>()));
         services.AddSingleton<HangfireRecurringJobRegistrar>();
+        services.AddSingleton<IScheduledJobsRuntime>(provider => provider.GetRequiredService<HangfireRecurringJobRegistrar>());
+        services.ConfigureWolverine(options => options.Discovery.IncludeType<ScheduledJobsChangedHandler>());
 
         if (configuration.GetValue("Hangfire:RunServerInBackground", true))
         {

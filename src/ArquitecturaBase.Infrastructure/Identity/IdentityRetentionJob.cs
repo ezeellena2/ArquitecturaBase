@@ -3,7 +3,6 @@ using ArquitecturaBase.Application.Configuration.Auth;
 using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,30 +18,20 @@ internal sealed partial class IdentityRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<IdentityRetentionOptions> options,
     ILogger<IdentityRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<IdentityRetentionJob>(scopeFactory)
 {
     public const string Id = "identity-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression =>
+    public override string CronExpression =>
         options.Value.IntervalHours >= 24
             ? "0 0 * * *"
             : string.Create(CultureInfo.InvariantCulture, $"0 */{Math.Clamp(options.Value.IntervalHours, 1, 23)} * * *");
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<IdentityRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override Task ExecuteAsync(CancellationToken cancellationToken) => RunCoreAsync(cancellationToken);
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            RunCoreAsync,
-            exceptionType => LogRunFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => LogRunFailed(logger, exceptionType);
 
     private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
@@ -61,7 +50,7 @@ internal sealed partial class IdentityRetentionJob(
 
     private async Task<Result<T>> InScopeAsync<T>(Func<IIdentityRetentionService, Task<Result<T>>> step)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
+        await using var scope = ScopeFactory.CreateAsyncScope();
         return await step(scope.ServiceProvider.GetRequiredService<IIdentityRetentionService>());
     }
 

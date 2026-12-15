@@ -164,7 +164,7 @@ public sealed partial class HangfireDashboardTests(ApiFactory factory)
     [Fact]
     public async Task Dashboard_post_endpoints_reject_missing_or_forged_antiforgery_tokens_and_accept_valid_ones()
     {
-        factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAll();
+        await factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAllAsync(Ct);
 
         // 1. POST sin haber abierto el panel ni traer cookie/token antiforgery -> 403 Forbidden.
         using (var withoutPanel = factory.CreateClient())

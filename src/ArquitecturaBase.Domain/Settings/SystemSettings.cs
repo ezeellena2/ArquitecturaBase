@@ -69,6 +69,11 @@ public sealed class SystemSettings : Entity, IAuditable
     public int LoginCodeRetentionDays { get; private set; } = IdentityRetentionPeriods.InitialLoginCodeDays;
     public int InvitationRetentionDays { get; private set; } = IdentityRetentionPeriods.InitialInvitationDays;
 
+    public PrivateFileCleanupMode CleanupMode { get; private set; } = PrivateFileCleanupMode.Automatic;
+    public PrivateFileCleanupFrequency CleanupFrequency { get; private set; } = PrivateFileCleanupFrequency.Hourly;
+    public IReadOnlyDictionary<string, ScheduledJobPolicy> ScheduledJobs { get; private set; } =
+        new Dictionary<string, ScheduledJobPolicy>(StringComparer.Ordinal);
+
     public DateTime CreatedAtUtc { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -79,6 +84,25 @@ public sealed class SystemSettings : Entity, IAuditable
 
     public static SystemSettings Create(RegistrationMode registrationMode) =>
         new() { RegistrationMode = registrationMode };
+
+    public ScheduledJobPolicy ScheduleFor(string jobId) =>
+        ScheduledJobs.GetValueOrDefault(jobId, ScheduledJobPolicy.Default);
+
+    public Result UpdateScheduledJobs(IReadOnlyDictionary<string, ScheduledJobPolicy> changes)
+    {
+        if (changes.Values.Any(policy => !policy.IsValid)) return SettingsErrors.JobScheduleInvalid;
+        if (changes.All(change => ScheduleFor(change.Key) == change.Value)) return Result.Success();
+
+        var updated = new Dictionary<string, ScheduledJobPolicy>(ScheduledJobs, StringComparer.Ordinal);
+        foreach (var change in changes)
+        {
+            if (change.Value == ScheduledJobPolicy.Default) updated.Remove(change.Key);
+            else updated[change.Key] = change.Value;
+        }
+        ScheduledJobs = updated;
+        Revision++;
+        return Result.Success();
+    }
 
     public void SetRegistrationMode(RegistrationMode registrationMode)
     {

@@ -13,6 +13,9 @@ public static class SettingsErrors
     public const string RetentionInvalidCode = "Settings.System.RetentionInvalid";
     public const string LogoInvalidCode = "Settings.System.LogoInvalid";
     public const string IconInvalidCode = "Settings.System.IconInvalid";
+    public const string JobScheduleInvalidCode = "Settings.System.JobScheduleInvalid";
+    public const string JobDisabledCode = "Settings.System.JobDisabled";
+    public const string JobNotFoundCode = "Settings.System.JobNotFound";
 
     public static readonly Error AppearanceInvalid = Error.Validation(AppearanceInvalidCode,
         "The appearance colors must use the #RRGGBB format, the menu accent must read on the menu and the font must be supported.");
@@ -25,6 +28,9 @@ public static class SettingsErrors
     public static readonly Error RetentionInvalid = Error.Validation(RetentionInvalidCode, "A retention period is out of its range.");
 
     public static readonly Error RevisionConflict = Error.Conflict(RevisionConflictCode, "The system settings have changed. Review the current values.");
+    public static readonly Error JobScheduleInvalid = Error.Validation(JobScheduleInvalidCode, "Choose a supported mode and frequency for each job.");
+    public static readonly Error JobDisabled = Error.Conflict(JobDisabledCode, "The scheduled job is disabled.");
+    public static readonly Error JobNotFound = Error.NotFound(JobNotFoundCode, "The scheduled job is not registered on this installation.");
     public static readonly Error CultureInvalid = Error.Validation(CultureInvalidCode, "The default culture is not supported.");
     public static readonly Error PageSizeInvalid = Error.Validation(PageSizeInvalidCode, "The default page size is not supported.");
 

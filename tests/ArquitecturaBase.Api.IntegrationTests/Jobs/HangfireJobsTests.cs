@@ -35,7 +35,7 @@ public sealed class HangfireJobsTests(ApiFactory factory)
         var registrar = factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>();
         var storage = factory.Services.GetRequiredService<JobStorage>();
 
-        registrar.RegisterAll();
+        await registrar.RegisterAllAsync(Ct);
 
         // Con todos los módulos instalados hay 10 jobs por reloj (3 del núcleo + 7 de módulos opcionales).
         Assert.True(registrar.Jobs.Count >= 3);
@@ -142,7 +142,7 @@ public sealed class HangfireJobsTests(ApiFactory factory)
     }
 
     [Fact]
-    public void RegisterAll_removes_stale_recurring_jobs_that_are_no_longer_registered_in_DI()
+    public async Task RegisterAll_removes_stale_recurring_jobs_that_are_no_longer_registered_in_DI()
     {
         var registrar = factory.Services.GetRequiredService<HangfireRecurringJobRegistrar>();
         var manager = factory.Services.GetRequiredService<IRecurringJobManager>();
@@ -155,7 +155,7 @@ public sealed class HangfireJobsTests(ApiFactory factory)
             "0 * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
-        registrar.RegisterAll();
+        await registrar.RegisterAllAsync(Ct);
 
         using var connection = storage.GetConnection();
         var ids = connection.GetRecurringJobs().Select(job => job.Id).ToHashSet(StringComparer.Ordinal);

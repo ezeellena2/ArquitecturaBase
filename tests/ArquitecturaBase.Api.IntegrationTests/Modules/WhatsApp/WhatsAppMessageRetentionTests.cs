@@ -273,7 +273,7 @@ public sealed class WhatsAppMessageRetentionTests(ApiFactory factory)
                 services.AddSingleton<TimeProvider>(clock);
             }));
 
-        api.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAll();
+        await api.Services.GetRequiredService<HangfireRecurringJobRegistrar>().RegisterAllAsync(Ct);
         using (var connection = api.Services.GetRequiredService<JobStorage>().GetConnection())
         {
             var stored = Assert.Single(connection.GetRecurringJobs(), candidate => candidate.Id == WhatsAppMessageRetentionJob.Id);

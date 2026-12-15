@@ -1,4 +1,5 @@
 using Hangfire;
+using ArquitecturaBase.Domain.Settings;
 
 namespace ArquitecturaBase.Infrastructure.Jobs;
 
@@ -12,7 +13,7 @@ internal interface IHangfireRecurringJob
 
     string CronExpression { get; }
 
-    void Register(IRecurringJobManager manager);
+    void Register(IRecurringJobManager manager, ScheduledJobPolicy policy);
 
     Task RunAsync(CancellationToken cancellationToken);
 }

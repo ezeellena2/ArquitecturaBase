@@ -23,7 +23,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Auth;
 
 /// <summary>
 /// N16 y N31: la retención de los datos del ingreso contra PostgreSQL. La base es compartida: cada test mira sus propias
-/// filas, y la corre entera, con la corrida del job (<see cref="IdentityRetentionJob.RunAsync"/>), hasta
+/// filas, y la corre entera, con la corrida del job (<c>IdentityRetentionJob.RunAsync</c>), hasta
 /// que no queda ningún lote ni tramo, así lo viejo de otros tests no le cambia el resultado.
 /// </summary>
 [Collection(ApiTestGroup.Name)]

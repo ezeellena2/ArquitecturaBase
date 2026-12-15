@@ -1,5 +1,7 @@
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Domain.Settings;
 using ArquitecturaBase.Infrastructure.Jobs;
 using Hangfire;
 using Hangfire.Common;
@@ -233,6 +235,7 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
             builder.Services.AddSingleton(logger);
         }
 
+        builder.Services.AddSingleton<ISystemSettingsRepository, EmptySettingsRepository>();
         builder.Services.AddSingleton<HangfireRecurringJobRegistrar>();
         builder.Services.AddHostedService<HangfireRecurringJobsStartup>();
         return builder.Build();
@@ -275,6 +278,13 @@ public sealed class HangfireRegistrationStartupTests(ApiFactory factory)
     {
         using var connection = storage.GetConnection();
         return connection.GetRecurringJobs().Select(job => job.Id).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private sealed class EmptySettingsRepository : ISystemSettingsRepository
+    {
+        public Task<SystemSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<SystemSettings?>(null);
+        public Task LockAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public void Add(SystemSettings settings) => throw new NotSupportedException();
     }
 
     private sealed class FailingManager(IRecurringJobManager inner, Func<int, Exception?> failure) : IRecurringJobManager

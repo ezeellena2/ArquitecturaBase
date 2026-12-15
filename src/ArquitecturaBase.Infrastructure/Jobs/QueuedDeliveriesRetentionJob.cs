@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Interfaces.Services;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -11,31 +10,21 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 internal sealed partial class QueuedDeliveriesRetentionJob(
     IServiceScopeFactory scopeFactory,
     ILogger<QueuedDeliveriesRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<QueuedDeliveriesRetentionJob>(scopeFactory)
 {
     public const string Id = "queued-deliveries-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "0 * * * *";
+    public override string CronExpression => "0 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<QueuedDeliveriesRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IDeliveryQueueService>().PurgeExpiredAsync(cancellationToken);
+    }
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            async ct =>
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IDeliveryQueueService>().PurgeExpiredAsync(ct);
-            },
-            exceptionType => LogFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => LogFailed(logger, exceptionType);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Queued deliveries retention failed with {ExceptionType}.")]
     private static partial void LogFailed(ILogger logger, string exceptionType);

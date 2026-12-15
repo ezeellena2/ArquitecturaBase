@@ -28,6 +28,11 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
         "POST /connect/userinfo",
         "GET /api/settings",
         "PATCH /api/settings",
+        "GET /api/settings/jobs",
+        "PUT /api/settings/jobs",
+        "GET /api/settings/jobs/{jobid}",
+        "PUT /api/settings/jobs/{jobid}",
+        "POST /api/settings/jobs/{jobid}/run",
         "GET /api/settings/presentation",
         "GET /api/settings/brand/logo",
         "GET /api/settings/brand/icon",
@@ -91,7 +96,7 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
                 .Select(method => $"{method.ToUpperInvariant()} /{endpoint.RoutePattern.RawText?.Trim('/').ToLowerInvariant()}") ?? [])
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(46, CoreRoutes.Length);
+        Assert.Equal(51, CoreRoutes.Length);
         Assert.Equal(CoreRoutes.Order(StringComparer.Ordinal), actualCore);
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
     }

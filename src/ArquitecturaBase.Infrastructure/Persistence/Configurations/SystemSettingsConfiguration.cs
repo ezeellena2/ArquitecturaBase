@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -51,6 +52,18 @@ internal sealed class SystemSettingsConfiguration : IEntityTypeConfiguration<Sys
         builder.Property(settings => settings.LoginAuditRetentionMonths).HasDefaultValue(IdentityRetentionPeriods.InitialLoginAuditMonths);
         builder.Property(settings => settings.LoginCodeRetentionDays).HasDefaultValue(IdentityRetentionPeriods.InitialLoginCodeDays);
         builder.Property(settings => settings.InvitationRetentionDays).HasDefaultValue(IdentityRetentionPeriods.InitialInvitationDays);
+        builder.Property(settings => settings.CleanupMode).HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(PrivateFileCleanupMode.Automatic);
+        builder.Property(settings => settings.CleanupFrequency).HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(PrivateFileCleanupFrequency.Hourly);
+        builder.Property(settings => settings.ScheduledJobs).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(
+                value => JsonSerializer.Serialize(value, ScheduleJsonOptions),
+                value => ReadSchedules(value),
+                new ValueComparer<IReadOnlyDictionary<string, ScheduledJobPolicy>>(
+                    (left, right) => JsonSerializer.Serialize(left, ScheduleJsonOptions) == JsonSerializer.Serialize(right, ScheduleJsonOptions),
+                    value => JsonSerializer.Serialize(value, ScheduleJsonOptions).GetHashCode(StringComparison.Ordinal),
+                    value => new Dictionary<string, ScheduledJobPolicy>(value, StringComparer.Ordinal)));
 
         builder.ToTable(table => table.HasCheckConstraint(
             SingleRowConstraintName,
@@ -58,6 +71,10 @@ internal sealed class SystemSettingsConfiguration : IEntityTypeConfiguration<Sys
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions ScheduleJsonOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    private static Dictionary<string, ScheduledJobPolicy> ReadSchedules(string json) =>
+        new(JsonSerializer.Deserialize<Dictionary<string, ScheduledJobPolicy>>(json, ScheduleJsonOptions)!, StringComparer.Ordinal);
 
     private static Dictionary<string, string> Read(string json) =>
         new Dictionary<string, string>(JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions)!, StringComparer.Ordinal);

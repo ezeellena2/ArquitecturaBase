@@ -82,6 +82,12 @@ Las opciones para los desplegables de filtro de `/usuarios` (`UserFilterOptionsR
 - en el front su clave de caché (`["user-filter-options"]`) está desacoplada de `["users"]`: editar, crear, activar o eliminar cuentas no vuelve a pedirla; sólo la invalidan el alta, la edición o el borrado de un rol.
 
 
+## Tareas automáticas
+
+Administración → Configuración → Tareas automáticas requiere `settings.manage`. Muestra las tareas registradas en esta instalación. Cada una parte en Automático con su horario original. El administrador puede elegir intervalos de 5, 15 o 30 minutos, una vez por hora, todos los días a las 03:15 UTC o los lunes a las 03:15 UTC. Manual conserva «Ejecutar ahora». Desactivado quita la programación y rechaza la ejecución a pedido. El sistema conserva la frecuencia elegida al cambiar de modo.
+
+Guardar confirma los cambios de todas las tareas editadas y su aviso en una transacción, con la revisión de la fila auditable de `SystemSettings`. El aviso y el arranque aplican a Hangfire las políticas guardadas. Cada tarea comprueba su modo al comenzar, incluso si la corrida ya estaba en cola.
+
 ## Configuración general (2026-09-30)
 
 La configuración general está implementada; este apartado conserva su contrato vigente.

@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -11,31 +10,21 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers;
 internal sealed partial class FormReceivedDocumentRetentionJob(
     IServiceScopeFactory scopeFactory,
     ILogger<FormReceivedDocumentRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<FormReceivedDocumentRetentionJob>(scopeFactory)
 {
     public const string Id = "form-received-document-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "20 * * * *";
+    public override string CronExpression => "20 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<FormReceivedDocumentRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IFormReceivedDocumentRetentionService>().PurgeExpiredAsync(cancellationToken);
+    }
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            async ct =>
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IFormReceivedDocumentRetentionService>().PurgeExpiredAsync(ct);
-            },
-            exceptionType => RetentionFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => RetentionFailed(logger, exceptionType);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Received documents retention failed after {ExceptionType}.")]
     private static partial void RetentionFailed(ILogger logger, string exceptionType);

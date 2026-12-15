@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Infrastructure.Jobs;
-using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -9,31 +8,21 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers;
 internal sealed partial class FormDraftRetentionJob(
     IServiceScopeFactory scopeFactory,
     ILogger<FormDraftRetentionJob> logger)
-    : IHangfireRecurringJob
+    : ConfigurableHangfireJob<FormDraftRetentionJob>(scopeFactory)
 {
     public const string Id = "form-draft-retention";
 
-    public string JobId => Id;
+    public override string JobId => Id;
 
-    public string CronExpression => "*/15 * * * *";
+    public override string CronExpression => "*/15 * * * *";
 
-    public void Register(IRecurringJobManager manager) =>
-        manager.AddOrUpdate<FormDraftRetentionJob>(
-            JobId,
-            job => job.RunAsync(CancellationToken.None),
-            CronExpression,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IFormDraftRetentionService>().PurgeExpiredResultsAsync(cancellationToken);
+    }
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        HangfireJobRunner.RunAsync(
-            JobId,
-            async ct =>
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IFormDraftRetentionService>().PurgeExpiredResultsAsync(ct);
-            },
-            exceptionType => RetentionFailed(logger, exceptionType),
-            cancellationToken);
+    protected override void OnFailure(string exceptionType) => RetentionFailed(logger, exceptionType);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Form draft result retention failed after {ExceptionType}.")]
     private static partial void RetentionFailed(ILogger logger, string exceptionType);
