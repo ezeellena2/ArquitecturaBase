@@ -43,7 +43,7 @@ flowchart LR
 | OIDC / identidad administrada | Identidad temporal de GitHub para publicar / identidad propia de Azure para leer imágenes y, más adelante, blobs. Son identidades distintas. |
 | Bundle EF | Ejecutable que actualiza el esquema de PostgreSQL antes de instalar el código nuevo. No borra la base en cada push. |
 
-El SDK de .NET genera la imagen sin Dockerfile y permite guardarla en un archivo para transferirla entre jobs. [Referencia oficial de contenedores .NET](https://learn.microsoft.com/en-us/dotnet/core/containers/publish-configuration).
+El SDK publica la API y React para linux-x64. El workflow construye la [imagen con RabbitMQ](api.Dockerfile) desde el publicado y el [script de arranque](start-api.sh), y la transfiere con `docker save` y gzip. Cada instalación conserva su propio origen y sus eventos en su base.
 
 ## Árbol de archivos de operación
 

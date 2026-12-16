@@ -147,6 +147,10 @@ az storage blob restore --resource-group $RG --account-name $ST --time-to-restor
    sale sólo si una persona decide, después de mirar en ARCA si ya se facturó. La excepción es una secuencia de la que la
    copia no conoce ningún número: ahí la cola no lo nota, y sin recuperar lo que falta una venta se puede facturar dos veces.
 
+## Mensajería de la instalación
+
+La imagen trae un nodo privado de RabbitMQ por réplica. El provisionador genera el secreto estable `messaging-origin` y configura `Messaging__Origin`. Conservá ese identificador junto con PostgreSQL. La publicación verifica la referencia y rechaza `ConnectionStrings__rabbitmq` externa antes del bundle. Para una base con actividad previa seguí la [guía de corte](../guides/mensajeria-rabbitmq.md).
+
 ## 5. Container Apps environment y aplicación
 
 ```bash
