@@ -11,6 +11,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Per
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
@@ -22,6 +23,24 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly DateTime MidMarch2025 = new(2025, 3, 15, 12, 0, 0, DateTimeKind.Utc);
 
+    [Theory]
+    [InlineData("2025-03", "2025-03-15T12:00:00Z", "OpenRouter", 2)]
+    [InlineData("2025-04", "2025-03-15T12:00:00Z", "OpenRouter", 0)]
+    [InlineData("2025-03", "2025-03-15T12:00:00", "OpenRouter", 0)]
+    [InlineData("2025-03", "2025-03-15T12:00:00Z", "OpenAI", 0)]
+    [InlineData("2025-03", "2025-03-15T12:00:00Z", "Unknown", 0)]
+    public async Task Cost_reader_checks_the_month_time_and_billing_sources(string month, string time, string provider, int count)
+    {
+        using var content = JsonContent.Create(new
+        {
+            month, checkedAtUtc = time,
+            reports = new[] { new { provider = "OpenAI", amountUsd = 1m }, new { provider, amountUsd = 0.00081m } },
+        });
+        var reports = await AiProjectCosts.ReadReportAsync(content, "2025-03", Ct);
+        Assert.Equal(count, reports.Count);
+        if (count != 0) Assert.Equal(0.00081m, reports[1].AmountUsd);
+    }
+
     [Fact]
     public async Task The_project_report_is_separate_from_local_prices_and_the_caller_cannot_choose_a_project()
     {
@@ -32,16 +51,24 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
         var response = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-03&project=other", Ct);
         Assert.Equal(0.0019475m, response.GetProperty("openAiProjectCost").GetProperty("amountUsd").GetDecimal());
+        var costs = response.GetProperty("providerCosts");
+        Assert.Equal(2, costs.GetArrayLength());
+        Assert.Equal("OpenRouter", costs[1].GetProperty("provider").GetString());
+        Assert.Equal(0m, costs[1].GetProperty("amountUsd").GetDecimal());
         Assert.True(response.TryGetProperty("totalEstimatedCostUsd", out _));
         var unavailable = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-04", Ct);
         Assert.Equal(JsonValueKind.Null, unavailable.GetProperty("openAiProjectCost").GetProperty("amountUsd").ValueKind);
+        Assert.Equal(0.0182m, unavailable.GetProperty("providerCosts")[1].GetProperty("amountUsd").GetDecimal());
         Assert.True(unavailable.TryGetProperty("models", out _));
     }
 
     private sealed class ProjectCosts : IAiProjectCosts
     {
-        public Task<AiProjectCostResponse?> ReadAsync(string month, CancellationToken cancellationToken) =>
-            Task.FromResult<AiProjectCostResponse?>(new(month == "2025-03" ? 0.0019475m : null, MidMarch2025));
+        public Task<IReadOnlyList<AiProjectCostResponse>?> ReadAsync(string month, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AiProjectCostResponse>?>([
+                new("OpenAI", month == "2025-03" ? 0.0019475m : null, MidMarch2025),
+                new("OpenRouter", month == "2025-03" ? 0 : 0.0182m, MidMarch2025),
+            ]);
     }
 
     [Theory]

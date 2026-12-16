@@ -13,9 +13,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 internal sealed class AiProjectCosts(HttpClient client, IConfiguration configuration) : IAiProjectCosts
 {
     private static readonly Lazy<ManagedIdentityCredential> Identity = new(() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
-    private static readonly AiProjectCostResponse Unavailable = new(null, null);
+    private static readonly AiProjectCostResponse[] Unavailable = [];
 
-    public async Task<AiProjectCostResponse?> ReadAsync(string month, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AiProjectCostResponse>?> ReadAsync(string month, CancellationToken cancellationToken)
     {
         var endpoint = configuration["ArtificialIntelligence:Costs:Endpoint"];
         var audience = configuration["ArtificialIntelligence:Costs:Audience"];
@@ -32,15 +32,32 @@ internal sealed class AiProjectCosts(HttpClient client, IConfiguration configura
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
             using var response = await client.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode) return Unavailable;
-            var report = await response.Content.ReadFromJsonAsync<Report>(timeout.Token);
-            return report?.Month == month && report.AmountUsd.HasValue && report.CheckedAtUtc is { Kind: DateTimeKind.Utc }
-                ? new(report.AmountUsd, report.CheckedAtUtc)
-                : Unavailable;
+            return await ReadReportAsync(response.Content, month, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Unavailable; }
         catch (Exception error) when (error is HttpRequestException or JsonException or AuthenticationFailedException
             or RequestFailedException or IOException or NotSupportedException) { return Unavailable; }
     }
 
-    private sealed record Report(string? Month, decimal? AmountUsd, DateTime? CheckedAtUtc);
+    internal static async Task<IReadOnlyList<AiProjectCostResponse>> ReadReportAsync(
+        HttpContent content, string month, CancellationToken cancellationToken)
+    {
+        var report = await content.ReadFromJsonAsync<Report>(cancellationToken);
+        if (report is null || report.Month != month || report.CheckedAtUtc is not { Kind: DateTimeKind.Utc })
+            return Unavailable;
+        if (report.Reports is null)
+            return report.AmountUsd.HasValue ? [new("OpenAI", report.AmountUsd, report.CheckedAtUtc)] : Unavailable;
+
+        List<AiProjectCostResponse> costs = [];
+        foreach (var item in report.Reports)
+        {
+            if (item?.Provider is not ("OpenAI" or "OpenRouter") || costs.Exists(cost => cost.Provider == item.Provider))
+                return Unavailable;
+            costs.Add(new(item.Provider, item.AmountUsd, report.CheckedAtUtc));
+        }
+        return costs;
+    }
+
+    private sealed record Report(string? Month, decimal? AmountUsd, DateTime? CheckedAtUtc, ProviderReport?[]? Reports);
+    private sealed record ProviderReport(string? Provider, decimal? AmountUsd);
 }

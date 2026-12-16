@@ -4,6 +4,6 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces
 
 public interface IAiProjectCosts
 {
-    /// <summary>Null when disabled. A report with no amount means the provider was unavailable.</summary>
-    Task<AiProjectCostResponse?> ReadAsync(string month, CancellationToken cancellationToken);
+    /// <summary>Null when disabled, empty on transport failure, null amount for an unavailable provider.</summary>
+    Task<IReadOnlyList<AiProjectCostResponse>?> ReadAsync(string month, CancellationToken cancellationToken);
 }

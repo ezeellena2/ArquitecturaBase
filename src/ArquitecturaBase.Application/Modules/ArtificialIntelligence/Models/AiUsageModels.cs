@@ -29,10 +29,13 @@ public sealed record AiUsageModelResponse(AiProvider Provider, string Model, lon
 /// requests did not report their usage.
 /// </summary>
 public sealed record AiUsageResponse(string Month, IReadOnlyList<AiUsageModelResponse> Models, decimal TotalEstimatedCostUsd,
-    int UnpricedModels, long UnknownUsageRequests, AiProjectCostResponse? OpenAiProjectCost);
+    int UnpricedModels, long UnknownUsageRequests, IReadOnlyList<AiProjectCostResponse>? ProviderCosts)
+{
+    public AiProjectCostResponse? OpenAiProjectCost => ProviderCosts?.FirstOrDefault(cost => cost.Provider == "OpenAI");
+}
 
-/// <summary>The OpenAI project's UTC month, independent of local price estimates.</summary>
-public sealed record AiProjectCostResponse(decimal? AmountUsd, DateTime? CheckedAtUtc);
+/// <summary>Spend by billing provider for the UTC month, independent of local price estimates.</summary>
+public sealed record AiProjectCostResponse(string Provider, decimal? AmountUsd, DateTime? CheckedAtUtc);
 
 /// <summary>The prices to save; Revision is the one read, or null to load them the first time.</summary>
 public sealed record UpdateAiModelPriceRequest(AiProvider Provider, string Model, decimal? InputUsdPerMillion, decimal? OutputUsdPerMillion,
