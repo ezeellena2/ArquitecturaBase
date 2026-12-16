@@ -1,6 +1,29 @@
 # Traspaso 20 · 04 · Soporte: los pedidos de las empresas al Jira del proveedor
 
-Es un diseño del 29/11, **sin programar**. Una persona de cualquier empresa le cuenta un problema o un pedido al soporte de
+## Traspaso 21 · Implementación del 16/12/2026
+
+El [traspaso completo en ArquitecturaBaseMutitenant](../../../../ArquitecturaBaseMutitenant/docs/plans/2026-12-16-traspaso-soporte.md)
+quedó vinculado desde su hoja de ruta y sus decisiones 304 y 305. Reemplaza el diseño de abajo como referencia para esa etapa.
+El multitenant recibió la documentación y tiene pendiente adaptar y programar Soporte.
+
+- **Siete fases en back y front.** [Soporte](../../features/soporte.md) y el [ADR 0036](../../decisions/0036-soporte-como-modulo-opcional.md)
+  cubren el alta, la conversación, el video y el borrado, los parecidos y seguidores, la clasificación con IA, el reporte y la
+  reapertura de fallas y los [pedidos por WhatsApp](../../features/soporte.md#pedidos-por-whatsapp-fase-7).
+  Usar el [diseño final](../../../../ArquitecturaBaseFront/docs/design/soporte.md) y los
+  [ejemplos exportados](../../../../ArquitecturaBaseFront/src/test/fixtures/helpdesk-http).
+- **Mejoras posteriores.** Alta 202 sin esperar a Jira, sincronización en segundo plano por revisión, reproducción por
+  rangos, lecturas indexadas de propios y seguidos, caché de ajustes y opciones, reanudación de pendientes al habilitar
+  el módulo, orden de las confirmaciones de WhatsApp y credenciales de servicio por instalación. Para la mensajería,
+  contrastar la versión que se tome con la [arquitectura vigente](../../architecture/backend.md) y la E10 del destino.
+- **Diferencias con el diseño.** «Nuevo pedido» tiene pantalla propia. El chat de WhatsApp pide confirmación antes de crear.
+  La app base no implementó el alta desde Inicio ni avisos automáticos por WhatsApp. En el multitenant, la 305 define
+  el número de Plataforma para esos avisos y prevalece sobre la recomendación histórica de abajo.
+- **Evidencia.** [Verificación y producción](../verificacion-y-produccion.md#soporte-lo-que-quedó-sin-ver-en-dev--2026-12-06)
+  separa lo probado de la adhesión con dos cuentas, la falla «Sistema» y la grabación manual que quedaron pendientes.
+
+## Antecedente del 29/11/2026
+
+Al preparar el traspaso 20 era un diseño sin programar. Una persona de cualquier empresa le cuenta un problema o un pedido al soporte de
 la app, desde una sección «Soporte» o desde el asistente. Cada pedido es un ticket en el Jira de quien provee la app, con
 la etiqueta de su empresa.
 
