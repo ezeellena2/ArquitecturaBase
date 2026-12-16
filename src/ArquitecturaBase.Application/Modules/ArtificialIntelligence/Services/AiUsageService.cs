@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Time;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
 internal sealed class AiUsageService(IAiUsageReader reader, IAiUsageRepository repository, IUnitOfWork unitOfWork, IRequestValidator validator,
-    ISystemSettingsReader settings, ILogger<AiUsageService> logger) : IAiUsageService
+    ISystemSettingsReader settings, IAiProjectCosts costs, ILogger<AiUsageService> logger) : IAiUsageService
 {
     public Task<Result<AiUsageResponse>> GetMonthAsync(AiUsageRequest request, CancellationToken cancellationToken)
     {
@@ -35,7 +36,8 @@ internal sealed class AiUsageService(IAiUsageReader reader, IAiUsageRepository r
                     AiUsagePolicy.EstimateCost(row, price)));
             }
             return new AiUsageResponse(BusinessMonth.Format(month), models, models.Sum(model => model.EstimatedCostUsd ?? 0),
-                models.Count(model => model.Price is null), models.Sum(model => model.UnknownUsageRequests));
+                models.Count(model => model.Price is null), models.Sum(model => model.UnknownUsageRequests),
+                await costs.ReadAsync(BusinessMonth.Format(month), cancellationToken));
         });
     }
 

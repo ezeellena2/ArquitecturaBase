@@ -1,0 +1,46 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using Azure;
+using Azure.Core;
+using Azure.Identity;
+using Microsoft.Extensions.Configuration;
+
+namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
+
+internal sealed class AiProjectCosts(HttpClient client, IConfiguration configuration) : IAiProjectCosts
+{
+    private static readonly Lazy<ManagedIdentityCredential> Identity = new(() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
+    private static readonly AiProjectCostResponse Unavailable = new(null, null);
+
+    public async Task<AiProjectCostResponse?> ReadAsync(string month, CancellationToken cancellationToken)
+    {
+        var endpoint = configuration["ArtificialIntelligence:Costs:Endpoint"];
+        var audience = configuration["ArtificialIntelligence:Costs:Audience"];
+        if (string.IsNullOrEmpty(endpoint) && string.IsNullOrEmpty(audience)) return null;
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            !Guid.TryParseExact(audience, "D", out var applicationId)) return Unavailable;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            var token = await Identity.Value.GetTokenAsync(new TokenRequestContext([$"api://{applicationId}/.default"]), timeout.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(uri, "/costs/" + month));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
+            using var response = await client.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode) return Unavailable;
+            var report = await response.Content.ReadFromJsonAsync<Report>(timeout.Token);
+            return report?.Month == month && report.AmountUsd.HasValue && report.CheckedAtUtc is { Kind: DateTimeKind.Utc }
+                ? new(report.AmountUsd, report.CheckedAtUtc)
+                : Unavailable;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Unavailable; }
+        catch (Exception error) when (error is HttpRequestException or JsonException or AuthenticationFailedException
+            or RequestFailedException or IOException or NotSupportedException) { return Unavailable; }
+    }
+
+    private sealed record Report(string? Month, decimal? AmountUsd, DateTime? CheckedAtUtc);
+}

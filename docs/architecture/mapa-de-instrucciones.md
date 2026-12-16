@@ -17,6 +17,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | Ámbito | Para qué sirve |
 |---|---|
 | [`./`](../../AGENTS.md) | Reglas de la plantilla, comandos, capas y dónde ubicar cada pieza. |
+| [`costs/`](../../costs/AGENTS.md) | Servicio aislado de lectura de costos por identidad de instalación. |
 | [`.github/bot/`](../../.github/bot/AGENTS.md) | El bot de desarrollo: el orquestador de los `bot-*.yml`, que lleva un ticket de AB asignado a su cuenta de «Para planificar» a sus PR con un agente de Claude por paso, sus pedidos y sus tests. |
 | [`.github/workflows/`](../../.github/workflows/AGENTS.md) | Verifica ambos repositorios, empaqueta SPA/API y bundle, y publica con OIDC y comprobación de la revisión: en Azure dev con cada push y en cada cliente con aprobación del titular. También corre el bot de desarrollo y la suite completa de sus tickets. |
 | [`docs/`](../AGENTS.md) | Arquitectura y premisas, reglas funcionales, guías y auditoría documental, ADR, planes pendientes y procedencia recuperable desde Git; diseños y materiales de operación. |

@@ -3,7 +3,8 @@
 Cómo dar de alta, actualizar y dar de baja la instalación de una empresa cliente. Hasta que el multitenant esté listo,
 cada cliente tiene su instalación aislada en Azure ([plan y decisiones](../plans/2026-11-27-produccion-por-cliente.md)):
 su grupo de recursos, su entorno con la Api y Redis, su PostgreSQL, su Storage, sus anillos de claves, su origen público
-y su número de WhatsApp. Lo único compartido es el registry, porque todos corren la misma imagen: la sube dev, y cada
+y su número de WhatsApp. Puede consultar el [servicio de costos compartido](costos.md) con su identidad propia.
+Las instalaciones comparten el registry porque todas corren la misma imagen. La sube dev y cada
 cliente la lee y la corre fijada por su huella (`@sha256:`), sin poder escribir el registry. [Azure dev](azure-dev.md)
 sigue siendo donde se prueba y se rompe.
 

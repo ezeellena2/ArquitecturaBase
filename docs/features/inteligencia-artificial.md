@@ -280,7 +280,11 @@ mensual de cada cliente ([plan, PR12 a PR16](../plans/2026-11-27-produccion-por-
 - **Lo que sobrevive a la retención.** La purga borra la conversación con sus turnos; antes, en la misma unidad y bajo el
   lock del presupuesto, suma sus turnos a `AiUsageMonths` (mes, proveedor y modelo). La pantalla junta esas filas con los
   turnos que siguen vivos, así que cada turno cuenta una sola vez.
-- **El costo es una estimación.** Sale de los precios por modelo que carga el administrador (`AiModelPrices`: USD por
+- **Gasto del proyecto.** Si se habilita el [servicio de costos](../deploy/costos.md), el GET incluye `openAiProjectCost`
+  con `amountUsd` y `checkedAtUtc`. El monto corresponde al mes UTC del proyecto completo y puede actualizarse con demora.
+  Un monto nulo indica una falla y el objeto nulo indica que el servicio está desactivado. El proyecto se resuelve con la
+  identidad de la instalación. El navegador sólo elige el mes. El importe no se suma a las estimaciones ni se reparte por pedido.
+- **La tabla por modelo es una estimación.** Sale de los precios por modelo que carga el administrador (`AiModelPrices`: USD por
   millón de tokens de entrada y de salida, y por minuto de audio, opcionales, de 0 a 1.000 y a 10, con hasta seis
   decimales), redondeado a centavos. Sin precio para algo que el modelo midió, el costo queda nulo y el modelo no suma al
   total. No hay precios en el código: el importe real está en el panel del proveedor.

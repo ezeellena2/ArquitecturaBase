@@ -122,6 +122,11 @@ export function resolveImage(inputs) {
 }
 
 export function prepareRelease(inputs) {
+  if ((inputs.costsEndpoint || inputs.costsAudience) &&
+      (!/^https:\/\/[a-z0-9.-]+$/i.test(inputs.costsEndpoint) ||
+       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(inputs.costsAudience))) {
+    throw new Error('Revisá el origen HTTPS y el identificador de aplicación del servicio de costos.');
+  }
   const format = targetFormat(inputs);
   const app = readApp(inputs);
   const secretRef = resolveSecretRef(inputs, app);
@@ -160,6 +165,10 @@ export async function createRevision(inputs) {
     `${compatibility}=${signature}`,
     `${hashKey}=secretref:${secretRef}`,
   ];
+  if (inputs.costsEndpoint) env.push(
+    `ArtificialIntelligence__Costs__Endpoint=${inputs.costsEndpoint}`,
+    `ArtificialIntelligence__Costs__Audience=${inputs.costsAudience}`,
+  );
   if (app.resumePhone) env.push(`${phoneNumber}=${app.resumePhone}`, `${resumePhoneNumber}=`);
   az(inputs, 'update', '--container-name', app.container, '--image', inputs.image,
     '--revision-suffix', inputs.suffix, '--set-env-vars', ...env, '--output', 'none');
@@ -191,6 +200,7 @@ async function main() {
     backend, image: process.env.IMAGE, repository: process.env.GITHUB_REPOSITORY,
     targetRef: process.env.AZURE_LOGIN_CODE_HASH_KEY_SECRET_REF, cutPackage: process.env.AZURE_WHATSAPP_CUT_PACKAGE,
     group: process.env.AZURE_RESOURCE_GROUP, name: process.env.AZURE_CONTAINER_APP,
+    costsEndpoint: process.env.AI_COSTS_ENDPOINT, costsAudience: process.env.AI_COSTS_AUDIENCE,
     suffix: `gh${process.env.GITHUB_RUN_ID}-a${process.env.GITHUB_RUN_ATTEMPT}`,
     run, wait: setTimeout, record: message => appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${message}\n`),
   };

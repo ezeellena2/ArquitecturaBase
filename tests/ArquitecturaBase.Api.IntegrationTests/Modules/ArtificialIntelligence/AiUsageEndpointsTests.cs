@@ -4,6 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using Microsoft.AspNetCore.TestHost;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -18,6 +21,28 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly DateTime MidMarch2025 = new(2025, 3, 15, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task The_project_report_is_separate_from_local_prices_and_the_caller_cannot_choose_a_project()
+    {
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IAiProjectCosts>(new ProjectCosts())));
+        using var reader = await OperatorAsync([ArtificialIntelligencePermissions.Read]);
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
+        var response = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-03&project=other", Ct);
+        Assert.Equal(0.0019475m, response.GetProperty("openAiProjectCost").GetProperty("amountUsd").GetDecimal());
+        Assert.True(response.TryGetProperty("totalEstimatedCostUsd", out _));
+        var unavailable = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-04", Ct);
+        Assert.Equal(JsonValueKind.Null, unavailable.GetProperty("openAiProjectCost").GetProperty("amountUsd").ValueKind);
+        Assert.True(unavailable.TryGetProperty("models", out _));
+    }
+
+    private sealed class ProjectCosts : IAiProjectCosts
+    {
+        public Task<AiProjectCostResponse?> ReadAsync(string month, CancellationToken cancellationToken) =>
+            Task.FromResult<AiProjectCostResponse?>(new(month == "2025-03" ? 0.0019475m : null, MidMarch2025));
+    }
 
     [Theory]
     [InlineData("GET", "/api/ai/usage?month=2025-03")]

@@ -89,6 +89,18 @@ test('Single with compatible workers publishes gradually without a pause', async
   assert.ok(calls[0][1].includes('gh1-a1'));
 });
 
+test('project costs require both public settings and never pass an OpenAI key to the installation', async () => {
+  const { inputs, calls } = fixture();
+  inputs.costsEndpoint = 'https://costs.example.org';
+  assert.throws(() => prepareRelease(inputs), /costos/);
+  inputs.costsAudience = '11111111-2222-3333-4444-555555555555';
+  assert.throws(() => prepareRelease({ ...inputs, costsEndpoint: 'http://costs.example.org' }), /costos/);
+  await createRevision(inputs);
+  assert.ok(calls[0][1].includes('ArtificialIntelligence__Costs__Endpoint=https://costs.example.org'));
+  assert.ok(calls[0][1].includes('ArtificialIntelligence__Costs__Audience=' + inputs.costsAudience));
+  assert.ok(!calls[0][1].some(arg => arg.includes('OPENAI_USAGE_KEY')));
+});
+
 test('Single with unknown format, a rotated key, or a rollback requires a cut before publishing', async () => {
   for (const config of [
     { signature: null }, { targetRef: newRef }, { comparison: 'behind' },
