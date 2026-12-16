@@ -1,14 +1,14 @@
 ---
 title: Mensajes y trabajos programados
-description: Wolverine transporta mensajes durables y Hangfire ejecuta tareas por horario.
+description: RabbitMQ transporta mensajes durables y Hangfire ejecuta tareas por horario.
 ---
 
-Las tareas que reaccionan a un evento y las que se revisan por reloj tienen necesidades distintas. Wolverine se ocupa de mensajes durables y su procesamiento; Hangfire administra la agenda y ejecuta trabajos periódicos.
+Las tareas que reaccionan a un evento y las que se revisan por reloj tienen necesidades distintas. RabbitMQ se ocupa de mensajes durables y su procesamiento; Hangfire administra la agenda y ejecuta trabajos periódicos.
 
 ```mermaid
 flowchart LR
     A["Servicio guarda cambio"] --> B["Mensaje durable con identificador"]
-    B --> C["Wolverine entrega"]
+    B --> C["RabbitMQ entrega"]
     C --> D["Handler llama al servicio"]
     E["Horario configurado"] --> F["Hangfire ejecuta job"]
     F --> G["Servicio revisa trabajo pendiente"]
@@ -16,4 +16,4 @@ flowchart LR
 
 Los mensajes llevan identificadores, no el contenido personal. La entrega puede repetirse: el servicio debe tolerarlo y comprobar los resultados inciertos antes de repetir un efecto externo. Los handlers son adaptadores que delegan al servicio; los jobs no reemplazan las reglas de negocio.
 
-Para consultar ejemplos, reintentos y paneles, seguí [Wolverine](/desarrollo/wolverine), [Hangfire](/desarrollo/hangfire) y [workers](/desarrollo/workers). La decisión completa está en el [ADR 0039](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).
+Para consultar ejemplos, reintentos y paneles, seguí [RabbitMQ](/desarrollo/rabbitmq), [Hangfire](/desarrollo/hangfire) y [workers](/desarrollo/workers). La decisión completa está en el [ADR 0050](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0050-rabbitmq-y-calendario-por-eventos.md).

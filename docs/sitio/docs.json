@@ -15,7 +15,7 @@
       ] },
       { "tab": "Desarrollo", "groups": [
         { "group": "Empezar", "pages": ["desarrollo/inicio", "desarrollo/arquitectura", "desarrollo/modulos"] },
-        { "group": "Procesos de fondo", "pages": ["desarrollo/trabajos-de-fondo", "desarrollo/hangfire", "desarrollo/jobs-retencion", "desarrollo/jobs-integraciones", "desarrollo/wolverine", "desarrollo/workers"] },
+        { "group": "Procesos de fondo", "pages": ["desarrollo/trabajos-de-fondo", "desarrollo/hangfire", "desarrollo/jobs-retencion", "desarrollo/jobs-integraciones", "desarrollo/rabbitmq", "desarrollo/workers"] },
         { "group": "Workflows de GitHub", "pages": ["desarrollo/workflows", "desarrollo/workflow-dev", "desarrollo/workflow-produccion", "desarrollo/workflow-bot"] },
         { "group": "Construir y verificar", "pages": ["desarrollo/cambios", "desarrollo/agregar-area", "desarrollo/permiso", "desarrollo/migraciones", "desarrollo/pruebas"] },
         { "group": "Contratos y persistencia", "pages": ["desarrollo/http", "desarrollo/persistencia", "desarrollo/seguridad", "desarrollo/cache", "desarrollo/archivos"] },

@@ -62,22 +62,17 @@ máquina y en la imagen. El workflow lo instala antes de las pruebas de .NET.
 
 ## Despliegue
 
-La imagen de la Api se genera con el SDK de .NET, sin Dockerfile ([azure-dev](../deploy/azure-dev.md)). Donde el robot
-está apagado, alcanza la imagen de siempre. Donde se prende, la imagen necesita una base con Chromium y sus dependencias:
+La [imagen de la API](../deploy/api.Dockerfile) incluye RabbitMQ. Si el robot está apagado, alcanza esa imagen. Para habilitarlo en una instalación, validá antes la compatibilidad de Chromium y sus dependencias con la distribución de la imagen y el presupuesto de memoria junto al broker.
 
-1. Generá la base una vez por versión de Playwright, a partir de la imagen de ASP.NET y con el instalador del publicado
-   para Linux (`dotnet publish --runtime linux-x64` deja `playwright.ps1` y `.playwright/` en la salida):
+1. En una variante del paquete de [dev](../deploy/azure-dev.md), extendé la etapa final después de copiar el publicado para Linux. Conservá el punto de entrada de la API y del broker.
 
    ```dockerfile
-   FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
    ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-   COPY .playwright /tmp/playwright
-   RUN /tmp/playwright/node/linux-x64/node /tmp/playwright/package/cli.js install --with-deps chromium \
-       && chmod -R a+rX /ms-playwright && rm -rf /tmp/playwright
+   RUN /app/.playwright/node/linux-x64/node /app/.playwright/package/cli.js install --with-deps chromium \
+       && chmod -R a+rX /ms-playwright
    ```
 
-2. Subila al registro de la instalación y publicá la Api sobre ella con `-p:ContainerBaseImage=<registro>/<base>:<versión>`
-   y la variable `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright` en la Container App.
+2. Comprobá el arranque del navegador como usuario `app`, los probes y la recuperación de mensajes antes de promover ese mismo paquete.
 3. Prendé `Arca:Robot:Enabled` y cargá los secretos. Si la Api no arranca, el log dice qué falta.
 
 Esta receta no se corrió todavía contra Azure: se prueba la primera vez que una instalación prenda el robot.
