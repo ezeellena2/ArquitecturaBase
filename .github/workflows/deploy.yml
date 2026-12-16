@@ -138,10 +138,10 @@ jobs:
   # Cada clase de WhatsApp y Formularios va a una de dos mitades. «resto» excluye ambos módulos.
   backend:
     name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
-    # La Api usa Ubuntu 24.04, incluidas sus zonas horarias.
+    # El runner conserva los alias de zonas de la etapa de ASP.NET de la imagen.
     runs-on: ubuntu-24.04
-    # Los grupos completos de WhatsApp y Formularios superan los 30 min del runner.
-    timeout-minutes: 55
+    # WhatsApp ya demoraba 53 min. La integración también inicia RabbitMQ y prueba la recuperación.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -175,7 +175,7 @@ jobs:
         with:
           global-json-file: backend/global.json
 
-      # La imagen de la Api (aspnet:10.0, Ubuntu 24.04) trae los nombres viejos de zona, como America/Buenos_Aires, que es
+      # La etapa aspnet:10.0 aporta los nombres anteriores de zona, como America/Buenos_Aires, que es
       # lo que ICU da para «Argentina Standard Time»; el runner de Ubuntu los tiene aparte, en tzdata-legacy.
       - name: Instalar las zonas horarias de la imagen
         run: sudo apt-get update -q && sudo apt-get install -y -q tzdata-legacy
