@@ -6,6 +6,8 @@ front.
 
 ## Para qué es
 
+> **Actualización del 16/12/2026.** Para Soporte, usar el [traspaso 21](04-soporte-y-jira.md#traspaso-21--implementación-del-16122026). El diseño de seis fases y las instrucciones del 29/11 se conservan como antecedente. El multitenant ya incorporó las decisiones 304 y 305.
+
 El [traspaso 19](../2026-11-26-traspaso-multitenant/README.md) daba el proyecto por cerrado el 26/11. Esa misma noche
 ArquitecturaBase salió a Azure, y en tres días llegaron la producción por cliente, la marca de cada empresa, un bot que
 programa desde Jira y el diseño de un soporte para las empresas. Este traspaso trae todo eso.
