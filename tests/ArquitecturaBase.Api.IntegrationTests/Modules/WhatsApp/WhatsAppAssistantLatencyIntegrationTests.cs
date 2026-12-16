@@ -120,6 +120,44 @@ public sealed class WhatsAppAssistantLatencyIntegrationTests(ApiFactory factory)
         });
     }
 
+    [Fact]
+    public async Task Successive_contacts_on_the_same_host_receive_only_their_own_flow_after_text_or_audio()
+    {
+        await using var scenario = await WhatsAppAssistantLatencyScenario.CreateAsync(factory);
+        string[] samples = ["first-text", "next-text", "first-audio", "next-audio", "last-text"];
+        var audioCalls = 0;
+        for (var index = 0; index < samples.Length; index++)
+        {
+            var sample = samples[index];
+            var contact = await scenario.ContactAsync(automatic: true);
+            var audio = sample.EndsWith("-audio", StringComparison.Ordinal);
+            var started = Stopwatch.GetTimestamp();
+            if (audio)
+            {
+                audioCalls++;
+                await scenario.PostAudioAsync(contact);
+            }
+            else await scenario.PostTextAsync(contact);
+            var accepted = Stopwatch.GetTimestamp();
+            var expected = index + 1;
+            await WhatsAppAssistantLatencyScenario.WaitAsync(() => Task.FromResult(scenario.Cloud.Sent.Count >= expected));
+            Assert.Equal(expected, scenario.Cloud.Sent.Count);
+            var sent = scenario.Cloud.Sent.Last();
+            var flow = Assert.IsType<WhatsAppFlowMessageResponse>(sent.Message);
+            Assert.Equal(contact.WaId, flow.To.Value[1..]);
+            Assert.Equal(expected * 3, scenario.Trace.TextCalls);
+            Assert.Equal(audioCalls, scenario.Trace.AudioCalls);
+            await WhatsAppAssistantLatencyScenario.RecordAsync(sample, started, new
+            {
+                webhookMs = Elapsed(started, accepted),
+                firstProviderMs = Elapsed(started, audio ? scenario.Trace.AudioReturnedTimestamp : scenario.Trace.TextReturnedTimestamps.ElementAt(index * 3)),
+                providerTerminalMs = Elapsed(started, scenario.Trace.TextTerminalReturnedTimestamp),
+                providerToSendMs = Elapsed(scenario.Trace.TextTerminalReturnedTimestamp, sent.Timestamp),
+                sendMs = Elapsed(started, sent.Timestamp),
+            });
+        }
+    }
+
     private static double Elapsed(long? started, long? ended)
     {
         var from = Assert.IsType<long>(started);

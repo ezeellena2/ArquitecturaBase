@@ -86,7 +86,7 @@ public sealed class HelpdeskDispatchRoundServiceTests
         var failing = new HelpdeskDispatchRoundService(
             new ProbeProcessor { Failure = new TimeoutException("Jira failed for ana@example.com") }, reader, clock);
 
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => failing.RunAsync(null, Ct));
 
         var canceled = new HelpdeskDispatchRoundService(

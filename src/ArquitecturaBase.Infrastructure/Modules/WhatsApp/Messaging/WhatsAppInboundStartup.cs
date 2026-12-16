@@ -2,14 +2,14 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
 /// <summary>
 /// Al arrancar, un aviso por cada contacto que ya tiene algo pendiente (ADR 0039): lo que contestaba la primera vuelta del
 /// procesador de antes. Cubre lo que quedó guardado sin aviso, como lo que esperaba al publicar la versión que trae los avisos; lo
-/// que tiene el suyo, Wolverine lo retoma igual, y el lock de cada contacto ordena los dos. Es una sola lectura, sin repetirse.
+/// que tiene el suyo, RabbitMQ lo retoma igual, y el lock de cada contacto ordena los dos. Es una sola lectura, sin repetirse.
 /// </summary>
 internal sealed partial class WhatsAppInboundStartup(
     WhatsAppInboundProcessor processor,
@@ -20,7 +20,7 @@ internal sealed partial class WhatsAppInboundStartup(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Wolverine tiene que haber arrancado: se espera a que arranque el host entero.
+        // El arranque espera a que el host complete el registro de servicios.
         if (!await StartedAsync(stoppingToken))
         {
             return;
@@ -33,7 +33,7 @@ internal sealed partial class WhatsAppInboundStartup(
             {
                 var contacts = await processor.ListPendingContactsAsync(seen, stoppingToken);
                 await using var scope = scopes.CreateAsyncScope();
-                var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+                var bus = scope.ServiceProvider.GetRequiredService<StartupSignal>();
                 foreach (var contactId in contacts)
                 {
                     seen.Add(contactId);

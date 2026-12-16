@@ -7,7 +7,7 @@ namespace ArquitecturaBase.Application.Services.Delivery;
 /// <summary>
 /// La vuelta de la cola de correo (ADR 0039, MW3): manda el siguiente correo listo y dice cuándo hace falta otra. Un reintento corto
 /// (<see cref="ShortWait"/>) espera acá en memoria una sola vez por paso y vuelve enseguida; uno más largo vuelve como un plazo que
-/// el handler programa en Wolverine. Una falla sigue de largo: la sanea la guarda única de Wolverine (H10). No guarda: observa.
+/// el handler programa en RabbitMQ. Una falla sigue de largo: la sanea el consumidor (H10). No guarda: observa.
 /// </summary>
 internal sealed class EmailDeliveryRoundService(
     IEmailDeliveryProcessor processor,

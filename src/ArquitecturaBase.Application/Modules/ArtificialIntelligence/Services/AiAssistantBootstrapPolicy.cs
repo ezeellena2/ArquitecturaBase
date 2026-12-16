@@ -33,7 +33,7 @@ internal sealed class AiAssistantBootstrapPolicy(IAiAssistantReader reader, IAiC
         if (availability == "available" && await reader.CountPendingAsync(cancellationToken) >= limits.PendingCapacity) availability = "capacityLimited";
         var attach = await attachments.CanAttachAsync(userId, cancellationToken);
         return new AiAssistantBootstrapResponse(availability, connection.Revision, suggestions,
-            new AiAssistantPublicLimits(limits.QuestionCharacters), current.Contains(ArtificialIntelligencePermissions.Read) ? "aiConfiguration" : null)
+            new AiAssistantPublicLimits(limits.QuestionCharacters, limits.TurnTimeoutSeconds), current.Contains(ArtificialIntelligencePermissions.Read) ? "aiConfiguration" : null)
             { Audio = guard.HearsHomeAudio(connection), Attachments = attach.Spreadsheets, Documents = attach.Documents,
                 DocumentReading = attach.Documents && guard.ReadsDocuments(connection) };
     }

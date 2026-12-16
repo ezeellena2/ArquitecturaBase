@@ -15,7 +15,7 @@ internal sealed record DocumentObservation(AssistantOperationResponse Result, Tu
 // copy is written once under the run, and ReadDocument goes through IAssistantOperations with the ledger identity fixed before the submit.
 // The candidate profile, the sealed instructions, the quota, the fence and the provider call are the engine's own.
 internal sealed class DocumentRunner(IAssistantOperations operations, IStructuredAttachmentReader attachments, IPrivateFileStore files,
-    IAiConnectionReader connections, SafeRunLedger ledger, SafeTurnMetadata metadata, QualificationCurrentUser currentUser, TimeProvider clock,
+    IAiConnectionReader connections, SafeRunLedger ledger, SafeTurnMetadata metadata, QualificationCurrentUser currentUser, TimeProvider clock, QualificationUpdates updates,
     QualificationMeasurements measurements)
 {
     // channelCaseId: a channel-documents case reads its document as WhatsApp does (QualificationChannelDocuments.ReadingContext), with the
@@ -60,14 +60,12 @@ internal sealed class DocumentRunner(IAssistantOperations operations, IStructure
         if (accepted.IsFailure) throw QualificationRejections.Stop("document-submit", accepted.Error);
         await ledger.SaveAsync(entry with { Phase = "accepted" }, ct);
         AssistantOperationResponse? result = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var observed = await operations.GetAsync(context, requestId, ct);
             if (observed.IsFailure) throw QualificationRejections.Stop("document-status", observed.Error);
             result = observed.Value;
             if (result.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
         if (result is null || result.State is "pending" or "running" or "queued")
             throw new TimeoutException("Retain the accepted document request identity.");

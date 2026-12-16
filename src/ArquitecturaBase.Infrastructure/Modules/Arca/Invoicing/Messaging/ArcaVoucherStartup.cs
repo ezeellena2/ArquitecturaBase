@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Invoicing.Messaging;
 
 /// <summary>
-/// Al arrancar, si quedó algún comprobante ARCA o PDF fiscal pendiente, publica un aviso para que Wolverine lo retome o programe su
+/// Al arrancar, si quedó algún comprobante ARCA o PDF fiscal pendiente, publica un aviso para que el consumidor lo retome o programe su
 /// próximo intento (ADR 0039, MW5).
 /// </summary>
 internal sealed partial class ArcaVoucherStartup(
@@ -31,7 +31,7 @@ internal sealed partial class ArcaVoucherStartup(
                 .FindNextDueAtAsync(timeProvider.GetUtcNow().UtcDateTime, stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new ArcaVouchersPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new ArcaVouchersPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

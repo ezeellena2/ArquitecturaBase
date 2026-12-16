@@ -26,7 +26,7 @@ internal sealed class EmailOptions
     public int QueueCapacity { get; init; } = 100;
 
     /// <summary>
-    /// ADR 0039 (MW3): si el handler de Wolverine y el barrido al arrancar procesan la cola en segundo plano. Los tests que
+    /// ADR 0050 (MW3): si el handler de RabbitMQ y el barrido al arrancar procesan la cola en segundo plano. Los tests que
     /// controlan las vueltas a mano lo apagan con <c>UseSetting("Email:ProcessInBackground", "false")</c>.
     /// </summary>
     public bool ProcessInBackground { get; init; } = true;

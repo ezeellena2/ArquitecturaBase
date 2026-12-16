@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
 /// <summary>
-/// Al arrancar, si quedó alguna respuesta de Flow pendiente, vencida o esperando su reintento, publica un aviso para que Wolverine la
+/// Al arrancar, si quedó alguna respuesta de Flow pendiente, vencida o esperando su reintento, publica un aviso para que RabbitMQ la
 /// procese o programe su próxima vuelta (ADR 0039, MW2a). Cubre lo que quedó guardado sin aviso: sin esto, esperaría a que llegue
 /// otra respuesta.
 /// </summary>
@@ -33,7 +33,7 @@ internal sealed partial class WhatsAppFlowRepliesStartup(
                 .FindNextFlowReplyAttemptAtAsync(timeProvider.GetUtcNow().UtcDateTime, stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new WhatsAppFlowRepliesPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new WhatsAppFlowRepliesPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

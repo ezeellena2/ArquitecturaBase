@@ -14,7 +14,7 @@ internal sealed record FormsDocumentObservation(Guid RequestId, AssistantOperati
 // inbox seals (a copy of FormDocumentAuthoringPolicy.Context), the request's text and the saved readings of up to five documents, the first
 // one with its copy; nothing reads a document again. The proposal is the one the page shows. Payload facts: AuthoringOracle.FormsDocumentPayloadChecks.
 internal sealed class FormsDocumentRunner(IAssistantOperations operations, IStructuredAttachmentReader attachments, SafeRunLedger ledger,
-    SafeTurnMetadata metadata, QualificationCurrentUser currentUser, TimeProvider clock, QualificationMeasurements measurements,
+    SafeTurnMetadata metadata, QualificationCurrentUser currentUser, TimeProvider clock, QualificationUpdates updates, QualificationMeasurements measurements,
     IEnumerable<IAssistantCapabilitySource> sources, IUserReader users)
 {
     // A Word of the inbox carries what its owner reads on the server (WhatsAppReceivedDocumentPreparationPolicy): no model reads it, so it is
@@ -59,14 +59,12 @@ internal sealed class FormsDocumentRunner(IAssistantOperations operations, IStru
         if (accepted.IsFailure) throw QualificationRejections.Stop("forms-documents-submit", accepted.Error);
         await ledger.SaveAsync(entry with { Phase = "accepted" }, ct);
         AssistantOperationResponse? outcome = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop("forms-documents-status", read.Error);
             outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
         if (outcome is null || outcome.State is "pending" or "running" or "queued") throw new TimeoutException("Retain the accepted forms-documents request identity.");
         var technical = await metadata.FindByRequestAsync(reviewer.UserId, requestId, ct);

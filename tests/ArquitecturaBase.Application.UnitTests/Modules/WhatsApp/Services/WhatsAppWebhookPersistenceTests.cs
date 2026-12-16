@@ -168,7 +168,7 @@ public sealed class WhatsAppWebhookPersistenceTests
         Assert.Equal(1, _unitOfWork.Transactions);
     }
 
-    // Un reintento de Meta de un mensaje ya guardado no avisa otra vez: el aviso se guardó con el mensaje y Wolverine lo retoma.
+    // Un reintento de Meta de un mensaje ya guardado no avisa otra vez: el aviso se guardó con el mensaje y RabbitMQ lo retoma.
     [Fact]
     public async Task A_repeated_message_publishes_no_inbound_notice()
     {

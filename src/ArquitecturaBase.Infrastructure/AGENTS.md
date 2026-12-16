@@ -1,6 +1,6 @@
 # Infrastructure: adaptadores técnicos
 
-Implementa los puertos de Application: `Persistence` (PostgreSQL), `Messaging` (Wolverine y outbox), `LiveNotices` (hub y outbox SSE), `Jobs` (Hangfire por reloj), `Identity` y `Identity/OpenIddict`, `Caching` (Redis), `Emails`, `Phones`, `Security` y `Settings` (seed).
+Implementa los puertos de Application: `Persistence` (PostgreSQL), `Messaging` (RabbitMQ y outbox), `LiveNotices` (hub y outbox SSE), `Jobs` (Hangfire por reloj), `Identity` y `Identity/OpenIddict`, `Caching` (Redis), `Emails`, `Phones`, `Security` y `Settings` (seed).
 
 ## Al modificar
 

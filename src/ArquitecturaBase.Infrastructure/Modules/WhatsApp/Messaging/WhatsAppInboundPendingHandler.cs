@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
@@ -11,15 +10,6 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 /// </summary>
 public sealed class WhatsAppInboundPendingHandler(IWhatsAppInboundRoundService rounds)
 {
-    public async Task<object?> HandleAsync(WhatsAppInboundPending message, CancellationToken cancellationToken)
-    {
-        var next = await rounds.ProcessContactAsync(message.ContactId, cancellationToken);
-
-        return next switch
-        {
-            null => null,
-            { } delay when delay <= TimeSpan.Zero => message,
-            { } delay => message.DelayedFor(delay),
-        };
-    }
+    public Task<TimeSpan?> HandleAsync(WhatsAppInboundPending message, CancellationToken cancellationToken) =>
+        rounds.ProcessContactAsync(message.ContactId, cancellationToken);
 }

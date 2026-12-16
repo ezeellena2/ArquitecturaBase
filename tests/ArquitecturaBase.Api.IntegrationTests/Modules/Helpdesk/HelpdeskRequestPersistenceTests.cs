@@ -510,10 +510,8 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
     public async Task Requests_closed_before_the_closure_date_get_their_best_date_and_the_daily_pass_deletes_them()
     {
         const string closure = "20261203123233_AddHelpdeskRequestClosureAndDeletedStatus";
-        await using var database = factory.WithWebHostBuilder(builder => builder.UseSetting(
-            $"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", factory.NewDatabaseConnectionString("helpdeskclosedbefore")));
-        await using var scope = database.Services.CreateAsyncScope();
-        await using var dbContext = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        var connection = factory.NewDatabaseConnectionString("helpdeskclosedbefore");
+        await using var dbContext = ApiFactory.CreateMigrationContext(connection);
         var migrator = dbContext.GetService<IMigrator>();
         var (closedBefore, open, closedWithDate) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var createdAt = new DateTime(2024, 11, 2, 15, 0, 0, DateTimeKind.Utc);
@@ -546,6 +544,8 @@ public sealed class HelpdeskRequestPersistenceTests(ApiFactory factory)
                 .ToDictionaryAsync(request => request.Id, request => request.ClosedAtUtc, Ct);
             Assert.Equal(((DateTime?)lastChange, (DateTime?)null, (DateTime?)closedAt), (dates[closedBefore], dates[open], dates[closedWithDate]));
 
+            await using var database = factory.WithWebHostBuilder(builder =>
+                builder.UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", connection));
             await using (var purge = database.Services.CreateAsyncScope())
             {
                 Assert.True((await purge.ServiceProvider.GetRequiredService<IHelpdeskClosedRequestRetentionService>().PurgeBatchAsync(Ct)).IsSuccess);

@@ -5,12 +5,12 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
 /// <summary>
-/// Al arrancar, si hay algún Flow publicado cuya versión el dueño confirma como no usada, publica un aviso para que Wolverine lo retire o
+/// Al arrancar, si hay algún Flow publicado cuya versión el dueño confirma como no usada, publica un aviso para que RabbitMQ lo retire o
 /// programe su vencimiento de sesión abierta (ADR 0039, MW4, H8).
 /// </summary>
 internal sealed partial class WhatsAppFlowDeprecationStartup(
@@ -45,7 +45,7 @@ internal sealed partial class WhatsAppFlowDeprecationStartup(
                 .ListUnusedAsync(candidates, stoppingToken);
             if (unused.Count > 0)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new WhatsAppFlowDeprecationsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new WhatsAppFlowDeprecationsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

@@ -18,8 +18,6 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 internal sealed class FormCatalogFeedService(IEnumerable<IStructuredCatalogFeed> feeds, IFormCatalogRepository repository, IFormCatalogFeedReader reader,
     FormSystemFolderLinker folders, IUnitOfWork unitOfWork, TimeProvider timeProvider, ILogger<FormCatalogFeedService> logger) : IFormCatalogFeedService
 {
-    public static readonly TimeSpan RefreshEvery = TimeSpan.FromDays(1);
-    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
     public async Task<IReadOnlyList<string>> ListDueAsync(CancellationToken cancellationToken)
@@ -27,7 +25,8 @@ internal sealed class FormCatalogFeedService(IEnumerable<IStructuredCatalogFeed>
         var declared = Declared();
         if (declared.Count == 0) return [];
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var hasExistingDue = await reader.ExistsDueAsync(declared.Keys, now, now - RetryAfter, now - RefreshEvery, cancellationToken);
+        var hasExistingDue = await reader.ExistsDueAsync(declared.Keys, now, now - Models.FormCatalogFeedRow.RetryAfter,
+            now - Models.FormCatalogFeedRow.RefreshEvery, cancellationToken);
         var readyKeys = await ReadyKeysAsync(declared, cancellationToken);
         if (!hasExistingDue && (readyKeys.Count == 0 || await reader.CountAsync(readyKeys, cancellationToken) == readyKeys.Count))
         {
@@ -65,9 +64,7 @@ internal sealed class FormCatalogFeedService(IEnumerable<IStructuredCatalogFeed>
     }
 
     // A failed read waits 15 minutes; one that worked, a day. A host holding the refresh is left alone until its lease ends.
-    private static bool Due(Models.FormCatalogFeedRow? row, DateTime now) => row is null
-        || (row.LeaseUntilUtc is null || row.LeaseUntilUtc <= now)
-        && (row.FailedAtUtc is { } failed ? failed <= now - RetryAfter : row.RefreshedAtUtc is null || row.RefreshedAtUtc <= now - RefreshEvery);
+    private static bool Due(Models.FormCatalogFeedRow? row, DateTime now) => row is null || row.NextCheckUtc(now) <= now;
 
     public Task<Result<bool>> ReserveAsync(string catalogKey, CancellationToken cancellationToken) =>
         OperationLog.RunAsync(logger, "ReserveFormCatalogFeed", () => Declared().ContainsKey(catalogKey)

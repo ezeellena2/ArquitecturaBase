@@ -29,8 +29,7 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
-        IHostEnvironment environment,
-        Func<string?, bool>? belongsToDisabledModule = null)
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
@@ -40,7 +39,7 @@ public static class DependencyInjection
 
         // La base: contexto, interceptores, health check, unidad de trabajo, repositorios, lectores y seeders.
         services.AddPersistence(configuration);
-        services.AddMessaging(configuration, belongsToDisabledModule);
+        services.AddMessaging(configuration);
         services.AddLiveNotices();
         services.AddJobs(configuration);
         services.AddCaching(configuration, environment);

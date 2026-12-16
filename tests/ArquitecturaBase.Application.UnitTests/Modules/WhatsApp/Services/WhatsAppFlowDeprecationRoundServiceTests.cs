@@ -89,7 +89,7 @@ public sealed class WhatsAppFlowDeprecationRoundServiceTests
         var failing = new Host { Failure = new TimeoutException("Meta API failed for ana@example.com") };
         failing.Unused.Add(new(definitionId, versionId));
         failing.Schedule.Add(new(Guid.NewGuid(), definitionId, versionId, Host.Now.UtcDateTime, null, null, null, false));
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => failing.Service.ProcessNextAsync(Ct));
 
         var canceled = new Host { Failure = new OperationCanceledException("canceled") };

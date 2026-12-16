@@ -37,13 +37,13 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
     public Guid SecondOperator { get; private set; }
     public Guid RestrictedOperator { get; private set; }
     public Guid ReadOnlyOperator { get; private set; }
-    private readonly bool ownsDatabase;
+    private readonly string? ownedDatabase;
     private WhatsAppAssistantScenario(ApiFactory factory, bool sharedDatabase = false, Action<IWebHostBuilder>? configure = null)
     {
-        ownsDatabase = !sharedDatabase;
         Clock = sharedDatabase ? factory.Clock : new(factory.Clock.GetUtcNow());
         var flowProvider = new CapturingFlowProvider(Clock);
-        var connection = sharedDatabase ? factory.ConnectionString : factory.NewDatabaseConnectionString("assistant_http");
+        ownedDatabase = sharedDatabase ? null : factory.NewDatabaseConnectionString("assistant_http");
+        var connection = ownedDatabase ?? factory.ConnectionString;
         Host = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:appdb", connection)
@@ -84,7 +84,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
     }
     private async Task InitializeAsync(IReadOnlyList<string> additionalPermissions, CancellationToken ct)
     {
-        await ScopeAsync(services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
+        if (ownedDatabase is not null) await ApiFactory.CreateSchemaAsync(ownedDatabase, ct);
         await Host.Services.SeedDatabaseAsync(ct);
         Forms.CanCompleteAsync = (recipient, token) => ScopeAsync(services => services.GetRequiredService<IPermissionService>().HasPermissionAsync(recipient, "formrecords.create", token));
         Forms.CanReadAsync = (actor, token) => ScopeAsync(services => services.GetRequiredService<IPermissionService>().HasPermissionAsync(actor, "formrecords.read", token));
@@ -208,5 +208,8 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         }
     }
     public async ValueTask DisposeAsync()
-    { if (ownsDatabase) await ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync()); await Host.DisposeAsync(); }
+    {
+        await Host.DisposeAsync();
+        if (ownedDatabase is not null) await ApiFactory.DeleteDatabaseAsync(ownedDatabase);
+    }
 }

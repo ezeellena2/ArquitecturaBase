@@ -80,6 +80,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddScoped<IWhatsAppSpreadsheetDispatchService>(sp=>new SpreadsheetDispatch(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddSingleton<IWhatsAppReceivedDocumentReader>(new DocumentReader(this))
             .AddScoped<IWhatsAppReceivedDocumentDispatchService>(sp=>new DocumentDispatch(this,sp.GetRequiredService<ScopeIdentity>().Id))
+            .AddSingleton<IWhatsAppMessageReader>(new InboundMessageReader(this))
             .AddScoped<IWhatsAppInboundService>(sp=>new Inbound(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IWhatsAppAssistantDispatchService>(sp=>new Dispatch(this,sp.GetRequiredService<ScopeIdentity>().Id))
             .AddScoped<IAssistantOperations>(sp=>new Operations(this,sp.GetRequiredService<ScopeIdentity>().Id))
@@ -98,6 +99,16 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     }
     public ValueTask DisposeAsync()=>_provider.DisposeAsync();
     private sealed class ScopeIdentity {public Guid Id {get;}=Guid.NewGuid();}
+    private sealed class InboundMessageReader(WhatsAppAssistantInboundFixture host) : IWhatsAppMessageReader
+    {
+        public Task<bool> ExistsContactAsync(Guid contactId, CancellationToken cancellationToken) =>
+            Task.FromResult(contactId == host.ContactId);
+        public Task<string?> FindLatestInboundTraceAsync(Guid contactId, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+        public Task<WhatsAppMessageStatus?> FindOutboundStatusAsync(string waMessageId, CancellationToken cancellationToken) =>
+            Task.FromResult<WhatsAppMessageStatus?>(null);
+    }
+
     private sealed class Inbound(WhatsAppAssistantInboundFixture host,Guid scope) : IWhatsAppInboundService
     {
         public Task<Result<bool>> ProcessContactAsync(Guid id,CancellationToken ct)

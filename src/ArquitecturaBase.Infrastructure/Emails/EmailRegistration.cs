@@ -1,16 +1,15 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
-using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
 using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Emails.Messaging;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Emails;
 
@@ -100,18 +99,14 @@ internal static class EmailRegistration
 
     private static void AddDeliveryQueue(IServiceCollection services, IConfiguration configuration)
     {
-        if (!configuration.GetSection(EmailOptions.SectionName).GetValue(nameof(EmailOptions.ProcessInBackground), true))
+        var consume = configuration.GetSection(EmailOptions.SectionName).GetValue(nameof(EmailOptions.ProcessInBackground), true);
+        services.AddDispatch<EmailDeliveryPending, EmailDeliveryPendingHandler>(DeliveryQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct), reuseReadySignal: true);
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<EmailDeliveryStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<EmailDeliveryPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IEmailDeliveryRoundService>();
-            wolverine.LocalQueue(DeliveryQueue).Sequential();
-            wolverine.PublishMessage<EmailDeliveryPending>().ToLocalQueue(DeliveryQueue);
-        });
     }
 }

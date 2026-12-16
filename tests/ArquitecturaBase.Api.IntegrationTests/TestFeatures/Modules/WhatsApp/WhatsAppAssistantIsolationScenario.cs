@@ -28,6 +28,7 @@ internal sealed record AssistantIsolationRequest(AssistantIsolationContact Conta
 
 internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
 {
+    private readonly string connection;
     private readonly WebApplicationFactory<Program> setup;
     private readonly WebApplicationFactory<Program> host;
     private HttpClient? client;
@@ -44,7 +45,7 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
         Probe=new(markers);
         var clock=new FakeTimeProvider(TimeProvider.System.GetUtcNow().AddHours(-1));
         var flow=new CapturingFlowProvider(clock);
-        var connection=factory.NewDatabaseConnectionString("assistant_isolation");
+        connection=factory.NewDatabaseConnectionString("assistant_isolation");
         setup=factory.WithWebHostBuilder(builder=>builder
             .UseSetting("ConnectionStrings:appdb",connection).UseSetting("WhatsApp:WabaId","222")
             .ConfigureTestServices(services=>
@@ -76,8 +77,8 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
         var scenario=new WhatsAppAssistantIsolationScenario(factory,markers);
         try
         {
+            await ApiFactory.CreateSchemaAsync(scenario.connection, Ct);
             using var author=scenario.setup.CreateClient();
-            await ScopeAsync(scenario.setup,services=>ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), Ct));
             await scenario.setup.Services.SeedDatabaseAsync(Ct);
             scenario.ActorUserId=await ScopeAsync(scenario.setup,services=>WriteAsync(services,async token=>
             {
@@ -244,11 +245,7 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
         Probe.Release();
         client?.Dispose();
         await host.DisposeAsync();
-        try
-        {
-            await using var scope=setup.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(CancellationToken.None);
-        }
-        finally {await setup.DisposeAsync();}
+        await setup.DisposeAsync();
+        await ApiFactory.DeleteDatabaseAsync(connection);
     }
 }

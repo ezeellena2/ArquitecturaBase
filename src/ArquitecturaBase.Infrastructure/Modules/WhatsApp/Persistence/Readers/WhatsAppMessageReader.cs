@@ -7,6 +7,9 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 
 internal sealed class WhatsAppMessageReader(ApplicationDbContext dbContext) : IWhatsAppMessageReader
 {
+    public Task<bool> ExistsContactAsync(Guid contactId, CancellationToken cancellationToken) =>
+        dbContext.Set<WhatsAppContact>().AsNoTracking().AnyAsync(contact => contact.Id == contactId, cancellationToken);
+
     /// <summary>
     /// Va por el índice único del id de Meta. Los mensajes no tienen borrado lógico: no hay filtro global.
     /// </summary>

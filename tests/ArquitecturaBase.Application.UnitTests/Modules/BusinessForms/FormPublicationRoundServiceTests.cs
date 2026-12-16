@@ -64,7 +64,7 @@ public sealed class FormPublicationRoundServiceTests
     public async Task An_unexpected_exception_reaches_the_messaging_guard_unchanged_while_cancellation_propagates()
     {
         var failing = new Host { Failure = new TimeoutException("Npgsql failed for ana@example.com") };
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => failing.Service.ProcessNextAsync(null, Ct));
 
         var canceled = new Host { Failure = new OperationCanceledException("canceled") };

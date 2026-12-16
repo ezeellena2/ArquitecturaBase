@@ -125,7 +125,7 @@ internal static class QualificationChannelContexts
 }
 
 internal sealed class ChannelRunner(IAssistantOperations operations, SafeRunLedger ledger, SafeTurnMetadata metadata,
-    QualificationCurrentUser currentUser, TimeProvider clock, QualificationMeasurements measurements, IEnumerable<IAssistantCapabilitySource> sources,
+    QualificationCurrentUser currentUser, TimeProvider clock, QualificationUpdates updates, QualificationMeasurements measurements, IEnumerable<IAssistantCapabilitySource> sources,
     IStructuredAttachmentReader attachments, IPrivateFileStore files, IPermissionService permissions)
 {
     private static readonly string[] ClarificationAliases=["visit","maintenance"];
@@ -196,14 +196,12 @@ internal sealed class ChannelRunner(IAssistantOperations operations, SafeRunLedg
     private async Task<AssistantOperationResponse> ObserveAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)
     {
         AssistantOperationResponse? outcome=null;
-        var deadline=clock.GetUtcNow().AddSeconds(240);
-        while(clock.GetUtcNow()<deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var read=await operations.GetAsync(context,requestId,ct);
             if(read.IsFailure) throw QualificationRejections.Stop("channel-status",read.Error);
             outcome=read.Value;
             if(outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2),clock,ct);
         }
         if(outcome is null || outcome.State is "pending" or "running" or "queued") throw new TimeoutException("Retain the existing qualification request identity.");
         return outcome;

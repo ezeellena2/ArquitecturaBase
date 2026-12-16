@@ -45,7 +45,7 @@ builder.Services.Configure<HostOptions>(options => options.ServicesStopConcurren
 var moduleSwitches = new ModuleSwitches(builder.Configuration);
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration, builder.Environment, moduleSwitches.BelongsToDisabledModule)
+    .AddInfrastructure(builder.Configuration, builder.Environment)
     .AddPresentation();
 
 builder.Services.Configure<MvcOptions>(options => options.Conventions.Add(new DisabledModuleRouteConvention(moduleSwitches)));

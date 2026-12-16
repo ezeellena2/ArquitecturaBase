@@ -6,10 +6,9 @@ using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using Wolverine.RDBMS;
-using Wolverine.Runtime;
+using ArquitecturaBase.Infrastructure.Messaging;
+using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Messaging;
 
@@ -24,7 +23,6 @@ public sealed class MessageOutboxTests(ApiFactory factory)
     // Muy por debajo de la revisión de cada 30 s: lo confirmado tiene que salir en el acto, no en la revisión.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
 
-    // El primer repaso de Wolverine después de arrancar llega antes de los 5 s; la revisión de cada 30 s también sirve.
     private static readonly TimeSpan Recovery = TimeSpan.FromSeconds(45);
 
     private static readonly TimeSpan Silence = TimeSpan.FromSeconds(1);
@@ -118,33 +116,38 @@ public sealed class MessageOutboxTests(ApiFactory factory)
         var stranded = Guid.NewGuid();
 
         // La app se cae entre el commit y la liberación: el mensaje quedó guardado con el caso de uso y nunca pasó a su cola.
-        // Se arma con Wolverine directo porque la unidad de trabajo siempre libera; abrir la transacción acá es la caída.
-        await using (var scope = factory.Services.CreateAsyncScope())
+        var database = factory.NewDatabaseConnectionString("stranded");
+        await ApiFactory.CreateSchemaAsync(database, Ct);
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var runtime = scope.ServiceProvider.GetRequiredService<IWolverineRuntime>();
-            var messages = new MessageContext(runtime);
-            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
-            await messages.EnlistInOutboxAsync(
-                new DatabaseEnvelopeTransaction((IMessageDatabase)runtime.Storage, transaction.GetDbTransaction()));
-            await messages.PublishAsync(new WidgetTouched(stranded));
-            await transaction.CommitAsync(Ct);
+            // Reservar la identidad de la instalación y detener todos sus hosts antes del commit.
+            Guid origin;
+            await using (var first = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", database)))
+                origin = first.Services.GetRequiredService<DispatchStore>().Origin;
+
+            await using (var connection = new NpgsqlConnection(database))
+            {
+                await connection.OpenAsync(Ct);
+                await using var transaction = await connection.BeginTransactionAsync(Ct);
+                await using var publish = new NpgsqlCommand("""
+                    SELECT dispatch.enqueue($1,'widget-touched',jsonb_build_object('WidgetId', $2::uuid),clock_timestamp(),0)
+                    """, connection, transaction);
+                publish.Parameters.AddWithValue(origin);
+                publish.Parameters.AddWithValue(stranded);
+                await publish.ExecuteNonQueryAsync(Ct);
+                await transaction.CommitAsync(Ct);
+            }
+
+            await using var restarted = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", database));
+            var probe = restarted.Services.GetRequiredService<WidgetTouchedProbe>();
+            Assert.True(await probe.WaitAsync(stranded, Recovery, Ct));
         }
-
-        // Al arrancar de nuevo, Wolverine (modo Solo) suelta lo que estaba a su nombre y lo retoma; cualquiera de los dos
-        // hosts puede tomarlo.
-        await using var restarted = factory.WithWebHostBuilder(_ => { });
-        var restartedProbe = restarted.Services.GetRequiredService<WidgetTouchedProbe>();
-
-        var handled = await Task.WhenAny(
-            Probe.WaitAsync(stranded, Recovery, Ct),
-            restartedProbe.WaitAsync(stranded, Recovery, Ct));
-
-        Assert.True(await handled);
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(database);
+        }
     }
 
-    // ADR 0039 (MW2c): lo programado se guarda con el caso de uso para su hora y no sale antes; lo suelta la revisión de Wolverine.
-    // Si la unidad de trabajo no confirma, no queda nada programado.
     [Fact]
     public async Task A_message_scheduled_in_a_committed_unit_of_work_is_saved_for_its_time_and_not_handled_before()
     {
@@ -178,14 +181,14 @@ public sealed class MessageOutboxTests(ApiFactory factory)
         Assert.Throws<InvalidOperationException>(() => outbox.Publish(new WidgetTouched(Guid.NewGuid())));
     }
 
-    // Las filas programadas de WidgetTouched en el almacén de Wolverine, con su hora.
+    // Las filas programadas de WidgetTouched en el outbox, con su hora.
     private async Task<IReadOnlyList<DateTimeOffset>> ScheduledWidgetsAsync()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
             .SqlQueryRaw<DateTimeOffset>("""
-                SELECT execution_time AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%WidgetTouched%'
+                SELECT due_at AS "Value" FROM dispatch.events
+                WHERE completed_at IS NULL AND queue = 'widget-touched' AND due_at > statement_timestamp()
                 """)
             .ToListAsync(Ct);
     }

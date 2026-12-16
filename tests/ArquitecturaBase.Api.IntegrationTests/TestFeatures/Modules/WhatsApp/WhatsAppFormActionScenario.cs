@@ -52,7 +52,7 @@ internal sealed class WhatsAppFormActionScenario : IAsyncDisposable
         IWhatsAppDispatchCoordinator? coordinator = null)
     {
         var scenario = new WhatsAppFormActionScenario(factory, clock, coordinator);
-        await scenario.ScopeAsync(services => ApiFactory.EnsureTestSchemaAsync(services.GetRequiredService<ApplicationDbContext>(), ct));
+        await ApiFactory.CreateSchemaAsync(scenario.ConnectionString, ct);
         await scenario.Services.SeedDatabaseAsync(ct);
         return scenario;
     }
@@ -91,8 +91,8 @@ internal sealed class WhatsAppFormActionScenario : IAsyncDisposable
     }, ct);
     public async ValueTask DisposeAsync()
     {
-        await ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync());
         await Host.DisposeAsync();
+        await ApiFactory.DeleteDatabaseAsync(ConnectionString);
     }
 }
 

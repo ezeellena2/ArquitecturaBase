@@ -21,12 +21,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
-using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW4, H8): el retiro de Flows corre por avisos de Wolverine al cambiar el formulario (baja, reemplazo o borrado), al cerrarse la
+/// ADR 0050 (MW4, H8): el retiro de Flows corre por avisos de RabbitMQ al cambiar el formulario (baja, reemplazo o borrado), al cerrarse la
 /// última sesión abierta por respuesta del destinatario y también cuando una sesión abierta vence por reloj (<c>ExpiresAtUtc</c>) sin que
 /// nadie la conteste ni vuelva a escribir en la base.
 /// </summary>
@@ -38,14 +37,14 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Deactivating_a_published_form_without_open_sessions_deprecates_its_flow_via_wolverine()
+    public async Task Deactivating_a_published_form_without_open_sessions_deprecates_its_flow_via_rabbitmq()
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
 
         var clock = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
         var provider = new CapturingFlowProvider(clock);
-        await using var api = await CreateApiAsync(provider, clock, fastScheduledPolling: false);
+        await using var api = await CreateApiAsync(provider, clock);
         var (authorId, _) = await SeedActorsAsync(api.Services);
         using var author = api.CreateAuthenticatedClient(authorId);
 
@@ -71,7 +70,7 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
         var clock = new FakeTimeProvider(new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero));
         var provider = new CapturingFlowProvider(clock);
         var cloud = new CapturingFormSendCloud();
-        await using var api = await CreateApiAsync(provider, clock, fastScheduledPolling: false, cloud: cloud);
+        await using var api = await CreateApiAsync(provider, clock, cloud: cloud);
         var (authorId, employeeId) = await SeedActorsAsync(api.Services);
         var (contactId, waId) = await SeedLinkedContactAsync(api.Services, employeeId, clock.GetUtcNow().UtcDateTime);
         using var author = api.CreateAuthenticatedClient(authorId);
@@ -103,10 +102,10 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
 
-        // Real system clock so Wolverine's scheduled durability polling releases the envelope as soon as ExpiresAtUtc passes.
+        // El vencimiento de la sesión y la entrega programada en el broker usan el mismo reloj real.
         var provider = new CapturingFlowProvider(TimeProvider.System);
         var cloud = new CapturingFormSendCloud();
-        await using var api = await CreateApiAsync(provider, TimeProvider.System, fastScheduledPolling: true, cloud: cloud);
+        await using var api = await CreateApiAsync(provider, TimeProvider.System, cloud: cloud);
         var (authorId, employeeId) = await SeedActorsAsync(api.Services);
         var (contactId, _) = await SeedLinkedContactAsync(api.Services, employeeId, TimeProvider.System.GetUtcNow().UtcDateTime);
         using var author = api.CreateAuthenticatedClient(authorId);
@@ -132,7 +131,7 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
         // Immediately after deactivation the session is still open, so Meta has not been called yet.
         Assert.Equal(0, provider.Deprecation.Posts);
 
-        // Without any answer or write, once shortExpiryUtc passes, Wolverine fires the scheduled deprecation notice and retires the Flow.
+        // Without any answer or write, once shortExpiryUtc passes, RabbitMQ delivers the scheduled notice and the worker retires the Flow.
         await WaitForDeprecatedAsync(api.Services, versionId);
         Assert.Equal(1, provider.Deprecation.Posts);
     }
@@ -140,7 +139,6 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
     private async Task<IsolatedApi> CreateApiAsync(
         CapturingFlowProvider provider,
         TimeProvider clock,
-        bool fastScheduledPolling,
         CapturingFormSendCloud? cloud = null)
     {
         var connection = factory.NewDatabaseConnectionString("wa_flow_deprec");
@@ -167,15 +165,6 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
                     services.Replace(ServiceDescriptor.Singleton<IWhatsAppCloudClient>(cloud));
                     services.Replace(ServiceDescriptor.Singleton<IWhatsAppDispatchCoordinator>(sp =>
                         ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(sp, clock)));
-                }
-
-                if (fastScheduledPolling)
-                {
-                    services.ConfigureWolverine(options =>
-                    {
-                        options.Durability.ScheduledJobFirstExecution = TimeSpan.FromMilliseconds(100);
-                        options.Durability.ScheduledJobPollingTime = TimeSpan.FromMilliseconds(200);
-                    });
                 }
             });
         });
@@ -398,9 +387,10 @@ public sealed class WhatsAppFlowDeprecationsPendingTests(ApiFactory factory)
             await using var scope = root.CreateAsyncScope();
             var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
                 .SqlQueryRaw<DateTimeOffset>("""
-                    SELECT execution_time AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                    WHERE status = 'Scheduled' AND message_type LIKE '%WhatsAppFlowDeprecationsPending%'
-                    ORDER BY execution_time DESC
+                    SELECT due_at AS "Value" FROM dispatch.events
+                    WHERE queue = 'whatsapp-flow-deprecations' AND published_at IS NOT NULL
+                        AND completed_at IS NULL AND due_at > statement_timestamp()
+                    ORDER BY due_at DESC
                     """)
                 .ToListAsync(timeout.Token);
             if (rows.Count > 0)

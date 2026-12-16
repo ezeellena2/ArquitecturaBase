@@ -15,7 +15,7 @@ internal sealed class SupportRequestRunner(
     SafeRunLedger ledger,
     SafeTurnMetadata metadata,
     QualificationCurrentUser currentUser,
-    TimeProvider clock,
+    TimeProvider clock, QualificationUpdates updates,
     QualificationMeasurements measurements)
 {
     public static QualificationActor ActorFor(SupportRequestCase testCase, QualificationSupportFixture support, QualificationAgentFixture agent) =>
@@ -205,14 +205,12 @@ internal sealed class SupportRequestRunner(
     private async Task<AssistantOperationResponse> ObserveAsync(AssistantChannelContext context, Guid requestId, string phase, CancellationToken ct)
     {
         AssistantOperationResponse? outcome = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop(phase, read.Error);
             outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
 
         if (outcome is null || outcome.State is "pending" or "running" or "queued")

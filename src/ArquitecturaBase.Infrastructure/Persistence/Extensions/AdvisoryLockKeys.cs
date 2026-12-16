@@ -16,6 +16,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Extensions;
 /// </summary>
 internal static class AdvisoryLockKeys
 {
+    internal const int DispatchPublisher = 1;
+    internal const int Calendar = 2;
+
     public static string Delivery(string channel) => "delivery:" + channel;
     public static string DeliveryRetention => "delivery-retention:expired";
 

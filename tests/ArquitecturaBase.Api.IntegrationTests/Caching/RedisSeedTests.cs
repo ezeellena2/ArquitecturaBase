@@ -16,7 +16,7 @@ public sealed class RedisSeedTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var connectionString = factory.NewDatabaseConnectionString("cache_seed");
 
-        // Antes de arrancar el host, que con Wolverine crea sus tablas (ApiFactory.CreateSchemaAsync).
+        // El esquema de negocio y el de mensajería deben existir antes de arrancar el host.
         await ApiFactory.CreateSchemaAsync(connectionString, ct);
         await using var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connectionString)

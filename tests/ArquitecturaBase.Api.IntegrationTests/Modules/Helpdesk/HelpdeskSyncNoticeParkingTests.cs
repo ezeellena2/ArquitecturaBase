@@ -12,12 +12,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
 /// <summary>
-/// ADR 0040 y paso 15 de la revisión integral del 12/12 (AB-345): con la revisión real de 30 s, el aviso durable vencido de un
+/// ADR 0050 (AB-345): el aviso durable vencido de un
 /// módulo apagado queda en su cola sin costo en reposo (ninguna reescritura ni línea de log en 70 s) y, al prender el módulo,
 /// su handler corre una sola vez. Se prueba con el aviso de la consulta a Jira; WhatsApp tiene su propia prueba.
 /// </summary>
@@ -37,7 +36,7 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
         var capture = new LogCapture();
         try
         {
-            Guid envelopeId;
+            Guid eventId;
             await using (var before = App(enabled: true))
             {
                 await using var scope = before.Services.CreateAsyncScope();
@@ -45,12 +44,12 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
                 await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
                 {
                     services.GetRequiredService<IMessageOutbox>().Schedule(
-                        new HelpdeskSyncPending(Guid.CreateVersion7(), null, null), TimeProvider.System.GetUtcNow().AddHours(1));
+                        new HelpdeskSyncPending(Guid.CreateVersion7(), null, null), TimeProvider.System.GetUtcNow().AddSeconds(4));
                     return Task.FromResult(Result.Success());
                 }, CommitPolicy.OnSuccess, Ct);
-                envelopeId = Assert.Single(await services.GetRequiredService<ApplicationDbContext>().Database.SqlQuery<Guid>($"""
-                    SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                    WHERE status = 'Scheduled' AND message_type LIKE '%HelpdeskSyncPending%'
+                eventId = Assert.Single(await services.GetRequiredService<ApplicationDbContext>().Database.SqlQueryRaw<Guid>("""
+                    SELECT id AS "Value" FROM dispatch.events
+                    WHERE queue = 'helpdesk-sync' AND completed_at IS NULL AND due_at > statement_timestamp()
                     """).ToListAsync(Ct));
             }
 
@@ -59,41 +58,30 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
                 await using var scope = disabled.Services.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-                // The notice comes due with the module off: the next pass of Wolverine finds no handler and keeps it.
-                var due = TimeProvider.System.GetUtcNow().AddSeconds(-1);
-                Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
-                    UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = {due} WHERE id = {envelopeId}
-                    """, Ct));
-                var kept = await UntilChangedAsync(db, envelopeId, due, TimeSpan.FromSeconds(45));
-
-                // Then, at rest, with the real pass every 30 s: no rewrite and no log line for 70 s.
-                capture.StartRecording();
-                var rewrites = 0;
-                var last = kept;
-                var until = TimeProvider.System.GetUtcNow() + IdleWindow;
-                while (TimeProvider.System.GetUtcNow() < until)
+                // Esperar a que el broker confirme el aviso y pase su vencimiento sin consumidor.
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(45));
+                while (!await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS (SELECT FROM dispatch.events WHERE id = {eventId}
+                        AND published_at IS NOT NULL AND due_at <= statement_timestamp()) AS "Value"
+                    """).SingleAsync(timeout.Token))
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(250), Ct);
-                    var current = await EnvelopeAsync(db, envelopeId);
-                    if (current != last)
-                    {
-                        rewrites++;
-                        last = current;
-                    }
+                    await Task.Delay(100, timeout.Token);
                 }
 
-                var lines = capture.Entries.ToArray();
-                Assert.True(rewrites == 0 && lines.Length == 0,
-                    $"In {IdleWindow.TotalSeconds} s the notice was rewritten {rewrites} times and the log got {lines.Length} lines: "
-                    + string.Join(" | ", lines));
-                Assert.Equal("Scheduled", last?.Status);
-                Assert.False(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM wolverine.wolverine_dead_letters WHERE id = {envelopeId}) AS "Value"
+                // xmin cambia ante cualquier UPDATE, aunque vuelva a dejar los mismos valores.
+                var version = await PendingVersionAsync(db, eventId);
+                capture.StartRecording();
+                await Task.Delay(IdleWindow, Ct);
+                Assert.Equal(version, await PendingVersionAsync(db, eventId));
+                Assert.Empty(capture.Entries);
+                Assert.False(await db.Database.SqlQueryRaw<bool>("""
+                    SELECT EXISTS (SELECT FROM dispatch.quarantine WHERE queue = 'helpdesk-sync') AS "Value"
                     """).SingleAsync(Ct));
                 Assert.Equal(0, probe.Runs);
             }
 
-            await using var resumed = App(enabled: true, fastPass: true);
+            await using var resumed = App(enabled: true);
             _ = resumed.Server;
             Assert.True(await probe.WaitForRunsAsync(1, TimeSpan.FromSeconds(30), Ct), "The notice did not run when the module was enabled.");
             await Task.Delay(TimeSpan.FromSeconds(3), Ct);
@@ -104,21 +92,17 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
             await ApiFactory.DeleteDatabaseAsync(connection);
         }
 
-        WebApplicationFactory<Program> App(bool enabled, LogCapture? logs = null, bool fastPass = false) => factory.WithWebHostBuilder(builder =>
+        WebApplicationFactory<Program> App(bool enabled, LogCapture? logs = null) => factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:appdb", connection);
             builder.UseSetting("Modules:Helpdesk:Enabled", enabled ? "true" : "false");
             new HelpdeskTestModule().EnableBackgroundProcessing(builder);
             builder.UseSetting("Logging:LogLevel:Default", "Information");
-            builder.UseSetting("Logging:LogLevel:Wolverine", "Information");
+            builder.UseSetting("Logging:LogLevel:RabbitMQ", "Information");
             builder.UseSetting("Logging:LogLevel:ArquitecturaBase", "Information");
             builder.ConfigureTestServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton(TimeProvider.System));
-                if (fastPass)
-                {
-                    services.ConfigureWolverine(options => options.Durability.ScheduledJobPollingTime = TimeSpan.FromSeconds(1));
-                }
 
                 if (logs is not null)
                 {
@@ -133,31 +117,11 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
         });
     }
 
-    private static async Task<EnvelopeState?> UntilChangedAsync(ApplicationDbContext db, Guid envelopeId, DateTimeOffset due, TimeSpan timeout)
-    {
-        var deadline = TimeProvider.System.GetUtcNow() + timeout;
-        while (TimeProvider.System.GetUtcNow() < deadline)
-        {
-            var current = await EnvelopeAsync(db, envelopeId);
-            if (current is null || current.Status != "Scheduled" || current.ExecutionTime > due)
-            {
-                return current;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250), Ct);
-        }
-
-        Assert.Fail($"Wolverine did not take the due notice in {timeout.TotalSeconds} s.");
-        return null;
-    }
-
-    private static async Task<EnvelopeState?> EnvelopeAsync(ApplicationDbContext db, Guid envelopeId) =>
-        (await db.Database.SqlQuery<EnvelopeState>($"""
-            SELECT status AS "Status", execution_time AS "ExecutionTime", attempts AS "Attempts"
-            FROM wolverine.wolverine_incoming_envelopes WHERE id = {envelopeId}
-            """).ToListAsync(Ct)).SingleOrDefault();
-
-    private sealed record EnvelopeState(string Status, DateTimeOffset? ExecutionTime, int Attempts);
+    private static Task<string> PendingVersionAsync(ApplicationDbContext db, Guid eventId) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT xmin::text AS "Value" FROM dispatch.events
+            WHERE id = {eventId} AND completed_at IS NULL AND failure IS NULL AND owner_id IS NULL AND attempt = 0
+            """).SingleAsync(Ct);
 
     private sealed class RoundProbe : IHelpdeskSyncRoundService
     {
@@ -208,7 +172,7 @@ public sealed class HelpdeskSyncNoticeParkingTests(ApiFactory factory) : IClassF
                 Func<TState, Exception?, string> formatter)
             {
                 if (owner._recording && logLevel >= LogLevel.Information
-                    && (category.StartsWith("ArquitecturaBase", StringComparison.Ordinal) || category.StartsWith("Wolverine", StringComparison.Ordinal)))
+                    && (category.StartsWith("ArquitecturaBase", StringComparison.Ordinal) || category.StartsWith("RabbitMQ", StringComparison.Ordinal)))
                 {
                     owner.Entries.Enqueue($"{logLevel} {category}: {formatter(state, exception)}");
                 }

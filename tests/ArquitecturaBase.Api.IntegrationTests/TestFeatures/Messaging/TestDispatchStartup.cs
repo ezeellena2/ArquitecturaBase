@@ -1,18 +1,16 @@
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
 
-namespace ArquitecturaBase.Api.IntegrationTests.Support;
+namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 
-/// <summary>
-/// Crea vacía la base del host, si falta, antes de que arranque Wolverine, que la necesita al arrancar (ADR 0039). En
-/// producción la crea el despliegue y Program.cs la migra antes de arrancar. Acá, muchos hosts apuntan a una base nueva
-/// (<see cref="ApiFactory.NewDatabaseConnectionString"/>) que el test migra o crea después de arrancar. Va primero entre los
-/// servicios del host, así arranca antes que todos.
-/// </summary>
-internal sealed class DatabaseBeforeWolverine(IConfiguration configuration) : IHostedLifecycleService
+/// <summary>Los hosts de migraciones nacen sin modelo. En los demás se arranca el transporte real al disponer del esquema.</summary>
+internal sealed class TestDispatchStartup(IConfiguration configuration, RabbitDispatch dispatch) : IHostedLifecycleService
 {
+    private bool _started;
+
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
         var target = new NpgsqlConnectionStringBuilder(
@@ -36,13 +34,23 @@ internal sealed class DatabaseBeforeWolverine(IConfiguration configuration) : IH
         await create.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (_started) return;
+        await using var connection = new NpgsqlConnection(configuration.GetConnectionString(InfrastructureSetup.DatabaseConnectionName));
+        await connection.OpenAsync(cancellationToken);
+        await using var check = new NpgsqlCommand("SELECT to_regclass('dispatch.installation') IS NOT NULL", connection);
+        if (await check.ExecuteScalarAsync(cancellationToken) is true)
+        {
+            await dispatch.StartAsync(cancellationToken);
+            _started = true;
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) =>
+        _started ? dispatch.StopAsync(cancellationToken) : Task.CompletedTask;
 
     public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
     public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

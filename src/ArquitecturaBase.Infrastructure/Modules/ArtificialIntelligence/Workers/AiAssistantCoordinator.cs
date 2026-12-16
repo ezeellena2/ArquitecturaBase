@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
@@ -16,7 +17,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers
 /// <summary>Coordinates committed units. No scoped service or provider continuation survives a process restart.</summary>
 internal sealed partial class AiAssistantCoordinator(
     IServiceScopeFactory scopes, IAiKeyRingReadiness keyRing, TimeProvider timeProvider, IOptions<AiAssistantOptions> options,
-    ILogger<AiAssistantCoordinator> logger)
+    ILogger<AiAssistantCoordinator> logger, AiTurnSignals? signals = null)
 {
     private static readonly Meter Meter = new("ArquitecturaBase.AiAssistant", "1.0");
     private static readonly Counter<long> Claims = Meter.CreateCounter<long>("ai.assistant.claims");
@@ -170,29 +171,49 @@ internal sealed partial class AiAssistantCoordinator(
 
     private async Task ObserveCancellationAsync(AiAssistantClaimResponse claim, CancellationTokenSource execution, CancellationToken cancellationToken)
     {
-        // I10: the check runs outside the turn's activity (only inside this method), or its queries every half second would bury the
-        // capabilities and the call to the provider in the turn's trace.
+        // Subscribe before checking the claim, so a cancellation between claim and subscription is not lost.
+        // Multiple changes reduce to one read of the current fence. No scope survives the wait.
         Activity.Current = null;
-        while (!cancellationToken.IsCancellationRequested)
+        var changed = Channel.CreateBounded<bool>(1);
+        void Signal(Guid? id)
         {
-            try
+            if (id is null || id == claim.TurnId) changed.Writer.TryWrite(true);
+        }
+
+        if (signals is not null) signals.Changed += Signal;
+        try
+        {
+            do
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(500), timeProvider, cancellationToken);
-                await using var scope = scopes.CreateAsyncScope();
-                var turn = await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>().FindCancellationStateAsync(claim.TurnId, cancellationToken);
-                if (turn is null || turn.CancelRequestedAtUtc is not null || turn.Fence != claim.Fence || turn.State != AiAssistantTurnState.Running)
+                for (var attempt = 0; attempt < 2; attempt++)
                 {
-                    await execution.CancelAsync();
-                    return;
+                    try
+                    {
+                        await using var scope = scopes.CreateAsyncScope();
+                        var turn = await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>()
+                            .FindCancellationStateAsync(claim.TurnId, cancellationToken);
+                        if (turn is null || turn.CancelRequestedAtUtc is not null || turn.Fence != claim.Fence ||
+                            turn.State != AiAssistantTurnState.Running)
+                        {
+                            await execution.CancelAsync();
+                            return;
+                        }
+                        break;
+                    }
+                    catch (Exception exception)
+                    {
+                        if (cancellationToken.IsCancellationRequested) return;
+                        LogCancellationCheckFailed(logger, claim.TurnId, exception.GetType().Name);
+                        // Only retry a failed read once. The final commit always verifies the fence again.
+                        if (attempt == 0) await Task.Delay(TimeSpan.FromMilliseconds(100), timeProvider, cancellationToken);
+                    }
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
-            catch (Exception exception)
-            {
-                // A failed check (a brief database outage) is not a cancellation: the next check follows, and the final
-                // confirmation verifies fence, state and cancellation again.
-                LogCancellationCheckFailed(logger, claim.TurnId, exception.GetType().Name);
-            }
+            } while (await changed.Reader.ReadAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        finally
+        {
+            if (signals is not null) signals.Changed -= Signal;
         }
     }
 

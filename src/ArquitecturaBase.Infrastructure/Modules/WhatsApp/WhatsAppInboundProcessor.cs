@@ -14,7 +14,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
 /// <summary>
 /// Corre los pasos de la entrada de un contacto (sección 7 del spec del ingreso con WhatsApp). Lo llama la vuelta del contacto
-/// (<c>WhatsAppInboundRoundService</c>), que corre el handler de su aviso de Wolverine (ADR 0039) y decide cuándo vuelve. Cada paso
+/// (<c>WhatsAppInboundRoundService</c>), que corre el handler de su aviso de RabbitMQ (ADR 0050) y decide cuándo vuelve. Cada paso
 /// corre como un servicio de Application, en su propio scope y su propia transacción: como máximo una orientación pública entre sus
 /// acciones pendientes, que quedan procesados en la misma transacción. El lock del contacto no espera: si otro lo tiene, no corre
 /// nada. Un error en un paso se registra y no frena a los demás; lo que quedó pendiente se mira de nuevo más tarde.
@@ -97,7 +97,14 @@ internal sealed partial class WhatsAppInboundProcessor(
             {
                 var service = scope.ServiceProvider.GetRequiredService<IWhatsAppInboundService>();
                 var processed = await service.ProcessContactAsync(contactId, cancellationToken);
-                if (processed.IsFailure || !processed.Value) return WhatsAppInboundRoundOutcome.Skipped;
+                if (processed.IsFailure) return WhatsAppInboundRoundOutcome.Failed;
+                if (!processed.Value)
+                {
+                    var messages = scope.ServiceProvider.GetRequiredService<IWhatsAppMessageReader>();
+                    return await messages.ExistsContactAsync(contactId, cancellationToken)
+                        ? WhatsAppInboundRoundOutcome.Skipped
+                        : WhatsAppInboundRoundOutcome.Done;
+                }
             }
             var replied = await ProcessActionRepliesAsync(contactId, cancellationToken);
             var located = await ProcessFlowLocationsAsync(contactId, cancellationToken);

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
 /// <summary>
-/// Manda el próximo mensaje listo de la cola de acceso de WhatsApp cuando llega su aviso de Wolverine (ADR 0039, MW3), un intento por
+/// Manda el próximo mensaje listo de la cola de acceso de WhatsApp cuando llega su aviso de RabbitMQ (ADR 0050, MW3), un intento por
 /// reserva en lugar del worker que revisaba cada 0,5 s y esperaba 6 s en memoria:
 /// <list type="bullet">
 /// <item>intenta tomar el turno del destinatario (<see cref="IWhatsAppDispatchCoordinator"/>), compartido con la salida del chat.

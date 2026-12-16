@@ -70,6 +70,7 @@ internal sealed partial class UnitOfWork(
             dbContext.Database.AutoSavepointsEnabled = false;
             try
             {
+                outbox.CaptureScheduleChanges();
                 await dbContext.SaveChangesAsync(cancellationToken);
             }
             finally
@@ -78,7 +79,7 @@ internal sealed partial class UnitOfWork(
             }
 
             // ADR 0039: lo publicado se guarda en esta misma transacción, después del último guardado.
-            await outbox.SaveAsync(transaction.GetDbTransaction());
+            await outbox.SaveAsync(transaction.GetDbTransaction(), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception)
@@ -102,7 +103,6 @@ internal sealed partial class UnitOfWork(
         }
 
         // ADR 0039 y 0043: fuera del try, con el caso de uso ya confirmado: liberar lo publicado no lo deshace ni lo vuelve un error.
-        await outbox.ReleaseAsync();
         if (liveNotices is not null)
         {
             await liveNotices.ReleaseAsync();

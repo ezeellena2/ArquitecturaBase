@@ -130,7 +130,7 @@ internal static class HelpdeskClassificationRunner
             var accepted = await operations.SubmitAsync(operation, ct);
             if (accepted.IsFailure) throw QualificationRejections.Stop("helpdesk-classification-submit", accepted.Error);
             await ledger.SaveAsync(entry with { Phase = "accepted" }, ct);
-            outcome = await ObserveAsync(operations, operation, provider.GetRequiredService<TimeProvider>(), ct);
+            outcome = await ObserveAsync(operations, operation, provider.GetRequiredService<QualificationUpdates>(), ct);
             seconds = elapsed.Elapsed.TotalSeconds;
             measured = measurements.EndCase();
             technical = await provider.GetRequiredService<SafeTurnMetadata>().FindByRequestAsync(requester.UserId, operation.RequestId, ct);
@@ -153,17 +153,15 @@ internal static class HelpdeskClassificationRunner
 
     // The operation's content expires with the ticket's wait: one that outlives it ends expired, as in the app.
     private static async Task<AssistantOperationResponse> ObserveAsync(IAssistantOperations operations, AssistantOperationRequest operation,
-        TimeProvider clock, CancellationToken ct)
+        QualificationUpdates updates, CancellationToken ct)
     {
         AssistantOperationResponse? outcome = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(operation.Context.ActorUserId, operation.RequestId, ct))
         {
             var read = await operations.GetAsync(operation.Context, operation.RequestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop("helpdesk-classification-status", read.Error);
             outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
 
         return outcome is null || outcome.State is "pending" or "running" or "queued"

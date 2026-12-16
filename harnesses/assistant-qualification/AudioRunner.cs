@@ -10,7 +10,7 @@ internal sealed record AudioObservation(AssistantOperationResponse Result,TurnMe
     IReadOnlyList<CheckEvidence> Checks,MeasurementSnapshot Measurements);
 internal sealed class AudioRunner(IAssistantOperations operations,IPrivateFileStore files,IPermissionService permissions,
     IAiConnectionReader connections,SafeRunLedger ledger,SafeTurnMetadata metadata,QualificationCurrentUser currentUser,
-    TimeProvider clock,QualificationMeasurements measurements)
+    TimeProvider clock, QualificationUpdates updates,QualificationMeasurements measurements)
 {
     public async Task<AudioObservation> RunAsync(AudioCase testCase,QualificationActor actor,CancellationToken ct)
     {
@@ -98,13 +98,12 @@ internal sealed class AudioRunner(IAssistantOperations operations,IPrivateFileSt
             {Audio=new(key,fileName,contentType,bytes.LongLength,sha256,now.AddMinutes(15))},ct);
         if(accepted.IsFailure)throw QualificationRejections.Stop(phase+"-submit",accepted.Error);
         await ledger.SaveAsync(entry with{Phase="accepted"},ct);
-        AssistantOperationResponse? result=null;var deadline=clock.GetUtcNow().AddSeconds(240);
-        while(clock.GetUtcNow()<deadline)
+        AssistantOperationResponse? result=null;
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var observed=await operations.GetAsync(context,requestId,ct);
             if(observed.IsFailure)throw QualificationRejections.Stop(phase+"-status",observed.Error);
             result=observed.Value;if(result.State is not ("pending" or "running" or "queued"))break;
-            await Task.Delay(TimeSpan.FromSeconds(2),clock,ct);
         }
         if(result is null || result.State is "pending" or "running" or "queued")
             throw new TimeoutException("Retain the accepted audio request identity.");

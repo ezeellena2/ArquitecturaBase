@@ -84,6 +84,8 @@ public sealed class AuthenticationRegistrationTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 // Se lee de forma diferida (recién al crear un ApplicationDbContext): no hace falta una base real.
+                ["ConnectionStrings:rabbitmq"] = "amqp://localhost",
+                ["Messaging:Origin"] = Guid.NewGuid().ToString("N"),
                 ["ConnectionStrings:appdb"] = "Host=localhost;Database=unused;Username=unused;Password=unused",
             })
             .AddInMemoryCollection(settings ?? [])

@@ -13,20 +13,20 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW2): una respuesta de Flow que guarda el webhook despierta a su handler de Wolverine, sin un worker que la
+/// ADR 0050 (MW2): una respuesta de Flow que guarda el webhook despierta a su consumidor, sin un worker que la
 /// busque cada 30 s, aunque la entrada de texto esté apagada; si la vuelta pide otra enseguida, la hay, y dos avisos no corren sus
 /// vueltas a la vez (van en una cola secuencial). La vuelta es una
-/// sonda: lo que hace con cada respuesta lo prueban sus tests. Al arrancar (A1), una respuesta que quedó pendiente se procesa sin
-/// un webhook nuevo, con el servicio real y en una base propia.
+/// sonda. Cada prueba tiene su propia base porque la sonda cuenta todas las vueltas de la cola. Al arrancar (A1), el servicio real
+/// procesa una respuesta que quedó pendiente sin un webhook nuevo.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
 {
-    // Muy por debajo de la revisión de 30 s de Wolverine: el aviso sale en el acto.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -35,45 +35,47 @@ public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
     public async Task A_saved_flow_reply_wakes_its_handler_with_text_processing_off()
     {
         var probe = new FlowReplyProbe([null]);
-        await using var api = Api(probe);
+        await WithIsolatedApiAsync(probe, async api =>
+        {
+            await PostFlowReplyAsync(api);
 
-        await PostFlowReplyAsync(api);
-
-        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+        });
     }
 
     [Fact]
     public async Task A_round_that_asks_for_another_one_at_once_gets_it()
     {
         var probe = new FlowReplyProbe([TimeSpan.Zero, null]);
-        await using var api = Api(probe);
+        await WithIsolatedApiAsync(probe, async api =>
+        {
+            await PostFlowReplyAsync(api);
 
-        await PostFlowReplyAsync(api);
-
-        Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
+            Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
+        });
     }
 
     [Fact]
     public async Task Two_notices_never_run_their_rounds_at_the_same_time()
     {
         var probe = new FlowReplyProbe([null, null]) { Hold = new(TaskCreationOptions.RunContinuationsAsynchronously) };
-        await using var api = Api(probe);
+        await WithIsolatedApiAsync(probe, async api =>
+        {
+            await PostFlowReplyAsync(api);
+            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+            await PostFlowReplyAsync(api);
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
 
-        await PostFlowReplyAsync(api);
-        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        await PostFlowReplyAsync(api);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
-
-        Assert.Equal(1, probe.Rounds);
-        probe.Hold.SetResult();
-        Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        Assert.Equal(1, probe.MostAtOnce);
+            Assert.Equal(1, probe.Rounds);
+            probe.Hold.SetResult();
+            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+            Assert.Equal(1, probe.MostAtOnce);
+        });
     }
 
     [Fact]
     public async Task A_flow_reply_left_pending_is_processed_when_the_api_starts_without_a_new_webhook()
     {
-        // A base of its own: at startup the round reads every pending reply, and the collection's has those other tests leave.
         var connection = factory.NewDatabaseConnectionString("wa_flow_replies_startup");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
         try
@@ -104,20 +106,31 @@ public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
         }
         finally
         {
-            await DropDatabaseAsync(connection);
+            await ApiFactory.DeleteDatabaseAsync(connection);
         }
     }
 
-    private WebApplicationFactory<Program> Api(FlowReplyProbe probe) => factory.WithWebHostBuilder(builder => builder
-        .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
-        .UseSetting("WhatsApp:ProcessInboundInBackground", "false")
-        .ConfigureTestServices(services =>
+    private async Task WithIsolatedApiAsync(FlowReplyProbe probe, Func<WebApplicationFactory<Program>, Task> exercise)
+    {
+        var connection = factory.NewDatabaseConnectionString("wa_flow_replies");
+        await ApiFactory.CreateSchemaAsync(connection, Ct);
+        try
         {
-            services.Replace(ServiceDescriptor.Scoped<IWhatsAppFlowReplyRoundService>(_ => probe));
-            // Without the startup's notice: the collection's base keeps replies other tests leave pending, and these tests count the
-            // rounds of the webhook's.
-            services.Remove(services.Single(service => service.ImplementationType == typeof(WhatsAppFlowRepliesStartup)));
-        }));
+            await using var api = factory.WithWebHostBuilder(builder => builder
+                .UseSetting("ConnectionStrings:appdb", connection)
+                .UseSetting("WhatsApp:ProcessFlowsInBackground", "true")
+                .UseSetting("WhatsApp:ProcessInboundInBackground", "false")
+                .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Scoped<IWhatsAppFlowReplyRoundService>(_ => probe))));
+            await api.Services.SeedDatabaseAsync(Ct);
+            var startup = api.Services.GetServices<IHostedService>().OfType<WhatsAppFlowRepliesStartup>().Single();
+            await (startup.ExecuteTask ?? Task.CompletedTask).WaitAsync(Promptly, Ct);
+            await exercise(api);
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(connection);
+        }
+    }
 
     private async Task PostFlowReplyAsync(WebApplicationFactory<Program> api)
     {
@@ -170,15 +183,6 @@ public sealed class WhatsAppFlowRepliesPendingTests(ApiFactory factory)
         {
             return false;
         }
-    }
-
-    private static async Task DropDatabaseAsync(string connection)
-    {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
-        options.UseNpgsql(connection);
-        options.UseOpenIddict<Guid>();
-        await using var db = new ApplicationDbContext(options.Options);
-        await db.Database.EnsureDeletedAsync(Ct);
     }
 
     /// <summary>

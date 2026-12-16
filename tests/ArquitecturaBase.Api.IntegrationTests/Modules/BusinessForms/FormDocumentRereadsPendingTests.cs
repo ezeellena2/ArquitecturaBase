@@ -18,6 +18,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms.Documents;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -32,7 +33,7 @@ using Microsoft.Extensions.Hosting;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
 /// <summary>
-/// ADR 0039 (MW4, H12): publicar una versión con lectura de documentos o cerrar una operación de <c>forms-documents</c> publica
+/// ADR 0050 (MW4, H12): publicar una versión con lectura de documentos o cerrar una operación de <c>forms-documents</c> publica
 /// <see cref="FormDocumentRereadsPending"/> en su unidad de trabajo; un rollback no avisa; al arrancar se retoman las relecturas abiertas; y un
 /// documento cuyo paso lanza 3 veces seguidas queda excluido de forma durable en PostgreSQL sin trabar el resto de la propuesta ni otros pedidos
 /// de la misma persona.
@@ -133,7 +134,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_document_that_throws_three_times_in_a_row_is_excluded_durably_via_wolverine_without_blocking_other_documents_or_proposals()
+    public async Task A_document_that_throws_three_times_in_a_row_is_excluded_durably_via_rabbitmq_without_blocking_other_documents_or_proposals()
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
         var designer = await scenario.PersonAsync("Dora Diseña", DesignerPermissions, Ct);
@@ -142,7 +143,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         var poisonDocumentId = firstDocuments[0];
         var poisonThrows = 0;
 
-        await using var wolverineHost = scenario.Host.WithWebHostBuilder(builder => builder
+        await using var workerHost = scenario.Host.WithWebHostBuilder(builder => builder
             .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "true")
             .ConfigureTestServices(services =>
             {
@@ -155,7 +156,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
                 });
             }));
 
-        _ = wolverineHost.Server;
+        _ = workerHost.Server;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(Promptly);
@@ -167,7 +168,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         {
             while (true)
             {
-                var notices = await ScheduledNoticesAsync(wolverineHost.Services, timeout.Token);
+                var notices = await ScheduledNoticesAsync(workerHost.Services, timeout.Token);
                 var proposals = await scenario.DbAsync(db => db.Set<FormDocumentProposal>().AsNoTracking()
                     .Where(proposal => proposal.Id == firstProposalId || proposal.Id == secondProposalId).ToListAsync(timeout.Token));
                 first = proposals.Single(proposal => proposal.Id == firstProposalId);
@@ -194,7 +195,8 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
                         factory.Clock.Advance(wait);
                     }
 
-                    await wolverineHost.Services.GetRequiredService<Wolverine.IMessageBus>()
+                    await using var scope = workerHost.Services.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<StartupSignal>()
                         .PublishAsync(new FormDocumentRereadsPending());
                 }
 
@@ -248,9 +250,9 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
             scenario.Engine.Complete(designer, new(submitted.RequestId, "failed", null, provenance, "Ai.Assistant.Failed"));
         }
 
-        await using var wolverineHost = scenario.Host.WithWebHostBuilder(builder => builder
+        await using var workerHost = scenario.Host.WithWebHostBuilder(builder => builder
             .UseSetting("BusinessForms:DocumentRereadWorker:ProcessInBackground", "true"));
-        _ = wolverineHost.Server;
+        _ = workerHost.Server;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(Promptly);
@@ -510,8 +512,9 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
             .SqlQueryRaw<Guid>("""
-                SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%FormDocumentRereadsPending%'
+                SELECT id AS "Value" FROM dispatch.events
+                WHERE queue = 'form-document-rereads' AND attempt = 0 AND completed_at IS NULL AND published_at IS NOT NULL
+                    AND due_at > statement_timestamp()
                 """)
             .ToListAsync(cancellationToken);
     }

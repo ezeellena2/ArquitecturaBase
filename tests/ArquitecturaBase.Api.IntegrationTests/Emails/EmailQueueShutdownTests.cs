@@ -26,7 +26,7 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 
 /// <summary>
-/// N5, N8 y MW3 sobre la cola durable con Wolverine: apagar un host mientras un correo espera su reintento o mientras se conecta a un
+/// N5, N8 y MW3 sobre la cola durable con RabbitMQ: apagar un host mientras un correo espera su reintento o mientras se conecta a un
 /// servidor que no responde no pierde nada y la copia siguiente lo manda una sola vez; una invitación que no puede salir antes de vencer
 /// queda fallida; y una cuya fila venció sin noticias queda incierta.
 /// </summary>

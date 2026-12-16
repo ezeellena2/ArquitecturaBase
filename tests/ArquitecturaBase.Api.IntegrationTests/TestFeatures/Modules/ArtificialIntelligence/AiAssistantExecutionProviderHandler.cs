@@ -20,6 +20,7 @@ internal sealed class AiAssistantExecutionProviderHandler(AiProvider provider, s
     public List<ActivityTraceId?> Traces { get; } = [];
     /// <summary>I10: runs before answering the call with this number (from 1), as a connection that changes during it or a held call.</summary>
     public Func<int, Task>? BeforeAnswer { get; set; }
+    public Func<CancellationToken, Task>? HoldAnswer { get; set; }
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Traces.Add(Activity.Current?.TraceId);
@@ -33,6 +34,7 @@ internal sealed class AiAssistantExecutionProviderHandler(AiProvider provider, s
         var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
         using (json) Requests.Add(json.RootElement.Clone());
         if (BeforeAnswer is { } beforeAnswer) await beforeAnswer(Requests.Count);
+        if (HoldAnswer is { } hold) await hold(cancellationToken);
         if (FailWith is { } status)
             return new(status) { Content = new StringContent("{\"error\":{\"message\":\"private provider body\"}}", Encoding.UTF8, "application/json") };
         Assert.Equal("fictional-model", Requests[^1].GetProperty("model").GetString());

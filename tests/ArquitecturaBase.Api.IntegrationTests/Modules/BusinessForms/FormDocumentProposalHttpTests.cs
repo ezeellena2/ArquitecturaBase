@@ -72,6 +72,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         await FormReceivedDocumentContractCapture.WriteAsync(pending, "form-proposal-pending-es", Ct);
         Assert.Equal("pending", (await pending.ReadJsonAsync()).GetProperty("state").GetString());
+        Assert.Equal(217, (await pending.ReadJsonAsync()).GetProperty("turnTimeoutSeconds").GetInt32());
         Assert.Equal((HttpStatusCode.NotFound, "Forms.ReceivedDocument.ProposalNotFound"), (unknown.StatusCode, await CodeAsync(unknown)));
         Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
         // One submission: an interpretation of forms-documents, the designer as Actor without a Subject, in the request's own conversation,

@@ -27,7 +27,9 @@ using OpenIddict.Validation.AspNetCore;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
+using Microsoft.Extensions.Configuration;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Support;
 
@@ -58,7 +60,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     public const string AssetMarker = "export const marker = 'asset';";
 
     // La misma imagen que usa Aspire 13.6.5.
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18.3").Build();
+    private readonly PostgreSqlContainer _postgres;
+    private readonly RabbitScenario _rabbit = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Guid> _origins = new();
     private readonly RedisContainer _redis = new RedisBuilder("redis:8.6").Build();
 
     // Las claves de un despliegue, una vez por proceso. En «Testing» cada host generaba tres RSA (las dos efímeras de
@@ -71,8 +75,11 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     /// <summary>Raíz web de los tests: un SPA de mentira, para probar el fallback sin el build del front.</summary>
     private readonly string _webRoot = Directory.CreateTempSubdirectory("arquitecturabase-wwwroot").FullName;
 
-    public ApiFactory()
+    public ApiFactory() : this(new PostgreSqlBuilder("postgres:18.3").Build()) { }
+
+    internal ApiFactory(PostgreSqlContainer postgres)
     {
+        _postgres = postgres;
         // OpenIddict exige HTTPS y la cookie de Identity es Secure. Las redirecciones se leen, no se siguen.
         ClientOptions.BaseAddress = new Uri("https://localhost");
         ClientOptions.AllowAutoRedirect = false;
@@ -103,9 +110,12 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
             Database = prefix + "_" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture)[..8],
         }.ConnectionString;
 
+    internal Task StartContainersAsync(CancellationToken cancellationToken) =>
+        Task.WhenAll(_postgres.StartAsync(cancellationToken), _redis.StartAsync(cancellationToken), _rabbit.Broker.StartAsync(cancellationToken));
+
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
+        await StartContainersAsync(CancellationToken.None);
 
         await CreateSchemaAsync(ConnectionString, CancellationToken.None);
 
@@ -113,18 +123,24 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         await Services.SeedDatabaseAsync();
     }
 
-    /// <summary>
-    /// Crea la base y el esquema del modelo de TestDbContext, sin migraciones, antes de arrancar un host sobre ella: Wolverine
-    /// crea sus tablas al arrancar, y EnsureCreated, al ver tablas, ya no crearía las nuestras (ADR 0039). Las opciones son las
-    /// de producción que cambian el esquema: Npgsql y OpenIddict.
-    /// </summary>
-    public static async Task CreateSchemaAsync(string connectionString, CancellationToken cancellationToken)
+    // La API arranca después de migrar. El contexto de migración usa el modelo real, sin las tablas del arnés.
+    internal static ApplicationDbContext CreateMigrationContext(string connectionString) =>
+        new(DatabaseOptions(connectionString));
+
+    private static DbContextOptions<ApplicationDbContext> DatabaseOptions(string connectionString)
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>();
         options.UseNpgsql(connectionString);
         options.UseOpenIddict<Guid>();
+        return options.Options;
+    }
 
-        await using var schema = new TestDbContext(options.Options);
+    /// <summary>
+    /// Crea el modelo de prueba y las piezas SQL que EF no genera mediante EnsureCreated.
+    /// </summary>
+    public static async Task CreateSchemaAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        await using var schema = new TestDbContext(DatabaseOptions(connectionString));
         await EnsureTestSchemaAsync(schema, cancellationToken);
     }
 
@@ -141,11 +157,7 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
             NpgsqlConnection.ClearPool(pooled);
         }
 
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
-        options.UseNpgsql(connectionString);
-        options.UseOpenIddict<Guid>();
-
-        await using var schema = new TestDbContext(options.Options);
+        await using var schema = new TestDbContext(DatabaseOptions(connectionString));
         await schema.Database.EnsureDeletedAsync();
     }
 
@@ -154,7 +166,9 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         var created = await schema.Database.EnsureCreatedAsync(cancellationToken);
         if (created)
         {
+            await RabbitScenario.InstallAsync(schema.Database.GetConnectionString()!, cancellationToken);
             foreach (var module in ApiTestModules.All) await module.ConfigureSchemaAsync(schema, cancellationToken);
+            if (schema is TestDbContext { Startup: { } startup }) await startup.StartAsync(cancellationToken);
         }
         return created;
     }
@@ -164,6 +178,7 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
         await _redis.DisposeAsync();
+        await _rabbit.DisposeAsync();
 
         Directory.Delete(_webRoot, recursive: true);
     }
@@ -257,6 +272,7 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         // "Testing": no aplica migraciones, no siembra al arrancar ni mapea OpenAPI (DatabaseInitialization y Program.cs).
         // El seed lo corre InitializeAsync de acá, después de crear el esquema.
         builder.UseEnvironment("Testing");
+        _rabbit.Configure(builder);
 
         // La registración del DbContext de producción lee la cadena de conexión de acá.
         builder.UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", _postgres.GetConnectionString());
@@ -325,8 +341,24 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
             // Permite que AsyncLocal (SqlCommandCounterInterceptor) cruce HttpClient -> TestServer en el mismo flujo async.
             services.Configure<TestServerOptions>(options => options.PreserveExecutionContext = true);
 
-            // Primero de todos: la base tiene que existir cuando arranca Wolverine (ADR 0039).
-            services.Insert(0, ServiceDescriptor.Singleton<IHostedService, DatabaseBeforeWolverine>());
+            // WithWebHostBuilder puede cambiar la base después de ConfigureWebHost. Elegir su origen
+            // con la conexión final para que un host de prueba no consuma mensajes de otra base.
+            services.Replace(ServiceDescriptor.Singleton(provider =>
+            {
+                var configuration = provider.GetRequiredService<IConfiguration>();
+                var connection = configuration.GetConnectionString(InfrastructureSetup.DatabaseConnectionName)!;
+                var database = new NpgsqlConnectionStringBuilder(connection).Database!;
+                var origin = _origins.GetOrAdd(database, _ => Guid.NewGuid());
+                return new DispatchStore(connection, origin, provider.GetServices<DispatchRoute>(), TimeProvider.System,
+                    provider.GetServices<ArquitecturaBase.Infrastructure.Jobs.ScheduleInput>());
+            }));
+
+            // Algunos tests de migraciones abren un host antes de crear las tablas.
+            var dispatch = services.Single(service => service.ServiceType == typeof(IHostedService)
+                && service.ImplementationFactory?.Method.ReturnType == typeof(RabbitDispatch));
+            services.AddSingleton<TestDispatchStartup>();
+            services[services.IndexOf(dispatch)] = ServiceDescriptor.Singleton<IHostedService>(provider =>
+                provider.GetRequiredService<TestDispatchStartup>());
 
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
@@ -349,13 +381,20 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
             // Mismas opciones que producción (Npgsql, interceptores, OpenIddict); solo cambia el tipo de contexto,
             // que suma la tabla de Widgets.
             services.Replace(ServiceDescriptor.Scoped<ApplicationDbContext>(serviceProvider =>
-                new TestDbContext(serviceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>())));
+                new TestDbContext(serviceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>())
+                {
+                    Startup = serviceProvider.GetRequiredService<TestDispatchStartup>(),
+                }));
 
             services.AddApplicationValidatorsFromAssembly(typeof(ApiFactory).Assembly);
             services.AddScoped<IWidgetTestService, WidgetTestService>();
             services.AddSingleton<TestFeatures.Messaging.WidgetTouchedProbe>();
-            services.ConfigureWolverine(wolverine =>
-                wolverine.Discovery.IncludeType<TestFeatures.Messaging.WidgetTouchedHandler>());
+            services.AddNotification<WidgetTouched, WidgetTouchedHandler>("widget-touched", true,
+                static (handler, message, _) =>
+                {
+                    handler.Handle(message);
+                    return Task.CompletedTask;
+                });
             services.AddControllers().ConfigureApplicationPartManager(parts =>
                 parts.ApplicationParts.Add(new TestControllerApplicationPart()));
 

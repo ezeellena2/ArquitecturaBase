@@ -17,7 +17,7 @@ internal sealed class WhatsAppFlowReplyRoundService(
 {
     /// <summary>
     /// El primer reintento de una respuesta que falló (H11), y cuándo se mira de nuevo una que sigue vencida después de una vuelta
-    /// sin lote lleno, sin girar en el acto: la revisión de Wolverine.
+    /// sin lote lleno, sin girar en el acto: el reintento de la ronda.
     /// </summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 

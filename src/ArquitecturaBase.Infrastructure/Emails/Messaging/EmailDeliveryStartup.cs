@@ -4,12 +4,12 @@ using ArquitecturaBase.Application.Models.Emails;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Emails.Messaging;
 
 /// <summary>
-/// Al arrancar, si hay algún correo pendiente o esperando reintento en <c>QueuedDeliveries</c>, publica un aviso para que Wolverine lo
+/// Al arrancar, si hay algún correo pendiente o esperando reintento en <c>QueuedDeliveries</c>, publica un aviso para que RabbitMQ lo
 /// retome o programe su próxima vuelta (ADR 0039, MW3). Cubre lo que un apagado devolvió antes del cuerpo o lo que quedó esperando su
 /// reintento.
 /// </summary>
@@ -37,7 +37,7 @@ internal sealed partial class EmailDeliveryStartup(
                 stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new EmailDeliveryPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new EmailDeliveryPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

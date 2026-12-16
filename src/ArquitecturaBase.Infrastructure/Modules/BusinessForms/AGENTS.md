@@ -4,7 +4,7 @@ Adaptadores del módulo opcional de formularios: implementan los puertos de `App
 
 - `Persistence/`: configuraciones EF, lectores, repositorios, `FormAdvisoryLockKeys` y el seed de presentación de versiones ([guía](Persistence/AGENTS.md)).
 - `Caching/`: `FormSettingsCache` (`settings:forms:v1`, TTL 300 s, descarte post-commit y caída a PostgreSQL).
-- `Workers/` y `Messaging/`: publicación, acciones y relectura por Wolverine, más catálogos y purgas ([guía](Workers/AGENTS.md)).
+- `Workers/` y `Messaging/`: publicación, acciones y relectura por RabbitMQ, más catálogos y purgas ([guía](Workers/AGENTS.md)).
 - `Pdf/`: renderer de la copia fija y del preview del diseño ([guía](Pdf/AGENTS.md)).
 - `Security/`: Data Protection de comprobantes de guardado y de ticket de chequeo y manifiesto de publicación.
 - `Export/`: `StreamingOpenXmlFormWorkbookWriter` escribe el XLSX de respuestas por renglón en un temporal que se elimina al cerrar la descarga. `ClosedXmlFormWorkbookWriter` escribe los catálogos. Los dos aplican formato Excel por tipo o por celda, ancho medido con tope y el tono de la planilla.

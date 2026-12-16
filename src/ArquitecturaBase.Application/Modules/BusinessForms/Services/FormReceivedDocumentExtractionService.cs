@@ -124,7 +124,8 @@ internal sealed class FormReceivedDocumentExtractionService(FormReceivedDocument
         var refused = found.IsFailure && found.Error.Type == ErrorType.Forbidden;
         if (found.IsFailure && !refused && found.Error.Type != ErrorType.NotFound) return EngineError(found.Error);
         var operation = found.IsSuccess ? found.Value : null;
-        if (operation is { State: "pending" or "running" }) return Pending(requestId);
+        if (operation is { State: "pending" or "running" })
+            return Pending(requestId) with { TurnTimeoutSeconds = operation.TurnTimeoutSeconds };
         // F31: a «not found» of the engine proves nothing (its turn may still run): the request stays reading until its own expiry.
         if (operation is null && !refused && row.ExtractionRequestedAtUtc is { } requestedAt
             && clock.GetUtcNow().UtcDateTime < requestedAt.AddDays(FormReceivedDocumentExtractionPolicy.ContentDays)) return Pending(requestId);

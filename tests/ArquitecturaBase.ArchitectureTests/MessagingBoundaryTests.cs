@@ -4,22 +4,18 @@ using ArquitecturaBase.ArchitectureTests.Support;
 
 namespace ArquitecturaBase.ArchitectureTests;
 
-/// <summary>
-/// ADR 0039: Wolverine entra sólo por el outbox de la unidad de trabajo. Sólo <c>MessageOutbox</c> se suma a la transacción y
-/// libera lo guardado; nada confirma por su cuenta; Wolverine se nombra sólo en las carpetas Messaging y en los registros
-/// de Infrastructure; y un handler es un adaptador cuyo mensaje lleva sólo ids. Las reglas leen el IL y los tipos de
-/// Application, Infrastructure y Api. Los casos de control están en MessagingBoundaryControls.
-/// </summary>
+/// <summary>La unidad de trabajo persiste los mensajes y sólo Infrastructure/Messaging usa el cliente AMQP.</summary>
 public sealed class MessagingBoundaryTests
 {
+    [Fact]
+    public void RabbitMQ_is_the_only_message_transport_in_the_application()
+    {
+        var references = Production.SelectMany(assembly => assembly.GetReferencedAssemblies()).Select(name => name.Name).ToArray();
+        Assert.Contains("RabbitMQ.Client", references);
+        Assert.DoesNotContain(references, name => name?.StartsWith("Wolverine", StringComparison.Ordinal) == true);
+    }
+
     private const string Outbox = "ArquitecturaBase.Infrastructure.Messaging.MessageOutbox";
-
-    // Sumarse a una transacción y liberar lo guardado es del outbox: en otro lado liberaría una sola vez por scope, o fuera
-    // de la unidad de trabajo (AB-293, H1).
-    private static readonly string[] OutboxOnly = ["EnlistInOutbox", "EnlistInOutboxAsync", "FlushOutgoingMessagesAsync"];
-
-    // Confirman por su cuenta: el único límite es IUnitOfWork (ADR 0001).
-    private static readonly string[] SelfCommitting = ["SaveChangesAndFlushMessagesAsync", "AutoApplyTransactions"];
 
     private static readonly Assembly[] Production =
     [
@@ -29,49 +25,25 @@ public sealed class MessagingBoundaryTests
     ];
 
     [Fact]
-    public void Only_the_outbox_enlists_in_a_transaction_and_releases_messages()
+    public void Only_the_unit_of_work_flushes_the_outbox()
     {
         var calls = Production.SelectMany(CallSites.Calls)
-            .Where(call => IsWolverine(call.DeclaringType) && OutboxOnly.Contains(call.Method))
-            .ToList();
-
-        // Si no viera al outbox, la regla pasaría en silencio.
-        Assert.Contains(calls, call => call.Owner == Outbox);
-        Assert.Empty(calls.Where(call => call.Owner != Outbox).Select(call => $"{call.Owner}: {call.Method}").Distinct());
+            .Where(call => call.DeclaringType == Outbox && call.Method == "SaveAsync")
+            .ToArray();
+        Assert.NotEmpty(calls);
+        Assert.All(calls, call => Assert.Equal("ArquitecturaBase.Infrastructure.Persistence.UnitOfWork", call.Owner));
     }
 
     [Fact]
-    public void Nothing_commits_messages_on_its_own()
+    public void Only_messaging_uses_the_broker_client()
     {
-        var calls = Production.SelectMany(CallSites.Calls)
-            .Where(call => SelfCommitting.Contains(call.Method))
-            .Select(call => $"{call.Owner}: {call.Method}");
-
-        var transactional = Production.SelectMany(assembly => assembly.GetTypes())
-            .SelectMany(type => type
-                .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                .Cast<MemberInfo>()
-                .Prepend(type))
-            .Where(member => member.CustomAttributes.Any(attribute =>
-                attribute.AttributeType.Name == "TransactionalAttribute" && IsWolverine(attribute.AttributeType.FullName ?? "")))
-            .Select(member => $"{member.DeclaringType?.FullName ?? member.Name}: [Transactional]");
-
-        Assert.Empty(calls.Concat(transactional).Distinct());
-    }
-
-    [Fact]
-    public void Wolverine_is_named_only_by_messaging_and_registrations()
-    {
-        // Sólo nuestro código: el generador de JasperFx emite su propio tipo (JasperFx.Generated) en el ensamblado.
         var owners = Production.SelectMany(CallSites.TypeUses)
-            .Where(use => IsWolverine(use.Type) && use.Owner.StartsWith("ArquitecturaBase.", StringComparison.Ordinal))
+            .Where(use => use.Type.StartsWith("RabbitMQ.Client.", StringComparison.Ordinal))
             .Select(use => use.Owner)
             .Distinct(StringComparer.Ordinal)
             .ToList();
-
-        // Un servicio, repositorio o controller que inyectara el bus publicaría fuera de la unidad de trabajo.
-        Assert.Contains(Outbox, owners);
-        Assert.DoesNotContain(owners, owner => !NamesWolverineByDesign(owner));
+        Assert.Contains("ArquitecturaBase.Infrastructure.Messaging.RabbitDispatch", owners);
+        Assert.All(owners, owner => Assert.StartsWith("ArquitecturaBase.Infrastructure.Messaging.", owner, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -89,20 +61,12 @@ public sealed class MessagingBoundaryTests
         Assert.Empty(HandlerProblems(Assembly.Load("ArquitecturaBase.Infrastructure")));
     }
 
-    private static bool IsWolverine(string type) =>
-        type.StartsWith("Wolverine.", StringComparison.Ordinal) || type.StartsWith("JasperFx.", StringComparison.Ordinal);
-
-    // El outbox y su registro, en Infrastructure/Messaging, y el registro de cada área, que suma sus handlers.
-    private static bool NamesWolverineByDesign(string owner) =>
-        owner.StartsWith("ArquitecturaBase.Infrastructure.", StringComparison.Ordinal)
-        && (owner.Contains(".Messaging.", StringComparison.Ordinal) || owner.EndsWith("Registration", StringComparison.Ordinal));
-
     private static IEnumerable<(string Handler, string Problem)> HandlerProblems(Assembly assembly) =>
         assembly.GetTypes()
             .Where(IsHandler)
             .SelectMany(handler => Problems(handler).Select(problem => (handler.FullName!, problem)));
 
-    // Un handler de Wolverine vive en una carpeta Messaging y se llama *Handler (ADR 0039).
+    // Un handler de mensajes vive en una carpeta Messaging y se llama *Handler (ADR 0039).
     private static bool IsHandler(Type type) =>
         type.IsClass
         && type.Name.EndsWith("Handler", StringComparison.Ordinal)

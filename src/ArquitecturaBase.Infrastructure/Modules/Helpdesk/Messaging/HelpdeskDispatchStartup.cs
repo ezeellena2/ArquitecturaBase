@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk.Messaging;
 
 /// <summary>
-/// Al arrancar con Soporte prendido, si quedó algún pedido o respuesta sin enviar, publica un aviso para que Wolverine lo retome o
+/// Al arrancar con Soporte prendido, si quedó algún pedido o respuesta sin enviar, publica un aviso para que el consumidor lo retome o
 /// programe su próximo intento (ADR 0039, MW5).
 /// </summary>
 internal sealed partial class HelpdeskDispatchStartup(
@@ -32,7 +32,7 @@ internal sealed partial class HelpdeskDispatchStartup(
                 .FindNextDueAtAsync(ClassificationWait, stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new HelpdeskDispatchesPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new HelpdeskDispatchesPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

@@ -27,7 +27,7 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 
 /// <summary>
-/// ADR 0039 (MW3) sobre Wolverine, PostgreSQL y SMTP reales/simulados:
+/// ADR 0050 (MW3) sobre RabbitMQ, PostgreSQL y SMTP reales/simulados:
 /// (1) código de ingreso e invitación salen al confirmar, y un rollback no manda nada;
 /// (2) falla SMTP transitoria reprograma sin duplicar, 5xx cierra definitivo y corte durante el cuerpo deja la invitación incierta sin
 /// reenviar nunca;
@@ -35,7 +35,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 /// (4) si el host se apaga antes del cuerpo, el envío vuelve a pendiente y el arranque siguiente lo manda una sola vez.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
-public sealed class EmailDeliveryWolverineTests(ApiFactory factory)
+public sealed class EmailDeliveryRabbitTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -287,7 +287,7 @@ public sealed class EmailDeliveryWolverineTests(ApiFactory factory)
         int retryDelaySeconds = 2,
         int resendCooldownSeconds = 0)
     {
-        var connection = factory.NewDatabaseConnectionString("email_wolverine");
+        var connection = factory.NewDatabaseConnectionString("email_rabbit");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
         var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)

@@ -67,7 +67,7 @@ internal sealed class AiAssistantOperations(IAiConnectionReader connectionReader
             var audio = mapped.Value.NormalizedRecording ?? (captured.Value.Purpose == AiAssistantPurpose.NormalizeAudio
                 ? AiAssistantAudioPolicy.ReadDescriptor(mapped.Value.Question) : null);
             return new AssistantOperationResponse(requestId, mapped.Value.State, mapped.Value.ObservedProposal, provenance, row.FailureCode)
-                { NormalizedAudio = mapped.Value.NormalizedAudio, Audio = audio, DocumentReading = mapped.Value.DocumentReading, Document = document,
+                { TurnTimeoutSeconds = submissions.TurnTimeoutSeconds, NormalizedAudio = mapped.Value.NormalizedAudio, Audio = audio, DocumentReading = mapped.Value.DocumentReading, Document = document,
                     Proposals = mapped.Value.ObservedProposals };
         });
 

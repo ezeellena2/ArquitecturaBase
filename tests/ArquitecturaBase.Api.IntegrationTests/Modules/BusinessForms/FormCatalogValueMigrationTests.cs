@@ -21,9 +21,7 @@ public sealed class FormCatalogValueMigrationTests(ApiFactory factory)
     public async Task Legacy_catalogs_and_captured_rows_survive_up_down_and_a_real_http_code_swap()
     {
         var connection = factory.NewDatabaseConnectionString("catalog_values_history");
-        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", connection));
-        await using var scope = host.Services.CreateAsyncScope();
-        await using var db = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        await using var db = ApiFactory.CreateMigrationContext(connection);
         var migrator = db.GetService<IMigrator>();
         try
         {
@@ -63,6 +61,8 @@ public sealed class FormCatalogValueMigrationTests(ApiFactory factory)
             // exactly as it was, with that column null.
             Assert.Equal(await WithNullDocumentReadingAsync(db, original), await FormCatalogValueMigrationFixture.HistoricalRowsAsync(db, Ct));
 
+            await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", connection));
+            await using var scope = host.Services.CreateAsyncScope();
             var actor = await FormCatalogValueMigrationFixture.CreateOperatorAsync(scope.ServiceProvider, Ct);
             using var client = host.CreateClient();
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, actor.ToString());

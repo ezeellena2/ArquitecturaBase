@@ -41,7 +41,7 @@ public sealed class ProductionStartupTests(ApiFactory factory)
     public async Task Starting_in_production_seeds_a_migrated_empty_database_and_starting_again_duplicates_nothing()
     {
         var connectionString = factory.NewDatabaseConnectionString("production");
-        await using var dbContext = CreateDbContext(connectionString);
+        await using var dbContext = ApiFactory.CreateMigrationContext(connectionString);
 
         try
         {
@@ -75,7 +75,7 @@ public sealed class ProductionStartupTests(ApiFactory factory)
     {
         // Una base que no existe: nadie corrió el bundle. EF la cuenta como una base con todas las migraciones pendientes.
         var connectionString = factory.NewDatabaseConnectionString("unmigrated");
-        await using var dbContext = CreateDbContext(connectionString);
+        await using var dbContext = ApiFactory.CreateMigrationContext(connectionString);
 
         try
         {
@@ -133,16 +133,6 @@ public sealed class ProductionStartupTests(ApiFactory factory)
         .UseSetting("Caching:KeyPrefix", "production-startup-tests")
         .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Scoped<ApplicationDbContext>(serviceProvider =>
             new ApplicationDbContext(serviceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>())))));
-
-    /// <summary>Un contexto propio, fuera del host: migra antes de arrancarlo y revisa lo que dejó.</summary>
-    private static ApplicationDbContext CreateDbContext(string connectionString)
-    {
-        // UseOpenIddict devuelve el builder no genérico: las opciones tipadas salen del builder original.
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>();
-        options.UseNpgsql(connectionString).UseOpenIddict<Guid>();
-
-        return new ApplicationDbContext(options.Options);
-    }
 
     /// <summary>Admin con todos los permisos y User, una fila de ajustes, el scope "api" y el cliente "web", una vez cada uno.</summary>
     private async Task AssertSeededOnceAsync(ApplicationDbContext dbContext)

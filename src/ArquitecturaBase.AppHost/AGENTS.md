@@ -1,6 +1,6 @@
 # AppHost: entorno local con Aspire
 
-Orquesta PostgreSQL, Redis, Api y el front del repo vecino. Las referencias inyectan conexiones y endpoints; `WaitFor` ordena el arranque.
+Orquesta PostgreSQL, Redis, RabbitMQ, Api y el front del repo vecino. Las referencias inyectan conexiones y endpoints. `WaitFor` ordena el arranque. Conservá el origen y volumen de RabbitMQ entre arranques y seguí la [guía de corte](../../docs/guides/mensajeria-rabbitmq.md) antes de conectar instalaciones existentes.
 
 ## Al modificar
 

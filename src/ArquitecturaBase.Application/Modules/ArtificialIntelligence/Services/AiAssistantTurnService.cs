@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 /// </summary>
 internal sealed class AiAssistantTurnService(IAiAssistantTurnRunner runner, IAiAssistantReader reader) : IAiAssistantTurnService
 {
-    /// <summary>Cuándo se mira de nuevo si no se pudo tomar ningún turno: la revisión de Wolverine.</summary>
+    /// <summary>Cuándo se mira de nuevo si no se pudo tomar ningún turno: el reintento de la ronda.</summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
     public async Task<TimeSpan?> ProcessNextAsync(CancellationToken cancellationToken)

@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messaging;
 
@@ -22,7 +22,7 @@ internal sealed partial class AiAssistantStartup(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Wolverine tiene que haber arrancado: se espera a que arranque el host entero.
+        // El arranque espera a que el host complete el registro de servicios.
         if (!await StartedAsync(stoppingToken))
         {
             return;
@@ -32,7 +32,7 @@ internal sealed partial class AiAssistantStartup(
         {
             await using var scope = scopes.CreateAsyncScope();
             var pending = await scope.ServiceProvider.GetRequiredService<IAiAssistantReader>().CountPendingAsync(stoppingToken);
-            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+            var bus = scope.ServiceProvider.GetRequiredService<StartupSignal>();
             for (var lane = 0; lane < Math.Min(pending, options.Value.Limits.RunningCapacity); lane++)
             {
                 await bus.PublishAsync(new AiAssistantTurnPending(Guid.Empty));

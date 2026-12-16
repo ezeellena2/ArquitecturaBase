@@ -8,6 +8,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 /// </summary>
 public interface IWhatsAppMessageReader
 {
+    /// <summary>Tras un SKIP LOCKED distingue el contacto ocupado del que ya no existe.</summary>
+    Task<bool> ExistsContactAsync(Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>
     /// El último estado de entrega que avisó Meta del mensaje saliente <paramref name="waMessageId"/>; null si no hay un
     /// saliente guardado con ese id o Meta todavía no avisó nada. Un entrante con el mismo id no cuenta.

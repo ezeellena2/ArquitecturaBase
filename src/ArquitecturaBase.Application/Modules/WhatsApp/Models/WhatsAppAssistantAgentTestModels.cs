@@ -14,7 +14,7 @@ public sealed record StartWhatsAppAssistantAgentTestRequest(Guid RequestId, Guid
     public override string ToString() => "StartWhatsAppAssistantAgentTestRequest { Content = [REDACTED] }";
 }
 
-public sealed record WhatsAppAssistantAgentTestAcceptedResponse(Guid RequestId, string State);
+public sealed record WhatsAppAssistantAgentTestAcceptedResponse(Guid RequestId, string State, int? TurnTimeoutSeconds = null);
 
 /// <summary>What the assistant would do: pending, completed with its actions in order, or failed with the code of why.</summary>
 public sealed record WhatsAppAssistantAgentTestResponse(Guid RequestId, string State, string? FailureCode,

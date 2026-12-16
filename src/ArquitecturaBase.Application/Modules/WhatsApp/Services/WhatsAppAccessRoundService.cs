@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// <summary>
 /// La vuelta de la cola de acceso de WhatsApp (ADR 0039, MW3): manda el siguiente código, invitación u orientación listo y dice cuándo
 /// hace falta otra. El ritmo de 6 s de Meta (<see cref="ShortWait"/>) espera acá en memoria una sola vez por paso y vuelve enseguida;
-/// una espera mayor vuelve como un plazo que el handler programa en Wolverine. Una falla sigue de largo: la sanea la guarda única de Wolverine (H10).
+/// una espera mayor vuelve como un plazo que el handler programa en RabbitMQ. Una falla sigue de largo: la sanea el consumidor (H10).
 /// </summary>
 internal sealed class WhatsAppAccessRoundService(
     IWhatsAppAccessProcessor processor,

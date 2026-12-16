@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 
 /// <summary>
-/// Al arrancar, si quedaron propuestas con documentos por releer o extracciones de relectura por aplicar, publica un aviso para que Wolverine
+/// Al arrancar, si quedaron propuestas con documentos por releer o extracciones de relectura por aplicar, publica un aviso para que RabbitMQ
 /// las retome o programe su próxima vuelta (ADR 0039, MW4).
 /// </summary>
 internal sealed partial class FormDocumentRereadStartup(
@@ -33,7 +33,7 @@ internal sealed partial class FormDocumentRereadStartup(
             var rereading = due is null ? await reader.ListRereadingDocumentIdsAsync(1, stoppingToken) : [];
             if (due is not null || rereading.Count > 0)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new FormDocumentRereadsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new FormDocumentRereadsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

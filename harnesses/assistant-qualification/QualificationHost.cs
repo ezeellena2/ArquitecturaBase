@@ -130,6 +130,7 @@ internal static partial class QualificationHost
         builder.Services.AddScoped<FormLoadRunner>();
         builder.Services.RemoveAll<IPrivateFileStore>();
         builder.Services.AddSingleton<IPrivateFileStore>(_ => new QualificationPrivateFiles(Path.Combine(settings.OutputDirectory, "private-audio")));
+        builder.Services.AddSingleton<QualificationUpdates>();
         builder.Services.AddScoped<StatusRunner>();
         builder.Services.AddScoped<SafeTurnMetadata>();
         // Leave the real AI hosted worker + retention worker registered. Do not resolve the internal coordinator.
@@ -161,6 +162,9 @@ internal static partial class QualificationHost
         {
             ["ConnectionStrings:appdb"] = settings.EvaluationConnectionString,
             ["ConnectionStrings:cache"] = settings.RedisConnectionString,
+            ["ConnectionStrings:rabbitmq"] = settings.RabbitMqConnectionString,
+            ["Messaging:Origin"] = settings.Origin.ToString("D"),
+            ["ArtificialIntelligence:Assistant:ProcessInBackground"] = "true",
             ["Caching:KeyPrefix"] = "AssistantQualification:" + settings.RunId,
             ["Authentication:Issuer"] = "https://qualification.example.invalid",
             ["Seed:AdminEmail"] = "unused-admin@example.invalid",

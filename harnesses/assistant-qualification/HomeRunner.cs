@@ -25,7 +25,7 @@ internal sealed record HomeDocumentObservation(Guid RequestId, AiAssistantDocume
     IReadOnlyList<CheckEvidence> Checks, MeasurementSnapshot Measurements);
 
 internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssistantService assistant,
-    IAiConnectionReader connections, SafeTurnMetadata metadata, SafeRunLedger ledger, TimeProvider clock, QualificationMeasurements measurements,
+    IAiConnectionReader connections, SafeTurnMetadata metadata, SafeRunLedger ledger, QualificationUpdates updates, QualificationMeasurements measurements,
     IEnumerable<IAssistantCapabilitySource> sources, IAiAssistantAudioService audioService, IAiAssistantFileTurnService fileTurns,
     IStructuredAttachmentReader attachments, IAiAssistantDocumentService documents, IAssistantOperations operations, IUserReader users)
 {
@@ -59,14 +59,12 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         if (accepted.IsFailure) throw QualificationRejections.Stop("home-audio-submit", accepted.Error);
         await ledger.SaveAsync(entry with { Phase = "accepted" }, cancellationToken);
         AiAssistantAudioResponse? result = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(actor.UserId, requestId, cancellationToken))
         {
             var observed = await audioService.GetAsync(requestId, testCase.Culture, cancellationToken);
             if (observed.IsFailure) throw QualificationRejections.Stop("home-audio-status", observed.Error);
             result = observed.Value;
             if (result.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(result.PollingAfterSeconds, 1, 30)), clock, cancellationToken);
         }
         if (result is null || result.State is "pending" or "running" or "queued")
             throw new TimeoutException("Retain the accepted Home audio request identity.");
@@ -100,13 +98,13 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         if (accepted.IsFailure) throw QualificationRejections.Stop("home-document-submit", accepted.Error);
         await ledger.SaveAsync(entry with { Phase = "accepted" }, cancellationToken);
         var result = accepted.Value;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (result.State is "pending" or "running" or "queued" && clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(actor.UserId, requestId, cancellationToken))
         {
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(result.PollingAfterSeconds, 1, 30)), clock, cancellationToken);
+            if (result.State is not ("pending" or "running" or "queued")) break;
             var observed = await documents.GetAsync(requestId, testCase.Culture, cancellationToken);
             if (observed.IsFailure) throw QualificationRejections.Stop("home-document-status", observed.Error);
             result = observed.Value;
+            if (result.State is not ("pending" or "running" or "queued")) break;
         }
         if (result.State is "pending" or "running" or "queued")
             throw new TimeoutException("Retain the accepted Home document request identity.");
@@ -183,17 +181,15 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         await ledger.SaveAsync(new(testCase.Id, requestId, actor.UserId, accepted.Value.ConversationId,
             accepted.Value.ConversationRevision, "accepted"), cancellationToken);
         AiAssistantTurnResponse? result = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(actor.UserId, requestId, cancellationToken))
         {
             var observed = await assistant.GetTurnAsync(requestId, cancellationToken);
             if (observed.IsFailure) throw QualificationRejections.Stop("home-status", observed.Error);
             result = observed.Value;
             if (result.State is not ("pending" or "running")) break;
-            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(result.PollingAfterSeconds, 1, 30)), clock, cancellationToken);
         }
         if (result is null || result.State is "pending" or "running")
-            throw new TimeoutException("Qualification polling deadline elapsed; retain the request ledger.");
+            throw new TimeoutException("Qualification deadline elapsed; retain the request ledger.");
         var technical = await metadata.FindAsync(result.TurnId, cancellationToken);
         var observedTools = technical.Capabilities.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var evidenceIds = result.Evidences.Select(item => item.Id).ToHashSet();

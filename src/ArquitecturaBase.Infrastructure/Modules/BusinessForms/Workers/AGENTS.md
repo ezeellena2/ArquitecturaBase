@@ -1,6 +1,6 @@
 # Workers y Messaging: publicación, acciones, relectura, purga y catálogos
 
-Procesadores de pasos de Infrastructure, handlers de Wolverine (`../Messaging/`) y hosts de retención/catálogos del módulo. La reserva, la decisión de estados, cuándo reprogramar (`TimeSpan?`) y el guardado pertenecen a los servicios de Application (`*RoundService`), y el efecto externo a los canales neutrales.
+Procesadores de pasos de Infrastructure, handlers de RabbitMQ (`../Messaging/`) y hosts de retención/catálogos del módulo. La reserva, la decisión de estados, cuándo reprogramar (`TimeSpan?`) y el guardado pertenecen a los servicios de Application (`*RoundService`), y el efecto externo a los canales neutrales.
 
 - `FormPublicationProcessor` + `FormPublicationsPendingHandler` y `FormPublicationStartup` (`BusinessForms:PublicationWorker:ProcessInBackground`, cola secuencial `form-publications`, MW4): reserva la siguiente operación vencida y la lleva por reserva → despacho a los canales (`IFormPublicationChannelDispatchService`) → completado; también despierta por `IStructuredFormPublicationSignal` cuando un canal avanza.
 - `FormActionProcessor` + `FormActionsPendingHandler` y `FormActionStartup` (`BusinessForms:ActionWorker:ProcessInBackground`, cola secuencial `form-actions`, MW4): drena lotes de hasta 100 runs listos, cada uno con reserva, efecto (`IFormActionEffectService`), confirmación y aviso inmediato si frena su regla (`FormActionStallService`), y programa la próxima consulta pendiente; también despierta por `IStructuredRecordActionSignal`.

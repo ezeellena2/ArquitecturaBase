@@ -13,6 +13,8 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
     IAiConnectionReader connectionReader, AiAssistantAccessGuard guard, IAiConversationProtector protector,
     IAiAssistantRequestFingerprint fingerprint, AiAssistantLimits limits, AiAssistantResponsePolicy responsePolicy)
 {
+    internal int TurnTimeoutSeconds => limits.TurnTimeoutSeconds;
+
     public Task<Result<AiAssistantTurnAcceptedResponse>> AcceptAsync(Guid userId, SubmitAiAssistantTurnRequest request, CancellationToken ct) =>
         AcceptCoreAsync(userId, request, null, ct);
 
@@ -26,7 +28,7 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
     public async Task<Result<AssistantOperationAcceptedResponse>> AcceptAsync(AssistantOperationRequest request, CancellationToken ct)
     {
         var result = await AcceptCoreAsync(request.Context.ActorUserId, null, request, ct);
-        return result.IsFailure ? result.Error : new AssistantOperationAcceptedResponse(result.Value.RequestId, result.Value.State);
+        return result.IsFailure ? result.Error : new AssistantOperationAcceptedResponse(result.Value.RequestId, result.Value.State, limits.TurnTimeoutSeconds);
     }
 
     public async Task<Result> CancelAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)

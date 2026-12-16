@@ -193,7 +193,7 @@ public sealed class WhatsAppAccessProcessorTests
     }
 
     [Fact]
-    public async Task Transient_failures_longer_than_short_wait_return_the_configured_delay_for_wolverine()
+    public async Task Transient_failures_longer_than_short_wait_return_the_configured_delay()
     {
         var clock = new FakeTimeProvider();
         var client = new ScriptedCloudClient().Script(Ana, Failed(WhatsAppSendFailure.Transient), Sent());

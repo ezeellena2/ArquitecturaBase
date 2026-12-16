@@ -594,6 +594,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         await FormReceivedDocumentContractCapture.WriteAsync(pending, "document-extraction-pending-es", Ct);
         Assert.Equal((requestId, "pending"), await ExtractionAsync(pending));
+        Assert.Equal(217, (await pending.ReadJsonAsync()).GetProperty("turnTimeoutSeconds").GetInt32());
         Assert.Equal(HttpStatusCode.NotFound, otherRequest.StatusCode);
         // One submission: an interpretation of forms-documents with the reviewer as Actor, no Subject, the form fixed and the stored reading.
         var operation = Assert.Single(scenario.Engine.Submitted);

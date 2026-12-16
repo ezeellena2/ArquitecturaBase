@@ -121,12 +121,12 @@ internal sealed class FormDocumentAuthoringService(FormDocumentAuthoringPolicy p
             { State: "completed" } => ("failed", FormReceivedDocumentErrors.NoFormProposal.Code),
             _ => ("failed", operation.FailureCode ?? FormReceivedDocumentErrors.NoFormProposal.Code),
         };
-        return await RespondAsync(actorUserId, row, outcome.State, outcome.Failure, proposal, clock.GetUtcNow().UtcDateTime, ct);
+        return await RespondAsync(actorUserId, row, outcome.State, outcome.Failure, proposal, operation?.TurnTimeoutSeconds, clock.GetUtcNow().UtcDateTime, ct);
     }
 
     // The request as the page shows it, in the reader's language, with the permissions checked again after reading its documents.
     private async Task<Result<FormDocumentProposalResponse>> RespondAsync(Guid actorUserId, FormDocumentProposalStoredRow row, string state, string? failure,
-        AssistantObservedProposal? proposal, DateTime nowUtc, CancellationToken ct)
+        AssistantObservedProposal? proposal, int? turnTimeoutSeconds, DateTime nowUtc, CancellationToken ct)
     {
         var stored = await reader.ListDocumentsAsync(row.DocumentIds, ct);
         var ordered = row.DocumentIds.Select(id => stored.FirstOrDefault(document => document.Id == id)).OfType<FormReceivedDocumentStoredRow>().ToArray();
@@ -135,7 +135,7 @@ internal sealed class FormDocumentAuthoringService(FormDocumentAuthoringPolicy p
             row is { TopicId: { } topicId, TopicName: { } topicName } ? new FormReceivedDocumentTopicResponse(topicId, topicName) : null, documents,
             proposal is { Payload: FormAuthoringDocumentFormProposal content }
                 ? new FormDocumentProposalContentResponse(proposal.Id, proposal.Capability.Id, proposal.Capability.Version, content) : null,
-            row.DefinitionId);
+            row.DefinitionId) { TurnTimeoutSeconds = state == "pending" ? turnTimeoutSeconds : null };
         return await policy.HasAsync(actorUserId, ct) ? response : FormDefinitionErrors.Forbidden;
     }
 
