@@ -1,20 +1,20 @@
 using ArquitecturaBase.Application.Modules.Helpdesk.Configuration;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.Helpdesk.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.Helpdesk.Models;
 using ArquitecturaBase.Infrastructure.Jobs;
+using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Caching;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Jira;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk.Persistence.Repositories;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 
@@ -22,7 +22,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// Lo de Infrastructure del módulo Soporte (ADR 0036, ADR 0039): la conexión con Jira sale de la configuración del host
 /// (<c>Helpdesk</c>), que carga el despliegue; la valida AddHelpdeskApplication al arrancar. La persistencia se registra
 /// siempre, aun con la conexión apagada: los pedidos guardados quedan en la base. La versión de la Api es única por proceso.
-/// El cliente de Jira se registra siempre y nadie lo llama con la conexión apagada. El despacho por Wolverine y el chequeo de
+/// El cliente de Jira se registra siempre y nadie lo llama con la conexión apagada. El despacho por RabbitMQ y el chequeo de
 /// <c>/health</c> existen sólo con la conexión prendida (<c>Helpdesk:Jira:BaseUrl</c>), como el webhook de WhatsApp, y también
 /// los pedidos «Sistema» (fase 6): el proveedor de logs, su cola y su lector en memoria.
 /// </summary>
@@ -43,6 +43,9 @@ public static class HelpdeskInfrastructureRegistration
         services.AddScoped<IHelpdeskReplyRepository, HelpdeskReplyRepository>();
         services.AddScoped<IHelpdeskSyncRepository, HelpdeskSyncRepository>();
         services.AddScoped<IHelpdeskSyncReader, HelpdeskSyncReader>();
+        services.AddSingleton(new ScheduleInput(typeof(HelpdeskRequest)));
+        services.AddSingleton(new ScheduleInput(typeof(HelpdeskSettings)));
+        services.AddSingleton(new ScheduleInput(typeof(HelpdeskSync)));
         services.AddScoped<IHelpdeskSettingsRepository, HelpdeskSettingsRepository>();
         services.AddScoped<IHelpdeskSettingsReader, HelpdeskSettingsReader>();
         services.AddSingleton<IHelpdeskSettingsCache, HelpdeskSettingsCache>();
@@ -57,6 +60,7 @@ public static class HelpdeskInfrastructureRegistration
         services.AddSingleton<JiraClassificationOptionsCache>();
 
         var enabled = configuration.GetSection(HelpdeskOptions.SectionName).GetSection(nameof(HelpdeskOptions.Jira))[nameof(HelpdeskJiraOptions.BaseUrl)];
+        AddDispatchQueue(services, configuration, !string.IsNullOrWhiteSpace(enabled));
         if (!string.IsNullOrWhiteSpace(enabled))
         {
             AddDispatch(services, configuration);
@@ -74,7 +78,6 @@ public static class HelpdeskInfrastructureRegistration
         services.AddOptions<HelpdeskDispatchWorkerOptions>().BindConfiguration(HelpdeskDispatchWorkerOptions.SectionName);
         services.AddSingleton<HelpdeskDispatchProcessor>();
         services.AddSingleton<IHelpdeskDispatchProcessor>(provider => provider.GetRequiredService<HelpdeskDispatchProcessor>());
-        AddDispatchQueue(services, configuration);
         services.AddSingleton<HelpdeskClosedRequestRetentionJob>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, HelpdeskClosedRequestRetentionJob>(
             provider => provider.GetRequiredService<HelpdeskClosedRequestRetentionJob>()));
@@ -87,9 +90,14 @@ public static class HelpdeskInfrastructureRegistration
         services.AddHostedService(provider => provider.GetRequiredService<HelpdeskFailureBackgroundService>());
     }
 
-    private static void AddDispatchQueue(IServiceCollection services, IConfiguration configuration)
+    private static void AddDispatchQueue(IServiceCollection services, IConfiguration configuration, bool enabled)
     {
-        if (!configuration.GetValue("Helpdesk:Worker:ProcessInBackground", true))
+        var consume = enabled && configuration.GetValue("Helpdesk:Worker:ProcessInBackground", true);
+        services.AddDispatch<HelpdeskDispatchesPending, HelpdeskDispatchesPendingHandler>(DispatchQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct), continuation: static _ => new HelpdeskDispatchesPending());
+        services.AddNotification<HelpdeskSyncPending, HelpdeskSyncPendingHandler>(SyncQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
@@ -98,16 +106,5 @@ public static class HelpdeskInfrastructureRegistration
         services.AddSingleton<HelpdeskJiraSyncJob>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, HelpdeskJiraSyncJob>(
             provider => provider.GetRequiredService<HelpdeskJiraSyncJob>()));
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<HelpdeskDispatchesPendingHandler>();
-            wolverine.Discovery.IncludeType<HelpdeskSyncPendingHandler>();
-            wolverine.LocalQueue(SyncQueue).Sequential();
-            wolverine.PublishMessage<HelpdeskSyncPending>().ToLocalQueue(SyncQueue);
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IHelpdeskDispatchRoundService>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IHelpdeskSyncRoundService>();
-            wolverine.LocalQueue(DispatchQueue).Sequential();
-            wolverine.PublishMessage<HelpdeskDispatchesPending>().ToLocalQueue(DispatchQueue);
-        });
     }
 }

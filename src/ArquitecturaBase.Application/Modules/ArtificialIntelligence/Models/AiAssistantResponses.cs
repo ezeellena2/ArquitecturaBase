@@ -5,7 +5,7 @@ using ArquitecturaBase.Application.Models.Assistant;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 
 public sealed record AiAssistantSuggestion(string Id, string Question);
-public sealed record AiAssistantPublicLimits(int QuestionMaxLength);
+public sealed record AiAssistantPublicLimits(int QuestionMaxLength, int TurnTimeoutSeconds);
 public sealed record AiAssistantBootstrapResponse(string Availability, long ConnectionRevision,
     IReadOnlyList<AiAssistantSuggestion> Suggestions, AiAssistantPublicLimits Limits, string? ConfigurationDestination)
 {

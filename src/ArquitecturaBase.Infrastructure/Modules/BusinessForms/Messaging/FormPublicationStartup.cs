@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 
 /// <summary>
-/// Al arrancar, si quedó alguna operación de publicación de formularios abierta en la base, publica un aviso para que Wolverine la retome o
+/// Al arrancar, si quedó alguna operación de publicación de formularios abierta en la base, publica un aviso para que el consumidor la retome o
 /// programe su próxima revisión (ADR 0039, MW4).
 /// </summary>
 internal sealed partial class FormPublicationStartup(
@@ -31,7 +31,7 @@ internal sealed partial class FormPublicationStartup(
                 .FindNextCheckAtAsync(stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new FormPublicationsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new FormPublicationsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

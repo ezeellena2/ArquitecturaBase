@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Helpdesk;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
@@ -14,6 +15,7 @@ using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -24,16 +26,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
-using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Helpdesk;
 
 /// <summary>
-/// ADR 0039 (MW5, AB-298): el alta de un pedido, una respuesta o una adhesión publica <see cref="HelpdeskDispatchesPending"/> en su unidad
-/// de trabajo y Wolverine los manda a Jira una sola vez aun con dos hosts y un intento incierto; la espera de clasificación con IA despierta
+/// ADR 0050 (MW5, AB-298): el alta de un pedido, una respuesta o una adhesión publica <see cref="HelpdeskDispatchesPending"/> en su unidad
+/// de trabajo y el consumidor los manda a Jira una sola vez aun con dos hosts y un intento incierto; la espera de clasificación con IA despierta
 /// por <see cref="IAssistantOperationCompletionSignal"/> sin bucle de 3 s; Jira caído (500/503 o timeout) durante el handler no crea pedidos
-/// «Sistema»; y <see cref="HelpdeskFailureBackgroundService"/> (#15) sigue corriendo en memoria sin tablas de Wolverine ni de Hangfire.
+/// «Sistema»; y <see cref="HelpdeskFailureBackgroundService"/> (#15) sigue corriendo en memoria sin tablas de despacho ni de Hangfire.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
@@ -112,7 +112,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         await first.Services.SeedDatabaseAsync(Ct);
         await using var second = Host(connection, jira, assistant);
 
-        // Un rollback no publica nada en Wolverine.
+        // Un rollback no publica nada en RabbitMQ.
         await using (var scope = first.Services.CreateAsyncScope())
         {
             var rolledBack = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
@@ -148,18 +148,17 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         });
 
         var operation = Assert.Single(assistant.SubmissionsFor(requestId));
+        var classificationAlarm = await DispatchProbe.WaitForScheduledAsync(first.Services, "helpdesk-dispatches", Promptly, Ct);
 
         // Sin mover 3 segundos el reloj: el cierre de la operación de IA publica HelpdeskDispatchesPending(requestId) en su unidad de trabajo.
         assistant.Complete(operation.RequestId, new(componentId, "Formularios"), new(priorityId, "Alta"), "Afecta la carga de formularios.");
         await NotifyClassificationCompletedAsync(first.Services, operation.RequestId, requestId);
 
         await UntilAsync(async () => (await StateAsync(first.Services, requestId)).Uncertain);
-        // Quedó programado en Wolverine para reconciliar; avanzamos el reloj de búsqueda y ambos hosts despiertan sobre la misma fila.
-        await UntilAsync(async () => await ScheduledCountAsync(connection) > 0);
+        // Quedó programado en RabbitMQ para reconciliar; avanzamos el reloj de búsqueda y ambos hosts despiertan sobre la misma fila.
+        await DispatchProbe.WaitForScheduledAsync(first.Services, "helpdesk-dispatches", Promptly, Ct, classificationAlarm);
         factory.Clock.Advance(TimeSpan.FromMinutes(2));
-        await Task.WhenAll(
-            first.Services.GetRequiredService<IMessageBus>().PublishAsync(new HelpdeskDispatchesPending()).AsTask(),
-            second.Services.GetRequiredService<IMessageBus>().PublishAsync(new HelpdeskDispatchesPending()).AsTask());
+        await Task.WhenAll(WakeAsync(first.Services), WakeAsync(second.Services));
 
         await UntilAsync(async () => (await StateAsync(first.Services, requestId)).State == HelpdeskRequestState.Received);
 
@@ -181,16 +180,14 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
 
         await UntilAsync(() => Task.FromResult(jira.CommentCreates >= 2));
         factory.Clock.Advance(TimeSpan.FromMinutes(2));
-        await Task.WhenAll(
-            first.Services.GetRequiredService<IMessageBus>().PublishAsync(new HelpdeskDispatchesPending()).AsTask(),
-            second.Services.GetRequiredService<IMessageBus>().PublishAsync(new HelpdeskDispatchesPending()).AsTask());
+        await Task.WhenAll(WakeAsync(first.Services), WakeAsync(second.Services));
 
         await UntilAsync(async () => await AllRepliesSentAsync(first.Services, requestId, expectedCount: 2));
         Assert.Equal(2, issue.Comments.Count);
     }
 
     [Fact]
-    public async Task Jira_down_or_timing_out_during_the_wolverine_handler_creates_zero_system_requests()
+    public async Task Jira_down_or_timing_out_during_the_consumer_creates_zero_system_requests()
     {
         var connection = factory.NewDatabaseConnectionString("helpdesk_mw5_no_loop");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
@@ -208,7 +205,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         using var response = await person.PostAsync(Requests, Form(title), Ct);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
-        // Esperamos a que el handler de Wolverine pegue contra Jira caído (503) y también probamos un timeout del cliente.
+        // Esperamos a que el consumidor pegue contra Jira caído (503) y también probamos un timeout del cliente.
         await UntilAsync(() => Task.FromResult(jira.CallsReceived >= 1));
         await host.Services.GetRequiredService<HelpdeskFailureBackgroundService>().ProcessPendingAsync(Ct);
 
@@ -217,7 +214,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Failure_background_service_runs_in_memory_without_wolverine_or_hangfire_tables()
+    public async Task Failure_background_service_runs_in_memory_without_dispatch_or_hangfire_tables()
     {
         var recorded = Channel.CreateUnbounded<HelpdeskFailure>();
         var queue = new HelpdeskFailureQueue();
@@ -393,14 +390,10 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         return await db.Set<HelpdeskRequest>().AsNoTracking().CountAsync(x => x.Origin == HelpdeskRequestOrigin.System, Ct);
     }
 
-    private static async Task<long> ScheduledCountAsync(string connectionString)
+    private static async Task WakeAsync(IServiceProvider services)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Scheduled'",
-            connection);
-        return (long)(await command.ExecuteScalarAsync(Ct))!;
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new HelpdeskDispatchesPending());
     }
 
     private static async Task UntilAsync(Func<Task<bool>> condition)
@@ -408,7 +401,7 @@ public sealed class HelpdeskDispatchesPendingTests(ApiFactory factory)
         var started = TimeProvider.System.GetTimestamp();
         while (!await condition())
         {
-            Assert.True(TimeProvider.System.GetElapsedTime(started) < Promptly, "Wolverine did not finish Helpdesk dispatch in time.");
+            Assert.True(TimeProvider.System.GetElapsedTime(started) < Promptly, "Helpdesk dispatch did not finish in time.");
             await Task.Delay(40, Ct);
         }
     }

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -26,8 +27,8 @@ using Microsoft.Extensions.Hosting;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
 /// <summary>
-/// ADR 0039 (MW4): aceptar una publicación con canales publica <see cref="Application.Modules.BusinessForms.Models.FormPublicationsPending"/>
-/// en la misma unidad de trabajo y despierta su handler de Wolverine al confirmar; un rollback o una publicación sólo en la app no despiertan
+/// ADR 0050 (MW4): aceptar una publicación con canales publica <see cref="Application.Modules.BusinessForms.Models.FormPublicationsPending"/>
+/// en la misma unidad de trabajo y despierta su consumidor al confirmar; un rollback o una publicación sólo en la app no despiertan
 /// nada; una vuelta que pide otra enseguida la recibe; un plazo mayor queda programado; y al arrancar una operación abierta recibe su aviso.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
@@ -81,7 +82,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_round_that_returns_a_delay_schedules_the_next_notice_in_wolverine()
+    public async Task A_round_that_returns_a_delay_schedules_the_next_notice()
     {
         var probe = new RoundProbe(TimeSpan.FromMinutes(10));
         await using var api = await IsolatedApiAsync(probe);
@@ -91,12 +92,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         await AcceptPublicationAsync(client, appOnly: false);
 
         Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(api.Services) == 0)
-        {
-            await Task.Delay(50, timeout.Token);
-        }
+        await DispatchProbe.WaitForScheduledAsync(api.Services, "form-publications", Promptly, Ct);
     }
 
     [Fact]
@@ -118,6 +114,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
             using var client = offline.CreateClient();
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, actorId.ToString());
             await AcceptPublicationAsync(client, appOnly: false);
+            await DispatchProbe.CompleteNoticesBeforeRestartAsync(offline.Services, "form-publications", Ct);
         }
 
         var probe = new RoundProbe();
@@ -286,18 +283,6 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
         }
 
         return payload;
-    }
-
-    private static async Task<int> ScheduledCountAsync(IServiceProvider services)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
-            .SqlQueryRaw<int>("""
-                SELECT CAST(COUNT(*) AS integer) AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%FormPublicationsPending%'
-                """)
-            .ToListAsync(Ct);
-        return rows.Single();
     }
 
     private sealed class IsolatedApi(WebApplicationFactory<Program> api, string connection) : IAsyncDisposable

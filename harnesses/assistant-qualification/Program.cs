@@ -90,6 +90,9 @@ internal static partial class Program
             var documents=selected=="document-reading";
             // channel-agent: the base seed, the forms and the agent with its business information, on its own run and database.
             var agentSet=selected=="channel-agent";
+            var agentSmoke=args.Contains("--agent-smoke",StringComparer.Ordinal);
+            if(agentSmoke && (!agentSet || !args.Contains("--live",StringComparer.Ordinal) || continuing || diagnose || args.Contains("--resume",StringComparer.Ordinal)))
+                throw new InvalidOperationException("Agent smoke requires a new live channel-agent run.");
             // Stage 3 in Home: a document in the turn, on its own run and database seeded like the authoring sets.
             var homeDocuments=selected=="home-documents";
             // channel-documents (task 17a): a document or a spreadsheet by WhatsApp, on its own run and database with the forms that read documents.
@@ -135,7 +138,7 @@ internal static partial class Program
             Directory.CreateDirectory(settings.OutputDirectory);
             await SafeRunLedger.BindAsync(settings,continuing || args.Contains("--resume",StringComparer.Ordinal),ct);
             using var host=QualificationHost.Build(settings,agentSet,channelFormLoad);
-            // The fixture is written and read before host.StartAsync, and the WhatsApp chat content it holds is encrypted (H16).
+            // Resume can read the fixture before host.StartAsync, and the WhatsApp chat content it holds is encrypted (H16).
             await QualificationHost.FixChatContentProtectorAsync(host,ct);
             if(args.Contains("--resume",StringComparer.Ordinal))return await ResumeAsync(host,settings,ct);
             if(continuing)
@@ -152,24 +155,27 @@ internal static partial class Program
                 var db=scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
                 await RefuseNonemptyEvaluationDatabaseAsync(db,ct);
                 await db.Database.MigrateAsync(ct); // Isolated evaluation DB only.
-                fixture=await scope.ServiceProvider.GetRequiredService<QualificationSeed>().CreateAsync(ct);
-                if(selected is "channel-stage5" or "stage5-all" || homeAuthoring || channelAuthoring || spreadsheets || agentSet || homeDocuments || channelDocuments || formsDocuments || channelSupport)
-                    forms=await scope.ServiceProvider.GetRequiredService<QualificationFormSeed>().CreateAsync(fixture,ct);
-                if(channelDocuments)(fixture,forms)=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateAsync(fixture,forms!,ct);
-                if(formsDocuments)fixture=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateReviewersAsync(fixture,ct);
-                if(agentSet || channelSupport)agent=await scope.ServiceProvider.GetRequiredService<QualificationAgentSeed>().CreateAsync(fixture,forms!,ct);
-                if(channelSupport)support=await scope.ServiceProvider.GetRequiredService<QualificationSupportSeed>().CreateAsync(agent!,ct);
-                if(formLoadSet is not null)formLoads=await scope.ServiceProvider.GetRequiredService<QualificationFormLoadSeed>().CreateAsync(fixture,formLoadSet,ct);
-                if(homeAuthoring || channelAuthoring || spreadsheets || homeDocuments)
-                {
-                    var authoring=scope.ServiceProvider.GetRequiredService<QualificationAuthoringSeed>();
-                    fixture=await authoring.CreateAsync(fixture,ct);
-                    if(spreadsheets)forms=await authoring.CreateImportCatalogAsync(fixture,forms!,ct);
-                }
             }
-            await host.StartAsync(ct); // Existing IA worker, never its coordinator or transport.
+            await host.StartAsync(ct); // Bind the isolated origin before the fixture can enqueue anything.
             try
             {
+                await using(var scope=host.Services.CreateAsyncScope())
+                {
+                    fixture=await scope.ServiceProvider.GetRequiredService<QualificationSeed>().CreateAsync(ct);
+                    if(selected is "channel-stage5" or "stage5-all" || homeAuthoring || channelAuthoring || spreadsheets || agentSet || homeDocuments || channelDocuments || formsDocuments || channelSupport)
+                        forms=await scope.ServiceProvider.GetRequiredService<QualificationFormSeed>().CreateAsync(fixture,ct);
+                    if(channelDocuments)(fixture,forms)=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateAsync(fixture,forms!,ct);
+                    if(formsDocuments)fixture=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateReviewersAsync(fixture,ct);
+                    if(agentSet || channelSupport)agent=await scope.ServiceProvider.GetRequiredService<QualificationAgentSeed>().CreateAsync(fixture,forms!,ct);
+                    if(channelSupport)support=await scope.ServiceProvider.GetRequiredService<QualificationSupportSeed>().CreateAsync(agent!,ct);
+                    if(formLoadSet is not null)formLoads=await scope.ServiceProvider.GetRequiredService<QualificationFormLoadSeed>().CreateAsync(fixture,formLoadSet,ct);
+                    if(homeAuthoring || channelAuthoring || spreadsheets || homeDocuments)
+                    {
+                        var authoring=scope.ServiceProvider.GetRequiredService<QualificationAuthoringSeed>();
+                        fixture=await authoring.CreateAsync(fixture,ct);
+                        if(spreadsheets)forms=await authoring.CreateImportCatalogAsync(fixture,forms!,ct);
+                    }
+                }
                 if(selected is "home-existing" or "stage5-all")if(!await RunHomeAsync(host,settings,fixture,null,"home-cases.json",HomeReferences,ct))return 1;
                 if(homeAuthoring)if(!await RunHomeAsync(host,settings,fixture,forms,HomeAuthoringFile,HomeAuthoringCapabilities,ct))return 1;
                 if(selected is "channel-stage5" or "stage5-all")if(!await RunChannelsAsync(host,settings,fixture,forms!,"channel-cases.json",QualificationChannelContexts.References,ct))return 1;
@@ -179,7 +185,7 @@ internal static partial class Program
                 if(channelSpreadsheets)if(!await RunChannelsAsync(host,settings,fixture,forms!,ChannelSpreadsheetFile,QualificationChannelContexts.References,ct))return 1;
                 if(documentSet is not null)if(!await RunDocumentsAsync(host,settings,fixture,documentSet,ct))return 1;
                 if(homeDocumentSet is not null)if(!await RunHomeAsync(host,settings,fixture,forms,QualificationHomeDocuments.CaseFile,HomeAuthoringCapabilities,ct,homeDocumentSet))return 1;
-                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,agent,forms!,ct))return 1;
+                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,agent,forms!,agentSmoke,ct))return 1;
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
                 if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
@@ -375,10 +381,11 @@ internal static partial class Program
         return true;
     }
     // channel-agent: each case in its own scope, in the fixture's order (the drafting cases first); it stops at the first failed check.
-    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationAgentFixture agent,QualificationChannelFixture forms,CancellationToken ct)
+    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationAgentFixture agent,QualificationChannelFixture forms,bool smoke,CancellationToken ct)
     {
         var definitions=Definitions(host,QualificationChannelContexts.AgentInventory);
-        foreach(var testCase in await CasesAsync<AgentCase>(AgentCasesFile,ct))
+        var cases=await CasesAsync<AgentCase>(AgentCasesFile,ct);
+        foreach(var testCase in smoke ? cases.Take(1) : cases)
         {
             await using var scope=host.Services.CreateAsyncScope();
             var observed=await scope.ServiceProvider.GetRequiredService<AgentRunner>().RunAsync(testCase,agent,forms,ct);

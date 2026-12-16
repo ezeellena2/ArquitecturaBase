@@ -1,20 +1,19 @@
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 
 /// <summary>
 /// El ApplicationDbContext de producción más la tabla de Widgets. Recibe las opciones de producción
-/// (las registra AddInfrastructure), así los tests usan la misma configuración. EnsureCreated no cuenta las tablas de
-/// Wolverine (<see cref="WolverineAwareDatabaseCreator"/>).
+/// (las registra AddInfrastructure), así los tests usan la misma configuración.
 /// </summary>
 public sealed class TestDbContext(DbContextOptions<ApplicationDbContext> options) : ApplicationDbContext(options)
 {
+    internal Messaging.TestDispatchStartup? Startup { get; init; }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
-        optionsBuilder.ReplaceService<IRelationalDatabaseCreator, WolverineAwareDatabaseCreator>();
         optionsBuilder.AddInterceptors(Support.SqlCommandCounterInterceptor.Instance);
         base.OnConfiguring(optionsBuilder);
     }

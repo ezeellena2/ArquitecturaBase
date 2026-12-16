@@ -405,6 +405,8 @@ az storage account blob-service-properties cors-rule add --resource-group "$RG" 
 existing_secrets=" $(az containerapp secret list --resource-group "$RG" --name "$APP" --query '[].name' --output tsv | tr '\n' ' ') "
 has_secret() { [[ "$existing_secrets" == *" $1 "* ]]; }
 new_secrets=()
+# Un origen por instalación. No se rota al volver a aplicar el provisionador.
+has_secret messaging-origin || new_secrets+=("messaging-origin=$(random_hex 16)")
 initialize_external_db_ring=false
 initialize_mcp_ring=false
 
@@ -588,6 +590,7 @@ settings=(
   ASPNETCORE_ENVIRONMENT=Production
   ConnectionStrings__appdb=secretref:db-connection
   ConnectionStrings__cache=secretref:redis-connection
+  Messaging__Origin=secretref:messaging-origin
   "Caching__KeyPrefix=$CACHE_KEY_PREFIX"
   ForwardedHeaders__TrustAll=true
   "Authentication__Issuer=$ORIGIN/"

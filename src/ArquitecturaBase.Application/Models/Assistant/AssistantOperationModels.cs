@@ -25,7 +25,7 @@ public sealed record AssistantOperationRequest(Guid RequestId, AssistantChannelC
     public override string ToString() => "AssistantOperationRequest { Content = [REDACTED] }";
 }
 
-public sealed record AssistantOperationAcceptedResponse(Guid RequestId, string State);
+public sealed record AssistantOperationAcceptedResponse(Guid RequestId, string State, int? TurnTimeoutSeconds = null);
 
 public sealed record AssistantOperationProvenance(string ModelProfileId, int ModelProfileVersion,
     string InstructionsId, int InstructionsVersion, DateTime OccurredAtUtc, string ChannelId);
@@ -42,6 +42,7 @@ public sealed record AssistantProposalLookupResponse(AssistantChannelContext Con
 public sealed record AssistantOperationResponse(Guid RequestId, string State, AssistantObservedProposal? Proposal,
     AssistantOperationProvenance? Provenance, string? FailureCode)
 {
+    public int? TurnTimeoutSeconds { get; init; }
     /// <summary>Every proposal the operation closed on, in order (assistant_proposal@2 selects up to three); the first is <see cref="Proposal"/>.</summary>
     public IReadOnlyList<AssistantObservedProposal> Proposals { get; init; } = [];
     public AssistantNormalizedAudio? NormalizedAudio { get; init; }

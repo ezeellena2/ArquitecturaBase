@@ -10,7 +10,7 @@ namespace AssistantQualification;
 // the latest of the conversation, and seals the load's context and the operation; before the ledger and the provider the runner compares
 // both with the copy, then submits that operation through the real engine and reads its proposal. It never completes the turn.
 internal sealed class FormLoadRunner(IWhatsAppAssistantDispatchService dispatch, IAssistantOperations operations, SafeRunLedger ledger,
-    SafeTurnMetadata metadata, QualificationCurrentUser currentUser, TimeProvider clock, QualificationMeasurements measurements)
+    SafeTurnMetadata metadata, QualificationCurrentUser currentUser, QualificationUpdates updates, QualificationMeasurements measurements)
 {
     // Why a case stopped before its ledger and the provider, as a fixed code: the dispatch did not prepare the load's turn as the copy says.
     public string? NotPrepared { get; private set; }
@@ -73,14 +73,12 @@ internal sealed class FormLoadRunner(IWhatsAppAssistantDispatchService dispatch,
     private async Task<AssistantOperationResponse> ObserveAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)
     {
         AssistantOperationResponse? outcome = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop("form-load-status", read.Error);
             outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
 
         if (outcome is null || outcome.State is "pending" or "running" or "queued")

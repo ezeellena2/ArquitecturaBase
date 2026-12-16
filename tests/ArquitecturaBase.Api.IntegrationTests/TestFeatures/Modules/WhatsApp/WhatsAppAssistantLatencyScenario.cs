@@ -41,6 +41,7 @@ internal sealed class WhatsAppAssistantLatencyCloud : IWhatsAppCloudClient
 
 internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
 {
+    private readonly string connection;
     private readonly WebApplicationFactory<Program> setup;
     private readonly WebApplicationFactory<Program> host;
     public WhatsAppAssistantLatencyCloud Cloud { get; } = new();
@@ -56,7 +57,7 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
     {
         var clock = new FakeTimeProvider(TimeProvider.System.GetUtcNow().AddHours(-1));
         var flow = new CapturingFlowProvider(clock);
-        var connection = factory.NewDatabaseConnectionString("assistant_latency");
+        connection = factory.NewDatabaseConnectionString("assistant_latency");
         setup = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("WhatsApp:WabaId", "222")
@@ -100,9 +101,8 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
         var scenario = new WhatsAppAssistantLatencyScenario(factory);
         try
         {
+            await ApiFactory.CreateSchemaAsync(scenario.connection, Ct);
             using var setupClient = scenario.setup.CreateClient();
-            await using (var scope = scenario.setup.Services.CreateAsyncScope())
-                await ApiFactory.EnsureTestSchemaAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), Ct);
             await scenario.setup.Services.SeedDatabaseAsync(Ct);
             scenario.actor = await ScopeAsync(scenario.setup, services =>
                 WriteAsync(services, async token =>
@@ -307,11 +307,7 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
     {
         measurementClient?.Dispose();
         await host.DisposeAsync();
-        try
-        {
-            await using var scope = setup.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(CancellationToken.None);
-        }
-        finally { await setup.DisposeAsync(); }
+        await setup.DisposeAsync();
+        await ApiFactory.DeleteDatabaseAsync(connection);
     }
 }

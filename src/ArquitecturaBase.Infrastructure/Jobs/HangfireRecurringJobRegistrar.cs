@@ -1,6 +1,8 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Jobs;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Models.Settings;
 using ArquitecturaBase.Domain.Settings;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Hangfire;
 using Hangfire.Storage;
 using Microsoft.Extensions.Hosting;
@@ -23,7 +25,8 @@ internal sealed partial class HangfireRecurringJobRegistrar(
     IEnumerable<IHangfireRecurringJob> jobs,
     TimeProvider clock,
     ILogger<HangfireRecurringJobRegistrar> logger,
-    IServiceScopeFactory scopes) : IScheduledJobsRuntime
+    IServiceScopeFactory scopes,
+    DispatchStore? dispatch = null) : IScheduledJobsRuntime
 {
     // Lo que tarda en volver una base que pestañea; después, la espera de un lock abandonado.
     private static readonly TimeSpan[] ShortDelays =
@@ -58,7 +61,7 @@ internal sealed partial class HangfireRecurringJobRegistrar(
         foreach (var job in Jobs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            job.Register(manager, settings?.ScheduleFor(job.JobId) ?? ScheduledJobPolicy.Default);
+            await RegisterAsync(job, settings?.ScheduleFor(job.JobId) ?? ScheduledJobPolicy.Default, cancellationToken);
         }
 
         _incomplete = false;
@@ -80,9 +83,31 @@ internal sealed partial class HangfireRecurringJobRegistrar(
         var policy = settings?.ScheduleFor(jobId) ?? ScheduledJobPolicy.Default;
         if (!policy.AllowsExecution(manual: true)) return false;
 
-        job.Register(manager, policy);
+        await RegisterAsync(job, policy, cancellationToken);
         manager.Trigger(jobId);
         return true;
+    }
+
+    private async Task RegisterAsync(IHangfireRecurringJob job, ScheduledJobPolicy policy, CancellationToken ct)
+    {
+        if (dispatch is not null && policy.Mode == ScheduledJobMode.Automatic && job is IRecurringJobDemand demand)
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            var due = await demand.FindNextUtcAsync(now, ct);
+            // Hangfire calcula el próximo cron a partir del registro. Despertar al inicio del minuto
+            // anterior evita perder la ocurrencia si el vencimiento coincide con el cambio de minuto.
+            var wake = due is { } deadline && deadline > now
+                ? new DateTime((deadline.Ticks - 1) / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc)
+                : due;
+            if (wake is null || wake > now)
+            {
+                if (wake is { } at)
+                    await dispatch.WakeScheduleAsync(new ScheduledJobsChanged(Guid.Empty), at, ct);
+                policy = policy with { Mode = ScheduledJobMode.Manual };
+            }
+        }
+
+        job.Register(manager, policy);
     }
 
     private async Task<SystemSettings?> ReadSettingsAsync(CancellationToken cancellationToken)

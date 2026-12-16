@@ -128,6 +128,14 @@ internal sealed partial class LiveNoticeHub(
     private bool HasRoomFor(List<ConnectionSlot>? userSlots, LiveNoticesOptions settings) =>
         (userSlots is not null && userSlots.Count >= settings.MaxConnectionsPerUser) || _totalConnections < settings.MaxConnectionsTotal;
 
+    // Al reanudar la escucha de PostgreSQL, las pestañas con operaciones abiertas vuelven a leer su estado.
+    internal void ResyncConnected(string type)
+    {
+        Guid[] users;
+        lock (_sync) users = [.. _connectionsByUser.Keys];
+        if (users.Length > 0) Publish([LiveNotice.ForUsers(type, users)]);
+    }
+
     internal void Publish(IReadOnlyList<LiveNotice> notices)
     {
         if (notices.Count == 0)

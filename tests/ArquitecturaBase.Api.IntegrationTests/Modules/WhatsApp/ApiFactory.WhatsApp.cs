@@ -47,7 +47,7 @@ public sealed partial class ApiFactory
         builder.UseSetting("WhatsApp:ProcessOutgoingInBackground", "false");
         builder.UseSetting("WhatsApp:ProcessAccessInBackground", "false");
 
-        // Las respuestas de Flow tampoco (ADR 0039): sin esto, su handler de Wolverine se registra y las procesa solo.
+        // Las respuestas de Flow tampoco (ADR 0050): sin esto, el consumidor procesa las respuestas durante la prueba.
         // WhatsAppFlowRepliesPendingTests lo prende para probarlo.
         builder.UseSetting("WhatsApp:ProcessFlowsInBackground", "false");
         builder.UseSetting("RateLimiting:WhatsAppChatReadPermitLimit", "100000");

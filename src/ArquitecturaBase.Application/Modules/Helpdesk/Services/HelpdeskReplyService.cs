@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.Modules.Helpdesk.Services;
 /// <summary>
 /// El alta de la respuesta de quien pidió o quien sigue el pedido, y la de «¿Se arregló?» (fase 6, ADR 0039): valida, y en un
 /// solo límite delega en <see cref="HelpdeskReplyRecorder"/> para guardar la respuesta «Enviando» y publica el aviso en el
-/// outbox para que Wolverine la mande a Jira al confirmar.
+/// outbox para que RabbitMQ la mande a Jira al confirmar.
 /// </summary>
 internal sealed class HelpdeskReplyService(
     IRequestValidator validator,

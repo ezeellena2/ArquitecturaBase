@@ -225,6 +225,8 @@ internal sealed record FakeAppName(string Value) : IAppName
 /// <summary>Los estados de los salientes guardados, por id de Meta; guarda qué ids le pidieron.</summary>
 internal sealed class FakeWhatsAppMessageReader : IWhatsAppMessageReader
 {
+    public Task<bool> ExistsContactAsync(Guid contactId, CancellationToken cancellationToken) => Task.FromResult(true);
+
     public Dictionary<string, WhatsAppMessageStatus?> OutboundStatuses { get; } = new(StringComparer.Ordinal);
 
     public List<string> Reads { get; } = [];

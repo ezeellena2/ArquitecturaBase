@@ -6,6 +6,8 @@ de una transacción. Los escritores de Application son los únicos dueños de la
 
 El deadline del intento no se renueva. Un Running abandonado se reconcilia sin repetir generación.
 Si ya hay un resultado, el reintento técnico se limita a confirmar ese mismo cierre con su fence.
+La espera de una llamada al proveedor se suscribe antes de validar la reserva. Relee sólo ante cambio del turno, reconexión de la escucha o un único reintento de lectura fallida. El interceptor de IA anuncia el cambio en la misma transacción. El aviso `ai.turn` entrega sólo el identificador de solicitud al propietario.
+
 Cancelación y shutdown son cooperativos; una salida posible sin cierre queda durable para reconciliar.
 ProviderUnavailable sale sólo de la llamada al proveedor; una excepción fuera de ella es ExecutionFailed (I5).
 Una falla del proveedor se registra con su código, el estado HTTP, el turno y el proveedor; `LlmProviderFailures` la clasifica (I6).

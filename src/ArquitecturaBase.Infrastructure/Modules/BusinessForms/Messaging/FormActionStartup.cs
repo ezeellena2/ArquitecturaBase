@@ -3,13 +3,13 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 
 /// <summary>
 /// Al arrancar, si quedó alguna acción de formulario pendiente, en curso o con aviso de bloqueo sin notificar, publica un aviso para que
-/// Wolverine la retome o programe su próxima consulta (ADR 0039, MW4).
+/// RabbitMQ la retome o programe su próxima consulta (ADR 0050, MW4).
 /// </summary>
 internal sealed partial class FormActionStartup(
     IServiceScopeFactory scopes,
@@ -32,7 +32,7 @@ internal sealed partial class FormActionStartup(
                 .FindNextDueAtAsync(timeProvider.GetUtcNow().UtcDateTime, stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new FormActionsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new FormActionsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

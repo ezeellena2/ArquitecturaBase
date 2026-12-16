@@ -85,7 +85,7 @@ public sealed class FormDocumentRereadRoundServiceTests
         var failing = new FormDocumentRereadRoundService(
             new FakeRereadProcessor { Failure = new TimeoutException("Npgsql failed for ana@example.com") }, fixture, clock);
 
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => failing.ProcessNextAsync(Ct));
 
         var canceled = new FormDocumentRereadRoundService(

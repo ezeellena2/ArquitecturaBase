@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.StructuredData;
@@ -15,7 +16,7 @@ using Microsoft.Extensions.Hosting;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW2d): un envío que se guarda despierta la vuelta de la salida de su contacto con un aviso de Wolverine, sin un worker que
+/// ADR 0050 (MW2d): un envío que se guarda despierta la vuelta de la salida de su contacto con un aviso de RabbitMQ, sin un worker que
 /// busque el envío más viejo cada 2 s; si la vuelta pide otra enseguida, la hay; los avisos de un mismo contacto van de a uno, en su
 /// partición; y al arrancar, un contacto con un envío esperando recibe el suyo. La vuelta es una sonda: lo que manda la prueban el
 /// procesador y los tests de la salida. Cada test usa la base de su escenario.
@@ -23,7 +24,6 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 [Collection(ApiTestGroup.Name)]
 public sealed class WhatsAppOutgoingPendingTests(ApiFactory factory)
 {
-    // Muy por debajo de la revisión de 30 s de Wolverine: el aviso sale en el acto.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -78,10 +78,11 @@ public sealed class WhatsAppOutgoingPendingTests(ApiFactory factory)
     [Fact]
     public async Task A_contact_with_a_send_waiting_gets_its_notice_when_the_api_starts()
     {
-        // Con la salida apagada (el host del escenario) el envío queda esperando y su aviso no va a ninguna cola.
+        // El escenario guarda y publica el aviso. El envío queda en espera hasta que arranque el consumidor.
         await using var scenario = await WhatsAppFormActionScenario.CreateAsync(factory, Ct);
         var recipient = await scenario.RecipientAsync(factory.Clock.GetUtcNow().UtcDateTime, Ct);
         await NoticeAsync(scenario.Host, recipient.UserId, "Visita recibida");
+        await DispatchProbe.CompleteContactNoticesBeforeRestartAsync(scenario.Host.Services, "whatsapp-outgoing-", recipient.ContactId, Ct);
         var probe = new RoundProbe();
 
         await using var api = Api(scenario, probe);

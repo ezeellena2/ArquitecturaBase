@@ -1,4 +1,6 @@
+using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
+using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Infrastructure.Jobs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -12,13 +14,24 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Connection;
 internal sealed partial class ArcaCertificateNoticeJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ArcaCertificateNoticeJob> logger)
-    : ConfigurableHangfireJob<ArcaCertificateNoticeJob>(scopeFactory)
+    : ConfigurableHangfireJob<ArcaCertificateNoticeJob>(scopeFactory), IRecurringJobDemand
 {
     public const string Id = "arca-certificate-notice";
 
     public override string JobId => Id;
 
     public override string CronExpression => "5 * * * *";
+
+    public async Task<DateTime?> FindNextUtcAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IArcaConnectionRepository>();
+        if (await repository.GetConnectionAsync(cancellationToken) is not { } connection) return null;
+        var certificate = await repository.GetCertificateAsync(connection.Id, ArcaCertificateRole.Active, cancellationToken);
+        return certificate is { IsLoaded: true, ExpiryNoticeSentAtUtc: null } && !certificate.IsExpired(nowUtc)
+            ? certificate.NotAfterUtc - TimeSpan.FromDays(connection.CertificateNoticeDays)
+            : null;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {

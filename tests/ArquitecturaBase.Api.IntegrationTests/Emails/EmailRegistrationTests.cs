@@ -65,7 +65,7 @@ public sealed class EmailRegistrationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Background_processing_can_be_turned_off_in_configuration(bool processInBackground)
+    public void Tests_can_control_background_processing(bool processInBackground)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -82,20 +82,43 @@ public sealed class EmailRegistrationTests
             services.Any(descriptor => descriptor.ImplementationType == typeof(EmailDeliveryStartup)));
     }
 
-    private static ServiceProvider BuildProvider(string environment, string? issuer, string delivery = "Smtp")
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void A_writer_can_dispatch_to_a_consumer_on_another_host(string environment)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Email:Delivery"] = delivery,
-                ["Email:Smtp:Host"] = "smtp.example.com",
-                ["Email:Smtp:UserName"] = "sender@example.com",
-                ["Email:Smtp:Password"] = "app-password",
-                ["Email:Smtp:FromName"] = "Example",
-                ["Email:Smtp:FromAddress"] = "sender@example.com",
-                ["Authentication:Issuer"] = issuer,
-            })
-            .Build();
+        using var provider = BuildProvider(environment, "https://app.example.com/", processInBackground: false);
+
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
+    [Fact]
+    public void A_test_host_can_still_drive_the_durable_queue_manually()
+    {
+        using var provider = BuildProvider("Testing", issuer: null, delivery: "PickupDirectory", processInBackground: false);
+
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
+    private static ServiceProvider BuildProvider(string environment, string? issuer, string delivery = "Smtp", bool? processInBackground = null)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Email:Delivery"] = delivery,
+            ["Email:Smtp:Host"] = "smtp.example.com",
+            ["Email:Smtp:UserName"] = "sender@example.com",
+            ["Email:Smtp:Password"] = "app-password",
+            ["Email:Smtp:FromName"] = "Example",
+            ["Email:Smtp:FromAddress"] = "sender@example.com",
+            ["Authentication:Issuer"] = issuer,
+        };
+        if (processInBackground is { } enabled)
+        {
+            settings["Email:ProcessInBackground"] = enabled ? "true" : "false";
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);

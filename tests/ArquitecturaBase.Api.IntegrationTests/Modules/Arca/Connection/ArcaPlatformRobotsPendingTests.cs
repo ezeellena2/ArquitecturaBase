@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
@@ -14,14 +15,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Connection;
 
 /// <summary>
-/// ADR 0026, ADR 0039 (MW5, AB-298): programar o despertar el lado de la plataforma del robot de ARCA publica
-/// <see cref="ArcaPlatformRobotsPending"/> en su unidad de trabajo; un rollback no avisa; un plazo futuro queda programado en Wolverine; y
-/// <see cref="ArcaCompanyRobotBackgroundService"/> (#18) sigue leyendo su cola en memoria sin tablas de Wolverine ni de Hangfire.
+/// ADR 0026, ADR 0050 (MW5, AB-298): programar o despertar el lado de la plataforma del robot de ARCA publica
+/// <see cref="ArcaPlatformRobotsPending"/> en su unidad de trabajo; un rollback no avisa; un plazo futuro queda programado en RabbitMQ; y
+/// <see cref="ArcaCompanyRobotBackgroundService"/> (#18) sigue leyendo su cola en memoria sin tablas de despacho ni de Hangfire.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class ArcaPlatformRobotsPendingTests(ApiFactory factory)
@@ -32,7 +32,7 @@ public sealed class ArcaPlatformRobotsPendingTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Platform_notice_wakes_the_wolverine_handler_on_commit_ignores_rollback_and_schedules_future_delays()
+    public async Task Platform_notice_wakes_the_consumer_on_commit_ignores_rollback_and_schedules_future_delays()
     {
         var probe = new PlatformRoundProbe(TimeSpan.Zero, TimeSpan.FromMinutes(3));
         var connection = factory.NewDatabaseConnectionString("arca_robot_mw5");
@@ -71,16 +71,11 @@ public sealed class ArcaPlatformRobotsPendingTests(ApiFactory factory)
         }
 
         Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(connection) == 0)
-        {
-            await Task.Delay(40, timeout.Token);
-        }
+        await DispatchProbe.WaitForScheduledAsync(host.Services, "arca-platform-robots", Promptly, Ct);
     }
 
     [Fact]
-    public async Task Company_robot_background_service_runs_in_memory_without_wolverine_or_hangfire_tables()
+    public async Task Company_robot_background_service_runs_in_memory_without_dispatch_or_hangfire_tables()
     {
         var completed = Channel.CreateUnbounded<Guid>();
         var browserOptions = Options.Create(new ArcaRobotBrowserOptions
@@ -133,16 +128,6 @@ public sealed class ArcaPlatformRobotsPendingTests(ApiFactory factory)
         {
             await worker.StopAsync(CancellationToken.None);
         }
-    }
-
-    private static async Task<long> ScheduledCountAsync(string connectionString)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Scheduled'",
-            connection);
-        return (long)(await command.ExecuteScalarAsync(Ct))!;
     }
 
     private sealed class PlatformRoundProbe(params TimeSpan?[] script) : IArcaPlatformRobotRoundService

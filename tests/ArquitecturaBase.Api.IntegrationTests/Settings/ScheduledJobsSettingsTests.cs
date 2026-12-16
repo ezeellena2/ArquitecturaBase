@@ -36,11 +36,20 @@ public sealed class ScheduledJobsSettingsTests(ApiFactory factory)
                 var token = (await client.LoginAsync(factory, ApiFactory.AdminEmail)).AccessToken;
                 client.DefaultRequestHeaders.Authorization = new("Bearer", token);
                 var initial = await ReadAsync(client);
-                var installedIds = host.Services.GetServices<IHangfireRecurringJob>().Select(job => job.JobId).Order();
+                var installed = host.Services.GetServices<IHangfireRecurringJob>().ToDictionary(job => job.JobId);
                 Assert.NotEmpty(initial.Jobs);
-                Assert.Equal(installedIds, initial.Jobs.Select(row => row.Id).Order());
-                Assert.All(initial.Jobs, row => Assert.Equal("Automatic", row.Mode));
-                await WaitForSchedulesAsync(host.Services, jobs => initial.Jobs.All(row => jobs.Any(job => job.Id == row.Id && job.Cron == row.DefaultCron)));
+                Assert.Equal(installed.Keys.Order(), initial.Jobs.Select(row => row.Id).Order());
+                Assert.All(initial.Jobs, row =>
+                {
+                    Assert.Equal("Automatic", row.Mode);
+                    Assert.Equal(installed[row.Id].CronExpression, row.DefaultCron);
+                });
+
+                // El contrato conserva la frecuencia original. Esta base nueva no tiene fuentes de trabajo.
+                await WaitForSchedulesAsync(host.Services, jobs => initial.Jobs.All(row => jobs.Any(job =>
+                    job.Id == row.Id && (installed[row.Id] is IRecurringJobDemand
+                        ? job.Cron == Cron.Never() && job.NextExecution is null
+                        : job.Cron == row.DefaultCron))));
 
                 var manual = initial.Jobs.Select(row => new Change(row.Id, "Manual", "Weekly")).ToArray();
                 await SaveAsync(client, initial.Revision, manual);

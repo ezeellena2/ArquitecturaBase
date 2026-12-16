@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messaging;
 
@@ -10,15 +9,6 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Messagi
 /// </summary>
 public sealed class AiAssistantTurnPendingHandler(IAiAssistantTurnService turns)
 {
-    public async Task<object?> HandleAsync(AiAssistantTurnPending message, CancellationToken cancellationToken)
-    {
-        var next = await turns.ProcessNextAsync(cancellationToken);
-
-        return next switch
-        {
-            null => null,
-            { } delay when delay <= TimeSpan.Zero => message,
-            { } delay => message.DelayedFor(delay),
-        };
-    }
+    public Task<TimeSpan?> HandleAsync(AiAssistantTurnPending message, CancellationToken cancellationToken) =>
+        turns.ProcessNextAsync(cancellationToken);
 }

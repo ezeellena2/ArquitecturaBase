@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 
 /// <summary>
-/// N5, N8 y MW3: el procesador de correo manda un intento por reserva cuando lo invoca una vuelta de Wolverine y liquida cada correo
+/// N5, N8 y MW3: el procesador de correo manda un intento por reserva al recibir un aviso y liquida cada correo
 /// según lo que responde el remitente: lo que falló por algo transitorio vuelve a la cola con espera, hasta que vence; lo que el
 /// servidor rechazó o pudo haber recibido no se reenvía; lo que el apagado cortó antes del cuerpo vuelve a pendiente.
 /// </summary>

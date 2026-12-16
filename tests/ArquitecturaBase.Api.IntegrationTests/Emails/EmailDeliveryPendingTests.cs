@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Services;
@@ -14,7 +15,6 @@ using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -22,14 +22,13 @@ using Microsoft.Extensions.Hosting;
 namespace ArquitecturaBase.Api.IntegrationTests.Emails;
 
 /// <summary>
-/// ADR 0039 (MW3): encolar un correo publica <see cref="EmailDeliveryPending"/> en la misma unidad de trabajo y despierta su handler de
-/// Wolverine al confirmar, sin un worker que sondee cada 0,5 s; un rollback no despierta nada; una vuelta que pide otra enseguida la
+/// ADR 0050 (MW3): encolar un correo publica <see cref="EmailDeliveryPending"/> en la misma unidad de trabajo y despierta su consumidor
+/// de RabbitMQ al confirmar, sin un worker que sondee cada 0,5 s; un rollback no despierta nada; una vuelta que pide otra enseguida la
 /// recibe; un plazo mayor queda programado; y al arrancar, un correo pendiente recibe su aviso.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class EmailDeliveryPendingTests(ApiFactory factory)
 {
-    // Muy por debajo de la revisión de 30 s de Wolverine: el aviso confirmado sale en el acto.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Silence = TimeSpan.FromSeconds(1);
 
@@ -75,7 +74,7 @@ public sealed class EmailDeliveryPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_round_that_returns_a_delay_schedules_the_next_notice_in_wolverine()
+    public async Task A_round_that_returns_a_delay_schedules_the_next_notice()
     {
         var probe = new RoundProbe(TimeSpan.FromMinutes(10));
         await using var api = await IsolatedApiAsync(probe);
@@ -85,12 +84,7 @@ public sealed class EmailDeliveryPendingTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
         Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(api.Services) == 0)
-        {
-            await Task.Delay(50, timeout.Token);
-        }
+        await DispatchProbe.WaitForScheduledAsync(api.Services, "email-delivery", Promptly, Ct);
     }
 
     [Fact]
@@ -106,6 +100,7 @@ public sealed class EmailDeliveryPendingTests(ApiFactory factory)
             using var client = offline.CreateClient();
             using var response = await client.PostAsJsonAsync("/account/login-code", new { email = TestEmails.Unique("arranque") }, Ct);
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            await DispatchProbe.CompleteNoticesBeforeRestartAsync(offline.Services, "email-delivery", Ct);
         }
 
         var probe = new RoundProbe();
@@ -130,18 +125,6 @@ public sealed class EmailDeliveryPendingTests(ApiFactory factory)
         var startup = api.Services.GetServices<IHostedService>().OfType<EmailDeliveryStartup>().Single();
         await (startup.ExecuteTask ?? Task.CompletedTask).WaitAsync(Promptly, Ct);
         return new IsolatedEmailApi(api);
-    }
-
-    private static async Task<int> ScheduledCountAsync(IServiceProvider services)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
-            .SqlQueryRaw<int>("""
-                SELECT CAST(COUNT(*) AS integer) AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%EmailDeliveryPending%'
-                """)
-            .ToListAsync(Ct);
-        return rows.Single();
     }
 
     private sealed class IsolatedEmailApi(WebApplicationFactory<Program> api) : IAsyncDisposable

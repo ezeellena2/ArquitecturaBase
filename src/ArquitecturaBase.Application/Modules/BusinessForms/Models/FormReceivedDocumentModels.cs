@@ -269,6 +269,7 @@ public sealed record FormReceivedDocumentDetailResponse(FormReceivedDocumentList
 // A change of form while it runs (pending), after it (completed, with the document as it stayed) or when it failed, with its code.
 public sealed record FormReceivedDocumentExtractionResponse(Guid RequestId, string State, string? FailureCode)
 {
+    public int? TurnTimeoutSeconds { get; init; }
     public override string ToString() => "FormReceivedDocumentExtractionResponse { Content = [REDACTED] }";
 }
 public sealed record FormReceivedDocumentRecordResponse(Guid DocumentId, Guid RecordId, string Number, string State);

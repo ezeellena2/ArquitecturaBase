@@ -20,13 +20,13 @@ internal sealed class WhatsAppInboundRoundService(
     TimeProvider timeProvider)
     : IWhatsAppInboundRoundService
 {
-    /// <summary>Lo que vuelve a mirarse antes de esto espera en memoria; lo de más adelante se programa y lo suelta la revisión de Wolverine.</summary>
+    /// <summary>Lo que vuelve a mirarse antes de esto espera en memoria; el resto se programa en el broker.</summary>
     internal static readonly TimeSpan ShortWait = TimeSpan.FromSeconds(5);
 
     /// <summary>Entre dos vueltas de un contacto que todavía tiene algo por hacer: lo que esperaba el sondeo con pendientes.</summary>
     internal static readonly TimeSpan MinimumWait = TimeSpan.FromSeconds(2);
 
-    /// <summary>Cuándo se mira de nuevo un contacto en el que falló un paso: la revisión de Wolverine.</summary>
+    /// <summary>Cuándo se mira de nuevo un contacto en el que falló un paso: el reintento de la ronda.</summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
     public async Task<TimeSpan?> ProcessContactAsync(Guid contactId, CancellationToken cancellationToken)

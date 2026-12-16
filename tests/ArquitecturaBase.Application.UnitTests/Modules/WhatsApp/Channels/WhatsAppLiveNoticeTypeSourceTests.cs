@@ -28,7 +28,7 @@ public sealed class WhatsAppLiveNoticeTypeSourceTests
     }
 
     [Fact]
-    public async Task Completion_signal_publishes_a_thread_live_notice_alongside_wolverine_inbound_pending()
+    public async Task Completion_signal_publishes_a_thread_live_notice_alongside_the_inbound_pending()
     {
         var contactId = Guid.CreateVersion7();
         var requestId = Guid.CreateVersion7();
@@ -41,8 +41,8 @@ public sealed class WhatsAppLiveNoticeTypeSourceTests
         await signal.NotifyAsync("whatsapp-manual", requestId, channelConversationId: null, Ct);
         await signal.NotifyAsync("home-assistant", requestId, channelConversationId: contactId, Ct);
 
-        var wolverine = Assert.Single(outbox.Published);
-        Assert.Equal(new WhatsAppInboundPending(contactId), wolverine);
+        var pending = Assert.Single(outbox.Published);
+        Assert.Equal(new WhatsAppInboundPending(contactId), pending);
 
         // Closing an operation changes the conversation's content, not its row in the inbox: only the open thread reads again.
         var live = Assert.Single(liveOutbox.Published);

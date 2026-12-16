@@ -1,10 +1,50 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ArquitecturaBase.Infrastructure.Persistence.Extensions;
 
 internal static class AdvisoryLockExtensions
 {
+    // Sólo para sesiones dedicadas, sin pooling. Los locks de negocio siguen siendo transaccionales.
+    internal static async Task TakeLeadershipAsync(this NpgsqlConnection connection, int worker, CancellationToken ct)
+    {
+        // Un SELECT bloqueado indefinidamente retiene backend_xmin e impide a VACUUM liberar versiones.
+        // Una sola llamada mantiene la espera en el servidor. Sólo se renueva la transacción de quien
+        // espera, sin consultar trabajo. El lock obtenido es de sesión y sobrevive al fin del bloque.
+        var wait = string.Create(CultureInfo.InvariantCulture, $"""
+            DO $leadership$
+            BEGIN
+                LOOP
+                    SET LOCAL lock_timeout = '60s';
+                    BEGIN
+                        PERFORM pg_advisory_lock(185273099, {worker});
+                        RETURN;
+                    EXCEPTION WHEN lock_not_available THEN
+                        NULL;
+                    END;
+                    COMMIT;
+                END LOOP;
+            END $leadership$;
+            """);
+        await using var command = new NpgsqlCommand(wait, connection) { CommandTimeout = 0 };
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    internal static async Task<long> RegisterReceiverAsync(this NpgsqlConnection connection, CancellationToken ct)
+    {
+        var sessionKey = BitConverter.ToInt64(Guid.NewGuid().ToByteArray());
+        await using var command = new NpgsqlCommand("SELECT pg_advisory_lock($1)", connection);
+        command.Parameters.AddWithValue(sessionKey);
+        await command.ExecuteNonQueryAsync(ct);
+        return sessionKey;
+    }
+
+    // SQL congelado de AddDispatchOutbox. El lock se libera al terminar la transacción de recuperación.
+    internal static string ReceiverAvailableExpression(bool record) => record
+        ? "pg_try_advisory_xact_lock(entry.owner_session)"
+        : "pg_try_advisory_xact_lock(owner_session)";
+
     /// <summary>
     /// El mismo lock que <see cref="AcquireAdvisoryLocksAsync"/>, como sentencia de una migración, que corre en su propia
     /// transacción y lo suelta al confirmar. Recibe el número que da hashtextextended(clave, 0): una migración no nombra la

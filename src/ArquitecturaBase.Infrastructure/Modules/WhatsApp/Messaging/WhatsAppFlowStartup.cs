@@ -3,12 +3,12 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
 /// <summary>
-/// Al arrancar, si quedó alguna operación de publicación de Flows sin completar, publica un aviso para que Wolverine la retome o programe
+/// Al arrancar, si quedó alguna operación de publicación de Flows sin completar, publica un aviso para que el consumidor la retome o programe
 /// su siguiente paso (ADR 0039, MW4).
 /// </summary>
 internal sealed partial class WhatsAppFlowStartup(
@@ -31,7 +31,7 @@ internal sealed partial class WhatsAppFlowStartup(
                 .FindNextPublicationCheckAtAsync(stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new WhatsAppFlowsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new WhatsAppFlowsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

@@ -20,6 +20,14 @@ public sealed class WhatsAppInboundRoundTests
     }
 
     [Fact]
+    public async Task A_stale_signal_for_a_missing_contact_ends_instead_of_retrying_forever()
+    {
+        await using var host = new WhatsAppAssistantInboundFixture { ContactTaken = true };
+        Assert.Equal(WhatsAppInboundRoundOutcome.Done, await host.Processor.RunContactAsync(Guid.NewGuid(), Ct));
+        Assert.Equal(["access"], host.Events);
+    }
+
+    [Fact]
     public async Task A_contact_that_another_holds_is_skipped_without_its_steps()
     {
         await using var host = new WhatsAppAssistantInboundFixture { ContactTaken = true };

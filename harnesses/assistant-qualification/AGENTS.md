@@ -15,6 +15,7 @@ Aislamiento y secretos:
 
 Corrida, recuperación y continuación:
 
+- El host usa un origen y un broker de evaluación propios. En corridas nuevas, migrá la base aislada, iniciá el host y recién entonces sembrá. Para seguir un pedido usá `QualificationUpdates` y el puerto de lectura, incluso al reanudar. El modo abreviado de agente cubre un único caso y no califica el perfil.
 - El ledger fija el UUID antes de aceptar. `--resume` reconstruye el contexto cerrado desde la identidad y el alcance del ledger y consulta por Get sin Submit ni UUID nuevos, pero arranca el host y los workers: un Pending aceptado y vigente puede hacer su llamada original, así que antes se mira el estado privado. Un terminal o un Running abandonado nunca se reenvía.
 - Corta ante el primer check mecánico fallido; la revisión semántica queda pendiente.
 - `--live --diagnose-existing-fixture` reusa run y base existentes en sólo lectura (conexión y transacción READ ONLY): sin `host.Start`, siembra, ledger, Submit ni llamada al modelo. Imprime sólo fases fijas, conteos, booleanos, nombres de tipos y ubicaciones conocidas, nunca mensajes de validación ni valores de configuración; el puente de origen expone sólo habilitada, proveedor y modelo.

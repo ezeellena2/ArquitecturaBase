@@ -74,17 +74,17 @@ public sealed class FormActiveRuleSetKeyMigrationTests(ApiFactory factory)
     public async Task A_standard_with_rules_is_added_in_one_commit_and_a_failure_in_the_middle_leaves_nothing()
     {
         var connection = factory.NewDatabaseConnectionString("standard_rules");
-        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", connection)
-            .ConfigureTestServices(services =>
-            {
-                services.RemoveAll<IStructuredRecordIssuer>();
-                services.AddSingleton<IStructuredRecordIssuer>(new TestRecordIssuer());
-            }));
-        await using var scope = host.Services.CreateAsyncScope();
-        await using var db = new ApplicationDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>());
+        await using var db = ApiFactory.CreateMigrationContext(connection);
         try
         {
             await db.GetService<IMigrator>().MigrateAsync(cancellationToken: Ct);
+            await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:appdb", connection)
+                .ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IStructuredRecordIssuer>();
+                    services.AddSingleton<IStructuredRecordIssuer>(new TestRecordIssuer());
+                }));
+            await using var scope = host.Services.CreateAsyncScope();
             var designer = await FormActiveRuleSetMigrationFixture.CreateDesignerAsync(scope.ServiceProvider, Ct);
             using var client = host.CreateClient();
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, designer.ToString());

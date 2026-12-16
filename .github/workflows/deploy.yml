@@ -138,10 +138,10 @@ jobs:
   # Cada clase de WhatsApp y Formularios va a una de dos mitades. «resto» excluye ambos módulos.
   backend:
     name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
-    # La Api usa Ubuntu 24.04, incluidas sus zonas horarias.
+    # El runner conserva los alias de zonas de la etapa de ASP.NET de la imagen.
     runs-on: ubuntu-24.04
-    # Los grupos completos de WhatsApp y Formularios superan los 30 min del runner.
-    timeout-minutes: 55
+    # WhatsApp ya demoraba 53 min. La integración también inicia RabbitMQ y prueba la recuperación.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -175,7 +175,7 @@ jobs:
         with:
           global-json-file: backend/global.json
 
-      # La imagen de la Api (aspnet:10.0, Ubuntu 24.04) trae los nombres viejos de zona, como America/Buenos_Aires, que es
+      # La etapa aspnet:10.0 aporta los nombres anteriores de zona, como America/Buenos_Aires, que es
       # lo que ICU da para «Argentina Standard Time»; el runner de Ubuntu los tiene aparte, en tzdata-legacy.
       - name: Instalar las zonas horarias de la imagen
         run: sudo apt-get update -q && sudo apt-get install -y -q tzdata-legacy
@@ -307,10 +307,13 @@ jobs:
           mkdir -p .artifacts/deploy
           dotnet publish src/ArquitecturaBase.Api/ArquitecturaBase.Api.csproj \
             --configuration Release --runtime linux-x64 --self-contained false \
-            --output .artifacts/publish /t:PublishContainer \
-            -p:ContainerRepository="$IMAGE_REPOSITORY" \
-            -p:ContainerImageTag="$IMAGE_TAG" \
-            -p:ContainerArchiveOutputPath="$PWD/.artifacts/deploy/image.tar.gz"
+            --output .artifacts/publish
+          mkdir -p .artifacts/image
+          cp docs/deploy/start-api.sh .artifacts/image/
+          cp -a .artifacts/publish .artifacts/image/app
+          docker build --platform linux/amd64 -f docs/deploy/api.Dockerfile \
+            -t "$IMAGE_REPOSITORY:$IMAGE_TAG" .artifacts/image
+          docker save "$IMAGE_REPOSITORY:$IMAGE_TAG" | gzip -1 > .artifacts/deploy/image.tar.gz
 
       - name: Comprobar todos los archivos del front publicados
         run: |
@@ -336,6 +339,9 @@ jobs:
         env:
           ConnectionStrings__appdb: Host=localhost;Database=design;Username=design;Password=design
           ConnectionStrings__cache: localhost:6379,abortConnect=false
+          # El bundle sólo arma el modelo, sin iniciar el host ni contactar al broker.
+          ConnectionStrings__rabbitmq: amqp://localhost
+          Messaging__Origin: 00000000-0000-0000-0000-000000000001
         run: |
           dotnet ef migrations bundle \
             --project src/ArquitecturaBase.Infrastructure \

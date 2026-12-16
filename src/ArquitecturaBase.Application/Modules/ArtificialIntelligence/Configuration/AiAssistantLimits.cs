@@ -34,6 +34,7 @@ public sealed record AiAssistantLimits
     public int InstallationDailyQuota { get; init; } = 100;
     public int RetentionDays { get; init; } = 30;
     public int MaintenanceBatchSize { get; init; } = 100;
+    internal int TurnTimeoutSeconds => PendingSeconds + RunningSeconds + LeaseGraceSeconds;
     public int PollingAfterSeconds { get; init; } = 2;
     // Reading a document (ReadDocument) has its own quotas, outside the installation's: per person across every channel, and in all.
     public int DocumentActorDailyQuota { get; init; } = 10;

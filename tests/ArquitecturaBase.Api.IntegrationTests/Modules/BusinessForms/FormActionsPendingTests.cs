@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
@@ -22,6 +23,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
@@ -31,12 +33,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
 /// <summary>
-/// ADR 0039 (MW4): crear o reactivar una acción de formulario publica <see cref="FormActionsPending"/> en su unidad de trabajo; una vuelta
+/// ADR 0050 (MW4): crear o reactivar una acción de formulario publica <see cref="FormActionsPending"/> en su unidad de trabajo; una vuelta
 /// con dependientes listos corre la siguiente enseguida y las consultas futuras quedan programadas; al arrancar una copia retoma lo pendiente;
 /// y una captura seguida de aprobación ejecuta su cadena (<c>DependsOnRunId</c>) en orden estricto sin duplicar el blob del PDF, el correo de
 /// la copia ni los avisos por destinatario.
@@ -74,12 +75,7 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
         await SeedWaitingRunAsync(api.Services, nowUtc);
 
         Assert.True(await probe.WaitForRoundsAsync(2, Promptly, Ct));
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(api.Services) == 0)
-        {
-            await Task.Delay(50, timeout.Token);
-        }
+        await DispatchProbe.WaitForScheduledAsync(api.Services, "form-actions", Promptly, Ct);
     }
 
     [Fact]
@@ -94,7 +90,7 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
             .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "false")))
         {
             await offline.Services.SeedDatabaseAsync(Ct);
-            await SeedWaitingRunAsync(offline.Services, nowUtc);
+            await SeedWaitingRunAsync(offline.Services, nowUtc, offlineCount: 1);
         }
 
         var probe = new ActionRoundProbe();
@@ -111,6 +107,44 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
         {
             await using var scope = started.Services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(101)]
+    public async Task Rabbit_reactivation_drains_a_full_page_and_the_last_action_with_a_single_startup_signal(int count)
+    {
+        var database = factory.NewDatabaseConnectionString("form_wake");
+        try
+        {
+            await ApiFactory.CreateSchemaAsync(database, Ct);
+            await using (var offline = factory.WithWebHostBuilder(builder => builder
+                .UseSetting("ConnectionStrings:appdb", database)
+                .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "false")))
+            {
+                await offline.Services.SeedDatabaseAsync(Ct);
+                await SeedWaitingRunAsync(offline.Services, factory.Clock.GetUtcNow().UtcDateTime, count);
+            }
+
+            var effects = new CountingFormEffects();
+            await using var reader = factory.WithWebHostBuilder(builder => builder
+                .UseSetting("ConnectionStrings:appdb", database)
+                .UseSetting("BusinessForms:ActionWorker:ProcessInBackground", "true")
+                .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<IFormActionEffectService>(effects))));
+            await using var scope = reader.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(90));
+            while (await db.Set<BusinessFormActionRun>().CountAsync(run => run.State == FormActionRunState.Completed, timeout.Token) != count)
+                await Task.Delay(150, timeout.Token);
+
+            var ids = await db.Set<BusinessFormActionRun>().Select(run => run.Id).ToListAsync(Ct);
+            Assert.Equal(ids.Order(), effects.Ids.Order());
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(database);
         }
     }
 
@@ -265,13 +299,33 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
         var generatedPdfWritesAfterApproval = store.WriteOnceCalls;
         Assert.True(generatedPdfWritesAfterApproval is 1 or 2);
 
-        // Un aviso extra de Wolverine no duplica el blob del PDF, ni la copia por correo, ni los avisos por destinatario.
+        // Un aviso extra no duplica el blob del PDF, ni la copia por correo, ni los avisos por destinatario.
         await using (var scope = api.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new FormActionsPending());
-        }
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var previous = await db.Database.SqlQueryRaw<long>("""
+                SELECT COALESCE(MAX(sequence), 0) AS "Value" FROM dispatch.events WHERE queue = 'form-actions'
+                """).SingleAsync(Ct);
+            await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new FormActionsPending());
+            var notice = Assert.Single(await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM dispatch.events
+                WHERE queue = 'form-actions' AND sequence > {previous} AND attempt = 0
+                """).ToListAsync(Ct));
 
-        await Task.Delay(300, Ct);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(Promptly);
+            while (!await db.Database.SqlQuery<bool>($"""
+                SELECT completed_at IS NOT NULL AND failure IS NULL AS "Value"
+                FROM dispatch.events WHERE id = {notice}
+                """).SingleAsync(timeout.Token))
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+            Assert.False(await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT FROM dispatch.events
+                    WHERE queue = 'form-actions' AND sequence > {previous} AND attempt > 0) AS "Value"
+                """).SingleAsync(Ct));
+        }
 
         var approvedRuns = await ListRunsAsync(api.Services, recordId, "Approved");
         Assert.Equal(["GeneratePdf", "IssueDocument", "SendCopy", "NotifyRole"], approvedRuns.Select(r => r.Kind));
@@ -306,7 +360,7 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
         return new IsolatedApi(api);
     }
 
-    private static async Task SeedWaitingRunAsync(IServiceProvider root, DateTime nowUtc)
+    private static async Task SeedWaitingRunAsync(IServiceProvider root, DateTime nowUtc, int? offlineCount = null)
     {
         await using var scope = root.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -332,10 +386,15 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
             db.Set<BusinessFormRuleSet>().Add(ruleSet);
             db.Set<BusinessFormRecord>().Add(record);
 
-            var run = BusinessFormActionRun.Create(
-                definition.Id, record.Id, ruleSet.Id, Guid.NewGuid(), Guid.NewGuid(),
-                "Received", "NotifyAuthor", 0, null, "{}", true, nowUtc);
-            services.GetRequiredService<IFormActionRunRepository>().Add(run);
+            for (var index = 0; index < (offlineCount ?? 1); index++)
+            {
+                var run = BusinessFormActionRun.Create(
+                    definition.Id, record.Id, ruleSet.Id, Guid.NewGuid(), Guid.NewGuid(),
+                    "Received", "NotifyAuthor", index, null, "{}", true, nowUtc);
+                // Datos heredados sin sobres. El único aviso de recuperación debe nacer al reactivar el módulo.
+                if (offlineCount is not null) db.Set<BusinessFormActionRun>().Add(run);
+                else services.GetRequiredService<IFormActionRunRepository>().Add(run);
+            }
             return Result.Success();
         }, CommitPolicy.OnSuccess, Ct);
     }
@@ -531,18 +590,6 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
             .ToListAsync(Ct);
     }
 
-    private static async Task<int> ScheduledCountAsync(IServiceProvider services)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
-            .SqlQueryRaw<int>("""
-                SELECT CAST(COUNT(*) AS integer) AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%FormActionsPending%'
-                """)
-            .ToListAsync(Ct);
-        return rows.Single();
-    }
-
     private sealed class CountingFileStore : IPrivateFileStore
     {
         private readonly ConcurrentDictionary<string, byte[]> _content = new(StringComparer.Ordinal);
@@ -632,12 +679,14 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
 
         public async ValueTask DisposeAsync()
         {
+            string database;
             await using (var scope = api.Services.CreateAsyncScope())
             {
-                await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync(Ct);
+                database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString()!;
             }
 
             await api.DisposeAsync();
+            await ApiFactory.DeleteDatabaseAsync(database);
         }
     }
 

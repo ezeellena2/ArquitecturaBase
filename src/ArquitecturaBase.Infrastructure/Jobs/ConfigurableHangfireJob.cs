@@ -1,6 +1,8 @@
 using System.Globalization;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Models.Settings;
 using ArquitecturaBase.Domain.Settings;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,7 +54,15 @@ internal abstract class ConfigurableHangfireJob<TJob>(IServiceScopeFactory scope
                     policy = settings?.ScheduleFor(JobId) ?? ScheduledJobPolicy.Default;
                 }
 
-                if (policy.AllowsExecution(manual)) await ExecuteAsync(ct);
+                if (!policy.AllowsExecution(manual)) return;
+                await ExecuteAsync(ct);
+                if (this is IRecurringJobDemand && policy.Mode == ScheduledJobMode.Automatic)
+                {
+                    // Un plazo puede vencer sin que el job escriba nada, por ejemplo al expirar una ventana de avisos.
+                    await using var scope = ScopeFactory.CreateAsyncScope();
+                    if (scope.ServiceProvider.GetService<DispatchStore>() is { } dispatch)
+                        await dispatch.EnqueueAsync(new ScheduledJobsChanged(Guid.Empty), null, null, ct);
+                }
             },
             OnFailure,
             cancellationToken);

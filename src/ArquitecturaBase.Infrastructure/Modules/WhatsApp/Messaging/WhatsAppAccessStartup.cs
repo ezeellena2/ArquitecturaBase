@@ -4,13 +4,13 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 
 /// <summary>
 /// Al arrancar, si hay algún código, invitación u orientación pendiente o esperando reintento en <c>QueuedDeliveries</c>, publica un aviso
-/// para que Wolverine lo retome o programe su próxima vuelta (ADR 0039, MW3).
+/// para que el consumidor lo retome o programe su próxima vuelta (ADR 0039, MW3).
 /// </summary>
 internal sealed partial class WhatsAppAccessStartup(
     IServiceScopeFactory scopes,
@@ -36,7 +36,7 @@ internal sealed partial class WhatsAppAccessStartup(
                 stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new WhatsAppAccessPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new WhatsAppAccessPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

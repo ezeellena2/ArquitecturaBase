@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Emails.Messaging;
 
@@ -11,15 +10,6 @@ namespace ArquitecturaBase.Infrastructure.Emails.Messaging;
 /// </summary>
 public sealed class EmailDeliveryPendingHandler(IEmailDeliveryRoundService rounds)
 {
-    public async Task<object?> HandleAsync(EmailDeliveryPending message, CancellationToken cancellationToken)
-    {
-        var next = await rounds.ProcessNextAsync(cancellationToken);
-
-        return next switch
-        {
-            null => null,
-            { } delay when delay <= TimeSpan.Zero => message,
-            { } delay => message.DelayedFor(delay),
-        };
-    }
+    public Task<TimeSpan?> HandleAsync(EmailDeliveryPending message, CancellationToken cancellationToken) =>
+        rounds.ProcessNextAsync(cancellationToken);
 }

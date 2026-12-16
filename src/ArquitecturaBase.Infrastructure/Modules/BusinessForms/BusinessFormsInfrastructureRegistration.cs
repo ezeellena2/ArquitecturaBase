@@ -1,7 +1,7 @@
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
@@ -10,12 +10,12 @@ using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Security;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Seed;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms;
 public static class BusinessFormsInfrastructureRegistration
 {
@@ -49,6 +49,7 @@ public static class BusinessFormsInfrastructureRegistration
         services.AddOptions<Workers.FormCatalogFeedWorkerOptions>().BindConfiguration("BusinessForms:CatalogFeedWorker");
         services.AddSingleton<Workers.FormCatalogFeedProcessor>();
         services.AddSingleton<Workers.FormCatalogFeedJob>();
+        services.AddSingleton(new ScheduleInput(typeof(BusinessFormCatalog)));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, Workers.FormCatalogFeedJob>(
             provider => provider.GetRequiredService<Workers.FormCatalogFeedJob>()));
         services.TryAddScoped<IFormApprovalReader, FormApprovalReader>();
@@ -122,52 +123,40 @@ public static class BusinessFormsInfrastructureRegistration
 
     private static void AddPublicationQueue(IServiceCollection services, IConfiguration? configuration)
     {
-        if (configuration is null || !configuration.GetValue("BusinessForms:PublicationWorker:ProcessInBackground", true))
+        var consume = configuration is not null && configuration.GetValue("BusinessForms:PublicationWorker:ProcessInBackground", true);
+        services.AddDispatch<FormPublicationsPending, FormPublicationsPendingHandler>(PublicationQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct), continuation: static _ => new FormPublicationsPending());
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<FormPublicationStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<FormPublicationsPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormPublicationRoundService>();
-            wolverine.LocalQueue(PublicationQueue).Sequential();
-            wolverine.PublishMessage<FormPublicationsPending>().ToLocalQueue(PublicationQueue);
-        });
     }
 
     private static void AddActionQueue(IServiceCollection services, IConfiguration? configuration)
     {
-        if (configuration is null || !configuration.GetValue("BusinessForms:ActionWorker:ProcessInBackground", true))
+        var consume = configuration is not null && configuration.GetValue("BusinessForms:ActionWorker:ProcessInBackground", true);
+        services.AddDispatch<FormActionsPending, FormActionsPendingHandler>(ActionQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<FormActionStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<FormActionsPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormActionRoundService>();
-            wolverine.LocalQueue(ActionQueue).Sequential();
-            wolverine.PublishMessage<FormActionsPending>().ToLocalQueue(ActionQueue);
-        });
     }
 
     private static void AddDocumentRereadQueue(IServiceCollection services, IConfiguration? configuration)
     {
-        if (configuration is null || !configuration.GetValue("BusinessForms:DocumentRereadWorker:ProcessInBackground", true))
+        var consume = configuration is not null && configuration.GetValue("BusinessForms:DocumentRereadWorker:ProcessInBackground", true);
+        services.AddDispatch<FormDocumentRereadsPending, FormDocumentRereadsPendingHandler>(DocumentRereadQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<FormDocumentRereadStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<FormDocumentRereadsPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IFormDocumentRereadRoundService>();
-            wolverine.LocalQueue(DocumentRereadQueue).Sequential();
-            wolverine.PublishMessage<FormDocumentRereadsPending>().ToLocalQueue(DocumentRereadQueue);
-        });
     }
 }

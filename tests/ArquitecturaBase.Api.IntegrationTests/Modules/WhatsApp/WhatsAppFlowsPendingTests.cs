@@ -32,7 +32,7 @@ using Npgsql;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW4): aceptar un Flow publica <see cref="Application.Modules.WhatsApp.Models.WhatsAppFlowsPending"/> en su unidad de trabajo;
+/// ADR 0050 (MW4): aceptar un Flow publica <see cref="Application.Modules.WhatsApp.Models.WhatsAppFlowsPending"/> en su unidad de trabajo;
 /// con ambos módulos encendidos, publicar un formulario recorre BusinessForms → WhatsAppFlow (Create → Upload → Publish → Verify) y activa
 /// la versión por señales neutrales sin acoplar módulos ni repetir un Create o Publish incierto en Meta.
 /// </summary>
@@ -92,6 +92,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
             await offline.Services.SeedDatabaseAsync(Ct);
             var actorId = await CreatePublisherAsync(offline.Services);
             await AcceptNeutralFlowAsync(offline.Services, actorId);
+            await TestFeatures.Messaging.DispatchProbe.CompleteNoticesBeforeRestartAsync(offline.Services, "whatsapp-flows", Ct);
         }
 
         var probe = new FlowRoundProbe();
@@ -111,7 +112,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Form_publication_traverses_channel_steps_via_wolverine_and_activates_without_repeating_an_uncertain_publish()
+    public async Task Form_publication_traverses_channel_steps_via_rabbitmq_and_activates_without_repeating_an_uncertain_publish()
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
@@ -348,7 +349,7 @@ public sealed class WhatsAppFlowsPendingTests(ApiFactory factory)
 
     /// <summary>
     /// Avanza el reloj simulado por encima del enfriamiento entre pasos (15 s) y de revisión incierta (300 s) para ejercitar toda la cadena
-    /// de Wolverine sin esperas artificiales de reloj real.
+    /// de RabbitMQ sin esperas artificiales de reloj real.
     /// </summary>
     private sealed class ClockAdvancingFlowProcessor(WhatsAppFlowProcessor inner, FakeTimeProvider clock) : IWhatsAppFlowProcessor
     {

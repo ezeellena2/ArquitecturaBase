@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Support;
 
@@ -36,10 +36,11 @@ internal static class ModuleMessageSwitchScenario
                     return Task.FromResult(Result.Success());
                 }, CommitPolicy.OnSuccess, ct);
                 var db = services.GetRequiredService<ApplicationDbContext>();
-                var typePattern = $"%{typeof(TMessage).Name}%";
+                var route = services.GetServices<DispatchRoute>().Single(row => row.MessageType == typeof(TMessage));
+                var queue = route.Queue(route.Partition(message));
                 envelopeId = Assert.Single(await db.Database.SqlQuery<Guid>($"""
-                    SELECT id AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                    WHERE status = 'Scheduled' AND message_type LIKE {typePattern}
+                    SELECT id AS "Value" FROM dispatch.events
+                    WHERE completed_at IS NULL AND queue = {queue} AND due_at > statement_timestamp()
                     """).ToListAsync(ct));
             }
 
@@ -47,18 +48,18 @@ internal static class ModuleMessageSwitchScenario
             {
                 await using var scope = disabled.Services.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                var past = TimeProvider.System.GetUtcNow().AddSeconds(-10);
-                Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
-                    UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = {past}
-                    WHERE id = {envelopeId}
-                    """, ct));
+                // Volver a publicar la misma señal vencida con el módulo apagado.
+                await db.Database.ExecuteSqlAsync($"""
+                    UPDATE dispatch.events SET due_at = statement_timestamp(), published_at = NULL WHERE id = {envelopeId};
+                    SELECT pg_notify('dispatch_ready', '')
+                    """, ct);
 
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 deadline.CancelAfter(TimeSpan.FromSeconds(20));
                 while (!await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (
-                        SELECT 1 FROM wolverine.wolverine_incoming_envelopes
-                        WHERE id = {envelopeId} AND status = 'Scheduled' AND execution_time > {past}
+                        SELECT 1 FROM dispatch.events
+                        WHERE id = {envelopeId} AND completed_at IS NULL AND published_at IS NOT NULL
                     ) AS "Value"
                     """).SingleAsync(deadline.Token))
                 {
@@ -66,7 +67,7 @@ internal static class ModuleMessageSwitchScenario
                 }
                 Assert.False(ran.Task.IsCompleted);
                 Assert.False(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM wolverine.wolverine_dead_letters WHERE id = {envelopeId}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM dispatch.events WHERE id = {envelopeId} AND failure IS NOT NULL) AS "Value"
                     """).SingleAsync(ct));
             }
 
@@ -90,7 +91,6 @@ internal static class ModuleMessageSwitchScenario
             builder.ConfigureTestServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton(TimeProvider.System));
-                services.ConfigureWolverine(options => options.Durability.ScheduledJobPollingTime = TimeSpan.FromSeconds(1));
                 if (enabled)
                 {
                     registerProbe(services, () =>

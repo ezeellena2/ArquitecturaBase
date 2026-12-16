@@ -115,6 +115,16 @@ jobs:
       - name: Exigir los probes de la Container App
         if: steps.current.outputs.deploy == 'true'
         run: |
+          refs=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$AZURE_CONTAINER_APP" --query "properties.template.containers[0].env[].{name:name,ref:secretRef}" --output json)
+          if ! jq -e 'any(.[]; .name == "Messaging__Origin" and (.ref | length) > 0)' <<< "$refs" >/dev/null; then
+            echo "::error::Falta el origen estable de mensajería. Revisá la guía de corte."
+            exit 1
+          fi
+          if jq -e 'any(.[]; .name == "ConnectionStrings__rabbitmq")' <<< "$refs" >/dev/null; then
+            echo "::error::La imagen usa un broker privado. Revisá el drenaje antes de retirar la conexión externa."
+            exit 1
+          fi
           probes=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
             --name "$AZURE_CONTAINER_APP" --query "properties.template.containers[0].probes" --output json)
           for expected in Startup:/alive Liveness:/alive Readiness:/health; do
@@ -145,11 +155,12 @@ jobs:
           az acr login --name "$AZURE_REGISTRY"
           docker load --input package/image.tar.gz
           docker tag "$image" "$AZURE_REGISTRY.azurecr.io/$image"
-          docker push "$AZURE_REGISTRY.azurecr.io/$image"
+          # resolveImage valida config.digest del manifiesto linux/amd64, incluso con índices OCI de BuildKit.
+          docker push --platform linux/amd64 "$AZURE_REGISTRY.azurecr.io/$image"
 
       # La revisión usa la huella (@sha256:) que la imagen tiene en el registry, y sólo si su configuración es la del
       # paquete: una etiqueta pisada después no cambia lo que corre una instalación. Va antes de migrar. `tar` reconoce
-      # solo si el archivo viene comprimido: hoy es un tar sin comprimir, aunque se llame .tar.gz.
+      # tanto los archivos gzip actuales como los tar sin comprimir de paquetes anteriores.
       - name: Fijar la imagen por su huella
         if: steps.current.outputs.deploy == 'true'
         id: image
@@ -180,6 +191,9 @@ jobs:
         env:
           ConnectionStrings__appdb: Host=localhost;Database=design;Username=design;Password=design
           ConnectionStrings__cache: localhost:6379,abortConnect=false
+          # El bundle sólo arma el modelo, sin iniciar el host ni contactar al broker.
+          ConnectionStrings__rabbitmq: amqp://localhost
+          Messaging__Origin: 00000000-0000-0000-0000-000000000001
         # La conexión es la de la Api: vive como secreto de la Container App y no se copia a GitHub.
         run: |
           connection=$(az containerapp secret show --resource-group "$AZURE_RESOURCE_GROUP" \

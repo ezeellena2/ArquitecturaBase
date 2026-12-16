@@ -39,7 +39,7 @@ internal static class HomeDocumentOfflineChecks
         SpreadsheetOracle.ProposeImport, AuthoringOracle.Decline, AuthoringOracle.PeopleCatalog };
     // A turn with a document offers what Home offers an author but the import, which only a spreadsheet brings.
     private static readonly AssistantCapabilityReference[] DocumentOffer = [..Program.HomeReferences, ..HomeRunner.AuthoringOffered];
-    private static readonly AiAssistantBootstrapResponse Bootstrap = new("available", 1, [], new(4000), null)
+    private static readonly AiAssistantBootstrapResponse Bootstrap = new("available", 1, [], new(4000, 225), null)
         { Attachments = true, Documents = true, DocumentReading = true };
     private static Dictionary<string, string> Names(string es, string en) => new(StringComparer.Ordinal) { ["es"] = es, ["en"] = en };
 

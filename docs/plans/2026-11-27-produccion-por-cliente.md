@@ -355,6 +355,8 @@ propio, quedó commiteado (`6e05bbdf`) y se saca en MW1. El análisis completo s
 
 ## Mensajería con Wolverine y jobs con Hangfire (MW, 2026-12-07)
 
+**Actualización del 2026-12-15 ([ADR 0049](../decisions/0049-cero-consultas-de-descubrimiento-en-reposo.md) y [ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md)).** El punto 3 de la decisión original queda reemplazado. El AppHost usa RabbitMQ y calendario pasivo. La prueba local mide reposo con una y dos réplicas y otra verifica recuperación del último encargo confirmado sin recibir otro pedido. Queda el [corte por instalación](../guides/mensajeria-rabbitmq.md), con drenaje de Wolverine, ensayo de recuperación y nueva medición en su entorno.
+
 Estado: **decidido el 2026-12-07 ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md),
 [AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)); MW1 en curso.** Sale de
 [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y de [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288).

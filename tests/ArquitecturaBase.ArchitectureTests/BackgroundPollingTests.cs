@@ -11,10 +11,10 @@ namespace ArquitecturaBase.ArchitectureTests;
 /// ADR 0039 (MW7, AB-300): ningún <see cref="BackgroundService"/> o <see cref="IHostedService"/> propio busca trabajo con esperas
 /// fijas o temporizadores (<see cref="Task.Delay(TimeSpan, CancellationToken)"/>, <see cref="PeriodicTimer"/>,
 /// <see cref="TimeProvider.CreateTimer"/>, <see cref="Timer"/>, <see cref="System.Timers.Timer"/>, <see cref="Thread.Sleep(int)"/>
-/// o <see cref="WaitHandle.WaitOne(int)"/>). Lo que despierta al guardar va con Wolverine y los procesos por reloj van con Hangfire.
+/// o <see cref="WaitHandle.WaitOne(int)"/>). Lo que despierta al guardar va con RabbitMQ y los procesos por reloj van con Hangfire.
 /// Sólo quedan los barridos únicos de arranque (<c>*Startup</c> o <see cref="IModuleArchitectureContribution.OneShotStartupHostedServices"/>)
 /// y los lectores explícitos de un <c>Channel</c> en memoria con nombre y motivo. En Application, <c>Task.Delay</c> sólo se admite
-/// en los <c>*RoundService</c> cuyo contrato inyecta un <c>*Handler</c> de Wolverine y en las esperas declaradas dentro de un pedido
+/// en los <c>*RoundService</c> cuyo contrato inyecta un <c>*Handler</c> de RabbitMQ y en las esperas declaradas dentro de un pedido
 /// HTTP activo (<see cref="IModuleArchitectureContribution.RequestBoundWaitServices"/>, H14). En Infrastructure y Api, los tipos
 /// no-<see cref="IHostedService"/> tampoco pueden usar primitivas de espera o temporizadores fuera de los componentes técnicos
 /// acotados declarados con motivo.
@@ -43,8 +43,8 @@ public sealed class BackgroundPollingTests
             "Reintento corto acotado dentro de una operación activa de caché en Redis, nunca en reposo.",
         ["ArquitecturaBase.Infrastructure.Jobs.HangfireRecurringJobRegistrar"] =
             "Reintentos de la sincronización de recurrentes al arrancar, sólo tras una falla transitoria y hasta completarla (M2); nunca en reposo.",
-        ["ArquitecturaBase.Infrastructure.Messaging.DisabledModuleMessageRelease"] =
-            "Reintentos al arrancar hasta soltar los avisos estacionados de módulos prendidos y verlos procesados (AB-345); nunca en reposo.",
+        ["ArquitecturaBase.Infrastructure.Messaging.DispatchReconnect"] =
+            "Espera exponencial sólo después de perder el canal de RabbitMQ o la sesión de PostgreSQL (ADR 0050).",
         ["ArquitecturaBase.Infrastructure.LiveNotices.LiveNoticeHub"] =
             "Keepalive SSE atado a una conexión HTTP abierta (ADR 0043); sin clientes conectados no corre nada.",
     };
@@ -112,7 +112,7 @@ public sealed class BackgroundPollingTests
     }
 
     [Fact]
-    public void Application_services_only_wait_in_wolverine_rounds_or_declared_request_waits()
+    public void Application_services_only_wait_in_message_rounds_or_declared_request_waits()
     {
         var declaredRequestWaits = DeclaredRequestBoundWaits();
         foreach (var (service, reason) in declaredRequestWaits)
@@ -221,7 +221,11 @@ public sealed class BackgroundPollingTests
                 {
                     var isDeclaredChannelReader = allowedChannelWorkers.ContainsKey(fullName) && readsChannel;
 
-                    if (!isOneShotStartup && !isDeclaredChannelReader)
+                    var isDispatchListener = fullName == "ArquitecturaBase.Infrastructure.Messaging.RabbitDispatch"
+                        && calls.Any(call => call.Owner == fullName && call.DeclaringType == "Npgsql.NpgsqlConnection"
+                            && call.Method == "WaitAsync")
+                        && calls.Any(call => call.Owner == fullName && call.Method == "BasicConsumeAsync");
+                    if (!isOneShotStartup && !isDeclaredChannelReader && !isDispatchListener)
                     {
                         violations.Add((fullName, "is a long-lived BackgroundService outside *Startup and InMemoryChannelWorkers"));
                     }
@@ -229,7 +233,12 @@ public sealed class BackgroundPollingTests
                 else
                 {
                     var isDeclaredOneShot = allowedOneShotHostedServices.ContainsKey(fullName) && !readsChannel;
-                    if (!isOneShotStartup && !isDeclaredOneShot)
+                    var isCalendarListener = fullName == "ArquitecturaBase.Infrastructure.Jobs.PassiveHangfireServer"
+                        && calls.Any(call => call.Owner == fullName && call.DeclaringType == "Npgsql.NpgsqlConnection"
+                            && call.Method == "WaitAsync")
+                        && calls.Any(call => call.Owner == fullName && call.DeclaringType == "Hangfire.Server.Worker"
+                            && call.Method == "Execute");
+                    if (!isOneShotStartup && !isDeclaredOneShot && !isCalendarListener)
                     {
                         violations.Add((fullName, "implements IHostedService directly outside *Startup and OneShotStartupHostedServices"));
                     }

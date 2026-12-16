@@ -74,7 +74,7 @@ internal sealed class WhatsAppOptions
     public int QueueCapacity { get; init; } = 100;
 
     /// <summary>
-    /// Si la entrada de cada contacto corre sola, cuando llega su aviso de Wolverine (ADR 0039). Apagado no hay handler ni
+    /// Si la entrada de cada contacto corre sola, cuando llega su aviso de RabbitMQ (ADR 0050). Apagado no hay handler ni
     /// particiones, y lo guardado espera a que alguien llame a <c>WhatsAppInboundProcessor.ProcessPendingAsync</c>: lo apagan
     /// los tests de integración, que lo llaman cuando quieren y así saben qué respondió la entrada a qué.
     /// </summary>

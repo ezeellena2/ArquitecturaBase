@@ -73,7 +73,7 @@ internal sealed partial class WhatsAppWebhookPersistence(
         var (saved, repeated, senders) = await SaveInboundAsync(batch.Messages, cancellationToken);
 
         // ADR 0039: el aviso que despierta la entrada de cada contacto se guarda con sus mensajes nuevos. Lo repetido ya avisó al
-        // guardarse, y si quedó a medias Wolverine lo retoma.
+        // guardarse, y si quedó a medias RabbitMQ lo retoma.
         foreach (var contactId in senders)
         {
             outbox.Publish(new WhatsAppInboundPending(contactId));

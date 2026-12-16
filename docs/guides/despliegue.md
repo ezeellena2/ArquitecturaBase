@@ -167,6 +167,10 @@ Para la subida directa de videos al almacenamiento privado (`POST api/helpdesk/v
 
 Una instalación creada antes de la fase 3 de Soporte (el video del pedido) no tiene ni ese rol ni ese CORS: sólo los pone el script. Antes de publicar la fase 3 en cada instalación que ya existe, hay que volver a correr `provision-azure.sh` en ella; si no, el permiso de subida no se puede firmar (sin «Storage Blob Delegator») o el navegador no puede subir el video (sin CORS).
 
+## Transporte de mensajes
+
+El AppHost local incluye RabbitMQ. La imagen de Azure inicia un RabbitMQ privado por réplica y recupera el trabajo desde PostgreSQL. Para activar la ruta por eventos seguí la [guía de corte y reversión](mensajeria-rabbitmq.md). El cambio entre Wolverine y RabbitMQ exige drenar y detener la revisión anterior antes de iniciar la siguiente. El despliegue gradual con dos revisiones simultáneas sólo corresponde a versiones compatibles con el mismo transporte y origen. Validá la salud de la mensajería y el calendario, un efecto de control y la recuperación antes de habilitar tráfico.
+
 ## Redis
 
 El AppHost levanta `redis:8.6` para desarrollo. En Azure, [el script de provisionamiento](../deploy/provision-azure.sh) configura Redis como una Container App en el entorno dedicado de cada instalación. Su ingress TCP es interno, con contraseña aleatoria de 256 bits, memoria limitada a 256 MB, política `allkeys-lru` y comandos administrativos destructivos deshabilitados. El pipeline de imagen usa la infraestructura ya provisionada. Antes de reaplicar el script para cambiar la política en una instalación existente, publicá y verificá el respaldo de turnos de WhatsApp en esa instalación ([RD4](../plans/2026-12-08-redis.md)).
@@ -178,7 +182,7 @@ Redis guarda valores reconstruibles. Dimensioná la memoria y la política de ex
 ### Cambio de clave de los turnos de WhatsApp
 
 Container Apps en modo Single mantiene la revisión anterior atendiendo HTTP mientras la nueva arranca. En ese
-intervalo Wolverine Solo puede retomar avisos desde ambas. La publicación gradual exige que compartan el formato y
+intervalo las dos aceptan ingresos y sólo una publica en su RabbitMQ local. La publicación gradual exige que compartan el formato y
 la referencia a una misma clave de turno. El workflow determina el formato a partir del commit del paquete y compara
 la compatibilidad registrada en las revisiones. La migración de SHA-256 a HMAC, una rotación, la reversión a un formato
 o clave anterior y la primera publicación sobre una Api sin registro de compatibilidad requieren un corte. La imagen
@@ -212,7 +216,7 @@ de ejemplo de una instalación nueva puede reemplazarse directamente cuando todo
    Antes de migrar, el job verifica la revisión de pausa y que las demás estén inactivas y sin réplicas. Antes de
    habilitar los emisores vuelve a comprobarlo, espera 60 s desde ese control y repite el inventario. Esa espera
    cubre el máximo de 60 s del turno y la espera de 6 s tras un envío que llegó a invocar a Meta. Guarda el commit y
-   la revisión de pausa como evidencia en el resumen de la corrida. La revisión nueva recupera el número y Wolverine
+   la revisión de pausa como evidencia en el resumen de la corrida. La revisión nueva recupera el número y RabbitMQ
    vuelve a publicar los pendientes de acceso y salida, con sus vencimientos y reservas existentes.
 4. Verificá la revisión esperada, salud pública, recuperación del webhook y avance de las colas. Un acceso que venció
    se descarta, y una reserva cuyo resultado pudo llegar a Meta se concilia como incierta. Si falla antes de crear la

@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
 /// ADR 0039 (MW3): la vuelta de la cola de acceso de WhatsApp manda la siguiente entrega lista y dice cuándo hace falta otra. El ritmo
-/// de 6 s espera en memoria y vuelve enseguida; un plazo mayor vuelve para programarse en Wolverine; si el host se apaga o no queda
+/// de 6 s espera en memoria y vuelve enseguida; un plazo mayor vuelve para programarse en RabbitMQ; si el host se apaga o no queda
 /// nada, ninguna; y ninguna excepción de terceros sale con su texto.
 /// </summary>
 public sealed class WhatsAppAccessRoundServiceTests
@@ -86,7 +86,7 @@ public sealed class WhatsAppAccessRoundServiceTests
     {
         var host = new Host { Failure = new TimeoutException("Meta failed for +5493515550101") };
 
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => host.Service.ProcessNextAsync(Ct));
     }
 

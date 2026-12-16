@@ -48,7 +48,7 @@ internal sealed class ScriptedDocumentOperations : IAssistantOperations
         if (submitted is null || !SameScope(context, submitted.Context))
             return Task.FromResult(Result.Failure<AssistantOperationResponse>(FormReceivedDocumentErrors.ExtractionNotFound));
         return Task.FromResult(Result.Success(completed.TryGetValue((context.ActorUserId, requestId), out var response) ? response
-            : new AssistantOperationResponse(requestId, "pending", null, null, null)));
+            : new AssistantOperationResponse(requestId, "pending", null, null, null) { TurnTimeoutSeconds = 217 }));
     }
 
     /// <summary>The operation the engine finished for the request of whoever asked.</summary>

@@ -1,0 +1,39 @@
+---
+title: RabbitMQ, mensajes y reintentos
+description: Cómo pasa un aviso confirmado en PostgreSQL a una cola durable y cómo se recupera.
+---
+
+La API usa RabbitMQ como único transporte. Para que un aviso sobreviva a una caída, el caso de uso lo registra por `IMessageOutbox` dentro de la misma transacción de PostgreSQL que guarda la operación. Un rollback deshace ambos cambios.
+
+## Del guardado al procesamiento
+
+```mermaid
+sequenceDiagram
+    participant U as Persona o canal
+    participant S as Servicio
+    participant DB as PostgreSQL
+    participant D as Publicador
+    participant W as RabbitMQ
+    participant P as Proveedor externo
+    U->>S: Solicita una operación
+    S->>DB: Guarda estado y aviso en una transacción
+    DB-->>S: Commit confirmado
+    DB-->>D: NOTIFY tras el commit
+    D->>W: Publica el identificador
+    W-->>D: Confirma recepción
+    W->>S: Procesa el identificador
+    S->>P: Llama cuando corresponde
+    P-->>S: Resultado o falla
+    S->>DB: Registra el estado y el recibo
+    S-->>W: ACK
+```
+
+La tabla `dispatch.events` conserva el aviso y su plazo. Un publicador por instalación espera la señal de PostgreSQL. Al arrancar o retomar el liderazgo recupera las entregas sin recibo. Las réplicas pueden consumir las colas habilitadas. Una cola sin consumidor conserva los avisos para cuando vuelva a estar activo.
+
+## Reintentos y caídas
+
+El mensaje AMQP contiene el identificador del aviso. El consumidor vuelve a leer el estado y aplica las reglas de su operación. El recibo y la siguiente entrega, cuando corresponde, se guardan antes de confirmar el mensaje al broker. Una entrega puede repetirse. Si un proveedor pudo haber aceptado un pedido, conciliá el resultado antes de reintentar.
+
+Las excepciones imprevistas generan reintentos con esperas de 100 ms, 1 s, 30 s, 5 min y 30 min. Al agotarse se guarda el tipo de falla, sin texto de terceros. Una falla o cuarentena puede degradar `/health` sin afectar `/alive`.
+
+Consultá la [guía de corte y recuperación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/guides/mensajeria-rabbitmq.md), el [ADR 0050](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0050-rabbitmq-y-calendario-por-eventos.md) y el [calendario de Hangfire](/desarrollo/hangfire).

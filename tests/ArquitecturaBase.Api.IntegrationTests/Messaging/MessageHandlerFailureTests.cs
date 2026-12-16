@@ -1,39 +1,27 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Reflection;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Messaging;
-using ArquitecturaBase.Infrastructure.Persistence;
-using JasperFx;
-using JasperFx.CodeGeneration;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Wolverine;
-using Wolverine.Configuration;
-using Wolverine.ErrorHandling;
-using Wolverine.Runtime.Handlers;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Messaging;
 
-/// <summary>
-/// M4 de la revisión del 12/12 (ADR 0039, H10): ningún handler de Wolverine deja el texto de una excepción de terceros en
-/// <c>wolverine_dead_letters</c> ni en el log. Recorre por reflexión todos los <c>*Handler</c> de Infrastructure, hace que el
-/// servicio de cada uno lance un dato personal y lee la cola de errores, con todo lo que corre en segundo plano prendido para
-/// que ningún handler quede afuera.
-/// </summary>
+/// <summary>Se recorren todos los handlers y se comprueba que las fallas se guarden sin datos de terceros.</summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class MessageHandlerFailureTests(ApiFactory factory)
 {
     private static readonly TimeSpan DeadLetterWait = TimeSpan.FromSeconds(60);
 
-    // Every Wolverine handler: a public class of Infrastructure that handles one message with one call to its service (ADR 0039).
+    // Every dispatch handler: a public class of Infrastructure that handles one message with one call to its service (ADR 0039).
     private static readonly Type[] Handlers =
     [
         .. typeof(MessagingRegistration).Assembly.GetExportedTypes()
@@ -42,6 +30,74 @@ public sealed class MessageHandlerFailureTests(ApiFactory factory)
     ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Rabbit_routes_every_installed_handler_and_drains_multiple_pages_including_retry_and_delayed_continuation()
+    {
+        var db = factory.NewDatabaseConnectionString("rabbit_all");
+        try
+        {
+            await ApiFactory.CreateSchemaAsync(db, Ct);
+            var probe = new RetryingEmailRound();
+            await using var host = factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("ConnectionStrings:appdb", db)
+                    .UseSetting("Hangfire:RunServerInBackground", "true")
+                    .ConfigureTestServices(services =>
+                    {
+                        services.Replace(ServiceDescriptor.Singleton<IEmailDeliveryRoundService>(probe));
+                        services.Replace(ServiceDescriptor.Singleton(TimeProvider.System));
+                    });
+                foreach (var module in ApiTestModules.All) module.EnableBackgroundProcessing(builder);
+            });
+            var routes = host.Services.GetServices<DispatchRoute>().Where(route => route.MessageType != typeof(WidgetTouched)).ToDictionary(route => route.MessageType);
+            Assert.Equal(Handlers.Length, routes.Count);
+            Assert.All(routes.Values, route => Assert.True(route.Consume, route.Name));
+            var messages = Handlers.Select(MessageFor).ToArray();
+            var repeated = messages.First(message => routes[message.GetType()].Partitions > 1);
+            const int extra = 132;
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var outbox = scope.ServiceProvider.GetRequiredService<IMessageOutbox>();
+                await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+                {
+                    foreach (var message in messages) outbox.Publish(message);
+                    for (var index = 0; index < extra; index++) outbox.Publish(repeated);
+                    return Task.FromResult(Result.Success());
+                }, CommitPolicy.OnSuccess, Ct);
+            }
+
+            await using var connection = new NpgsqlConnection(db);
+            await connection.OpenAsync(Ct);
+            await using var receipts = new NpgsqlCommand("""
+                SELECT count(*) FILTER (WHERE completed_at IS NOT NULL AND published_at IS NOT NULL),
+                       count(*) FILTER (WHERE failure IS NOT NULL), count(*) FILTER (WHERE attempt > 0),
+                       count(*) FILTER (WHERE completed_at < due_at), count(DISTINCT queue)
+                FROM dispatch.events
+                """, connection);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            while (true)
+            {
+                await using var reader = await receipts.ExecuteReaderAsync(timeout.Token);
+                Assert.True(await reader.ReadAsync(timeout.Token));
+                Assert.Equal(0, reader.GetInt64(1));
+                Assert.InRange(reader.GetInt64(2), 0, 1);
+                Assert.Equal(0, reader.GetInt64(3));
+                if (reader.GetInt64(0) >= messages.Length + extra + 3 && probe.Calls == 4)
+                {
+                    Assert.Equal(1, reader.GetInt64(2));
+                    Assert.Equal(routes.Count, reader.GetInt64(4));
+                    break;
+                }
+                await Task.Delay(200, timeout.Token);
+            }
+        }
+        finally
+        {
+            await ApiFactory.DeleteDatabaseAsync(db);
+        }
+    }
 
     [Fact]
     public async Task No_handler_failure_leaves_third_party_text_in_the_error_queue_or_the_log()
@@ -57,7 +113,8 @@ public sealed class MessageHandlerFailureTests(ApiFactory factory)
                 builder
                     .UseSetting("ConnectionStrings:appdb", isolatedDb)
                     .UseSetting("Email:ProcessInBackground", "true")
-                    .UseSetting("Logging:LogLevel:Wolverine", "Information")
+                    .UseSetting("Logging:LogLevel:RabbitMQ", "Information")
+                    .UseSetting("Hangfire:RunServerInBackground", "true")
                     .UseSetting("Logging:LogLevel:ArquitecturaBase", "Information")
                     .ConfigureTestServices(services =>
                     {
@@ -67,8 +124,6 @@ public sealed class MessageHandlerFailureTests(ApiFactory factory)
                             services.Replace(ServiceDescriptor.Scoped(service, _ => DispatchProxy.Create(service, typeof(ThirdPartyFailure))));
                         }
 
-                        // Straight to the error queue: in production the last retry waits 30 minutes.
-                        services.ConfigureWolverine(options => options.Policies.Add(new StraightToErrorQueue()));
                     });
 
                 foreach (var module in ApiTestModules.All)
@@ -77,45 +132,41 @@ public sealed class MessageHandlerFailureTests(ApiFactory factory)
                 }
             }))
             {
-                // Every handler is registered in this host, so none escapes the check.
-                var registered = host.Services.GetRequiredService<HandlerGraph>().Chains
-                    .SelectMany(chain => chain.Handlers)
-                    .Select(call => call.HandlerType)
-                    .Where(type => type.Assembly == typeof(MessagingRegistration).Assembly)
-                    .Select(type => type.Name)
-                    .Distinct()
-                    .Order(StringComparer.Ordinal);
-                Assert.Equal(Handlers.Select(type => type.Name), registered);
-
-                await using (var scope = host.Services.CreateAsyncScope())
+                var routes = host.Services.GetServices<DispatchRoute>().ToDictionary(route => route.MessageType);
+                await using var connection = new NpgsqlConnection(isolatedDb);
+                await connection.OpenAsync(Ct);
+                var ids = new List<Guid>();
+                // Ingresar al último intento para probar la cuarentena real sin esperar los 30 minutos previos.
+                foreach (var handler in Handlers)
                 {
-                    var outbox = scope.ServiceProvider.GetRequiredService<IMessageOutbox>();
-                    await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
-                    {
-                        foreach (var handler in Handlers)
-                        {
-                            outbox.Publish(MessageFor(handler));
-                        }
-
-                        return Task.FromResult(Result.Success());
-                    }, CommitPolicy.OnSuccess, Ct);
+                    var message = MessageFor(handler);
+                    var route = routes[message.GetType()];
+                    Assert.True(route.Consume, route.Name);
+                    await using var enqueue = new NpgsqlCommand("""
+                        SELECT dispatch.enqueue(origin, $1, $2::jsonb, clock_timestamp(), 5) FROM dispatch.installation
+                        """, connection);
+                    enqueue.Parameters.AddWithValue(route.Queue(route.Partition(message)));
+                    enqueue.Parameters.AddWithValue(System.Text.Json.JsonSerializer.Serialize(message));
+                    ids.Add(Assert.IsType<Guid>(await enqueue.ExecuteScalarAsync(Ct)));
                 }
 
-                var deadLetters = await WaitForDeadLettersAsync(isolatedDb);
-
-                // Each failure keeps only its type: the text and the stack of the third party stay out of the row.
-                Assert.All(deadLetters, row =>
-                {
-                    Assert.EndsWith("SanitizedMessageException", row.ExceptionType, StringComparison.Ordinal);
-                    Assert.Equal("Message handling failed with InvalidOperationException.", row.ExceptionMessage);
-                });
+                await using var failed = new NpgsqlCommand("""
+                    SELECT count(*) FROM dispatch.events WHERE id = ANY($1) AND completed_at IS NOT NULL
+                        AND failure = 'InvalidOperationException' AND position($2 in payload::text) = 0
+                    """, connection);
+                failed.Parameters.AddWithValue(ids.ToArray());
+                failed.Parameters.AddWithValue(ThirdPartyFailure.PersonalData);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+                deadline.CancelAfter(DeadLetterWait);
+                while ((long)(await failed.ExecuteScalarAsync(deadline.Token))! != ids.Count)
+                    await Task.Delay(150, deadline.Token);
             }
 
             Assert.DoesNotContain(logs.Entries, entry => entry.Contains(ThirdPartyFailure.PersonalData, StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
-            await DropDatabaseAsync(isolatedDb);
+            await ApiFactory.DeleteDatabaseAsync(isolatedDb);
         }
     }
 
@@ -138,67 +189,6 @@ public sealed class MessageHandlerFailureTests(ApiFactory factory)
                 ? parameter.DefaultValue
                 : parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null),
         ]);
-    }
-
-    private static async Task<IReadOnlyList<DeadLetter>> WaitForDeadLettersAsync(string connectionString)
-    {
-        var expected = Handlers.Select(handler => HandleMethodOf(handler)!.GetParameters()[0].ParameterType.Name).ToHashSet();
-        var waited = Stopwatch.StartNew();
-        while (true)
-        {
-            var rows = await ReadDeadLettersAsync(connectionString);
-            var arrived = rows.Select(row => row.MessageType[(row.MessageType.LastIndexOfAny(['.', '+']) + 1)..]).ToHashSet();
-            if (expected.IsSubsetOf(arrived))
-            {
-                return rows;
-            }
-
-            Assert.True(waited.Elapsed < DeadLetterWait,
-                $"Missing in the error queue after {DeadLetterWait}: {string.Join(", ", expected.Except(arrived))}.");
-            await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
-        }
-    }
-
-    private static async Task<IReadOnlyList<DeadLetter>> ReadDeadLettersAsync(string connectionString)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(
-            "SELECT message_type, exception_type, exception_message FROM wolverine.wolverine_dead_letters", connection);
-        await using var reader = await command.ExecuteReaderAsync(Ct);
-        List<DeadLetter> rows = [];
-        while (await reader.ReadAsync(Ct))
-        {
-            rows.Add(new DeadLetter(
-                reader.GetString(0),
-                reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                reader.IsDBNull(2) ? string.Empty : reader.GetString(2)));
-        }
-
-        return rows;
-    }
-
-    private static async Task DropDatabaseAsync(string connection)
-    {
-        var builder = new DbContextOptionsBuilder<ApplicationDbContext>();
-        builder.UseNpgsql(connection);
-        builder.UseOpenIddict<Guid>();
-        await using var db = new ApplicationDbContext(builder.Options);
-        await db.Database.EnsureDeletedAsync(Ct);
-    }
-
-    private sealed record DeadLetter(string MessageType, string ExceptionType, string ExceptionMessage);
-
-    // A chain rule comes before the global one, so every failure goes to the error queue without the production retries.
-    private sealed class StraightToErrorQueue : IHandlerPolicy
-    {
-        public void Apply(IReadOnlyList<HandlerChain> chains, GenerationRules rules, IServiceContainer container)
-        {
-            foreach (var chain in chains)
-            {
-                chain.OnAnyException().MoveToErrorQueue();
-            }
-        }
     }
 
     private sealed class LogCapture : ILoggerProvider

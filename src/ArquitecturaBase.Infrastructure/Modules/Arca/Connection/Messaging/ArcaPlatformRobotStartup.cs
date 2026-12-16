@@ -3,13 +3,13 @@ using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Wolverine;
+using ArquitecturaBase.Infrastructure.Messaging;
 
 namespace ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Messaging;
 
 /// <summary>
 /// Al arrancar con el robot de ARCA prendido, si quedó algún lado de la plataforma en espera o interrumpido, publica un aviso para que
-/// Wolverine lo retome o programe su próximo intento (ADR 0039, MW5).
+/// RabbitMQ lo retome o programe su próximo intento (ADR 0050, MW5).
 /// </summary>
 internal sealed partial class ArcaPlatformRobotStartup(
     IServiceScopeFactory scopes,
@@ -31,7 +31,7 @@ internal sealed partial class ArcaPlatformRobotStartup(
                 .FindNextDuePlatformAtAsync(timeProvider.GetUtcNow().UtcDateTime, stoppingToken);
             if (due is not null)
             {
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().PublishAsync(new ArcaPlatformRobotsPending());
+                await scope.ServiceProvider.GetRequiredService<StartupSignal>().PublishAsync(new ArcaPlatformRobotsPending());
             }
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

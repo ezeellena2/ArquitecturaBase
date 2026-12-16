@@ -87,7 +87,7 @@ public sealed class EmailDeliveryRoundServiceTests
     {
         var host = new Host { Failure = new TimeoutException("SMTP failed for ana@example.com") };
 
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => host.Service.ProcessNextAsync(Ct));
     }
 

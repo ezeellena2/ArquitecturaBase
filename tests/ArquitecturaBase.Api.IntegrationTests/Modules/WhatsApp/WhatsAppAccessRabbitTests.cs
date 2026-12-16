@@ -26,7 +26,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW3) sobre Wolverine, PostgreSQL, Redis y Meta simulado para el acceso por WhatsApp:
+/// ADR 0050 (MW3) sobre RabbitMQ, PostgreSQL, Redis y Meta simulado para el acceso por WhatsApp:
 /// (1) código de ingreso e invitación salen al confirmar, y un rollback no manda nada;
 /// (2) falla transitoria de Meta reprograma sin duplicar, rechazo definitivo cierra fallido y respuesta incierta deja la invitación
 /// incierta sin reenviar nunca;
@@ -35,7 +35,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 /// manda una sola vez.
 /// </summary>
 [Collection(ApiTestGroup.Name)]
-public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
+public sealed class WhatsAppAccessRabbitTests(ApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -301,7 +301,7 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
         int retryDelaySeconds = 6,
         int codeLifetimeMinutes = 10)
     {
-        var connection = factory.NewDatabaseConnectionString("wa_access_wolverine");
+        var connection = factory.NewDatabaseConnectionString("wa_access_rabbit");
         await ApiFactory.CreateSchemaAsync(connection, Ct);
         var api = factory.WithWebHostBuilder(builder => builder
             .UseSetting("ConnectionStrings:appdb", connection)
@@ -381,7 +381,7 @@ public sealed class WhatsAppAccessWolverineTests(ApiFactory factory)
             return adminId;
         }
 
-        public Task<List<QueuedDelivery>> RowsAsync() => WhatsAppAccessWolverineTests.RowsAsync(connection);
+        public Task<List<QueuedDelivery>> RowsAsync() => WhatsAppAccessRabbitTests.RowsAsync(connection);
 
         public async Task<string?> InvitationProviderIdAsync(Guid userId)
         {

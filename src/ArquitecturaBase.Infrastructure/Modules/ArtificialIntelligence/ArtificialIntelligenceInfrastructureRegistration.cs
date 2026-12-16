@@ -1,7 +1,8 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Caching;
@@ -19,10 +20,10 @@ using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Places;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using Microsoft.Extensions.Options;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 public static class ArtificialIntelligenceInfrastructureRegistration
 {
@@ -73,6 +74,10 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddSingleton<IReadOnlyCollection<AiAssistantModelProfile>>(provider => provider.GetRequiredService<IOptions<AiAssistantOptions>>().Value.ModelProfiles);
         services.AddSingleton<IReadOnlyCollection<AiAssistantAudioModelProfile>>(provider => provider.GetRequiredService<IOptions<AiAssistantOptions>>().Value.AudioModelProfiles);
         services.AddSingleton<IReadOnlyCollection<AiAssistantDocumentModelProfile>>(provider => provider.GetRequiredService<IOptions<AiAssistantOptions>>().Value.DocumentModelProfiles);
+        services.AddSingleton<ILiveNoticeTypeSource, AiTurnNoticeSource>();
+        services.AddSingleton<AiTurnSignals>();
+        services.AddSingleton<IDispatchSignalReceiver>(provider => provider.GetRequiredService<AiTurnSignals>());
+        services.AddScoped<ISaveChangesInterceptor, AiTurnSignalInterceptor>();
         services.AddSingleton<AiAssistantCoordinator>();
         services.AddSingleton<AiAssistantTelemetry>();
         services.AddSingleton<AiAssistantTurnRunner>();
@@ -110,23 +115,17 @@ public static class ArtificialIntelligenceInfrastructureRegistration
     private static void AddAssistantQueue(IServiceCollection services, IConfiguration configuration)
     {
         var assistant = configuration.GetSection("ArtificialIntelligence:Assistant").Get<AiAssistantOptions>() ?? new AiAssistantOptions();
-        if (!assistant.ProcessInBackground)
+        var consume = assistant.ProcessInBackground;
+        services.AddDispatch<AiAssistantTurnPending, AiAssistantTurnPendingHandler>(AssistantQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct), capacity: assistant.Limits.RunningCapacity);
+        services.AddNotification<AiAssistantTurnDue, AiAssistantTurnDueHandler>("ai-assistant-due", consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<AiAssistantStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<AiAssistantTurnPendingHandler>();
-            wolverine.Discovery.IncludeType<AiAssistantTurnDueHandler>();
-
-            // Las implementaciones son internas: el código de Wolverine las pide al scope del mensaje en lugar de armarlas.
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IAiAssistantTurnService>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IAiAssistantDispatchService>();
-            wolverine.LocalQueue(AssistantQueue).MaximumParallelMessages(assistant.Limits.RunningCapacity);
-            wolverine.PublishMessage<AiAssistantTurnPending>().ToLocalQueue(AssistantQueue);
-        });
     }
 
     private static void ConfigureClient(IHttpClientBuilder client) => client.RemoveAllLoggers().RemoveAllResilienceHandlers()

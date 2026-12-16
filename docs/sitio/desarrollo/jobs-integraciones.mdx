@@ -13,7 +13,7 @@ Estos trabajos se despiertan por reloj, pero no todos llaman a un proveedor en c
 
 ## helpdesk-jira-sync
 
-**Cuándo:** cada dos minutos. El job pide una ronda de sincronización a la cola durable de Wolverine. La ronda consulta Jira cuando hay trabajo que corresponde revisar y actualiza la información local de Soporte. Entrar a Soporte o usar **Actualizar** también puede solicitar una sincronización: no son el mismo disparador que la agenda.
+**Cuándo:** cada dos minutos. El job pide una ronda de sincronización a la cola durable de RabbitMQ. La ronda consulta Jira cuando hay trabajo que corresponde revisar y actualiza la información local de Soporte. Entrar a Soporte o usar **Actualizar** también puede solicitar una sincronización: no son el mismo disparador que la agenda.
 
 **Ejemplo:** soporte cambia un estado o deja una respuesta en Jira. Una ronda posterior puede traer ese cambio para mostrarlo en el pedido. Si Jira está indisponible, revisá los estados y logs de la sincronización; que Hangfire haya encolado la ronda no demuestra que Jira haya respondido. [Soporte](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/soporte.md).
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW2b): un mensaje que guarda el webhook despierta la vuelta de la entrada de su contacto con un aviso de Wolverine, sin
+/// ADR 0050 (MW2b): un mensaje que guarda el webhook despierta la vuelta de la entrada de su contacto con un aviso de RabbitMQ, sin
 /// un procesador que busque trabajo cada 2 o 30 s; si la vuelta pide otra enseguida, la hay; los avisos de un mismo contacto van de a
 /// uno, en su partición; y al arrancar, un contacto que quedó con algo pendiente recibe el suyo. La vuelta es una sonda: lo que hace
 /// con el contacto lo prueban sus tests. La base es la de la colección, así que al arrancar llegan también los avisos de lo que
@@ -23,7 +24,6 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 [Collection(ApiTestGroup.Name)]
 public sealed class WhatsAppInboundPendingTests(ApiFactory factory)
 {
-    // Muy por debajo de la revisión de 30 s de Wolverine: el aviso sale en el acto.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -75,10 +75,11 @@ public sealed class WhatsAppInboundPendingTests(ApiFactory factory)
     [Fact]
     public async Task A_contact_left_pending_gets_its_notice_when_the_api_starts()
     {
-        // Con la entrada apagada (el arnés compartido) el mensaje queda pendiente y su aviso no va a ninguna cola.
+        // El webhook publica el aviso. En el host compartido la entrada queda sin consumidor.
         var waId = MetaWebhook.UniqueWaId();
         await PostTextAsync(factory, waId, "hola");
         var contactId = await ContactOfAsync(factory, waId);
+        await DispatchProbe.CompleteContactNoticesBeforeRestartAsync(factory.Services, "whatsapp-inbound-", contactId, Ct);
 
         var probe = new RoundProbe([]) { Target = (id, _) => Task.FromResult(id == contactId) };
         await using var api = Api(probe);

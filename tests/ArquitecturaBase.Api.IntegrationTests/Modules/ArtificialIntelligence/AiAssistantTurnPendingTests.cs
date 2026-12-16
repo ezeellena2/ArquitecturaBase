@@ -14,7 +14,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 
 /// <summary>
-/// ADR 0039 (MW2c): aceptar un turno despierta la cola del asistente con un aviso de Wolverine, sin carriles que pregunten cada
+/// ADR 0050 (MW2c): aceptar un turno despierta la cola del asistente con un aviso de RabbitMQ, sin carriles que pregunten cada
 /// segundo; si la vuelta pide otra enseguida, la hay; una copia que arranca avisa por los turnos que esperan; y el cierre del turno
 /// queda programado para cuando deja de esperar. La vuelta es una sonda: lo que hace con el turno lo prueban el coordinador y el
 /// despacho. Cada test usa su propia base, así los pendientes y los avisos de otros tests no se mezclan con los suyos.
@@ -22,7 +22,6 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 [Collection(ApiTestGroup.Name)]
 public sealed class AiAssistantTurnPendingTests(ApiFactory factory)
 {
-    // Muy por debajo de la revisión de 30 s de Wolverine: el aviso sale en el acto.
     private static readonly TimeSpan Promptly = TimeSpan.FromSeconds(10);
 
     private const string Question = "¿Cuántos usuarios activos hay?";
@@ -72,7 +71,7 @@ public sealed class AiAssistantTurnPendingTests(ApiFactory factory)
     [Fact]
     public async Task Accepting_a_turn_schedules_its_close_for_when_it_stops_waiting()
     {
-        // El reloj de la copia va una hora adelante del real: el cierre queda guardado en Wolverine para su hora, sin salir.
+        // El reloj de la copia va una hora adelante del real: el cierre queda guardado en PostgreSQL para su hora, sin salir.
         var now = TimeProvider.System.GetUtcNow();
         var clock = new FakeTimeProvider(new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero).AddHours(1));
         await using var scenario = await ScenarioAsync(new TurnProbe(), clock);
@@ -88,9 +87,9 @@ public sealed class AiAssistantTurnPendingTests(ApiFactory factory)
         });
         var scheduled = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database
             .SqlQuery<DateTimeOffset>($"""
-                SELECT execution_time AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%AiAssistantTurnDue%'
-                AND position(convert_to({turnId.ToString()}, 'UTF8') in body) > 0
+                SELECT due_at AS "Value" FROM dispatch.events
+                WHERE queue = 'ai-assistant-due' AND completed_at IS NULL
+                    AND payload ->> 'TurnId' = {turnId.ToString()}
                 """)
             .ToListAsync(Ct));
         var pendingSeconds = new AiAssistantLimits().PendingSeconds;

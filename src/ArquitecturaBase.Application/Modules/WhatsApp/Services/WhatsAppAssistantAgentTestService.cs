@@ -51,7 +51,7 @@ internal sealed class WhatsAppAssistantAgentTestService(IWhatsAppAssistantAgentR
             // The test is the burst the account would send: one message per line, as WhatsApp would bring it.
             var submitted = await operations.SubmitAsync(new AssistantOperationRequest(request.RequestId, context.Value,
                 string.Join("\n", request.Messages.Select(message => message.Trim())), nowUtc, nowUtc.AddDays(1)), cancellationToken);
-            return submitted.IsFailure ? submitted.Error : new WhatsAppAssistantAgentTestAcceptedResponse(request.RequestId, "pending");
+            return submitted.IsFailure ? submitted.Error : new WhatsAppAssistantAgentTestAcceptedResponse(request.RequestId, "pending", submitted.Value.TurnTimeoutSeconds);
         });
     }
 

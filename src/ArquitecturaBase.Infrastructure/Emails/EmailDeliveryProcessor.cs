@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace ArquitecturaBase.Infrastructure.Emails;
 
 /// <summary>
-/// Manda el próximo correo listo cuando llega su aviso de Wolverine (ADR 0039, MW3), un intento por reserva (N5 y N8), en lugar del
+/// Manda el próximo correo listo cuando llega su aviso de RabbitMQ (ADR 0050, MW3), un intento por reserva (N5 y N8), en lugar del
 /// worker que preguntaba a la base cada 0,5 s:
 /// <list type="bullet">
 /// <item>lo que el servidor no tomó por algo que puede pasar (la conexión, las credenciales o un 4xx, también después del

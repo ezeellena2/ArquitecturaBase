@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Infrastructure.Jobs;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,13 +58,29 @@ internal sealed partial class FormCatalogFeedJob(
     IServiceScopeFactory scopeFactory,
     FormCatalogFeedProcessor processor,
     ILogger<FormCatalogFeedJob> logger)
-    : ConfigurableHangfireJob<FormCatalogFeedJob>(scopeFactory)
+    : ConfigurableHangfireJob<FormCatalogFeedJob>(scopeFactory), IRecurringJobDemand
 {
     public const string Id = "form-catalog-feeds";
 
     public override string JobId => Id;
 
     public override string CronExpression => "*/5 * * * *";
+
+    public async Task<DateTime?> FindNextUtcAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var feeds = scope.ServiceProvider.GetServices<IStructuredCatalogFeed>().ToArray();
+        var keys = feeds.SelectMany(feed => feed.Catalogs).Select(catalog => catalog.Key).ToArray();
+        if (keys.Length == 0) return null;
+        var rows = await scope.ServiceProvider.GetRequiredService<IFormCatalogFeedReader>().ListAsync(keys, cancellationToken);
+        var stored = rows.Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var feed in feeds)
+        {
+            if (feed.Catalogs.Any(catalog => !stored.Contains(catalog.Key)) && await feed.IsReadyAsync(cancellationToken))
+                return nowUtc;
+        }
+        return rows.Min(row => (DateTime?)row.NextCheckUtc(nowUtc));
+    }
 
     protected override Task ExecuteAsync(CancellationToken cancellationToken) => processor.ProcessDueAsync(cancellationToken);
 

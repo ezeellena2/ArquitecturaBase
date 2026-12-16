@@ -1,4 +1,5 @@
 using Hangfire.Common;
+using Hangfire.Server;
 using Hangfire.States;
 using Hangfire.Storage;
 
@@ -8,8 +9,17 @@ namespace ArquitecturaBase.Infrastructure.Jobs;
 /// Defensa en profundidad sobre <c>hangfire.state</c> (ADR 0039, H10): aunque un job se encole sin pasar por
 /// <see cref="HangfireJobRunner"/>, ningún <see cref="FailedState"/> llega a PostgreSQL con el mensaje o la pila de terceros.
 /// </summary>
-internal sealed class SanitizedFailedStateFilter : JobFilterAttribute, IElectStateFilter
+internal sealed class SanitizedFailedStateFilter : JobFilterAttribute, IElectStateFilter, IServerExceptionFilter
 {
+    // Hangfire guarda también los estados atravesados durante la elección. Sanear antes del primer FailedState
+    // evita que el historial o la razón de un reintento conserven el texto del proveedor.
+    public void OnServerException(ServerExceptionContext context)
+    {
+        var failure = context.Exception is JobPerformanceException { InnerException: { } inner } ? inner : context.Exception;
+        if (failure is not SanitizedJobException)
+            throw SanitizedJobException.From(context.BackgroundJob.Job?.Type.Name ?? context.BackgroundJob.Id, failure);
+    }
+
     public void OnStateElection(ElectStateContext context)
     {
         if (context.CandidateState is not FailedState failed)
@@ -32,7 +42,17 @@ internal sealed class SanitizedFailedStateFilter : JobFilterAttribute, IElectSta
             failed.IncludeFileInfo = false;
         }
 
-        context.CandidateState = new ExpiringSanitizedFailedState(failed);
+        context.CandidateState = failed;
+    }
+}
+
+/// <summary>Fija el plazo de cada estado. Sólo la falla de Hangfire que agotó sus reintentos se vuelve final.</summary>
+internal sealed class HangfireJobExpirationFilter(TimeSpan timeout) : JobFilterAttribute, IApplyStateFilter, IElectStateFilter
+{
+    public void OnStateElection(ElectStateContext context)
+    {
+        if (context.CandidateState is FailedState failed)
+            context.CandidateState = new ExpiringSanitizedFailedState(failed);
     }
 
     private sealed class ExpiringSanitizedFailedState(FailedState inner) : IState
@@ -47,13 +67,7 @@ internal sealed class SanitizedFailedStateFilter : JobFilterAttribute, IElectSta
 
         public Dictionary<string, string> SerializeData() => inner.SerializeData();
     }
-}
 
-/// <summary>
-/// Fija <c>JobExpirationTimeout</c> por contenedor de DI sin mutar <c>GlobalConfiguration</c> ni <c>GlobalJobFilters</c> (H2, H10).
-/// </summary>
-internal sealed class HangfireJobExpirationFilter(TimeSpan timeout) : JobFilterAttribute, IApplyStateFilter
-{
     public void OnStateApplied(ApplyStateContext context, IWriteOnlyTransaction transaction) =>
         context.JobExpirationTimeout = timeout;
 

@@ -47,7 +47,7 @@ public sealed class ArcaVoucherRoundServiceTests
         var failing = new ArcaVoucherRoundService(
             new ProbeVoucherProcessor([], []) { Failure = new TimeoutException("WSFE failed for 20-12345678-9") }, reader, clock);
 
-        // M4: the round does not wrap it, so the one guard of Wolverine keeps the real type and drops the text.
+        // M4: the round does not wrap it, so the consumer records the exception type without its message.
         await Assert.ThrowsAsync<TimeoutException>(() => failing.RunAsync(Ct));
 
         var canceled = new ArcaVoucherRoundService(

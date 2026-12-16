@@ -46,7 +46,7 @@ internal sealed partial class AiAssistantTurnRunner(
         }
         catch (Exception exception) when (!stopping.IsCancellationRequested)
         {
-            // The handler fails and Wolverine retries it with its policy; the failure is counted and logged as before.
+            // The handler fails and the consumer retries it; the failure is counted and logged as before.
             AiAssistantCoordinator.RecordClaimFailure();
             LogClaimFailed(logger, exception.GetType().Name);
             throw;

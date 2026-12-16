@@ -21,6 +21,20 @@ var api = builder.AddProject<Projects.ArquitecturaBase_Api>("api")
     .WaitFor(cache)
     .WithUrlForEndpoint("https", _ => new() { Url = "/swagger", DisplayText = "Swagger UI" });
 
+// Identidad estable de la instalación local. Cada entorno remoto debe asignar su propia identidad.
+if (builder.ExecutionContext.IsRunMode)
+{
+    if (builder.Configuration["Messaging:Transport"] is { } transport &&
+        !string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Only RabbitMQ is supported.");
+
+    var rabbit = builder.AddRabbitMQ("rabbitmq").WithImageTag("4.4.2")
+        .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
+        .WithDataVolume("arquitecturabase-rabbitmq").WithLifetime(ContainerLifetime.Persistent);
+    api.WithReference(rabbit).WaitFor(rabbit)
+        .WithEnvironment("Messaging__Origin", "2d35658e-5c83-4819-9587-742bd3456174");
+}
+
 // Local emulator only. Aspire provisions the private container before the API starts.
 // Cloud credentials remain API configuration; the AppHost never provisions production storage.
 if (builder.ExecutionContext.IsRunMode && !string.Equals(builder.Configuration["Azurite:Enabled"], "false", StringComparison.OrdinalIgnoreCase))

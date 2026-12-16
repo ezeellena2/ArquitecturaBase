@@ -52,7 +52,22 @@ public sealed class HangfireJobsTests(ApiFactory factory)
             Assert.False(entry.Removed);
             Assert.NotNull(entry.Job);
             Assert.Equal("UTC", entry.TimeZoneId);
-            Assert.Equal(declared.CronExpression, entry.Cron);
+            var expectedCron = declared.CronExpression;
+            if (declared is IRecurringJobDemand demand)
+            {
+                // La base compartida puede tener fuentes de otras pruebas. Sin trabajo para el próximo
+                // minuto, el registro conserva la ejecución manual sin despertar periódicamente.
+                var current = factory.Clock.GetUtcNow().UtcDateTime;
+                var nextMinute = current.Date.AddHours(current.Hour).AddMinutes(current.Minute + 1);
+                var due = await demand.FindNextUtcAsync(current, Ct);
+                if (due is null || due > nextMinute)
+                {
+                    expectedCron = Cron.Never();
+                    Assert.Null(entry.NextExecution);
+                }
+            }
+
+            Assert.Equal(expectedCron, entry.Cron);
 
             // H10: ningún job devuelve Task<T> ni lleva cadenas, correos, teléfonos o ids en sus argumentos.
             Assert.Equal(typeof(Task), entry.Job!.Method.ReturnType);

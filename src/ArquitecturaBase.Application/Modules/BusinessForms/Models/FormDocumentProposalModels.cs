@@ -36,6 +36,7 @@ public sealed record FormDocumentProposalContentResponse(Guid Id, string Capabil
 public sealed record FormDocumentProposalResponse(Guid RequestId, string State, string? FailureCode, FormReceivedDocumentTopicResponse? Topic,
     IReadOnlyList<FormReceivedDocumentListItemResponse> Documents, FormDocumentProposalContentResponse? Proposal, Guid? DefinitionId)
 {
+    public int? TurnTimeoutSeconds { get; init; }
     public override string ToString() => "FormDocumentProposalResponse { Content = [REDACTED] }";
 }
 

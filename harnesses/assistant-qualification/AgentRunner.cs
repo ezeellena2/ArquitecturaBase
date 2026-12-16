@@ -11,7 +11,7 @@ namespace AssistantQualification;
 /// closes on up to three proposals; the harness reads them back by Get and checks finite facts in memory, never the text it exports.
 /// </summary>
 internal sealed class AgentRunner(IAssistantOperations operations, SafeRunLedger ledger, SafeTurnMetadata metadata,
-    QualificationCurrentUser currentUser, TimeProvider clock, QualificationMeasurements measurements)
+    QualificationCurrentUser currentUser, TimeProvider clock, QualificationUpdates updates, QualificationMeasurements measurements)
 {
     public async Task<ChannelObservation> RunAsync(AgentCase testCase, QualificationAgentFixture agent, QualificationChannelFixture forms, CancellationToken ct)
     {
@@ -32,14 +32,12 @@ internal sealed class AgentRunner(IAssistantOperations operations, SafeRunLedger
         if (accepted.IsFailure) throw QualificationRejections.Stop("agent-submit", accepted.Error);
         await ledger.SaveAsync(Entry("accepted"), ct);
         AssistantOperationResponse? outcome = null;
-        var deadline = clock.GetUtcNow().AddSeconds(240);
-        while (clock.GetUtcNow() < deadline)
+        await foreach (var _ in updates.ObserveAsync(context.ActorUserId, requestId, ct))
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop("agent-status", read.Error);
             outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
-            await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
         }
         if (outcome is null || outcome.State is "pending" or "running" or "queued") throw new TimeoutException("Retain the existing qualification request identity.");
         var technical = await metadata.FindByRequestAsync(person.UserId, requestId, ct);

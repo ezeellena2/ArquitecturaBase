@@ -4,7 +4,6 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Infrastructure.Delivery;
 using ArquitecturaBase.Infrastructure.Jobs;
@@ -14,12 +13,12 @@ using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Messaging;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
-using Wolverine;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
@@ -134,6 +133,10 @@ public static class WhatsAppInfrastructureRegistration
             && !string.IsNullOrWhiteSpace(section[nameof(WhatsAppOptions.VerifyToken)]);
 
         services.AddSingleton<IWhatsAppAvailability>(new WhatsAppAvailability(enabled, webhookEnabled));
+        AddAccessQueue(services, section, enabled);
+        AddOutgoingQueue(services, section, enabled);
+        AddFlowQueues(services, section, enabled);
+        AddWebhook(services, section, enabled, webhookEnabled);
         // The quota guard of Application asks it even with WhatsApp off; it only holds what this copy saw.
         services.AddSingleton<IWhatsAppCodeAddressLimiter, WhatsAppCodeAddressLimiter>();
 
@@ -195,11 +198,9 @@ public static class WhatsAppInfrastructureRegistration
         services.TryAddSingleton<IWhatsAppDispatchCoordinator, WhatsAppDispatchCoordinator>();
         services.AddSingleton<WhatsAppAccessProcessor>();
         services.AddSingleton<IWhatsAppAccessProcessor>(provider => provider.GetRequiredService<WhatsAppAccessProcessor>());
-        AddAccessQueue(services, section);
         // ADR 0039 (MW2d): un envío de un contacto por aviso; cuándo vuelve el contacto lo dice la vuelta de Application.
         services.AddSingleton<WhatsAppOutgoingProcessor>();
         services.AddSingleton<IWhatsAppOutgoingProcessor>(provider => provider.GetRequiredService<WhatsAppOutgoingProcessor>());
-        AddOutgoingQueue(services, section);
 
         services.AddHttpClient<IWhatsAppMediaUploadClient, WhatsAppMediaUploadClient>("WhatsAppMediaUpload",
                 client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
@@ -227,7 +228,6 @@ public static class WhatsAppInfrastructureRegistration
         services.AddSingleton<IWhatsAppFlowProcessor>(provider => provider.GetRequiredService<WhatsAppFlowProcessor>());
         services.AddSingleton<WhatsAppFlowDeprecationProcessor>();
         services.AddSingleton<IWhatsAppFlowDeprecationProcessor>(provider => provider.GetRequiredService<WhatsAppFlowDeprecationProcessor>());
-        AddFlowQueues(services, section);
         services.AddScoped<IWhatsAppFlowEnvironment, WhatsAppFlowEnvironment>();
         services.AddHttpClient<IWhatsAppFlowProvider, WhatsAppFlowClient>(FlowHttpClientName,
                 client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
@@ -244,7 +244,6 @@ public static class WhatsAppInfrastructureRegistration
             .RemoveAllLoggers()
             .RemoveAllResilienceHandlers();
 
-        AddWebhook(services, section, webhookEnabled);
 
         return services;
     }
@@ -267,21 +266,17 @@ public static class WhatsAppInfrastructureRegistration
             serviceProvider => serviceProvider.GetRequiredService<WhatsAppMessageRetentionJob>()));
     }
 
-    private static void AddAccessQueue(IServiceCollection services, IConfigurationSection section)
+    private static void AddAccessQueue(IServiceCollection services, IConfigurationSection section, bool enabled)
     {
-        if (!section.GetValue(nameof(WhatsAppOptions.ProcessAccessInBackground), true))
+        var consume = enabled && section.GetValue(nameof(WhatsAppOptions.ProcessAccessInBackground), true);
+        services.AddDispatch<WhatsAppAccessPending, WhatsAppAccessPendingHandler>(AccessQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<WhatsAppAccessStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<WhatsAppAccessPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppAccessRoundService>();
-            wolverine.LocalQueue(AccessQueue).Sequential();
-            wolverine.PublishMessage<WhatsAppAccessPending>().ToLocalQueue(AccessQueue);
-        });
     }
 
     /// <summary>
@@ -289,47 +284,34 @@ public static class WhatsAppInfrastructureRegistration
     /// Con la salida apagada en segundo plano (los tests, que avanzan a mano) no hay handler ni particiones, y el aviso no va a ninguna
     /// cola.
     /// </summary>
-    private static void AddOutgoingQueue(IServiceCollection services, IConfigurationSection section)
+    private static void AddOutgoingQueue(IServiceCollection services, IConfigurationSection section, bool enabled)
     {
-        if (!section.GetValue(nameof(WhatsAppOptions.ProcessOutgoingInBackground), true))
+        var consume = enabled && section.GetValue(nameof(WhatsAppOptions.ProcessOutgoingInBackground), true);
+        services.AddDispatch<WhatsAppOutgoingPending, WhatsAppOutgoingPendingHandler>(OutgoingQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct),
+            partitions: ContactPartitions, key: static message => message.ContactId);
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<WhatsAppOutgoingStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<WhatsAppOutgoingPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppOutgoingRoundService>();
-            wolverine.MessagePartitioning.PublishToPartitionedLocalMessaging(OutgoingQueue, ContactPartitions, topology =>
-            {
-                topology.Message<WhatsAppOutgoingPending>();
-                topology.GroupBy<WhatsAppOutgoingPending>(message => message.ContactId.ToString("N"));
-                topology.ConfigureQueues(queue => queue.UseDurableInbox().Sequential());
-            });
-        });
     }
 
-    private static void AddFlowQueues(IServiceCollection services, IConfigurationSection section)
+    private static void AddFlowQueues(IServiceCollection services, IConfigurationSection section, bool enabled)
     {
-        if (!section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true))
+        var consume = enabled && section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true);
+        services.AddDispatch<WhatsAppFlowsPending, WhatsAppFlowsPendingHandler>(FlowsQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        services.AddDispatch<WhatsAppFlowDeprecationsPending, WhatsAppFlowDeprecationsPendingHandler>(FlowDeprecationsQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<WhatsAppFlowStartup>();
         services.AddHostedService<WhatsAppFlowDeprecationStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<WhatsAppFlowsPendingHandler>();
-            wolverine.Discovery.IncludeType<WhatsAppFlowDeprecationsPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowRoundService>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowDeprecationRoundService>();
-            wolverine.LocalQueue(FlowsQueue).Sequential();
-            wolverine.PublishMessage<WhatsAppFlowsPending>().ToLocalQueue(FlowsQueue);
-            wolverine.LocalQueue(FlowDeprecationsQueue).Sequential();
-            wolverine.PublishMessage<WhatsAppFlowDeprecationsPending>().ToLocalQueue(FlowDeprecationsQueue);
-        });
     }
 
     /// <summary>
@@ -337,8 +319,16 @@ public static class WhatsAppInfrastructureRegistration
     /// sin ninguno de los dos es lo esperado hasta que se configura el túnel, así que no es un error. Con el webhook
     /// llegan los mensajes, y con ellos el procesador que los contesta. Sus adaptadores se registran siempre (arriba).
     /// </summary>
-    private static void AddWebhook(IServiceCollection services, IConfigurationSection section, bool webhookEnabled)
+    private static void AddWebhook(IServiceCollection services, IConfigurationSection section, bool enabled, bool webhookEnabled)
     {
+        services.AddDispatch<WhatsAppInboundPending, WhatsAppInboundPendingHandler>(InboundQueue,
+            webhookEnabled && section.GetValue(nameof(WhatsAppOptions.ProcessInboundInBackground), true),
+            static (handler, message, ct) => handler.HandleAsync(message, ct),
+            partitions: ContactPartitions, key: static message => message.ContactId);
+        services.AddDispatch<WhatsAppFlowRepliesPending, WhatsAppFlowRepliesPendingHandler>(FlowRepliesQueue,
+            webhookEnabled && section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true),
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!enabled) return;
         if (!webhookEnabled)
         {
             services.AddHostedService<WhatsAppWebhookOffNotice>();
@@ -352,40 +342,17 @@ public static class WhatsAppInfrastructureRegistration
             .Validate<IPublicOrigin>((_, publicOrigin) => publicOrigin.Value is not null, MissingPublicOriginMessage);
 
         // ADR 0039: la entrada de un contacto corre cuando llega su aviso, en la partición del contacto, de a uno. Con la entrada
-        // apagada en segundo plano (los tests, que avanzan a mano) no hay handler ni particiones, y el aviso no va a ninguna cola.
+        // apagada en segundo plano (los tests, que avanzan a mano) los avisos quedan disponibles para otro consumidor.
         if (section.GetValue(nameof(WhatsAppOptions.ProcessInboundInBackground), true))
         {
             services.AddHostedService<WhatsAppInboundStartup>();
-            services.ConfigureWolverine(wolverine =>
-            {
-                wolverine.Discovery.IncludeType<WhatsAppInboundPendingHandler>();
-                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppInboundRoundService>();
-                wolverine.MessagePartitioning.PublishToPartitionedLocalMessaging(InboundQueue, ContactPartitions, topology =>
-                {
-                    topology.Message<WhatsAppInboundPending>();
-                    topology.GroupBy<WhatsAppInboundPending>(message => message.ContactId.ToString("N"));
-                    topology.ConfigureQueues(queue => queue.UseDurableInbox().Sequential());
-                });
-            });
         }
 
         // ADR 0039: las respuestas de Flow se procesan cuando llega su aviso, que el webhook guarda con ellas, y al arrancar, si
-        // quedó alguna pendiente (MW2a). Con los Flows apagados en segundo plano (los tests, que avanzan a mano) no hay handler y el
-        // aviso no va a ninguna cola.
+        // quedó alguna pendiente (MW2a). Con los Flows apagados en segundo plano (los tests, que avanzan a mano) la cola espera a un consumidor.
         if (section.GetValue(nameof(WhatsAppOptions.ProcessFlowsInBackground), true))
         {
             services.AddHostedService<WhatsAppFlowRepliesStartup>();
-            services.ConfigureWolverine(wolverine =>
-            {
-                wolverine.Discovery.IncludeType<WhatsAppFlowRepliesPendingHandler>();
-
-                // La implementación es interna: el código de Wolverine la pide al scope del mensaje en lugar de armarla.
-                wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IWhatsAppFlowReplyRoundService>();
-
-                // De a uno: dos vueltas a la vez tomarían las mismas respuestas vencidas.
-                wolverine.LocalQueue(FlowRepliesQueue).Sequential();
-                wolverine.PublishMessage<WhatsAppFlowRepliesPending>().ToLocalQueue(FlowRepliesQueue);
-            });
         }
     }
 }

@@ -162,7 +162,7 @@ El ticket se crea fuera de la transacción del alta y sin duplicarse
 `QueuedDeliveries`, que vence al día y no reintenta lo reservado.
 
 1. **El aviso durable.** El alta guarda el pedido y el aviso `HelpdeskDispatchesPending` en su único límite con el outbox
-   de Wolverine ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5). Al confirmar
+   de RabbitMQ ([ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md), MW5). Al confirmar
    responde 202 con el pedido «Enviando» (`ToAcceptedResult`, sin `Location`). La cola `helpdesk-dispatches` toma los
    pedidos y las respuestas vencidos con `HelpdeskDispatchProcessor`, retoma lo pendiente al arrancar y, cuando un pedido espera a
    la IA (fase 5), despierta apenas cierra la operación por `IAssistantOperationCompletionSignal` (`helpdesk-classification`) o en
@@ -712,7 +712,7 @@ hay nada aparte (JT65), y todo va dentro de la app (JT63).
   (`Microsoft.EntityFrameworkCore.*`) ni las de Npgsql (`Npgsql*`), que anotan como Error, sin ruta, un choque único que la app
   maneja como respuesta normal (el webhook de WhatsApp, los `*Linker` que vinculan contactos, la idempotencia por `ProposalId`, `AlreadyJoined`) y, en una
   falla de la base sin manejar, lo mismo que anota quien la recibe: un 500 por la base crea un solo pedido, el de su ruta
-  (AB-261). Tampoco las de Wolverine, JasperFx y Hangfire (`Wolverine*`, `JasperFx*`, `Hangfire*`): con un despacho en un
+  (AB-261). Tampoco las de RabbitMQ y Hangfire (`RabbitMQ*`, `Hangfire*`): con un despacho en un
   mensaje, una falla de Jira crearía un pedido que encola otro despacho, y así en bucle. Esa falla la anota el servicio
   dueño, desde su lugar ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), AB-293).
 - **La huella:** el SHA-256 en hexadecimal de `categoría|EventId|tipo|ruta` (64 caracteres), sin el código ni la hora. El

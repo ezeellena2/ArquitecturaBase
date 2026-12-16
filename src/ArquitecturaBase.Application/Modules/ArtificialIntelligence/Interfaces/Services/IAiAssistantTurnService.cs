@@ -1,6 +1,6 @@
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
 
-/// <summary>Los turnos del asistente con Wolverine (ADR 0039): lo corre el handler de <c>AiAssistantTurnPending</c>.</summary>
+/// <summary>Los turnos del asistente con RabbitMQ (ADR 0050): lo corre el handler de <c>AiAssistantTurnPending</c>.</summary>
 public interface IAiAssistantTurnService
 {
     /// <summary>

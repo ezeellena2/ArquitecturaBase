@@ -21,13 +21,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Wolverine;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 /// <summary>
-/// ADR 0039 (MW3): encolar un código o invitación en la cola de acceso de WhatsApp publica <see cref="WhatsAppAccessPending"/> en la
-/// misma unidad de trabajo y despierta su handler de Wolverine al confirmar, sin un worker que sondee cada 0,5 s; un rollback no
+/// ADR 0050 (MW3): encolar un código o invitación en la cola de acceso de WhatsApp publica <see cref="WhatsAppAccessPending"/> en la
+/// misma unidad de trabajo y despierta su consumidor al confirmar, sin un worker que sondee cada 0,5 s; un rollback no
 /// despierta nada; una vuelta que pide otra enseguida la recibe; un plazo mayor queda programado; y al arrancar, una entrega pendiente
 /// recibe su aviso.
 /// </summary>
@@ -85,7 +84,7 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_round_that_returns_a_delay_schedules_the_next_notice_in_wolverine()
+    public async Task A_round_that_returns_a_delay_schedules_the_next_notice()
     {
         var probe = new RoundProbe(TimeSpan.FromMinutes(10));
         await using var api = await IsolatedApiAsync(probe);
@@ -98,12 +97,7 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
         Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(Promptly);
-        while (await ScheduledCountAsync(api.Services) == 0)
-        {
-            await Task.Delay(50, timeout.Token);
-        }
+        await DispatchProbe.WaitForScheduledAsync(api.Services, "whatsapp-access", Promptly, Ct);
     }
 
     [Fact]
@@ -125,6 +119,7 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
                     new { number = TestPhones.Unique().Value },
                     Ct);
                 Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+                await DispatchProbe.CompleteNoticesBeforeRestartAsync(offline.Services, "whatsapp-access", Ct);
             }
 
             var probe = new RoundProbe();
@@ -159,7 +154,6 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
             .UseSetting("WhatsApp:ProcessAccessInBackground", "true")
             .ConfigureTestServices(services =>
             {
-                services.ConfigureWolverine(options => options.Durability.ScheduledJobPollingTime = TimeSpan.FromMilliseconds(100));
                 if (enabled)
                 {
                     UseRealSendQueue(services);
@@ -169,46 +163,50 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
 
         try
         {
+            Guid eventId;
+            DateTimeOffset due;
             await using (var before = App(true))
             {
                 await using var scope = before.Services.CreateAsyncScope();
                 var services = scope.ServiceProvider;
+                due = TimeProvider.System.GetUtcNow().AddSeconds(4);
                 await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
                 {
-                    var outbox = services.GetRequiredService<IMessageOutbox>();
-                    var scheduledFor = factory.Clock.GetUtcNow().AddHours(1);
-                    outbox.Schedule(new WhatsAppAccessPending(), scheduledFor);
-                    outbox.Schedule(new WidgetTouched(controlId), scheduledFor);
+                    services.GetRequiredService<IMessageOutbox>().Schedule(new WhatsAppAccessPending(), due);
                     return Task.FromResult(Result.Success());
                 }, CommitPolicy.OnSuccess, Ct);
-                Assert.Equal(1, await ScheduledCountAsync(before.Services));
+                eventId = Assert.Single(await services.GetRequiredService<ApplicationDbContext>().Database.SqlQueryRaw<Guid>("""
+                    SELECT id AS "Value" FROM dispatch.events
+                    WHERE queue = 'whatsapp-access' AND completed_at IS NULL AND due_at > statement_timestamp()
+                    """).ToListAsync(Ct));
             }
 
-            IReadOnlyList<string> inboxStates;
-            int deadLetters;
             await using (var disabled = App(false))
             {
                 await using var scope = disabled.Services.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                Assert.Equal(2, await db.Database.ExecuteSqlRawAsync("""
-                    UPDATE wolverine.wolverine_incoming_envelopes SET execution_time = CURRENT_TIMESTAMP - INTERVAL '1 second'
-                    WHERE status = 'Scheduled' AND (message_type LIKE '%WhatsAppAccessPending%' OR message_type LIKE '%WidgetTouched%')
-                    """, Ct));
-                Assert.True(await disabled.Services.GetRequiredService<WidgetTouchedProbe>().WaitAsync(controlId, Promptly, Ct));
-                inboxStates = await db.Database.SqlQueryRaw<string>("""
-                    SELECT status AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                    WHERE message_type LIKE '%WhatsAppAccessPending%'
-                    """).ToListAsync(Ct);
-                deadLetters = await db.Database.SqlQueryRaw<int>("""
-                    SELECT COUNT(*)::integer AS "Value" FROM wolverine.wolverine_dead_letters
-                    WHERE message_type LIKE '%WhatsAppAccessPending%'
-                    """).SingleAsync(Ct);
+                var services = scope.ServiceProvider;
+                // La cola de control vence a la misma hora y sí tiene consumidor con WhatsApp apagado.
+                await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(_ =>
+                {
+                    services.GetRequiredService<IMessageOutbox>().Schedule(new WidgetTouched(controlId), due);
+                    return Task.FromResult(Result.Success());
+                }, CommitPolicy.OnSuccess, Ct);
+                Assert.True(await services.GetRequiredService<WidgetTouchedProbe>().WaitAsync(controlId, Promptly, Ct));
+                var db = services.GetRequiredService<ApplicationDbContext>();
+                Assert.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS (
+                        SELECT FROM dispatch.events WHERE id = {eventId} AND published_at IS NOT NULL
+                            AND due_at <= statement_timestamp() AND completed_at IS NULL AND failure IS NULL
+                            AND owner_id IS NULL AND attempt = 0
+                    ) AND NOT EXISTS (SELECT FROM dispatch.quarantine WHERE queue = 'whatsapp-access') AS "Value"
+                    """).SingleAsync(Ct));
+                Assert.False(await probe.WaitForRoundsAsync(1, Silence, Ct));
             }
 
             await using var resumed = App(true);
             _ = resumed.Server;
-            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct),
-                $"The notice did not resume. Inbox states while disabled: [{string.Join(", ", inboxStates)}]. Dead letters: {deadLetters}.");
+            Assert.True(await probe.WaitForRoundsAsync(1, Promptly, Ct));
+            Assert.False(await probe.WaitForRoundsAsync(1, Silence, Ct));
         }
         finally
         {
@@ -238,18 +236,6 @@ public sealed class WhatsAppAccessPendingTests(ApiFactory factory)
     {
         services.RemoveAll<IWhatsAppSendQueue>();
         services.AddScoped<IWhatsAppSendQueue>(provider => provider.GetRequiredService<WhatsAppSendQueue>());
-    }
-
-    private static async Task<int> ScheduledCountAsync(IServiceProvider services)
-    {
-        await using var scope = services.CreateAsyncScope();
-        var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database
-            .SqlQueryRaw<int>("""
-                SELECT CAST(COUNT(*) AS integer) AS "Value" FROM wolverine.wolverine_incoming_envelopes
-                WHERE status = 'Scheduled' AND message_type LIKE '%WhatsAppAccessPending%'
-                """)
-            .ToListAsync(Ct);
-        return rows.Single();
     }
 
     private static async Task DropDatabaseAsync(string connection)

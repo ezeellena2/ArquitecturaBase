@@ -58,7 +58,7 @@ un chat ni al guardar código.
 ## Requisitos
 
 - .NET SDK 10.0.400 o superior (lo fija `global.json`).
-- Docker Desktop encendido. Lo usan PostgreSQL y Redis del AppHost y los tests de integración.
+- Docker Desktop encendido. Lo usan PostgreSQL, Redis y RabbitMQ del AppHost y los tests de integración.
 - Aspire CLI 13.6.5:
 
   ```bash
@@ -100,7 +100,8 @@ La consola muestra la URL del dashboard de Aspire. Se levantan:
 
 - **postgres:** contenedor persistente en `localhost:5433` con la base `appdb`. Sigue vivo al cerrar el AppHost.
 - **cache:** Redis 8.6, en un puerto asignado por Aspire. Contenedor efímero: sus datos son reconstruibles. Es el único caché de datos compartidos.
-- **api:** espera a PostgreSQL y Redis y, en desarrollo, aplica las migraciones al iniciar. También en desarrollo:
+- **rabbitmq** usa RabbitMQ 4.4.2 con volumen local persistente. Si venís de Wolverine, seguí la [guía de corte y reversión](docs/guides/mensajeria-rabbitmq.md) antes de arrancar.
+- **api:** espera a PostgreSQL, Redis y el transporte configurado y, en desarrollo, aplica las migraciones al iniciar. También en desarrollo:
   - OpenAPI en `/openapi/v1.json`;
   - Swagger UI en `/swagger` (en el dashboard de Aspire, el link "Swagger UI" de la fila `api`);
   - health checks en `/health` y `/alive`.

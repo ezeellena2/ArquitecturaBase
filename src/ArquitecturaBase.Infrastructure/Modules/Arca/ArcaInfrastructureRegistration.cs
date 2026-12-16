@@ -5,10 +5,9 @@ using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Registry
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Registry;
-using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Connection;
-using ArquitecturaBase.Application.Modules.Arca.Interfaces.Services.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
+using ArquitecturaBase.Domain.Modules.Arca.Connection;
 using ArquitecturaBase.Infrastructure.Jobs;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Connection.Messaging;
@@ -26,11 +25,11 @@ using ArquitecturaBase.Infrastructure.Modules.Arca.Persistence.Repositories.Conn
 using ArquitecturaBase.Infrastructure.Modules.Arca.Persistence.Repositories.Invoicing;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Persistence.Repositories.Registry;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Registry;
+using ArquitecturaBase.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using Wolverine;
 namespace ArquitecturaBase.Infrastructure.Modules.Arca;
 
 /// Una línea por familia de servicios (ADR 0025): quitar una familia es borrar sus carpetas y su línea.
@@ -63,6 +62,8 @@ public static class ArcaInfrastructureRegistration
         services.AddSingleton<IArcaAccessTicketCache, ArcaAccessTicketCache>();
         services.AddSingleton<IArcaAccessTicketProvider, ArcaAccessTicketProvider>();
         services.AddScoped<IArcaConnectionRepository, ArcaConnectionRepository>();
+        services.AddSingleton(new ScheduleInput(typeof(ArcaConnection)));
+        services.AddSingleton(new ScheduleInput(typeof(ArcaCertificate)));
         services.AddScoped<IArcaConnectionReader, ArcaConnectionReader>();
         services.AddScoped<IArcaNoticeRecipientReader, ArcaNoticeRecipientReader>();
         services.AddOptions<ArcaCertificateNoticeOptions>().Bind(configuration.GetSection("Arca:CertificateNotice"))
@@ -96,19 +97,15 @@ public static class ArcaInfrastructureRegistration
 
     private static void AddPlatformRobotQueue(IServiceCollection services, IConfiguration configuration)
     {
-        if (!configuration.GetValue("Arca:Robot:Enabled", false) || !configuration.GetValue("Arca:Robot:ProcessInBackground", true))
+        var consume = configuration.GetValue("Arca:Robot:Enabled", false) && configuration.GetValue("Arca:Robot:ProcessInBackground", true);
+        services.AddDispatch<ArcaPlatformRobotsPending, ArcaPlatformRobotsPendingHandler>(PlatformRobotQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<ArcaPlatformRobotStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<ArcaPlatformRobotsPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IArcaPlatformRobotRoundService>();
-            wolverine.LocalQueue(PlatformRobotQueue).Sequential();
-            wolverine.PublishMessage<ArcaPlatformRobotsPending>().ToLocalQueue(PlatformRobotQueue);
-        });
     }
 
     private static void AddRegistry(IServiceCollection services)
@@ -150,19 +147,15 @@ public static class ArcaInfrastructureRegistration
 
     private static void AddVoucherQueue(IServiceCollection services, IConfiguration configuration)
     {
-        if (!configuration.GetValue("Arca:Invoicing:Worker:ProcessInBackground", true))
+        var consume = configuration.GetValue("Arca:Invoicing:Worker:ProcessInBackground", true);
+        services.AddDispatch<ArcaVouchersPending, ArcaVouchersPendingHandler>(VoucherQueue, consume,
+            static (handler, message, ct) => handler.HandleAsync(message, ct));
+        if (!consume)
         {
             return;
         }
 
         services.AddHostedService<ArcaVoucherStartup>();
-        services.ConfigureWolverine(wolverine =>
-        {
-            wolverine.Discovery.IncludeType<ArcaVouchersPendingHandler>();
-            wolverine.CodeGeneration.AlwaysUseServiceLocationFor<IArcaVoucherRoundService>();
-            wolverine.LocalQueue(VoucherQueue).Sequential();
-            wolverine.PublishMessage<ArcaVouchersPending>().ToLocalQueue(VoucherQueue);
-        });
     }
 
     // Los plazos los pone cada pedido con ArcaOptions.RequestTimeout; el cliente no reintenta, no sigue redirecciones ni loguea.

@@ -311,7 +311,7 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   viejo por emitir (`arca.vouchers.pending`, `arca.vouchers.review` y `arca.vouchers.pending.oldest.age`); la actualiza el
   worker, como mucho una vez por `PollInterval`.
 - **Numeración:** `ArcaVoucherSequences` tiene una fila por ambiente, CUIT, punto de venta y tipo, con una reserva corta y
-  el comprobante pendiente. Al encolar o revisar un comprobante se publica `ArcaVouchersPending` en el outbox de Wolverine
+  el comprobante pendiente. Al encolar o revisar un comprobante se publica `ArcaVouchersPending` en el outbox transaccional
   ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md), MW5), y la cola secuencial `arca-vouchers`
   (`ArcaVouchersPendingHandler`, `ArcaVoucherStartup` y `ArcaVoucherProcessor`, bajo `Arca:Invoicing:Worker:ProcessInBackground`)
   drena una secuencia por vez con su comprobante más viejo sin resolver y genera el PDF enseguida después de confirmar el CAE;
@@ -408,7 +408,7 @@ registrados en el [diseño del front](../../../ArquitecturaBaseFront/docs/design
   interrumpida. La reserva acompaña al paso (H20): un latido la renueva cada `StepTimeout` mientras corre un paso, de
   cualquier lado, y la del cliente se renueva al salir de la cola; un paso más largo que la reserva no deja que otro host la
   tome.
-- **El lado de la plataforma es durable** y corre en la cola secuencial `arca-platform-robots` de Wolverine
+- **El lado de la plataforma es durable** y corre en la cola secuencial `arca-platform-robots` de RabbitMQ
   (`ArcaPlatformRobotsPending`, con `ArcaPlatformRobotStartup`, MW5), que cualquier host toma con la reserva: crea el alias del
   certificado con el pedido de la app y lo carga por la subida de siempre (RB5-A), autoriza las consultas para el alias y, cuando
   el cliente terminó, acepta la delegación y la asigna al alias. Confirma con la prueba de la conexión (la detección de la etapa 5):

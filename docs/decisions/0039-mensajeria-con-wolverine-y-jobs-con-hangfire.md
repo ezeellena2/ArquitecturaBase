@@ -2,6 +2,10 @@
 
 ## Estado
 
+El [ADR 0050](0050-rabbitmq-y-calendario-por-eventos.md) define el transporte RabbitMQ y el calendario pasivo. Las reglas que siguen sobre el modo Solo describen la ruta anterior.
+
+**Reemplazada en parte por el [ADR 0049](0049-cero-consultas-de-descubrimiento-en-reposo.md) el 2026-12-15.** Queda sin efecto la autorización de los puntos 6 y 8 para buscar trabajo periódicamente en reposo.
+
 **Aceptada**, 2026-12-07, por decisión del titular: «Pasamos a wolverine y hangfire». Reemplaza al
 [ADR 0038](0038-los-workers-esperan-un-aviso.md), que despertaba a los workers con un aviso propio de PostgreSQL. Rige con
 [AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292), por los cortes de

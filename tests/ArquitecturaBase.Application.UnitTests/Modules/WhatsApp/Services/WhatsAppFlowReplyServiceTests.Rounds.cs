@@ -4,7 +4,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// ADR 0039: sin un bucle que vuelva a pasar, cada vuelta dice si hace falta otra, y el handler de Wolverine la programa.
+/// ADR 0050: sin un bucle que vuelva a pasar, cada vuelta dice si hace falta otra, y el handler de RabbitMQ la programa.
 /// Lo que quedó pendiente después de fallar se mira de nuevo más tarde; un lote lleno sigue enseguida.
 /// </summary>
 public sealed partial class WhatsAppFlowReplyServiceTests

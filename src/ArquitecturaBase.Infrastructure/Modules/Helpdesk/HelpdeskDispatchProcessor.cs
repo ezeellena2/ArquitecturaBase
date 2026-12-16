@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 
 /// <summary>
-/// Envía a Jira los pedidos y las respuestas de soporte en rondas invocadas por Wolverine o por los tests (ADR 0036, ADR 0039, MW5).
+/// Envía a Jira los pedidos y las respuestas de soporte en rondas invocadas por RabbitMQ o por los tests (ADR 0036, ADR 0050, MW5).
 /// Cada pedido o respuesta pasa por sus pasos en scopes separados: reserva, clasificación con IA (fase 5), efecto y confirmación. Si llegó
 /// el aviso de clasificación terminada de un pedido, lo atiende primero sin esperar el reloj de respaldo.
 /// </summary>

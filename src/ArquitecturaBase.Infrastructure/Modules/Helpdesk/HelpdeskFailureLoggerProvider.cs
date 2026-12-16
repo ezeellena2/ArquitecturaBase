@@ -12,7 +12,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Helpdesk;
 /// excepción, que pueden traer datos de personas. Nunca espera ni lanza. Ignora las categorías del módulo (sus espacios de nombres
 /// <c>Modules.Helpdesk</c>), así una falla al guardar un pedido no se realimenta, y las de EF Core (<c>Microsoft.EntityFrameworkCore.*</c>)
 /// y Npgsql (<c>Npgsql*</c>): anotan como Error un choque único que la app maneja como respuesta normal y, en una falla de la base sin
-/// manejar, lo mismo que anota quien la recibe (el 500, con su ruta), sin decir dónde pasó. Tampoco las de Wolverine, JasperFx y
+/// manejar, lo mismo que anota quien la recibe (el 500, con su ruta), sin decir dónde pasó. Tampoco las de RabbitMQ y
 /// Hangfire (ADR 0039): con un despacho en un mensaje, una falla de Jira crearía un pedido que encola otro despacho; la anota el
 /// servicio dueño, con su lugar. Lo registra el módulo, sólo prendido.
 /// </summary>
@@ -22,7 +22,7 @@ internal sealed class HelpdeskFailureLoggerProvider(HelpdeskFailureQueue queue, 
     private const string EntityFrameworkCore = "Microsoft.EntityFrameworkCore";
     private const string Npgsql = "Npgsql";
 
-    private static readonly string[] MessagingLibraries = ["Wolverine", "JasperFx", "Hangfire"];
+    private static readonly string[] MessagingLibraries = ["RabbitMQ", "Hangfire"];
 
     public ILogger CreateLogger(string categoryName) =>
         IsModuleCategory(categoryName) || IsDatabaseCategory(categoryName) || IsMessagingCategory(categoryName)

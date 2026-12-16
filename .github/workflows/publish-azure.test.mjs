@@ -10,6 +10,25 @@ const legacyRef = 'login-code-hash-key';
 const newRef = 'login-code-hash-v2';
 const revision = 'test-api--gh1-a1';
 
+test('each API replica starts a private broker and keeps the installation identity across revisions', () => {
+  const provisioner = readFileSync(new URL('../../docs/deploy/provision-azure.sh', import.meta.url), 'utf8');
+  const build = readFileSync(new URL('./deploy.yml', import.meta.url), 'utf8');
+  const publish = readFileSync(new URL('./publish-azure.yml', import.meta.url), 'utf8');
+  assert.ok(provisioner.includes('Messaging__Origin=secretref:messaging-origin'));
+  assert.ok(provisioner.includes('has_secret messaging-origin || new_secrets+=("messaging-origin=$(random_hex 16)")'));
+  assert.ok(!provisioner.includes('Falta RABBITMQ_CONNECTION'));
+  assert.ok(publish.includes('Messaging__Origin'));
+  assert.ok(!publish.includes('for setting in ConnectionStrings__rabbitmq'));
+  assert.ok(build.includes('docs/deploy/api.Dockerfile'));
+  assert.ok(build.includes('docker save'));
+  // resolveImage compares the single platform manifest's config against the package.
+  assert.ok(publish.includes('docker push --platform linux/amd64 '));
+  const startup = readFileSync(new URL('../../docs/deploy/start-api.sh', import.meta.url), 'utf8');
+  assert.ok(startup.includes('127.0.0.1:5671'));
+  assert.ok(startup.includes('Messaging__LocalBroker=true'));
+  assert.ok(startup.includes('listeners.tcp = none'));
+});
+
 test('reapplying infrastructure keeps the existing key reference', () => {
   const provisioner = readFileSync(new URL('../../docs/deploy/provision-azure.sh', import.meta.url), 'utf8');
   assert.ok(/login_code_hash_ref=\$\(az containerapp show[\s\S]*?HashKey'\]\.secretRef/.test(provisioner),

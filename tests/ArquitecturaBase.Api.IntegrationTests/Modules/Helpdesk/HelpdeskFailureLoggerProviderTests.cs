@@ -101,15 +101,15 @@ public sealed class HelpdeskFailureLoggerProviderTests
     }
 
     [Theory]
-    [InlineData("Wolverine.Runtime.WolverineRuntime", false)]
-    [InlineData("Wolverine.RDBMS.DurabilityAgent", false)]
-    [InlineData("Wolverine", false)]
-    [InlineData("JasperFx.CodeGeneration", false)]
+    [InlineData("RabbitMQ.Client.Impl.Connection", false)]
+    [InlineData("RabbitMQ.Client", false)]
+    [InlineData("RabbitMQ", false)]
+    [InlineData("HangfireCompanion.Worker", true)]
     [InlineData("Hangfire.Server.Worker", false)]
     [InlineData("Hangfire", false)]
-    [InlineData("WolverineCompanion.Worker", true)]
+    [InlineData("RabbitMQCompanion.Worker", true)]
     [InlineData("ArquitecturaBase.Infrastructure.Messaging.MessageOutbox", true)]
-    public void Wolverine_and_Hangfire_are_ignored_so_a_failed_dispatch_does_not_feed_back(string category, bool taken)
+    public void RabbitMQ_and_Hangfire_are_ignored_so_a_failed_dispatch_does_not_feed_back(string category, bool taken)
     {
         var (queue, provider) = Provider();
         var logger = provider.CreateLogger(category);
