@@ -552,3 +552,92 @@ El resto es de cada corte:
 - lo que se guarda para mandar sale al confirmar;
 - los jobs se ven y se corren a mano en el panel;
 - está publicado en dev y en cada cliente y medido.
+
+## OpenRouter con créditos y proveedores directos
+
+**Objetivo.** Mostrar en Consumo el gasto informado por cada vía de contratación, aislado por instalación. La empresa puede conservar OpenAI directo, usar OpenRouter o consultar ambos durante una transición. Las consultas de texto siguen la conexión elegida. El saldo es común al titular y las claves y el consumo se separan por espacio.
+
+**Arquitectura.** Usar Adapter en dos límites distintos. Los adaptadores de costos traducen los formatos de cada proveedor a un importe por período. Los de inferencia traducen un pedido del asistente a un protocolo, con su propio catálogo, credencial y capacidades. El nombre del modelo no decide la factura. Por ejemplo, un modelo de OpenAI contratado por OpenRouter descuenta créditos sólo de OpenRouter.
+
+**Tecnología.** Azure Container Apps, Entra, Key Vault, Node 24 y fetch en el servicio aislado. .NET 10 en la API de cada instalación y React, Zod y TanStack Query para la pantalla. Ejecutar en orden con la guía de validación de la plantilla. Marcar cada paso con su evidencia.
+
+### Contrato e invariantes
+
+| Límite | Entrada | Salida y condición de aceptación |
+| --- | --- | --- |
+| Navegador → API | `GET /api/ai/usage?month=yyyy-MM`, sesión con `ai.read` | `providerCosts` por origen, filas estimadas actuales, acceso 401/403 intacto |
+| API → servicio | `GET /costs/yyyy-MM`, bearer de identidad administrada | `month`, `checkedAtUtc` y `reports` con `provider` y `amountUsd`. Mantener el campo anterior del servicio para OpenAI mientras haya consumidores |
+| Directorio central | `oid` validado por firma, vencimiento, emisor, audiencia y tenant | Un proyecto OpenAI y/o un workspace OpenRouter por instalación. Rechazar mapeos repetidos, identidades ajenas y parámetros de selección en la URL |
+| Adaptador | Configuración privada, mes y reloj común | USD informado sin redondear a centavos. Cero si la respuesta válida no trae cargos. Importe nulo ante falta de datos fiables. Ausencia del origen si no fue configurado |
+| Presentación | Reportes del mes UTC y estimaciones del mes local | Una tarjeta por origen. Separar Meta, importes locales y costos del proveedor. Evitar total combinado y doble conteo |
+
+Ejemplo de respuesta del servicio con una fuente caída, válido para la prueba del consumidor.
+
+```json
+{"month":"2026-11","checkedAtUtc":"2026-11-27T15:00:00Z","amountUsd":null,"reports":[{"provider":"OpenAI","amountUsd":null},{"provider":"OpenRouter","amountUsd":0.0019475}]}
+```
+
+### Seguimiento del 16/12/2026
+
+Alta individual con los tres espacios y el predeterminado separado. El asistente de alta creó una clave en el predeterminado, que quedó fuera de las instalaciones. Sin tarjeta, recargas ni tráfico nuevo. Clave de administración de sólo lectura de Analytics en el vault. La API de OpenRouter devolvió tres informes válidos y vacíos para diciembre. La validación de la dimensión en filas con cargos requiere tráfico autorizado.
+
+El servicio actualizado de Azure devolvió HTTP 200 para las tres identidades, con dos importes de USD 0 cada una. Durante una lectura parcial, el reporte directo llegó nulo y el de créditos siguió disponible. La siguiente consulta recuperó ambos. Una solicitud sin token recibió 401. Pruebas locales aprobadas (6 del servicio, 15 de integración, 9.413 unitarias, 295 de arquitectura, 77 del front, 71 de arquitectura del front y 14 visuales). Build, TypeScript y lint sin errores. Pendientes del sitio, publicación de API y SPA, topes, saldo, claves de inferencia y verificación con tráfico autorizado.
+
+### 1. Alta y límites operativos
+
+- [x] Verificar titular, identidad y condiciones. Crear la cuenta de OpenRouter sin recargas automáticas ni medios de pago nuevos. Registrar tres espacios independientes, uno de desarrollo y dos de producción. Comprobar en el selector que son distintos y dejar el predeterminado sin tráfico.
+- [x] Registrar fuera de Git la correspondencia entre la identidad de sistema de cada Container App y el UUID de su espacio. Verificarla en dos sentidos. No publicar los nombres de clientes, sus identificadores ni credenciales.
+- [x] En Management Keys elegir sólo lectura de Analytics. Si el plan no permite limitar la clave, evaluar claves de lectura por espacio antes de otorgar administración. Guardar con referencia a Key Vault sólo para el servicio central. Las claves de inferencia pertenecen a cada instalación y van en su conexión cifrada.
+- [ ] Acordar monto inicial, medio de pago y topes por espacio o clave con el titular antes de gastar. Mantener sin BYOK. Revisar las condiciones de datos del proveedor y deshabilitar rutas no aptas para datos de clientes. Sin claves compartidas entre empresas.
+- [ ] Rotación de claves de inferencia dentro del mismo espacio sin perder el historial. Al recrear una identidad, revocar el vínculo viejo y probar 403 antes de habilitar el nuevo. No cambiar de workspace para rotar una clave.
+
+### 2. Servicio y aislamiento
+
+- [x] Escribir primero pruebas en `costs/costs.test.mjs` y `costs/openrouter.test.mjs`. Ejecutar `npm --prefix costs test` y verificar falla por adaptador ausente. Usar transportes falsos, dos UUID, misma fecha y cargos distintos.
+- [x] Extraer la selección por identidad a `costs/reports.mjs`. Adaptar `costs/server.mjs` y `costs/Dockerfile`. Probar también el arranque con sólo OpenRouter. Mantener el lector existente en `costs/costs.mjs`. Resolver los orígenes habilitados por identidad, ejecutar en paralelo, limitar espera y aislar cada error. Sólo las respuestas resumidas cruzan el límite.
+- [x] Implementar `costs/openrouter.mjs` con `POST https://openrouter.ai/api/v1/analytics/query`. Usar `metrics: ["credits_usage"]`, dimensión workspace, filtro `{field:"workspace",operator:"eq",value:uuid}`, límites UTC entre inicio de mes y el menor de ahora y el comienzo del siguiente. Comprobar el identificador o la etiqueta devuelta contra el mapa privado. No usar saldo, compras, costo BYOK ni el contador del mes actual para reconstruir el pasado.
+- [x] Rechazar informes truncados, advertencias de filtro, filas de otro espacio, período inesperado, importes inválidos, 401/403/429, redirecciones, timeout o JSON roto. No convertir una ventana histórica rechazada en cero.
+- [ ] Verificar con la API real resolución de etiquetas, límites de fechas y permisos antes del corte.
+- [x] Verificar mes bisiesto, mes actual, días sin gasto, fracciones de centavo, dos fuentes simultáneas y falla parcial. Repetir `npm --prefix costs test`. Publicar imagen por digest sólo con los archivos del servicio y sin secretos.
+
+### 3. API de la instalación
+
+Rutas relativas a `src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/`, `src/ArquitecturaBase.Infrastructure/Modules/ArtificialIntelligence/` y `tests/ArquitecturaBase.Api.IntegrationTests/Modules/ArtificialIntelligence/`.
+
+- [x] Extender primero `AiUsageEndpointsTests.cs` con ambos orígenes, fallo parcial y monto cero. Ejecutar el filtro de la sección de verificación. Confirmar la falla por el campo faltante.
+- [x] Modificar `Interfaces/Integrations/IAiProjectCosts.cs`, `Models/AiUsageModels.cs`, `Services/AiUsageService.cs` y `AiProjectCosts.cs`. Contrato tipado para orígenes, monto nullable y hora UTC. Preservar el dato individual de OpenAI para el consumidor anterior. Verificar el lector HTTP con informes sintéticos. Aceptar sólo el mes solicitado, orígenes conocidos sin duplicados y fechas UTC. Ningún controlador nuevo, permiso extra o migración de datos.
+- [ ] Confirmar que la API local mantiene los modelos, precios y tokens ante la caída del servicio. Sin configuración no hay llamadas. Un fallo total no inventa proveedores ni gasto. Validar cancelación y conservar el límite HTTP. El navegador nunca recibe las claves o IDs de facturación.
+
+### 4. Consumo y selector
+
+Rutas relativas a `../ArquitecturaBaseFront/src/`.
+
+- [x] Primero en `features/usage/pages/UsagePage.test.tsx` cubrir dos fuentes, sólo OpenRouter, sólo OpenAI, error parcial, cero, importes pequeños, navegación mensual y botón de actualización.
+- [x] Actualizar `shared/api/aiUsage.ts`, `features/usage/usageModel.ts`, `features/usage/components/UsageSummary.tsx`, `features/usage/components/AiUsageZone.tsx` y `locales/{es,en}/usage.json`. Etiqueta clara de créditos consumidos, moneda, hora de consulta y diferencia con las estimaciones manuales.
+- [x] Actualizar `test/visual/usageFixtures.ts` y comprobar `test/visual/usage.spec.ts` en ambos idiomas, 320, 390 y 1440 px. La tabla se desplaza dentro de su zona. Un reporte fallido conserva los demás. El selector sigue comparando precios sobre la misma carga estimada, sin repartir el gasto mensual.
+
+### 5. Inferencia y extensiones independientes
+
+| Contratación | Camino de texto | Fuente de costos y condición para habilitar |
+| --- | --- | --- |
+| OpenAI directo | Responses existente | Proyecto exclusivo con lectura de costos |
+| OpenRouter con créditos | Conector OpenAICompatible, base HTTPS oficial y modelo del catálogo | Analytics del workspace. Verificar GET de modelos, herramientas, respuesta y límites. No reenviar clave de OpenAI |
+| Claude directo | Anthropic Messages existente | Adaptar el reporte de Anthropic sólo con desglose comprobado por empresa |
+| Gemini directo | generateContent existente | Validar el proyecto y el alcance de facturación de Google Cloud |
+| DeepSeek y Qwen directos | DeepSeek y Alibaba Model Studio existentes | Confirmar primero reporte económico por instalación. Un saldo global resulta insuficiente |
+| Grok y Kimi directos | Ensayar Chat Completions compatible con cada host | Evaluar API de costos de xAI o Moonshot con credenciales independientes |
+| Llama y Hermes | Según el alojamiento, compatible o vía OpenRouter | El operador de la infraestructura determina el gasto. Sin una fuente fiable mantener estimación etiquetada |
+
+- [ ] Revisar `docs/guides/configurar-ia.md`, ADR 0046, `Providers/ChatCompletions/` y `AiSettingsPage.tsx`. Probar en Dev primero con el conector compatible. Conservar revisión, cifrado por destino, cuotas, validación de herramientas y reintentos actuales. Separar los perfiles de audio y documentos de la aptitud para texto.
+- [ ] Por cada protocolo nuevo escribir primero prueba de contrato con respuesta sintética y rechazo de credenciales de otro destino. Agregar un adaptador dedicado sólo si el contrato no encaja. Para otro facturador crear lector en `costs/` con las mismas pruebas de aislamiento y fallo parcial, registrar su etiqueta y traducciones, verificar con una factura del período y documentar límites. No habilitar rutas automáticas que cambien de facturador sin autorización.
+
+### 6. Verificación, publicación y reversión
+
+- [x] Desde la raíz ejecutar `dotnet build ArquitecturaBase.slnx`, `dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class "ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence.AiUsageEndpointsTests"` y los proyectos Domain.UnitTests, Application.UnitTests y ArchitectureTests enteros. Usar el carril según la guía de validación. Exigir cero advertencias y pruebas verdes.
+- [x] Desde el front ejecutar `npx tsc -b`, `npm run lint`, `npx vitest run src/features/usage src/features/artificial-intelligence/pages/AiSettingsPage.test.tsx` y `npx playwright test src/test/visual/usage.spec.ts`. Revisar capturas y diff. Separar commits de plan, servicio, consumidor y presentación.
+- [x] Probar las tres identidades en Azure y comprobar 401 sin token.
+- [ ] Verificar con una identidad ajena en Azure el 403 cubierto en el directorio por pruebas locales. Comparar mes UTC de cada origen contra el panel correspondiente. Con saldo aprobado hacer una sola prueba de texto en Dev. Registrar hora, modelo e incremento en Dev, y verificar que las otras dos empresas no reciban ese cargo.
+- [ ] Publicar API y SPA en Dev mediante el circuito habitual una vez resuelto el corte de mensajería. Promover el mismo paquete por huella a una instalación por vez con revisión del titular. Comprobar salud, ingreso, WhatsApp, selector y Consumo. Sin cambios de proveedores en producción antes de validar capacidad y costo.
+- [ ] Ante una discrepancia detener el cambio de proveedor, recuperar la conexión anterior desde su almacenamiento seguro, retirar el mapeo afectado o volver al digest anterior. Mantener claves anteriores durante la verificación y separar la baja posterior. No borrar espacios ni reasignar gasto histórico.
+
+Fuentes de contrato consultadas el 16/12/2026. [Especificación de OpenRouter](https://openrouter.ai/openapi.json), [espacios](https://openrouter.ai/docs/guides/features/workspaces/overview), [costos de OpenAI](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) y [operación del servicio](../deploy/costos.md).
