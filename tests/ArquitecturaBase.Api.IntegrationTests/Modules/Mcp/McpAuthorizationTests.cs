@@ -1,17 +1,33 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
-using System.Text.Json;
+using ArquitecturaBase.Infrastructure.Modules.Mcp;
+using ArquitecturaBase.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Mcp;
 
 [Collection(ApiTestGroup.Name)]
-public sealed class McpAuthorizationTests(ApiFactory factory)
+public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
 {
+    private readonly WebApplicationFactory<Program> published = factory.WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("Mcp:Published:UserSummary", "true")
+            .UseSetting("Mcp:Published:Management", "true");
+        if (Environment.GetEnvironmentVariable("AB352_SYNTHETIC_DAB") != "1")
+            builder.ConfigureServices(services => services.AddHttpClient(McpInfrastructureRegistration.ManagementClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new McpManagementClientTests.Server()));
+    });
+
+    public ValueTask InitializeAsync() => new(published.Services.SeedDatabaseAsync(Ct));
+
+    public ValueTask DisposeAsync() => published.DisposeAsync();
+
     private const string Callback = "https://claude.ai/api/mcp/auth_callback";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Audience(string resource) => "https://localhost/mcp/" + resource;
@@ -22,7 +38,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
     public async Task Consent_issues_a_single_resource_grant_that_cannot_be_replayed_or_widened(
         string resource, string other, string tool)
     {
-        using var client = factory.CreateClient();
+        using var client = published.CreateClient();
         using var challenge = await ListAsync(client, resource, null);
         Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
         var metadata = "https://localhost/.well-known/oauth-protected-resource/mcp/" + resource;
@@ -115,7 +131,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
     [Fact]
     public async Task Login_cannot_register_a_stranger_or_bypass_permission_or_consent()
     {
-        using var client = factory.CreateClient();
+        using var client = published.CreateClient();
         var url = AuthorizeUrl("gestion", Pkce.CreateVerifier());
         using var login = await client.GetAsync(url, Ct);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
@@ -137,11 +153,11 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
     [Fact]
     public async Task Existing_account_can_return_from_login_deny_and_reconnect_but_loses_access_after_a_role_change()
     {
-        using var adminClient = factory.CreateClient();
+        using var adminClient = published.CreateClient();
         var admin = await AdminUsersApi.WithTestSessionAsync(factory, adminClient);
         var email = TestEmails.Unique("delegate-admin");
         var userId = await admin.CreateOkAsync(new { email, roles = new[] { "Admin" } });
-        using var client = factory.CreateClient();
+        using var client = published.CreateClient();
         var verifier = Pkce.CreateVerifier();
         const string resource = "arquitecturabase";
         var url = AuthorizeUrl(resource, verifier);
@@ -156,7 +172,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
         Assert.False(unconfirmed.IsSuccessStatusCode);
         Assert.False((await admin.AccountAsync(userId)).EmailConfirmed);
 
-        using var registration = factory.CreateClient();
+        using var registration = published.CreateClient();
         await registration.SignInWithCodeAsync(factory, email);
         var valid = await client.RequestCodeAsync(factory, email);
         using var signIn = await client.PostJsonAsync("/account/login-code/verify", new { email, code = valid, returnUrl });
@@ -198,7 +214,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
     [Fact]
     public async Task External_login_does_not_create_a_delegated_account_and_mixed_grants_are_rejected()
     {
-        using var client = factory.CreateClient();
+        using var client = published.CreateClient();
         var email = TestEmails.Unique("google-delegated");
         var url = AuthorizeUrl("gestion", Pkce.CreateVerifier());
         using var login = await client.GetAsync(url, Ct);
@@ -237,7 +253,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
     public async Task Disconnect_during_a_read_discards_the_result_and_preserves_the_other_grant()
     {
         var management = new DelayedRead();
-        await using var host = factory.WithWebHostBuilder(builder =>
+        await using var host = published.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddSingleton<IMcpManagementClient>(management)));
         using var client = host.CreateClient();
         await client.SignInWithCodeAsync(factory, ApiFactory.AdminEmail);
