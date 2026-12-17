@@ -72,6 +72,6 @@ Las siete primeras salen de las decisiones D1 a D7 del plan de estandarización 
 | [0049](0049-cero-consultas-de-descubrimiento-en-reposo.md) | Cero consultas periódicas para descubrir trabajo en reposo | Aceptada, 2026-12-15. Reemplaza en parte al [0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md). |
 | [0050](0050-rabbitmq-y-calendario-por-eventos.md) | RabbitMQ y calendario por eventos | Implementación local, 2026-12-15. Corte por instalación. |
 | [0052](0052-piloto-sql-mcp-server.md) | Piloto de SQL MCP Server con fuentes de lectura aprobadas | Retirada el 17/12/2026. Se conserva el cliente MCP por URL. |
-| [0053](0053-sql-mcp-en-la-replica-de-la-api.md) | SQL MCP Server en la réplica de la API con el túnel existente | Aceptada el 17/12/2026 para la topología de [AB-352](../plans/2026-12-17-ab-352-herramientas-del-asistente.md). |
+| [0053](0053-sql-mcp-en-la-replica-de-la-api.md) | SQL MCP Server en la réplica de la API con el túnel existente | Retirada el 17/12/2026. Las consultas usan Bases externas. |
 
 Un enlace a un plan dice desde cuándo rige; al retirar ese plan, la auditoría documental lo cambia por la regla que quedó en `features` o en la arquitectura.

@@ -200,8 +200,6 @@ jobs:
           bash tests/ArquitecturaBase.ArchitectureTests/registry-access-script.test.sh
           bash tests/ArquitecturaBase.ArchitectureTests/installation-credentials-script.test.sh
           bash tests/ArquitecturaBase.ArchitectureTests/installation-names-script.test.sh
-          python3 tests/ArquitecturaBase.ArchitectureTests/test_sql_mcp_sidecar.py
-          bash tests/ArquitecturaBase.ArchitectureTests/sql-mcp-deployment-script.test.sh
 
       # Las pruebas del robot de ARCA (ADR 0026) recorren páginas simuladas con Chromium, en la versión que pide Playwright.
       - name: Instalar Chromium para el robot de ARCA

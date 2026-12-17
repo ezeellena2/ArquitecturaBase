@@ -4,7 +4,7 @@
 
 ## Al modificar
 
-- En `deploy`, el [contenedor SQL MCP](deploy/sql-mcp.md) comparte el túnel de la réplica según el [ADR 0053](decisions/0053-sql-mcp-en-la-replica-de-la-api.md). Conservá la API primera y los puertos internos sin publicar. Probá la plantilla y las simulaciones del provisionador antes de aplicar.
+- En `deploy`, conservá el túnel de Bases externas y sus puertos internos sin publicar. Probá las simulaciones del provisionador antes de aplicar.
 
 - La arquitectura canónica prevalece sobre planes y diseños históricos. Una regla de área cambia en `features`; una decisión estructural, con ADR.
 - Las instrucciones por carpeta resumen responsabilidad y trampas, y enlazan estas fuentes; no copiar la guía completa a cada carpeta.

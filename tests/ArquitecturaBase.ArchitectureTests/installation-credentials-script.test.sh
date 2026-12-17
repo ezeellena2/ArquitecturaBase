@@ -13,7 +13,7 @@ trap 'rm -f "$tmp/secrets.sh" "$tmp/settings.sh" "$tmp/calls" "$tmp/output"; rmd
 awk '/^log "Secretos de la Api"/ { copying = 1 } /^log "Configuración de la Api"/ { exit } copying' \
   "$provisioner" > "$tmp/secrets.sh"
 awk '/^log "Configuración de la Api"/ { copying = 1 }
-  /^# Reconcile shared SQL sidecars/ { exit } copying' \
+  /^if \[\[ "\$MODULES_EXTERNAL_DATABASES_ENABLED" == false \]\]; then$/ { exit } copying' \
   "$provisioner" > "$tmp/settings.sh"
 
 export RG=fixture-group APP=ca-arquitecturabase-acme REDIS_APP=ca-redis-acme INSTALLATION=acme
@@ -40,7 +40,6 @@ az() {
         *WHATSAPP_DISPATCH_RESUME_PHONE_NUMBER_ID*) printf '\n' ;;
         *"HashKey'].secretRef"*) printf 'login-code-hash-key\n' ;;
         *"containers[0].name"*) printf 'api\n' ;;
-        *"ExternalDatabases__SecretProtection__ActiveKeyId"*|*"Mcp__SecretProtection__ActiveKeyId"*) printf 'existing\n' ;;
         *"starts_with(name, 'WhatsApp__')"*) printf '%s\n' "$fixture_whatsapp_settings" ;;
         *) return 99 ;;
       esac ;;
@@ -78,11 +77,6 @@ run_settings() { # the variables of the run
 line_of() { grep -n -- "$1" "$tmp/calls" | head -n 1 | cut -d : -f 1; }
 
 [[ -s $tmp/secrets.sh && -s $tmp/settings.sh ]] || fail 'The provisioner blocks under test were not found.'
-
-unset EXTERNAL_DB_TUNNELS
-run_secrets MODULES_EXTERNAL_DATABASES_ENABLED=true MODULES_MCP_ENABLED=true SQL_MCP_PROFILE=14330-v1 \
-  MODULES_WHATSAPP_ENABLED=false MODULES_HELPDESK_ENABLED=false \
-  existing_secrets="$loaded cf-access-client-id cf-access-client-secret " || fail 'Could not preserve the existing database tunnel.'
 
 credentials=(MODULES_WHATSAPP_ENABLED=true MODULES_HELPDESK_ENABLED=true WHATSAPP_PHONE_NUMBER_ID=1
   HELPDESK_JIRA_BASE_URL=https://fixture.example SMTP_PASSWORD=acme-smtp WHATSAPP_ACCESS_TOKEN=acme-meta-token

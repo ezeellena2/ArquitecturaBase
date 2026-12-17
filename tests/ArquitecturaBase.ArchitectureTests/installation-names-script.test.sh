@@ -14,8 +14,6 @@ awk '/^log "Nombres de la instalación/ { copying = 1 } /^for namespace in / { e
   > "$tmp/names.sh"
 
 export AZURE_SUBSCRIPTION_ID=fixture-subscription RG=rg-arquitecturabase-dev APP=ca-arquitecturabase-dev
-export reconcile_external_db_tunnels=false
-unset SQL_MCP_PROFILE
 environments=/subscriptions/fixture-subscription/resourceGroups/rg-arquitecturabase-dev/providers/Microsoft.App
 real_environment=cae-arquitecturabase-dev-cus real_server=psql-arqbase-dev-cus-689638
 connection="Host=$real_server.postgres.database.azure.com;Port=5432;Database=appdb;Username=pgadmin"
