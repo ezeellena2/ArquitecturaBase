@@ -36,6 +36,8 @@
 #                            true o false. Por defecto, los cinco módulos existentes en true y los dos nuevos en false.
 #   EXTERNAL_DB_TUNNELS      opcional: hostname:puerto separados por coma, dentro de 14330–14399. Usa los secretos
 #                            cf-access-client-id y cf-access-client-secret ya cargados en la Container App.
+#   SQL_MCP_PROFILE          opcional: 14330-v1 usa el túnel y los secretos de esa revisión en la misma réplica.
+#                            Omitir conserva el perfil. «off» retira solo el contenedor DAB y su montaje.
 #   WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_WABA_ID,
 #   WHATSAPP_DISPLAY_PHONE_NUMBER, WHATSAPP_SEND_ARGENTINE_MOBILES_WITHOUT_NINE, WHATSAPP_META_APP_ID
 #                            opcionales: con el número se prende WhatsApp. Cada instalación tiene su app de Meta
@@ -82,7 +84,7 @@ for module_flag in MODULES_WHATSAPP_ENABLED MODULES_BUSINESS_FORMS_ENABLED MODUL
   fi
 done
 reconcile_external_db_tunnels=false
-external_db_tunnels=""
+external_db_options=(--app)
 external_db_renderer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/external-db-tunnels.py"
 external_db_render() {
   local python=python3 renderer="$external_db_renderer"
@@ -92,11 +94,29 @@ external_db_render() {
   fi
   "$python" "$renderer" "$@"
 }
-if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == true && "${EXTERNAL_DB_TUNNELS+x}" == x ]]; then
+if [[ "${SQL_MCP_PROFILE+x}" == x ]]; then
+  if [[ "$SQL_MCP_PROFILE" != off && ( "$MODULES_MCP_ENABLED" != true || "$MODULES_EXTERNAL_DATABASES_ENABLED" != true ) ]]; then
+    echo "Activar SQL MCP requiere los módulos MCP y Bases externas." >&2
+    exit 1
+  fi
+  external_db_options+=(--sql-mcp "$SQL_MCP_PROFILE")
   reconcile_external_db_tunnels=true
-  external_db_tunnels="$EXTERNAL_DB_TUNNELS"
-  external_db_render --validate -- "$external_db_tunnels"
+elif [[ "$MODULES_MCP_ENABLED" == false || "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
+  external_db_options+=(--sql-mcp off)
 fi
+if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
+  external_db_options+=(-- "")
+elif [[ "${EXTERNAL_DB_TUNNELS+x}" == x ]]; then
+  external_db_options+=(-- "$EXTERNAL_DB_TUNNELS")
+  reconcile_external_db_tunnels=true
+fi
+if [[ "$reconcile_external_db_tunnels" == true ]]; then
+  external_db_render --validate "${external_db_options[@]}" || exit 1
+fi
+render_sql_sidecars() {
+  az containerapp show --resource-group "$RG" --name "$APP" --query properties --output json \
+    | external_db_render "${external_db_options[@]}"
+}
 # Soporte a medias no arranca la Api: se frena antes de tocar Azure, con lo que falta.
 if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]; then
   if [[ ! "$HELPDESK_JIRA_BASE_URL" =~ ^https://[^/[:space:]]+ ]]; then
@@ -195,6 +215,13 @@ if exists az containerapp show --resource-group "$RG" --name "$APP"; then
       "no se creó nada." >&2
     exit 1
   fi
+  # Validate the selected listener and secret references before changing the existing installation.
+  if [[ "$reconcile_external_db_tunnels" == true ]]; then
+    render_sql_sidecars > /dev/null
+  fi
+elif [[ "${SQL_MCP_PROFILE:-off}" != off ]]; then
+  echo "Creá la instalación y cargá los secretos del perfil antes de activar SQL MCP." >&2
+  exit 1
 fi
 for namespace in Microsoft.App Microsoft.OperationalInsights Microsoft.ContainerRegistry Microsoft.DBforPostgreSQL \
   Microsoft.Storage Microsoft.ManagedIdentity Microsoft.Insights; do
@@ -505,7 +532,7 @@ if [[ "$MODULES_ARCA_ENABLED" == true ]]; then
   has_secret arca-key-v1 || new_secrets+=("arca-key-v1=$(random_b64 32)")
 fi
 if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == true ]]; then
-  if [[ -n "$external_db_tunnels" ]]; then
+  if [[ -n "${EXTERNAL_DB_TUNNELS:-}" || "${SQL_MCP_PROFILE:-off}" != off ]]; then
     for name in cf-access-client-id cf-access-client-secret; do
       if ! has_secret "$name"; then
         echo "Falta el secreto $name en la Container App." >&2
@@ -709,15 +736,19 @@ if [[ "$MODULES_WHATSAPP_ENABLED" == false ]]; then
   fi
 fi
 
-if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
-  managed_tunnels=$(az containerapp show --resource-group "$RG" --name "$APP" \
-    --query "length(properties.template.containers[?starts_with(name, 'external-db-tunnel-')])" --output tsv)
-  [[ "$managed_tunnels" == 0 ]] || reconcile_external_db_tunnels=true
+# Reconcile shared SQL sidecars in one revision, using the current API template after its settings update.
+if [[ "$reconcile_external_db_tunnels" == false && ( "$MODULES_EXTERNAL_DATABASES_ENABLED" == false || "$MODULES_MCP_ENABLED" == false ) ]]; then
+  managed_filter="name=='sql-mcp'"
+  if [[ "$MODULES_EXTERNAL_DATABASES_ENABLED" == false ]]; then
+    managed_filter+=" || starts_with(name, 'external-db-tunnel-')"
+  fi
+  managed_count=$(az containerapp show --resource-group "$RG" --name "$APP" \
+    --query "length(properties.template.containers[?$managed_filter])" --output tsv)
+  [[ "$managed_count" == 0 ]] || reconcile_external_db_tunnels=true
 fi
 if [[ "$reconcile_external_db_tunnels" == true ]]; then
-  log "Sidecars de bases externas"
-  az containerapp show --resource-group "$RG" --name "$APP" --query properties.template --output json \
-    | external_db_render -- "$external_db_tunnels" > "$tmp/external-db-template.json"
+  log "Túneles de bases externas y SQL MCP"
+  render_sql_sidecars > "$tmp/external-db-template.json"
   if [[ -s "$tmp/external-db-template.json" ]]; then
     az rest --method PATCH --url "$apps_url/$APP?api-version=$CONTAINER_APPS_API" \
       --body "@$tmp/external-db-template.json" --output none
