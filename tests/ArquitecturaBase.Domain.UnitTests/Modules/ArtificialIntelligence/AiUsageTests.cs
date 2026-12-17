@@ -22,6 +22,45 @@ public sealed class AiUsageTests
         Assert.Equal(1_500, month.InputTokens);
         Assert.Equal(200, month.OutputTokens);
         Assert.Equal(12.5m, month.AudioSeconds);
+        Assert.Null(month.ConsultationRequests);
+        Assert.Null(month.ProviderCalls);
+    }
+
+    [Fact]
+    public void A_turn_and_a_month_keep_provider_calls_known_consultations_and_cached_tokens_apart_from_missing_data()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        var turn = AiAssistantTurn.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, "q", "es", "UTC",
+            AiProvider.OpenAI, "gpt-4.1", 1, now, now.AddDays(30));
+        Assert.True(turn.SealExecutionProfile("{}", isTechnical: false).IsSuccess);
+        Assert.False(turn.IsTechnical);
+        Assert.True(turn.Claim(Guid.NewGuid(), now.AddMinutes(2)).IsSuccess);
+        Assert.True(turn.BeginProviderStep(turn.Fence, now.AddSeconds(1), 5).IsSuccess);
+        turn.RecordUsage(1_200, 150, cachedInputTokens: 800, cacheWriteTokens: 50);
+        Assert.True(turn.BeginProviderStep(turn.Fence, now.AddSeconds(2), 5).IsSuccess);
+        turn.RecordUsage(1_400, 90, cachedInputTokens: 1_100);
+
+        Assert.Equal(2, turn.ProviderSteps);
+        Assert.False(turn.UsageUnknown);
+        Assert.Equal(2_600, turn.InputTokens);
+        Assert.Equal(240, turn.OutputTokens);
+        Assert.Equal(1_900, turn.CachedInputTokens);
+        Assert.Equal(50, turn.CacheWriteTokens);
+
+        var month = AiUsageMonth.Create(new DateOnly(2026, 11, 1), AiProvider.OpenAI, "gpt-4.1");
+        month.AddWorkload(consultationRequests: 3, providerCalls: 6, knownTokenRequests: 2, knownTokenProviderCalls: 5,
+            knownInputTokens: 4_000, knownOutputTokens: 500, cachedInputTokens: 2_500, cacheWriteTokens: null);
+        month.AddWorkload(consultationRequests: 1, providerCalls: 2, knownTokenRequests: 1, knownTokenProviderCalls: 2,
+            knownInputTokens: 1_000, knownOutputTokens: 100, cachedInputTokens: null, cacheWriteTokens: 80);
+
+        Assert.Equal(4, month.ConsultationRequests);
+        Assert.Equal(8, month.ProviderCalls);
+        Assert.Equal(3, month.KnownTokenRequests);
+        Assert.Equal(7, month.KnownTokenProviderCalls);
+        Assert.Equal(5_000, month.KnownInputTokens);
+        Assert.Equal(600, month.KnownOutputTokens);
+        Assert.Equal(2_500, month.CachedInputTokens);
+        Assert.Equal(80, month.CacheWriteTokens);
     }
 
     [Fact]

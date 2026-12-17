@@ -78,8 +78,8 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
     {
         if (LlmConversationHttpTransport.Text(root, "type") != "message") return AiAssistantErrors.InvalidOutput;
         var stop = LlmConversationHttpTransport.Text(root, "stop_reason");
-        if (stop is "max_tokens" or "pause_turn" or "model_context_window_exceeded") return LlmConversationHttpTransport.TerminalResponse(root, "incomplete");
-        if (stop == "refusal") return LlmConversationHttpTransport.TerminalResponse(root, "refusal");
+        if (stop is "max_tokens" or "pause_turn" or "model_context_window_exceeded") return new LlmConversationResponse("incomplete", [], null, Usage(root));
+        if (stop == "refusal") return new LlmConversationResponse("refusal", [], null, Usage(root));
         if (stop != "tool_use" || !root.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
             return AiAssistantErrors.InvalidOutput;
         var calls = new List<LlmToolCall>();
@@ -109,6 +109,32 @@ internal sealed class AnthropicConversationClient(HttpClient client, LlmConversa
         messages.Add(JsonSerializer.SerializeToElement(new { role = "assistant", content }));
         var continuation = transport.Continuation(AiProvider.Anthropic, messages, continuationBytes);
         if (continuation.IsFailure) return continuation.Error;
-        return new LlmConversationResponse("tools", calls, continuation.Value, LlmConversationHttpTransport.Usage(root));
+        return new LlmConversationResponse("tools", calls, continuation.Value, Usage(root));
+    }
+
+    internal static LlmConversationUsage? Usage(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usage) || usage.ValueKind == JsonValueKind.Null) return null;
+        if (usage.ValueKind != JsonValueKind.Object) throw new JsonException("Invalid usage.");
+        var uncachedInput = Tokens(usage, "input_tokens");
+        var output = Tokens(usage, "output_tokens");
+        var cacheRead = Tokens(usage, "cache_read_input_tokens");
+        var cacheWrite = Tokens(usage, "cache_creation_input_tokens");
+        long? totalInput = uncachedInput is null && cacheRead is null && cacheWrite is null
+            ? null
+            : checked((uncachedInput ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0));
+        return totalInput is null && output is null ? null : new(totalInput, output)
+        {
+            CachedInputTokens = cacheRead,
+            CacheWriteTokens = cacheWrite,
+        };
+    }
+
+    private static long? Tokens(JsonElement usage, string name)
+    {
+        if (!usage.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out var tokens) || tokens < 0)
+            throw new JsonException("Invalid token count.");
+        return tokens;
     }
 }

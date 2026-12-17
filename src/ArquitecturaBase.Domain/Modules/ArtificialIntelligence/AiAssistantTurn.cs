@@ -54,7 +54,10 @@ public sealed class AiAssistantTurn : Entity, IAuditable
     public int ToolBytes { get; private set; }
     public long? InputTokens { get; private set; }
     public long? OutputTokens { get; private set; }
+    public long? CachedInputTokens { get; private set; }
+    public long? CacheWriteTokens { get; private set; }
     public decimal? AudioSeconds { get; private set; }
+    public bool? IsTechnical { get; private set; }
     public bool UsageUnknown { get; private set; }
     public int ReportedUsageSteps { get; private set; }
     public string? FailureCode { get; private set; }
@@ -77,7 +80,7 @@ public sealed class AiAssistantTurn : Entity, IAuditable
         SubmittedAtUtc = submittedAtUtc, ContentExpiresAtUtc = expiresAtUtc,
     };
 
-    public Result SealExecutionProfile(string executionProfileJson)
+    public Result SealExecutionProfile(string executionProfileJson, bool isTechnical = false)
     {
         if (ExecutionProfileJson is not null)
             return string.Equals(ExecutionProfileJson, executionProfileJson, StringComparison.Ordinal) ? Result.Success() : AiAssistantErrors.RevisionConflict;
@@ -85,6 +88,7 @@ public sealed class AiAssistantTurn : Entity, IAuditable
         if (string.IsNullOrWhiteSpace(executionProfileJson)) return AiAssistantErrors.Invalid;
         if (Encoding.UTF8.GetByteCount(executionProfileJson) > MaximumExecutionProfileBytes) return AiAssistantErrors.LimitExceeded;
         ExecutionProfileJson = executionProfileJson;
+        IsTechnical = isTechnical;
         AdvanceRevision();
         return Result.Success();
     }
@@ -199,11 +203,14 @@ public sealed class AiAssistantTurn : Entity, IAuditable
         return Result.Success();
     }
 
-    public void RecordUsage(long? inputTokens, long? outputTokens, decimal? audioSeconds = null)
+    public void RecordUsage(long? inputTokens, long? outputTokens, decimal? audioSeconds = null,
+        long? cachedInputTokens = null, long? cacheWriteTokens = null)
     {
         if (audioSeconds is not null) AudioSeconds = checked((AudioSeconds ?? 0) + audioSeconds.Value);
         if (inputTokens is not null) InputTokens = checked((InputTokens ?? 0) + inputTokens.Value);
         if (outputTokens is not null) OutputTokens = checked((OutputTokens ?? 0) + outputTokens.Value);
+        if (cachedInputTokens is not null) CachedInputTokens = checked((CachedInputTokens ?? 0) + cachedInputTokens.Value);
+        if (cacheWriteTokens is not null) CacheWriteTokens = checked((CacheWriteTokens ?? 0) + cacheWriteTokens.Value);
         if (inputTokens is not null && outputTokens is not null) ReportedUsageSteps++;
         UsageUnknown = ReportedUsageSteps < ProviderSteps;
     }

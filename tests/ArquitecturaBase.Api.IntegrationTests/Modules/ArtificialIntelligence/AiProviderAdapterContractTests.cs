@@ -293,7 +293,9 @@ public sealed class AiProviderAdapterContractTests
     public async Task OpenRouter_public_catalog_reads_large_lists_with_model_ids_and_capabilities_without_a_key()
     {
         var handler = new Recorder("""
-            {"data":[{"id":"~vendor/model:free","name":"Vendor Model","architecture":{"output_modalities":["text"]},"supported_parameters":["tools"]},
+            {"data":[{"id":"~vendor/model:free","canonical_slug":"vendor/model-2026-11","name":"Vendor Model","architecture":{"output_modalities":["text"]},"supported_parameters":["tools"],
+            "pricing":{"prompt":"0.0000004","completion":"0.0000016","input_cache_read":"0.0000001","input_cache_write":"0.0000005","request":"0.002"}},
+            {"id":"openrouter/auto","pricing":{"prompt":"-1","completion":"-1"}},
             {"id":"vendor/other","architecture":{"output_modalities":["image"]},"supported_parameters":[]}]}
             """ + new string(' ', 1000000));
         var client = new ChatCompletionsModelsClient(AiProvider.OpenRouter, new Factory(handler),
@@ -303,9 +305,14 @@ public sealed class AiProviderAdapterContractTests
         var sent = Assert.Single(handler.Requests);
         Assert.Equal("https://openrouter.ai/api/v1/models", sent.Url);
         Assert.Null(sent.Authorization);
-        Assert.Equal([("vendor/other", AiModelCapability.Unsupported, AiModelCapability.Unsupported),
+        Assert.Equal([("openrouter/auto", AiModelCapability.Unknown, AiModelCapability.Unknown),
+            ("vendor/other", AiModelCapability.Unsupported, AiModelCapability.Unsupported),
             ("~vendor/model:free", AiModelCapability.Supported, AiModelCapability.Supported)],
             result.Value.Models.Select(model => (model.Id, model.TextGeneration, model.Tools)));
+        var priced = Assert.Single(result.Value.Models, model => model.Id == "~vendor/model:free");
+        Assert.Equal("vendor/model-2026-11", priced.CanonicalSlug);
+        Assert.Equal(new AiModelPricingResponse(0.4m, 1.6m, 0.1m, 0.5m, 0.002m), priced.Pricing);
+        Assert.Null(Assert.Single(result.Value.Models, model => model.Id == "openrouter/auto").Pricing);
     }
 
     [Theory]

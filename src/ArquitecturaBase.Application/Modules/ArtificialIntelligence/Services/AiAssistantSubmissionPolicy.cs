@@ -213,7 +213,8 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         var ordinal = await repository.CountTurnsAsync(conversation.Id, ct) + 1;
         var turn = AiAssistantTurn.Create(userId, conversation.Id, requestId, ordinal, "", culture,
             timeZoneId, connection.Provider, guard.Model(snapshot, connection)!, connection.Revision, now, expiresAtUtc, channelId, operation?.Context.ChannelConversationId);
-        var sealedProfile = turn.SealExecutionProfile(JsonSerializer.Serialize(snapshot, AiAssistantResponsePolicy.JsonOptions));
+        var sealedProfile = turn.SealExecutionProfile(JsonSerializer.Serialize(snapshot, AiAssistantResponsePolicy.JsonOptions),
+            AiAssistantChannelPolicy.IsTechnical(snapshot.Purpose));
         if (sealedProfile.IsFailure) return sealedProfile.Error;
         var question = operation?.Audio is { } audio ? JsonSerializer.Serialize(audio, AiAssistantResponsePolicy.JsonOptions)
             : operation?.Document is { } document ? AiAssistantDocumentPolicy.Serialize(document)

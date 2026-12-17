@@ -12,4 +12,10 @@ public interface IAiUsageReader
     Task<IReadOnlyList<AiUsageRow>> ListMonthAsync(DateOnly month, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AiModelPriceRow>> ListPricesAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AiWorkloadMonthRow>> ListRecentMonthWorkloadAsync(DateOnly firstMonth, DateOnly currentMonth, TimeZoneInfo zone,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AiWorkloadDayRow>> ListDayWorkloadAsync(DateTime startUtc, DateTime endUtc, TimeZoneInfo zone,
+        CancellationToken cancellationToken);
 }

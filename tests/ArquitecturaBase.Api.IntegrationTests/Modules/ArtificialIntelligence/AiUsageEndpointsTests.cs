@@ -9,6 +9,7 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using Microsoft.AspNetCore.TestHost;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
@@ -72,6 +73,7 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
     }
 
     [Theory]
+    [InlineData("GET", "/api/ai/connection/workload")]
     [InlineData("GET", "/api/ai/usage?month=2025-03")]
     [InlineData("PUT", "/api/ai/usage/prices")]
     public async Task Every_route_requires_a_session_and_the_module_permissions(string method, string path)
@@ -205,6 +207,89 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
         var errors = (await invalid.ReadJsonAsync()).GetProperty("errors");
         Assert.True(errors.TryGetProperty("inputUsdPerMillion", out _));
         Assert.True(errors.TryGetProperty("outputUsdPerMillion", out _));
+    }
+
+    [Fact]
+    public async Task Workload_estimate_returns_recent_complete_month_consultation_averages_and_cached_catalog_tariffs()
+    {
+        var fixedNow = new DateTimeOffset(2028, 7, 15, 15, 0, 0, TimeSpan.Zero);
+        var june = new DateTime(2028, 6, 10, 14, 0, 0, DateTimeKind.Utc);
+        var textModel = Model("workload");
+        var audioModel = Model("workload-audio");
+        await SeedAsync(
+            MultiStepTurn(textModel, june, steps: 2, input: 12_000, output: 1_200, cachedInput: 6_000),
+            MultiStepTurn(textModel, june.AddDays(4), steps: 4, input: 18_000, output: 1_800, cachedInput: 6_000),
+            Turn(audioModel, june.AddDays(5), null, null, audioSeconds: 60m));
+        var tariffClient = new TariffCatalogClient();
+        await using var app = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Caching:KeyPrefix", "ai-workload-" + Guid.NewGuid().ToString("N"))
+            .ConfigureTestServices(services =>
+            {
+                services.AddSingleton<TimeProvider>(new FixedClock(fixedNow));
+                services.AddSingleton<ILlmClient>(tariffClient);
+            }));
+        using var reader = await OperatorAsync([ArtificialIntelligencePermissions.Read]);
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
+
+        var first = await client.GetFromJsonAsync<JsonElement>("/api/ai/connection/workload", Ct);
+        var second = await client.GetFromJsonAsync<JsonElement>("/api/ai/connection/workload", Ct);
+
+        Assert.Equal(1, tariffClient.Calls);
+        Assert.Equal(first.GetRawText(), second.GetRawText());
+        var summary = first.GetProperty("workload");
+        Assert.True(summary.GetProperty("hasSufficientData").GetBoolean());
+        Assert.False(summary.GetProperty("limitedSample").GetBoolean());
+        Assert.Equal("2028-06", summary.GetProperty("sampleMonth").GetString());
+        Assert.Equal(30, summary.GetProperty("sampleDays").GetInt32());
+        Assert.Equal(2, summary.GetProperty("totalConsultations").GetInt64());
+        Assert.Equal(2m, summary.GetProperty("projectedMonthlyConsultations").GetDecimal());
+        Assert.Equal(15_000m, summary.GetProperty("averageInputTokensPerConsultation").GetDecimal());
+        Assert.Equal(1_500m, summary.GetProperty("averageOutputTokensPerConsultation").GetDecimal());
+        Assert.Equal(6_000m, summary.GetProperty("averageCachedInputTokensPerConsultation").GetDecimal());
+        Assert.Equal(3m, summary.GetProperty("averageProviderCallsPerConsultation").GetDecimal());
+        var tariff = Assert.Single(first.GetProperty("tariffs").EnumerateArray());
+        Assert.Equal("openai/gpt-4.1-mini", tariff.GetProperty("id").GetString());
+        Assert.Equal(0.4m, tariff.GetProperty("pricing").GetProperty("inputUsdPerMillion").GetDecimal());
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class TariffCatalogClient : ILlmClient
+    {
+        public int Calls;
+        public Task<Result<AiModelCatalog>> ListModelsAsync(LlmModelsRequest request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(ArquitecturaBase.Domain.Results.Result.Success(new AiModelCatalog(true,
+            [
+                new("openai/gpt-4.1-mini", "GPT-4.1 Mini")
+                {
+                    CanonicalSlug = "openai/gpt-4.1-mini-2025-04-14",
+                    Pricing = new(0.4m, 1.6m, 0.1m, null, null),
+                },
+            ])));
+        }
+    }
+
+    private static (AiConversation Conversation, AiAssistantTurn Turn) MultiStepTurn(string model, DateTime submittedAtUtc,
+        int steps, long input, long output, long? cachedInput)
+    {
+        var conversation = AiConversation.Create(Guid.NewGuid(), submittedAtUtc);
+        var turn = AiAssistantTurn.Create(conversation.OwnerUserId, conversation.Id, Guid.NewGuid(), 1, "protected-question", "es", "UTC",
+            AiProvider.OpenAI, model, 1, submittedAtUtc, submittedAtUtc.AddDays(30));
+        Assert.True(turn.SealExecutionProfile("{}", isTechnical: false).IsSuccess);
+        Assert.True(turn.Claim(Guid.NewGuid(), submittedAtUtc.AddMinutes(2)).IsSuccess);
+        for (var step = 0; step < steps; step++)
+        {
+            Assert.True(turn.BeginProviderStep(turn.Fence, submittedAtUtc.AddSeconds(step + 1), 10).IsSuccess);
+            turn.RecordUsage(step == 0 ? input : 0, step == 0 ? output : 0, cachedInputTokens: step == 0 ? cachedInput : null);
+        }
+        Assert.True(turn.Complete(turn.Fence, "a", "[]", submittedAtUtc.AddSeconds(steps + 1)).IsSuccess);
+        return (conversation, turn);
     }
 
     private static string Model(string kind) => $"fictional-{kind}-{Guid.NewGuid():N}"[..40];

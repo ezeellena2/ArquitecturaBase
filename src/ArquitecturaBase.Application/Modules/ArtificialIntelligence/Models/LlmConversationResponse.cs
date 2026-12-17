@@ -18,5 +18,7 @@ public sealed record LlmToolCall(string CallId, string Name, string ArgumentsJso
 
 public sealed record LlmConversationUsage(long? InputTokens, long? OutputTokens)
 {
+    public long? CachedInputTokens { get; init; }
+    public long? CacheWriteTokens { get; init; }
     public decimal? AudioSeconds { get; init; }
 }

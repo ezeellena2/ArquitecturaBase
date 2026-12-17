@@ -14,7 +14,8 @@ namespace ArquitecturaBase.Api.Modules.ArtificialIntelligence.Controllers;
 [HasPermission(ArtificialIntelligencePermissions.Read)]
 [EnableRateLimiting(ArtificialIntelligenceApiRegistration.ReadPolicy)]
 [RequestSizeLimit(32768)]
-public sealed class AiConnectionController(IAiConnectionService service, IAiModelCatalogService catalog, IAiConnectionCheckService checks) : ControllerBase
+public sealed class AiConnectionController(IAiConnectionService service, IAiModelCatalogService catalog,
+    IAiConnectionCheckService checks, IAiWorkloadService workload) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<AiConnectionResponse>(StatusCodes.Status200OK)]
@@ -55,4 +56,9 @@ public sealed class AiConnectionController(IAiConnectionService service, IAiMode
     public async Task<IActionResult> ListModels([FromBody] ListAiModelsHttpRequest request, CancellationToken cancellationToken) =>
         (await catalog.ListModelsAsync(new(request.Provider, request.CredentialChange, request.ApiKey,
             request.ExpectedRevision) { Endpoint = request.Endpoint }, cancellationToken)).ToActionResult(this);
+
+    [HttpGet("workload")]
+    [ProducesResponseType<AiWorkloadEstimateResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetWorkload(CancellationToken cancellationToken) =>
+        (await workload.GetAsync(cancellationToken)).ToActionResult(this);
 }

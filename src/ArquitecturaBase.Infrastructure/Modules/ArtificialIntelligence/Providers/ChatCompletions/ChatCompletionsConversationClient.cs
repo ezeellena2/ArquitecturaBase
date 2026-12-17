@@ -121,7 +121,20 @@ internal sealed class ChatCompletionsConversationClient(IHttpClientFactory facto
         if (usage.ValueKind != JsonValueKind.Object) throw new JsonException("Invalid usage.");
         var input = Tokens(usage, "prompt_tokens");
         var output = Tokens(usage, "completion_tokens");
-        return input is null && output is null ? null : new(input, output);
+        long? cached = null;
+        long? cacheWrite = null;
+        if (usage.TryGetProperty("prompt_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object)
+        {
+            cached = Tokens(details, "cached_tokens");
+            cacheWrite = Tokens(details, "cache_write_tokens");
+        }
+        cached ??= Tokens(usage, "prompt_cache_hit_tokens");
+        if (cached is not null && input is not null && cached.Value > input.Value) cached = input.Value;
+        return input is null && output is null ? null : new(input, output)
+        {
+            CachedInputTokens = cached,
+            CacheWriteTokens = cacheWrite,
+        };
     }
 
     private static long? Tokens(JsonElement usage, string name)

@@ -126,7 +126,8 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                 if (valid.IsFailure) return valid;
                 var recorded = await RecordToolsAsync(turn, progress, ct);
                 if (!recorded) return Result.Success();
-                turn.RecordUsage(progress.Usage?.InputTokens, progress.Usage?.OutputTokens, progress.Usage?.AudioSeconds);
+                turn.RecordUsage(progress.Usage?.InputTokens, progress.Usage?.OutputTokens, progress.Usage?.AudioSeconds,
+                    progress.Usage?.CachedInputTokens, progress.Usage?.CacheWriteTokens);
                 var access = await dispatchGuard.ValidateAsync(turn, ct);
                 if (access is not null) return turn.Fail(claim.Fence, access.Code, false, now);
                 return turn.RecordProgress(claim.Fence, now, "composing", progress.Context.ToolCalls - turn.ToolCalls,
@@ -148,7 +149,8 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                 if (turn.State == AiAssistantTurnState.Completed && turn.Fence == claim.Fence) return Result.Success();
                 var now = timeProvider.GetUtcNow().UtcDateTime;
                 if (turn.State != AiAssistantTurnState.Running || turn.Fence != claim.Fence) return Result.Failure(AiAssistantErrors.FenceRejected);
-                turn.RecordUsage(completion.Usage?.InputTokens, completion.Usage?.OutputTokens, completion.Usage?.AudioSeconds);
+                turn.RecordUsage(completion.Usage?.InputTokens, completion.Usage?.OutputTokens, completion.Usage?.AudioSeconds,
+                    completion.Usage?.CachedInputTokens, completion.Usage?.CacheWriteTokens);
                 var valid = turn.VerifyFence(claim.Fence, now);
                 var access = valid.IsFailure ? valid.Error : await dispatchGuard.ValidateAsync(turn, ct);
                 if (access is not null) return turn.Fail(claim.Fence, access.Code, false, now);
@@ -222,7 +224,8 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                 terminalTurn = turn;
                 if (turn is null) return Result.Failure(AiAssistantErrors.FenceRejected);
                 if (turn.State is not (AiAssistantTurnState.Pending or AiAssistantTurnState.Running)) return Result.Success();
-                turn.RecordUsage(usage?.InputTokens, usage?.OutputTokens, usage?.AudioSeconds);
+                turn.RecordUsage(usage?.InputTokens, usage?.OutputTokens, usage?.AudioSeconds,
+                    usage?.CachedInputTokens, usage?.CacheWriteTokens);
                 return turn.Fail(claim.Fence, failureCode, uncertain, timeProvider.GetUtcNow().UtcDateTime);
             }, () => terminalTurn, cancellationToken);
             return outcome;

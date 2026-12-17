@@ -149,6 +149,8 @@ internal sealed class AiAssistantRetentionService : IAiAssistantRetentionService
                 repository.AddUsageMonth(usage);
             }
             usage.Add(row.Usage.Requests, row.Usage.UnknownUsageRequests, row.Usage.InputTokens, row.Usage.OutputTokens, row.Usage.AudioSeconds);
+            usage.AddWorkload(row.ConsultationRequests, row.ProviderCalls, row.KnownTokenRequests, row.KnownTokenProviderCalls,
+                row.KnownInputTokens, row.KnownOutputTokens, row.CachedInputTokens, row.CacheWriteTokens);
         }
     }
 

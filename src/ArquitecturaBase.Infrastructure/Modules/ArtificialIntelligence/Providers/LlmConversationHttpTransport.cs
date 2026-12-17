@@ -102,7 +102,10 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
         if (usage.ValueKind != JsonValueKind.Object) throw new JsonException("Invalid usage.");
         var input = Tokens(usage, "input_tokens");
         var output = Tokens(usage, "output_tokens");
-        return input is null && output is null ? null : new(input, output);
+        long? cached = usage.TryGetProperty("input_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object
+            ? Tokens(details, "cached_tokens") : null;
+        if (cached is not null && input is not null && cached.Value > input.Value) cached = input.Value;
+        return input is null && output is null ? null : new(input, output) { CachedInputTokens = cached };
     }
 
     public static LlmConversationResponse TerminalResponse(JsonElement root, string state) => new(state, [], null, Usage(root));

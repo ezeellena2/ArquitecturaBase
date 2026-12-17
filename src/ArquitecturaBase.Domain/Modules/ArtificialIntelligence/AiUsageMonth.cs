@@ -18,6 +18,14 @@ public sealed class AiUsageMonth : Entity
     public long? InputTokens { get; private set; }
     public long? OutputTokens { get; private set; }
     public decimal? AudioSeconds { get; private set; }
+    public long? ConsultationRequests { get; private set; }
+    public long? ProviderCalls { get; private set; }
+    public long? KnownTokenRequests { get; private set; }
+    public long? KnownTokenProviderCalls { get; private set; }
+    public long? KnownInputTokens { get; private set; }
+    public long? KnownOutputTokens { get; private set; }
+    public long? CachedInputTokens { get; private set; }
+    public long? CacheWriteTokens { get; private set; }
 
     public static AiUsageMonth Create(DateOnly month, AiProvider provider, string model) =>
         new() { Month = new DateOnly(month.Year, month.Month, 1), Provider = provider, Model = model };
@@ -29,5 +37,18 @@ public sealed class AiUsageMonth : Entity
         if (inputTokens is { } input) InputTokens = checked((InputTokens ?? 0) + input);
         if (outputTokens is { } output) OutputTokens = checked((OutputTokens ?? 0) + output);
         if (audioSeconds is { } seconds) AudioSeconds = (AudioSeconds ?? 0) + seconds;
+    }
+
+    public void AddWorkload(long consultationRequests, long providerCalls, long knownTokenRequests, long knownTokenProviderCalls,
+        long? knownInputTokens, long? knownOutputTokens, long? cachedInputTokens, long? cacheWriteTokens)
+    {
+        ConsultationRequests = checked((ConsultationRequests ?? 0) + consultationRequests);
+        ProviderCalls = checked((ProviderCalls ?? 0) + providerCalls);
+        KnownTokenRequests = checked((KnownTokenRequests ?? 0) + knownTokenRequests);
+        KnownTokenProviderCalls = checked((KnownTokenProviderCalls ?? 0) + knownTokenProviderCalls);
+        if (knownInputTokens is { } input) KnownInputTokens = checked((KnownInputTokens ?? 0) + input);
+        if (knownOutputTokens is { } output) KnownOutputTokens = checked((KnownOutputTokens ?? 0) + output);
+        if (cachedInputTokens is { } cached) CachedInputTokens = checked((CachedInputTokens ?? 0) + cached);
+        if (cacheWriteTokens is { } written) CacheWriteTokens = checked((CacheWriteTokens ?? 0) + written);
     }
 }

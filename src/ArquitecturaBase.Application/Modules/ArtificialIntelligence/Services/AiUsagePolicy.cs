@@ -12,9 +12,37 @@ public static class AiUsagePolicy
 {
     public static IReadOnlyList<AiUsageMonthRow> Summarize(IEnumerable<AiUsageTurnRow> turns, TimeZoneInfo zone) =>
         [.. turns.GroupBy(turn => (Month: BusinessMonth.Of(turn.SubmittedAtUtc, zone), turn.Provider, turn.Model))
-            .Select(group => new AiUsageMonthRow(group.Key.Month, new AiUsageRow(group.Key.Provider, group.Key.Model, group.LongCount(),
-                group.LongCount(turn => turn.UsageUnknown && turn.AudioSeconds is null), SumKnown(group.Select(turn => turn.InputTokens)),
-                SumKnown(group.Select(turn => turn.OutputTokens)), SumKnown(group.Select(turn => turn.AudioSeconds)))))];
+            .Select(group =>
+            {
+                var consultations = group.Where(IsConsultation).ToArray();
+                var knownTokens = consultations.Where(turn => !turn.UsageUnknown && turn.InputTokens is not null && turn.OutputTokens is not null).ToArray();
+                return new AiUsageMonthRow(group.Key.Month, new AiUsageRow(group.Key.Provider, group.Key.Model, group.LongCount(),
+                    group.LongCount(turn => turn.UsageUnknown && turn.AudioSeconds is null), SumKnown(group.Select(turn => turn.InputTokens)),
+                    SumKnown(group.Select(turn => turn.OutputTokens)), SumKnown(group.Select(turn => turn.AudioSeconds))))
+                {
+                    ConsultationRequests = consultations.LongLength,
+                    ProviderCalls = consultations.Sum(turn => (long)Math.Max(turn.ProviderSteps, 1)),
+                    KnownTokenRequests = knownTokens.LongLength,
+                    KnownTokenProviderCalls = knownTokens.Sum(turn => (long)Math.Max(turn.ProviderSteps, 1)),
+                    KnownInputTokens = SumKnown(knownTokens.Select(turn => turn.InputTokens)),
+                    KnownOutputTokens = SumKnown(knownTokens.Select(turn => turn.OutputTokens)),
+                    CachedInputTokens = SumKnown(knownTokens.Select(turn => turn.CachedInputTokens)),
+                    CacheWriteTokens = SumKnown(knownTokens.Select(turn => turn.CacheWriteTokens)),
+                };
+            })];
+
+    public static bool IsConsultation(AiUsageTurnRow turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (turn.IsTechnical is { } explicitTechnical) return !explicitTechnical;
+        if (turn.AudioSeconds is not null && turn.InputTokens is null && turn.OutputTokens is null) return false;
+        if (turn.ExecutionProfileJson is { Length: > 0 } json)
+        {
+            var profile = AiAssistantChannelPolicy.Read(json);
+            if (profile.IsSuccess && AiAssistantChannelPolicy.IsTechnical(profile.Value.Purpose)) return false;
+        }
+        return true;
+    }
 
     public static IReadOnlyList<AiUsageRow> Combine(IEnumerable<AiUsageRow> rows) =>
         [.. rows.GroupBy(row => (row.Provider, row.Model))

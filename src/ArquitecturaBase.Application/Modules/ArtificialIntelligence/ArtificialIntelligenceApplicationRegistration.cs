@@ -55,6 +55,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<IBusinessPlacesService, BusinessPlacesService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.SearchBusinessPlacesRequest>, SearchBusinessPlacesRequestValidator>());
         services.TryAddScoped<IAiUsageService, AiUsageService>();
+        services.TryAddScoped<IAiWorkloadService, AiWorkloadService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.AiUsageRequest>, AiUsageRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.UpdateAiModelPriceRequest>, UpdateAiModelPriceRequestValidator>());
         services.TryAddScoped<IAiModelCatalogService, AiModelCatalogService>();

@@ -260,7 +260,14 @@ internal sealed class AiAssistantRepository(ApplicationDbContext dbContext, Time
     public async Task<IReadOnlyList<AiUsageTurnRow>> ListTurnUsageAsync(IReadOnlyCollection<Guid> conversationIds, CancellationToken cancellationToken) =>
         await dbContext.Set<AiAssistantTurn>().IgnoreQueryFilters()
             .Where(x => conversationIds.Contains(x.ConversationId) && x.ProviderSteps > 0)
-            .Select(x => new AiUsageTurnRow(x.SubmittedAtUtc, x.Provider, x.Model, x.UsageUnknown, x.InputTokens, x.OutputTokens, x.AudioSeconds))
+            .Select(x => new AiUsageTurnRow(x.SubmittedAtUtc, x.Provider, x.Model, x.UsageUnknown, x.InputTokens, x.OutputTokens, x.AudioSeconds)
+            {
+                ProviderSteps = x.ProviderSteps,
+                CachedInputTokens = x.CachedInputTokens,
+                CacheWriteTokens = x.CacheWriteTokens,
+                IsTechnical = x.IsTechnical,
+                ExecutionProfileJson = x.ExecutionProfileJson,
+            })
             .ToListAsync(cancellationToken);
 
     public Task<AiUsageMonth?> GetUsageMonthAsync(DateOnly month, AiProvider provider, string model, CancellationToken cancellationToken) =>

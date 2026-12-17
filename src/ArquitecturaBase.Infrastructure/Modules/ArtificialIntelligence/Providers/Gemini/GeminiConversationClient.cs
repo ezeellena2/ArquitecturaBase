@@ -159,10 +159,12 @@ internal sealed class GeminiConversationClient(HttpClient client, LlmConversatio
     {
         if (!root.TryGetProperty("usageMetadata", out var usage) || usage.ValueKind != JsonValueKind.Object) return null;
         var input = Tokens(usage, "promptTokenCount");
+        var cached = Tokens(usage, "cachedContentTokenCount");
+        if (cached is not null && input is not null && cached.Value > input.Value) cached = input.Value;
         var candidates = Tokens(usage, "candidatesTokenCount");
         var thoughts = Tokens(usage, "thoughtsTokenCount");
         long? output = candidates is null && thoughts is null ? null : (candidates ?? 0) + (thoughts ?? 0);
-        return input is null && output is null ? null : new(input, output);
+        return input is null && output is null ? null : new(input, output) { CachedInputTokens = cached };
     }
 
     private static long? Tokens(JsonElement usage, string name) =>

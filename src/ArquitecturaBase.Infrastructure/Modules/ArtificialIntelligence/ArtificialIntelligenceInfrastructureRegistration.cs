@@ -63,6 +63,8 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         services.AddSingleton<IAiBusinessInformationCache, AiBusinessInformationCache>();
         services.AddSingleton<IAiConnectionCache, AiConnectionCache>();
         services.AddScoped<AiConnectionCache.SavedModelsReader>();
+        services.AddSingleton<IAiModelTariffCache, AiModelTariffCache>();
+        services.AddScoped<AiModelTariffCache.TariffsReader>();
         services.AddScoped<IAiUsageReader, AiUsageReader>();
         ConfigureClient(services.AddHttpClient<IAiProjectCosts, AiProjectCosts>(client => client.MaxResponseContentBufferSize = 4096));
         services.AddScoped<IAiUsageRepository, AiUsageRepository>();

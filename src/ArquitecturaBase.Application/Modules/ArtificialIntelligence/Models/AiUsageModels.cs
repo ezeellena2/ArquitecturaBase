@@ -11,10 +11,27 @@ public sealed record AiUsageRow(AiProvider Provider, string Model, long Requests
 
 /// <summary>A turn that reached the provider, as the retention adds it to its month before deleting it.</summary>
 public sealed record AiUsageTurnRow(DateTime SubmittedAtUtc, AiProvider Provider, string Model, bool UsageUnknown, long? InputTokens,
-    long? OutputTokens, decimal? AudioSeconds);
+    long? OutputTokens, decimal? AudioSeconds)
+{
+    public int ProviderSteps { get; init; } = 1;
+    public long? CachedInputTokens { get; init; }
+    public long? CacheWriteTokens { get; init; }
+    public bool? IsTechnical { get; init; }
+    public string? ExecutionProfileJson { get; init; }
+}
 
 /// <summary>What the turns of a month sent to one model, ready to add to its <see cref="AiUsageMonth"/>.</summary>
-public sealed record AiUsageMonthRow(DateOnly Month, AiUsageRow Usage);
+public sealed record AiUsageMonthRow(DateOnly Month, AiUsageRow Usage)
+{
+    public long ConsultationRequests { get; init; }
+    public long ProviderCalls { get; init; }
+    public long KnownTokenRequests { get; init; }
+    public long KnownTokenProviderCalls { get; init; }
+    public long? KnownInputTokens { get; init; }
+    public long? KnownOutputTokens { get; init; }
+    public long? CachedInputTokens { get; init; }
+    public long? CacheWriteTokens { get; init; }
+}
 
 public sealed record AiModelPriceRow(AiProvider Provider, string Model, decimal? InputUsdPerMillion, decimal? OutputUsdPerMillion,
     decimal? AudioUsdPerMinute, long Revision);

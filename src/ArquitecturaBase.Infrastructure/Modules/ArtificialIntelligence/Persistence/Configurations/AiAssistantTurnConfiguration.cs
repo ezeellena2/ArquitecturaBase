@@ -40,7 +40,11 @@ internal sealed class AiAssistantTurnConfiguration : IEntityTypeConfiguration<Ai
             .HasFilter("\"ProtectedQuestion\" IS NOT NULL");
         builder.HasIndex(turn => new { turn.SubmittedAtUtc, turn.Provider, turn.Model }, "IX_AiAssistantTurns_PeriodUsage")
             .HasFilter("\"ProviderSteps\" > 0")
-            .IncludeProperties(turn => new { turn.UsageUnknown, turn.InputTokens, turn.OutputTokens, turn.AudioSeconds });
+            .IncludeProperties(turn => new
+            {
+                turn.ProviderSteps, turn.UsageUnknown, turn.InputTokens, turn.OutputTokens,
+                turn.CachedInputTokens, turn.CacheWriteTokens, turn.AudioSeconds, turn.IsTechnical,
+            });
         // The private audio of a dictated Home turn is kept while a turn that names it keeps its content.
         builder.HasIndex(turn => turn.AudioRequestId).HasFilter("\"AudioRequestId\" IS NOT NULL");
         // The private copy of a spreadsheet is kept while a turn that has it, own or inherited, keeps its content.

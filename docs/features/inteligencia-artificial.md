@@ -273,27 +273,37 @@ mensual de cada cliente ([plan, PR12 a PR16](../plans/2026-11-27-produccion-por-
 
 | Verbo/ruta | Permisos | Resultado |
 | --- | --- | --- |
-| GET `/api/ai/usage?month=yyyy-MM` | `ai.read` | una fila por proveedor y modelo: pedidos, tokens de entrada y de salida, segundos de audio, pedidos sin uso informado, precio y costo estimado; total estimado, modelos sin precio y pedidos sin uso |
-| PUT `/api/ai/usage/prices` | `ai.read` + `ai.manage` | los precios del modelo con su revisión; 409 `Ai.ModelPrice.RevisionConflict` si cambiaron |
+| GET `/api/ai/usage?month=yyyy-MM` | `ai.read` | una fila por proveedor y modelo: pedidos, tokens de entrada y de salida, segundos de audio, pedidos sin uso informado y `providerCosts` informados por los proveedores |
+| GET `/api/ai/connection/workload` | `ai.read` | promedios históricos por consulta de la instalación (consultas diarias, proyección a 30 días, tokens de entrada/salida/caché y llamadas al proveedor por consulta, indicando si la muestra es limitada) más las tarifas públicas vigentes cacheadas del catálogo de OpenRouter |
+| PUT `/api/ai/usage/prices` | `ai.read` + `ai.manage` | contrato histórico conservado por compatibilidad con `AiModelPrices` (la interfaz ya no solicita precios manuales) |
 
 - **Qué cuenta.** Un turno cuenta cuando llegó al proveedor (`ProviderSteps > 0`), en el mes del negocio en que se aceptó
-  (`BusinessMonth`, la zona de Configuración), también si su conversación está retirada. Los tokens y los segundos son
-  los que informó el proveedor; un monto que nadie informó queda nulo, no cero, y el turno suma en «sin uso informado», salvo
-  una transcripción que informó sus segundos. Un proveedor que guardó una versión más nueva (I4) no se muestra ni se suma al
-  borrar su conversación.
+  (`BusinessMonth`, la zona de Configuración), también si su conversación está retirada. Los tokens (incluidos lectura y
+  escritura de caché cuando el proveedor los desglosa) y los segundos son los que informó el proveedor; un monto que nadie
+  informó queda nulo, no cero, y el turno suma en «sin uso informado», salvo una transcripción que informó sus segundos. Un
+  proveedor que guardó una versión más nueva (I4) no se muestra ni se suma al borrar su conversación.
 - **Lo que sobrevive a la retención.** La purga borra la conversación con sus turnos; antes, en la misma unidad y bajo el
-  lock del presupuesto, suma sus turnos a `AiUsageMonths` (mes, proveedor y modelo). La pantalla junta esas filas con los
-  turnos que siguen vivos, así que cada turno cuenta una sola vez.
-- **Gasto por proveedor.** Con el [servicio de costos](../deploy/costos.md), `providerCosts` devuelve el mes UTC del
+  lock del presupuesto, suma sus turnos y métricas de carga (`ConsultationRequests`, `ProviderCalls`, consultas con uso completo
+  de tokens y tokens en caché) a `AiUsageMonths` (mes, proveedor y modelo). La pantalla junta esas filas con los turnos que
+  siguen vivos, así que cada turno cuenta una sola vez.
+- **Gasto por proveedor en Consumo.** Con el [servicio de costos](../deploy/costos.md), `providerCosts` devuelve el mes UTC del
   proyecto directo de OpenAI y/o los créditos consumidos en el workspace de OpenRouter, con `provider`, `amountUsd` y
-  `checkedAtUtc`. Un importe nulo indica una falla de ese origen. Una lista vacía indica un reporte no disponible y una
-  lista nula, integración desactivada. `openAiProjectCost` conserva el dato del proyecto directo. La identidad de la
-  instalación determina los orígenes. El navegador elige sólo el mes. Las recargas, su comisión y el saldo global
-  quedan fuera. No sumar esos reportes a la estimación local ni repartirlos por pedido.
-- **La tabla por modelo es una estimación.** Sale de los precios por modelo que carga el administrador (`AiModelPrices`: USD por
-  millón de tokens de entrada y de salida, y por minuto de audio, opcionales, de 0 a 1.000 y a 10, con hasta seis
-  decimales), redondeado a centavos. Sin precio para algo que el modelo midió, el costo queda nulo y el modelo no suma al
-  total. No hay precios en el código: el importe real está en el panel del proveedor.
+  `checkedAtUtc`. Un importe nulo indica una falla de ese origen (en pantalla se muestra «No disponible», nunca `USD 0`). Una
+  lista vacía indica un reporte no disponible y una lista nula, integración desactivada. `openAiProjectCost` conserva el dato del
+  proyecto directo. La identidad de la instalación determina los orígenes. El navegador elige sólo el mes. Las recargas, su
+  comisión y el saldo global quedan fuera. Consumo muestra únicamente estos gastos reales informados por los proveedores y la
+  tabla de utilización por modelo (pedidos, tokens de entrada, tokens de salida y audio), sin costos estimados ni edición manual
+  de precios.
+- **Comparador automático de modelos en Configuración › Inteligencia artificial.** `AiWorkloadPolicy` selecciona preferentemente el
+  último mes calendario completo con actividad reciente (dentro de los últimos tres meses completos, contando también los días sin
+  consultas sobre el total de días del mes); si todavía no hay un mes completo con actividad y tokens conocidos, toma los días
+  completos disponibles en el horario del negocio (desde el primer día activo hasta ayer, incluidos los días sin consultas) y marca
+  `limitedSample: true`. Las operaciones técnicas (`NormalizeAudio`, `ReadDocument`, `IsTechnical = true`) quedan fuera del conteo
+  de consultas de texto, y cada consulta conserva cuántas llamadas hizo al proveedor (`ProviderSteps`), sin confundir una consulta
+  del usuario con una llamada a la API. Con esos promedios y las tarifas oficiales del catálogo del proveedor o de OpenRouter
+  (cacheadas 15 minutos en Redis bajo `ai:tariffs:openrouter:v1`, sin llamadas de inferencia ni precios manuales), la pantalla de
+  conexión compara el modelo configurado con cualquier modelo elegido —incluso nunca utilizado— sobre el mismo volumen histórico;
+  si faltan tarifas o datos suficientes, informa «Sin datos suficientes» sin inventar importes cero.
 
 ## Panel interno e identificación del historial — 2026-10-05
 

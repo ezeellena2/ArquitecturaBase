@@ -990,6 +990,12 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("AudioSeconds")
                         .HasColumnType("numeric");
 
+                    b.Property<long?>("CacheWriteTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CachedInputTokens")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("CancelRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1043,6 +1049,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<long?>("InputTokens")
                         .HasColumnType("bigint");
+
+                    b.Property<bool?>("IsTechnical")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Model")
                         .IsRequired()
@@ -1169,7 +1178,7 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "SubmittedAtUtc", "Provider", "Model" }, "IX_AiAssistantTurns_PeriodUsage")
                         .HasFilter("\"ProviderSteps\" > 0");
 
-                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "SubmittedAtUtc", "Provider", "Model" }, "IX_AiAssistantTurns_PeriodUsage"), new[] { "UsageUnknown", "InputTokens", "OutputTokens", "AudioSeconds" });
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "SubmittedAtUtc", "Provider", "Model" }, "IX_AiAssistantTurns_PeriodUsage"), new[] { "ProviderSteps", "UsageUnknown", "InputTokens", "OutputTokens", "CachedInputTokens", "CacheWriteTokens", "AudioSeconds", "IsTechnical" });
 
                     b.ToTable("AiAssistantTurns", null, t =>
                         {
@@ -1634,7 +1643,28 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("AudioSeconds")
                         .HasColumnType("numeric");
 
+                    b.Property<long?>("CacheWriteTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CachedInputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ConsultationRequests")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("InputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("KnownInputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("KnownOutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("KnownTokenProviderCalls")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("KnownTokenRequests")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Model")
@@ -1652,6 +1682,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<long?>("ProviderCalls")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("Requests")
                         .HasColumnType("bigint");
