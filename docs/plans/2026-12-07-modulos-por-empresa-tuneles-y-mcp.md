@@ -500,3 +500,260 @@ real, junto con la prueba del túnel real, y no ahora.
 | T4 | La instalación del cliente que va a conectar su base, en una ventana acordada (con D1, si se decide) | Pendiente |
 | T5 | Al día: despliegue, receta del túnel, regla de Bases externas y enmienda de cierre del ADR 0041 | Pendiente |
 | T6 | Borrar el recordatorio semanal del calendario | Pendiente |
+
+## 11. Conexiones MCP personales y empresariales en Inicio y WhatsApp
+
+**Ampliación solicitada el 17/12/2026 · Plan de implementación pendiente.** Las etapas 1 a 4 conservan su estado.
+La [regla actual](../features/mcp.md) y el [ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md)
+siguen vigentes hasta aprobar y entregar cada cambio. Al ejecutar, seguir `executing-plans` por corte y registrar aquí la evidencia.
+
+**Objetivo.** Pegar la URL de un servidor MCP remoto, autorizarlo como en Codex y conversar desde cualquiera de los
+dos canales. Sumar otro servidor compatible, cambiar permisos y descubrir herramientas nuevas desde la app, sin desplegar
+código por proveedor, herramienta o pregunta.
+
+**Arquitectura.** El módulo MCP actúa como cliente y maneja protocolo, credenciales y catálogo. El motor común de IA
+elige entre las herramientas que el servidor de la aplicación ya autorizó para la persona y el canal. Cada canal
+comprueba a quién entrega la respuesta. Reutilizar .NET 10, PostgreSQL, los puertos de Application y las pantallas React.
+[Publicar herramientas propias para clientes externos](2026-10-21-casos-del-asistente.md#herramientas-visuales-y-publicación-mcp)
+es el recorrido inverso. Las [bases externas](../features/bases-externas.md) mantienen su propio alcance.
+Este desarrollo no necesita el piloto SQL ni reexporta herramientas.
+
+### 11.1. Qué va a poder hacer la persona
+
+1. En **Conexiones MCP**, Administración pega una dirección HTTPS y elige **Cada persona usa su cuenta** o
+   **Usar una cuenta de la empresa**. El nombre se puede completar con el del servidor. Puede ofrecer ambas modalidades
+   para la misma dirección con autorizaciones y políticas independientes.
+2. **Conectar** comprueba el servidor. Si pide OAuth, muestra el sitio al que va a entrar y abre su autorización.
+   Si es público, continúa. Cuando hace falta una clave manual, **Opciones avanzadas** ofrece Bearer, encabezado
+   personalizado o los datos de registro que el proveedor exige. Mostrar el motivo preciso si no se puede continuar.
+3. Administración revisa el catálogo, permite consultas por permiso y canal, y prueba la conexión. Puede aprobar varias
+   lecturas juntas. Ve por separado conectividad, cuenta vinculada, última comprobación y cantidad de herramientas utilizables.
+4. En **Mi cuenta › Mis conexiones**, cada persona elige **Vincular**, autoriza en el proveedor y ve qué cuenta usa,
+   cuándo debe reconectar y cómo desconectarla. Puede pegar una URL nueva si tiene permiso de alta. Para un destino
+   todavía no autorizado, solicita aprobación sin enviar credenciales ni datos al sitio. El alta empresarial requiere
+   administración y una cuenta destinada a uso compartido.
+5. En Inicio pregunta «¿Qué tengo pendiente para hoy?». En su WhatsApp vinculado puede hacer la misma pregunta sin
+   volver a iniciar sesión. Si falta el vínculo, recibe una indicación para abrir Mis conexiones en la app autenticada.
+   Ninguna clave, código de autorización o enlace con sesión viaja en el chat.
+6. «Buscá los pendientes y mostrame el detalle del más antiguo» ejercita dos lecturas sobre la misma cuenta.
+   «Asigname ese pendiente» prepara una acción distinta, con resumen y confirmación antes de cambiar algo.
+
+**Primera entrega útil.** Al terminar los cortes 0 a 3, dos personas pueden autorizar el mismo servidor por separado
+y consultar desde Inicio. En el corte 4 repiten desde WhatsApp. Los cortes 5 y 6 amplían las consultas y las acciones.
+Se puede publicar cada entrega de lectura sin encender las escrituras.
+
+### 11.2. De quién son los datos
+
+| Caso | Cuenta que usa el proveedor | Regla propuesta |
+|---|---|---|
+| Personal | La que vinculó el usuario autenticado | El administrador autoriza el destino y las herramientas. Solo el titular conecta y usa su cuenta. |
+| Empresarial | Una identidad común autorizada para la instalación | Cada usuario necesita permiso local y canal habilitado. Limitar a datos que puedan ver todos los autorizados. Registrar también quién pidió la operación. |
+| Ambas en el mismo servicio | La elegida por la persona | Para «mis» usar la personal. Para «de la empresa» usar la compartida. Si hay ambigüedad, aclarar antes de consultar. Mostrar el origen de la respuesta. |
+| Falta acceso, expiró o se revocó | Ninguna sustitución automática | Pedir vinculación o reconexión. Nunca resolver «mis datos» con la cuenta compartida o con la de quien administra. |
+
+- Un permiso local no reduce las filas que devuelve una cuenta compartida. Si el proveedor debe filtrar por persona,
+  exigir vínculo personal. No pasar un nombre o teléfono inventado por el modelo como comprobante de identidad.
+- Aislar por instalación, conexión, modalidad, titular y revisión del vínculo. Aplicar la intersección de catálogo remoto
+  vigente para esa cuenta, aprobación local, permiso efectivo, operación y canal. Repetir antes de invocar, continuar
+  una conversación y entregar. La IA nunca elige el titular ni recibe claves.
+- Conservar referencias verificables a la fuente y al vínculo para respuestas, historial, resúmenes y operaciones
+  pendientes. Si cambia la cuenta o se quita el acceso, bloquear reutilización y lectura protegida. Una respuesta ya
+  entregada en el teléfono no puede retirarse con esa garantía. Explicarlo al habilitar WhatsApp.
+
+### 11.3. Cortes de implementación
+
+Rutas relativas a `src/ArquitecturaBase.<Capa>/Modules/Mcp/` para Domain, Application, Infrastructure y Api.
+IA y WA indican `src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/Services/` y
+`src/ArquitecturaBase.Application/Modules/WhatsApp/Services/`. Front indica
+`../ArquitecturaBaseFront/src/features/mcp/`. IT indica `tests/ArquitecturaBase.Api.IntegrationTests/Modules/`.
+Cada corte empieza reproduciendo el caso indicado en rojo y termina con su prueba en verde, revisión de diff,
+actualización de este estado y commit chico en español.
+
+#### Corte 0 · Fijar compatibilidad, permisos y pantallas
+
+- [ ] Revisar la versión integrada de IA y WhatsApp al empezar. Cubrir en `IT/Mcp/McpEndpointsTests.cs`
+  las tres autenticaciones actuales y el fallo genérico ante un 401 con metadatos. Preparar un doble HTTP con dos
+  cuentas, catálogo diferente por cuenta, recurso con subruta, renovación y revocación. Usar otro servidor simulado
+  con herramientas y esquemas distintos para detectar dependencias de nombres.
+- [ ] Preparar ADR separados para OAuth y titularidad, WhatsApp y escrituras como pide el 0042. Enmendar además su
+  límite de herramientas y la regla de una tanda con el aislamiento del corte 5. Contrastar los ADR 0014, 0017, 0018,
+  0020, 0030 y 0034. Aprobar cada cambio de regla antes de habilitarlo. Mantener lo demás vigente.
+- [ ] Dibujar la ampliación de [Conexiones MCP](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md),
+  Mis conexiones, elección de cuenta y confirmaciones según la [base visual](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md).
+  Incluir celular, cancelación, proveedor incompatible, permisos insuficientes, conexión sin herramientas, revocación y 409.
+- [ ] Fijar contratos de alta, diagnóstico, autorización, retorno, desvinculación y revisión en
+  `Api/Controllers/McpConnectionsController.cs`, nuevos `McpAuthorizationsController.cs` y `MyMcpConnectionsController.cs`
+  en la misma carpeta, con DTO de `Api/Contracts/`. Documentar rutas, permisos y errores localizados. Exportar
+  OpenAPI y ejemplos sin secretos. Probar inventario y módulo apagado.
+
+#### Corte 1 · Separar servidor, autorización y uso
+
+- [ ] Probar que A no pueda consultar, listar, reemplazar ni desconectar el vínculo de B manipulando un identificador.
+  Probar que administrar el catálogo no otorgue permiso de ejecución. Cubrir baja de usuario y dos altas concurrentes.
+- [ ] En `Domain/McpConnection.cs`, nueva `Domain/McpAuthorization.cs` y `Domain/McpConnectionTool.cs` separar destino
+  y política, autorización de cuenta y aprobación de herramienta. Una autorización vigente por conexión y titular,
+  o una empresarial sin titular personal. Exigir unicidad también para la fila empresarial sin usuario. Obtener al titular
+  de la sesión. Una misma URL admite conexiones distintas. Separar revisión de acceso de la rotación normal de tokens.
+- [ ] Adaptar `Infrastructure/Persistence/Configurations/`, repositorios, `Persistence/Readers/McpReader.cs` y
+  `Security/McpKeyRing.cs`. Vincular el cifrado al contexto de uso. Migrar las conexiones actuales como empresariales
+  de Inicio con los mismos permisos, secretos, herramientas y estado. Probar copia, descifrado y reversión con datos
+  sintéticos antes de retirar campos anteriores. Seguir la [receta de migración](../guides/migracion.md).
+- [ ] En `Domain/McpPermissions.cs` y `Application/Services/McpConnectionService.cs` conservar lectura y administración,
+  separar vincular cuenta propia, proponer destinos y ejecutar por herramienta y canal. Seguir
+  [permiso nuevo](../guides/permiso-nuevo.md). Actualizar con revisión y 409. Cambiar de destino o de modalidad
+  invalida autorizaciones y aprobaciones anteriores. Pausar deja de ofrecer y ejecutar al instante.
+
+#### Corte 2 · Conectar por URL y mantener la sesión
+
+- [ ] En `IT/Mcp/McpTransportPolicyTests.cs` ensayar servidor público, 401 con y sin metadatos, 403 por alcance,
+  sitios con subruta, respuesta HTML, versión incompatible, SSE, timeout y redirección privada. Distinguir fallas
+  de red, autenticación, catálogo y compatibilidad sin mostrar respuestas remotas crudas.
+- [ ] Ampliar `Infrastructure/Transport/StreamableHttpMcpClient.cs` y `McpAddressPolicy.cs` de la misma carpeta.
+  Conservar negociación de las revisiones 2025 existentes, cubrir 2025-06-18 y probar el transporte 2026-07-28
+  con metadatos por solicitud y detección de revisiones anteriores. Negociar con operaciones de descubrimiento
+  sin efectos. Nunca repetir una acción para averiguar la versión. Acotar DNS, conexión, tiempo, bytes y páginas.
+- [ ] Implementar el descubrimiento OAuth en `Infrastructure/Transport/McpOAuthClient.cs` detrás de un puerto
+  de Application. Leer el desafío del recurso y los metadatos estándar, contemplar la ruta del recurso y del emisor,
+  validar emisor, recurso y destinos. Aplicar HTTPS y protección de red a **cada** URL, resolución y salto,
+  incluidos metadatos, registro, token y revocación. Bloquear destinos privados y reenvío de credenciales entre sitios.
+- [ ] Usar registro previo si está configurado, documento de identidad del cliente si el servidor lo admite y registro
+  dinámico cuando esté anunciado y permitido. Si exige un alta manual, mostrar la dirección de retorno exacta y
+  qué dato falta. No prometer conexión automática a un servidor que exige registro previo.
+- [ ] En el nuevo `Application/Services/McpAuthorizationService.cs` iniciar autorización con código y PKCE S256.
+  Atar el estado aleatorio de un uso y vencimiento corto a sesión, instalación, conexión, modalidad, usuario, emisor,
+  recurso y retorno exacto. Validar todo al volver, pedir los alcances mínimos y canjear en backend. Probar cancelación,
+  sesión cambiada, retorno adulterado, código repetido y confusión entre dos emisores. Ocultar parámetros en trazas,
+  limpiar la URL de retorno y no exponer tokens en DTO, navegador, modelo o logs.
+- [ ] Renovar a demanda, coordinando por vínculo entre réplicas con rotación atómica. Si se pierde una renovación
+  de resultado incierto, pedir reconexión sin reutilizar el secreto anterior. Al desvincular, bloquear localmente
+  aunque falle la revocación remota, informar el resultado y descartar secretos. Sin sondeos periódicos.
+- [ ] En `Front/components/McpConnectionDialog.tsx`, `Front/pages/McpConnectionPage.tsx` y la nueva
+  `Front/pages/MyMcpConnectionsPage.tsx`, completar el recorrido del punto 11.1. Probar dos ventanas, volver desde
+  el proveedor, vínculo vencido, falta de permiso y desconexión. El diagnóstico de un 401 debe ofrecer **Conectar**
+  cuando el servidor publique OAuth.
+
+#### Corte 3 · Descubrir el catálogo y consultar desde Inicio
+
+- [ ] En `Domain/McpToolSchema.cs`, `Application/Services/McpDiscoveryPolicy.cs` y `McpToolReviewService.cs` probar
+  un catálogo de 28 herramientas con dos nombres iguales en servidores distintos, una exclusiva de B, paginación,
+  altas, bajas y cambios. Descubrir con la credencial del titular. Para una conexión personal sin catálogo inicial,
+  el primer vínculo permite revisar solo metadatos de herramientas para la aprobación local, sin compartir resultados
+  ni credenciales. Explicar esta visibilidad al vincular. Un permiso adicional de B nunca amplía lo que A puede usar.
+- [ ] Conservar revisión de descripción y sello del esquema. Incluir tipo de efecto y canales. Ampliar parámetros
+  a objetos y listas acotados, con tipos, obligatorios, enumeraciones y límites verificables. Validar argumentos
+  antes de salir. Marcar lo incompatible con motivo y mantener el resto disponible. Altas y cambios relevantes
+  quedan sin ejecutar hasta aprobación. Revisar al vincular, a pedido y al usar. Sin descargar el catálogo en reposo.
+- [ ] En `Front/components/McpTools.tsx` y `McpToolDialog.tsx` permitir buscar, filtrar y aprobar lecturas por lote con
+  permiso y canales explícitos. Las indicaciones de escritura o efecto dudoso requieren el corte 6. Una etiqueta remota
+  por sí sola no demuestra que una herramienta sea segura. Preferir cuentas con alcance de solo lectura.
+- [ ] Separar la cantidad habilitada del presupuesto por turno. Migrar el tope actual de cuatro a la cantidad ofrecida
+  simultáneamente, respetando las 16 definiciones totales y los límites del proveedor. En
+  `IA/AiAssistantCapabilityCatalogPolicy.cs` y `Application/Channels/McpAssistantCapabilitySource.cs` filtrar permisos
+  primero. Permitir al modelo buscar en el catálogo aprobado por nombre y descripción y cargar otra selección
+  acotada antes de leer. Sellar el conjunto autorizado por revisión y las selecciones concretas antes de usarlas.
+  Los alias identifican conexión, modalidad y herramienta sin exponer el secreto. No truncar siempre a las primeras cuatro.
+- [ ] Probar desde Inicio que la herramienta 28 es alcanzable por su propósito, que una oculta es inaccesible incluso
+  por nombre y que quitar permiso entre oferta y ejecución bloquea la llamada. En `IA/AiAssistantExecutionService.cs`
+  verificar el sello contra la sesión real. Tratar resultados como datos externos, limitar contenido y mostrar el origen.
+  Verificar que la misma pregunta con A y B devuelva resultados distintos y que la empresa no sustituya a ninguno.
+
+#### Corte 4 · Consultar desde WhatsApp con la identidad vinculada
+
+- [ ] Probar dos servidores MCP activos y una cuenta personal y empresarial en la misma instalación. En
+  `WA/WhatsAppAssistantCapabilityPolicy.cs` y `WA/WhatsAppAssistantAccessPolicy.cs` resolver las capacidades
+  instaladas por identificador y versión con permisos por oferta. Extender el contrato común en
+  `src/ArquitecturaBase.Application/Models/Assistant/AssistantCapabilityModels.cs` con la selección opaca que permita
+  revalidar una lectura al entregar. Reutilizar `IAssistantCapabilitySource`. Rechazar claves duplicadas.
+  Preservar turnos anteriores sin elegir la primera fuente por orden de registro ni depender del piloto SQL.
+- [ ] Adaptar el catálogo y la ejecución de IA al contexto `whatsapp-assistant` con modo automático, actor igual al
+  titular vinculado, permiso efectivo, canal habilitado y sin adjuntos. Permitir tanto conexión personal como empresarial
+  al usuario autorizado. Mantener fuera grupos, contactos sin vínculo, pruebas de operador, sugerencias, atención
+  manual y datos de terceros. Comprobar las reglas del agente y la ventana de envío. No identificar por texto o
+  teléfono solo. No abrir consultas a clientes anónimos por habilitar WhatsApp.
+- [ ] En `WA/WhatsAppAssistantDispatchService.cs`, `WA/WhatsAppAssistantReplyPolicy.cs` y `WA/WhatsAppChatDispatchService.cs`
+  verificar usuario activo, contacto, `LinkRevision`, modo, permiso, fuente y revisión al pedir, ejecutar, encolar
+  y justo antes de enviar por Meta. Descartar al cambiar el vínculo, tomar el chat una persona o llegar un pedido
+  que reemplace al anterior. Una falla al enviar no vuelve a llamar al MCP.
+- [ ] Antes de habilitar el canal, proteger pregunta, respuesta y confirmación en la bandeja compartida. En
+  `src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Persistence/Readers/WhatsAppChatReader.cs` y las proyecciones
+  de lista, búsqueda, eventos y avisos, mostrar solo una indicación neutra a quien carece de acceso. Proteger el ingreso
+  desde la recepción en chats habilitados hasta clasificarlo. Mantener cifrado, retención y aislamiento al derivar.
+  No incluir contenido privado en explicaciones del operador, vistas previas, notificaciones ni contexto de otro usuario.
+- [ ] En `IT/WhatsApp/` probar dos empleados con la misma pregunta, un contacto sin vínculo, cambio de titular con
+  mensaje en cola, operador, permiso retirado, módulo apagado y dos MCP simultáneos. Verificar que la falta de
+  autorización produce una aclaración segura sin resultados y que los flujos de formularios y soporte siguen funcionando.
+
+#### Corte 5 · Buscar, abrir detalle y paginar de forma controlada
+
+- [ ] En `IA/AiAssistantExecutionService.cs` y `IA/AiAssistantContextPolicy.cs` reproducir búsqueda y detalle rechazados
+  por la regla actual. Leer la nueva versión del sello antes de empezar a escribirla en un despliegue posterior.
+  Un turno antiguo conserva sus restricciones. El primer acceso fija conexión, cuenta, canal y revisión para esa cadena.
+- [ ] Habilitar continuación solo entre lecturas aprobadas para esa fuente. Definir en Configuración qué resultados
+  estructurados pueden alimentar qué argumentos tipados, por ejemplo identificador de detalle o cursor. El servidor
+  valida procedencia y límites. Texto libre remoto no habilita llamadas, destinos, permisos ni acciones. Si falta
+  una continuación verificable, pedir precisión. Bloquear en la misma tanda y en las siguientes el cruce de cuentas,
+  servidores, archivos, datos internos sensibles y escrituras. Mantener el aislamiento también en repreguntas.
+- [ ] Limitar pasos, páginas, bytes, tiempo y costo por turno. Detectar argumentos repetidos y cursor circular.
+  Reservar margen para redactar la respuesta. Probar dos proveedores con políticas de paralelismo distintas,
+  instrucciones maliciosas en una respuesta, timeout, resultado parcial y cambio de esquema. Informar qué se pudo
+  comprobar sin presentar un parcial como total.
+
+#### Corte 6 · Ejecutar acciones con confirmación en los dos canales
+
+- [ ] En ADR y `Application/Services/McpToolReviewService.cs` separar leer, preparar y ejecutar cambios. Escrituras
+  desactivadas por defecto, con permiso, cuenta y canal aprobados por herramienta. Probar que una herramienta remota
+  que cambia datos nunca se ejecuta por descubrirla, probar conexión, leer una respuesta o reabrir el chat.
+- [ ] Crear `Application/Services/McpActionService.cs` y una operación durable en el módulo. A partir de un pedido
+  explícito, presentar herramienta, cuenta, destino, valores, efecto y alcance. La preparación local no llama a la
+  herramienta de escritura. Si el proveedor exige una preparación remota, admitirla solo con contrato revisado y
+  sin efecto de negocio. La evidencia externa no rellena una escritura automáticamente. Ante «ese pendiente»,
+  pedir que la persona elija el elemento de forma inequívoca antes de preparar.
+- [ ] En Inicio usar la confirmación autenticada. En WhatsApp, botón de un uso ligado a la operación y al chat
+  vinculado. Para operaciones sensibles o destructivas, solicitar confirmación en la app autenticada. Mostrar
+  cancelar, vencimiento y resultado. Un «sí» suelto, un mensaje reenviado o una instrucción del modelo no confirma.
+- [ ] Sellar actor, vínculo, canal, operación, argumentos normalizados, herramienta y revisiones. Al confirmar,
+  revalidar todo y reclamar la operación una sola vez. Si cambia un valor, volver a mostrar el resumen.
+  Registrar resultado sin contenido sensible. Usar idempotencia del proveedor si existe. Ante pérdida de respuesta
+  tras el envío, marcar resultado incierto y conciliar antes de repetir. Sin garantía del proveedor, impedir reenvío
+  automático. Separar ejecución de entrega del recibo.
+- [ ] En `IT/Mcp/McpActionTests.cs` probar crear, asignar, cancelar, doble clic entre dos hosts, webhook repetido,
+  revocación, confirmación de otra cuenta, caída después del envío y reinicio. Exigir cero cambios antes de confirmar
+  y una sola invocación en la prueba de duplicados. Para un proveedor sin garantías, explicar qué queda por verificar.
+
+### 11.4. Verificación y puesta en marcha
+
+| Orden | Prueba de salida | Evidencia para habilitar |
+|---|---|---|
+| 1. Laboratorio | Dos servidores simulados independientes, público, clave y OAuth. Dos personas y una cuenta empresarial. | Mismo binario y distinta configuración. Sin secretos en logs, telemetría, errores, ejemplos ni entradas del modelo. |
+| 2. Inicio | Servidor real de prueba con subruta, registro dinámico, PKCE, renovación y catálogo amplio. Repetir con otro proveedor. | Alta desde cero, consulta de ambos titulares y empresarial, desconexión, permisos y renovación verificados. |
+| 3. WhatsApp | Números de prueba vinculados y uno sin vincular. Enviar, cambiar de cuenta, revocar, editar permisos y abrir la bandeja como operador. | Respuesta en el teléfono correcto, sin exposición cruzada ni reenvío de datos pendientes. Registrar por separado simulación y piloto con Meta. |
+| 4. Continuaciones y cambios | Búsqueda, detalle y paginación. Sobre datos descartables, acción confirmada, cancelada y de estado incierto. | Medir acierto, llamadas, duración, costo, bloqueos y duplicados por modelo y canal. Sin escrituras en producción para calificar. |
+
+- [ ] Backend por corte. Ejecutar `dotnet build ArquitecturaBase.slnx` sin advertencias y las pruebas rápidas del área.
+  Ejemplo de integración al cerrar la tarea desde la raíz del back.
+
+  ```powershell
+  dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class "ArquitecturaBase.Api.IntegrationTests.Modules.Mcp.McpEndpointsTests"
+  ```
+
+- [ ] Al cerrar cada tarea, unitarios y arquitectura enteros e integraciones afectadas según
+  [validar un cambio](../guides/validar-un-cambio.md). Ampliar `harnesses/assistant-qualification/fixtures/mcp-read-cases.json`
+  y ejecutar `./harnesses/assistant-qualification/run.ps1 -CaseSet mcp-read -Mock`. Incluir instalación sin MCP,
+  sin IA, sin WhatsApp y sin Bases externas. Verificar paridad de idiomas, rutas y contratos. Si se levantó Aspire, `aspire stop`.
+- [ ] Desde el front ejecutar `npx tsc -b`, `npm run lint`, `npm run test -- src/features/mcp` y las pruebas de las áreas
+  tocadas. Revisar `npx playwright test src/test/visual/mcp.spec.ts` y escenas afectadas de cuenta, Inicio y WhatsApp
+  usando el carril del repositorio. Hacer el recorrido de autorización en navegador y en celular. Suite completa diaria.
+- [ ] Desplegar por instalación. Mantener separadas la habilitación de nuevas cuentas, WhatsApp, continuaciones y
+  escrituras. Ante fallas pausar herramienta, canal o conexión, invalidar pendientes y conservar la configuración previa
+  de lectura en Inicio. No restaurar secretos revocados al retroceder. Registrar fecha, versiones, pruebas, revisión
+  y pendientes en cada corte. Al cerrar actualizar las fuentes de [MCP](../features/mcp.md),
+  [IA](../features/inteligencia-artificial.md) y [WhatsApp](../features/whatsapp.md), las guías de operación y el manual,
+  y seguir la [auditoría documental](../guides/auditar-documentacion.md).
+
+**Alcance de compatibilidad.** Servidores remotos HTTPS con Streamable HTTP y herramientas compatibles. Quedan fuera
+ejecutables locales por stdio, transporte SSE antiguo independiente, autenticaciones propietarias sin contrato conocido
+y ejecución automática de cualquier herramienta descubierta. Al comenzar cada corte, contrastar las versiones de
+[autorización MCP](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization),
+[transporte](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports),
+[herramientas](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) y
+[seguridad](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices).
