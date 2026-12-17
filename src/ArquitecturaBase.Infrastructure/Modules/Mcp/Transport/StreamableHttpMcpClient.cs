@@ -35,8 +35,9 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
         return result.IsFailure ? result.Error : Result.Success<IMcpSession>(session);
     }
 
-    private sealed class Session(IHttpClientFactory http, int timeoutSeconds, TimeProvider clock,
-        McpAuthMode authMode, string? headerName, string? secret, Uri endpoint) : IMcpSession
+    internal sealed class Session(IHttpClientFactory http, int timeoutSeconds, TimeProvider clock,
+        McpAuthMode authMode, string? headerName, string? secret, Uri endpoint,
+        string clientName = McpInfrastructureRegistration.ClientName) : IMcpSession
     {
         private string? protocol;
         private string? sessionId;
@@ -110,8 +111,7 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
         public async Task<Result<string>> ReadToolAsync(string toolName, string argumentsJson, CancellationToken cancellationToken)
         {
             using var arguments = JsonDocument.Parse(argumentsJson);
-            var response = await SendAsync("tools/call", new { name = toolName, arguments = arguments.RootElement },
-                isInitialization: false, isNotification: false, cancellationToken);
+            var response = await CallAsync(toolName, arguments.RootElement, cancellationToken);
             if (response.IsFailure)
             {
                 return response.Error;
@@ -170,6 +170,29 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
             }
 
             return text.Length == 0 ? McpErrors.ResponseInvalid : text.ToString();
+        }
+
+        internal Task<Result<JsonElement>> CallAsync(string name, object arguments, CancellationToken cancellationToken) =>
+            SendAsync("tools/call", new { name, arguments }, isInitialization: false, isNotification: false, cancellationToken);
+
+        internal async ValueTask CloseAsync()
+        {
+            if (sessionId is null || protocol is null)
+                return;
+
+            using var request = new HttpRequestMessage(HttpMethod.Delete, endpoint);
+            request.Headers.Add("Mcp-Session-Id", sessionId);
+            request.Headers.Add("MCP-Protocol-Version", protocol);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1), clock);
+            using var client = http.CreateClient(clientName);
+            try
+            {
+                using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException)
+            {
+                // Streamable HTTP session termination is best effort and must never replay the read.
+            }
         }
 
         private static McpDiscoveredTool? ReadTool(JsonElement item)
@@ -242,7 +265,7 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), clock);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            using var client = http.CreateClient(McpInfrastructureRegistration.ClientName);
+            using var client = http.CreateClient(clientName);
             try
             {
                 using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);

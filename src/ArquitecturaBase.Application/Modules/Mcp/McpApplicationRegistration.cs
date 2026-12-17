@@ -25,6 +25,7 @@ public static class McpApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SaveMcpToolRequest>, SaveMcpToolRequestValidator>());
         services.TryAddScoped<McpDiscoveryPolicy>();
         services.TryAddScoped<IMcpConnectionService, McpConnectionService>();
+        services.TryAddScoped<IMcpPublishedReadService, McpPublishedReadService>();
         services.TryAddScoped<IMcpToolReviewService, McpToolReviewService>();
         return services;
     }
