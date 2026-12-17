@@ -23,16 +23,42 @@ internal static class McpAddressPolicy
             ? new[] { address }
             : await Dns.GetHostAddressesAsync(destination.Host, cancellationToken);
 
+        return await ConnectResolvedAsync(addresses, destination.Port, ConnectSocketAsync, cancellationToken);
+    }
+
+    internal static async ValueTask<Stream> ConnectResolvedAsync(IPAddress[] addresses, int port,
+        Func<IPEndPoint, CancellationToken, ValueTask<Stream>> connect, CancellationToken cancellationToken)
+    {
         if (addresses.Length == 0 || addresses.Any(candidate => !IsPublic(candidate)))
         {
             throw new McpBlockedDestinationException();
         }
 
-        var selected = addresses[0];
-        var socket = new Socket(selected.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        for (var i = 0; ; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await connect(new IPEndPoint(addresses[i], port), cancellationToken);
+            }
+            catch (SocketException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (i == addresses.Length - 1)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    private static async ValueTask<Stream> ConnectSocketAsync(IPEndPoint endpoint, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            await socket.ConnectAsync(selected, destination.Port, cancellationToken);
+            socket.NoDelay = true;
+            await socket.ConnectAsync(endpoint, cancellationToken);
             return new NetworkStream(socket, ownsSocket: true);
         }
         catch

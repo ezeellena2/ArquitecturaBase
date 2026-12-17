@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using ArquitecturaBase.Infrastructure.Modules.Mcp.Transport;
 
@@ -7,6 +8,9 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Mcp;
 
 public sealed class McpTransportPolicyTests
 {
+    private static readonly IPAddress PublicV6 = IPAddress.Parse("2606:4700:4700::1111");
+    private static readonly IPAddress PublicV4 = IPAddress.Parse("9.9.9.9");
+
     [Theory]
     [InlineData("0.1.2.3")]
     [InlineData("10.0.0.1")]
@@ -30,6 +34,65 @@ public sealed class McpTransportPolicyTests
     [InlineData("2606:4700:4700::1111")]
     public void Public_addresses_pass_the_address_gate(string address) =>
         Assert.True(McpAddressPolicy.IsPublic(IPAddress.Parse(address)));
+
+    [Fact]
+    public async Task An_unreachable_IPv6_address_falls_back_to_the_next_public_address_and_stops_on_success()
+    {
+        var attempts = new List<IPEndPoint>();
+        var cancellation = TestContext.Current.CancellationToken;
+        using var stream = await McpAddressPolicy.ConnectResolvedAsync(
+            [PublicV6, PublicV4, IPAddress.Parse("8.8.8.8")], 8443, (endpoint, token) =>
+            {
+                Assert.Equal(cancellation, token);
+                attempts.Add(endpoint);
+                return endpoint.Address.Equals(PublicV6)
+                    ? ValueTask.FromException<Stream>(new SocketException((int)SocketError.NetworkUnreachable))
+                    : ValueTask.FromResult(Stream.Null);
+            }, cancellation);
+
+        Assert.Equal([new IPEndPoint(PublicV6, 8443), new IPEndPoint(PublicV4, 8443)], attempts);
+    }
+
+    [Fact]
+    public async Task A_mixed_DNS_answer_blocks_even_the_first_public_address_before_connecting()
+    {
+        await Assert.ThrowsAsync<McpBlockedDestinationException>(() => McpAddressPolicy.ConnectResolvedAsync(
+            [PublicV4, IPAddress.Loopback], 443, (_, _) => throw new InvalidOperationException("Unexpected connection."),
+            TestContext.Current.CancellationToken).AsTask());
+    }
+
+    [Fact]
+    public async Task Cancellation_during_a_socket_failure_prevents_another_attempt()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var attempts = 0;
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => McpAddressPolicy.ConnectResolvedAsync(
+            [PublicV6, PublicV4], 443, (_, _) =>
+            {
+                attempts++;
+                cancellation.Cancel();
+                throw new SocketException((int)SocketError.OperationAborted);
+            }, cancellation.Token).AsTask());
+
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task Exhausting_the_public_addresses_propagates_the_last_socket_failure()
+    {
+        var attempts = new List<IPAddress>();
+        var failure = new SocketException((int)SocketError.ConnectionRefused);
+        var error = await Assert.ThrowsAsync<SocketException>(() => McpAddressPolicy.ConnectResolvedAsync(
+            [PublicV6, PublicV4], 443, (endpoint, _) =>
+            {
+                attempts.Add(endpoint.Address);
+                throw endpoint.Address.Equals(PublicV4) ? failure : new SocketException((int)SocketError.NetworkUnreachable);
+            }, TestContext.Current.CancellationToken).AsTask());
+
+        Assert.Equal([PublicV6, PublicV4], attempts);
+        Assert.Same(failure, error);
+    }
 
     [Fact]
     public void The_transport_validates_at_connect_and_disables_proxies_redirects_and_cookies()
