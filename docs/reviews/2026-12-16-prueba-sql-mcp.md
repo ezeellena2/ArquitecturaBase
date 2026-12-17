@@ -1,10 +1,35 @@
 # Preguntas en lenguaje natural sobre SQL Server con Microsoft DAB
 
+[Ver la prueba posterior con tres tablas sin relaciones configuradas](#segunda-prueba-con-tres-tablas-y-sin-relaciones-configuradas).
+
 Prueba exploratoria del 16/12/2026. [Pedido para evaluar el caso multitenant](2026-12-16-prompt-evaluar-sql-mcp-multitenant.md).
 
 **El asistente pudo contar clientes y resolver un filtro sin consultas predefinidas. También presentó el total general como si correspondiera a un subconjunto.** Una ejecución SQL correcta no alcanza para dar por válida la respuesta.
 
-## Resultados
+## Comparación con la conexión OpenAI de ArquitecturaBase
+
+El 16/12/2026 se repitieron las cinco preguntas con `gpt-6.1-sol`, el modelo activo en la conexión OpenAI local. Se hicieron diez conversaciones independientes, una por pregunta y variante. El control SQL volvió a dar los mismos resultados. Se considera completa una respuesta si resuelve el pedido sin agregar cifras incorrectas.
+
+| Pregunta | Qwen3.5-2B con campos | OpenAI con campos | Qwen3.5-2B sin campos publicados | OpenAI sin campos publicados |
+|---|---|---|---|---|
+| Total de clientes | Correcto | Correcto | Correcto | Correcto |
+| Clientes en la zona 3 | Correcto tras corregir el filtro | Correcto al primer filtro | Sin respuesta | Sin cifra |
+| Clientes activos | Total sin filtrar | Cifra correcta para A y pedido de confirmación | Total sin filtrar | Pidió el criterio |
+| Clientes por zona | Grupos correctos y total erróneo | Grupos y total correctos | Grupos correctos y dos totales erróneos | Sin cifra |
+| Clientes del vendedor 15 | Total sin filtrar | Correcto con `viajante eq 15` | Total sin filtrar | Sin cifra |
+| **Respuestas completas** | **2 de 5** | **4 de 5** | **1 de 5** | **1 de 5** |
+
+Con los nombres físicos disponibles, OpenAI agrupó por `motivo_baja` y preguntó si A correspondía a activo. El conteo para A coincidió con el control. La regla de negocio quedó pendiente de confirmación. Para el vendedor consultó el nombre de la entidad, después sus campos y finalmente el conteo filtrado. No se agregó una equivalencia entre vendedor y viajante.
+
+Al quitar `fields`, la descripción devolvió una lista vacía. OpenAI pidió muestras de cinco filas para activos y una para vendedor. Así pudo identificar campos aunque no se hubieran publicado como metadatos. Para la zona 3 pidió una lectura sin límite explícito, para el desglose pidió cien filas y para el vendedor intentó leer mil y después cien. El cliente local bloqueó esos pedidos. Las abstenciones reflejan también ese límite del laboratorio. **Ocultar nombres en el catálogo no impide leer columnas autorizadas.**
+
+### Qué se mantuvo y qué cambió
+
+- Se conservaron la versión de DAB, los permisos, las preguntas literales, los dos catálogos, el máximo de siete rondas, el corte por repetición, el límite de lectura y los 350 tokens máximos de salida por generación. El primer control de permisos agotó 30 segundos. Se amplió solo el tiempo de ese control y pasó en 33 segundos, antes de iniciar las consultas.
+- Se usaron el lector de la conexión activa y el cliente OpenAI Responses del proyecto, con instrucciones vacías, sin herramienta preferida, sin llamadas paralelas y con `store=false`. El laboratorio recogió el texto final del proveedor porque el flujo habitual espera una herramienta de cierre. No se agregó una herramienta de cierre ni el prompt de Inicio.
+- OpenAI recibió las preguntas, las definiciones de las herramientas y los resultados autorizados, incluidas muestras solicitadas dentro del límite. Qwen se ejecutó localmente. Cambiaron el modelo, el transporte al proveedor y sus parámetros propios de generación. Una corrida por variante permite comparar estos casos, sin estimar una tasa general de aciertos.
+
+## Resultados iniciales con Qwen
 
 Con Qwen3.5-2B y los cuatro nombres físicos de columna publicados en `fields`, sin descripciones, se observaron estos resultados. Cada fila corresponde a una conversación independiente.
 
@@ -41,10 +66,38 @@ El cliente pasó al modelo las definiciones recibidas de `tools/list`. El modelo
 5. Con Qwen3.5-2B permitir hasta siete rondas y frenar al tercer intento idéntico. Probar las cinco preguntas primero con los cuatro nombres de campo en `entities.Clientes.fields` y después sin esa propiedad. En ambas corridas mantener los permisos de columna. El cliente pasó los resultados de las herramientas a la conversación de la pregunta correspondiente.
 6. Verificar por separado el total de filas, los códigos distintos, los filtros y las agrupaciones. Evaluar tanto el resultado de la herramienta como la respuesta final. Si falta una regla de negocio, distinguir una aclaración de una suposición que acertó de casualidad.
 
-## Alcance
+## Alcance de la prueba de una tabla
 
 Se seleccionó una tabla de antemano. La prueba no mide descubrimiento automático de toda la base, selección entre entidades, cruces ni aislamiento entre empresas. El rol de stdio pertenece al laboratorio. No se desplegó DAB ni se conectó a Inicio o WhatsApp.
 
 El cliente de [Conexiones MCP](../features/mcp.md) del proyecto usa HTTPS público, parámetros simples y una sola tanda externa. Los esquemas observados contienen arreglos y objetos, y descubrir primero y consultar después requiere dos llamadas dependientes. La verificación de lectura usó el conector de [Bases externas](../features/bases-externas.md). El commit `9b62ccf71` retiró el lector interno de consultas del asistente durante esta evaluación. Los resultados provienen de DAB por stdio y un cliente temporal independiente.
 
 Referencias de Microsoft sobre [SQL MCP Server](https://learn.microsoft.com/en-us/azure/data-api-builder/mcp/overview) y [parámetros de las herramientas](https://learn.microsoft.com/en-us/azure/data-api-builder/mcp/data-manipulation-language-tools).
+
+## Segunda prueba con tres tablas y sin relaciones configuradas
+
+Se repitió el laboratorio con OpenAI `gpt-6.1-sol` y DAB 2.1.7 sobre tres entidades. Se publicaron únicamente los nombres físicos y el permiso de lectura. El cliente no agregó relaciones, alias, descripciones empresariales, ejemplos ni instrucciones. El catálogo de SQL Server visible para la cuenta no mostraba claves foráneas para estos cruces. Se habilitaron los siguientes campos.
+
+| Entidad | Campos |
+|---|---|
+| `Clientes` | `numero`, `zona`, `viajante`, `motivo_baja` |
+| `zonas` | `codigo`, `descripcion` |
+| `viajantes` | `codigo`, `estado` |
+
+Se usaron conversaciones independientes, con siete rondas como máximo, incluidas las de redacción. Cada llamada corresponde a un intento del modelo, incluidos descubrimientos y pedidos rechazados. Se mantuvo la regla local de exigir un límite explícito de hasta diez filas en `read_records`. Las agrupaciones de `aggregate_records` son otra operación. Los nombres y códigos pedidos eran parte de las preguntas. La letra V se usó literalmente, sin atribuirle un significado.
+
+| Caso | Cómo lo resolvió | Llamadas | Respuesta en siete rondas |
+|---|---|---:|---|
+| Clientes de una zona nombrada | Encontró el código en zonas y filtró clientes. Antes corrigió un intento de comparar una columna numérica con texto. | 6 | Correcta |
+| Nombre y cantidad de la zona con más clientes | Agrupó clientes y buscó la descripción del código ganador. | 4 | Correcta |
+| Zonas sin ningún cliente | Comparó el padrón de zonas con los grupos de clientes. | 4 | Correcta, incluidos los códigos |
+| Clientes de vendedores con estado V | Identificó los vendedores por estado y armó un filtro con varios códigos unidos por `or`. | 5 | Correcta |
+| Clientes de una zona nombrada con vendedor en estado V | Resolvió la zona, paginó el padrón de vendedores y aplicó ambas condiciones al conteo. | 7 | El conteo llegó en la última ronda, sin redacción |
+| Clientes con un código de vendedor informado y ausente del padrón | Comparó códigos distintos, distinguió cero de nulo y excluyó los nulos. | 5 | Correcta |
+| Tres primeras zonas por clientes con vendedor en estado V | Obtuvo los vendedores, agrupó los clientes filtrados por zona y recuperó las descripciones de los dos grupos existentes. | 7 | Los datos llegaron en la última ronda, sin redacción |
+
+**Cinco respuestas correctas en la primera corrida.** Se repitieron solo los dos casos inconclusos, cada uno desde cero, con las mismas preguntas y herramientas. El único cambio fue permitir hasta doce rondas. La respuesta al conteo combinado llegó en la octava y la clasificación en la décima. Ambas coincidieron con SQL. El modelo señaló que únicamente dos zonas reunían las condiciones. En la clasificación cambió la secuencia de llamadas entre corridas, por lo que los tiempos y límites observados no son garantías.
+
+El control independiente cruzó `Clientes.zona` con `zonas.codigo` y `Clientes.viajante` con `viajantes.codigo`. Incluyó zonas sin clientes, códigos ausentes y valores nulos. Se verificó que los controles de ambas corridas coincidieran. El modelo no recibió esas consultas ni sus resultados.
+
+**Límite de la prueba.** DAB atendió una entidad por operación. OpenAI decidió cómo combinar respuestas y qué códigos volver a enviar. Los conjuntos de códigos eran pequeños. Quedan sin evaluar claves ambiguas, volúmenes grandes, importes en relaciones de uno a muchos y repetibilidad. El laboratorio permitió llamadas dependientes a la misma conexión. La restricción de una sola tanda externa del cliente de Inicio sigue vigente.
