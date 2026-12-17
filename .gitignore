@@ -91,6 +91,9 @@ artifacts/
 .artifacts/
 .test-artifacts/
 
+# Informes y mediciones de auditorías locales
+/.local/codex/revision/
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 
@@ -444,6 +447,9 @@ id de cliente.txt
 .playwright-mcp/
 
 .test-artifacts/
+
+# Informes y mediciones de auditorías locales
+/.local/codex/revision/
 
 # Restos del índice privado de commits entre sesiones y de merges (nunca al repo)
 /.blob

@@ -24,6 +24,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`docs/sitio/`](../sitio/AGENTS.md) | Sitio Mintlify: manual y recorridos de desarrollo y operación enlazados a las fuentes canónicas. |
 | [`docs/marketing-automation/`](../marketing-automation/AGENTS.md) | Relevamiento, propuesta técnica y material comercial para el piloto de automatización. |
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
+| [`harnesses/notifications/`](../../harnesses/notifications/AGENTS.md) | Cobertura del diseño de Notificaciones y recorridos del visor exportado. Sin ejecución del producto. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |
 | [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | `OpenIdPrincipalFactory` transforma los datos de Application en el principal y destinos de claims que usa OpenIddict. |
 | [`src/ArquitecturaBase.Api/Authorization/`](../../src/ArquitecturaBase.Api/Authorization/AGENTS.md) | Los atributos `HasPermission` y `HasAnyPermission`, el proveedor de políticas y el handler conectan permisos simples u OR con el mismo servicio de permisos. |

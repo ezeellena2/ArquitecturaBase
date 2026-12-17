@@ -193,7 +193,7 @@ Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda e
   pendientes de esa persona, los pallets activos, los contratos vigentes) y trae sus datos; en un bloque, una salida se reparte
   entre varias órdenes, y se concilia en las dos direcciones. Una respuesta también puede crear o cambiar una opción de un
   catálogo: un alta de cliente aprobada suma el cliente.
-- **C8. Avisos programados y formularios periódicos.** Reglas por tiempo: unos días antes de una fecha de la respuesta o del
+- **C8. [Avisos programados y formularios periódicos](#c8-notificaciones).** Reglas por tiempo: unos días antes de una fecha de la respuesta o del
   catálogo, todos los días a una hora, o cuando falta la carga del día. Mandar un formulario cada semana a un rol y un resumen
   por WhatsApp o por correo.
 - **C9. Avisar fuera de las 24 horas y a terceros.** Las plantillas de Meta, que esperan la decisión W-10 en
@@ -229,6 +229,33 @@ Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda e
 - **C17. La IA arma procesos completos.** Hoy propone formularios y catálogos nuevos. Tiene que proponer también reglas,
   flujos, saldos, tableros y datos de las personas, cambiar lo que existe («sumale la temperatura al de recepción») y armar un
   proceso entero desde una descripción o desde la planilla que el cliente ya usa.
+
+## C8 Notificaciones
+
+**16/12/2026 · En diseño.** La [ficha del estado actual](../features/notificaciones.md) delimita lo que ya hace cada módulo. La [spec](../specs/2026-12-15-notificaciones-design.md) desarrolla el modelo. Los [tableros](../../../ArquitecturaBaseFront/docs/design/notificaciones.md) y la [matriz de aceptación](../specs/2026-12-16-notificaciones-casos.md) se revisan juntos. Esta sección conserva la decisión de diseñar antes de programar.
+
+### Secuencia y condiciones de salida
+
+| Corte | Qué entregar y qué queda fuera | Evidencia antes de cerrar |
+| --- | --- | --- |
+| C8.0 · Límites | Relevar fuentes, autoridad y riesgos con la [guía](../guides/evaluar-un-aviso.md). Elegir proyección autorizada, estados del contador, límites y retención. | AV-01 a AV-04. Diseño elegido, señal y rollback identificados, línea de base de reposo. |
+| C8.1 · Mis avisos | Una tarea abierta y lectura personal. Contrastar con una segunda fuente para evitar acoplar la bandeja a un módulo. Primero sin correos, preferencias de canal ni recordatorios. | AV-05 a AV-16. Filtros, revocación, reingreso, reconexión y costo medido. Ocultar las acciones de cortes futuros. |
+| C8.2 · Primera regla en app | Definición tipada, rol vigente, permisos por acción, simulación, revisión, pausa, escalada y cancelación. El editor de origen conserva las reglas que ya controla. | AV-17 a AV-32. Aprobar antes del plazo impide escalar. Repetir el mensaje no duplica. Los canales futuros se prueban sólo con datos ficticios. |
+| C8.3 · Asistente | Propuesta editable, explicación y validación en la misma pantalla. Conservar el camino manual con IA apagada. | AV-33 a AV-37. Igualdad entre pantalla y chat, datos mínimos, revisión tras cambios y calificación es/en. |
+| C8.4 · Primer canal externo | Correo voluntario, historial por salida, límites, cancelación, reserva, reintento y conciliación. No habilitar alternativas hasta demostrar la falla definitiva del primer canal. | AV-38 a AV-45. Dos réplicas y proveedor controlado. Verificar la frontera entre encolado, aceptación, incertidumbre y lectura. Repetir AV-18 con canales disponibles. |
+| C8.5 · Agenda | Recordatorio, aplazamiento personal, preferencias, fechas relativas, resumen y ausencia con fuente verificable. Agrupación por caso. | AV-46 a AV-54. Probar reloj, zona, atraso, reemplazo de fecha y ausencia de consultas de descubrimiento en reposo. |
+| C8.6 · Extensiones | Avisar a otro equipo, seguimiento, umbrales, formularios periódicos y canales adicionales según demanda. C6 gobierna reasignaciones. C9 y W-10 condicionan los terceros y las plantillas. | AV-55 a AV-58 más los casos del origen elegido. Revalidar permisos, destinatario, finalidad, ventana, cuota y baja del módulo. |
+
+Un envío periódico de un formulario requiere además revisión publicada, audiencia apta, deduplicación por período y salida propia del módulo. La agenda despierta el paso. El centro no crea respuestas, no decide aprobaciones y no se atribuye las acciones del proceso.
+
+### Qué revisar antes del primer corte de producto
+
+1. **Aprobar el recorrido inicial.** El [arnés de diseño](../../harnesses/notifications/README.md) cubre la galería original. La primera tanda agrupa las decisiones en el [visor de revisión](../../../ArquitecturaBaseFront/docs/design/notificaciones.md). Faltan la incorporación al lienzo original y la elección explícita del usuario. Registrar qué variante, dispositivo y estados se aceptan.
+2. **Autorizar el atraso.** Si Supervisión carece de acceso al registro, la propuesta conservadora excluye la cuenta. Mostrar un atraso agregado necesita una proyección expresamente admitida por el origen. No inferirla del nombre de un rol.
+3. **Cerrar la política operativa.** Determinar qué queda obligatorio, quién administra altas y pausas, qué datos se conservan, su plazo y quién puede diagnosticar nombres. Toda opción ajustable se gobierna en Configuración. Dejar deshabilitado lo que aún carece de respaldo.
+4. **Verificar cada entrega.** Prueba de lógica en rojo antes de implementar, revisión de permisos y rutas, DTO, OpenAPI, ejemplos y escenas afectadas. Repetir el control de [reposo](../guides/mensajeria-rabbitmq.md#medir-en-reposo) al introducir un despertar. Seguir la [rutina de cierre](../guides/validar-un-cambio.md). Separar controles del diseño, tests reales y pendientes en cada actualización.
+
+**Avance del 16/12.** C8.0 en revisión. Se auditaron 40 tableros y se prepararon 14 pantallas para elegir, con 51 variantes en tres anchos. Ver [evidencia y pendientes](../reviews/2026-12-16-notificaciones.md). Ningún corte de producto cerrado.
 
 ## Cómo se construye
 

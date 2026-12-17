@@ -41,6 +41,9 @@ public sealed class DispatchReceiptTests(ApiFactory factory)
                 Assert.Equal(DBNull.Value, await Scalar(reserve, origin, id, replacement, 23456L));
             }
 
+            // El cierre del cliente puede adelantarse a la liberación del lock en PostgreSQL.
+            // La transacción implícita termina antes de intentar la nueva reserva.
+            await Scalar("SELECT pg_advisory_xact_lock(12345::bigint)");
             Assert.Equal("{}", await Scalar(reserve, origin, id, replacement, 23456L));
             Assert.Equal(false, await Scalar(finish, id, token));
             Assert.Equal(true, await Scalar(finish, id, replacement));

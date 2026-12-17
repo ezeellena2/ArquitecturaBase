@@ -20,6 +20,8 @@ Las CLIs necesitan estar instaladas y autenticadas por su procedimiento habitual
 no incluye claves, no inicia sesión por vos y no instala herramientas. Usar un agente consume
 el acceso/cupo que corresponda a su CLI; `-DryRun` y `-Engine none` no llaman a un modelo.
 
+El [control de Notificaciones](notifications/README.md) revisa la matriz de aceptación y los recorridos del visor local sin agente ni credenciales.
+
 ## Primera prueba, sin agente
 
 Desde la raíz del backend, en PowerShell:
