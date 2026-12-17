@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
@@ -23,6 +24,17 @@ public sealed partial class AiAssistantProviderContractTests
     private const string EmptySchema = "{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}";
     private const string OpenAiTool = "{\"status\":\"completed\",\"output\":[{\"type\":\"reasoning\",\"id\":\"reason-1\",\"summary\":[],\"encrypted_content\":\"opaque\"},{\"type\":\"function_call\",\"id\":\"item-1\",\"call_id\":\"call-1\",\"name\":\"users_summary\",\"arguments\":\"{}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":12,\"output_tokens\":7}}";
     private const string AnthropicTool = "{\"type\":\"message\",\"role\":\"assistant\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"private\",\"signature\":\"opaque\"},{\"type\":\"tool_use\",\"id\":\"call-1\",\"name\":\"users_summary\",\"input\":{}}],\"usage\":{\"input_tokens\":12,\"output_tokens\":7}}";
+
+    [Fact]
+    public void A_full_agent_can_still_offer_the_personal_read_alongside_its_terminal()
+    {
+        var request = Request(AiProvider.OpenAI);
+        var tools = Enumerable.Range(0, 16).Select(index => new LlmToolDefinition($"tool_{index}", "Test", "{}")).ToArray();
+        var read = new LlmToolDefinition(AssistantReadProposal.Reference.Id, "Test", "{}");
+        Assert.Equal(17, LlmConversationHttpTransport.ToolNames(request with { Tools = [.. tools, read] }).Count);
+        Assert.Throws<JsonException>(() => LlmConversationHttpTransport.ToolNames(request with { Tools = [.. tools, new("other", "Test", "{}")] }));
+        Assert.Throws<JsonException>(() => LlmConversationHttpTransport.ToolNames(request with { Tools = [.. tools, read, new("other", "Test", "{}")] }));
+    }
 
     private static LlmConversationRequest Request(AiProvider provider) => new(provider, "fictional-model", "fictional-key", "Query authorized facts.",
         [new("user", "How many accounts?")], [new("users.summary", "Count accounts.", EmptySchema), new("assistant_answer", "Publish a validated answer.", EmptySchema)],

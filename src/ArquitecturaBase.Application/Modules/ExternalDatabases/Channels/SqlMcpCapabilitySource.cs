@@ -24,7 +24,7 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
     private const string Alias = "sql_count";
     private static readonly AssistantCapabilityReference reference = new("external.count", 1);
     private static readonly AssistantCapabilityReference personal = AssistantReadProposal.Reference;
-    private const string ProposalInput = """{"type":"object","properties":{"tool":{"type":"string","enum":["read_records","aggregate_records"]},"arguments":{"type":"string","description":"JSON object as a string. entity, optional OData filter. For aggregate_records add function (count/sum/min/max/avg), field (* for count), optional groupby array. For read_records use select (comma-separated fields). Use first 1-3 for rows or groups."}},"required":["tool","arguments"],"additionalProperties":false}""";
+    private const string ProposalInput = """{"type":"object","properties":{"tool":{"type":"string","enum":["read_records","aggregate_records"]},"arguments":{"type":"string","description":"JSON object as a string. entity, optional OData filter. For aggregate_records add function (count/sum/min/max/avg), field (* for count), optional groupby array. For read_records use select (comma-separated fields). For distinct counts use field and distinct:true without groupby. For groups use groupby array and orderby as asc or desc. Use first 1-10 for rows or groups only."}},"required":["tool","arguments"],"additionalProperties":false}""";
     private const string ProposalOutput = """{"type":"object","properties":{"selection":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"string"}},"required":["selection","tool","arguments"],"additionalProperties":false}""";
     private const string Input = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private const string Output = """{"type":"object","properties":{"trust":{"type":"string"},"evidenceId":{"type":"string"},"text":{"type":"string"}},"required":["trust","evidenceId","text"],"additionalProperties":false}""";
@@ -49,7 +49,7 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
             ReadsSensitiveInternalData = false,
         },
         new(personal.Id, personal.Version, AssistantCapabilityKind.Proposal,
-            "Propose a live database query for the employee asking. Select this proposal alone with assistant_proposal. " +
+            "For operational questions about the published data, propose a live read for the authorized employee. Return this proposal alone with assistant_proposal. " +
             options.CurrentValue.Description + " Published tables and fields: " + options.CurrentValue.Summary,
             ProposalInput, ProposalOutput, new([QueryPermission], [QueryPermission]), new(4096, 8192, 1, 5))
             { Attachment = AssistantCapabilityAttachment.NoDocument }
@@ -110,10 +110,10 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
         if (capability == exploration)
         {
             AssistantExternalToolOffer Tool(string name, string action) =>
-                new(exploration, name, $"{source.Description} {action} Issue one call at a time.", source.ToolSchema(name),
+                new(exploration, name, $"{source.Description} {action} Published fields: {source.Summary}. Issue one call at a time.", source.ToolSchema(name),
                     QueryPermission, Selection(source, row!.Revision)) { RequiresExclusiveCall = true, AllowsSameSourceReads = true };
             return [
-                Tool("describe_entities", "Discover the published tables and fields before querying."),
+                Tool("describe_entities", "List the approved tables and fields when needed. This returns metadata only."),
                 Tool("aggregate_records", "Compute counts, sums, averages or groups on published records."),
                 Tool("read_records", "Read a page of published rows or look up a code to use in a subsequent query.")
             ];
@@ -170,7 +170,9 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
             if (snapshot is null || !await AllowedAsync(snapshot.Revision)) return ExternalDatabaseErrors.Unavailable;
             if (query is not null)
             {
-                var page = await database.ReadAsync(snapshot, source, query, ct);
+                // The publication is already sealed. No data query or multi-table DAB startup for metadata.
+                var page = query.Tool == "describe_entities" ? Describe(source, query)
+                    : await database.ReadAsync(snapshot, source, query, ct);
                 if (page is null || !await AllowedAsync(snapshot.Revision)) return ExternalDatabaseErrors.Unavailable;
                 return PageResponse(context, source, query, page, snapshot.Revision);
             }
@@ -191,6 +193,20 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
         {
             return ExternalDatabaseErrors.Unavailable;
         }
+    }
+
+    private static SqlMcpPage Describe(SqlMcpCatalog source, SqlMcpQuery query)
+    {
+        using var doc = JsonDocument.Parse(query.Arguments);
+        var root = doc.RootElement;
+        var namesOnly = root.TryGetProperty("nameOnly", out var flag) && flag.GetBoolean();
+        var requested = !namesOnly && root.TryGetProperty("entities", out var names)
+            ? names.EnumerateArray().Select(name => name.GetString()).ToHashSet(StringComparer.Ordinal) : null;
+        var rows = new List<IReadOnlyDictionary<string, string>>();
+        foreach (var (name, fields) in source.Entities)
+            if (requested is not { Count: > 0 } || requested.Contains(name))
+                rows.Add(new Dictionary<string, string> { [name] = namesOnly ? "READ" : fields });
+        return new(rows, true);
     }
 
     private Result<AssistantCapabilityResponse> PageResponse(AssistantChannelContext context, SqlMcpCatalog source,

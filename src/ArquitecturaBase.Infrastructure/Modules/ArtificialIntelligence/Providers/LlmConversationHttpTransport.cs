@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Text;
 using System.Text.Json;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -127,7 +128,8 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
 
     public static Dictionary<string, string> ToolNames(LlmConversationRequest request)
     {
-        if (request.Tools.Count > MaximumToolDefinitions) throw new JsonException("Too many tool definitions.");
+        var personalSlot = request.Tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id) ? 1 : 0;
+        if (request.Tools.Count > MaximumToolDefinitions + personalSlot) throw new JsonException("Too many tool definitions.");
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var tool in request.Tools)
             if (!names.TryAdd(ProviderToolName(tool.Name), tool.Name)) throw new JsonException("Ambiguous tool names.");

@@ -93,7 +93,7 @@ public sealed class SqlMcpHomeTests(ApiFactory factory)
         if (explore)
         {
             Assert.All(turn.GetProperty("evidences").EnumerateArray(), item => Assert.Equal("external.query", item.GetProperty("sourceId").GetString()));
-            Assert.Equal(2, counter.Calls);
+            Assert.Equal(1, counter.Calls);
             Assert.True(provider.SawEvidence);
         }
         else
@@ -119,7 +119,7 @@ public sealed class SqlMcpHomeTests(ApiFactory factory)
         }), []);
         var proposal = await owner.ExecuteAsync(request, Ct);
         Assert.True(proposal.IsSuccess);
-        Assert.Equal(2, counter.Calls);
+        Assert.Equal(1, counter.Calls);
         var pending = Assert.IsType<AssistantReadProposal>(proposal.Value.Payload);
         Assert.True(owner.ParseOutput(count, JsonSerializer.Serialize(pending, JsonSerializerOptions.Web)).IsSuccess);
         Assert.Null(await owner.RenderReadAsync(context with { SubjectUserId = Guid.NewGuid() }, pending, Ct));
@@ -127,9 +127,9 @@ public sealed class SqlMcpHomeTests(ApiFactory factory)
         Assert.Null(await owner.RenderReadAsync(context, pending with { Selection = "old" }, Ct));
         Assert.Null(await owner.RenderReadAsync(context, pending with { Tool = "delete_record" }, Ct));
         Assert.True((await owner.ExecuteAsync(request with { ArgumentsJson = "{}" }, Ct)).IsFailure);
-        Assert.Equal(2, counter.Calls);
+        Assert.Equal(1, counter.Calls);
         Assert.Contains("Cantidad = 2", await owner.RenderReadAsync(context, pending, Ct));
-        Assert.Equal(3, counter.Calls);
+        Assert.Equal(2, counter.Calls);
     }
 
     private sealed class SourceOptions(Func<Guid> id, bool explore) : Microsoft.Extensions.Options.IOptionsMonitor<SqlMcpCatalog>
@@ -152,8 +152,6 @@ public sealed class SqlMcpHomeTests(ApiFactory factory)
         {
             Calls++;
             Assert.Equal(source.Id, catalog.ConnectionId);
-            if (query.Tool == "describe_entities")
-                return Task.FromResult<SqlMcpPage?>(new([new Dictionary<string, string> { ["People"] = "Id,RegionId" }], true));
             Assert.Equal("aggregate_records", query.Tool);
             Assert.Contains("RegionId eq 3", query.Arguments);
             return Task.FromResult<SqlMcpPage?>(new([new Dictionary<string, string> { ["count"] = "2" }], true));
