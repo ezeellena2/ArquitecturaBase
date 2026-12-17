@@ -6,7 +6,7 @@ El [provisionador](provision-azure.sh) admite un contenedor `sql-mcp` por répli
 
 1. Usá una instalación de prueba con un [túnel verificado](../guides/conectar-base-externa-por-tunel.md). Confirmá el puerto en la réplica con tráfico y la identidad del servidor SQL. Para datos reales sigue vigente el requisito de red del [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md), seguido por separado en AB-357.
 2. Confirmá que la API sea el primer contenedor y conserve el ingreso en 8080. Reservá 0,5 CPU y 1 GiB adicionales por réplica para DAB. Sumá el resto de los contenedores y revisá el tamaño y el costo de la instalación. La API y DAB comparten red local y ciclo de revisión. No admitas contenedores de terceros en la réplica.
-3. Prepará una cuenta SQL de solo lectura con acceso exclusivamente a la proyección aprobada. Verificá los permisos efectivos, el certificado y la visibilidad de objetos. El ejemplo de laboratorio supone que todos los lectores del recurso pueden leer toda la proyección. No uses esa cuenta común para datos que requieran segregación personal.
+3. Prepará una cuenta SQL de solo lectura con acceso al catálogo que corresponda a la instalación. Verificá los permisos efectivos, el certificado y la visibilidad de objetos. Todos los titulares de `mcp.query` pueden consultar el catálogo completo que exponga DAB. No uses esa cuenta común para datos que requieran segregación personal.
 4. Asigná una versión nueva al perfil, por ejemplo `14330-v1`. El primer número es el puerto que ya atiende `cloudflared`. Creá en esa Container App los tres secretos de la tabla con los valores privados de esa instalación. Usá el administrador de secretos o referencias a Key Vault. No guardes los valores en Git, en los argumentos del provisionador ni en su salida.
 
 | Nombre de ejemplo | Valor privado |
@@ -41,7 +41,7 @@ export SQL_MCP_PROFILE=14330-v1
 
 ## Prueba local sin despliegue
 
-Para comprobar la API con SQL real en un laboratorio, usá una base **exclusivamente sintética**. Prepará una entidad de lectura `Products` con clave `Id`, campos `Name` e `InternalNote` y una fila cuyo nombre sea `Synthetic-AB352`. Publicá DAB 2.1.7 únicamente en el loopback del equipo de prueba, puerto 8090. Confirmá que el puerto pertenece a ese laboratorio. Ejecutá la clase `ArquitecturaBase.Api.IntegrationTests.Modules.Mcp.McpAuthorizationTests` con `AB352_SYNTHETIC_DAB=1` en el proceso de prueba. El canje autorizado de Gestión debe leer el nombre y excluir la columna interna. Sin esa variable la suite prueba las autorizaciones con PostgreSQL y usa dobles para el salto privado. Desarmá los contenedores de laboratorio al terminar.
+Para comprobar la API con SQL real en un laboratorio, usá una base **exclusivamente sintética**. Prepará una entidad de lectura `Products` con clave `Id`, campos `Name` e `InternalNote` y una fila cuyo nombre sea `Synthetic-AB352`. Publicá DAB 2.1.7 únicamente en el loopback del equipo de prueba, puerto 8090. Confirmá que el puerto pertenece a ese laboratorio. Ejecutá la clase `ArquitecturaBase.Api.IntegrationTests.Modules.Mcp.McpAuthorizationTests` con `AB352_SYNTHETIC_DAB=1` en el proceso de prueba. El canje autorizado de Gestión debe respetar la selección explícita del nombre y excluir la columna interna. Sin esa variable la suite prueba las autorizaciones con PostgreSQL y usa dobles para el salto privado. Desarmá los contenedores de laboratorio al terminar.
 
 Desde la raíz del backend, con Python 3 y Bash. El segundo comando usa un doble de Azure CLI.
 

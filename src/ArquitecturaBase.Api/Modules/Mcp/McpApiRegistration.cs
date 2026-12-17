@@ -16,7 +16,7 @@ public static class McpApiRegistration
         ArgumentNullException.ThrowIfNull(configuration);
         if (configuration.GetValue<bool>("Mcp:Published:UserSummary"))
             RegisterResource(services, configuration, "arquitecturabase");
-        if (configuration.GetSection("Mcp:Published:Management").GetChildren().Any())
+        if (configuration.GetValue<bool>("Mcp:Published:Management"))
             RegisterResource(services, configuration, "gestion");
         services.AddScoped<IDelegatedAccess, PublishedAccess>();
         services.Configure<RateLimiterOptions>(options => options.AddPolicy(DiscoverPolicy, context =>

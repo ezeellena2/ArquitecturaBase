@@ -11,10 +11,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Mcp;
 
 public sealed class McpManagementClientTests
 {
-    private static readonly McpManagementRead Projection = new()
-    {
-        Name = "items", Entity = "Items", Columns = ["Id", "Name"], Permission = "users.read",
-    };
+    private static readonly string[] Names = ["describe_entities", "read_records", "aggregate_records", "delete_record"];
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -29,48 +26,30 @@ public sealed class McpManagementClientTests
     }
 
     [Fact]
-    public async Task An_empty_last_page_is_a_successful_read()
-    {
-        using var server = new Server { Data = """{"status":"success","entity":"Items","result":{"value":[]}}""" };
-        Assert.Equal("""{"rows":[],"hasMore":false}""", await ReadAsync(server));
-    }
-
-    [Fact]
-    public async Task Only_one_bounded_projection_goes_to_the_local_server_and_no_cursor_or_messages_return()
+    public async Task Discovery_preserves_native_schemas_and_excludes_writes()
     {
         using var server = new Server();
-        var result = await ReadAsync(server);
-        Assert.Equal("""{"rows":[{"Id":1,"Name":"One"}],"hasMore":true}""", result);
-        Assert.Equal(["initialize", "notifications/initialized", "tools/call", "DELETE"], server.Methods);
-    }
-
-    [Theory]
-    [InlineData("""{"status":"error","message":"private"}""")]
-    [InlineData("""{"status":"success","entity":"Other","result":{"value":[]}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[{"Id":1,"Name":"a","Private":1}]}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[{"Id":1,"Name":{"Private":1}}]}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[{"Id":1,"Id":2}]}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[{"Id":1}]}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[],"after":false}}""")]
-    [InlineData("""{"status":"success","entity":"Items","result":{"value":[],"nextLink":"internal"}}""")]
-    [InlineData("private")]
-    public async Task The_client_withholds_errors_incomplete_or_unapproved_data(string body)
-    {
-        using var server = new Server { Data = body };
-        Assert.Null(await ReadAsync(server));
-        Assert.Single(server.Methods, method => method == "tools/call");
+        var client = new McpManagementClient(server, Options.Create(new McpSettings()), new FakeTimeProvider());
+        await using var session = await client.OpenAsync(Token);
+        Assert.NotNull(session);
+        var catalog = await session.ListAsync(Token);
+        var tools = catalog!.Value.GetProperty("tools").EnumerateArray().ToArray();
+        Assert.Equal(Names[..3], tools.Select(tool => tool.GetProperty("name").GetString()));
+        Assert.All(tools, tool => Assert.Equal("object", tool.GetProperty("inputSchema").GetProperty("type").GetString()));
+        Assert.Null(await session.CallAsync("delete_record", JsonSerializer.SerializeToElement(new { }), Token));
+        Assert.DoesNotContain("tools/call", server.Methods);
     }
 
     [Fact]
-    public async Task An_overlong_page_is_never_truncated_or_replayed()
+    public async Task Native_filters_page_size_and_cursor_are_preserved()
     {
         using var server = new Server
         {
             Data = JsonSerializer.Serialize(new { status = "success", entity = "Items",
-                result = new { value = Enumerable.Repeat(new { Id = 1, Name = "One" }, 11) } }),
+                result = new { value = Enumerable.Range(1, 35).Select(id => new { Id = id }), after = "cursor" } }),
         };
-        Assert.Null(await ReadAsync(server));
-        Assert.Single(server.Methods, method => method == "tools/call");
+        Assert.Equal(server.Data, await ReadAsync(server));
+        Assert.Equal(["initialize", "notifications/initialized", "tools/call", "DELETE"], server.Methods);
     }
 
     [Theory]
@@ -99,10 +78,14 @@ public sealed class McpManagementClientTests
         var client = new McpManagementClient(server, Options.Create(new McpSettings()), new FakeTimeProvider());
         await using var session = await client.OpenAsync(Token);
         Assert.NotNull(session);
-        return await session.ReadAsync(Projection, Token);
+        var reply = await session.CallAsync("read_records", JsonSerializer.SerializeToElement(new
+        {
+            entity = "Items", select = "Id,Name", first = 35, filter = "Id gt 0",
+        }), Token);
+        return reply?.GetProperty("content")[0].GetProperty("text").GetString();
     }
 
-    private sealed class Server : HttpMessageHandler, IHttpClientFactory
+    internal sealed class Server : HttpMessageHandler, IHttpClientFactory
     {
         public List<string> Methods { get; } = [];
         public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
@@ -122,7 +105,7 @@ public sealed class McpManagementClientTests
             Assert.Equal(new Uri("http://127.0.0.1:8090/mcp"), request.RequestUri);
             Assert.Null(request.Headers.Authorization);
             Assert.False(request.Headers.Contains("X-MS-API-ROLE"));
-            if (Methods.Count > 0)
+            if (request.Headers.Contains("Mcp-Session-Id") || request.Method == HttpMethod.Delete)
             {
                 Assert.Equal("session", Assert.Single(request.Headers.GetValues("Mcp-Session-Id")));
                 Assert.Equal("2025-11-25", Assert.Single(request.Headers.GetValues("MCP-Protocol-Version")));
@@ -152,14 +135,24 @@ public sealed class McpManagementClientTests
                 return reply;
             }
 
+            if (method == "tools/list")
+            {
+                var tools = Names.Select(name => new { name, inputSchema = new { type = "object" } });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { jsonrpc = "2.0", id,
+                        result = new { tools } }), Encoding.UTF8, "application/json"),
+                };
+            }
             Assert.Equal("tools/call", method);
             var call = body.GetProperty("params");
             Assert.Equal("read_records", call.GetProperty("name").GetString());
             var args = call.GetProperty("arguments");
-            Assert.Equal(3, args.GetPropertyCount());
+            Assert.Equal(4, args.GetPropertyCount());
             Assert.Equal("Items", args.GetProperty("entity").GetString());
             Assert.Equal("Id,Name", args.GetProperty("select").GetString());
-            Assert.Equal(10, args.GetProperty("first").GetInt32());
+            Assert.Equal("Id gt 0", args.GetProperty("filter").GetString());
+            Assert.Equal(35, args.GetProperty("first").GetInt32());
             var message = JsonSerializer.Serialize(new { jsonrpc = "2.0", id,
                 result = new { isError = ToolError, content = new[] { new { type = "text", text = Data } } } });
             return new HttpResponseMessage(Status)

@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
-using ArquitecturaBase.Application.Modules.Mcp.Models;
+using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,7 +18,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
 
     [Theory]
     [InlineData("arquitecturabase", "gestion", "user_summary")]
-    [InlineData("gestion", "arquitecturabase", "products")]
+    [InlineData("gestion", "arquitecturabase", "read_records")]
     public async Task Consent_issues_a_single_resource_grant_that_cannot_be_replayed_or_widened(
         string resource, string other, string tool)
     {
@@ -67,10 +67,17 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
         using var role = await ListAsync(client, resource, tokens.AccessToken, "admin");
         Assert.Equal(HttpStatusCode.Forbidden, role.StatusCode);
         var tools = (await list.ReadJsonAsync()).GetProperty("result").GetProperty("tools");
-        Assert.Equal(tool, Assert.Single(tools.EnumerateArray()).GetProperty("name").GetString());
+        Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == tool);
+        if (resource == "gestion")
+        {
+            Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == "aggregate_records");
+            Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == "describe_entities");
+            using var write = await CallAsync(client, tokens.AccessToken, new { entity = "Products" }, resource, "delete_record");
+            Assert.True((await write.ReadJsonAsync()).TryGetProperty("error", out _));
+        }
         if (resource == "gestion" && Environment.GetEnvironmentVariable("AB352_SYNTHETIC_DAB") == "1")
         {
-            using var read = await CallAsync(client, tokens.AccessToken, new { }, resource, tool);
+            using var read = await CallAsync(client, tokens.AccessToken, new { entity = "Products", select = "Name", first = 40 }, resource, tool);
             var result = (await read.ReadJsonAsync()).GetProperty("result");
             var projection = result.GetProperty("content")[0].GetProperty("text").GetString();
             Assert.Contains("Synthetic-AB352", projection, StringComparison.Ordinal);
@@ -236,7 +243,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
         await client.SignInWithCodeAsync(factory, ApiFactory.AdminEmail);
         var own = await ConnectAsync("arquitecturabase");
         var sql = await ConnectAsync("gestion");
-        var pending = CallAsync(client, sql.AccessToken, new { }, "gestion", "products");
+        var pending = CallAsync(client, sql.AccessToken, new { }, "gestion", "read_records");
         try
         {
             await management.Reading.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
@@ -284,11 +291,13 @@ public sealed class McpAuthorizationTests(ApiFactory factory)
         public Task<IMcpManagementSession?> OpenAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IMcpManagementSession?>(this);
 
-        public async Task<string?> ReadAsync(McpManagementRead read, CancellationToken cancellationToken)
+        public Task<JsonElement?> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public async Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
         {
             Reading.TrySetResult();
             await Release.Task.WaitAsync(cancellationToken);
-            return "private";
+            return JsonSerializer.SerializeToElement(new { text = "private" });
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

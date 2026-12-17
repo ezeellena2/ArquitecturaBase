@@ -51,60 +51,30 @@ internal sealed class McpManagementClient(IHttpClientFactory http, IOptions<McpS
 
     private sealed class ManagementSession(StreamableHttpMcpClient.Session session) : IMcpManagementSession
     {
-        public async Task<string?> ReadAsync(McpManagementRead read, CancellationToken cancellationToken)
+        public async Task<JsonElement?> ListAsync(CancellationToken cancellationToken)
         {
-            var reply = await session.CallAsync("read_records", new
-            {
-                entity = read.Entity,
-                select = string.Join(',', read.Columns),
-                first = McpManagementRead.RowLimit,
-            }, cancellationToken);
-            return reply.IsSuccess ? Project(reply.Value, read) : null;
+            var response = await session.ListNativeToolsAsync(cancellationToken);
+            if (response.IsFailure || response.Value.ValueKind != JsonValueKind.Object ||
+                !response.Value.TryGetProperty("tools", out var tools) || tools.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var reads = tools.EnumerateArray().Where(tool =>
+                tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("name", out var name) &&
+                name.ValueKind == JsonValueKind.String && McpPublishedSettings.IsManagementRead(name.GetString())).ToArray();
+            return JsonSerializer.SerializeToElement(new { tools = reads });
+        }
+
+        public async Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            if (!McpPublishedSettings.IsManagementRead(name) || arguments.ValueKind != JsonValueKind.Object) return null;
+            var reply = await session.CallAsync(name, arguments, cancellationToken);
+            if (reply.IsFailure || reply.Value.ValueKind != JsonValueKind.Object ||
+                reply.Value.TryGetProperty("isError", out var error) && error.ValueKind != JsonValueKind.False ||
+                !reply.Value.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+                return null;
+            return reply.Value;
         }
 
         public ValueTask DisposeAsync() => session.CloseAsync();
     }
-
-    // DAB 2.1.7 wraps a JSON page in one text block. Never expose the SQL message, session, or continuation token.
-    private static string? Project(JsonElement reply, McpManagementRead read)
-    {
-        if (!UniqueObject(reply) || reply.TryGetProperty("isError", out var error) && error.ValueKind != JsonValueKind.False ||
-            !reply.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array || content.GetArrayLength() != 1 ||
-            !UniqueObject(content[0]) || !HasText(content[0], "type", "text") ||
-            !content[0].TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String)
-            return null;
-
-        try
-        {
-            using var data = JsonDocument.Parse(text.GetString()!, new JsonDocumentOptions { MaxDepth = 6, AllowDuplicateProperties = false });
-            var payload = data.RootElement;
-            if (payload.ValueKind != JsonValueKind.Object || !HasText(payload, "status", "success") || !HasText(payload, "entity", read.Entity) ||
-                !payload.TryGetProperty("result", out var page) || page.ValueKind != JsonValueKind.Object ||
-                !page.TryGetProperty("value", out var rows) || rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() > McpManagementRead.RowLimit)
-                return null;
-
-            var hasMore = page.TryGetProperty("after", out var cursor);
-            if (page.GetPropertyCount() != (hasMore ? 2 : 1) || hasMore && (cursor.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(cursor.GetString())))
-                return null;
-
-            foreach (var row in rows.EnumerateArray())
-            {
-                if (row.ValueKind != JsonValueKind.Object || row.GetPropertyCount() != read.Columns.Length ||
-                    read.Columns.Any(column => !row.TryGetProperty(column, out var value) || value.ValueKind is JsonValueKind.Array or JsonValueKind.Object))
-                    return null;
-            }
-
-            return JsonSerializer.Serialize(new { rows, hasMore });
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool UniqueObject(JsonElement value) => value.ValueKind == JsonValueKind.Object &&
-        value.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count() == value.GetPropertyCount();
-
-    private static bool HasText(JsonElement value, string field, string expected) =>
-        value.TryGetProperty(field, out var found) && found.ValueKind == JsonValueKind.String && found.ValueEquals(expected);
 }

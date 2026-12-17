@@ -20,5 +20,6 @@
   <data name="SchemaInvalid" xml:space="preserve"><value>Reload the tool to review its current schema.</value></data>
   <data name="ExternalEvidence" xml:space="preserve"><value>External data</value></data>
   <data name="PublishedSummary" xml:space="preserve"><value>Counts of active and inactive accounts, excluding personal data and deleted accounts.</value></data>
-  <data name="PublishedManagement" xml:space="preserve"><value>Read up to {0} rows from {1} with fields {2}. The result is partial if more rows are available.</value></data>
+  <data name="Permission.mcp.query" xml:space="preserve"><value>Query management data</value></data>
+  <data name="PermissionDescription.mcp.query" xml:space="preserve"><value>Read the SQL MCP Server catalog and its data through the published resource.</value></data>
 </root>

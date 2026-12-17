@@ -1,4 +1,4 @@
-using ArquitecturaBase.Application.Modules.Mcp.Models;
+using System.Text.Json;
 
 namespace ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
 
@@ -9,5 +9,6 @@ public interface IMcpManagementClient
 
 public interface IMcpManagementSession : IAsyncDisposable
 {
-    Task<string?> ReadAsync(McpManagementRead read, CancellationToken cancellationToken);
+    Task<JsonElement?> ListAsync(CancellationToken cancellationToken);
+    Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken);
 }

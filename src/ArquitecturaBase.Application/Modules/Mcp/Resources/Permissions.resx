@@ -20,5 +20,6 @@
   <data name="SchemaInvalid" xml:space="preserve"><value>Volvé a cargar la herramienta para revisar su esquema actual.</value></data>
   <data name="ExternalEvidence" xml:space="preserve"><value>Dato externo</value></data>
   <data name="PublishedSummary" xml:space="preserve"><value>Cantidad de cuentas activas e inactivas, sin datos personales ni cuentas eliminadas.</value></data>
-  <data name="PublishedManagement" xml:space="preserve"><value>Consultá hasta {0} filas de {1} con los campos {2}. Si hay más filas, el resultado es parcial.</value></data>
+  <data name="Permission.mcp.query" xml:space="preserve"><value>Consultar datos de gestión</value></data>
+  <data name="PermissionDescription.mcp.query" xml:space="preserve"><value>Consultar el catálogo y los datos de SQL MCP Server desde el recurso publicado.</value></data>
 </root>

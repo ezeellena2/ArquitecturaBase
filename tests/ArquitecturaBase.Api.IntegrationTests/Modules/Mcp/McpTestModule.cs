@@ -27,16 +27,17 @@ internal sealed class McpTestModule : IApiTestModule
     public void ConfigureSettings(IWebHostBuilder builder) => builder
         .UseSetting("Modules:Mcp:Enabled", "true")
         .UseSetting("Mcp:Published:UserSummary", "true")
-        .UseSetting("Mcp:Published:Management:0:Name", "products")
-        .UseSetting("Mcp:Published:Management:0:Entity", "Products")
-        .UseSetting("Mcp:Published:Management:0:Columns:0", "Name")
-        .UseSetting("Mcp:Published:Management:0:Permission", "users.read")
+        .UseSetting("Mcp:Published:Management", "true")
         .UseSetting("Mcp:SecretProtection:InstallationId", "mcp-integration")
         .UseSetting("Mcp:SecretProtection:ActiveKeyId", "test")
         .UseSetting("Mcp:SecretProtection:Keys:test", ApiFactory.TestHashKey);
 
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
+        if (Environment.GetEnvironmentVariable("AB352_SYNTHETIC_DAB") != "1")
+            services.AddHttpClient(McpInfrastructureRegistration.ManagementClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new McpManagementClientTests.Server());
+
         services.AddSingleton<McpMockServer>();
         services.AddHttpClient(McpInfrastructureRegistration.ClientName)
             .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<McpMockServer>());

@@ -96,28 +96,20 @@ public sealed class McpServerController(IEnumerable<DelegatedClient> clients, IM
             case "tools/list":
                 var tools = await reads.ListAsync(userId, resource, cancellationToken);
                 if (!await HttpContext.IsCurrentAsync(cancellationToken)) return Unauthorized();
-                if (tools.Count == 0) return StatusCode(StatusCodes.Status403Forbidden);
-                return Success(id, new
-                {
-                    tools = tools.Select(t => new
-                    {
-                        name = t.Name, description = t.Description,
-                        inputSchema = new { type = "object", properties = new { }, additionalProperties = false },
-                        annotations = new { readOnlyHint = true, destructiveHint = false },
-                    }),
-                });
+                if (!await reads.CanAccessAsync(userId, resource, cancellationToken))
+                    return StatusCode(StatusCodes.Status403Forbidden);
+                return tools is null ? Failure(id, -32603, "Tool catalog unavailable") : Success(id, tools.Value);
             case "tools/call":
                 if (Text(parameters, "name") is not { } name) return Failure(id, -32602, "Invalid params");
                 if (!parameters.TryGetProperty("arguments", out var arguments))
                     arguments = JsonSerializer.SerializeToElement(new { });
-                if (arguments.ValueKind != JsonValueKind.Object || arguments.GetPropertyCount() != 0)
+                if (arguments.ValueKind != JsonValueKind.Object)
                     return Failure(id, -32602, "Invalid params");
-                var text = await reads.CallAsync(userId, resource, name, arguments, cancellationToken);
+                var result = await reads.CallAsync(userId, resource, name, arguments, cancellationToken);
                 if (!await HttpContext.IsCurrentAsync(cancellationToken)) return Unauthorized();
                 if (!await reads.CanAccessAsync(userId, resource, cancellationToken))
                     return StatusCode(StatusCodes.Status403Forbidden);
-                return text is null ? Failure(id, -32602, "Tool unavailable") :
-                    Success(id, new { content = new[] { new { type = "text", text } }, isError = false });
+                return result is null ? Failure(id, -32602, "Tool unavailable") : Success(id, result.Value);
             default:
                 return Failure(id, -32601, "Method not found");
         }

@@ -18,24 +18,10 @@ El [ingreso delegado](identidad.md#clientes-delegados-con-una-audiencia) usa Aut
 
 ### Habilitar una lectura
 
-Configuración de ejemplo para una instalación de prueba. Reemplazá el permiso y los nombres de gestión por los de la proyección aprobada. El permiso del ejemplo sirve solo para datos ficticios.
-
-```json
-{
-  "Mcp": {
-    "Published": {
-      "UserSummary": true,
-      "Management": [
-        { "Name": "products", "Entity": "Products", "Columns": ["Name"], "Permission": "users.read" }
-      ]
-    }
-  }
-}
-```
-
-- `UserSummary` ofrece `user_summary` con `users.read` y devuelve cantidades de cuentas activas e inactivas.
-- Gestión consulta únicamente [DAB privado](../deploy/sql-mcp.md) en la misma réplica. Usá entidades que garanticen las filas autorizadas para todas las personas con ese permiso. Si hace falta filtrar filas por titular, dejá esa proyección apagada. La cuenta SQL requiere solo lectura. La identidad de Claude y los encabezados entrantes terminan en la API.
-- Se admiten hasta 128 definiciones y 24 columnas por definición. Los nombres de entidad y columna aceptan letras ASCII, números y guion bajo. Los nombres duplicados sin distinguir mayúsculas y las proyecciones inválidas quedan afuera. El consumidor aporta un objeto vacío. La respuesta contiene hasta diez filas con valores escalares y `hasMore`. El consumidor no elige SQL, entidad, campos, filtros ni rol.
+- `Mcp__Published__UserSummary=true` publica `user_summary` con `users.read`. Devuelve recuentos de usuarios.
+- `Mcp__Published__Management=true` publica las herramientas de lectura de [DAB privado](../deploy/sql-mcp.md) con `mcp.query`. Administrar conexiones y consultar datos de gestión son permisos independientes.
+- Gestión conserva los esquemas y argumentos de `describe_entities`, `read_records` y `aggregate_records`, incluidos filtros, campos, agrupaciones y paginación que admita Microsoft para cada operación. DAB determina el catálogo a partir de la configuración de la instalación y los permisos SQL. La API no fija consultas ni recorta las páginas.
+- Cada titular de `mcp.query` puede consultar los mismos datos que expone DAB con la cuenta SQL de lectura. Comprobá ese alcance antes de asignar el permiso. La API valida al usuario y abre una sesión local independiente, sin reenviar identidad ni encabezados de Claude.
 
 ### Configurar el cliente
 
