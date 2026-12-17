@@ -39,6 +39,33 @@ internal static class ExternalSqlGuard
 
         public override void Visit(ColumnReferenceExpression node) => DependsOnData = true;
 
+        // A comparison in the condition alone cannot justify an amount supplied in the result.
+        // Keep the conventional conditional aggregates (0/1) and NULL fallbacks.
+        public override void ExplicitVisit(SearchedCaseExpression node) =>
+            CheckBranches(node.WhenClauses.Select(c => c.ThenExpression).Append(node.ElseExpression));
+
+        public override void ExplicitVisit(SimpleCaseExpression node) =>
+            CheckBranches(node.WhenClauses.Select(c => c.ThenExpression).Append(node.ElseExpression));
+
+        public override void ExplicitVisit(IIfCall node) => CheckBranches([node.ThenExpression, node.ElseExpression]);
+
+        private void CheckBranches(IEnumerable<ScalarExpression?> branches)
+        {
+            foreach (var branch in branches)
+            {
+                if (branch is null or NullLiteral) continue;
+                if (branch is IntegerLiteral { Value: "0" or "1" })
+                {
+                    DependsOnData = true;
+                    continue;
+                }
+                var value = new ProjectionVisitor();
+                branch.Accept(value);
+                Valid &= value.Valid && value.DependsOnData;
+                DependsOnData |= value.DependsOnData;
+            }
+        }
+
         public override void Visit(FunctionCall node)
         {
             if (node.FunctionName.Value.Equals("COUNT", StringComparison.OrdinalIgnoreCase) ||
