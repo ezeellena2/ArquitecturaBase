@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
@@ -93,6 +94,40 @@ public sealed class AiAssistantCapabilityCatalogTests
         Assert.Empty(offered.Value.Capabilities);
         Assert.Empty(await catalog.ListExternalToolsAsync(context, offered.Value, null, Ct));
         Assert.Equal(0, source.ListCalls);
+    }
+
+    [Fact]
+    public async Task Personal_query_preserves_all_fifteen_channel_tools_and_the_terminal()
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
+        var channel = Enumerable.Range(0, 15).Select(index =>
+            PreparedAssistantCapabilitySource.Definition($"channel.read-{index}", 1, AssistantCapabilityKind.Read, [])).ToArray();
+        var references = channel.Select(d => new AssistantCapabilityReference(d.Id, d.Version));
+        var context = Context(actor, [.. references, AssistantReadProposal.Reference]) with
+        {
+            ChannelId = "whatsapp-assistant", SubjectUserId = actor, InteractionMode = AssistantInteractionMode.Assistant,
+            AllowedTerminals = [new("assistant_proposal", 2)],
+        };
+        var catalog = new AiAssistantCapabilityCatalogPolicy([new PreparedAssistantCapabilitySource(channel), new Personal()], permissions);
+        var result = await catalog.BuildAsync(context, Ct);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(16, result.Value.Capabilities.Count);
+        Assert.Single(result.Value.Terminals);
+    }
+
+    private sealed class Personal : IAssistantPersonalReadSource
+    {
+        public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
+            [PreparedAssistantCapabilitySource.Definition(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, [])];
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task<ArquitecturaBase.Domain.Results.Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ArquitecturaBase.Domain.Results.Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability,
+            string outputJson) => throw new NotSupportedException();
     }
 
     [Theory]

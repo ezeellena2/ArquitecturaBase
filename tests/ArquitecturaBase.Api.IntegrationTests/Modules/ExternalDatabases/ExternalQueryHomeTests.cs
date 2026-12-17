@@ -1,0 +1,212 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using InfrastructureSetup = ArquitecturaBase.Infrastructure.DependencyInjection;
+
+namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
+
+[Collection(ApiTestGroup.Name)]
+public sealed class ExternalQueryHomeTests(ApiFactory factory)
+{
+    private const string Turns = "/api/ai/assistant/turns";
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Both_channels_answer_from_the_verified_connection_without_returning_rows_to_the_provider(bool personal)
+    {
+        var assistant = ApiTestModules.All.SingleOrDefault(m => m.Routes.Contains($"POST {Turns}", StringComparer.Ordinal));
+        Assert.SkipUnless(assistant is not null, "This composition test requires the optional assistant.");
+        var database = factory.NewDatabaseConnectionString("count_home");
+        await ApiFactory.CreateSchemaAsync(database, Ct);
+        using var provider = new QueryProvider();
+        var counter = new QueryReader();
+        var source = Guid.Empty;
+        await using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", database);
+            assistant!.EnableBackgroundProcessing(builder);
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddHttpClient("AiAssistantOpenAI").ConfigurePrimaryHttpMessageHandler(() => provider);
+                services.Replace(ServiceDescriptor.Singleton<IExternalQuerySession>(counter));
+                services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(counter));
+            });
+        });
+        await host.Services.SeedDatabaseAsync(Ct);
+        using var client = host.CreateClient();
+        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        using var current = await client.GetAsync("/api/ai/connection", Ct);
+        using var configured = await client.PutAsJsonAsync("/api/ai/connection", new
+        {
+            requestId = Guid.NewGuid(), provider = "OpenAI", model = "fictional-model", credentialChange = "Replace",
+            apiKey = "fictional-assistant-key", enabled = true, expectedRevision = (await current.ReadJsonAsync()).GetProperty("revision").GetInt64()
+        }, Ct);
+        configured.EnsureSuccessStatusCode();
+        var revision = (await configured.ReadJsonAsync()).GetProperty("connection").GetProperty("revision").GetInt64();
+        var (certificate, key) = TestServerCertificates.Create();
+        using var cert = certificate;
+        using var signingKey = key;
+        using var created = await client.PostAsJsonAsync("/api/external-databases", new
+        {
+            code = "fixture", name = "Test source", password = "fictional", host = "127.0.0.1", port = 14330,
+            databaseName = "fixture", sqlUserName = "reader", tlsMode = "PinnedServerCertificate", isEnabled = true,
+            serverCertificate = Convert.ToBase64String(TestServerCertificates.File(cert))
+        }, Ct);
+        created.EnsureSuccessStatusCode();
+        source = (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+        var path = "/api/external-databases/" + source;
+        using var verified = await client.PostAsync(path + "/test", null, Ct);
+        verified.EnsureSuccessStatusCode();
+        if (personal)
+        {
+            await CheckPersonalAsync(host.Services, provider);
+            return;
+        }
+        Guid? conversationId = null;
+        long? expectedRevision = null;
+        for (var index = 0; index < 2; index++)
+        {
+            var requestId = Guid.NewGuid();
+            using var submitted = await client.PostAsJsonAsync(Turns, new { requestId, conversationId, expectedRevision,
+                question = index == 0 ? "How many people in area 3?" : "And now?",
+                expectedConnectionRevision = revision }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
+            var wait = Stopwatch.StartNew();
+            JsonElement turn;
+            do
+            {
+                await Task.Delay(150, Ct);
+                using var response = await client.GetAsync(Turns + "/" + requestId, Ct);
+                turn = await response.ReadJsonAsync();
+            } while (turn.GetProperty("state").GetString() is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
+            Assert.True(turn.GetProperty("state").GetString() == "completed", $"Observed {counter.Calls} reads. {provider.Trace}");
+            Assert.Equal(index + 1, counter.Calls);
+            conversationId = turn.GetProperty("conversationId").GetGuid();
+            expectedRevision = turn.GetProperty("conversationRevision").GetInt64();
+            Assert.Contains("42", turn.GetProperty("answer").GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("SELECT", turn.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static async Task CheckPersonalAsync(IServiceProvider services, QueryProvider provider)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var employee = await scope.ServiceProvider.GetRequiredService<IUserReader>()
+            .FindByEmailAsync(Email.Create(ApiFactory.AdminEmail).Value, Ct);
+        Assert.NotNull(employee);
+        var context = new AssistantChannelContext("whatsapp-assistant", employee.Id, employee.Id, "es", "UTC",
+            new([], []), [AssistantReadProposal.Reference], [new("assistant_proposal", 2)])
+            { InteractionMode = AssistantInteractionMode.Assistant };
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        var request = new AssistantOperationRequest(Guid.NewGuid(), context, "How many people in area 3?", now, now.AddMinutes(10));
+        var submitted = await scope.ServiceProvider.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct);
+        Assert.True(submitted.IsSuccess, submitted.IsFailure ? submitted.Error.Code : null);
+        var wait = Stopwatch.StartNew();
+        AssistantOperationResponse answer;
+        do
+        {
+            await Task.Delay(150, Ct);
+            await using var poll = services.CreateAsyncScope();
+            var result = await poll.ServiceProvider.GetRequiredService<IAssistantOperations>().GetAsync(context, request.RequestId, Ct);
+            Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+            answer = result.Value;
+        } while (answer.State is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
+        Assert.True(answer.State == "completed", $"{answer.State} {answer.FailureCode} {provider.Trace}");
+        Assert.Contains("42", answer.PersonalAnswer?.Text, StringComparison.Ordinal);
+        Assert.Equal("42", Assert.Single(answer.PersonalAnswer!.Values));
+        var receipt = Assert.IsType<AssistantReadProposal>(answer.Proposal!.Payload);
+        var owner = Assert.Single(scope.ServiceProvider.GetServices<IAssistantCapabilitySource>().OfType<IAssistantPersonalReadSource>());
+        Assert.True(await owner.CanDeliverAsync(context, receipt, Ct));
+        Assert.False(await owner.CanDeliverAsync(context with { SubjectUserId = Guid.NewGuid() }, receipt, Ct));
+        Assert.False(await owner.CanDeliverAsync(context with { ChannelId = "whatsapp-manual", InteractionMode = AssistantInteractionMode.Manual }, receipt, Ct));
+        Assert.False(await owner.CanDeliverAsync(context, receipt with { Revision = receipt.Revision + 1 }, Ct));
+    }
+
+    private sealed class QueryReader : IExternalQuerySession, IExternalDatabaseTester
+    {
+        private ExternalQueryState? captured;
+        public int Calls { get; private set; }
+        public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+
+        public Task<IReadOnlyList<string>?> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+            IReadOnlyList<string> terms, CancellationToken cancellationToken)
+        {
+            Assert.Contains("People", terms);
+            captured = state;
+            return Task.FromResult<IReadOnlyList<string>?>(["dbo.People"]);
+        }
+
+        public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+            IReadOnlyList<string> names, CancellationToken cancellationToken)
+        {
+            Assert.Same(captured, state);
+            Assert.Contains("dbo.People", names);
+            return Task.FromResult<IReadOnlyList<string>?>(["dbo.People (Area int)"]);
+        }
+
+        public Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+            string sql, CancellationToken cancellationToken)
+        {
+            Assert.Same(captured, state);
+            Assert.Contains("Area = 3", sql, StringComparison.Ordinal);
+            Calls++;
+            return Task.FromResult<ExternalQueryResult?>(new(["People"], [[42]], false));
+        }
+    }
+
+    private sealed class QueryProvider : HttpMessageHandler
+    {
+        public string Trace { get; private set; } = "";
+        private int step;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+        {
+            using var json = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(cancellationToken));
+            var root = json.RootElement;
+            var names = root.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();
+            Assert.DoesNotContain("People = 42", root.GetRawText(), StringComparison.Ordinal);
+            Assert.True(step < 6);
+            if (step == 3)
+            {
+                Assert.Contains("How many people in area 3?", root.GetRawText(), StringComparison.Ordinal);
+                Assert.DoesNotContain("connectionId", root.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+            }
+            Trace += string.Join(",", names) + " / ";
+            const string name = "business_query";
+            Assert.Contains(name, names);
+            if (step % 3 != 0) Assert.Single(names);
+            var arguments = (step++ % 3) switch
+            {
+                0 => """{"action":"search","names":["People"],"sql":""}""",
+                1 => """{"action":"describe","names":["dbo.People"],"sql":""}""",
+                _ => """{"action":"query","names":["dbo.People"],"sql":"SELECT COUNT(*) AS People FROM dbo.People WHERE Area = 3"}""",
+            };
+            return Reply(name, arguments);
+        }
+
+        private HttpResponseMessage Reply(string name, string arguments) => new(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new
+            {
+                status = "completed", output = new[] { new { type = "function_call", call_id = name + step, name, arguments, status = "completed" } },
+                usage = new { input_tokens = 10, output_tokens = 2 }
+            })
+        };
+    }
+}

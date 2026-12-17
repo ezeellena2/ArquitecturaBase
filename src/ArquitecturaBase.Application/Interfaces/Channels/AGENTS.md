@@ -2,7 +2,7 @@
 
 Define capacidades que aportan canales opcionales: ingreso por teléfono, entrega y estado de invitaciones, y participantes de un vínculo de número.
 
-IClientCapabilitySource aporta identificadores instalados. Settings los compone fuera del caché y rechaza duplicados. IAssistantCapabilitySource declara capacidades versionadas, permisos por Actor/Subject, presupuesto y codec del dueño. IAssistantCapabilityExecutor ejecuta en aislamiento. Las fuentes locales no guardan ni abren UoW. Una familia externa lista ofertas aprobadas localmente. Su dueño consulta el proveedor por su puerto y tramita cambios de esquema en su caso de uso. El modelo no elige SQL, URLs, identidad ni permisos.
+IClientCapabilitySource aporta identificadores instalados. Settings los compone fuera del caché y rechaza duplicados. IAssistantCapabilitySource declara capacidades versionadas, permisos por Actor/Subject, presupuesto y codec del dueño. IAssistantCapabilityExecutor ejecuta en aislamiento. Las fuentes locales no guardan ni abren UoW. Una familia externa lista ofertas aprobadas localmente. Su dueño consulta el proveedor por su puerto y tramita cambios de esquema en su caso de uso. El modelo nunca elige destino, identidad ni permisos. Sólo en `IAssistantPersonalReadSource` puede proponer una consulta. Su dueño valida la lectura y la revisión. El canal revalida la entrega al titular.
 
 ## Al modificar
 

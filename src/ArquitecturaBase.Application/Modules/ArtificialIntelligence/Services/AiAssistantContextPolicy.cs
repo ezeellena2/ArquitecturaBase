@@ -122,7 +122,17 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             if (mapped.Value.ContentAccess == AiAssistantResponsePolicy.UnavailableAccess) break;
             if (mapped.Value.ContentAccess == "allowed" && (mapped.Value.Answer is not null || mapped.Value.ObservedProposal is not null))
             {
-                history.Add(mapped.Value);
+                // The question can clarify a follow-up. Neither the local answer nor the receipt may leave the app.
+                if (previous.ToolResults.Any(t => t.ToolId == AssistantReadProposal.Reference.Id))
+                {
+                    if (!await guard.CanReadAsync(claim.OwnerUserId, previous.RequiredPermissions, cancellationToken)) break;
+                    history.Add(mapped.Value with
+                    {
+                        ObservedProposal = null, ObservedProposals = [],
+                        Answer = new AiAssistantAnswer("answer", "[business_query]", []),
+                    });
+                }
+                else history.Add(mapped.Value);
                 if (UsedPrivateContext(previous, mapped.Value)) privateTurns.Add(previous.Id);
             }
         }
@@ -160,6 +170,8 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
                 { ValidatedByOwner = true }));
             system += "\n\n" + AssistantTexts.Prompt("Prompt.ExternalToolResults", turn.Culture);
         }
+        if (tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id))
+            system += "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", turn.Culture);
         var request = new LlmConversationRequest(turn.Provider, turn.Model, credential.Value, system, messages, tools, [], null,
             limits.OutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes);
         if (RequestBytes(request) > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;

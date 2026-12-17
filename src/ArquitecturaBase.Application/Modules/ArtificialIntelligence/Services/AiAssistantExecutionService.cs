@@ -84,6 +84,12 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             var actor = await guard.AuthorizeCapturedAsync(profile.ChannelContext, cancellationToken);
             if (actor.IsFailure) return actor.Error;
             var scope = ScopeOf(context);
+            var personal = AssistantReadProposal.Reference;
+            var query = response.ToolCalls.Any(call => call.Name == personal.Id);
+            var querying = context.ObservedTools.Any(t => t.ToolId == personal.Id);
+            if (querying && !query || query && (response.ToolCalls.Count != 1 || context.ToolCalls != 0 && !querying ||
+                context.Attachment is not null || context.Document is not null || scope == ToolScope.External))
+                return AiAssistantErrors.ToolRejected;
             var terminals = response.ToolCalls.Where(t => t.Name is "assistant_answer" or "assistant_proposal").ToArray();
             if (terminals.Length != 0)
             {
@@ -179,6 +185,25 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             }
             finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
             var nextRequest = context.ProviderRequest with { Continuation = response.Continuation, ToolResults = results };
+            if (query)
+            {
+                // Only schema metadata goes back to the model. Finish a data read locally in the same step.
+                if (proposals.LastOrDefault() is not { Payload: AssistantReadProposal receipt } proposal ||
+                    proposal.Capability != personal) return AiAssistantErrors.InvalidOutput;
+                if (fresh[^1].Evidence is { } evidence)
+                {
+                    if (evidence.Rows.Count == 0 || string.IsNullOrWhiteSpace(receipt.LocalAnswer) || receipt.Metadata.Count != 0)
+                        return AiAssistantErrors.InvalidOutput;
+                    var home = profile.ChannelContext.ChannelId == "home";
+                    var completed = context with { Evidences = evidences, ObservedTools = observed,
+                        ToolCalls = context.ToolCalls + 1, ToolBytes = bytes, PreloadedTools = [] };
+                    return new AiAssistantAdvanceResponse(completed,
+                        new AiAssistantAnswer(home ? "answer" : "proposal", receipt.LocalAnswer, [evidence.Id]), fresh, response.Usage)
+                        { Proposal = home ? null : proposal };
+                }
+                nextRequest = nextRequest with { Tools = [nextRequest.Tools.Single(t => t.Name == personal.Id)],
+                    ToolResults = [new(results[0].CallId, personal.Id, JsonSerializer.Serialize(new { metadata = receipt.Metadata }))] };
+            }
             var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope),
                 Evidences = evidences, ObservedTools = observed, Proposals = proposals, ObservedReads = reads,
                 ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [], SkippedCallIds = skipped };
@@ -277,14 +302,15 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         if (Encoding.UTF8.GetByteCount(arguments) > definition.Budget.InputBytes) return AiAssistantErrors.LimitExceeded;
         // The provider has not observed this batch's fresh reads yet. Only prior confirmed steps, or the preloads, may authorize a proposal.
         if (context.ObservedReads.Any(r => r.TurnId != context.Claim.TurnId)) return AiAssistantErrors.ToolRejected;
-        var observedReads = offer is not null ? [] : context.ObservedReads
+        var observedReads = offer is not null || reference == AssistantReadProposal.Reference ? [] : context.ObservedReads
             .Where(read => catalog.Find(read.Capability)?.ExternalToolFamily != true).ToArray();
         var request = new AssistantCapabilityRequest(context.Claim.TurnId, channelContext, reference, arguments, observedReads)
             { Attachment = context.Attachment, Document = context.Document, ExternalTool = offer, ExecutionState = context.CapabilityState };
         var toolName = offer?.Name ?? reference.Id;
         var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
-        var timeoutLimit = TimeSpan.FromSeconds(Math.Min(limits.ToolTimeoutSeconds, definition.Budget.TimeoutSeconds));
+        var timeoutLimit = TimeSpan.FromSeconds(reference == AssistantReadProposal.Reference
+            ? definition.Budget.TimeoutSeconds : Math.Min(limits.ToolTimeoutSeconds, definition.Budget.TimeoutSeconds));
         using var timeout = new CancellationTokenSource(remaining < timeoutLimit ? remaining : timeoutLimit, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var started = timeProvider.GetTimestamp();

@@ -128,8 +128,15 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             definition.RequiredPermissions.Actor.All(actorPermissions.Contains) &&
             definition.RequiredPermissions.Subject.All(subjectPermissions.Contains);
         var offered = selected.Where(Admitted).ToArray();
+        var personal = AssistantReadProposal.Reference;
+        if (offered.Any(d => d.Id == personal.Id) &&
+            (attachment != AssistantAttachmentKind.None ||
+             registry[personal].Source is not IAssistantPersonalReadSource owner || !await owner.IsAvailableAsync(ct)))
+            offered = [.. offered.Where(d => d.Id != personal.Id)];
         var preloaded = preloads.Where(Admitted).ToArray();
-        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions)
+        // The personal reader has its own slot so a full channel keeps forms, catalogs and support.
+        if (offered.Count(definition => !definition.ExternalToolFamily && definition.Id != personal.Id) +
+            context.AllowedTerminals.Count > MaximumDefinitions)
             return AiAssistantErrors.ToolRejected;
         var reserved = offered.Concat(preloaded).ToArray();
         var required = new AssistantPermissionRequirements(

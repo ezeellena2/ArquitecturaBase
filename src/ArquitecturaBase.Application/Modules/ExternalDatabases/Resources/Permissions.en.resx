@@ -20,4 +20,10 @@
   <data name="ServerCertificateNotPinned" xml:space="preserve"><value>Upload a certificate only with the «Pin the server certificate» mode.</value></data>
   <data name="HostNotAllowed" xml:space="preserve"><value>Enter a host allowed by this installation.</value></data>
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Enter a port between {0} and {1}, the tunnel range for this installation.</value></data>
+  <data name="Permission.externaldatabases.query" xml:space="preserve"><value>Query business data</value></data>
+  <data name="PermissionDescription.externaldatabases.query" xml:space="preserve"><value>Read the data available to the external database account from Home and linked WhatsApp.</value></data>
+  <data name="QueryEmpty" xml:space="preserve"><value>No matching records.</value></data>
+  <data name="QueryPartial" xml:space="preserve"><value>Partial result. Narrow your search for more detail.</value></data>
+  <data name="QueryUnavailable" xml:space="preserve"><value>I couldn't verify the result. Try a more specific question.</value></data>
+  <data name="QueryNull" xml:space="preserve"><value>No value</value></data>
 </root>

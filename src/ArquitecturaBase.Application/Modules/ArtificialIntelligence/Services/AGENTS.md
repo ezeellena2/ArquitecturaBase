@@ -1,5 +1,7 @@
 # Services: coordinación del motor y configuración de IA
 
+En lecturas personales, el proveedor sólo recibe metadatos. Terminá el turno con la respuesta local y excluí el resultado del historial del modelo.
+
 [Módulo](../AGENTS.md) y [reglas](../../../../../docs/features/inteligencia-artificial.md).
 
 - Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
