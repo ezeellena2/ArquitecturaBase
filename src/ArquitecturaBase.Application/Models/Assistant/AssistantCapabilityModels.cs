@@ -26,8 +26,6 @@ public sealed record AssistantCapabilityDefinition(
 {
     /// <summary>The owner allows Home, the actor's own conversation without a Subject, to offer it; Home offers nothing else beyond its core queries.</summary>
     public bool OfferedInHome { get; init; }
-    /// <summary>Keep the codec registered for prior seals while excluding the capability from new Home turns.</summary>
-    public bool HomeOfferEnabled { get; init; } = true;
 
     /// <summary>A read family whose specific offers come from its owner and are restricted to Home.</summary>
     public bool ExternalToolFamily { get; init; }
@@ -101,8 +99,6 @@ public sealed record AssistantCapabilityRequest(
 public sealed record AssistantExternalToolOffer(AssistantCapabilityReference Capability, string Name, string Description,
     string InputSchemaJson, string RequiredPermission, string Selection)
 {
-    public bool RequiresExclusiveCall { get; init; }
-    public bool AllowsSameSourceReads { get; init; }
     public override string ToString() => "AssistantExternalToolOffer { Content = [REDACTED] }";
 }
 

@@ -15,28 +15,6 @@ public sealed partial class AiAssistantProviderContractTests
             content = new object[] { new { type = "tool_use", id = "call-select", name = "assistant_proposal", input = JsonSerializer.Deserialize<JsonElement>(arguments) } } });
 
     [Fact]
-    public async Task OpenAI_requires_a_tool_after_reading_without_forcing_an_answer_over_another_read()
-    {
-        using var handler = new RecordingHandler(OpenAiTool, OpenAiTool.Replace("call-1", "call-2", StringComparison.Ordinal));
-        using var http = new HttpClient(handler);
-        var client = Client(AiProvider.OpenAI, http);
-        var request = Request(AiProvider.OpenAI) with
-        {
-            Tools = [new("users.summary", "Read.", EmptySchema), new("assistant_answer", "Answer.", EmptySchema)]
-        };
-        var first = await client.SendAsync(request, Ct);
-        Assert.True(first.IsSuccess);
-        var second = await client.SendAsync(request with
-        {
-            Continuation = first.Value.Continuation,
-            ToolResults = [new("call-1", "users.summary", "{}")]
-        }, Ct);
-        Assert.True(second.IsSuccess);
-        using var body = JsonDocument.Parse(handler.Bodies.Last());
-        Assert.Equal("required", body.RootElement.GetProperty("tool_choice").GetString());
-    }
-
-    [Fact]
     public async Task OpenAI_still_requires_a_tool_after_the_proposal_result_without_forcing_a_particular_action()
     {
         var id = Guid.NewGuid();

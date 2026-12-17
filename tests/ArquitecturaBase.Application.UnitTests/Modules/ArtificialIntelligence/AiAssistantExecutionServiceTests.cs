@@ -186,26 +186,6 @@ public sealed class AiAssistantExecutionServiceTests
         Assert.Equal(["external_a"], host.Queries.ExternalNames);
     }
 
-    [Theory]
-    [InlineData("external_a", "external_b")]
-    [InlineData("external_b", "external_a")]
-    [InlineData("external_a", "external_a")]
-    public async Task An_exclusive_offer_rejects_the_whole_batch_before_dispatch(string first, string second)
-    {
-        var host = new Host();
-        var context = host.WithExternalTools(aliases: ["external_a", "external_b"]);
-        context = context with
-        {
-            ExternalTools = [context.ExternalTools[0] with { RequiresExclusiveCall = true }, context.ExternalTools[1]]
-        };
-
-        var step = await host.Service.AdvanceAsync(context,
-            new("tools", [new("first", first, "{}"), new("second", second, "{}")], "opaque", null), Ct);
-
-        Assert.True(step.IsFailure);
-        Assert.Empty(host.Queries.ExternalNames);
-    }
-
     [Fact]
     public async Task Two_connections_chosen_in_the_same_batch_run_because_neither_saw_the_other_result()
     {
@@ -269,50 +249,6 @@ public sealed class AiAssistantExecutionServiceTests
         var forbidden = await host.Service.AdvanceAsync(read with { Proposals = [proposal] },
             new("tools", [new("select", "assistant_answer", forbiddenArgs)], null, null), Ct);
         Assert.Equal(AiAssistantErrors.ToolRejected, forbidden.Error);
-    }
-
-    [Fact]
-    public async Task A_personal_read_returns_live_evidence_allows_follow_up_and_only_closes_on_a_grounded_answer()
-    {
-        var host = new Host();
-        var initial = host.Context();
-        var read = AssistantReadProposal.Reference;
-        var channel = initial.ExecutionProfile!.ChannelContext with
-        {
-            ChannelId = "personal", SubjectUserId = host.UserId, InteractionMode = AssistantInteractionMode.Assistant,
-            AllowedCapabilities = [read, new("draft.note", 1)], AllowedTerminals = [new("assistant_proposal", 2)]
-        };
-        var context = initial with
-        {
-            Turn = initial.Turn with { ChannelId = channel.ChannelId },
-            ExecutionProfile = initial.ExecutionProfile with { ChannelContext = channel },
-            ProviderRequest = initial.ProviderRequest with
-            {
-                Tools = [new(read.Id, "Query", EmptySchema), new("draft.note", "Write", EmptySchema), new("assistant_proposal", "Select", EmptySchema)]
-            }
-        };
-        var mixed = await host.Service.AdvanceAsync(context, new("tools", [new("q", read.Id, "{}"), new("a", "draft.note", "{}")], null, null), Ct);
-        Assert.True(mixed.IsFailure);
-        var first = await host.Service.AdvanceAsync(context, new("tools", [new("one", read.Id, "{}")], null, null), Ct);
-        Assert.True(first.IsSuccess);
-        var next = first.Value.Context;
-        var result = Assert.Single(next.ProviderRequest.ToolResults).ResultJson;
-        Assert.Contains("external-untrusted", result);
-        Assert.Contains("GRAIN", result);
-        Assert.DoesNotContain("private-selection", result);
-        Assert.Equal([read.Id, "assistant_answer"], next.ProviderRequest.Tools.Select(t => t.Name));
-        Assert.True((await host.Service.AdvanceAsync(next, new("tools", [new("action", "draft.note", "{}")], null, null), Ct)).IsFailure);
-        var second = await host.Service.AdvanceAsync(next, new("tools", [new("two", read.Id, "{}")], null, null), Ct);
-        Assert.True(second.IsSuccess);
-        var ready = second.Value.Context;
-        Assert.Equal(2, ready.Evidences.Count);
-        var args = $$"""{"kind":"answer","text":"Item 10 is GRAIN.","evidenceIds":["{{ready.Evidences[1].Id}}"],"proposalId":null}""";
-        var invalid = args.Replace(ready.Evidences[1].Id.ToString(), Guid.NewGuid().ToString(), StringComparison.Ordinal);
-        Assert.True((await host.Service.AdvanceAsync(ready, new("tools", [new("bad", "assistant_answer", invalid)], null, null), Ct)).IsFailure);
-        var done = await host.Service.AdvanceAsync(ready, new("tools", [new("end", "assistant_answer", args)], null, null), Ct);
-        Assert.True(done.IsSuccess);
-        Assert.Equal("Item 10 is GRAIN.", done.Value.Answer!.Text);
-        Assert.Equal(ready.Proposals[^1].Id, done.Value.Proposal!.Id);
     }
 
     private sealed class Host
@@ -396,17 +332,9 @@ public sealed class AiAssistantExecutionServiceTests
             AssistantCapabilityKind.Read, "summary", EmptySchema, SystemQueryCapabilityCodec.OutputSchemaJson,
             new(["users.read"], []), new(4096, 16384, 50, 5)),
             PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true },
-            PreparedAssistantCapabilitySource.Definition(AssistantReadProposal.Reference.Id, kind: AssistantCapabilityKind.Proposal),
             PreparedAssistantCapabilitySource.Definition("draft.note", kind: AssistantCapabilityKind.Proposal)];
         public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
         {
-            if (request.Capability == AssistantReadProposal.Reference)
-            {
-                var observed = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
-                    new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc), 1, null, [], [new(null, [new("Item", "GRAIN")])]);
-                return Task.FromResult<Result<AssistantCapabilityResponse>>(new AssistantCapabilityResponse("complete",
-                    new AssistantReadProposal("private-selection", "read_records", "{}"), [observed], 1));
-            }
             if (request.ExternalTool is not null)
             {
                 ExternalCalls++;
@@ -438,7 +366,6 @@ public sealed class AiAssistantExecutionServiceTests
         public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) => capability.Id switch
         {
             "users.summary" => SystemQueryCapabilityCodec.ParseOutput(capability, outputJson, Definitions, "complete", "notConnected"),
-            "business.propose-read" => JsonSerializer.Deserialize<AssistantReadProposal>(outputJson, AiAssistantResponsePolicy.JsonOptions)!,
             "external.family" => JsonSerializer.Deserialize<FictionalExternalPayload>(outputJson, AiAssistantResponsePolicy.JsonOptions)!,
             _ => JsonSerializer.Deserialize<FictionalAssistantProposalPayload>(outputJson, AiAssistantResponsePolicy.JsonOptions)!
         };

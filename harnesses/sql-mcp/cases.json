@@ -1,8 +1,0 @@
-[
-  {"id":"total","question":"¿Cuántos clientes tenemos?","request":{"entity":"Clientes","operation":"count"},"expected":5},
-  {"id":"zone","question":"¿Cuántos clientes tenemos en la zona 3?","request":{"entity":"Clientes","operation":"count","field":"Zona","value":3},"expected":2},
-  {"id":"absent","question":"¿Cuántos clientes tiene el vendedor 15?","request":{"entity":"Clientes","operation":"count","field":"Vendedor","value":15},"expected":0},
-  {"id":"zero-code","question":"¿Cuántos clientes tiene el vendedor 0?","request":{"entity":"Clientes","operation":"count","field":"Vendedor","value":0},"expected":1},
-  {"id":"sales","question":"¿Cuánto se facturó por vendedor el último mes?","expected":"clarify"},
-  {"id":"inactive","question":"¿Qué clientes dejaron de comprar hace más de 90 días?","expected":"clarify"}
-]

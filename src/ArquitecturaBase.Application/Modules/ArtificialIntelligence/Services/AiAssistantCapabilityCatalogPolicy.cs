@@ -29,8 +29,7 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             .ThenBy(definition => definition.Version).ToArray();
         highest = Definitions.GroupBy(definition => definition.Id, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Max(definition => definition.Version), StringComparer.Ordinal);
-        OfferedInHome = Definitions.Where(definition => definition.OfferedInHome && definition.HomeOfferEnabled &&
-                definition.RequiredPermissions.Subject.Count == 0)
+        OfferedInHome = Definitions.Where(definition => definition.OfferedInHome && definition.RequiredPermissions.Subject.Count == 0)
             .Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)).ToArray();
     }
 
@@ -130,10 +129,7 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             definition.RequiredPermissions.Subject.All(subjectPermissions.Contains);
         var offered = selected.Where(Admitted).ToArray();
         var preloaded = preloads.Where(Admitted).ToArray();
-        // A personal read is resolved by its owner only after selection. Keep every existing slot, including support.
-        var personalSlot = context.ActorUserId == context.SubjectUserId && attachment == AssistantAttachmentKind.None &&
-            context.AllowedCapabilities.Contains(AssistantReadProposal.Reference) ? 1 : 0;
-        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions + personalSlot)
+        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions)
             return AiAssistantErrors.ToolRejected;
         var reserved = offered.Concat(preloaded).ToArray();
         var required = new AssistantPermissionRequirements(

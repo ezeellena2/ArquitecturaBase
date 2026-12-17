@@ -69,8 +69,6 @@ public sealed partial class AiAssistantContextPolicyTests
 
     [Theory]
     [InlineData("external", true)]
-    [InlineData("same local publication", true)]
-    [InlineData("changed local publication", true)]
     [InlineData("ordinary", true)]
     [InlineData("sensitive read", false)]
     [InlineData("inherited private history", false)]
@@ -82,17 +80,14 @@ public sealed partial class AiAssistantContextPolicyTests
         var source = new PreparedAssistantCapabilitySource([.. HomeQueryIds.Select(id => PreparedAssistantCapabilitySource.Definition(id)), family]);
         var offer = new AssistantExternalToolOffer(new(family.Id, family.Version), "opaque_123", "Read the public catalog.",
             family.InputSchemaJson, "catalog.read", "owner-only-selection");
-        if (previous.Contains("local publication", StringComparison.Ordinal))
-            offer = offer with { RequiresExclusiveCall = true, AllowsSameSourceReads = true };
-        source.ExternalTools = previous == "same local publication"
-            ? [offer, offer with { Name = "aggregate_123" }] : [offer];
+        source.ExternalTools = [offer];
         var host = new Host("en", sources: [source]);
         host.Permissions.Permissions[host.UserId] = [ArtificialIntelligencePermissions.AssistantUse, offer.RequiredPermission];
         var connection = await new ConnectionReader().FindAsync(ct);
         var captured = await host.Guard.CaptureHomeProfileAsync(connection, host.UserId, "en", "UTC", AssistantAttachmentKind.None, ct);
         Assert.True(captured.IsSuccess);
         Assert.Contains(offer.RequiredPermission, captured.Value.ChannelContext.RequiredPermissions.Actor);
-        Assert.Contains(AiAssistantCapabilityCatalogPolicy.Reserve(offer), captured.Value.ExternalTools!);
+        Assert.Equal(AiAssistantCapabilityCatalogPolicy.Reserve(offer), Assert.Single(captured.Value.ExternalTools!));
         var current = host.Reader.Row with { ExecutionProfileJson = JsonSerializer.Serialize(captured.Value, AiAssistantResponsePolicy.JsonOptions) };
         host.Reader.Row = current;
         host.Protector.Contents["earlier-question"] = "Earlier question";
@@ -109,15 +104,9 @@ public sealed partial class AiAssistantContextPolicyTests
             {
                 Id = Guid.NewGuid(), Ordinal = 2, State = AiAssistantTurnState.Completed, ProtectedQuestion = "earlier-question",
                 ProtectedAnswer = "earlier-answer",
-                ExecutionProfileJson = previous == "changed local publication"
-                    ? JsonSerializer.Serialize(captured.Value with
-                    {
-                        ExternalTools = [AiAssistantCapabilityCatalogPolicy.Reserve(offer with { Selection = "old" })]
-                    }, AiAssistantResponsePolicy.JsonOptions)
-                    : current.ExecutionProfileJson,
                 ToolResults = previous switch
                 {
-                    "external" or "same local publication" or "changed local publication" => [new(1, family.Id, family.Version, "unread-external")],
+                    "external" => [new(1, family.Id, family.Version, "unread-external")],
                     "sensitive read" => [new(1, "users.summary", 1, "unread-internal")],
                     _ => []
                 }
@@ -128,14 +117,8 @@ public sealed partial class AiAssistantContextPolicyTests
         Assert.True(prepared.IsSuccess);
         var request = prepared.Value.ProviderRequest;
         Assert.DoesNotContain(request.Tools, tool => tool.Name == family.Id);
-        if (previous is "external" or "changed local publication") Assert.Single(request.Messages);
+        if (previous == "external") Assert.Single(request.Messages);
         else Assert.Contains(request.Messages, message => message.Text == "Earlier answer");
-        if (previous == "same local publication")
-        {
-            Assert.Contains(request.Messages, message => message.Text == "Earlier question");
-            Assert.Contains(request.Tools, tool => tool.Name == "aggregate_123");
-            Assert.All(request.Tools, tool => Assert.True(tool.Name == offer.Name || tool.Name is "aggregate_123" or "assistant_answer"));
-        }
         if (expectedOffer)
         {
             var external = Assert.Single(request.Tools, tool => tool.Name == offer.Name);

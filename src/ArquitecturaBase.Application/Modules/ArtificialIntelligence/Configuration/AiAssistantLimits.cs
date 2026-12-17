@@ -21,7 +21,6 @@ public sealed record AiAssistantLimits
     public int ProviderResponseBytes { get; init; } = 262144;
     public int ContinuationBytes { get; init; } = 131072;
     public int ToolTimeoutSeconds { get; init; } = 5;
-    public int ExclusiveToolTimeoutSeconds { get; init; } = 25;
     public int ProviderTimeoutSeconds { get; init; } = 30;
     public int RunningSeconds { get; init; } = 90;
     public int PendingSeconds { get; init; } = 120;

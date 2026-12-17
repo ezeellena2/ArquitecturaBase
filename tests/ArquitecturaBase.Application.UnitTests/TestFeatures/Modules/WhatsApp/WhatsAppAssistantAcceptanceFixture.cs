@@ -44,7 +44,7 @@ internal static class WhatsAppAssistantAcceptanceFixture
         IWhatsAppAssistantHistoryReader? history = null) =>
         new(agents ?? host.Agents, history ?? new FakeWhatsAppAssistantHistoryReader(),
             new(host.Conversation, new WhatsAppFormActionPolicy(host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true),
-                host.Context.Clock), host.Context.Clock), host.Conversation, host.Requests, host.Messages, host.Context.Clock, host.Context.Capabilities);
+                host.Context.Clock), host.Context.Clock), host.Conversation, host.Requests, host.Messages, host.Context.Clock);
     public static WhatsAppAssistantAcceptancePolicy Create(WhatsAppAssistantSuggestionFixture host, WhatsAppFormSendPolicy? shared = null)
     {
         var sending = shared ?? CreateSending(host);

@@ -27,11 +27,10 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
             }).ToArray();
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.openai.com/v1/responses"));
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
-            // After a read the engine needs another call or a terminal with evidence. Free text cannot close the turn.
+            // Proposal channels cannot consume free text. Require a tool without choosing the action for the model.
             object? choice = request.PreferredToolName is { } preferred
                 ? new { type = "function", name = LlmConversationHttpTransport.PreferredToolName(names, preferred) }
-                : request.Tools.Any(tool => tool.Name == "assistant_proposal" ||
-                    request.ToolResults.Count > 0 && tool.Name == "assistant_answer") ? "required" : null;
+                : request.Tools.Any(tool => tool.Name == "assistant_proposal") ? "required" : null;
             message.Content = choice is not null
                 ? JsonContent.Create(new
                 {

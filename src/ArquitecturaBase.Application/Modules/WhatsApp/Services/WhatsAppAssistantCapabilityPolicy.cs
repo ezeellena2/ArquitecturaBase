@@ -18,14 +18,6 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
     private const string FormsPrefix = "forms.";
     private HashSet<AssistantCapabilityReference>? declared;
 
-    public IAssistantPersonalReadSource? PersonalReads =>
-        sources.OfType<IAssistantPersonalReadSource>().SingleOrDefault(source => source.PersonalReadsEnabled);
-
-    public AssistantPermissionRequirements? ReadPermissions => PersonalReads?.Definitions
-        .SingleOrDefault(definition => definition.Id == AssistantReadProposal.Reference.Id &&
-            definition.Version == AssistantReadProposal.Reference.Version && definition.Kind == AssistantCapabilityKind.Proposal &&
-            definition.RequiredPermissions is { Actor.Count: > 0, Subject.Count: > 0 })?.RequiredPermissions;
-
     /// <summary>A conversation's context: with the agent's capabilities when one is saved, and only what is installed.</summary>
     public async Task<AssistantChannelContext> ForConversationAsync(
         AssistantChannelContext context,

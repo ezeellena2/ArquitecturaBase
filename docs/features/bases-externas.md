@@ -1,7 +1,5 @@
 # Bases externas
 
-El [piloto de consultas con Microsoft DAB](sql-mcp-server.md) permite un conteo en Inicio sobre una fuente publicada para la instalación. Probar la conexión no publica tablas. Habilitar el conteo exige configuración y permiso específico.
-
 **Administración › Configuración › Bases externas** administra las conexiones SQL Server de una instalación.
 El módulo se habilita con `Modules:ExternalDatabases:Enabled`. La presentación publica `external-databases`
 al habilitarlo. `externaldatabases.read` permite ver las conexiones. `externaldatabases.manage` incluye

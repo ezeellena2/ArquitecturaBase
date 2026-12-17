@@ -1,8 +1,10 @@
 # ADR 0052 · Piloto de SQL MCP Server con fuentes de lectura aprobadas
 
+**Retirada el 17/12/2026.** La API dejó de ejecutar SQL MCP por consulta. Se retiraron la imagen de DAB integrada, el laboratorio y los caminos específicos de Inicio y WhatsApp. La conexión a SQL Server por túnel y [Conexiones MCP](../features/mcp.md) son independientes y se conservan. La implementación anterior se puede consultar en `a0d7ae68c`. El resto del documento registra el diseño histórico.
+
 ## Ampliación del 17/12/2026
 
-La [publicación de lectura](../features/sql-mcp-server.md) con entidades reemplaza el límite inicial de una tabla al activar explícitamente ese modo. Requiere el permiso independiente `externaldatabases.query`. Los campos viajan al proveedor. El descubrimiento enumera la proyección de DAB sellada por la instalación. Es metadato publicado y no garantiza que la tabla esté disponible. Cada lectura o agregado inicia DAB con la tabla elegida, sin cargar todo el esquema. El cliente valida el vocabulario de filtros, el tamaño y la proyección de salida. Las consultas y los parámetros se resuelven en DAB.
+La publicación de lectura con entidades reemplaza el límite inicial de una tabla al activar explícitamente ese modo. Requiere el permiso independiente `externaldatabases.query`. Los campos viajan al proveedor. El descubrimiento enumera la proyección de DAB sellada por la instalación. Es metadato publicado y no garantiza que la tabla esté disponible. Cada lectura o agregado inicia DAB con la tabla elegida, sin cargar todo el esquema. El cliente valida el vocabulario de filtros, el tamaño y la proyección de salida. Las consultas y los parámetros se resuelven en DAB.
 
 La excepción a la tanda única se limita al mismo recurso local, permiso, revisión y selección de la oferta exclusiva. No se puede continuar en otro servidor remoto ni iniciar una propuesta a partir de esas filas. En WhatsApp el usuario vinculado puede recibir una lectura propia si la instalación la habilita. El catálogo y el transporte reservan una plaza adicional para la propuesta personal. La consulta se ejecuta después de elegir una única propuesta, se comprueban permisos y revisión nuevamente y el canal conserva sus límites.
 

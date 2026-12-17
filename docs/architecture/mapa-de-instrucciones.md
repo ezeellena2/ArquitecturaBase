@@ -25,7 +25,6 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`docs/marketing-automation/`](../marketing-automation/AGENTS.md) | Relevamiento, propuesta técnica y material comercial para el piloto de automatización. |
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
 | [`harnesses/notifications/`](../../harnesses/notifications/AGENTS.md) | Cobertura del diseño de Notificaciones y recorridos del visor exportado. Sin ejecución del producto. |
-| [`harnesses/sql-mcp/`](../../harnesses/sql-mcp/AGENTS.md) | SQL Server efímero, controles de conteo y validación del contrato de SQL MCP Server. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |
 | [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | `OpenIdPrincipalFactory` transforma los datos de Application en el principal y destinos de claims que usa OpenIddict. |
 | [`src/ArquitecturaBase.Api/Authorization/`](../../src/ArquitecturaBase.Api/Authorization/AGENTS.md) | Los atributos `HasPermission` y `HasAnyPermission`, el proveedor de políticas y el handler conectan permisos simples u OR con el mismo servicio de permisos. |
@@ -135,10 +134,8 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api.IntegrationTests/TestFeatures/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Arca/AGENTS.md) | Escenario de persistencia y dobles de ARCA, sin red. |
 | [ArchitectureTests/Modules/Arca](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Arca/AGENTS.md) | Frontera entre familias: cada una usa sólo `Connection`; dueño y prefijos de los locks. |
 | [Domain/Modules/ExternalDatabases](../../src/ArquitecturaBase.Domain/Modules/ExternalDatabases/AGENTS.md) | Modelo, estados de prueba y permisos de Bases externas. |
-| [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Casos de uso, permisos y lecturas exclusivas en Inicio y propuesta de lectura personal. |
-| [Application.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Application.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Validación de catálogo, proyecciones y filtros de lectura. |
-| [ArchitectureTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.ArchitectureTests/Modules/ExternalDatabases/AGENTS.md) | Puertos de lectura del catálogo, conteo y páginas de SQL MCP. |
-| [Infrastructure/Modules/ExternalDatabases](../../src/ArquitecturaBase.Infrastructure/Modules/ExternalDatabases/AGENTS.md) | Persistencia, política de destino, anillo propio, SqlClient y SQL MCP de lectura. |
+| [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Casos de uso, contratos y catálogo de permisos de Bases externas. |
+| [Infrastructure/Modules/ExternalDatabases](../../src/ArquitecturaBase.Infrastructure/Modules/ExternalDatabases/AGENTS.md) | Persistencia, política de destino, anillo propio y adaptador SqlClient. |
 | [Api/Modules/ExternalDatabases](../../src/ArquitecturaBase.Api/Modules/ExternalDatabases/AGENTS.md) | Rutas MVC, contratos y límite de pruebas por operador. |
 | [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |
 | [Api.IntegrationTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/AGENTS.md) | Inventario, autorización, persistencia y prueba descartable de SQL Server. |

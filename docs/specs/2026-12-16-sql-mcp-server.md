@@ -1,6 +1,6 @@
 # Especificación del piloto de SQL MCP Server
 
-**Estado** · Diseño inicial del 16/12/2026. Para el piloto implementado el 17/12/2026 prevalecen el ADR y la ficha funcional. [ADR 0052](../decisions/0052-piloto-sql-mcp-server.md) · [Ficha funcional](../features/sql-mcp-server.md) · [Plan](../plans/2026-10-21-casos-del-asistente.md#piloto-sql-mcp-server).
+**Estado** · Piloto retirado el 17/12/2026. Se conserva el diseño inicial como referencia histórica del [ADR 0052](../decisions/0052-piloto-sql-mcp-server.md).
 
 ## Pregunta que decide el piloto
 
@@ -29,7 +29,7 @@ Los topes de salida no acotan el trabajo en SQL Server. Mantener tiempos de espe
 
 ## Prueba del contrato de conteo del 17/12/2026
 
-El [laboratorio reproducible](../../harnesses/sql-mcp/README.md) usa una segunda configuración aislada con cinco clientes ficticios. No se asume que una columna llamada `Privado` exista en una base comercial. Se creó para comprobar el efecto de otorgar SELECT solo en las otras columnas. Con DAB 2.1.7 la inicialización de la tabla falló al inspeccionar el esquema por falta de permiso sobre esa columna. El permiso de DAB para incluir tres campos no bastó. Una vista del origen con esos tres campos y una clave explícita permitió iniciar con SELECT únicamente en la vista. Si el esquema de una tabla exige más acceso del autorizado, descartarla o publicar una vista aprobada. Evitar ampliar los permisos del usuario SQL como solución automática.
+El laboratorio histórico de `a0d7ae68c` usa una segunda configuración aislada con cinco clientes ficticios. No se asume que una columna llamada `Privado` exista en una base comercial. Se creó para comprobar el efecto de otorgar SELECT solo en las otras columnas. Con DAB 2.1.7 la inicialización de la tabla falló al inspeccionar el esquema por falta de permiso sobre esa columna. El permiso de DAB para incluir tres campos no bastó. Una vista del origen con esos tres campos y una clave explícita permitió iniciar con SELECT únicamente en la vista. Si el esquema de una tabla exige más acceso del autorizado, descartarla o publicar una vista aprobada. Evitar ampliar los permisos del usuario SQL como solución automática.
 
 Las tres herramientas nativas incluyen arreglos u objetos en sus entradas. En particular, `describe_entities` ofrece `entities`, `read_records` ofrece `orderby` y `aggregate_records` ofrece `groupby` y `having`. El ensayo verifica esas formas contra el servidor. Los [tests del contrato plano](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Mcp/McpToolSchemaTests.cs) reproducen esos fragmentos. El cliente del laboratorio expone al proveedor solo una opción de conteo y una de aclaración. La lectura invoca una sola vez `aggregate_records`. Se comprueban la entidad, la ausencia de otras filas o páginas, el tipo y el signo del conteo antes de mostrarlo.
 

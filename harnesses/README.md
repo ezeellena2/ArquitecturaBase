@@ -22,8 +22,6 @@ el acceso/cupo que corresponda a su CLI; `-DryRun` y `-Engine none` no llaman a 
 
 El [control de Notificaciones](notifications/README.md) revisa la matriz de aceptación y los recorridos del visor local sin agente ni credenciales.
 
-El [laboratorio de SQL MCP Server](sql-mcp/README.md) prueba conteos con datos ficticios. Permite ejecutar controles sin red, probar DAB contra SQL Server efímero o pedir al modelo de OpenAI de la instalación que proponga la operación.
-
 ## Primera prueba, sin agente
 
 Desde la raíz del backend, en PowerShell:

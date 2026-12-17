@@ -2,7 +2,7 @@
 
 [Ver la prueba posterior con tres tablas sin relaciones configuradas](#segunda-prueba-con-tres-tablas-y-sin-relaciones-configuradas).
 
-[Ver la prueba de movimientos comerciales](#movimientos-comerciales) · [Repetir el ensayo](../guides/probar-sql-mcp-server.md) · [Especificación](../specs/2026-12-16-sql-mcp-server.md)
+[Ver la prueba de movimientos comerciales](#movimientos-comerciales) · Laboratorio histórico en `a0d7ae68c` · [Especificación](../specs/2026-12-16-sql-mcp-server.md)
 
 Prueba exploratoria del 16/12/2026. [Pedido para evaluar el caso multitenant](2026-12-16-prompt-evaluar-sql-mcp-multitenant.md).
 
@@ -108,7 +108,7 @@ El control independiente cruzó `Clientes.zona` con `zonas.codigo` y `Clientes.v
 
 **Corrida de referencia del 16/12/2026.** Ninguna de las cuatro preguntas quedó resuelta como informe comercial verificable. El ranking coincidió aritméticamente con el filtro que eligió el modelo, dos respuestas pidieron fechas y una se detuvo por restricciones del laboratorio.
 
-Se publicaron seis entidades con nombres físicos en SQL MCP Server 2.1.7. Se limitaron las columnas a códigos y campos necesarios del padrón de clientes, vendedores, artículos, tipos de comprobante, cabeceras y líneas. Sin relaciones configuradas, ejemplos ni reglas de negocio. Cada pregunta literal de la [receta](../guides/probar-sql-mcp-server.md) inició una conversación independiente con `gpt-6.1-sol`. No se proporcionó una fecha de referencia. Se admitieron doce rondas y hasta 350 tokens de salida por generación. El control SQL nunca se pasó al modelo.
+Se publicaron seis entidades con nombres físicos en SQL MCP Server 2.1.7. Se limitaron las columnas a códigos y campos necesarios del padrón de clientes, vendedores, artículos, tipos de comprobante, cabeceras y líneas. Sin relaciones configuradas, ejemplos ni reglas de negocio. Cada pregunta literal de la receta histórica de `a0d7ae68c` inició una conversación independiente con `gpt-6.1-sol`. No se proporcionó una fecha de referencia. Se admitieron doce rondas y hasta 350 tokens de salida por generación. El control SQL nunca se pasó al modelo.
 
 | Pedido | Rondas | Observación y dictamen |
 |---|---:|---|
@@ -129,7 +129,7 @@ Las cuatro preguntas comerciales tomaron siete, cuatro, seis y tres rondas, resp
 
 ## Laboratorio con datos ficticios del 17/12/2026
 
-Se probó [otro recorrido](../../harnesses/sql-mcp/README.md) con SQL Server efímero y la conexión OpenAI configurada en ArquitecturaBase. El proveedor pudo proponer solo un conteo de clientes o una aclaración. Recibió las definiciones de ambas herramientas y una pregunta por vez, sin controles ni filas. El adaptador compuso el filtro y usó DAB 2.1.7 para calcular el resultado. Las condiciones difieren de la prueba libre de movimientos.
+Se probó otro recorrido en el laboratorio retirado con SQL Server efímero y la conexión OpenAI configurada en ArquitecturaBase. El proveedor pudo proponer solo un conteo de clientes o una aclaración. Recibió las definiciones de ambas herramientas y una pregunta por vez, sin controles ni filas. El adaptador compuso el filtro y usó DAB 2.1.7 para calcular el resultado. Las condiciones difieren de la prueba libre de movimientos.
 
 | Caso | Sin proveedor | Con OpenAI |
 |---|---|---|

@@ -26,7 +26,6 @@ public sealed class AiAssistantOptions
             && limits.ToolAggregateBytes <= 65536 && limits.OutputTokens is > 0 and <= 4096
             && limits.ProviderResponseBytes is > 0 and <= 262144 && limits.ContinuationBytes is > 0 and <= 131072
             && limits.ToolTimeoutSeconds is > 0 and <= 5 && limits.ProviderTimeoutSeconds is > 0 and <= 30
-            && limits.ExclusiveToolTimeoutSeconds is > 0 and <= 25
             && limits.RunningSeconds is > 0 and <= 90 && limits.PendingSeconds is > 0 and <= 120
             && limits.LeaseGraceSeconds is > 0 and <= 15
             && limits.PendingCapacity is > 0 and <= 50 && limits.RunningCapacity is > 0 and <= 4
