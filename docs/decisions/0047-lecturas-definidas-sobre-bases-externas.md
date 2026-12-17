@@ -2,6 +2,8 @@
 
 ## Estado
 
+Desde el 17/12/2026 esta propuesta queda para catálogos. Para el asistente rige la enmienda del [ADR 0041](0041-bases-externas-de-solo-lectura-por-tunel.md).
+
 **Propuesta**, 2026-12-13. Sale de la [hoja de ruta de catálogos](../plans/2026-10-21-catalogos-con-origenes-externos.md#origen-base-externa-bx-2026-12-13)
 (BX, AB-351) y de las [consultas a la base de la empresa](../plans/2026-10-21-casos-del-asistente.md#consultas-a-la-base-de-la-empresa-cq-2026-12-13)
 (CQ, AB-352). Completa el punto 6 del [ADR 0041](0041-bases-externas-de-solo-lectura-por-tunel.md): el primer consumidor

@@ -162,3 +162,5 @@ entorno sólo la acepta al crearlo: restringirla es mudar la instalación a un e
 titular decidió hacerlo antes de que una instalación conecte su primera base externa real, junto con la prueba del túnel
 real. El diseño está en [salida de red restringida](../specs/2026-12-13-salida-de-red-restringida-design.md) y las
 tareas, en la [sección 10 del plan](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#10-salida-de-red-restringida-antes-de-la-primera-base-externa).
+
+**Enmienda del 17/12/2026, AB-352.** El primer consumidor del punto 6 es el motor de IA. La capacidad de [consultas personales](../features/bases-externas.md#consultas-personales) usa el conector verificado y el túnel existente. La aplicación limita el SQL generado mediante ScriptDom y la cuenta de solo lectura. La migración de red AB-357 sigue pendiente por separado para la instalación con túnel existente. El riesgo de red del punto 5 subsiste.

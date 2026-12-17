@@ -1,6 +1,6 @@
 # Bases externas
 
-**Administración › Configuración › Bases externas** administra las conexiones SQL Server de una instalación.
+**Administración › Integraciones › Bases externas** administra las conexiones SQL Server de una instalación.
 El módulo se habilita con `Modules:ExternalDatabases:Enabled`. La presentación publica `external-databases`
 al habilitarlo. `externaldatabases.read` permite ver las conexiones. `externaldatabases.manage` incluye
 ese permiso y permite guardar, probar y eliminar.
@@ -33,10 +33,20 @@ vence a las 24 horas: lo que lea datos por la conexión exige una prueba vigente
 La prueba no ve lo otorgado a `public` sobre objetos del sistema de SQL Server: un permiso así, que SQL Server no
 da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 
+## Consultas personales
+
+Con una sola conexión activa probada con éxito, `externaldatabases.query` permite preguntar desde Inicio y desde WhatsApp automático con la cuenta vinculada y un agente que admita redactar respuestas. Administrar conexiones y leer datos son permisos independientes. Quien pueda consultar tiene el alcance de lectura de la cuenta SQL. Con varias conexiones activas el motor evita elegir una por su cuenta. Si venció la prueba, vuelve a comprobar los permisos al iniciar la consulta.
+
+El proveedor propone términos, recibe nombres de tablas y descripciones bajo demanda y propone una lectura. El conector valida una única sentencia SELECT contra objetos descritos en ese turno. La aplicación arma el texto, indica recortes y excluye los resultados de las siguientes llamadas al proveedor. La consulta termina el turno. Los formularios y catálogos conservan su recorrido.
+
+El motor verifica la cuenta y la revisión de la conexión. WhatsApp vuelve a comprobarlas al encolar y antes del envío. El cuerpo de esa respuesta queda fuera de la bandeja de operadores y del historial para la IA.
+
+## Red
+
 **La red de la instalación.** Una instalación conecta su primera base externa real sólo con la salida de red de su Api
 restringida: sin redes privadas ni direcciones link-local. El servidor que tiene la clave del certificado fijo todavía
 puede desviar la conexión hacia otra dirección, y la red es la que lo contiene (ADR 0041, punto 5). Restringirla exige
-un entorno de Azure nuevo para la instalación, por eso se hace junto con la prueba del primer túnel real
+un entorno de Azure nuevo para la instalación, la migración de la instalación con túnel existente se sigue por separado
 ([diseño](../specs/2026-12-13-salida-de-red-restringida-design.md),
 [AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)).
 

@@ -475,6 +475,8 @@ Imágenes para quien programa: `.artifacts/antigravity/etapa-{2,3,4}-*/tableros/
 
 ## 10. Salida de red restringida antes de la primera base externa
 
+Actualización del 17/12/2026. Para la instalación con túnel existente, AB-357 se sigue por separado según la enmienda al [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
+
 Del 2026-12-13 ([AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Es lo que quedó del paso 8 de la
 [revisión integral](../reviews/2026-12-12-claude-revision-integral.md) después del certificado fijo: restringir la
 salida de red de la Api y probar un túnel real. Diseño:
