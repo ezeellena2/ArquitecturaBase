@@ -621,14 +621,16 @@ Rutas relativas a `../ArquitecturaBaseFront/src/`.
 | Contratación | Camino de texto | Fuente de costos y condición para habilitar |
 | --- | --- | --- |
 | OpenAI directo | Responses existente | Proyecto exclusivo con lectura de costos |
-| OpenRouter con créditos | Conector OpenAICompatible, base HTTPS oficial y modelo del catálogo | Analytics del workspace. Verificar GET de modelos, herramientas, respuesta y límites. No reenviar clave de OpenAI |
+| OpenRouter con créditos | Proveedor OpenRouter de destino fijo, adaptador Chat Completions compartido y catálogo público | Analytics del workspace. Verificar GET de modelos, herramientas, respuesta y límites. No reenviar clave de OpenAI |
 | Claude directo | Anthropic Messages existente | Adaptar el reporte de Anthropic sólo con desglose comprobado por empresa |
 | Gemini directo | generateContent existente | Validar el proyecto y el alcance de facturación de Google Cloud |
 | DeepSeek y Qwen directos | DeepSeek y Alibaba Model Studio existentes | Confirmar primero reporte económico por instalación. Un saldo global resulta insuficiente |
 | Grok y Kimi directos | Ensayar Chat Completions compatible con cada host | Evaluar API de costos de xAI o Moonshot con credenciales independientes |
 | Llama y Hermes | Según el alojamiento, compatible o vía OpenRouter | El operador de la infraestructura determina el gasto. Sin una fuente fiable mantener estimación etiquetada |
 
-- [ ] Revisar `docs/guides/configurar-ia.md`, ADR 0046, `Providers/ChatCompletions/` y `AiSettingsPage.tsx`. Probar en Dev primero con el conector compatible. Conservar revisión, cifrado por destino, cuotas, validación de herramientas y reintentos actuales. Separar los perfiles de audio y documentos de la aptitud para texto.
+- [x] Revisar `docs/guides/configurar-ia.md`, ADR 0046, `Providers/ChatCompletions/` y `AiSettingsPage.tsx`. El proveedor OpenRouter usa el protocolo existente y un destino fijo propio. El contrato sintético prueba la URL, las herramientas y el catálogo de más de 1 MB sin autenticación. El editor busca por nombre e ID en ambos idiomas y conserva el modelo al escribir la clave.
+- [x] Validar el cliente compilado contra el catálogo público sin Authorization ni inferencia. El 16/12/2026 devolvió 473 modelos de texto y 414 con herramientas. Se aceptan los alias con `~`. Pasaron los 55 contratos de adaptadores y los 18 casos de la conexión, 84 pruebas del front y 20 recorridos de configuración.
+- [ ] En Dev abrir OpenRouter y buscar un modelo sin guardar. Confirmar al salir que proveedor, modelo y revisión originales siguen iguales. Conservar revisión, cifrado por destino, cuotas, validación de herramientas y reintentos actuales. Separar los perfiles de audio y documentos de la aptitud para texto.
 - [ ] Por cada protocolo nuevo escribir primero prueba de contrato con respuesta sintética y rechazo de credenciales de otro destino. Agregar un adaptador dedicado sólo si el contrato no encaja. Para otro facturador crear lector en `costs/` con las mismas pruebas de aislamiento y fallo parcial, registrar su etiqueta y traducciones, verificar con una factura del período y documentar límites. No habilitar rutas automáticas que cambien de facturador sin autorización.
 
 ### 6. Verificación, publicación y reversión

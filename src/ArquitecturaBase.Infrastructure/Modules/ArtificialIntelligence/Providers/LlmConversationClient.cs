@@ -26,7 +26,7 @@ internal sealed class LlmConversationClient(OpenAiConversationClient openAi, Ant
             AiProvider.OpenAI => openAi.SendAsync(request, cancellationToken),
             AiProvider.Anthropic => anthropic.SendAsync(request, cancellationToken),
             AiProvider.Gemini => gemini.SendAsync(request, cancellationToken),
-            AiProvider.DeepSeek or AiProvider.AlibabaModelStudio or AiProvider.OpenAICompatible => chatCompletions.SendAsync(request, cancellationToken),
+            AiProvider.DeepSeek or AiProvider.AlibabaModelStudio or AiProvider.OpenAICompatible or AiProvider.OpenRouter => chatCompletions.SendAsync(request, cancellationToken),
             _ => Task.FromResult<Result<LlmConversationResponse>>(AiAssistantErrors.Invalid)
         };
 

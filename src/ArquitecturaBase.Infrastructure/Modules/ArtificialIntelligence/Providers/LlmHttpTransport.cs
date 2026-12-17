@@ -8,8 +8,9 @@ internal sealed class LlmHttpTransport(IOptions<AiTransportOptions> options, Tim
 {
     public int MaxOutputTokens => options.Value.MaxOutputTokens;
     public async Task<Result<T>> SendAsync<T>(HttpClient client, HttpRequestMessage request,
-        Func<JsonElement, Result<T>> parse, CancellationToken cancellationToken)
+        Func<JsonElement, Result<T>> parse, CancellationToken cancellationToken, int? catalogByteLimit = null)
     {
+        var byteLimit = catalogByteLimit ?? options.Value.MaxResponseBytes;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(options.Value.TimeoutSeconds));
         try
@@ -20,14 +21,14 @@ internal sealed class LlmHttpTransport(IOptions<AiTransportOptions> options, Tim
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return LlmErrors.ModelUnavailable;
             if (response.StatusCode == HttpStatusCode.PaymentRequired) return LlmErrors.QuotaExceeded;
             if ((int)response.StatusCode >= 500) return LlmErrors.Unavailable;
-            if (response.Content.Headers.ContentLength > options.Value.MaxResponseBytes) return LlmErrors.ResponseInvalid;
+            if (response.Content.Headers.ContentLength > byteLimit) return LlmErrors.ResponseInvalid;
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             using var body = new MemoryStream();
             var buffer = new byte[4096];
             int read;
             while ((read = await stream.ReadAsync(buffer, timeout.Token)) > 0)
             {
-                if (body.Length + read > options.Value.MaxResponseBytes) return LlmErrors.ResponseInvalid;
+                if (body.Length + read > byteLimit) return LlmErrors.ResponseInvalid;
                 body.Write(buffer, 0, read);
             }
             JsonDocument? document = null;

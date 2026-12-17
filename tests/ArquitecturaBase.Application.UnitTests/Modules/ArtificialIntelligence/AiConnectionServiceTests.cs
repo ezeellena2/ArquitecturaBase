@@ -33,6 +33,21 @@ public sealed class AiConnectionServiceTests
     }
 
     [Fact]
+    public async Task OpenRouter_catalog_neither_takes_the_saved_key_nor_changes_the_connection()
+    {
+        using var host = new Host();
+        await host.Service.UpdateAsync(Request(), Ct);
+        var service = host.Provider.GetRequiredService<IAiModelCatalogService>();
+        var request = new ListAiModelsRequest(AiProvider.OpenRouter, AiCredentialChange.Keep, null, 1);
+        Assert.Equal(AiConnectionErrors.RevisionConflict, (await service.ListModelsAsync(request with { ExpectedRevision = 0 }, Ct)).Error);
+        Assert.True((await service.ListModelsAsync(request, Ct)).IsSuccess);
+        Assert.Equal(1, host.Client.ModelCalls);
+        Assert.Equal(string.Empty, host.Client.ModelsRequest!.ApiKey);
+        Assert.Equal(AiProvider.OpenAI, host.Store.Connection!.Provider);
+        Assert.Equal(1, host.Work.Transactions);
+    }
+
+    [Fact]
     public async Task Listing_models_reveals_only_the_matching_saved_key_and_rejects_stale_revisions()
     {
         using var host = new Host();

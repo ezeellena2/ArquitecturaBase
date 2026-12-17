@@ -194,6 +194,10 @@ Los demás proveedores (ADR 0046), con su documentación oficial revisada el 202
 
 - [Gemini API](https://ai.google.dev/api/generate-content): `generateContent` y
   [modelos](https://ai.google.dev/api/models) con `x-goog-api-key`; la clave sale de Google AI Studio.
+- [OpenRouter](https://openrouter.ai/docs/quickstart) con créditos. Elegí **OpenRouter** en Proveedor. Buscá por nombre
+  o ID en el [catálogo público](https://openrouter.ai/docs/api/api-reference/models/get-models) y revisá si admite herramientas.
+  Para explorar, salí sin guardar. Para cambiar la conexión, cargá una clave de inferencia del espacio de esa instalación,
+  guardá y probá. La prueba puede consumir créditos. La clave de Analytics queda en el [servicio de costos](../deploy/costos.md).
 - [DeepSeek](https://api-docs.deepseek.com/): Chat Completions en `https://api.deepseek.com` y
   [modelos](https://api-docs.deepseek.com/api/list-models); con herramientas en modo pensamiento, el
   `reasoning_content` vuelve en cada pedido.
@@ -207,7 +211,7 @@ Los demás proveedores (ADR 0046), con su documentación oficial revisada el 202
 Son ejemplos documentados, no defaults obligatorios ni prueba de acceso de tu cuenta.
 Los tests automáticos usan proveedores simulados. OpenAI tiene la calificación real acotada que
 se registra [abajo](#evidencia-para-habilitar-perfiles); no acredita Anthropic, otra cuenta ni la
-latencia de un despliegue. Anthropic, Gemini, DeepSeek, Model Studio y un servicio compatible siguen pendientes de
+latencia de un despliegue. Anthropic, Gemini, DeepSeek, Model Studio, OpenRouter y un servicio compatible siguen pendientes de
 una prueba real con datos ficticios ([plan](../plans/2026-10-04-panel-conversaciones-inicio.md#proveedores-y-modelos-elegidos-por-cada-instalación--2026-12-12)). Nunca agregues claves
 reales a fixtures ni suites. La [revisión inicial](../reviews/2026-10-02-configuracion-llm.md)
 conserva el alcance de las pruebas de conexión.
@@ -219,7 +223,7 @@ asistente queda no disponible (`paused`, o `notConfigured` si le falta la clave 
 turnos sellados con ese proveedor quedan para la versión que lo conoce. Para seguir con esta versión, elegí un proveedor,
 cargá su clave y guardá; si no, volvé a la versión que lo conoce.
 
-Los proveedores del ADR 0046 (`Gemini`, `DeepSeek`, `AlibabaModelStudio` y `OpenAICompatible`) se escriben en la misma
+Los proveedores del ADR 0046 (`Gemini`, `DeepSeek`, `AlibabaModelStudio`, `OpenAICompatible` y `OpenRouter`) se escriben en la misma
 versión que los lee: la anterior ya los trata como desconocidos con esta regla, así que volver a ella deja la conexión
 pausada sin errores. La columna `Endpoint` y la tabla `AiConnectionChecks` son agregados que la versión anterior ignora.
 

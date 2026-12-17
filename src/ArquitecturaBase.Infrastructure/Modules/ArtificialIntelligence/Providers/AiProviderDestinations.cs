@@ -30,6 +30,7 @@ internal static class AiProviderDestinations
         return provider switch
         {
             AiProvider.DeepSeek => DeepSeek,
+            AiProvider.OpenRouter => new Uri("https://openrouter.ai/api/v1/"),
             AiProvider.AlibabaModelStudio => normalized.Value is { } region && ModelStudio.TryGetValue(region, out var uri) ? uri : null,
             AiProvider.OpenAICompatible => normalized.Value is { } url ? new Uri(url + "/") : null,
             _ => null,

@@ -25,7 +25,7 @@ internal sealed class AiAssistantTextProfilePolicy(IReadOnlyCollection<AiAssista
         AiProvider.OpenAI => "openai-responses",
         AiProvider.Anthropic => "anthropic-messages",
         AiProvider.Gemini => "gemini-generate-content",
-        AiProvider.DeepSeek or AiProvider.AlibabaModelStudio or AiProvider.OpenAICompatible => "chat-completions",
+        AiProvider.DeepSeek or AiProvider.AlibabaModelStudio or AiProvider.OpenAICompatible or AiProvider.OpenRouter => "chat-completions",
         _ => "",
     };
 

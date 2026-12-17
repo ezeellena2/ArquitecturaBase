@@ -49,7 +49,7 @@ public static class AiProviderEndpoint
 }
 
 /// <summary>
-/// The model identifier a connection keeps: up to 150 characters, starting with a letter, a digit or «@», then letters, digits and
+/// The model identifier a connection keeps: up to 150 characters, starting with a letter, a digit, «@» or an OpenRouter «~» prefix, then letters, digits and
 /// <c>. _ : / @ + -</c>, never spaces or controls. Gemini lists its models as <c>models/&lt;id&gt;</c>; the connection keeps the id.
 /// </summary>
 public static class AiModelIdentifier
@@ -57,8 +57,9 @@ public static class AiModelIdentifier
     public const int MaximumLength = 150;
 
     public static bool IsValid(string? model) => model is { Length: > 0 and <= MaximumLength }
-        && (char.IsAsciiLetterOrDigit(model[0]) || model[0] == '@')
-        && model.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '/' or '@' or '+' or '-');
+        && (char.IsAsciiLetterOrDigit(model[0]) || model[0] == '@'
+            || model[0] == '~' && model.Length > 1 && char.IsAsciiLetterOrDigit(model[1]))
+        && model.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '/' or '@' or '+' or '-');
 
     public static string Normalize(AiProvider provider, string model)
     {

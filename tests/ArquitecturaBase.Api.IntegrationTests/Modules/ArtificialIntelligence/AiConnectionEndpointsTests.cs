@@ -275,7 +275,8 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
         Assert.Equal("Ai.Connection.EndpointChanged", (await moved.ReadJsonAsync()).GetProperty("code").GetString());
         Assert.Equal(("OpenAICompatible", "https://llm.example.com/v1"), (shown.GetProperty("provider").GetString(), shown.GetProperty("endpoint").GetString()));
-        Assert.Equal(6, shown.GetProperty("providers").GetArrayLength());
+        Assert.Equal(["OpenAI", "Anthropic", "Gemini", "DeepSeek", "AlibabaModelStudio", "OpenAICompatible", "OpenRouter"],
+            shown.GetProperty("providers").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(["ap-southeast-1", "cn-beijing", "cn-hongkong"], shown.GetProperty("modelStudioRegions").EnumerateArray().Select(x => x.GetString()));
     }
 

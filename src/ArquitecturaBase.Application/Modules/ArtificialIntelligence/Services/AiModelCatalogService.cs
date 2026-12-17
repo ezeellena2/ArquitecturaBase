@@ -21,6 +21,12 @@ internal sealed class AiModelCatalogService(IAiConnectionReader reader, AiConnec
             if (await validator.ValidateAsync(request, cancellationToken) is { } error) return error;
             var current = await reader.FindAsync(cancellationToken);
             if (current.Revision != request.ExpectedRevision) return AiConnectionErrors.RevisionConflict;
+            // OpenRouter publishes a public catalog. Never decrypt or forward the installation's key to browse it.
+            if (request.Provider == AiProvider.OpenRouter)
+            {
+                var catalog = await client.ListModelsAsync(new(request.Provider, string.Empty), cancellationToken);
+                return catalog.IsFailure ? catalog.Error : Response(request.Provider, current.Revision, catalog.Value);
+            }
             if (request.CredentialChange == AiCredentialChange.Keep)
             {
                 var validated = policy.ValidateSaved(current, request.Provider, request.Endpoint);

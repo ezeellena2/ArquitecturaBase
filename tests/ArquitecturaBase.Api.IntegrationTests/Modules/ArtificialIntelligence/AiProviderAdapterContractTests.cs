@@ -30,6 +30,7 @@ public sealed class AiProviderAdapterContractTests
 
     [Theory]
     [InlineData(AiProvider.DeepSeek, null, "https://api.deepseek.com/chat/completions")]
+    [InlineData(AiProvider.OpenRouter, null, "https://openrouter.ai/api/v1/chat/completions")]
     [InlineData(AiProvider.AlibabaModelStudio, "cn-hongkong", "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")]
     [InlineData(AiProvider.AlibabaModelStudio, "ap-southeast-1", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions")]
     [InlineData(AiProvider.OpenAICompatible, "https://llm.example.com/v1", "https://llm.example.com/v1/chat/completions")]
@@ -286,6 +287,25 @@ public sealed class AiProviderAdapterContractTests
         var client = new GeminiModelsClient(new HttpClient(new Recorder(page, page, page)) { BaseAddress = AiProviderDestinations.Gemini },
             new LlmHttpTransport(Options.Create(new AiTransportOptions()), TimeProvider.System));
         Assert.Equal("Ai.Provider.ResponseInvalid", (await client.ListModelsAsync(new(AiProvider.Gemini, "fictional-key"), Ct)).Error.Code);
+    }
+
+    [Fact]
+    public async Task OpenRouter_public_catalog_reads_large_lists_with_model_ids_and_capabilities_without_a_key()
+    {
+        var handler = new Recorder("""
+            {"data":[{"id":"~vendor/model:free","name":"Vendor Model","architecture":{"output_modalities":["text"]},"supported_parameters":["tools"]},
+            {"id":"vendor/other","architecture":{"output_modalities":["image"]},"supported_parameters":[]}]}
+            """ + new string(' ', 1000000));
+        var client = new ChatCompletionsModelsClient(AiProvider.OpenRouter, new Factory(handler),
+            new LlmHttpTransport(Options.Create(new AiTransportOptions()), TimeProvider.System));
+        var result = await client.ListModelsAsync(new(AiProvider.OpenRouter, "never-forward"), Ct);
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal("https://openrouter.ai/api/v1/models", sent.Url);
+        Assert.Null(sent.Authorization);
+        Assert.Equal([("vendor/other", AiModelCapability.Unsupported, AiModelCapability.Unsupported),
+            ("~vendor/model:free", AiModelCapability.Supported, AiModelCapability.Supported)],
+            result.Value.Models.Select(model => (model.Id, model.TextGeneration, model.Tools)));
     }
 
     [Theory]

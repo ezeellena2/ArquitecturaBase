@@ -104,7 +104,7 @@ public static class ArtificialIntelligenceInfrastructureRegistration
         // ADR 0046: the catalogs of the other providers; the Chat Completions ones share the assistant's fixed and public-only clients.
         ConfigureClient(services.AddHttpClient<ILlmProviderClient, GeminiModelsClient>(GeminiHttpClientName,
             client => { client.BaseAddress = AiProviderDestinations.Gemini; client.Timeout = Timeout.InfiniteTimeSpan; }));
-        foreach (var provider in new[] { AiProvider.DeepSeek, AiProvider.AlibabaModelStudio, AiProvider.OpenAICompatible })
+        foreach (var provider in new[] { AiProvider.DeepSeek, AiProvider.AlibabaModelStudio, AiProvider.OpenAICompatible, AiProvider.OpenRouter })
             services.AddSingleton<ILlmProviderClient>(services => new ChatCompletionsModelsClient(provider,
                 services.GetRequiredService<IHttpClientFactory>(), services.GetRequiredService<LlmHttpTransport>()));
         return services;

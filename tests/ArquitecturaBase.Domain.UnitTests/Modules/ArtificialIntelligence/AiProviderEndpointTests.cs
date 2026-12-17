@@ -73,6 +73,7 @@ public sealed class AiProviderEndpointTests
 public sealed class AiModelIdentifierTests
 {
     [Theory]
+    [InlineData("~vendor/model-latest:free")]
     [InlineData("gpt-5.1")]
     [InlineData("claude-sonnet-4-5-20250929")]
     [InlineData("gemini-2.5-flash")]
@@ -88,6 +89,9 @@ public sealed class AiModelIdentifierTests
     [InlineData("model name")]
     [InlineData("model\nname")]
     [InlineData("-model")]
+    [InlineData("~")]
+    [InlineData("~~vendor/model")]
+    [InlineData("vendor/~alias")]
     [InlineData("modelo?x=1")]
     public void Ambiguous_identifiers_are_rejected(string model) => Assert.False(AiModelIdentifier.IsValid(model));
 
