@@ -189,6 +189,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             if (step % 4 == 3)
             {
                 Assert.Equal("business_answer", Assert.Single(names));
+                Assert.Equal("business_answer", root.GetProperty("tool_choice").GetProperty("name").GetString());
                 Assert.Contains("42", input, StringComparison.Ordinal);
                 step++;
                 return Reply("business_answer", JsonSerializer.Serialize(new { text = Wording }));

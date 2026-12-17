@@ -93,8 +93,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             if (context.ProviderRequest.Tools is [{ Name: "business_answer" }])
             {
                 if (response.ToolCalls is not [{ Name: "business_answer" } closing] ||
-                    context.ObservedTools.LastOrDefault() is not { Evidence: { } evidence } last || last.ToolId != personal.Id ||
-                    context.Proposals.LastOrDefault() is not { Payload: AssistantReadProposal } proposal ||
+                    context.ObservedTools is not [.., { Evidence: { } evidence } last] || last.ToolId != personal.Id ||
+                    context.Proposals is not [.., { Payload: AssistantReadProposal } proposal] ||
                     proposal.Capability != personal || last.ProposalId != proposal.Id)
                     return AiAssistantErrors.ToolRejected;
                 try
@@ -220,6 +220,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 nextRequest = nextRequest with
                 {
                     Tools = [last.Evidence is null ? nextRequest.Tools.Single(t => t.Name == personal.Id) : BusinessAnswer],
+                    PreferredToolName = last.Evidence is null ? personal.Id : BusinessAnswer.Name,
                     ToolResults = [new(last.CallId, personal.Id, output)]
                 };
             }
