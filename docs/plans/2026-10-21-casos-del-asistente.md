@@ -307,6 +307,14 @@ Retirado de la API, Inicio y WhatsApp el 17/12/2026. El [ADR 0052](../decisions/
 
 **Primera entrega útil.** Publicar por instalación el servidor SQL MCP de Microsoft conectado a la base de esa empresa. Registrar su URL HTTPS en [Conexiones MCP](../features/mcp.md), descubrir las herramientas de lectura nativas y verificar el resultado contra SQL. El editor visual y las herramientas de negocio propias son ampliaciones posteriores.
 
+### Orden de trabajo compartido con Conexiones MCP
+
+**Estado al 17/12/2026.** Se retiró el piloto integrado en `2397db780`. La prueba local del validador con los esquemas guardados de Microsoft rechazó `describe_entities`, `read_records` y `aggregate_records`. Se identificaron listas, el objeto `having` y el mínimo de `first` entre los parámetros incompatibles. Falta verificar el catálogo por HTTPS y completar una consulta desde la aplicación.
+
+1. **Servidor y cliente.** Empezar por MCP-0 con datos ficticios. El servidor independiente conecta con SQL. El [plan del cliente común](2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#11-conexiones-mcp-personales-y-empresariales-en-inicio-y-whatsapp) concentra autenticación, permisos y compatibilidad de esquemas en los cortes 0 a 3. Registrar allí las pruebas de listas, objetos y límites con ejemplos de más de un proveedor. Evitar adaptaciones por nombre de herramienta.
+2. **Inicio y WhatsApp.** Validar MCP-3 con las herramientas nativas y luego MCP-5 con el corte 4 del cliente. Probar «¿Cuál es el artículo 10?» y «¿Cuánto queda en el depósito 2?». Si falta un dato, pedirlo en la conversación. Para varias llamadas dentro de una misma respuesta, seguir el corte 5 del cliente. Conservar el límite vigente hasta validar ese cambio.
+3. **Herramientas propias y página de instalación.** MCP-1 y MCP-2 agregan el editor visual. MCP-4 publica herramientas propias y su [guía por empresa](#página-de-presentación-e-instalación-del-mcp). Estos pasos pueden esperar a que funcione la conexión por URL. La página explica cómo conectarse y no reemplaza al servidor.
+
 **Arquitectura propuesta.** El servidor de la empresa administra el acceso a SQL Server y las entidades publicadas. La aplicación consume su endpoint Streamable HTTP a través del cliente genérico. Coordinar el uso en Inicio y WhatsApp con el [plan de conexiones personales y empresariales](2026-12-07-modulos-por-empresa-tuneles-y-mcp.md). Evitar reintroducir un proceso DAB por turno o un tratamiento especial de SQL en los canales.
 
 ### Punto de partida y alcance
@@ -399,7 +407,7 @@ Cada casilla corresponde a una comprobación o cambio revisable. Primero escribi
 - [ ] Descubrir, revisar y habilitar las herramientas por URL. Comprobar que la API no necesite instalar DAB ni conocer credenciales SQL para llamarlas.
 - [ ] Repetir el ejemplo en Inicio con perfil de conversación simulado. Probar una segunda pregunta que requiere evidencia nueva, una lectura parcial y un modelo sin herramientas. Desplegar primero lectores de versiones selladas con oferta apagada y comprobar turnos antiguos antes de activar la nueva versión (I4).
 
-**Salida.** El resultado del editor coincide con Inicio. No se duplican consultas en un turno ni se pierde el historial anterior.
+**Salida.** El resultado de Inicio coincide con la consulta de referencia en SQL y, cuando exista la herramienta propia, con el editor. No se duplican consultas en un turno ni se pierde el historial anterior.
 
 #### MCP-4 · Publicar un servidor y guiar la instalación en Codex
 
@@ -428,7 +436,7 @@ Cada empresa comparte una guía desde su aplicación. Al publicar un servidor, l
 - [ ] Verificar que un cambio a atención manual, un mensaje más reciente, una desvinculación o una herramienta retirada antes del envío impidan entregar evidencia vieja. Probar el peor catálogo con formularios y soporte, el límite 16/17, el tiempo de vuelta al proveedor y la entrega única. Aplicar los controles compartidos con la [conversación natural](#conversación-natural-e-intervención-humana), sin duplicar colas ni reintentos.
 - [ ] Probar con dobles de Meta y del modelo. Dejar separada la prueba real iniciada por un titular autorizado en un entorno aprobado. Para permitir consultas de clientes sobre sus propios datos, resolver CQ2 y su ADR, exigir el vínculo verificado y probar dos titulares cruzados. Hasta entonces denegar ese público.
 
-**Salida.** Mismo cálculo que en el editor, respuesta conversacional sustentada y cero entregas a un destinatario no autorizado. La habilitación de Inicio o Codex no cambia WhatsApp.
+**Salida.** Mismo cálculo que en Inicio, respuesta conversacional sustentada y cero entregas a un destinatario no autorizado. La habilitación de Inicio o Codex no cambia WhatsApp.
 
 #### MCP-6 · Crear borradores en lenguaje natural con OpenRouter y proveedores directos
 
