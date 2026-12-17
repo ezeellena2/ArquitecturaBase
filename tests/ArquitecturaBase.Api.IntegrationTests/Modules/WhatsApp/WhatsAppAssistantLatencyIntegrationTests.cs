@@ -106,7 +106,7 @@ public sealed class WhatsAppAssistantLatencyIntegrationTests(ApiFactory factory)
         await WhatsAppAssistantLatencyScenario.WaitAsync(() => Task.FromResult(scenario.Cloud.Sent.Count == 2));
         await WhatsAppAssistantLatencyScenario.WaitAsync(async () => await scenario.ReadAsync(db => db.Set<WhatsAppOutgoingMessage>()
             .CountAsync(row => row.State == WhatsAppOutgoingMessageState.Accepted, Ct)) == 2);
-        var sends = scenario.Cloud.Sent.ToArray();
+        var sends = scenario.Cloud.Sent.OrderBy(send => send.Timestamp).ToArray();
         Assert.All(sends, item => Assert.IsType<WhatsAppTextMessage>(item.Message));
         Assert.NotEqual(sends[0].Message.To, sends[1].Message.To);
         Assert.Equal(2, await scenario.ReadAsync(db => db.Set<WhatsAppOutgoingMessage>()
