@@ -35,7 +35,7 @@ internal static class SecurityHeadersExtensions
                 var headers = ((HttpResponse)state).Headers;
                 headers.XContentTypeOptions = "nosniff";
                 headers["Referrer-Policy"] = "no-referrer";
-                headers.ContentSecurityPolicy = policy;
+                if (headers.ContentSecurityPolicy.Count == 0) headers.ContentSecurityPolicy = policy;
 
                 return Task.CompletedTask;
             }, context.Response);

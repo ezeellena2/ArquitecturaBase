@@ -37,7 +37,7 @@ internal sealed class ExternalLoginService(
             }
 
             var result = await unitOfWork.ExecuteInTransactionAsync(
-                ct => SignInCoreAsync(request.Register, ct),
+                ct => SignInCoreAsync(request.Register, ReturnUrls.IsDelegated(request.ReturnUrl), ct),
                 // Cada error de negocio deja su auditoría, y con una cuenta inactiva de correo confirmado también el
                 // vínculo nuevo: el error se confirma. Una excepción igual deshace todo.
                 CommitPolicy.OnAnyResult,
@@ -56,7 +56,7 @@ internal sealed class ExternalLoginService(
         });
     }
 
-    private async Task<Result<Guid>> SignInCoreAsync(bool? register, CancellationToken cancellationToken)
+    private async Task<Result<Guid>> SignInCoreAsync(bool? register, bool existingOnly, CancellationToken cancellationToken)
     {
         var login = await signIn.GetExternalLoginAsync(cancellationToken);
         if (login is null)
@@ -68,6 +68,8 @@ internal sealed class ExternalLoginService(
         await signIn.SignOutExternalAsync(cancellationToken);
 
         var user = await users.FindByExternalLoginAsync(login.Provider, login.ProviderKey, cancellationToken);
+        if (existingOnly && (register == true || user is { EmailConfirmed: false }))
+            return Fail(user?.Email ?? string.Empty, user, AccountErrors.NotRegistered);
         if (register == true && user is not null)
         {
             return Fail(AuditIdentifierOf(user, login), user, AccountErrors.AlreadyRegistered);
@@ -93,6 +95,8 @@ internal sealed class ExternalLoginService(
             if (user is null)
             {
                 user = await users.FindByEmailAsync(email.Value, cancellationToken);
+                if (existingOnly && user is null)
+                    return Fail(email.Value.Value, user: null, AccountErrors.NotRegistered);
                 if (register == true && user is not null)
                 {
                     return Fail(email.Value.Value, user, AccountErrors.AlreadyRegistered);

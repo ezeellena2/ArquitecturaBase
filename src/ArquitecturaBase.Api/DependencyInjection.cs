@@ -23,6 +23,8 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<IRequestInfo, RequestInfo>();
         services.AddScoped<OpenIdPrincipalFactory>();
+        services.AddScoped<DelegatedConsent>();
+        services.SeparateAudiences();
 
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
         {

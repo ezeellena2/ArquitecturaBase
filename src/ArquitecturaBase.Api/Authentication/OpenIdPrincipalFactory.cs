@@ -74,7 +74,7 @@ public sealed class OpenIdPrincipalFactory(IConnectService service, IOpenIddictS
         Claims.Email when claim.Subject?.HasScope(Scopes.Email) == true => [Destinations.AccessToken, Destinations.IdentityToken],
         Claims.Name when claim.Subject?.HasScope(Scopes.Profile) == true => [Destinations.AccessToken, Destinations.IdentityToken],
         Claims.Role when claim.Subject?.HasScope(Scopes.Roles) == true => [Destinations.AccessToken, Destinations.IdentityToken],
-        Claims.Email or Claims.Name or Claims.Role => [Destinations.AccessToken],
+        Claims.Email or Claims.Name or Claims.Role when claim.Subject?.HasScope("api") == true => [Destinations.AccessToken],
         _ => [],
     };
 }

@@ -12,6 +12,7 @@ El enlace de ingreso se retiró el 2026-11-16 (B4, `identidad.md`): no se emite 
 - El canal WhatsApp usa códigos explícitos; el procesamiento entrante del módulo no invoca identidad ni emite enlaces.
 
 - Conservá la intención de ingreso/registro y comprobá la política vigente al verificar, no solo al ofrecer un método.
+- Un retorno delegado requiere una cuenta ya confirmada. Ni el primer administrador ni el registro abierto permiten crearla desde ese ingreso.
 - Consumos, intentos y auditoría que deben persistir incluso al fallar requieren `OnAnyResult`; emisión y verificación se serializan con sus locks.
 - Los helpers no abren límites. Los efectos de sesión que exigen datos confirmados van después del commit.
 - Antes de reutilizar un emisor/verificador, revisá propósito, destino, plazo, reenvío y anonimato de la respuesta.

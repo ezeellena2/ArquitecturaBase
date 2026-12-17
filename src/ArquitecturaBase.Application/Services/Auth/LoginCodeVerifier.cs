@@ -81,6 +81,13 @@ internal sealed class LoginCodeVerifier(
 
         // De acá en adelante un rechazo puede decir si la cuenta existe: la persona ya probó con el código que el destino
         // es suyo. Un código equivocado no lo dice; el pedido de código, sólo para una cuenta desactivada (O11).
+        if (ReturnUrls.IsDelegated(request.ReturnUrl) &&
+            (request.Register == true || user is null ||
+                !(request.IsByPhone ? user.PhoneNumberConfirmed : user.EmailConfirmed)))
+        {
+            return Fail(identifier, user, AccountErrors.NotRegistered);
+        }
+
         if (request.Register == false && user is null && !accountCreation.IsInitialAdmin(identifier.Email))
         {
             return Fail(identifier, user, AccountErrors.NotRegistered);

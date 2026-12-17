@@ -9,6 +9,10 @@ namespace ArquitecturaBase.Application.Models.Auth;
 public static class ReturnUrls
 {
     public const string AuthorizePath = "/connect/authorize";
+    public const string DelegatedPath = AuthorizePath + "?delegated=";
+
+    public static bool IsDelegated(string? returnUrl) =>
+        returnUrl?.StartsWith(DelegatedPath, StringComparison.Ordinal) == true;
 
     /// <summary>Página de login del SPA: el backend manda ahí cuando falta la sesión o falla un ingreso externo.</summary>
     public const string LoginPath = "/login";
@@ -18,5 +22,20 @@ public static class ReturnUrls
         !string.IsNullOrEmpty(returnUrl)
         && returnUrl.StartsWith(AuthorizePath, StringComparison.Ordinal)
         && (returnUrl.Length == AuthorizePath.Length || returnUrl[AuthorizePath.Length] == '?')
-        && !returnUrl.Any(char.IsControl);
+        && !returnUrl.Any(char.IsControl)
+        && IsLoginTarget(returnUrl);
+
+    private static bool IsLoginTarget(string returnUrl)
+    {
+        if (returnUrl.Length == AuthorizePath.Length) return true;
+        if (IsDelegated(returnUrl))
+        {
+            var nonce = returnUrl[DelegatedPath.Length..];
+            return nonce.Length == 48 && nonce.All(char.IsAsciiHexDigitUpper);
+        }
+
+        // Examinar las claves decodificadas, incluidos alias y duplicados, igual que la petición HTTP.
+        var query = System.Web.HttpUtility.ParseQueryString(returnUrl[AuthorizePath.Length..]);
+        return query.GetValues("delegated") is null && query.GetValues("client_id") is null or [DelegatedClient.WebClientId];
+    }
 }

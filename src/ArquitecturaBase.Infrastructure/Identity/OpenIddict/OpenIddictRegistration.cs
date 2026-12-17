@@ -2,6 +2,8 @@ using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OpenIddict.Abstractions;
+using OpenIddict.Server;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace ArquitecturaBase.Infrastructure.Identity.OpenIddict;
@@ -46,6 +48,11 @@ internal static class OpenIddictRegistration
                 options.RegisterScopes(
                     Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.Roles, Scopes.OfflineAccess, AuthServerDefaults.ApiScope);
 
+                // El servidor ya comprobó la pertenencia del token al cliente y revocó el token presentado.
+                options.AddEventHandler<OpenIddictServerEvents.HandleRevocationRequestContext>(handler =>
+                    handler.SetOrder(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor.Order + 1000)
+                        .UseScopedHandler<RevokeDelegatedGrant>());
+
                 // Los defaults de OpenIddict contradicen el spec: access token de 1 h, refresh token de 14 días y 30 s
                 // en los que un refresh token ya usado se acepta de nuevo. Sin ese margen, reusarlo revoca toda la cadena.
                 options
@@ -83,6 +90,18 @@ internal static class OpenIddictRegistration
             });
 
         return services;
+    }
+
+    private sealed class RevokeDelegatedGrant(IOpenIddictTokenManager tokens)
+        : IOpenIddictServerHandler<OpenIddictServerEvents.HandleRevocationRequestContext>
+    {
+        public async ValueTask HandleAsync(OpenIddictServerEvents.HandleRevocationRequestContext context)
+        {
+            if (context.Request.ClientId is { } clientId && clientId != AuthServerDefaults.WebClientId &&
+                context.GenericTokenPrincipal is { } principal && principal.HasPresenter(clientId) &&
+                principal.GetAuthorizationId() is { Length: > 0 } authorizationId)
+                await tokens.RevokeByAuthorizationIdAsync(authorizationId, context.CancellationToken);
+        }
     }
 
     private static void AddCredentials(OpenIddictServerBuilder options, IConfiguration configuration, IHostEnvironment environment)

@@ -1,6 +1,7 @@
 # Authentication: principal del protocolo
 
 `OpenIdPrincipalFactory` transforma los datos de Application en el principal y destinos de claims que usa OpenIddict.
+Los clientes delegados se habilitan por instalación. El retorno protegido del ingreso, la ficha de consentimiento de un solo uso y la separación de audiencias viven acá. Un cliente registrado en la base pero ausente de la configuración queda fuera.
 
 ## Lectura obligatoria
 

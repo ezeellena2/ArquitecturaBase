@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.Auth;
 using ArquitecturaBase.Infrastructure.Identity.OpenIddict;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
@@ -9,24 +10,46 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Seed;
 internal sealed class OpenIddictSeeder(
     IOpenIddictApplicationManager applicationManager,
     IOpenIddictScopeManager scopeManager,
-    IOptions<WebClientOptions> webClientOptions)
+    IOptions<WebClientOptions> webClientOptions,
+    IEnumerable<DelegatedClient> delegatedClients)
 {
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
-        await SeedApiScopeAsync(cancellationToken);
+        await SeedScopeAsync(AuthServerDefaults.ApiScope, "ArquitecturaBase API", AuthServerDefaults.ApiResource, cancellationToken);
         await SeedWebClientAsync(cancellationToken);
+        foreach (var client in delegatedClients)
+        {
+            await SeedScopeAsync(client.Scope, client.Resource, client.Audience.AbsoluteUri, cancellationToken);
+            var descriptor = new OpenIddictApplicationDescriptor
+            {
+                ClientId = client.ClientId,
+                ClientType = ClientTypes.Public,
+                ConsentType = ConsentTypes.Explicit,
+                DisplayName = client.Name,
+                RedirectUris = { client.RedirectUri },
+                Requirements = { Requirements.Features.ProofKeyForCodeExchange },
+                Permissions =
+                {
+                    Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.Revocation,
+                    Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken,
+                    Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + client.Scope,
+                    Permissions.Prefixes.Resource + client.Audience.AbsoluteUri,
+                },
+            };
+            await SaveClientAsync(descriptor, cancellationToken);
+        }
     }
 
-    private async Task SeedApiScopeAsync(CancellationToken cancellationToken)
+    private async Task SeedScopeAsync(string name, string displayName, string resource, CancellationToken cancellationToken)
     {
         var descriptor = new OpenIddictScopeDescriptor
         {
-            Name = AuthServerDefaults.ApiScope,
-            DisplayName = "ArquitecturaBase API",
+            Name = name,
+            DisplayName = displayName,
         };
-        descriptor.Resources.Add(AuthServerDefaults.ApiResource);
+        descriptor.Resources.Add(resource);
 
-        var scope = await scopeManager.FindByNameAsync(AuthServerDefaults.ApiScope, cancellationToken);
+        var scope = await scopeManager.FindByNameAsync(name, cancellationToken);
 
         if (scope is null)
         {
@@ -66,7 +89,12 @@ internal sealed class OpenIddictSeeder(
         descriptor.RedirectUris.UnionWith(webClientOptions.Value.RedirectUris);
         descriptor.PostLogoutRedirectUris.UnionWith(webClientOptions.Value.PostLogoutRedirectUris);
 
-        var client = await applicationManager.FindByClientIdAsync(AuthServerDefaults.WebClientId, cancellationToken);
+        await SaveClientAsync(descriptor, cancellationToken);
+    }
+
+    private async Task SaveClientAsync(OpenIddictApplicationDescriptor descriptor, CancellationToken cancellationToken)
+    {
+        var client = await applicationManager.FindByClientIdAsync(descriptor.ClientId!, cancellationToken);
 
         if (client is null)
         {

@@ -4,6 +4,14 @@ Leelo antes de tocar el ingreso y la sesión: el ingreso con código por correo 
 
 ## Reglas
 
+### Clientes delegados con una audiencia
+
+La sesión de Identity identifica a la persona. La aplicación solicitante necesita un cliente explícito con PKCE S256, callback fijo, un solo recurso HTTPS y un alcance de lectura. Cada autorización requiere una decisión propia. Un cliente deshabilitado deja de autorizar y renovar aunque el seed anterior siga en la base.
+
+Si falta la cookie, la solicitud se conserva en el navegador con Data Protection por diez minutos. El retorno del SPA lleva un identificador aleatorio. El ingreso delegado por código requiere un destino ya confirmado y Google tampoco puede crear la cuenta. Con sesión, la ficha indica la instalación, cuenta, aplicación, recurso y acceso. El formulario vence en cinco minutos y su canje en OpenIddict queda ligado al navegador, persona y parámetros. Cancelar también lo consume.
+
+La API web y userinfo admiten únicamente el cliente web. Los recursos delegados verifican el cliente, audiencia y alcance del token emitido localmente. Los permisos se consultan al usar el recurso. El token nunca representa un rol elegido por quien llama. Ver [publicación MCP](mcp.md).
+
 ### Ingreso y registro explícitos (2026-09-30)
 
 La bienvenida pública distingue `/login` de `/registro`. El segundo inicia OIDC con `screen_hint=signup`;
