@@ -22,13 +22,14 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
 [Collection(ApiTestGroup.Name)]
 public sealed class ExternalQueryHomeTests(ApiFactory factory)
 {
+    private const string Wording = "En esa zona hay 42 personas registradas.";
     private const string Turns = "/api/ai/assistant/turns";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Both_channels_answer_from_the_verified_connection_without_returning_rows_to_the_provider(bool personal)
+    public async Task Both_channels_answer_from_the_verified_connection_using_the_providers_own_words(bool personal)
     {
         var assistant = ApiTestModules.All.SingleOrDefault(m => m.Routes.Contains($"POST {Turns}", StringComparer.Ordinal));
         Assert.SkipUnless(assistant is not null, "This composition test requires the optional assistant.");
@@ -100,7 +101,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             Assert.Equal(index + 1, counter.Calls);
             conversationId = turn.GetProperty("conversationId").GetGuid();
             expectedRevision = turn.GetProperty("conversationRevision").GetInt64();
-            Assert.Contains("42", turn.GetProperty("answer").GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.Equal(Wording, turn.GetProperty("answer").GetProperty("text").GetString());
             Assert.DoesNotContain("SELECT", turn.GetRawText(), StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -129,7 +130,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             answer = result.Value;
         } while (answer.State is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
         Assert.True(answer.State == "completed", $"{answer.State} {answer.FailureCode} {provider.Trace}");
-        Assert.Contains("42", answer.PersonalAnswer?.Text, StringComparison.Ordinal);
+        Assert.Equal(Wording, answer.PersonalAnswer?.Text);
         Assert.Equal("42", Assert.Single(answer.PersonalAnswer!.Values));
         var receipt = Assert.IsType<AssistantReadProposal>(answer.Proposal!.Payload);
         var owner = Assert.Single(scope.ServiceProvider.GetServices<IAssistantCapabilitySource>().OfType<IAssistantPersonalReadSource>());
@@ -181,17 +182,27 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             var root = json.RootElement;
             var names = root.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();
             Assert.DoesNotContain("People = 42", root.GetRawText(), StringComparison.Ordinal);
-            Assert.True(step < 6);
-            if (step == 3)
+            Assert.True(step < 8);
+            var input = root.GetProperty("input").GetRawText();
+            Assert.DoesNotContain("connectionId", input, StringComparison.Ordinal);
+            Assert.DoesNotContain(Wording, input, StringComparison.Ordinal);
+            if (step % 4 == 3)
+            {
+                Assert.Equal("business_answer", Assert.Single(names));
+                Assert.Contains("42", input, StringComparison.Ordinal);
+                step++;
+                return Reply("business_answer", JsonSerializer.Serialize(new { text = Wording }));
+            }
+            if (step == 4)
             {
                 Assert.Contains("How many people in area 3?", root.GetRawText(), StringComparison.Ordinal);
-                Assert.DoesNotContain("connectionId", root.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+                Assert.DoesNotContain("People = 42", input, StringComparison.Ordinal);
             }
             Trace += string.Join(",", names) + " / ";
             const string name = "business_query";
             Assert.Contains(name, names);
-            if (step % 3 != 0) Assert.Single(names);
-            var arguments = (step++ % 3) switch
+            if (step % 4 != 0) Assert.Single(names);
+            var arguments = (step++ % 4) switch
             {
                 0 => """{"action":"search","names":["People"],"sql":""}""",
                 1 => """{"action":"describe","names":["dbo.People"],"sql":""}""",

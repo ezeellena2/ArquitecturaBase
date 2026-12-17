@@ -1,6 +1,6 @@
 # Services: coordinación del motor y configuración de IA
 
-En lecturas personales, el proveedor sólo recibe metadatos. Terminá el turno con la respuesta local y excluí el resultado del historial del modelo.
+En lecturas personales, enviá sólo el resultado acotado al proveedor del turno para que redacte la respuesta. Tras recibir datos sólo puede responder. Excluí los resultados y la respuesta del historial del modelo.
 
 [Módulo](../AGENTS.md) y [reglas](../../../../../docs/features/inteligencia-artificial.md).
 

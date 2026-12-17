@@ -37,7 +37,7 @@ da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 
 Con una sola conexión activa probada con éxito, `externaldatabases.query` permite preguntar desde Inicio y desde WhatsApp automático con la cuenta vinculada y un agente que admita redactar respuestas. Administrar conexiones y leer datos son permisos independientes. Quien pueda consultar tiene el alcance de lectura de la cuenta SQL. Con varias conexiones activas el motor evita elegir una por su cuenta. Si venció la prueba, vuelve a comprobar los permisos al iniciar la consulta.
 
-El proveedor propone términos, recibe nombres de tablas y descripciones bajo demanda y propone una lectura. El conector valida una única sentencia SELECT contra objetos descritos en ese turno. La aplicación arma el texto, indica recortes y excluye los resultados de las siguientes llamadas al proveedor. La consulta termina el turno. Los formularios y catálogos conservan su recorrido.
+El proveedor propone términos, recibe nombres de tablas y descripciones bajo demanda y propone una lectura. El conector valida una única sentencia SELECT contra objetos descritos en ese turno. El proveedor de IA configurado recibe el resultado acotado de la consulta y su estado para redactar la respuesta. Esto puede incluir datos comerciales y personales. En ese paso sólo puede responder. El recibo de conexión nunca se envía al proveedor. En una repregunta se conserva la pregunta previa sin su respuesta ni las filas. Los formularios y catálogos conservan su recorrido.
 
 El motor verifica la cuenta y la revisión de la conexión. WhatsApp vuelve a comprobarlas al encolar y antes del envío. El cuerpo de esa respuesta queda fuera de la bandeja de operadores y del historial para la IA.
 

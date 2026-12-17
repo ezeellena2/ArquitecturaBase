@@ -22,8 +22,5 @@
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Ingresá un puerto entre {0} y {1}, el rango de túneles de esta instalación.</value></data>
   <data name="Permission.externaldatabases.query" xml:space="preserve"><value>Consultar datos de la empresa</value></data>
   <data name="PermissionDescription.externaldatabases.query" xml:space="preserve"><value>Consultar desde Inicio y WhatsApp vinculado los datos disponibles para la cuenta de la base externa.</value></data>
-  <data name="QueryEmpty" xml:space="preserve"><value>No encontré registros para esa consulta.</value></data>
-  <data name="QueryPartial" xml:space="preserve"><value>Resultado parcial. Acotá la consulta para ver más detalle.</value></data>
-  <data name="QueryUnavailable" xml:space="preserve"><value>No pude verificar el resultado. Probá con una pregunta más específica.</value></data>
   <data name="QueryNull" xml:space="preserve"><value>Sin dato</value></data>
 </root>

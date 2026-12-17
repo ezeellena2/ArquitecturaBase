@@ -8,5 +8,4 @@
   <data name="Clarify" xml:space="preserve"><value>¿Qué formulario querés completar?</value></data>
   <data name="Declined" xml:space="preserve"><value>Dale, cuando quieras pedímelo.</value></data>
   <data name="Preview" xml:space="preserve"><value>Mensaje del asistente</value></data>
-  <data name="PartialQuery" xml:space="preserve"><value>Hay más datos. Acotá la consulta.</value></data>
 </root>

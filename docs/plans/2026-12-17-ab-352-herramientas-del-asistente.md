@@ -5,7 +5,7 @@
 El motor de IA usa la conexión verificada de [Bases externas](../features/bases-externas.md#consultas-personales) y el túnel de la instalación. No requiere configurar una herramienta por tabla. Se retiró el servidor de Gestión y la provisión de DAB ([ADR 0053](../decisions/0053-sql-mcp-en-la-replica-de-la-api.md)). AB-357 continúa por separado.
 
 - [x] Validar una consulta de lectura con ScriptDom y comprobar el lector contra SQL Server descartable.
-- [x] Ejecutar en el motor compartido y componer el resultado localmente. Conservar las preguntas en las repreguntas sin enviar las filas al proveedor.
+- [ ] Verificar en ambos canales la redacción directa del proveedor a partir del resultado acotado, sin frases programadas. Conservar las preguntas previas sin reenviar filas ni respuestas.
 - [x] Restringir WhatsApp a la cuenta vinculada y volver a verificar permiso y conexión antes de la entrega. Ocultar el resultado en la bandeja.
 - [x] Comparar con un conteo SQL directo en un host de integración con el proveedor OpenRouter y la base real en ambos contextos. Verificar repregunta sin filas, bandeja, permisos revocados, formularios y catálogos con pruebas controladas.
 - [x] Validar en producción con OpenAI, la cuenta vinculada y permisos separados. El rol Admin recibió «Consultar datos de la empresa» y User conservó formularios y catálogos sin acceso a la base.

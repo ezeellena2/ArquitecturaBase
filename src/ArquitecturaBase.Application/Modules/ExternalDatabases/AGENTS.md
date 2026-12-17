@@ -1,6 +1,6 @@
 # Application/Modules/ExternalDatabases
 
-El adaptador de consultas personales valida cuenta, permiso y revisión en cada paso. Sólo los metadatos llegan al proveedor. El texto se compone localmente y cada canal revalida su entrega.
+El adaptador de consultas personales valida cuenta, permiso y revisión en cada paso. Entrega evidencia acotada al motor para que el proveedor redacte la respuesta. Cada canal revalida su entrega.
 
 Casos de uso, contratos y catálogo de permisos de Bases externas.
 

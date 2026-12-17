@@ -122,7 +122,7 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             if (mapped.Value.ContentAccess == AiAssistantResponsePolicy.UnavailableAccess) break;
             if (mapped.Value.ContentAccess == "allowed" && (mapped.Value.Answer is not null || mapped.Value.ObservedProposal is not null))
             {
-                // The question can clarify a follow-up. Neither the local answer nor the receipt may leave the app.
+                // A follow-up may use the question, never the previous answer, rows or receipt.
                 if (previous.ToolResults.Any(t => t.ToolId == AssistantReadProposal.Reference.Id))
                 {
                     if (!await guard.CanReadAsync(claim.OwnerUserId, previous.RequiredPermissions, cancellationToken)) break;

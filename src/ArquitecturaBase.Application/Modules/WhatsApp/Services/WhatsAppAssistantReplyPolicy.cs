@@ -209,13 +209,13 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
                 capabilities.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
             if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) &&
-                operation.PersonalAnswer is { Values.Count: > 0 } answer &&
-                WhatsAppDraftedReplyPolicy.Problems(answer.Text, context.Culture, WhatsAppAssistantAgentLimits.MaxReplyLength, answer.Values).Count == 0 &&
+                operation.PersonalAnswer is { } answer &&
+                WhatsAppDraftedReplyPolicy.Problems(answer.Text, context.Culture, agent.Limits.MaxReplyLength, answer.Values).Count == 0 &&
                 await owner.CanDeliverAsync(context, read, ct))
             {
                 steps = [new(selected.Id, new(WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback,
                     null, null, "", [selected.Capability.Id], 1, 1) { PersonalRead = read },
-                    FitPersonalAnswer(answer.Text.Trim(), context.Culture, agent.Limits.MaxReplyLength), null)];
+                    answer.Text, null)];
                 failure = null;
             }
         }
@@ -228,14 +228,6 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         }
 
         return failure is null ? new WhatsAppAssistantReplyPlan(steps) : HandOff(proposals[0], agent, context.Culture, failure);
-    }
-
-    private static string FitPersonalAnswer(string text, string culture, int maximum)
-    {
-        if (text.Length <= maximum) return text;
-        var suffix = Resources.AssistantTexts.Get("PartialQuery", culture);
-        var end = text.LastIndexOf('\n', maximum - suffix.Length - 1);
-        return end > 0 ? text[..end] + "\n" + suffix : suffix;
     }
 
     public async Task<Result> ApplyAsync(WhatsAppContact contact, WhatsAppAssistantRequest first, WhatsAppAssistantReplyPlan plan, CancellationToken ct)
