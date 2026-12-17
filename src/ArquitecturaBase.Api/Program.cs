@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.Modules.BusinessForms;
 using ArquitecturaBase.Application.Modules.BusinessForms;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms;
 using ArquitecturaBase.Api;
+using ArquitecturaBase.Api.Authentication;
 using ArquitecturaBase.Api.Hosting;
 using ArquitecturaBase.Api.Modules.WhatsApp;            // módulo WhatsApp
 using ArquitecturaBase.Api.Modules.ArtificialIntelligence;
@@ -111,7 +112,7 @@ if (moduleSwitches.IsModuleEnabled("Mcp"))
     builder.Services
         .AddMcpApplication()
         .AddMcpInfrastructure()
-        .AddMcpApi();
+        .AddMcpApi(builder.Configuration);
 }
 
 var app = builder.Build();
@@ -144,6 +145,7 @@ app.UseRequestLocalization();
 
 // Explícitos, y no los que WebApplication agrega solo al principio del pipeline: así quedan dentro de la
 // localización y de UseStatusCodePages, y el 401/403 también sale como ProblemDetails traducido.
+app.UseDelegatedLogin();
 app.UseAuthentication();
 // Los logs del pedido llevan el id de quien pide (N10): con el traceId que ve la persona se encuentra la cuenta.
 app.UseUserLogScope();

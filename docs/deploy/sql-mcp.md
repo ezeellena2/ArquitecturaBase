@@ -1,6 +1,6 @@
 # SQL MCP Server y el túnel compartido
 
-El [provisionador](provision-azure.sh) admite un contenedor `sql-mcp` por réplica, separado de la API, según el [ADR 0053](../decisions/0053-sql-mcp-en-la-replica-de-la-api.md). Es optativo. Este paso de [AB-352](../plans/2026-12-17-ab-352-herramientas-del-asistente.md) prepara la infraestructura privada. Todavía faltan el acceso HTTPS autorizado de gestión y las pruebas con consumidores reales.
+El [provisionador](provision-azure.sh) admite un contenedor `sql-mcp` por réplica, separado de la API, según el [ADR 0053](../decisions/0053-sql-mcp-en-la-replica-de-la-api.md). Es optativo. La API controla el acceso HTTPS a [Gestión](../features/mcp.md#dos-recursos-publicados-para-claude). Activar un perfil de DAB por sí solo mantiene las lecturas privadas.
 
 ## Antes de activar
 
@@ -40,6 +40,8 @@ export SQL_MCP_PROFILE=14330-v1
 - **Revertir.** Elegí el perfil anterior solo si sigue autorizado. Para retirar únicamente DAB, conservá los dos módulos encendidos, omití `EXTERNAL_DB_TUNNELS` y pasá `SQL_MCP_PROFILE=off`. Se retiran el contenedor y su volumen. Los secretos siguen en la instalación. Apagar MCP también retira DAB. Apagar Bases externas retira además sus túneles administrados.
 
 ## Prueba local sin despliegue
+
+Para comprobar la API con SQL real en un laboratorio, usá una base **exclusivamente sintética**. Prepará una entidad de lectura `Products` con clave `Id`, campos `Name` e `InternalNote` y una fila cuyo nombre sea `Synthetic-AB352`. Publicá DAB 2.1.7 únicamente en el loopback del equipo de prueba, puerto 8090. Confirmá que el puerto pertenece a ese laboratorio. Ejecutá la clase `ArquitecturaBase.Api.IntegrationTests.Modules.Mcp.McpAuthorizationTests` con `AB352_SYNTHETIC_DAB=1` en el proceso de prueba. El canje autorizado de Gestión debe leer el nombre y excluir la columna interna. Sin esa variable la suite prueba las autorizaciones con PostgreSQL y usa dobles para el salto privado. Desarmá los contenedores de laboratorio al terminar.
 
 Desde la raíz del backend, con Python 3 y Bash. El segundo comando usa un doble de Azure CLI.
 

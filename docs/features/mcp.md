@@ -5,6 +5,42 @@ lectura puede usar el asistente de Inicio. El módulo se habilita con `Modules:M
 `mcp` al habilitarlo. `mcp.read` permite ver las conexiones y sus herramientas. `mcp.manage` incluye ese permiso y
 permite administrarlas.
 
+## Dos recursos publicados para Claude
+
+La publicación requiere `Modules:Mcp:Enabled`, el origen HTTPS de la instalación en `Authentication:Issuer` y habilitar individualmente las lecturas. Por defecto no se publica ninguna. La instalación aporta su marca, su base de usuarios y sus propios permisos. Estas rutas reciben pedidos directos del consumidor externo y funcionan sin un proveedor de IA activo.
+
+| Recurso | Ruta en el origen público | ID de cliente público | Alcance |
+|---|---|---|---|
+| ArquitecturaBase | `/mcp/arquitecturabase` | `claude-arquitecturabase` | `arquitecturabase.read` |
+| Gestión | `/mcp/gestion` | `claude-gestion` | `gestion.read` |
+
+El [ingreso delegado](identidad.md#clientes-delegados-con-una-audiencia) usa Authorization Code con PKCE S256. Al iniciar la autorización, `resource` identifica la URL HTTPS exacta de una fila y el alcance se puede acompañar de `offline_access` para renovación. El cliente del front conserva su propio ingreso. Cada POST sin token válido devuelve 401 con la dirección de sus metadatos en `WWW-Authenticate`. Un token que sigue vigente pero sin permisos suficientes recibe 403. El servidor usa Streamable HTTP sin sesión persistente con el consumidor y negocia `2025-11-25`, `2025-06-18` o `2025-03-26`.
+
+### Habilitar una lectura
+
+Configuración de ejemplo para una instalación de prueba. Reemplazá el permiso y los nombres de gestión por los de la proyección aprobada. El permiso del ejemplo sirve solo para datos ficticios.
+
+```json
+{
+  "Mcp": {
+    "Published": {
+      "UserSummary": true,
+      "Management": [
+        { "Name": "products", "Entity": "Products", "Columns": ["Name"], "Permission": "users.read" }
+      ]
+    }
+  }
+}
+```
+
+- `UserSummary` ofrece `user_summary` con `users.read` y devuelve cantidades de cuentas activas e inactivas.
+- Gestión consulta únicamente [DAB privado](../deploy/sql-mcp.md) en la misma réplica. Usá entidades que garanticen las filas autorizadas para todas las personas con ese permiso. Si hace falta filtrar filas por titular, dejá esa proyección apagada. La cuenta SQL requiere solo lectura. La identidad de Claude y los encabezados entrantes terminan en la API.
+- Se admiten hasta 128 definiciones y 24 columnas por definición. Los nombres de entidad y columna aceptan letras ASCII, números y guion bajo. Los nombres duplicados sin distinguir mayúsculas y las proyecciones inválidas quedan afuera. El consumidor aporta un objeto vacío. La respuesta contiene hasta diez filas con valores escalares y `hasMore`. El consumidor no elige SQL, entidad, campos, filtros ni rol.
+
+### Configurar el cliente
+
+Seguí la [guía de conectores remotos de Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Para cada recurso agregá la URL pública completa, elegí usar tu propio cliente OAuth e ingresá el ID de la fila, sin secreto. El callback fijo es `https://claude.ai/api/mcp/auth_callback`. Comprobá el dominio, la cuenta y el recurso antes de autorizar cada conexión. Si la organización restringe conectores, verificá ambas direcciones con su administrador. La compatibilidad real en cada instalación queda sujeta a una prueba desde Claude.
+
 ## Conexiones y herramientas
 
 Cada conexión tiene una dirección HTTPS pública, autenticación opcional y estado. Guardá el secreto en su campo

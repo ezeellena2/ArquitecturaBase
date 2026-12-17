@@ -150,6 +150,15 @@ actualización de este estado y commit chico en español.
 
 ## 1 · Cuenta de la aplicación y autorización por recurso
 
+**17/12/2026 · Autenticación entrante implementada y probada localmente.** [Configuración e instalación](../features/mcp.md#dos-recursos-publicados-para-claude). La API registra dos clientes públicos OAuth con PKCE y callback fijo sólo al publicar lecturas. La conexión de la aplicación a otros proveedores y los vínculos personales siguen como trabajo separado dentro de este paso.
+
+**Verificación local del corte.** Build de la solución sin advertencias. Pasaron 1.806 unitarias de Domain y 7.659 de Application. De 295 reglas de arquitectura, dos señalaron nombre de respuesta y formato numérico. Corregidos ambos, pasaron las 11 pruebas de las clases afectadas. La última corrida de Auth y MCP pasó 165 pruebas con el laboratorio SQL habilitado. En el front pasaron 124 pruebas de acceso, build, lint con 71 pruebas de arquitectura y la escena de ingreso móvil.
+
+- [x] Identidad de la app, retorno protegido, registro bloqueado en código y Google, ficha de consentimiento individual, cancelar y prevenir la reutilización. El front oculta las dos ofertas de alta en el ingreso delegado.
+- [x] Separar las audiencias y los permisos. Se probaron los dos recursos, el rechazo por cuenta sin permiso, los intentos de mezclar recursos y alcances, el uso contra la API web y la pérdida del rol. Al revocar una autorización se invalidan sus accesos y renovaciones. Una consulta en curso descarta las filas y el otro recurso sigue conectado.
+- [x] Servidor MCP de lectura en `/mcp/arquitecturabase` y `/mcp/gestion`, con descubrimiento del emisor. El primero publica un resumen de usuarios con `users.read`. El segundo expone únicamente las proyecciones aprobadas. Se probó una lectura completa con cliente de integración, autorización real de la API, DAB 2.1.7 y SQL Server 2022 locales con datos ficticios. La columna privada quedó excluida.
+- [ ] Activación real. En la inspección de Azure del 17/12 la instalación tenía emisor y módulo correctos y un túnel en la réplica, todavía sin DAB ni las lecturas configuradas. Faltan la revisión desplegada, el ensayo con el túnel real, datos autorizados, Claude y la prueba de desconexión desde Claude. Evitar marcar como completa la entrega de Inicio y WhatsApp con la prueba del cliente de integración.
+
 ### Ingreso compartido con la aplicación
 
 - [ ] En `tests/ArquitecturaBase.Api.IntegrationTests/Auth/OpenIddictServerTests.cs` reproducir el acceso con y sin sesión previa, cuenta sin validar, desconocida, pendiente, dada de baja, desactivada y válida sin permiso. Incluir registro abierto y acceso por Google. La conexión de un MCP nunca da de alta una cuenta ni confirma automáticamente su identidad.
@@ -160,6 +169,8 @@ actualización de este estado y commit chico en español.
 - [ ] En ambos recursos, comprobar emisor, audiencia específica, cliente, vigencia, autorización vigente, estado del usuario y permisos efectivos derivados de sus roles en `tools/list` y `tools/call`. Validar también campos, filas, argumentos y operación aunque se invoque por nombre. No tomar el rol, la cuenta ni la empresa del pedido del modelo. Invalidar sesiones MCP, cursores, memoria y pendientes al retirar acceso. Probar revocación con token aún no vencido.
 
 ### Acceso al servidor de gestión
+
+Para este paso el [modo de autenticación de DAB](https://learn.microsoft.com/en-us/azure/data-api-builder/mcp/how-to-configure-authentication) es interno a la réplica. DAB acepta lecturas anónimas restringidas dentro de esa frontera. La API verifica el token con OpenIddict y rechaza `X-MS-API-ROLE`. La identidad SQL y sus vistas autorizadas limitan las filas. Una proyección compartida sólo aplica cuando todos los titulares del permiso pueden ver sus filas. El filtrado dinámico por persona sigue pendiente.
 
 - [ ] Contrastar la [autenticación admitida por DAB](https://learn.microsoft.com/en-us/azure/data-api-builder/mcp/how-to-configure-authentication) con los tokens emitidos por la instalación. Distinguir ingreso de la persona al recurso y conexión del servicio a SQL. Verificar formato y firma, claves públicas, audiencia, metadatos de recurso protegido, desafío 401, selección del permiso, visibilidad por entidad y revocación durante sesiones existentes.
 - [ ] Implementar el ingreso de gestión en la API de la instalación con comprobación de permisos actuales. Dejar DAB accesible solo desde ese ingreso. Imponer operación, entidad y campos permitidos incluso en descripción, filtros y agregados. Rechazar encabezados de rol de terceros. Usar identidad interna de mínimo privilegio para el siguiente salto, sin reenviar tokens ajenos. Probar que ninguna ruta alternativa evite el control. Sigue siendo un único recurso de gestión.

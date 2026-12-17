@@ -31,6 +31,7 @@ public sealed class SpaHostingTests(ApiFactory factory)
     [InlineData("/api/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
     [InlineData("/account/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
     [InlineData("/connect/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
+    [InlineData("/mcp/no-existe/otra", HttpStatusCode.NotFound, "Http.NotFound")]
     [InlineData("/health/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
     [InlineData("/webhooks/no-existe", HttpStatusCode.NotFound, "Http.NotFound")]
     [InlineData("/hangfire/no-existe", HttpStatusCode.Unauthorized, "Http.Unauthorized")]

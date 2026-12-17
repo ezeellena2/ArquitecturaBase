@@ -26,7 +26,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
 | [`harnesses/notifications/`](../../harnesses/notifications/AGENTS.md) | Cobertura del diseño de Notificaciones y recorridos del visor exportado. Sin ejecución del producto. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |
-| [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | `OpenIdPrincipalFactory` transforma los datos de Application en el principal y destinos de claims que usa OpenIddict. |
+| [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | Principal y destinos de claims de OpenIddict, retorno delegado, consentimiento de un solo uso y separación de audiencias. |
 | [`src/ArquitecturaBase.Api/Authorization/`](../../src/ArquitecturaBase.Api/Authorization/AGENTS.md) | Los atributos `HasPermission` y `HasAnyPermission`, el proveedor de políticas y el handler conectan permisos simples u OR con el mismo servicio de permisos. |
 | [`src/ArquitecturaBase.Api/Contracts/`](../../src/ArquitecturaBase.Api/Contracts/AGENTS.md) | Define cuerpos `*HttpRequest` y parámetros `*Query` por área. |
 | [`src/ArquitecturaBase.Api/Controllers/`](../../src/ArquitecturaBase.Api/Controllers/AGENTS.md) | Recibe contratos HTTP, mapea pedidos y devuelve resultados de los servicios de Application. |
@@ -81,7 +81,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.Infrastructure/Persistence/Migrations/`](../../src/ArquitecturaBase.Infrastructure/Persistence/Migrations/AGENTS.md) | Contiene migraciones EF, sus metadatos y el snapshot. |
 | [`src/ArquitecturaBase.Infrastructure/Persistence/Readers/`](../../src/ArquitecturaBase.Infrastructure/Persistence/Readers/AGENTS.md) | Implementa consultas sin seguimiento, materializadas en filas o respuestas de Application. |
 | [`src/ArquitecturaBase.Infrastructure/Persistence/Repositories/`](../../src/ArquitecturaBase.Infrastructure/Persistence/Repositories/AGENTS.md) | Implementa los puertos que cargan entidades para modificar, agregan o quitan filas y toman locks. |
-| [`src/ArquitecturaBase.Infrastructure/Persistence/Seed/`](../../src/ArquitecturaBase.Infrastructure/Persistence/Seed/AGENTS.md) | `DatabaseSeeder` coordina roles, ajustes y cliente OpenIddict en una sola transacción. |
+| [`src/ArquitecturaBase.Infrastructure/Persistence/Seed/`](../../src/ArquitecturaBase.Infrastructure/Persistence/Seed/AGENTS.md) | `DatabaseSeeder` coordina roles, ajustes, cliente web y clientes delegados OpenIddict en una sola transacción. |
 | [`src/ArquitecturaBase.Infrastructure/Phones/`](../../src/ArquitecturaBase.Infrastructure/Phones/AGENTS.md) | `LibPhoneNumberParser` implementa `IPhoneNumberParser` para representación canónica, formato y máscara. |
 | [`src/ArquitecturaBase.Infrastructure/Security/`](../../src/ArquitecturaBase.Infrastructure/Security/AGENTS.md) | Genera los códigos de ingreso y los hashea con la clave HMAC de la configuración. |
 | [`src/ArquitecturaBase.ServiceDefaults/`](../../src/ArquitecturaBase.ServiceDefaults/AGENTS.md) | `Extensions.cs` concentra los defaults compartidos de Aspire: OpenTelemetry, descubrimiento de servicios y endpoints de salud. |
@@ -140,12 +140,13 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |
 | [Api.IntegrationTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/AGENTS.md) | Inventario, autorización, persistencia y prueba descartable de SQL Server. |
 | [Domain/Modules/Mcp](../../src/ArquitecturaBase.Domain/Modules/Mcp/AGENTS.md) | Conexiones, estados y esquemas canónicos de herramientas. |
-| [Application/Modules/Mcp](../../src/ArquitecturaBase.Application/Modules/Mcp/AGENTS.md) | Administración, descubrimiento y oferta de herramientas propias para Inicio. |
-| [Infrastructure/Modules/Mcp](../../src/ArquitecturaBase.Infrastructure/Modules/Mcp/AGENTS.md) | Persistencia, anillo externo y Streamable HTTP para MCP-1. |
-| [Api/Modules/Mcp](../../src/ArquitecturaBase.Api/Modules/Mcp/AGENTS.md) | Rutas MVC, contratos y límite de descubrimiento. |
+| [Application/Modules/Mcp](../../src/ArquitecturaBase.Application/Modules/Mcp/AGENTS.md) | Administración, descubrimiento, oferta en Inicio y lecturas publicadas por recurso. |
+| [Infrastructure/Modules/Mcp](../../src/ArquitecturaBase.Infrastructure/Modules/Mcp/AGENTS.md) | Persistencia, anillo externo, Streamable HTTP y acceso privado fijo a DAB. |
+| [Api/Modules/Mcp](../../src/ArquitecturaBase.Api/Modules/Mcp/AGENTS.md) | Rutas MVC, contratos, límite de descubrimiento y protocolo de los recursos publicados. |
+| [Application.UnitTests/Modules/Mcp](../../tests/ArquitecturaBase.Application.UnitTests/Modules/Mcp/AGENTS.md) | Publicación de lecturas MCP por recurso y vigencia de los permisos. |
 | [Domain.UnitTests/Modules/Mcp](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/Mcp/AGENTS.md) | Sellos e invariantes de las herramientas MCP. |
 | [ArchitectureTests/Modules/Mcp](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Mcp/AGENTS.md) | Lock y frontera de la capacidad de lectura externa según ADR 0042. |
-| [Api.IntegrationTests/Modules/Mcp](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Mcp/AGENTS.md) | Contratos HTTP, permisos, descubrimiento y vigencia del catálogo MCP. |
+| [Api.IntegrationTests/Modules/Mcp](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/Mcp/AGENTS.md) | Contratos HTTP, permisos, descubrimiento, consentimiento, audiencia y vigencia del catálogo MCP. |
 | [assistant-qualification/Modules/Mcp](../../harnesses/assistant-qualification/Modules/Mcp/AGENTS.md) | Casos de calificación del lector MCP en memoria. |
 
 El módulo [Soporte](../features/soporte.md) (`Helpdesk`, [ADR 0036](../decisions/0036-soporte-como-modulo-opcional.md)) agrega estos ámbitos:

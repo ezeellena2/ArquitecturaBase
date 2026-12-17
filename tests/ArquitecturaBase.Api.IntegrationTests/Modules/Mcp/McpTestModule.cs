@@ -13,6 +13,8 @@ internal sealed class McpTestModule : IApiTestModule
     public IReadOnlyCollection<string> Routes =>
     [
         "GET /api/mcp/connections",
+        "GET /.well-known/oauth-protected-resource/mcp/{resource}",
+        "POST /mcp/{resource}",
         "GET /api/mcp/connections/permissions",
         "GET /api/mcp/connections/{id:guid}",
         "POST /api/mcp/connections",
@@ -24,6 +26,11 @@ internal sealed class McpTestModule : IApiTestModule
 
     public void ConfigureSettings(IWebHostBuilder builder) => builder
         .UseSetting("Modules:Mcp:Enabled", "true")
+        .UseSetting("Mcp:Published:UserSummary", "true")
+        .UseSetting("Mcp:Published:Management:0:Name", "products")
+        .UseSetting("Mcp:Published:Management:0:Entity", "Products")
+        .UseSetting("Mcp:Published:Management:0:Columns:0", "Name")
+        .UseSetting("Mcp:Published:Management:0:Permission", "users.read")
         .UseSetting("Mcp:SecretProtection:InstallationId", "mcp-integration")
         .UseSetting("Mcp:SecretProtection:ActiveKeyId", "test")
         .UseSetting("Mcp:SecretProtection:Keys:test", ApiFactory.TestHashKey);
