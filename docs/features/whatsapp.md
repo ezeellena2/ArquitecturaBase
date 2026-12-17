@@ -597,6 +597,8 @@ Las técnicas de `WhatsAppAssistantSourceQueryTests` (salvo su emparejado, con P
 
 ## Casos del asistente — 2026-11-11
 
+Desde el 16/12/2026, los [informes personales para empleados](../decisions/0051-consultas-estructuradas-del-asistente.md) se ofrecen en el modo Asistente sin crear casos por pregunta. Requieren agente guardado, cuenta vinculada con permiso y acción de texto exacto habilitada.
+
 En «Probar», la aceptación incluye `turnTimeoutSeconds`. La pantalla espera [avisos del turno](inteligencia-artificial.md#espera-cancelación-y-recuperación) y consulta el pedido original al cambiar de estado. Si se pierde la respuesta de aceptación, se puede consultar el UUID original sin generar un segundo pedido. El canal real continúa por sus entregas de RabbitMQ aunque nadie tenga abierta la pantalla.
 
 El negocio le dice al asistente qué hacer con cada mensaje en la pantalla «Asistente» (AS1-A, [diseño](../../../ArquitecturaBaseFront/docs/design/asistente-casos.md), [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md)). Mientras no se guardó un agente, el asistente hace lo de antes.

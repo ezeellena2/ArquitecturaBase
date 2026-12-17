@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Security;
@@ -23,6 +24,9 @@ public static class ExternalDatabasesInfrastructureRegistration
         services.TryAddSingleton<ExternalDatabaseTargetPolicy>();
         services.TryAddSingleton<IExternalDatabaseTargetPolicy>(provider => provider.GetRequiredService<ExternalDatabaseTargetPolicy>());
         services.TryAddSingleton<IExternalDatabaseTester, SqlClientExternalDatabaseConnector>();
+        services.AddOptions<AssistantDatabaseOptions>().BindConfiguration("ExternalDatabases:Assistant")
+            .Validate(settings => settings.IsValid(), "Invalid assistant dataset configuration.").ValidateOnStart();
+        services.TryAddSingleton<IAssistantDatabaseQuery, SqlAssistantDatabaseQuery>();
         services.TryAddScoped<IExternalDatabaseRepository, ExternalDatabaseRepository>();
         services.TryAddScoped<IExternalDatabaseReader, ExternalDatabaseReader>();
         return services;

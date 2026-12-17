@@ -18,6 +18,11 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
     private const string FormsPrefix = "forms.";
     private HashSet<AssistantCapabilityReference>? declared;
 
+    public AssistantPermissionRequirements? ReportPermissions => sources.SelectMany(source => source.Definitions)
+        .SingleOrDefault(definition => definition.Id == AssistantReportPayload.Reference.Id &&
+            definition.Version == AssistantReportPayload.Reference.Version && definition.Kind == AssistantCapabilityKind.Proposal &&
+            definition.RequiredPermissions is { Actor.Count: > 0, Subject.Count: > 0 })?.RequiredPermissions;
+
     /// <summary>A conversation's context: with the agent's capabilities when one is saved, and only what is installed.</summary>
     public async Task<AssistantChannelContext> ForConversationAsync(
         AssistantChannelContext context,

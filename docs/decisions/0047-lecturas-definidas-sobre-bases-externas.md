@@ -2,6 +2,8 @@
 
 ## Estado
 
+Actualización del 16/12/2026. El [ADR 0051](0051-consultas-estructuradas-del-asistente.md) implementa la primera lectura parametrizada desde Inicio y el informe personal de empleados vinculados. Los puntos de esta propuesta sobre catálogos, pantalla de configuración y atención de clientes externos siguen pendientes.
+
 **Propuesta**, 2026-12-13. Sale de la [hoja de ruta de catálogos](../plans/2026-10-21-catalogos-con-origenes-externos.md#origen-base-externa-bx-2026-12-13)
 (BX, AB-351) y de las [consultas a la base de la empresa](../plans/2026-10-21-casos-del-asistente.md#consultas-a-la-base-de-la-empresa-cq-2026-12-13)
 (CQ, AB-352). Completa el punto 6 del [ADR 0041](0041-bases-externas-de-solo-lectura-por-tunel.md): el primer consumidor

@@ -81,7 +81,8 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public static bool Handles(AssistantOperationResponse operation) =>
         operation.State == "completed" && (Proposals(operation).Any(IsAgent) || Proposals(operation).Count > 1);
 
-    public static bool IsAgent(AssistantObservedProposal proposal) => proposal.Capability == Reply || proposal.Capability == Draft;
+    public static bool IsAgent(AssistantObservedProposal proposal) => proposal.Capability == Reply || proposal.Capability == Draft ||
+        proposal.Capability == AssistantReportPayload.Reference;
 
     public static IReadOnlyList<AssistantObservedProposal> Proposals(AssistantOperationResponse operation) =>
         operation.Proposals.Count != 0 ? operation.Proposals : operation.Proposal is { } proposal ? [proposal] : [];
@@ -99,6 +100,11 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         {
             var step = proposal.Payload switch
             {
+                AssistantReportPayload report when proposal.Capability == AssistantReportPayload.Reference && proposals.Count == 1 &&
+                    !string.IsNullOrWhiteSpace(report.Text) && report.Text.Length <= agent.Limits.MaxReplyLength &&
+                    agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.ExactText) =>
+                    new WhatsAppAssistantReplyStep(proposal.Id, new(WhatsAppAssistantActionKind.ExactText,
+                        WhatsAppAssistantCaseSource.Fallback, null, null, "", [AssistantReportPayload.Reference.Id], 1, 1), report.Text, null),
                 WhatsAppAssistantReplyPayload reply when proposal.Capability == Reply => FromReply(proposal.Id, reply, agent, culture),
                 WhatsAppAssistantDraftPayload draft when proposal.Capability == Draft => FromDraft(proposal, draft, agent, culture, out failure),
                 _ => null,
@@ -198,6 +204,9 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             || proposals.Count is 0 or > WhatsAppAssistantRequest.MaxActions) return WhatsAppAssistantErrors.InvalidProposal;
         if (await agents.FindMainAsync(ct) is not { } agent) return WhatsAppAssistantErrors.Unavailable;
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
+        if (proposals.Any(proposal => proposal.Capability == AssistantReportPayload.Reference) &&
+            (context.ActorUserId != context.SubjectUserId || context.ActorUserId != reference.SubjectUserId ||
+             !context.AllowedCapabilities.Contains(AssistantReportPayload.Reference))) return WhatsAppAssistantErrors.Forbidden;
         // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out and it hands off.
         if (proposals.Any(proposal => !IsAgent(proposal))) return HandOff(proposals.FirstOrDefault(IsAgent) ?? proposals[0], agent, context.Culture, "replyNotAllowed");
         var (steps, failure) = Check(proposals, agent, context.Culture);

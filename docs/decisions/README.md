@@ -71,5 +71,6 @@ Las siete primeras salen de las decisiones D1 a D7 del plan de estandarización 
 | [0048](0048-codigo-propio-de-cada-empresa.md) | Código exclusivo en módulos privados por instalación dentro de la misma app | Aceptada, 2026-12-15. AB-283 y AB-291. [Implementación pendiente](../plans/2026-11-27-produccion-por-cliente.md#extensiones-privadas-por-empresa). |
 | [0049](0049-cero-consultas-de-descubrimiento-en-reposo.md) | Cero consultas periódicas para descubrir trabajo en reposo | Aceptada, 2026-12-15. Reemplaza en parte al [0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md). |
 | [0050](0050-rabbitmq-y-calendario-por-eventos.md) | RabbitMQ y calendario por eventos | Implementación local, 2026-12-15. Corte por instalación. |
+| [0051](0051-consultas-estructuradas-del-asistente.md) | Consultas estructuradas de empleados en Inicio y mensajería | Implementación inicial, 16/12/2026. Adopción parcial de 0047. |
 
 Un enlace a un plan dice desde cuándo rige; al retirar ese plan, la auditoría documental lo cambia por la regla que quedó en `features` o en la arquitectura.

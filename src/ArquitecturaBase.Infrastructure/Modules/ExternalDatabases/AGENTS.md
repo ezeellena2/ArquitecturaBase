@@ -2,7 +2,7 @@
 
 Persistencia, política de destino, anillo propio y adaptador SqlClient.
 
-El conector sólo ejecuta diagnóstico fijo de permisos. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
+El conector de prueba sólo ejecuta el diagnóstico fijo de permisos. El adaptador de [consultas del asistente](../../../../docs/decisions/0051-consultas-estructuradas-del-asistente.md) verifica las columnas contra los metadatos y parametriza cada valor. Ambos usan la misma política de destino y TLS. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
 
 El diagnóstico recorre el servidor, cada base que el login abre y los servidores vinculados, y acepta sólo los permisos de `IsReadPermission`.
 

@@ -59,6 +59,13 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
             new("forms.authoring.propose-import",1),new("forms.authoring.decline",1)]};
         // With a saved agent, its capabilities; and B5: without Formularios only what is installed, or the engine rejects every turn.
         context = await capabilities.ForConversationAsync(context, automatic, ct, spreadsheet);
+        if (automatic && !spreadsheet && context.PreloadedCapabilities is { Count: > 0 } &&
+            capabilities.ReportPermissions is { } required)
+        {
+            var granted = await permissions.GetPermissionsAsync(subject, ct);
+            if (required.Actor.Concat(required.Subject).All(granted.Contains))
+                context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, AssistantReportPayload.Reference] };
+        }
         return new WhatsAppAssistantContextResponse(context, WhatsAppFormRecipientRevision.Create(actorUserId, recipient));
     }
 
@@ -91,7 +98,8 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     /// </summary>
     public static AssistantChannelContext WithDocument(AssistantChannelContext context) => context with
     {
-        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability => !DocumentCapabilities.Contains(capability)), .. DocumentCapabilities],
+        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability =>
+            capability != AssistantReportPayload.Reference && !DocumentCapabilities.Contains(capability)), .. DocumentCapabilities],
     };
 
     /// <summary>
@@ -123,7 +131,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     public AssistantChannelContext Installed(AssistantChannelContext context) => capabilities.Installed(context);
 
     private static bool IsExternalCapability(AssistantCapabilityReference capability) =>
-        !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
+        capability != AssistantReportPayload.Reference && !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
         && !capability.Id.StartsWith("whatsapp.", StringComparison.Ordinal);
 
     /// <summary>VC1-A (task 29): the candidates and the rows' proposal, what loads the rows of a spreadsheet into forms.</summary>
@@ -224,6 +232,9 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         catch (JsonException) { return WhatsAppAssistantErrors.StateConflict; }
         var captured = await CaptureAsync(contact, reference.Kind == WhatsAppAssistantRequestKind.Manual ? reference.ActorUserId : null, ct);
         if (captured.IsFailure) return captured.Error;
+        if (original?.AllowedCapabilities.Contains(AssistantReportPayload.Reference) == true &&
+            !captured.Value.Context.AllowedCapabilities.Contains(AssistantReportPayload.Reference))
+            return WhatsAppAssistantErrors.Forbidden;
         return original is not null && original.ActorUserId == captured.Value.Context.ActorUserId
             && original.SubjectUserId == captured.Value.Context.SubjectUserId && original.ChannelId == captured.Value.Context.ChannelId
             && original.InteractionMode == captured.Value.Context.InteractionMode

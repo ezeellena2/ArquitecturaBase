@@ -19,6 +19,7 @@ public static class ExternalDatabasesApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListExternalDatabasesRequest>, ListExternalDatabasesRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SaveExternalDatabaseRequest>, SaveExternalDatabaseRequestValidator>());
         services.TryAddScoped<IExternalDatabaseService, ExternalDatabaseService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, AssistantDatabaseSource>());
         return services;
     }
 }

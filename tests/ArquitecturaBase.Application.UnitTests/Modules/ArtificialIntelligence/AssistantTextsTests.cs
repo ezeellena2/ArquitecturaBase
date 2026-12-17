@@ -26,6 +26,12 @@ public sealed class AssistantTextsTests
         Assert.Equal(AssistantTexts.Get("Ai.Assistant.ProviderUnavailable"), AssistantTexts.Get("Ai.Assistant.Missing", "es"));
 
     [Theory]
+    [InlineData("es", "no atribuyas")]
+    [InlineData("en", "do not attribute")]
+    public void Missing_tools_do_not_prove_a_permission_denial(string culture, string instruction) =>
+        Assert.Contains(instruction, AssistantTexts.Prompt("Prompt.SystemV2", culture), StringComparison.OrdinalIgnoreCase);
+
+    [Theory]
     [InlineData("es", "texto plano", "Markdown")]
     [InlineData("en", "plain text", "Markdown")]
     public void Home_v2_instructions_require_plain_text_without_markdown(string culture, string plainText, string markdown)
