@@ -137,6 +137,7 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Domain/Modules/ExternalDatabases](../../src/ArquitecturaBase.Domain/Modules/ExternalDatabases/AGENTS.md) | Modelo, estados de prueba y permisos de Bases externas. |
 | [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Casos de uso, permisos y conteo externo exclusivo para Inicio. |
 | [Application.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Application.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Validación de catálogo y filtros de conteo. |
+| [ArchitectureTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.ArchitectureTests/Modules/ExternalDatabases/AGENTS.md) | Puertos de lectura exclusivos del conteo en Inicio. |
 | [Infrastructure/Modules/ExternalDatabases](../../src/ArquitecturaBase.Infrastructure/Modules/ExternalDatabases/AGENTS.md) | Persistencia, política de destino, anillo propio y adaptador SqlClient. |
 | [Api/Modules/ExternalDatabases](../../src/ArquitecturaBase.Api/Modules/ExternalDatabases/AGENTS.md) | Rutas MVC, contratos y límite de pruebas por operador. |
 | [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |

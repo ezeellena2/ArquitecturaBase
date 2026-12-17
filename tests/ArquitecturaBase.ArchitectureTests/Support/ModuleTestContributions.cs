@@ -14,7 +14,7 @@ internal interface IModuleArchitectureContribution
     IReadOnlyCollection<string> StepCoordinators => [];
     IReadOnlyCollection<Type> CapabilityReadPorts => [];
 
-    /// <summary>Puertos excepcionales ligados a una fuente externa concreta y a su caso de revisión (ADR 0042).</summary>
+    /// <summary>Puertos exclusivos de una fuente externa y, si existe, su caso de revisión (ADR 0042 y 0052).</summary>
     IReadOnlyCollection<ExternalCapabilityBoundary> ExternalCapabilityBoundaries => [];
 
     /// <summary>Lo que un lector del módulo devuelve sin el sufijo Row ni Response; el aporte dice por qué.</summary>
@@ -70,7 +70,7 @@ internal static class GlobalLockUse
         methods.Select(method => $"{key} ← {typePrefix}{method}");
 }
 
-internal sealed record ExternalCapabilityBoundary(string Source, IReadOnlyCollection<Type> Ports, Type ReviewPort);
+internal sealed record ExternalCapabilityBoundary(string Source, IReadOnlyCollection<Type> Ports, Type? ReviewPort = null);
 
 internal static class ModuleTestContributions
 {
