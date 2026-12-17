@@ -14,6 +14,33 @@ public sealed partial class AiAssistantProviderContractTests
         : JsonSerializer.Serialize(new { type = "message", stop_reason = "tool_use",
             content = new object[] { new { type = "tool_use", id = "call-select", name = "assistant_proposal", input = JsonSerializer.Deserialize<JsonElement>(arguments) } } });
 
+    [Fact]
+    public async Task OpenAI_still_requires_a_tool_after_the_proposal_result_without_forcing_a_particular_action()
+    {
+        var id = Guid.NewGuid();
+        using var handler = new RecordingHandler(OpenAiTool.Replace("users_summary", "whatsapp_reply", StringComparison.Ordinal),
+            ProposalsResponse(AiProvider.OpenAI, JsonSerializer.Serialize(new { proposalIds = new[] { id } })));
+        using var http = new HttpClient(handler);
+        var client = Client(AiProvider.OpenAI, http);
+        var request = Request(AiProvider.OpenAI) with
+        {
+            Tools = [new("whatsapp.reply", "Propose an action.", EmptySchema), new("assistant_proposal", "Select up to three.", ProposalsSchema)],
+        };
+        var first = await client.SendAsync(request, Ct);
+        Assert.True(first.IsSuccess);
+        var second = await client.SendAsync(request with
+        {
+            Continuation = first.Value.Continuation,
+            ToolResults = [new("call-1", "whatsapp.reply", JsonSerializer.Serialize(new { proposalId = id }))]
+        }, Ct);
+        Assert.True(second.IsSuccess);
+        Assert.Equal("assistant_proposal", Assert.Single(second.Value.ToolCalls).Name);
+        using var body = JsonDocument.Parse(handler.Bodies[1]);
+        Assert.Equal("required", body.RootElement.GetProperty("tool_choice").GetString());
+        Assert.Equal(2, body.RootElement.GetProperty("tools").GetArrayLength());
+        Assert.False(body.RootElement.GetProperty("parallel_tool_calls").GetBoolean());
+    }
+
     [Theory]
     [InlineData(AiProvider.OpenAI)]
     [InlineData(AiProvider.Anthropic)]
@@ -42,6 +69,11 @@ public sealed partial class AiAssistantProviderContractTests
         var terminal = body.RootElement.GetProperty("tools").EnumerateArray().Single(tool => tool.GetProperty("name").GetString() == "assistant_proposal");
         var schema = terminal.GetProperty(provider == AiProvider.OpenAI ? "parameters" : "input_schema").GetProperty("properties").GetProperty("proposalIds");
         Assert.Equal((1, 3), (schema.GetProperty("minItems").GetInt32(), schema.GetProperty("maxItems").GetInt32()));
-        if (provider == AiProvider.OpenAI) Assert.True(terminal.GetProperty("strict").GetBoolean());
+        if (provider == AiProvider.OpenAI)
+        {
+            Assert.True(terminal.GetProperty("strict").GetBoolean());
+            Assert.Equal("required", body.RootElement.GetProperty("tool_choice").GetString());
+            Assert.False(body.RootElement.GetProperty("parallel_tool_calls").GetBoolean());
+        }
     }
 }
