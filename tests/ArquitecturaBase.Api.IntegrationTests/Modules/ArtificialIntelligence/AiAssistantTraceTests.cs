@@ -2,12 +2,14 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Threading.Channels;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -150,19 +152,15 @@ public sealed class AiAssistantTraceTests(ApiFactory factory)
         await SubmitAsync(scenario, Guid.NewGuid(), trace);
 
         var processing = scenario.ProcessNextAsync();
-        Activity[] checks;
         try
         {
             await called.Task.WaitAsync(Ct);
-            var held = stopped.Count;
-            await WaitForChecksAsync(stopped, held, 3);
-            checks = TurnQueries(stopped.Skip(held)).ToArray();
+            var signals = await scenario.ScopeAsync(services => Task.FromResult(services.GetRequiredService<AiTurnSignals>()));
+            await VerifyCancellationChecksAsync(signals, trace);
         }
         finally { answer.TrySetResult(); }
         Assert.True(await processing);
 
-        // Every half second the coordinator asks the database, and a turn of a minute and a half would bury the call to the provider.
-        Assert.DoesNotContain(checks, item => item.TraceId == trace);
         // The turn's own queries, such as reserving its step and closing it, stay in its trace.
         Assert.Contains(stopped, item => item.Source.Name == "Npgsql" && item.TraceId == trace);
     }
@@ -233,24 +231,25 @@ public sealed class AiAssistantTraceTests(ApiFactory factory)
         return listener;
     }
 
-    // While the provider answers, the clock moves half a second at a time until the coordinator has asked this many times whether the
-    // turn was canceled.
-    private async Task WaitForChecksAsync(ConcurrentQueue<Activity> stopped, int from, int checks)
+    // The coordinator rechecks on a signal, not on a clock tick. Wait for each read before sending the next signal
+    // because simultaneous signals may be coalesced.
+    private static async Task VerifyCancellationChecksAsync(AiTurnSignals signals, ActivityTraceId trace)
     {
+        var reads = Channel.CreateUnbounded<Activity>();
+        using var listener = Listen(item =>
+        {
+            if (item.Source.Name == "Npgsql" && item.TagObjects.Any(tag => tag.Value is string text &&
+                text.Contains("\"AiAssistantTurns\"", StringComparison.Ordinal))) reads.Writer.TryWrite(item);
+        }, "Npgsql");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        while (TurnQueries(stopped.Skip(from)).Count() < checks)
+        for (var check = 0; check < 3; check++)
         {
-            var seen = TurnQueries(stopped.Skip(from)).Count();
-            factory.Clock.Advance(TimeSpan.FromMilliseconds(500));
-            for (var wait = 0; wait < 50 && TurnQueries(stopped.Skip(from)).Count() == seen; wait++)
-                await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+            signals.Resync();
+            var read = await reads.Reader.ReadAsync(timeout.Token);
+            Assert.NotEqual(trace, read.TraceId);
         }
     }
-
-    // A query that reads the turns' table, whatever trace it runs in.
-    private static IEnumerable<Activity> TurnQueries(IEnumerable<Activity> activities) => activities.Where(item => item.Source.Name == "Npgsql" &&
-        item.TagObjects.Any(tag => tag.Value is string text && text.Contains("\"AiAssistantTurns\"", StringComparison.Ordinal)));
 
     private static async Task SubmitAsync(AiAssistantExecutionScenario scenario, Guid requestId, ActivityTraceId trace)
     {
