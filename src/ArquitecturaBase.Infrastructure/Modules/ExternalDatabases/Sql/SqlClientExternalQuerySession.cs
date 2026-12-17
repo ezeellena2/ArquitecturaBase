@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.SqlTypes;
+using System.Text.Json;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using Microsoft.Data.SqlClient;
@@ -10,6 +11,43 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
 {
     private const int MaxRows = 100;
     private const int MaxCharacters = 1200;
+
+    internal static IReadOnlyList<string> Descriptions(Dictionary<string, List<string>> results, ExternalQueryState state) =>
+        BoundMetadata(results.Select(pair => (pair.Key, (List<string>?)pair.Value)), state.Described);
+
+    // Reserve room for the receipt and a continuation hint within the tool's 16 KiB budget.
+    private static List<string> BoundMetadata(IEnumerable<(string Name, List<string>? Fields)> entries, HashSet<string> exposed)
+    {
+        var remaining = 13500;
+        var output = new List<string>();
+        foreach (var (name, fields) in entries)
+        {
+            var size = JsonSerializer.SerializeToUtf8Bytes(name).Length + 6;
+            var count = 0;
+            if (fields is not null)
+            {
+                foreach (var field in fields.Take(250))
+                {
+                    var bytes = JsonSerializer.SerializeToUtf8Bytes(field).Length;
+                    if (size + bytes > remaining) break;
+                    size += bytes;
+                    count++;
+                }
+            }
+            if (size > remaining || fields is not null && count == 0)
+            {
+                output.Add("Partial metadata. Request fewer names.");
+                break;
+            }
+            exposed.Add(name);
+            var partial = fields?.Count > count;
+            output.Add(fields is null ? name : $"{name} ({string.Join(", ", fields.Take(count))})" +
+                (partial ? " [partial columns or tables; describe remaining tables separately]" : ""));
+            if (partial) break;
+            remaining -= size;
+        }
+        return output;
+    }
 
     // Batch all terms in a single round trip through the tunnel. Never return a multipart or system name.
     private const string Search = """
@@ -32,7 +70,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         SELECT s.name + N'.' + o.name, fields.column_name, fields.type_name, fields.reference_name
         FROM sys.objects AS o JOIN sys.schemas AS s ON s.schema_id = o.schema_id
         CROSS APPLY (
-            SELECT TOP (250) c.name AS column_name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name,
+            SELECT TOP (251) c.name AS column_name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name,
                 OBJECT_SCHEMA_NAME(f.referenced_object_id) + N'.' + OBJECT_NAME(f.referenced_object_id) + N'.'
                     + COL_NAME(f.referenced_object_id, f.referenced_column_id) AS reference_name
             FROM sys.columns AS c LEFT JOIN sys.foreign_key_columns AS f
@@ -57,8 +95,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                 results.Add(reader.GetString(0));
             }
 
-            state.Discovered.UnionWith(results);
-            return results;
+            return BoundMetadata(results.Select(name => (name, (List<string>?)null)), state.Discovered);
         }, cancellationToken);
 
     public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
@@ -87,8 +124,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                 fields.Add($"{reader.GetString(1)} {reader.GetValue(2)}{reference}");
             }
 
-            state.Described.UnionWith(results.Keys);
-            return results.Select(pair => $"{pair.Key} ({string.Join(", ", pair.Value)})").ToArray();
+            return Descriptions(results, state);
         }, cancellationToken);
 
     private static void AddParameters(SqlCommand command, IEnumerable<string> values)
@@ -131,6 +167,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
             var rows = new List<object?[]>();
             var buffer = new char[MaxCharacters + 1];
+            var truncated = false;
             while (await reader.ReadAsync(token))
             {
                 if (rows.Count == MaxRows)
@@ -141,15 +178,18 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                 var row = new object?[reader.FieldCount];
                 for (var index = 0; index < row.Length; index++)
                 {
-                    if (await reader.IsDBNullAsync(index, token) || reader.GetFieldType(index) == typeof(byte[]))
+                    if (await reader.IsDBNullAsync(index, token))
                     {
                         continue;
                     }
 
+                    if (reader.GetFieldType(index) == typeof(byte[])) return null;
                     if (reader.GetFieldType(index) == typeof(string))
                     {
                         var count = (int)reader.GetChars(index, 0, buffer, 0, buffer.Length);
-                        row[index] = count > MaxCharacters ? new string(buffer, 0, MaxCharacters) + "…" : new string(buffer, 0, count);
+                        truncated |= count > MaxCharacters;
+                        var end = char.IsHighSurrogate(buffer[MaxCharacters - 1]) ? MaxCharacters - 1 : MaxCharacters;
+                        row[index] = count > MaxCharacters ? new string(buffer, 0, end) + "…" : new string(buffer, 0, count);
                     }
                     else
                     {
@@ -160,7 +200,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                 rows.Add(row);
             }
 
-            return new(columns, rows, false);
+            return new(columns, rows, truncated);
         }, cancellationToken);
     }
 

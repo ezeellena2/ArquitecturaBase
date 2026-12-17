@@ -209,6 +209,9 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.Equal(100, result.Rows[^1][0]);
         Assert.Equal(42, result.Rows[0][1]);
         Assert.Equal(new string('x', 1200) + "…", result.Rows[0][2]);
+        var one = await session.QueryAsync(snapshot, state, "SELECT TOP (1) Label FROM dbo.ProbeTable", cancellationToken);
+        Assert.True(one?.HasMore);
+        Assert.Null(await session.QueryAsync(snapshot, state, "SELECT TOP (1) CAST(Id AS varbinary(8)) FROM dbo.ProbeTable", cancellationToken));
     }
 
     private const string SqlServerConfiguration = """

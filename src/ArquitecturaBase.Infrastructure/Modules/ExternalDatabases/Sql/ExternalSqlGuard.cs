@@ -27,6 +27,29 @@ internal static class ExternalSqlGuard
         return visitor.Valid && visitor.HasSource;
     }
 
+    // A label must not carry a phone, price, URL or another answer supplied by the model.
+    private static bool SafeLabel(string? label) => label is null ||
+        label.Length is > 0 and <= 80 && label.Count(char.IsDigit) <= 4 &&
+        label.All(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '%' or '(' or ')');
+
+    private sealed class ProjectionVisitor : TSqlFragmentVisitor
+    {
+        public bool DependsOnData { get; private set; }
+        public bool Valid { get; private set; } = true;
+
+        public override void Visit(ColumnReferenceExpression node) => DependsOnData = true;
+
+        public override void Visit(FunctionCall node)
+        {
+            if (node.FunctionName.Value.Equals("COUNT", StringComparison.OrdinalIgnoreCase) ||
+                node.FunctionName.Value.Equals("COUNT_BIG", StringComparison.OrdinalIgnoreCase)) DependsOnData = true;
+        }
+
+        public override void Visit(StringLiteral node) =>
+            Valid &= node.Value.Length <= 48 && node.Value.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')
+                && node.Value.Count(char.IsDigit) <= 4;
+    }
+
     private sealed class ReadOnlyVisitor(IReadOnlySet<string> described) : TSqlFragmentVisitor
     {
         private readonly HashSet<string> aliases = new(StringComparer.Ordinal);
@@ -51,6 +74,11 @@ internal static class ExternalSqlGuard
         {
             switch (node)
             {
+                case SelectScalarExpression projection:
+                    var dependency = new ProjectionVisitor();
+                    projection.Expression.Accept(dependency);
+                    Valid &= dependency.Valid && dependency.DependsOnData && SafeLabel(projection.ColumnName?.Value);
+                    break;
                 case NamedTableReference table:
                     var parts = table.SchemaObject.Identifiers;
                     if (parts.Count == 1 && aliases.Contains(parts[0].Value))

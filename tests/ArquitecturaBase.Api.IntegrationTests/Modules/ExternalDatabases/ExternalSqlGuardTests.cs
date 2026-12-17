@@ -6,9 +6,22 @@ public sealed class ExternalSqlGuardTests
 {
     private static readonly HashSet<string> described = new(StringComparer.Ordinal) { "dbo.Orders", "dbo.Items" };
 
+    [Fact]
+    public void Large_metadata_is_bounded_before_allowing_tables_in_a_query()
+    {
+        var state = new ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations.ExternalQueryState();
+        var fields = Enumerable.Repeat(new string('ñ', 120), 251).ToList();
+        var result = SqlClientExternalQuerySession.Descriptions(new(StringComparer.Ordinal)
+            { ["dbo.Orders"] = fields, ["dbo.Items"] = ["Id int"] }, state);
+        Assert.True(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(result).Length <= 14000);
+        Assert.Contains("partial", result[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("dbo.Items", state.Described);
+    }
+
     [Theory]
     [InlineData("SELECT TOP 10 Id FROM dbo.Orders")]
     [InlineData("SELECT COUNT(*) FROM [dbo].[Items]")]
+    [InlineData("SELECT COUNT_BIG(1) AS [Total pedidos] FROM dbo.Orders")]
     [InlineData("SELECT COUNT(*) FROM (SELECT Id FROM dbo.Orders) t")]
     [InlineData("SELECT CAST(SUM(Price) AS decimal(18,2)) FROM dbo.Items WHERE Created >= DATEADD(day,-1,GETDATE())")]
     [InlineData("WITH totals AS (SELECT OrderId, SUM(Price) total FROM dbo.Items GROUP BY OrderId) SELECT o.Id,t.total FROM dbo.Orders o JOIN totals t ON o.Id=t.OrderId")]
@@ -17,6 +30,11 @@ public sealed class ExternalSqlGuardTests
 
     [Theory]
     [InlineData("SELECT 1")]
+    [InlineData("SELECT TOP 1 5500000 AS Total FROM dbo.Orders")]
+    [InlineData("SELECT TOP 1 'https://example.org' AS Contacto FROM dbo.Orders")]
+    [InlineData("SELECT CONCAT(Id, 'https://example.org') FROM dbo.Orders")]
+    [InlineData("SELECT Id AS [https://example.org] FROM dbo.Orders")]
+    [InlineData("SELECT COUNT(*) AS [Llamá al 1144445555] FROM dbo.Orders")]
     [InlineData("SELECT * INTO copy FROM dbo.Orders")]
     [InlineData("DELETE FROM dbo.Orders")]
     [InlineData("SELECT * FROM dbo.Orders; DROP TABLE dbo.Orders")]
