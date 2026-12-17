@@ -20,7 +20,4 @@
   <data name="ServerCertificateNotPinned" xml:space="preserve"><value>Upload a certificate only with the «Pin the server certificate» mode.</value></data>
   <data name="HostNotAllowed" xml:space="preserve"><value>Enter a host allowed by this installation.</value></data>
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Enter a port between {0} and {1}, the tunnel range for this installation.</value></data>
-  <data name="ReportEmpty" xml:space="preserve"><value>No results match those filters.</value></data>
-  <data name="ReportPartial" xml:space="preserve"><value>Partial list. Ask for a count to get the total.</value></data>
-  <data name="ReportTotal" xml:space="preserve"><value>Total</value></data>
 </root>

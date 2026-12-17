@@ -16,47 +16,6 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed class WhatsAppAssistantReplyTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_employee_report_is_offered_only_with_permission_and_revocation_prevents_delivery(bool revoke)
-    {
-        var arranged = await BuildAsync();
-        var context = arranged.Host.Context;
-        context.Agents.Agent = Agent();
-        var report = AssistantReportPayload.Reference;
-        const string permission = "reports.read";
-        context.Sources.Add(new FakeInstalledAssistantCapabilities
-        {
-            Definitions = [new(report.Id, report.Version, AssistantCapabilityKind.Proposal, "Report", "{}", "{}",
-                new([permission], [permission]), new(1024, 1024, 1, 5))]
-        });
-        var denied = await context.Policy.CaptureAsync(context.Contact, null, Ct);
-        Assert.DoesNotContain(report, denied.Value.Context.AllowedCapabilities);
-        context.Permissions.Permissions[context.Subject.Id] = [permission];
-        var authorized = await context.Policy.CaptureAsync(context.Contact, null, Ct);
-        Assert.Contains(report, authorized.Value.Context.AllowedCapabilities);
-        Assert.DoesNotContain(report, (await context.Policy.CaptureAsync(context.Contact, null, Ct, spreadsheet: true)).Value.Context.AllowedCapabilities);
-        context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
-        var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);
-        if (revoke) context.Permissions.Permissions[context.Subject.Id] = [];
-        await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id, new AssistantReportPayload("Items Total 42"));
-        if (revoke) Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == "Items Total 42");
-        else Assert.Equal("Items Total 42", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
-    }
-
-    [Fact]
-    public void A_server_report_is_one_reply_and_cannot_be_combined_with_another_action()
-    {
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), AssistantReportPayload.Reference,
-            new AssistantReportPayload("Items\nTotal 42"));
-        var (steps, failure) = WhatsAppAssistantReplyPolicy.Check([proposal], Agent(), "es");
-        Assert.Null(failure);
-        Assert.Equal("Items\nTotal 42", Assert.Single(steps).Text);
-        Assert.Equal(1, WhatsAppAssistantReplyPolicy.Replies(steps));
-        Assert.NotNull(WhatsAppAssistantReplyPolicy.Check([proposal, proposal], Agent(), "es").Failure);
-    }
     private static readonly Guid Hours = Guid.Parse("018f0000-0000-7000-8000-000000000101");
     private static readonly Guid Person = Guid.Parse("018f0000-0000-7000-8000-000000000102");
     private static readonly Guid Question = Guid.Parse("018f0000-0000-7000-8000-000000000103");

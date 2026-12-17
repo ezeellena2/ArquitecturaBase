@@ -20,7 +20,4 @@
   <data name="ServerCertificateNotPinned" xml:space="preserve"><value>Subí un certificado sólo con el modo «Fijar el certificado del servidor».</value></data>
   <data name="HostNotAllowed" xml:space="preserve"><value>Ingresá un host autorizado por esta instalación.</value></data>
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Ingresá un puerto entre {0} y {1}, el rango de túneles de esta instalación.</value></data>
-  <data name="ReportEmpty" xml:space="preserve"><value>No hay resultados para esos filtros.</value></data>
-  <data name="ReportPartial" xml:space="preserve"><value>Listado parcial. Pedí un conteo para conocer el total.</value></data>
-  <data name="ReportTotal" xml:space="preserve"><value>Total</value></data>
 </root>

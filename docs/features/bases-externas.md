@@ -30,49 +30,6 @@ da «Sólo lectura sin verificar». También da «Sólo lectura sin verificar» 
 `VIEW ANY DATABASE`, porque no ve las demás bases, o si una base que puede abrir no responde. Una prueba exitosa
 vence a las 24 horas: lo que lea datos por la conexión exige una prueba vigente.
 
-## Consultar desde el asistente
-
-Una instalación publica las fuentes mediante `ExternalDatabases:Assistant:Datasets` en la configuración de la API.
-Sin fuentes no se ofrece la consulta. Configurá una entrada por entidad, sin registrar las preguntas.
-Por ejemplo, para ofrecer una vista de artículos, reemplazá el identificador por el de la conexión guardada.
-
-```json
-{
-  "ExternalDatabases": {
-    "Assistant": {
-      "EnableEmployeeReports": false,
-      "Datasets": [{
-        "ConnectionId": "01940000-0000-7000-8000-000000000001",
-        "Name": "Articulos",
-        "Schema": "dbo",
-        "Table": "Productos",
-        "Key": "Codigo",
-        "Fields": ["Codigo", "Nombre", "Rubro", "Activo", "Stock"],
-        "Description": "Artículos de venta. Activo igual a 1 significa disponible. Stock se expresa en unidades."
-      }]
-    }
-  }
-}
-```
-
-Usá un campo único y estable para ordenar. La clave debe estar en la lista de campos. Los identificadores
-admiten letras, números y guion bajo. Hay hasta 12 entidades con 32 campos cada una. Los nombres de campo y la
-descripción se envían al proveedor de IA. No pongas credenciales ni datos personales en la descripción.
-Cada usuario con `externaldatabases.manage` puede consultar todas las filas de estas fuentes. Si hace falta
-restringir filas, usá una vista que ya las filtre. Para quitar el acceso, pausá la conexión o retirá la fuente.
-
-El modelo pide un conteo o una lista ordenada de hasta 20 filas y 10 campos. Sin proyección se usan
-los primeros cinco. Admite hasta seis condiciones simultáneas de igualdad, mayor, menor o texto contenido.
-El adaptador admite enteros, decimales, bit, fecha y texto acotado a 512 bytes. El servidor verifica los
-metadatos en cada lectura. Una lista parcial se identifica como tal y el conteo se hace sobre el conjunto filtrado.
-Las filas devueltas se comparten con el proveedor de IA y pueden quedar visibles en la conversación.
-
-Inicio muestra la fuente y la hora. Para mensajería, habilitá `EnableEmployeeReports` sólo si corresponde.
-La persona debe estar vinculada a una cuenta con el permiso, con agente guardado y modo Asistente.
-El informe automático admite hasta 400 caracteres y respeta el límite del agente. El modo manual, las pruebas
-de casos y los archivos adjuntos quedan afuera. El [ADR 0051](../decisions/0051-consultas-estructuradas-del-asistente.md)
-describe las diferencias con las propuestas de catálogos y de atención de clientes externos.
-
 La prueba no ve lo otorgado a `public` sobre objetos del sistema de SQL Server: un permiso así, que SQL Server no
 da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 

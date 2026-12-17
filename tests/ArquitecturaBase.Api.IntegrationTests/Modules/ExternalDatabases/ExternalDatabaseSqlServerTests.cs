@@ -1,6 +1,5 @@
 using System.Data;
 using System.Text;
-using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
@@ -103,7 +102,6 @@ public sealed class ExternalDatabaseSqlServerTests
         await ExecuteAsync(owner, "CREATE PROCEDURE dbo.ProbeProcedure AS SELECT 1;", cancellationToken);
         await ExecuteAsync(owner, $"""
             CREATE TABLE dbo.ProbeTable (Id int NOT NULL PRIMARY KEY, Value int NOT NULL);
-            INSERT INTO dbo.ProbeTable (Id, Value) VALUES (1, 30), (2, 20), (3, 20);
             CREATE ROLE stage3_writers;
             GRANT INSERT ON dbo.ProbeTable TO stage3_writers;
             CREATE APPLICATION ROLE stage3_reporting WITH PASSWORD = '{OwnerPassword}';
@@ -147,19 +145,6 @@ public sealed class ExternalDatabaseSqlServerTests
 
         var accepted = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
         Assert.True(accepted.IsSuccess, accepted.Error.Code);
-        var dataset = new AssistantDataset
-        {
-            ConnectionId = Guid.CreateVersion7(), Name = "items", Table = "ProbeTable", Key = "Id", Fields = ["Id", "Value"]
-        };
-        var query = new AssistantQuery(dataset, false, ["Id"], [new("Value", "eq", "20")], 1);
-        var page = await probe.ReadAsync(reader, pinned, ProbePassword, query, cancellationToken);
-        Assert.True(page.IsSuccess, page.Error.Code);
-        Assert.True(page.Value.Truncated);
-        Assert.Equal("2", Assert.Single(Assert.Single(page.Value.Rows)));
-        var total = await probe.ReadAsync(reader, pinned, ProbePassword, query with { Count = true }, cancellationToken);
-        Assert.Equal("2", Assert.Single(Assert.Single(total.Value.Rows)));
-        var missingField = await probe.ReadAsync(reader, pinned, ProbePassword, query with { Fields = ["Missing"] }, cancellationToken);
-        Assert.True(missingField.IsFailure);
         foreach (var principal in writers)
         {
             var result = await probe.TestAsync(reader with { SqlUserName = principal }, pinned, ProbePassword, cancellationToken);

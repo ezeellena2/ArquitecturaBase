@@ -20,7 +20,6 @@ internal sealed class ExternalDatabaseProbe
     }));
 
     private readonly SqlClientExternalDatabaseConnector connector;
-    private readonly SqlAssistantDatabaseQuery queries;
 
     public ExternalDatabaseProbe(int tunnelPort)
     {
@@ -29,14 +28,6 @@ internal sealed class ExternalDatabaseProbe
             Options.Create(new ExternalDatabaseTargetOptions { AllowedLocalTunnelPortRange = $"{tunnelPort}-{tunnelPort}" }),
             new ConfigurationBuilder().Build(), environment);
         connector = new SqlClientExternalDatabaseConnector(destinations, passwords);
-        queries = new SqlAssistantDatabaseQuery(destinations, passwords);
-    }
-
-    public Task<Result<AssistantQueryResult>> ReadAsync(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate certificate,
-        string password, AssistantQuery query, CancellationToken cancellationToken)
-    {
-        var id = query.Dataset.ConnectionId;
-        return queries.ReadAsync(new(id, target, certificate, passwords.Protect(id, password), 1), query, cancellationToken);
     }
 
     public Task<Result> TestAsync(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate, string password,

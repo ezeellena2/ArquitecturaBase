@@ -20,7 +20,7 @@ internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabil
         new("forms.documents.candidates", 1), new("forms.documents.propose-entry", 1), new("forms.documents.propose-rows", 1),
     ];
 
-    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; init; } = installed.Select(reference => new AssistantCapabilityDefinition(
+    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = installed.Select(reference => new AssistantCapabilityDefinition(
         reference.Id, reference.Version, AssistantCapabilityKind.Read, "Fictitious installed capability.", "{}", "{}", new([], []),
         new(1024, 1024, 1, 5))).ToArray();
 
