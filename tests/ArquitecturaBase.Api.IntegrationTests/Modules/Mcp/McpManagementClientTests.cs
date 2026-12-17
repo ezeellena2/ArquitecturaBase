@@ -41,6 +41,22 @@ public sealed class McpManagementClientTests
     }
 
     [Fact]
+    public async Task A_large_native_catalog_reaches_the_consumer_intact()
+    {
+        using var server = new Server
+        {
+            Data = JsonSerializer.Serialize(Enumerable.Range(0, 4000).Select(index =>
+                new { name = $"dbo_Entity_{index}", description = new string('a', 80) })),
+        };
+        Assert.True(server.Data.Length > McpResponseReader.MaximumBytes);
+        var client = new McpManagementClient(server, Options.Create(new McpSettings()), new FakeTimeProvider());
+        await using var session = await client.OpenAsync(Token);
+        Assert.NotNull(session);
+        var result = await session.CallAsync("describe_entities", JsonSerializer.SerializeToElement(new { }), Token);
+        Assert.Equal(server.Data, result?.GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task Native_filters_page_size_and_cursor_are_preserved()
     {
         using var server = new Server
@@ -146,13 +162,16 @@ public sealed class McpManagementClientTests
             }
             Assert.Equal("tools/call", method);
             var call = body.GetProperty("params");
-            Assert.Equal("read_records", call.GetProperty("name").GetString());
-            var args = call.GetProperty("arguments");
-            Assert.Equal(4, args.GetPropertyCount());
-            Assert.Equal("Items", args.GetProperty("entity").GetString());
-            Assert.Equal("Id,Name", args.GetProperty("select").GetString());
-            Assert.Equal("Id gt 0", args.GetProperty("filter").GetString());
-            Assert.Equal(35, args.GetProperty("first").GetInt32());
+            if (call.GetProperty("name").GetString() != "describe_entities")
+            {
+                Assert.Equal("read_records", call.GetProperty("name").GetString());
+                var args = call.GetProperty("arguments");
+                Assert.Equal(4, args.GetPropertyCount());
+                Assert.Equal("Items", args.GetProperty("entity").GetString());
+                Assert.Equal("Id,Name", args.GetProperty("select").GetString());
+                Assert.Equal("Id gt 0", args.GetProperty("filter").GetString());
+                Assert.Equal(35, args.GetProperty("first").GetInt32());
+            }
             var message = JsonSerializer.Serialize(new { jsonrpc = "2.0", id,
                 result = new { isError = ToolError, content = new[] { new { type = "text", text = Data } } } });
             return new HttpResponseMessage(Status)

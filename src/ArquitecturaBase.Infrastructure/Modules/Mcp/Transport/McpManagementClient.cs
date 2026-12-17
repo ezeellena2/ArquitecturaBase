@@ -11,6 +11,8 @@ internal sealed class McpManagementClient(IHttpClientFactory http, IOptions<McpS
     : IMcpManagementClient
 {
     private static readonly Uri Endpoint = new("http://127.0.0.1:8090/mcp");
+    // DAB can return the whole schema in one unpaged event.
+    private const int CatalogBytes = 1024 * 1024;
 
     internal static SocketsHttpHandler CreateHandler() => new()
     {
@@ -67,7 +69,8 @@ internal sealed class McpManagementClient(IHttpClientFactory http, IOptions<McpS
         public async Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
         {
             if (!McpPublishedSettings.IsManagementRead(name) || arguments.ValueKind != JsonValueKind.Object) return null;
-            var reply = await session.CallAsync(name, arguments, cancellationToken);
+            var budget = name == "describe_entities" ? new McpResponseReader.McpResponseBudget(CatalogBytes) : null;
+            var reply = await session.CallAsync(name, arguments, cancellationToken, budget);
             if (reply.IsFailure || reply.Value.ValueKind != JsonValueKind.Object ||
                 reply.Value.TryGetProperty("isError", out var error) && error.ValueKind != JsonValueKind.False ||
                 !reply.Value.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)

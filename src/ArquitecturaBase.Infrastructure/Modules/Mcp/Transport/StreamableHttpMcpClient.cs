@@ -176,8 +176,9 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
         internal Task<Result<JsonElement>> ListNativeToolsAsync(CancellationToken cancellationToken) =>
             SendAsync("tools/list", new { }, isInitialization: false, isNotification: false, cancellationToken);
 
-        internal Task<Result<JsonElement>> CallAsync(string name, object arguments, CancellationToken cancellationToken) =>
-            SendAsync("tools/call", new { name, arguments }, isInitialization: false, isNotification: false, cancellationToken);
+        internal Task<Result<JsonElement>> CallAsync(string name, object arguments, CancellationToken cancellationToken,
+            McpResponseReader.McpResponseBudget? budget = null) =>
+            SendAsync("tools/call", new { name, arguments }, isInitialization: false, isNotification: false, cancellationToken, budget);
 
         internal async ValueTask CloseAsync()
         {
