@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
@@ -101,7 +102,8 @@ public sealed class ExternalDatabaseSqlServerTests
         owner.ChangeDatabase(DatabaseName);
         await ExecuteAsync(owner, "CREATE PROCEDURE dbo.ProbeProcedure AS SELECT 1;", cancellationToken);
         await ExecuteAsync(owner, $"""
-            CREATE TABLE dbo.ProbeTable (Id int NOT NULL PRIMARY KEY, Value int NOT NULL);
+            CREATE TABLE dbo.ProbeTable (Id int NOT NULL PRIMARY KEY, Value int NOT NULL, Label nvarchar(max));
+            INSERT dbo.ProbeTable SELECT TOP (101) ROW_NUMBER() OVER (ORDER BY object_id), 42, REPLICATE(N'x', 1500) FROM sys.all_objects;
             CREATE ROLE stage3_writers;
             GRANT INSERT ON dbo.ProbeTable TO stage3_writers;
             CREATE APPLICATION ROLE stage3_reporting WITH PASSWORD = '{OwnerPassword}';
@@ -145,6 +147,7 @@ public sealed class ExternalDatabaseSqlServerTests
 
         var accepted = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
         Assert.True(accepted.IsSuccess, accepted.Error.Code);
+        await VerifyQuerySessionAsync(probe, reader, pinned, cancellationToken);
         foreach (var principal in writers)
         {
             var result = await probe.TestAsync(reader with { SqlUserName = principal }, pinned, ProbePassword, cancellationToken);
@@ -178,6 +181,34 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.True(unmapped.IsSuccess, unmapped.Error.Code);
         var mapped = await probe.TestAsync(reader with { SqlUserName = "stage3_linked" }, pinned, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, mapped.Error);
+    }
+
+    private static async Task VerifyQuerySessionAsync(ExternalDatabaseProbe probe, ExternalDatabaseTarget target,
+        ExternalDatabaseServerCertificate certificate, CancellationToken cancellationToken)
+    {
+        var snapshot = probe.Snapshot(target, certificate, ProbePassword);
+        var state = new ExternalQueryState();
+        const string sql = "SELECT Id, Value, Label FROM dbo.ProbeTable ORDER BY Id";
+        var session = probe.CreateSession();
+        Assert.Null(await session.SearchAsync(snapshot with { ServerCertificate = TestServerCertificates.Other() },
+            new(), ["Probe"], cancellationToken));
+        Assert.Null(await session.SearchAsync(snapshot with { Id = Guid.CreateVersion7() }, new(), ["Probe"], cancellationToken));
+        Assert.Empty((await session.DescribeAsync(snapshot, state, ["dbo.ProbeTable"], cancellationToken))!);
+        var names = await session.SearchAsync(snapshot, state, ["Probe", "x' OR 1=1"], cancellationToken);
+        Assert.Equal("dbo.ProbeTable", Assert.Single(names!));
+        Assert.Null(await session.QueryAsync(snapshot, state, sql, cancellationToken));
+
+        var fields = await probe.CreateSession().DescribeAsync(snapshot, state, names!, cancellationToken);
+        Assert.Equal("dbo.ProbeTable (Id int, Value int, Label nvarchar)", Assert.Single(fields!));
+        Assert.Null(await session.QueryAsync(snapshot, state, "SELECT Missing FROM dbo.ProbeTable", cancellationToken));
+        var result = await probe.CreateSession().QueryAsync(snapshot, state, sql, cancellationToken);
+        Assert.NotNull(result);
+        Assert.Equal(["Id", "Value", "Label"], result.Columns);
+        Assert.True(result.HasMore);
+        Assert.Equal(100, result.Rows.Count);
+        Assert.Equal(100, result.Rows[^1][0]);
+        Assert.Equal(42, result.Rows[0][1]);
+        Assert.Equal(new string('x', 1200) + "…", result.Rows[0][2]);
     }
 
     private const string SqlServerConfiguration = """

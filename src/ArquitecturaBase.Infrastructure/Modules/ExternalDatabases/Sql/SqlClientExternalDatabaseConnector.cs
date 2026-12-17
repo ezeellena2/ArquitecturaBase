@@ -117,7 +117,7 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         END;
         """;
 
-    public async Task<Result> TestAsync(ExternalDatabaseTestRow snapshot, CancellationToken cancellationToken)
+    internal async Task<Result<SqlConnection>> OpenAsync(ExternalDatabaseTestRow snapshot, CancellationToken cancellationToken)
     {
         var destination = await destinations.ResolveAsync(snapshot.Target, cancellationToken);
         if (destination.IsFailure)
@@ -133,12 +133,49 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
 
         using var pinned = snapshot.ServerCertificate is { } certificate ? PinnedServerCertificateFile.Write(certificate) : null;
         var settings = BuildConnectionOptions(snapshot.Target, destination.Value, pinned?.Path);
-        await using var connection = new SqlConnection(settings.ConnectionString, new SqlCredential(snapshot.Target.SqlUserName, secret));
+        var connection = new SqlConnection(settings.ConnectionString, new SqlCredential(snapshot.Target.SqlUserName, secret));
         var opened = false;
         try
         {
             await connection.OpenAsync(cancellationToken);
             opened = true;
+            return connection;
+        }
+        catch (SqlException exception) when (pinned is not null &&
+            exception.Number is ManagedCertificateRejected or NativeCertificateRejected)
+        {
+            return ExternalDatabaseErrors.ServerCertificateMismatch;
+        }
+        catch (SqlException exception) when (exception.Number is 18452 or 18456 or 18487 or 18488)
+        {
+            return ExternalDatabaseErrors.AuthenticationFailed;
+        }
+        catch (SqlException)
+        {
+            return ExternalDatabaseErrors.Unavailable;
+        }
+        finally
+        {
+            // Each open uses its own temporary credential. Discard its pool when the caller closes the session.
+            SqlConnection.ClearPool(connection);
+            if (!opened)
+            {
+                await connection.DisposeAsync();
+            }
+        }
+    }
+
+    public async Task<Result> TestAsync(ExternalDatabaseTestRow snapshot, CancellationToken cancellationToken)
+    {
+        var result = await OpenAsync(snapshot, cancellationToken);
+        if (result.IsFailure)
+        {
+            return result.Error;
+        }
+
+        await using var connection = result.Value;
+        try
+        {
             await using var command = new SqlCommand(ServerChecks, connection) { CommandTimeout = snapshot.Target.CommandTimeoutSeconds };
             command.Parameters.Add(new SqlParameter("@databaseChecks", SqlDbType.NVarChar, -1) { Value = DatabaseChecks });
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -176,16 +213,7 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
                 ? Result.Success()
                 : ExternalDatabaseErrors.ReadOnlyNotVerified;
         }
-        catch (SqlException exception) when (pinned is not null && !opened &&
-            exception.Number is ManagedCertificateRejected or NativeCertificateRejected)
-        {
-            return ExternalDatabaseErrors.ServerCertificateMismatch;
-        }
-        catch (SqlException exception) when (exception.Number is 18452 or 18456 or 18487 or 18488)
-        {
-            return ExternalDatabaseErrors.AuthenticationFailed;
-        }
-        catch (SqlException exception) when (opened && exception.Number is 229 or 297 or 300)
+        catch (SqlException exception) when (exception.Number is 229 or 297 or 300)
         {
             return ExternalDatabaseErrors.ReadOnlyNotVerified;
         }
@@ -196,11 +224,6 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return ExternalDatabaseErrors.Unavailable;
-        }
-        finally
-        {
-            // SqlCredential is unique to this test. Remove its pool before disposing the temporary credential.
-            SqlConnection.ClearPool(connection);
         }
     }
 

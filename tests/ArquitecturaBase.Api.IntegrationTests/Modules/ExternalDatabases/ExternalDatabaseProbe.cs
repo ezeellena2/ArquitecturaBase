@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using ArquitecturaBase.Domain.Results;
@@ -30,11 +31,16 @@ internal sealed class ExternalDatabaseProbe
         connector = new SqlClientExternalDatabaseConnector(destinations, passwords);
     }
 
-    public Task<Result> TestAsync(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate, string password,
-        CancellationToken cancellationToken)
+    public IExternalQuerySession CreateSession() => new SqlClientExternalQuerySession(connector);
+
+    public ExternalDatabaseTestRow Snapshot(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate,
+        string password)
     {
         var id = Guid.CreateVersion7();
-        return connector.TestAsync(new ExternalDatabaseTestRow(id, target, serverCertificate, passwords.Protect(id, password), 1),
-            cancellationToken);
+        return new ExternalDatabaseTestRow(id, target, serverCertificate, passwords.Protect(id, password), 1);
     }
+
+    public Task<Result> TestAsync(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate, string password,
+        CancellationToken cancellationToken) =>
+        connector.TestAsync(Snapshot(target, serverCertificate, password), cancellationToken);
 }

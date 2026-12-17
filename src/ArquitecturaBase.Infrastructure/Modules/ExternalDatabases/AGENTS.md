@@ -2,9 +2,11 @@
 
 Persistencia, política de destino, anillo propio y adaptador SqlClient.
 
-El conector sólo ejecuta diagnóstico fijo de permisos. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
+El conector abre una sesión por operación, tanto para el diagnóstico fijo como para las consultas del asistente. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
 
 El diagnóstico recorre el servidor, cada base que el login abre y los servidores vinculados, y acepta sólo los permisos de `IsReadPermission`.
+
+El asistente requiere una conexión activa con diagnóstico vigente. En cada turno, `SqlClientExternalQuerySession` busca y describe objetos mediante metadatos parametrizados. Antes de ejecutar, `ExternalSqlGuard` valida con ScriptDom un único SELECT sobre los objetos descriptos, con esquema y nombre exactos. No registres texto SQL, filas ni excepciones de SqlClient.
 
 En `PinnedServerCertificate` el conector escribe el certificado guardado en un archivo temporal y lo pasa a `ServerCertificate`, con `TrustServerCertificate=false` y sin `HostNameInCertificate`: si el servidor presenta otro, SqlClient corta antes del login (`ServerCertificateMismatch`). Nunca `TrustServerCertificate=true`: saltea también el certificado fijo. SqlClient sigue el enrutamiento y el socio de conmutación por error que anuncie el servidor sin pasar por la política de destinos: no pidas `ApplicationIntent=ReadOnly` ni recuperación de sesión (`ConnectRetryCount=0`); lo demás lo contiene la red.
 

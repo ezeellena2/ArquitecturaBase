@@ -22,7 +22,9 @@ public static class ExternalDatabasesInfrastructureRegistration
         services.TryAddSingleton<IExternalDatabasePasswordProtector>(provider => provider.GetRequiredService<ExternalDatabasesKeyRing>());
         services.TryAddSingleton<ExternalDatabaseTargetPolicy>();
         services.TryAddSingleton<IExternalDatabaseTargetPolicy>(provider => provider.GetRequiredService<ExternalDatabaseTargetPolicy>());
-        services.TryAddSingleton<IExternalDatabaseTester, SqlClientExternalDatabaseConnector>();
+        services.TryAddSingleton<SqlClientExternalDatabaseConnector>();
+        services.TryAddSingleton<IExternalDatabaseTester>(provider => provider.GetRequiredService<SqlClientExternalDatabaseConnector>());
+        services.TryAddScoped<IExternalQuerySession, SqlClientExternalQuerySession>();
         services.TryAddScoped<IExternalDatabaseRepository, ExternalDatabaseRepository>();
         services.TryAddScoped<IExternalDatabaseReader, ExternalDatabaseReader>();
         return services;
