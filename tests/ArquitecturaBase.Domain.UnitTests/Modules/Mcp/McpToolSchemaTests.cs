@@ -4,6 +4,38 @@ namespace ArquitecturaBase.Domain.UnitTests.Modules.Mcp;
 
 public sealed class McpToolSchemaTests
 {
+    [Theory]
+    [InlineData("""{"type":"object","properties":{"entities":{"type":"array","items":{"type":"string"}}}}""")]
+    [InlineData("""{"type":"object","properties":{"orderby":{"type":"array","items":{"type":"string"}}}}""")]
+    [InlineData("""{"type":"object","properties":{"groupby":{"type":"array"},"having":{"type":"object"}}}""")]
+    public void Sql_mcp_native_parameters_are_outside_the_flat_contract(string schema) =>
+        Assert.Null(McpToolSchema.Parse(schema));
+
+    [Fact]
+    public void The_flat_count_contract_allows_integer_filters_without_accepting_raw_expressions()
+    {
+        var schema = McpToolSchema.Parse("""
+            {
+              "type":"object",
+              "properties":{
+                "entity":{"type":"string","enum":["Clientes"]},
+                "operation":{"type":"string","enum":["count"]},
+                "field":{"type":"string","enum":["Zona","Vendedor"]},
+                "value":{"type":"integer"}
+              },
+              "required":["entity","operation"],
+              "additionalProperties":false
+            }
+            """);
+
+        Assert.NotNull(schema);
+        Assert.True(schema.Accepts("""{"entity":"Clientes","operation":"count"}"""));
+        Assert.True(schema.Accepts("""{"entity":"Clientes","operation":"count","field":"Zona","value":0}"""));
+        Assert.False(schema.Accepts("""{"entity":"Clientes","operation":"count","filter":"Zona eq 3"}"""));
+        Assert.False(schema.Accepts("""{"entity":"Clientes","operation":"count","field":"Privado","value":1}"""));
+        Assert.False(schema.Accepts("""{"entity":"Clientes","operation":"count","field":"Zona","value":"1"}"""));
+    }
+
     [Fact]
     public void A_schema_ignores_descriptions_and_property_order_when_calculating_its_stamp()
     {

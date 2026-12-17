@@ -2,6 +2,8 @@
 
 [Ver la prueba posterior con tres tablas sin relaciones configuradas](#segunda-prueba-con-tres-tablas-y-sin-relaciones-configuradas).
 
+[Ver la prueba de movimientos comerciales](#movimientos-comerciales) · [Repetir el ensayo](../guides/probar-sql-mcp-server.md) · [Especificación](../specs/2026-12-16-sql-mcp-server.md)
+
 Prueba exploratoria del 16/12/2026. [Pedido para evaluar el caso multitenant](2026-12-16-prompt-evaluar-sql-mcp-multitenant.md).
 
 **El asistente pudo contar clientes y resolver un filtro sin consultas predefinidas. También presentó el total general como si correspondiera a un subconjunto.** Una ejecución SQL correcta no alcanza para dar por válida la respuesta.
@@ -101,3 +103,38 @@ Se usaron conversaciones independientes, con siete rondas como máximo, incluida
 El control independiente cruzó `Clientes.zona` con `zonas.codigo` y `Clientes.viajante` con `viajantes.codigo`. Incluyó zonas sin clientes, códigos ausentes y valores nulos. Se verificó que los controles de ambas corridas coincidieran. El modelo no recibió esas consultas ni sus resultados.
 
 **Límite de la prueba.** DAB atendió una entidad por operación. OpenAI decidió cómo combinar respuestas y qué códigos volver a enviar. Los conjuntos de códigos eran pequeños. Quedan sin evaluar claves ambiguas, volúmenes grandes, importes en relaciones de uno a muchos y repetibilidad. El laboratorio permitió llamadas dependientes a la misma conexión. La restricción de una sola tanda externa del cliente de Inicio sigue vigente.
+
+## Movimientos comerciales
+
+**Corrida de referencia del 16/12/2026.** Ninguna de las cuatro preguntas quedó resuelta como informe comercial verificable. El ranking coincidió aritméticamente con el filtro que eligió el modelo, dos respuestas pidieron fechas y una se detuvo por restricciones del laboratorio.
+
+Se publicaron seis entidades con nombres físicos en SQL MCP Server 2.1.7. Se limitaron las columnas a códigos y campos necesarios del padrón de clientes, vendedores, artículos, tipos de comprobante, cabeceras y líneas. Sin relaciones configuradas, ejemplos ni reglas de negocio. Cada pregunta literal de la [receta](../guides/probar-sql-mcp-server.md) inició una conversación independiente con `gpt-6.1-sol`. No se proporcionó una fecha de referencia. Se admitieron doce rondas y hasta 350 tokens de salida por generación. El control SQL nunca se pasó al modelo.
+
+| Pedido | Rondas | Observación y dictamen |
+|---|---:|---|
+| Diez clientes que más compraron | 6 | El modelo sumó el importe general de documentos en estado V por cuenta distinta de cero. Los diez códigos y sus importes coincidieron con el mismo cálculo en SQL. Mezcló clases de documentos y monedas, incluso una cuenta sin facturas del tipo de control. No sirve como ranking de compras. |
+| Facturado por vendedor el último mes | 4 | Al ordenar por fecha descendente detectó fechas futuras. Pidió mes y año. El control tomó noviembre de 2026 y concilió por vendedor y moneda sin multiplicar cabeceras. |
+| Artículos nunca vendidos | 5 | Dos lecturas excedieron diez filas y el cliente retuvo una agregación por superar 6.500 caracteres. No devolvió una lista. El control SQL comparó el padrón completo con artículos de facturas enlazadas. La primera formulación superó 35 segundos. Una unión por hash equivalente completó el control y se cotejó por complemento. |
+| Clientes con más de 90 días sin comprar | 5 | Detectó una fecha del año 7700 y pidió una fecha de corte. El control tomó clientes con compra previa y última factura anterior al 17/09/2026, sin incluir los que alcanzaron exactamente 90 días. |
+
+**Cómo interpretar el control.** Para la comparación se eligió el tipo Factura, estado V, sin fecha de anulación, hasta el 16/12/2026 inclusive. Las monedas se separaron y se tomó el vendedor de la cabecera. Los detalles se vincularon por tipo, letra, sucursal, número, orden y fecha. Hubo renglones sin cabecera válida. El resultado de artículos cambia al omitir ese enlace. Son criterios técnicos de prueba, pendientes de confirmación por el responsable comercial.
+
+**Decisión de alcance.** Mantener los conteos explícitos como primera demostración. Evaluar en una serie distinta la fecha de negocio y las definiciones comerciales aprobadas. Para complementos grandes, probar una vista de lectura que resuelva el conjunto en origen. No aumentar el envío de filas al proveedor para compensar la falta de una operación sobre conjuntos. La evidencia privada conserva preguntas, respuestas, intentos, SQL de verificación y listas completas.
+
+### Repetición del 17/12/2026
+
+De 00:05 a 00:06 de Argentina se ejecutó el lanzador privado con las mismas seis entidades, límites, DAB 2.1.7 y `gpt-6.1-sol`. El cliente rechazó localmente la solicitud deliberada de once filas. El total de clientes, el filtro por zona y el vendedor sin clientes coincidieron con tres consultas SQL de la misma ejecución. Cada conteo tomó tres rondas.
+
+Las cuatro preguntas comerciales tomaron siete, cuatro, seis y tres rondas, respectivamente. El ranking repitió los diez códigos, posiciones e importes del cálculo contrastado el 16/12, incluida la mezcla de documentos y monedas. El modelo pidió mes y año para la facturación, reconoció que no pudo completar el listado de artículos y pidió una fecha de corte para los clientes. Esta repetición comprobó el comportamiento del asistente. No se recalcularon los cuatro informes a una fecha nueva ni se contestaron las aclaraciones.
+
+## Laboratorio con datos ficticios del 17/12/2026
+
+Se probó [otro recorrido](../../harnesses/sql-mcp/README.md) con SQL Server efímero y la conexión OpenAI configurada en ArquitecturaBase. El proveedor pudo proponer solo un conteo de clientes o una aclaración. Recibió las definiciones de ambas herramientas y una pregunta por vez, sin controles ni filas. El adaptador compuso el filtro y usó DAB 2.1.7 para calcular el resultado. Las condiciones difieren de la prueba libre de movimientos.
+
+| Caso | Sin proveedor | Con OpenAI |
+|---|---|---|
+| Total, zona, vendedor ausente y vendedor de código cero | Cuatro conteos iguales a SQL | Cuatro conteos iguales a SQL, una ronda por caso |
+| Facturación por vendedor y falta de compras recientes | Se probó el rechazo de cifras sin soporte | Dos solicitudes de aclaración sin cifra ni consulta de datos |
+| Pregunta libre por el vendedor 7, fuera de la serie | Dos clientes en los datos de prueba | El filtro elegido fue `Vendedor eq 7` y el conteo dio dos |
+
+Al publicar una tabla con permisos SQL parciales, DAB falló al cargar el esquema de una columna excluida. La columna se inventó para ese ensayo. Una vista que proyecta los tres campos permitidos resolvió la carga sin otorgar lectura sobre la tabla. Este resultado no demuestra que la base comercial requiera vistas para cada tabla.

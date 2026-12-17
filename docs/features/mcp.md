@@ -1,5 +1,7 @@
 # Conexiones MCP
 
+El [piloto de SQL MCP Server](sql-mcp-server.md) se registra en Bases externas y ejecuta DAB por stdio. Comparte el cupo y las restricciones de herramientas externas de Inicio. El cliente HTTP de esta página no cambia.
+
 **Administración › Configuración › Conexiones MCP** registra servidores Streamable HTTP y gobierna qué herramientas de
 lectura puede usar el asistente de Inicio. El módulo se habilita con `Modules:Mcp:Enabled`. La presentación publica
 `mcp` al habilitarlo. `mcp.read` permite ver las conexiones y sus herramientas. `mcp.manage` incluye ese permiso y
