@@ -86,6 +86,8 @@ Atlassian, `SOP` y los ids de sus dos tipos, que están en el [skill](../../.cla
 
 ### Cambiar una configuración
 
+- [SQL MCP Server y el túnel compartido](sql-mcp.md) explica cómo preparar un perfil de lectura, probar la plantilla y retirar el contenedor opcional.
+
 - Un valor que pasa el script (SMTP, Google, Places, WhatsApp, perfiles de IA): volver a correrlo con el valor nuevo.
   Vuelve a cargar los secretos que recibe y crea una revisión con las variables; no regenera lo generado.
 - Un secreto suelto: `az containerapp secret set` y después `az containerapp revision restart` de la revisión activa;
