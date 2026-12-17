@@ -27,6 +27,13 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         var actor = await AuthenticateAsync(client, [McpPermissions.Manage]);
         var mock = host.Services.GetRequiredService<McpMockServer>();
         mock.ExpectedBearer = DummyCredential;
+        mock.ProtocolVersion = "2025-06-18";
+        mock.ReportSchema = """
+            {"type":"object","properties":{
+                "period":{"type":"string","enum":["month","week"]},
+                "filters":{"type":"object","properties":{"zones":{"type":"array","items":{"type":"integer","minimum":1}}},"required":["zones"]}
+            },"required":["period"]}
+            """;
 
         using var create = await client.PostAsJsonAsync(Route, new
         {
@@ -58,6 +65,11 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         await CaptureAsync(discover, "discovered");
 
         var discoveredTool = Tool(discovered, McpMockServer.ToolName);
+        var filters = discoveredTool.GetProperty("parameters")[0];
+        Assert.Equal("Object", filters.GetProperty("type").GetString());
+        var zones = Assert.Single(filters.GetProperty("properties").EnumerateArray());
+        Assert.Equal("Array", zones.GetProperty("type").GetString());
+        Assert.Equal(1, zones.GetProperty("items").GetProperty("minimum").GetInt32());
         Assert.Equal("Disabled", discoveredTool.GetProperty("state").GetString());
         var toolPath = path + "/tools/" + discoveredTool.GetProperty("id").GetGuid();
         var approval = RequestFor(discoveredTool);
@@ -93,13 +105,17 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         Assert.Empty(await source.ListExternalToolsAsync(family, channel with { ChannelId = "whatsapp" }, Ct));
 
         mock.Mode = McpFixtureMode.InjectedText;
-        var request = new AssistantCapabilityRequest(Guid.CreateVersion7(), channel, family, """{"period":"week"}""", [])
+        var request = new AssistantCapabilityRequest(Guid.CreateVersion7(), channel, family, """{"period":"week","filters":{"zones":[2.0]}}""", [])
         {
             ExternalTool = offer,
             ExecutionState = new AssistantCapabilityExecutionState(),
         };
+        var invalid = await source.ExecuteAsync(request with { ArgumentsJson = """{"period":"week","filters":{"zones":[0]}}""" }, Ct);
+        Assert.Equal(McpErrors.InvalidArguments.Code, invalid.Error.Code);
+        Assert.DoesNotContain("tools/call", mock.Methods);
         var answer = await source.ExecuteAsync(request, Ct);
         Assert.True(answer.IsSuccess, answer.Error.Code);
+        Assert.Equal("[2]", mock.LastArguments.GetProperty("filters").GetProperty("zones").GetRawText());
         var payload = JsonSerializer.SerializeToElement(answer.Value.Payload, answer.Value.Payload.GetType(), JsonSerializerOptions.Web);
         Assert.Equal("external-untrusted", payload.GetProperty("trust").GetString());
         Assert.Contains("edición de prueba", payload.GetProperty("text").GetString(), StringComparison.Ordinal);
@@ -115,7 +131,9 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         var needsReview = Tool(await reviewed.ReadJsonAsync(), McpMockServer.ToolName);
         Assert.Equal("RequiresReview", needsReview.GetProperty("state").GetString());
         Assert.Equal("SchemaChanged", needsReview.GetProperty("compatibility").GetString());
-        Assert.Equal("String", needsReview.GetProperty("approvedParameters")[0].GetProperty("type").GetString());
+        var approvedParameters = needsReview.GetProperty("approvedParameters").EnumerateArray();
+        Assert.Equal("String", approvedParameters.Single(field => field.GetProperty("name").GetString() == "period")
+            .GetProperty("type").GetString());
         Assert.Equal("Integer", needsReview.GetProperty("parameters")[0].GetProperty("type").GetString());
         await CaptureAsync(reviewed, "requires-review");
         using var stale = await client.PutAsJsonAsync(toolPath, approval, Ct);
@@ -125,6 +143,36 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         using var missing = await client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task Discovery_rejects_a_credential_echoed_inside_an_array_element()
+    {
+        await using var host = factory.WithWebHostBuilder(_ => { });
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [McpPermissions.Manage]);
+        var mock = host.Services.GetRequiredService<McpMockServer>();
+        mock.ExpectedBearer = DummyCredential;
+        mock.ReportSchema = """
+            {"type":"object","properties":{"rows":{"type":"array","items":{"type":"object",
+                "properties":{"label":{"type":"string","enum":["protocol"]}}}}}}
+            """;
+        Assert.NotNull(McpToolSchema.Parse(mock.ReportSchema));
+        using var created = await client.PostAsJsonAsync(Route, new
+        {
+            name = "Nested echo", url = "https://mcp.example.net/reports", authMode = "Bearer",
+            secret = DummyCredential, isEnabled = true,
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var path = Route + "/" + (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+        using var tested = await client.PostAsync(path + "/discover", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, tested.StatusCode);
+        var row = await tested.ReadJsonAsync();
+        Assert.Equal("Failed", row.GetProperty("lastDiscoveryStatus").GetString());
+        Assert.Empty(row.GetProperty("tools").EnumerateArray());
+        Assert.DoesNotContain(DummyCredential, row.GetRawText(), StringComparison.Ordinal);
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
     [Theory]

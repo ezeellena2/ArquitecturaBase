@@ -1,7 +1,7 @@
 # Domain/Modules/Mcp
 
-Conexiones, estados y esquema canónico escalar.
+Conexiones, estados y esquemas canónicos de herramientas.
 
-El sello ignora las descripciones remotas. Un parámetro que no puede validarse con el contrato escalar deja la herramienta incompatible.
+El sello conserva tipos, campos, opciones y límites en todos los niveles e ignora las descripciones remotas. Validá objetos y listas con el mismo contrato que se ofrece al modelo. Una restricción desconocida deja la herramienta incompatible.
 
 - [ADR 0042](../../../../docs/decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md).

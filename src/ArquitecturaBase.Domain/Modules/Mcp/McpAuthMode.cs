@@ -18,4 +18,8 @@ public enum McpParameterType
     [JsonStringEnumMemberName("Integer")]
     WholeNumber,
     Boolean,
+    [JsonStringEnumMemberName("Object")]
+    Structure,
+    [JsonStringEnumMemberName("Array")]
+    Sequence,
 }

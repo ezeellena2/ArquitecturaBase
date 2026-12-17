@@ -31,14 +31,14 @@ confiables.
 2. **Descubrir a pedido, habilitar a mano.**
    - «Descubrir herramientas» hace `initialize` y `tools/list`.
    - Guarda cada herramienta apagada, con un `SchemaSha256` calculado sobre la forma canónica de sus parámetros.
-   - **Compatible** es la que tiene sólo parámetros escalares: texto, número, sí o no u opción acotada.
-   - **No compatible:** la que tiene parámetros anidados o sin esquema válido, y la que se declara de escritura
+   - Una herramienta compatible usa parámetros escalares, listas tipadas u objetos con campos declarados que el cliente puede validar.
+   - Queda fuera la herramienta con esquema inválido o restricciones no admitidas y la que se declara de escritura
      (`readOnlyHint: false` o `destructiveHint: true`). Esa pista se respeta porque restringe; que diga «sólo leo» no
      prueba nada.
 3. **Lo que lee el modelo lo escribió el administrador.** Para habilitar una herramienta, el administrador elige el
    permiso requerido, del catálogo activo, y aprueba la descripción para el asistente, de 10 a 300 caracteres.
    - La pantalla la prellena con la del servidor como punto de partida.
-   - El modelo recibe sólo la descripción aprobada y un esquema plano de parámetros escalares, nunca el texto de
+   - El modelo recibe sólo la descripción aprobada y el esquema canónico de parámetros, nunca el texto de
      `tools/list`.
 4. **Un esquema que cambió no se ejecuta.** Antes de invocar, el turno compara el `SchemaSha256` aprobado con el
    `tools/list` de su propia sesión MCP: una lectura por turno, no un sondeo.
@@ -65,7 +65,7 @@ confiables.
    - El cliente usa el SDK oficial de MCP para .NET si cumple estas reglas con un `HttpClient` propio. Si no, uno
      propio que soporte JSON y SSE y `Mcp-Session-Id`. Se decide al empezar la etapa.
 
-   MCP-1 usa el cliente acotado de Streamable HTTP con `initialize` para 2025-11-25 y 2025-03-26. El intercambio
+   MCP-1 usa el cliente acotado de Streamable HTTP con `initialize` para 2025-11-25, 2025-06-18 y 2025-03-26. El intercambio
    de las respuestas de POST admite JSON y SSE. La línea moderna del SDK también admite el protocolo 2026-07-28,
    cuya negociación y sesiones son distintas. El cliente acotado conserva el contrato de esta etapa y verifica el
    límite de lectura antes de entregar el resultado. [Transporte MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
@@ -92,6 +92,11 @@ confiables.
   sin confirmación.
 
 ## Enmiendas
+
+**17/12/2026 · Esquemas compuestos.** Los catálogos de distintos proveedores necesitan listas, filtros anidados y
+límites numéricos. El cliente los interpreta por su estructura, sin excepciones por nombre. La revisión, el sello y
+la normalización de argumentos usan los mismos [tipos y límites](../features/mcp.md). Un cambio de contrato dentro
+de un objeto o lista también exige revisión. Se conserva el sello de los esquemas escalares ya aprobados.
 
 **Enmienda (2026-12-13, M11 de la [revisión integral del 12/12](../reviews/2026-12-12-claude-revision-integral.md),
 AB-339): una sola tanda externa por turno.** El punto 6 separaba lo externo de lo interno sensible, pero dos llamadas

@@ -13,10 +13,17 @@ Al cambiar el endpoint o el tipo de autenticación de una conexión con clave, l
 Pausar la conexión deja sus herramientas fuera del asistente y conserva su configuración.
 
 **Descubrir herramientas** abre una sesión, lista el catálogo y guarda el resultado de la comprobación. Las nuevas
-quedan apagadas. Un esquema con parámetros anidados o restricciones que MCP-1 no puede representar queda fuera de
-las opciones. Las indicaciones de escritura del servidor bloquean la habilitación. El administrador revisa la
+quedan apagadas. Si una herramienta tiene un esquema que el cliente no puede validar, figura como incompatible.
+Las indicaciones de escritura del servidor bloquean la habilitación. El administrador revisa la
 descripción, el esquema y el permiso antes de habilitar. Guardar usa la revisión del registro. Habilitar también
 verifica el sello del esquema mostrado.
+
+El cliente negocia las versiones `2025-11-25`, `2025-06-18` y `2025-03-26`. Admite texto, booleanos, enteros,
+números, opciones escalares, objetos con campos declarados y listas con elementos tipados. Conserva `minimum`,
+`maximum`, `minItems` y `maxItems`. Valida hasta cinco niveles debajo de la raíz, 24 campos por objeto y 64 elementos
+por lista como máximo. La aprobación muestra los límites efectivos. Una lista sin tipo de elemento, un objeto
+abierto, una referencia o una restricción no admitida impiden aprobar esa herramienta. Para revisar las que
+antes figuraban como incompatibles, volvé a descubrir el catálogo.
 
 El permiso requerido, la descripción aprobada y los parámetros normalizados forman el contrato de cada herramienta.
 El asistente ofrece sólo las herramientas habilitadas para la cuenta en una conexión activa. Compara el sello actual

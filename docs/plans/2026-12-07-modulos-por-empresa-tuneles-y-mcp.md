@@ -634,14 +634,15 @@ actualización de este estado y commit chico en español.
 
 #### Corte 3 · Descubrir el catálogo y consultar desde Inicio
 
+- [x] **Parámetros compuestos (17/12/2026).** El cliente acepta objetos declarados, listas tipadas, límites numéricos y de cantidad y negocia también `2025-06-18`. Revisa los campos internos antes de invocar. El [alcance actual](../features/mcp.md) sigue siendo de lectura en Inicio con las tres autenticaciones existentes. OAuth, identidad por usuario y WhatsApp continúan pendientes.
+
 - [ ] En `Domain/McpToolSchema.cs`, `Application/Services/McpDiscoveryPolicy.cs` y `McpToolReviewService.cs` probar
   un catálogo de 28 herramientas con dos nombres iguales en servidores distintos, una exclusiva de B, paginación,
   altas, bajas y cambios. Descubrir con la credencial del titular. Para una conexión personal sin catálogo inicial,
   el primer vínculo permite revisar solo metadatos de herramientas para la aprobación local, sin compartir resultados
   ni credenciales. Explicar esta visibilidad al vincular. Un permiso adicional de B nunca amplía lo que A puede usar.
-- [ ] Conservar revisión de descripción y sello del esquema. Incluir tipo de efecto y canales. Ampliar parámetros
-  a objetos y listas acotados, con tipos, obligatorios, enumeraciones y límites verificables. Validar argumentos
-  antes de salir. Marcar lo incompatible con motivo y mantener el resto disponible. Altas y cambios relevantes
+- [ ] Conservar revisión de descripción y sello del esquema. Incluir tipo de efecto y canales.
+  Marcar lo incompatible con motivo y mantener el resto disponible. Altas y cambios relevantes
   quedan sin ejecutar hasta aprobación. Revisar al vincular, a pedido y al usar. Sin descargar el catálogo en reposo.
 - [ ] En `Front/components/McpTools.tsx` y `McpToolDialog.tsx` permitir buscar, filtrar y aprobar lecturas por lote con
   permiso y canales explícitos. Las indicaciones de escritura o efecto dudoso requieren el corte 6. Una etiqueta remota

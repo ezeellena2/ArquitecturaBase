@@ -57,7 +57,7 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
             }
 
             protocol = StringProperty(initialized.Value, "protocolVersion");
-            if (protocol is not (ProtocolVersion or "2025-03-26"))
+            if (protocol is not (ProtocolVersion or "2025-06-18" or "2025-03-26"))
             {
                 return McpErrors.ResponseInvalid;
             }
@@ -301,7 +301,12 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
 
         private bool ExposesCredential(McpDiscoveredTool tool) =>
             IsSecret(tool.Name) || IsSecret(tool.Title) || IsSecret(tool.Description) ||
-            tool.Schema?.Parameters.Any(parameter => IsSecret(parameter.Name) || parameter.Options.Any(IsSecret)) == true;
+            tool.Schema?.Parameters.Any(ExposesCredential) == true;
+
+        private bool ExposesCredential(McpParameter parameter) =>
+            IsSecret(parameter.Name) || parameter.Options.Any(IsSecret) ||
+            parameter.Properties?.Any(ExposesCredential) == true ||
+            (parameter.Items is not null && ExposesCredential(parameter.Items));
 
         private static bool ContainsSecret(JsonElement element, string secret) => element.ValueKind switch
         {

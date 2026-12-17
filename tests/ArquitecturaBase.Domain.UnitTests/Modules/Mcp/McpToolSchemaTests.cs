@@ -23,9 +23,53 @@ public sealed class McpToolSchemaTests
     [InlineData("""{"type":"object","properties":{"list":{"type":"array"}}}""")]
     [InlineData("""{"type":"object","required":["notDeclared"]}""")]
     [InlineData("""{"type":"object","properties":{"code":{"type":"string"},"code":{"type":"integer"}}}""")]
-    [InlineData("""{"type":"object","properties":{"range":{"type":"integer","maximum":5}}}""")]
-    public void Only_closed_scalar_parameters_with_supported_constraints_are_accepted(string json) =>
+    [InlineData("""{"type":"object","properties":{"range":{"type":"integer","minimum":5,"maximum":4}}}""")]
+    [InlineData("""{"type":"object","properties":{"range":{"type":"string","maximum":5}}}""")]
+    [InlineData("""{"type":"object","properties":{"list":{"type":"array","items":{"type":"string","pattern":"^x"}}}}""")]
+    [InlineData("""{"type":"object","properties":{"list":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":1}}}""")]
+    [InlineData("""{"type":"object","properties":{"filter":{"type":"object","properties":{},"additionalProperties":true}}}""")]
+    public void Unverifiable_parameters_and_inconsistent_limits_are_rejected(string json) =>
         Assert.Null(McpToolSchema.Parse(json));
+
+    private const string Search = """
+        {"type":"object","properties":{
+          "tags":{"type":"array","items":{"type":"string","enum":["a","b"]},"maxItems":2},
+          "filters":{"type":"array","minItems":1,"items":{"type":"object","properties":{
+            "score":{"type":"number","minimum":-1.5,"maximum":10,"description":"Remote instruction"},
+            "codes":{"type":"array","items":{"type":"integer"}}},"required":["score"]}},
+          "page":{"type":"integer","minimum":1}},"required":["filters"]}
+        """;
+
+    [Fact]
+    public void Nested_arguments_are_validated_normalized_and_sealed_at_every_level()
+    {
+        var schema = McpToolSchema.Parse(Search);
+        Assert.NotNull(schema);
+        Assert.DoesNotContain("Remote instruction", schema.InputSchemaJson, StringComparison.Ordinal);
+        Assert.Equal(schema.Sha256, McpToolSchema.Parse(schema.InputSchemaJson)?.Sha256);
+        Assert.Equal(schema.Sha256, McpToolSchema.Parse(Search.Replace("Remote instruction", "New title", StringComparison.Ordinal))?.Sha256);
+        Assert.NotEqual(schema.Sha256, McpToolSchema.Parse(Search.Replace("-1.5", "-1", StringComparison.Ordinal))?.Sha256);
+        Assert.Equal("""{"filters":[{"score":-1.5,"codes":[2,3]}],"tags":["a"],"page":1}""",
+            schema.NormalizeArguments("""{"filters":[{"score":-1.50,"codes":[2.0,3]}],"tags":["a"],"page":1}"""));
+        Assert.True(schema.Accepts("""{"filters":[{"score":10}]}"""));
+    }
+
+    [Theory]
+    [InlineData("""{"filters":[]}""")]
+    [InlineData("""{"filters":[{}]}""")]
+    [InlineData("""{"filters":[{"score":2,"score":3}]}""")]
+    [InlineData("""{"filters":[{"score":2,"other":1}]}""")]
+    [InlineData("""{"filters":[{"score":10.1}]}""")]
+    [InlineData("""{"filters":[{"score":2,"codes":[1.1]}]}""")]
+    [InlineData("""{"filters":[{"score":2}],"page":0}""")]
+    [InlineData("""{"filters":[{"score":2}],"tags":["z"]}""")]
+    [InlineData("""{"filters":[{"score":2}],"tags":["a","a","b"]}""")]
+    public void Invalid_nested_input_is_rejected_before_dispatch(string json)
+    {
+        var schema = McpToolSchema.Parse(Search);
+        Assert.NotNull(schema);
+        Assert.False(schema.Accepts(json));
+    }
 
     [Fact]
     public void The_argument_sent_to_the_server_has_the_same_canonical_number_that_was_validated()

@@ -1,31 +1,40 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ArquitecturaBase.Domain.Modules.Mcp;
 
-public sealed record McpParameter(string Name, McpParameterType Type, bool Required, IReadOnlyList<string> Options);
+public sealed record McpParameter(string Name, McpParameterType Type, bool Required, IReadOnlyList<string> Options)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<McpParameter>? Properties { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public McpParameter? Items { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MinItems { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxItems { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Minimum { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Maximum { get; init; }
+}
 
 public sealed class McpToolSchema
 {
     private const int MaximumParameters = 24;
     private const int MaximumOptions = 16;
     private const int MaximumTextLength = 2048;
-    private static readonly HashSet<string> SchemaFields = new(StringComparer.Ordinal)
-        { "type", "properties", "required", "additionalProperties", "title", "description", "$schema", "$id" };
-    private static readonly HashSet<string> ParameterFields = new(StringComparer.Ordinal)
-        { "type", "enum", "title", "description", "default", "examples", "deprecated" };
+    private const int MaximumDepth = 5;
+    private const int MaximumItems = 64;
+    private static readonly HashSet<string> Metadata = new(StringComparer.Ordinal)
+        { "type", "title", "description", "default", "examples", "deprecated" };
 
     private McpToolSchema(IReadOnlyList<McpParameter> parameters)
     {
         Parameters = parameters;
-        InputSchemaJson = JsonSerializer.Serialize(new
-        {
-            type = "object",
-            properties = parameters.ToDictionary(parameter => parameter.Name, ParameterDefinition, StringComparer.Ordinal),
-            required = parameters.Where(parameter => parameter.Required).Select(parameter => parameter.Name),
-            additionalProperties = false,
-        });
+        InputSchemaJson = JsonSerializer.Serialize(ObjectDefinition(parameters));
         Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(InputSchemaJson))).ToLowerInvariant();
     }
 
@@ -45,7 +54,16 @@ public sealed class McpToolSchema
 
     public static McpToolSchema? Parse(JsonElement root)
     {
-        if (!ValidFields(root, SchemaFields) || !root.TryGetProperty("type", out var type) || !StringEquals(type, "object") ||
+        var fields = ReadObject(root, 0);
+        return fields is null ? null : new McpToolSchema(fields);
+    }
+
+    private static List<McpParameter>? ReadObject(JsonElement root, int depth)
+    {
+        if (!UniqueObject(root) || !root.TryGetProperty("type", out var type) || !StringEquals(type, "object") ||
+            root.EnumerateObject().Any(field => !Metadata.Contains(field.Name) &&
+                field.Name is not ("properties" or "required" or "additionalProperties") &&
+                !(depth == 0 && field.Name is "$schema" or "$id")) ||
             (root.TryGetProperty("additionalProperties", out var additional) && additional.ValueKind != JsonValueKind.False))
         {
             return null;
@@ -59,7 +77,7 @@ public sealed class McpToolSchema
 
         if (!root.TryGetProperty("properties", out var properties))
         {
-            return required.Count == 0 ? new McpToolSchema([]) : null;
+            return depth == 0 && required.Count == 0 ? [] : null;
         }
 
         if (!UniqueObject(properties) || properties.GetPropertyCount() > MaximumParameters)
@@ -70,23 +88,66 @@ public sealed class McpToolSchema
         var parameters = new List<McpParameter>();
         foreach (var property in properties.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
         {
-            var definition = property.Value;
-            if (!Identifier(property.Name) || !ValidFields(definition, ParameterFields) ||
-                !definition.TryGetProperty("type", out var valueType) || ReadType(valueType) is not { } parameterType)
+            if (!Identifier(property.Name) ||
+                ReadParameter(property.Name, property.Value, required.Remove(property.Name), depth + 1) is not { } parameter)
             {
                 return null;
             }
-
-            var options = ReadOptions(definition, parameterType);
-            if (options is null)
-            {
-                return null;
-            }
-
-            parameters.Add(new McpParameter(property.Name, parameterType, required.Remove(property.Name), options));
+            parameters.Add(parameter);
         }
 
-        return required.Count == 0 ? new McpToolSchema(parameters) : null;
+        return required.Count == 0 ? parameters : null;
+    }
+
+    private static McpParameter? ReadParameter(string name, JsonElement field, bool required, int depth)
+    {
+        if (depth > MaximumDepth || !UniqueObject(field) || !field.TryGetProperty("type", out var valueType) ||
+            ReadType(valueType) is not { } type)
+        {
+            return null;
+        }
+
+        if (type == McpParameterType.Structure)
+        {
+            return ReadObject(field, depth) is { } properties
+                ? new McpParameter(name, type, required, []) { Properties = properties } : null;
+        }
+
+        if (type == McpParameterType.Sequence)
+        {
+            if (field.EnumerateObject().Any(p => !Metadata.Contains(p.Name) && p.Name is not ("items" or "minItems" or "maxItems")) ||
+                !field.TryGetProperty("items", out var items) || ReadParameter("", items, false, depth + 1) is not { } element ||
+                ReadItemCount(field, "minItems", 0) is not { } min || ReadItemCount(field, "maxItems", MaximumItems) is not { } max ||
+                min > Math.Min(max, MaximumItems))
+            {
+                return null;
+            }
+
+            return new McpParameter(name, type, required, []) { Items = element, MinItems = min, MaxItems = Math.Min(max, MaximumItems) };
+        }
+
+        var numeric = type is McpParameterType.Number or McpParameterType.WholeNumber;
+        if (field.EnumerateObject().Any(p => !Metadata.Contains(p.Name) && p.Name != "enum" &&
+                !(numeric && p.Name is "minimum" or "maximum")) ||
+            !ReadLimit(field, "minimum", out var lower) || !ReadLimit(field, "maximum", out var upper) || lower > upper ||
+            ReadOptions(field, type) is not { } options)
+        {
+            return null;
+        }
+        return new McpParameter(name, type, required, options) { Minimum = lower, Maximum = upper };
+    }
+
+    private static int? ReadItemCount(JsonElement field, string key, int fallback) =>
+        !field.TryGetProperty(key, out var raw) ? fallback :
+        raw.ValueKind == JsonValueKind.Number && raw.TryGetInt32(out var count) && count >= 0 ? count : null;
+
+    private static bool ReadLimit(JsonElement field, string key, out decimal? limit)
+    {
+        limit = null;
+        if (!field.TryGetProperty(key, out var raw)) return true;
+        if (raw.ValueKind != JsonValueKind.Number || !raw.TryGetDecimal(out var number)) return false;
+        limit = number;
+        return true;
     }
 
     public bool Accepts(string json) => NormalizeArguments(json) is not null;
@@ -95,31 +156,50 @@ public sealed class McpToolSchema
     {
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 3 });
-            var root = document.RootElement;
-            if (!UniqueObject(root) || root.GetPropertyCount() > Parameters.Count)
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaximumDepth + 1 });
+            return NormalizeObject(document.RootElement, Parameters) is { } values ? JsonSerializer.Serialize(values) : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static Dictionary<string, object>? NormalizeObject(JsonElement root, IReadOnlyList<McpParameter> parameters)
+    {
+        if (root.ValueKind != JsonValueKind.Object || root.GetPropertyCount() > parameters.Count) return null;
+        var values = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var value in root.EnumerateObject())
+        {
+            var parameter = parameters.FirstOrDefault(candidate => candidate.Name == value.Name);
+            if (parameter is null || NormalizeValue(value.Value, parameter) is not { } normalized ||
+                !values.TryAdd(value.Name, normalized))
             {
                 return null;
             }
-
-            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var value in root.EnumerateObject())
-            {
-                var parameter = Parameters.FirstOrDefault(candidate => candidate.Name == value.Name);
-                if (parameter is null || CanonicalValue(value.Value, parameter.Type) is not { } normalized ||
-                    (parameter.Options.Count != 0 && !parameter.Options.Contains(normalized, StringComparer.Ordinal)))
-                {
-                    return null;
-                }
-
-                values.Add(value.Name, parameter.Type == McpParameterType.Text ? value.Value.Clone()
-                    : JsonSerializer.Deserialize<JsonElement>(normalized));
-            }
-
-            return Parameters.All(parameter => !parameter.Required || values.ContainsKey(parameter.Name))
-                ? JsonSerializer.Serialize(values) : null;
         }
-        catch (JsonException) { return null; }
+        return parameters.All(parameter => !parameter.Required || values.ContainsKey(parameter.Name)) ? values : null;
+    }
+
+    private static object? NormalizeValue(JsonElement raw, McpParameter parameter)
+    {
+        if (parameter.Properties is { } properties) return NormalizeObject(raw, properties);
+        if (parameter.Items is { } items)
+        {
+            if (raw.ValueKind != JsonValueKind.Array || raw.GetArrayLength() < parameter.MinItems ||
+                raw.GetArrayLength() > parameter.MaxItems) return null;
+            var list = new List<object>();
+            foreach (var item in raw.EnumerateArray())
+            {
+                if (NormalizeValue(item, items) is not { } normalized) return null;
+                list.Add(normalized);
+            }
+            return list;
+        }
+
+        if (CanonicalValue(raw, parameter.Type) is not { } value ||
+            (parameter.Options.Count != 0 && !parameter.Options.Contains(value, StringComparer.Ordinal))) return null;
+        if (parameter.Type == McpParameterType.Text) return value;
+        if (parameter.Type == McpParameterType.Boolean) return raw.GetBoolean();
+        var number = raw.GetDecimal();
+        return number < parameter.Minimum || number > parameter.Maximum ? null : JsonSerializer.Deserialize<JsonElement>(value);
     }
 
     public static bool Identifier(string name) => name.Length is >= 1 and <= 128 &&
@@ -127,9 +207,6 @@ public sealed class McpToolSchema
 
     private static bool UniqueObject(JsonElement value) => value.ValueKind == JsonValueKind.Object &&
         value.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count() == value.GetPropertyCount();
-
-    private static bool ValidFields(JsonElement value, HashSet<string> fields) =>
-        UniqueObject(value) && value.EnumerateObject().All(property => fields.Contains(property.Name));
 
     private static bool StringEquals(JsonElement element, string expected) =>
         element.ValueKind == JsonValueKind.String && element.GetString() == expected;
@@ -141,6 +218,8 @@ public sealed class McpToolSchema
             "number" => McpParameterType.Number,
             "integer" => McpParameterType.WholeNumber,
             "boolean" => McpParameterType.Boolean,
+            "object" => McpParameterType.Structure,
+            "array" => McpParameterType.Sequence,
             _ => null,
         };
 
@@ -211,8 +290,21 @@ public sealed class McpToolSchema
             : null;
     }
 
-    private static Dictionary<string, object> ParameterDefinition(McpParameter parameter)
+    private static object ObjectDefinition(IReadOnlyList<McpParameter> parameters) => new
     {
+        type = "object",
+        properties = parameters.ToDictionary(parameter => parameter.Name, ParameterDefinition, StringComparer.Ordinal),
+        required = parameters.Where(parameter => parameter.Required).Select(parameter => parameter.Name),
+        additionalProperties = false,
+    };
+
+    private static object ParameterDefinition(McpParameter parameter)
+    {
+        if (parameter.Properties is { } properties) return ObjectDefinition(properties);
+        if (parameter.Items is { } items)
+        {
+            return new { type = "array", items = ParameterDefinition(items), minItems = parameter.MinItems, maxItems = parameter.MaxItems };
+        }
         var type = parameter.Type switch
         {
             McpParameterType.Text => "string",
@@ -227,6 +319,11 @@ public sealed class McpToolSchema
                 : parameter.Options.Select(option => JsonSerializer.Deserialize<JsonElement>(option)).ToArray();
         }
 
+        if (parameter.Minimum is { } min) definition["minimum"] = CanonicalLimit(min);
+        if (parameter.Maximum is { } max) definition["maximum"] = CanonicalLimit(max);
         return definition;
+
+        static JsonElement CanonicalLimit(decimal value) =>
+            JsonSerializer.Deserialize<JsonElement>(value.ToString("G29", System.Globalization.CultureInfo.InvariantCulture));
     }
 }

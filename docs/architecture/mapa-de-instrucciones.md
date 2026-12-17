@@ -139,7 +139,7 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api/Modules/ExternalDatabases](../../src/ArquitecturaBase.Api/Modules/ExternalDatabases/AGENTS.md) | Rutas MVC, contratos y límite de pruebas por operador. |
 | [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |
 | [Api.IntegrationTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/AGENTS.md) | Inventario, autorización, persistencia y prueba descartable de SQL Server. |
-| [Domain/Modules/Mcp](../../src/ArquitecturaBase.Domain/Modules/Mcp/AGENTS.md) | Conexiones, estados y esquema canónico escalar. |
+| [Domain/Modules/Mcp](../../src/ArquitecturaBase.Domain/Modules/Mcp/AGENTS.md) | Conexiones, estados y esquemas canónicos de herramientas. |
 | [Application/Modules/Mcp](../../src/ArquitecturaBase.Application/Modules/Mcp/AGENTS.md) | Administración, descubrimiento y oferta de herramientas propias para Inicio. |
 | [Infrastructure/Modules/Mcp](../../src/ArquitecturaBase.Infrastructure/Modules/Mcp/AGENTS.md) | Persistencia, anillo externo y Streamable HTTP para MCP-1. |
 | [Api/Modules/Mcp](../../src/ArquitecturaBase.Api/Modules/Mcp/AGENTS.md) | Rutas MVC, contratos y límite de descubrimiento. |

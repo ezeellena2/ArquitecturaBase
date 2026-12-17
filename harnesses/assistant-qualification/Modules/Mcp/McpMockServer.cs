@@ -20,6 +20,9 @@ public sealed class McpMockServer : HttpMessageHandler
     private readonly ConcurrentQueue<string> methods = new();
 
     public McpFixtureMode Mode { get; set; }
+    public string ProtocolVersion { get; set; } = "2025-11-25";
+    public string ReportSchema { get; set; } = OriginalSchema;
+    public JsonElement LastArguments { get; private set; }
     public string? ExpectedBearer { get; set; }
     public bool SawExpectedBearer { get; private set; }
     public IReadOnlyList<string> Methods => [.. methods.ToArray()];
@@ -55,7 +58,7 @@ public sealed class McpMockServer : HttpMessageHandler
 
         if (method != "initialize" && (!request.Headers.TryGetValues(SessionHeader, out var sessions) ||
             sessions.SingleOrDefault() != SessionId ||
-            !request.Headers.TryGetValues("MCP-Protocol-Version", out var versions) || versions.SingleOrDefault() != "2025-11-25"))
+            !request.Headers.TryGetValues("MCP-Protocol-Version", out var versions) || versions.SingleOrDefault() != ProtocolVersion))
         {
             return new HttpResponseMessage(HttpStatusCode.BadRequest);
         }
@@ -70,9 +73,9 @@ public sealed class McpMockServer : HttpMessageHandler
         };
     }
 
-    private static HttpResponseMessage Initialize(JsonElement rpc)
+    private HttpResponseMessage Initialize(JsonElement rpc)
     {
-        var response = JsonRpc(rpc, new { protocolVersion = "2025-11-25", capabilities = new { tools = new { } },
+        var response = JsonRpc(rpc, new { protocolVersion = ProtocolVersion, capabilities = new { tools = new { } },
             serverInfo = new { name = "fixture reports", version = "1" } });
         response.Headers.Add(SessionHeader, SessionId);
         return response;
@@ -85,7 +88,7 @@ public sealed class McpMockServer : HttpMessageHandler
             return JsonRpc(rpc, new { tools = Array.Empty<object>(), padding = new string('x', 256 * 1024) });
         }
 
-        using var schema = JsonDocument.Parse(Mode == McpFixtureMode.ChangedSchema ? ChangedSchema : OriginalSchema);
+        using var schema = JsonDocument.Parse(Mode == McpFixtureMode.ChangedSchema ? ChangedSchema : ReportSchema);
         using var nested = JsonDocument.Parse("""{"type":"object","properties":{"filter":{"type":"object"}}}""");
         object[] tools =
         [
@@ -113,6 +116,7 @@ public sealed class McpMockServer : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.BadRequest);
         }
 
+        LastArguments = arguments.GetProperty("arguments").Clone();
         var text = Mode == McpFixtureMode.InjectedText ? InjectedText : "El total del informe es 12.";
         return JsonRpc(rpc, new { content = new[] { new { type = "text", text } }, isError = false });
     }
