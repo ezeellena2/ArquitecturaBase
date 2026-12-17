@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
@@ -16,7 +17,7 @@ internal sealed class McpPublishedReadService(IUserReader users, IPermissionRead
     public async Task<bool> CanAccessAsync(Guid userId, string resource, CancellationToken cancellationToken) =>
         (await AuthorizedAsync(userId, resource, cancellationToken)).Count > 0;
 
-    public async Task<IReadOnlyList<McpPublishedTool>> ListAsync(Guid userId, string resource, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<McpPublishedToolResponse>> ListAsync(Guid userId, string resource, CancellationToken cancellationToken) =>
         [.. (await AuthorizedAsync(userId, resource, cancellationToken)).Select(read => read.Tool)];
 
     public async Task<string?> CallAsync(Guid userId, string resource, string toolName, JsonElement arguments, CancellationToken cancellationToken)
@@ -67,7 +68,7 @@ internal sealed class McpPublishedReadService(IUserReader users, IPermissionRead
             .Where(group => group.Count() == 1)
             .Select(group => group.Single())
             .Where(read => read.IsValid() && granted.Contains(read.Permission))
-            .Select(read => new Read(new(read.Name, string.Format(CultureInfo.CurrentCulture, description,
+            .Select(read => new Read(new(read.Name, DisplayNumbers.Format(CultureInfo.CurrentUICulture.Name, description,
                 McpManagementRead.RowLimit, read.Entity, string.Join(", ", read.Columns))), read))];
     }
 
@@ -83,5 +84,5 @@ internal sealed class McpPublishedReadService(IUserReader users, IPermissionRead
         return catalog.Effective(await permissions.ListPermissionsForUserAsync(userId, cancellationToken));
     }
 
-    private sealed record Read(McpPublishedTool Tool, McpManagementRead? Management);
+    private sealed record Read(McpPublishedToolResponse Tool, McpManagementRead? Management);
 }

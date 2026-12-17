@@ -84,6 +84,16 @@ public sealed class McpManagementClientTests
         Assert.Single(server.Methods, method => method == "tools/call");
     }
 
+    [Fact]
+    public async Task Invalid_protocol_does_not_become_a_session_header_on_cleanup()
+    {
+        using var server = new Server { Protocol = "invalid\nversion" };
+        var client = new McpManagementClient(server, Options.Create(new McpSettings()), new FakeTimeProvider());
+        await using var session = await client.OpenAsync(Token);
+        Assert.Null(session);
+        Assert.Equal(["initialize"], server.Methods);
+    }
+
     private static async Task<string?> ReadAsync(Server server)
     {
         var client = new McpManagementClient(server, Options.Create(new McpSettings()), new FakeTimeProvider());
@@ -97,6 +107,7 @@ public sealed class McpManagementClientTests
         public List<string> Methods { get; } = [];
         public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
         public bool ToolError { get; init; }
+        public string Protocol { get; init; } = "2025-11-25";
         public string Data { get; init; } =
             """{"status":"success","entity":"Items","message":"private","result":{"value":[{"Id":1,"Name":"One"}],"after":"private"}}""";
 
@@ -135,7 +146,7 @@ public sealed class McpManagementClientTests
                 var reply = new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(JsonSerializer.Serialize(new { jsonrpc = "2.0", id,
-                        result = new { protocolVersion = "2025-11-25" } }), Encoding.UTF8, "application/json"),
+                        result = new { protocolVersion = Protocol } }), Encoding.UTF8, "application/json"),
                 };
                 reply.Headers.Add("Mcp-Session-Id", "session");
                 return reply;

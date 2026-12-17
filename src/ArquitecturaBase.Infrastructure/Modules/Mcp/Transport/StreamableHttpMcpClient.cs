@@ -57,11 +57,12 @@ internal sealed class StreamableHttpMcpClient(IHttpClientFactory http, McpKeyRin
                 return initialized.Error;
             }
 
-            protocol = StringProperty(initialized.Value, "protocolVersion");
-            if (protocol is not (ProtocolVersion or "2025-06-18" or "2025-03-26"))
+            var negotiated = StringProperty(initialized.Value, "protocolVersion");
+            if (negotiated is not (ProtocolVersion or "2025-06-18" or "2025-03-26"))
             {
                 return McpErrors.ResponseInvalid;
             }
+            protocol = negotiated;
 
             return await SendAsync("notifications/initialized", null, isInitialization: false, isNotification: true, cancellationToken);
         }
