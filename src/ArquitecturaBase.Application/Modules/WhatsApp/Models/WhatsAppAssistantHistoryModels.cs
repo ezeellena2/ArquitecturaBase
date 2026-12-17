@@ -7,6 +7,7 @@ public sealed record WhatsAppAssistantHistoryMessageRow(DateTime OccurredAtUtc, 
     WhatsAppMessageKind Kind, string? Body)
 {
     public string? ReplyId { get; init; }
+    public string? AssistantReplyJson { get; init; }
     public override string ToString() => "WhatsAppAssistantHistoryMessageRow { Content = [REDACTED] }";
 }
 

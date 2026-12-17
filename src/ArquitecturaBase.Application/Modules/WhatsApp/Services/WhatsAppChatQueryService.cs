@@ -54,6 +54,7 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
         return new WhatsAppThreadResponse(new(ToResponse(row.Contact), formContact),
             [.. row.Messages.Select(message => new WhatsAppMessageResponse(message.Id, message.Direction, message.Kind,
                 message.Purpose == WhatsAppMessagePurpose.Access
+                    || !WhatsAppAssistantReplyRecordCodec.CanShare(message.AssistantReplyJson)
                     || (message.Origin == WhatsAppMessageOrigin.FormAction || message.LoadsFile || message.CarriesLoadValues) && !recordResult.CanReadRecords
                     ? null : audios is null ? message.Body : audios.VisibleText(message), message.OccurredAtUtc,
                 message.InboundSequence, message.OperatorUserId, message.Status, message.ErrorCode, message.Purpose, message.AccessEventKind,
@@ -107,7 +108,8 @@ internal sealed class WhatsAppChatQueryService(IWhatsAppChatReader reader, IWhat
     private WhatsAppOutgoingMessageResponse ToOutgoingResponse(WhatsAppOutgoingMessageRow row, bool canReadRecords = true,
         IReadOnlyDictionary<Guid, string>? formNames = null) =>
         new(row.Id, row.RequestId, row.OperatorUserId,
-            (row.Origin == WhatsAppMessageOrigin.FormAction || row.LoadsFile || row.CarriesLoadValues) && !canReadRecords ? null : row.Body, row.RequestedAtUtc,
+            !WhatsAppAssistantReplyRecordCodec.CanShare(row.AssistantReplyJson) ||
+                (row.Origin == WhatsAppMessageOrigin.FormAction || row.LoadsFile || row.CarriesLoadValues) && !canReadRecords ? null : row.Body, row.RequestedAtUtc,
             row.State, row.WaMessageId, ToFormResponse(row.Form), Kind: WhatsAppOutgoingPresentationPolicy.Kind(row.Kind), Origin: row.Origin, Assistant: presentation.Explain(row.Assistant, canReadRecords),
             QuickReplies: row.Origin == WhatsAppMessageOrigin.FormAction && !canReadRecords ? null : WhatsAppAssistantPresentationPolicy.Titles(row.QuickRepliesJson, true),
             AssistantReply: WhatsAppOutgoingPresentationPolicy.Reply(row.AssistantReplyJson), ListButton: row.ListButton, LoadsFile: row.LoadsFile,

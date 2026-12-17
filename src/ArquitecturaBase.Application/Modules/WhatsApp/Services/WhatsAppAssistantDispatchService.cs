@@ -519,7 +519,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                 await automatic.HandOffFailureAsync(contact, row, token);
                 return Result.Success();
             }
-            else if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
+            else if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token,
+                reply is { IsSuccess: true, Value.Steps: [var step] } ? step.Record.PersonalRead : null) is not null)
             {
                 row.FinishWithoutReply(true, proposals.NowUtc);
                 return Result.Success();

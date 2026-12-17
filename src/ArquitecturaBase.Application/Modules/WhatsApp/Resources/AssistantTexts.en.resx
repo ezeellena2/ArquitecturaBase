@@ -8,4 +8,5 @@
   <data name="Clarify" xml:space="preserve"><value>Which form would you like to complete?</value></data>
   <data name="Declined" xml:space="preserve"><value>Sure, ask me whenever you need it.</value></data>
   <data name="Preview" xml:space="preserve"><value>Assistant message</value></data>
+  <data name="PartialQuery" xml:space="preserve"><value>More data available. Narrow your search.</value></data>
 </root>

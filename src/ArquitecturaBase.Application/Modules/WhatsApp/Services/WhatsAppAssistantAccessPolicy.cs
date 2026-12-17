@@ -59,6 +59,14 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
             new("forms.authoring.propose-import",1),new("forms.authoring.decline",1)]};
         // With a saved agent, its capabilities; and B5: without Formularios only what is installed, or the engine rejects every turn.
         context = await capabilities.ForConversationAsync(context, automatic, ct, spreadsheet);
+        if (automatic && !spreadsheet && context.PreloadedCapabilities is { Count: > 0 } &&
+            capabilities.ReadPermissions is { } required)
+        {
+            var granted = await permissions.GetPermissionsAsync(subject, ct);
+            if (required.Actor.Concat(required.Subject).All(granted.Contains) &&
+                await capabilities.PersonalReads!.IsAvailableAsync(ct))
+                context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, AssistantReadProposal.Reference] };
+        }
         return new WhatsAppAssistantContextResponse(context, WhatsAppFormRecipientRevision.Create(actorUserId, recipient));
     }
 
@@ -91,7 +99,8 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     /// </summary>
     public static AssistantChannelContext WithDocument(AssistantChannelContext context) => context with
     {
-        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability => !DocumentCapabilities.Contains(capability)), .. DocumentCapabilities],
+        AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability =>
+            capability != AssistantReadProposal.Reference && !DocumentCapabilities.Contains(capability)), .. DocumentCapabilities],
     };
 
     /// <summary>
@@ -123,7 +132,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     public AssistantChannelContext Installed(AssistantChannelContext context) => capabilities.Installed(context);
 
     private static bool IsExternalCapability(AssistantCapabilityReference capability) =>
-        !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
+        capability != AssistantReadProposal.Reference && !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
         && !capability.Id.StartsWith("whatsapp.", StringComparison.Ordinal);
 
     /// <summary>VC1-A (task 29): the candidates and the rows' proposal, what loads the rows of a spreadsheet into forms.</summary>
@@ -210,7 +219,8 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     public static bool InSameConversation(WhatsAppContact contact, WhatsAppAssistantReferenceRow reference) => contact.Id == reference.ContactId
         && contact.UserId == reference.SubjectUserId && contact.LinkRevision == reference.LinkRevision && contact.ModeRevision == reference.ModeRevision;
 
-    public async Task<Error?> RevalidateAsync(WhatsAppContact contact, WhatsAppAssistantReferenceRow reference, CancellationToken ct)
+    public async Task<Error?> RevalidateAsync(WhatsAppContact contact, WhatsAppAssistantReferenceRow reference, CancellationToken ct,
+        AssistantReadProposal? personalRead = null)
     {
         if (!InSameConversation(contact, reference) || clock.GetUtcNow().UtcDateTime >= reference.ContentExpiresAtUtc)
             return WhatsAppAssistantErrors.StateConflict;
@@ -224,6 +234,9 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         catch (JsonException) { return WhatsAppAssistantErrors.StateConflict; }
         var captured = await CaptureAsync(contact, reference.Kind == WhatsAppAssistantRequestKind.Manual ? reference.ActorUserId : null, ct);
         if (captured.IsFailure) return captured.Error;
+        if (personalRead is not null && (original?.AllowedCapabilities.Contains(AssistantReadProposal.Reference) != true ||
+            capabilities.PersonalReads is not { } owner || !await owner.CanDeliverAsync(captured.Value.Context, personalRead, ct)))
+            return WhatsAppAssistantErrors.Forbidden;
         return original is not null && original.ActorUserId == captured.Value.Context.ActorUserId
             && original.SubjectUserId == captured.Value.Context.SubjectUserId && original.ChannelId == captured.Value.Context.ChannelId
             && original.InteractionMode == captured.Value.Context.InteractionMode

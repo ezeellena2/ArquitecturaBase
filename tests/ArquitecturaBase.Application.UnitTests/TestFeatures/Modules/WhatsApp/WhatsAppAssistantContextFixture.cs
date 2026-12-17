@@ -28,6 +28,7 @@ internal sealed class WhatsAppAssistantContextFixture
     public FakeWhatsAppAssistantAgentReader Agents { get; } = new();
     /// <summary>The saved agent and the owners installed with WhatsApp (B5): Formularios by default; a test without it passes none.</summary>
     public WhatsAppAssistantCapabilityPolicy Capabilities { get; }
+    public List<IAssistantCapabilitySource> Sources { get; } = [];
     public WhatsAppAssistantContextFixture(bool withForms = true, ISupportRequestChannel? support = null)
     {
         Subject = Users.AddUser("assistant-subject@example.test",phoneNumber:"+5493413654813");
@@ -36,7 +37,8 @@ internal sealed class WhatsAppAssistantContextFixture
         Permissions.Permissions[Operator.Id] = [WhatsAppPermissions.Read,WhatsAppPermissions.Send];
         Settings.Presentation = Settings.Presentation with { DefaultTimeZoneId = "America/New_York" };
         Recipients = new Recipient(this);
-        Capabilities = new(Agents, withForms ? [new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms)] : [],
+        if (withForms) Sources.Add(new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms));
+        Capabilities = new(Agents, Sources,
             support ?? new UnavailableSupportRequestChannel());
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);

@@ -24,6 +24,7 @@ internal sealed class WhatsAppAssistantHistoryReader(ApplicationDbContext db) : 
             .Select(message => new WhatsAppAssistantHistoryMessageRow(message.OccurredAtUtc, message.Direction, message.Origin, message.Kind, message.Body)
             {
                 ReplyId = message.ReplyId,
+                AssistantReplyJson = message.AssistantReplyJson,
             })
             .ToListAsync(cancellationToken);
         rows.Reverse();

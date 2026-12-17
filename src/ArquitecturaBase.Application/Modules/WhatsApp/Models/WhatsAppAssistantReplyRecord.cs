@@ -1,4 +1,5 @@
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Application.Models.Assistant;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 
@@ -15,6 +16,8 @@ public sealed record WhatsAppAssistantReplyRecord(WhatsAppAssistantActionKind Ki
     string? CaseTitle, string Reason, IReadOnlyList<string> Used, int Ordinal, int Count, string? HandoffReasonCode = null, string? HandoffReason = null,
     string? Button = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantReadProposal? PersonalRead { get; init; }
     public override string ToString() => "WhatsAppAssistantReplyRecord { Content = [REDACTED] }";
 }
 

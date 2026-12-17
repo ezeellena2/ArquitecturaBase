@@ -27,6 +27,10 @@ internal static class WhatsAppAssistantReplyRecordCodec
         return JsonSerializer.Serialize(record with { Used = [.. record.Used.Take(MaxUsed).Select(Clip)] }, Options);
     }
 
+    public static bool CanShare(string? json) => json is null ||
+        Parse(json) is { PersonalRead: null } reply &&
+        !reply.Used.Contains(ArquitecturaBase.Application.Models.Assistant.AssistantReadProposal.Reference.Id, StringComparer.Ordinal);
+
     public static WhatsAppAssistantReplyRecord? Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;

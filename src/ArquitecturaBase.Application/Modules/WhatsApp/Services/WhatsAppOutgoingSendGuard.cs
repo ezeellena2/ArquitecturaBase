@@ -43,7 +43,11 @@ internal sealed class WhatsAppOutgoingSendGuard(IPhoneNumberParser phoneNumbers,
             if (reference is null || reference.Kind != WhatsAppAssistantRequestKind.Automatic
                 || reference.ActorUserId != reference.SubjectUserId || reference.SubjectUserId != outgoing.RecipientUserId)
                 return WhatsAppAssistantErrors.StateConflict;
-            if (await assistants.RevalidateAsync(contact, reference, ct) is { } error) return error;
+            var record = WhatsAppAssistantReplyRecordCodec.Parse(outgoing.AssistantReplyJson);
+            if (outgoing.AssistantReplyJson is not null && record is null ||
+                record?.Used.Contains(AssistantReadProposal.Reference.Id, StringComparer.Ordinal) == true && record.PersonalRead is null)
+                return WhatsAppAssistantErrors.InvalidProposal;
+            if (await assistants.RevalidateAsync(contact, reference, ct, record?.PersonalRead) is { } error) return error;
             if (!await ValidateAssistantContentAsync(outgoing, reference, ct)) return WhatsAppAssistantErrors.InvalidProposal;
         }
         else if (contact is null || contact.Mode != WhatsAppConversationMode.Manual

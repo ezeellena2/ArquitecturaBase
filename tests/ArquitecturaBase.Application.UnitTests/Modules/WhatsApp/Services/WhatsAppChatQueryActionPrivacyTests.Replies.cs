@@ -8,6 +8,21 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed partial class WhatsAppChatQueryActionPrivacyTests
 {
     [Fact]
+    public async Task Personal_answers_are_hidden_from_the_inbox_even_with_record_access()
+    {
+        var host = new Host();
+        host.Reader.ReplyJson = WhatsAppAssistantReplyRecordCodec.Serialize(new(WhatsAppAssistantActionKind.DraftedReply,
+            WhatsAppAssistantCaseSource.Fallback, null, null, "", ["business_query"], 1, 1)
+            { PersonalRead = new(Guid.NewGuid(), 7, []) });
+
+        var thread = await host.Service.GetThreadAsync(new(host.Reader.Contact.Id), Guid.NewGuid(), Ct);
+
+        Assert.True(thread.Value.CanReadFormRecords);
+        Assert.Null(Assert.Single(thread.Value.Messages).Body);
+        Assert.Null(Assert.Single(thread.Value.Outgoing).Body);
+    }
+
+    [Fact]
     public async Task A_reply_of_the_agent_shows_why_it_answered_and_what_ended_without_a_message_is_a_line()
     {
         var host = new Host();

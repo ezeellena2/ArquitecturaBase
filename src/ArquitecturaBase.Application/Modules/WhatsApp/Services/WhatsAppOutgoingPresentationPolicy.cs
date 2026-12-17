@@ -27,7 +27,8 @@ internal static class WhatsAppOutgoingPresentationPolicy
         _ => kind,
     };
     public static WhatsAppOutgoingMessageResponse Map(WhatsAppOutgoingMessageRow row,WhatsAppAssistantExplanationResponse? explanation = null) =>
-        new(row.Id,row.RequestId,row.OperatorUserId,row.Body,row.RequestedAtUtc,row.State,row.WaMessageId,Form(row.Form),Kind:Kind(row.Kind),Origin:row.Origin,Assistant:explanation,QuickReplies:WhatsAppAssistantPresentationPolicy.Titles(row.QuickRepliesJson,true),
+        new(row.Id,row.RequestId,row.OperatorUserId,WhatsAppAssistantReplyRecordCodec.CanShare(row.AssistantReplyJson) ? row.Body : null,
+            row.RequestedAtUtc,row.State,row.WaMessageId,Form(row.Form),Kind:Kind(row.Kind),Origin:row.Origin,Assistant:explanation,QuickReplies:WhatsAppAssistantPresentationPolicy.Titles(row.QuickRepliesJson,true),
             AssistantReply:Reply(row.AssistantReplyJson));
     /// <summary>Casos del asistente: «Por qué respondió esto» as the chat shows it, or nothing when it does not read.</summary>
     public static WhatsAppAssistantReplyResponse? Reply(string? json) =>

@@ -141,7 +141,8 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
         var replies = await history.CountRepliesAsync(contactId, BusinessDay.StartUtc(BusinessDay.LocalDay(now, zone), zone), ct);
         DateTimeOffset Local(DateTime utc) => TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), zone);
         return Bounded(empty with { RepliesToday = replies },
-            [.. messages.Select(message => new WhatsAppAssistantHistoryMessageView(Local(message.OccurredAtUtc), From(message), Clip(message.Body ?? "")))],
+            [.. messages.Where(message => WhatsAppAssistantReplyRecordCodec.CanShare(message.AssistantReplyJson))
+                .Select(message => new WhatsAppAssistantHistoryMessageView(Local(message.OccurredAtUtc), From(message), Clip(message.Body ?? "")))],
             [.. actions.Select(action => new WhatsAppAssistantHistoryActionView(Local(action.AtUtc), ActionKind(action), FormName(action, context.Culture),
                 Outcome(action, nowUtc)))],
             offers);

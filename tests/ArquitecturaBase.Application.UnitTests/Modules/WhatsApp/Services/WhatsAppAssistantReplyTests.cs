@@ -15,6 +15,40 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// </summary>
 public sealed class WhatsAppAssistantReplyTests
 {
+    [Theory]
+    [InlineData(false, "El artículo 10 es SOJA GRANEL.", true)]
+    [InlineData(true, "El artículo 10 es SOJA GRANEL.", false)]
+    [InlineData(false, null, false)]
+    [InlineData(false, "El artículo figura en https://example.com", false)]
+    public async Task Personal_answers_use_the_verified_result_only_for_the_linked_employee(bool revoke, string? text, bool deliver)
+    {
+        var arranged = await BuildAsync();
+        var context = arranged.Host.Context;
+        context.Agents.Agent = Agent();
+        var owner = new FakePersonalReadSource();
+        context.Sources.Add(owner);
+        var report = AssistantReadProposal.Reference;
+        var denied = await context.Policy.CaptureAsync(context.Contact, null, Ct);
+        Assert.DoesNotContain(report, denied.Value.Context.AllowedCapabilities);
+        context.Permissions.Permissions[context.Subject.Id] = ["reports.read"];
+        var allowed = await context.Policy.CaptureAsync(context.Contact, null, Ct);
+        Assert.Contains(report, allowed.Value.Context.AllowedCapabilities);
+        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.WithDocument(allowed.Value.Context).AllowedCapabilities);
+        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.ForDocument(allowed.Value.Context, true).AllowedCapabilities);
+        Assert.DoesNotContain(report, (await context.Policy.CaptureAsync(context.Contact, null, Ct, spreadsheet: true)).Value.Context.AllowedCapabilities);
+        context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+        var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);
+        if (revoke) context.Permissions.Permissions[context.Subject.Id] = [];
+        arranged.Host.Assistant.Outcome = arranged.Host.Assistant.Outcome.Value with
+        {
+            PersonalAnswer = text is null ? null : new(text, ["codigo = 10, descripcion_1 = SOJA GRANEL"])
+        };
+        await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id,
+            new AssistantReadProposal(Guid.NewGuid(), 7, []));
+        if (deliver) Assert.Equal(text, Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        else Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == text || message.Body == "People = 42");
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly Guid Hours = Guid.Parse("018f0000-0000-7000-8000-000000000101");
     private static readonly Guid Person = Guid.Parse("018f0000-0000-7000-8000-000000000102");
