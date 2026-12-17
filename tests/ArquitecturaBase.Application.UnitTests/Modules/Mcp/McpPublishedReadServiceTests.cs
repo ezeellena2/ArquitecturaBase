@@ -2,38 +2,32 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.Mcp.Channels;
-using ArquitecturaBase.Domain.Modules.Mcp;
-using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.Mcp.Models;
 using ArquitecturaBase.Application.Modules.Mcp.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using ArquitecturaBase.Domain.Authorization;
+using ArquitecturaBase.Domain.Modules.Mcp;
 using ArquitecturaBase.Domain.ValueObjects;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.Mcp;
 
-public sealed class McpPublishedReadServiceTests : IAsyncDisposable
+public sealed class McpPublishedReadServiceTests
 {
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private readonly InMemoryUserAccounts users = new();
     private readonly Grants grants = new();
-    private readonly Management management = new();
-
-    public ValueTask DisposeAsync() => management.DisposeAsync();
 
     [Fact]
-    public async Task Neither_resource_is_available_without_explicit_publication()
+    public async Task The_summary_is_unavailable_without_explicit_publication()
     {
         var user = users.AddUser("reader@example.org");
-        grants.Codes = [Permissions.Users.Manage, Permissions.Roles.Manage];
+        grants.Codes = [Permissions.Users.Manage];
         var service = Create(new());
         Assert.False(await service.CanAccessAsync(user.Id, "arquitecturabase", Token));
-        Assert.False(await service.CanAccessAsync(user.Id, "gestion", Token));
+        Assert.Null(await service.ListAsync(user.Id, "arquitecturabase", Token));
         Assert.Null(await service.CallAsync(user.Id, "arquitecturabase", "user_summary", Empty, Token));
-        Assert.Null(await service.CallAsync(user.Id, "gestion", "items", Empty, Token));
-        Assert.Equal(0, management.Opens);
     }
 
     [Fact]
@@ -48,81 +42,44 @@ public sealed class McpPublishedReadServiceTests : IAsyncDisposable
         Assert.Equal("user_summary", Assert.Single(list!.Value.GetProperty("tools").EnumerateArray()).GetProperty("name").GetString());
         var call = await service.CallAsync(user.Id, "arquitecturabase", "user_summary", Empty, Token);
         Assert.Equal("""{"activeCount":1,"inactiveCount":1}""", call!.Value.GetProperty("content")[0].GetProperty("text").GetString());
-        Assert.Equal(0, management.Opens);
     }
 
     [Fact]
-    public async Task Unknown_inactive_and_unconfirmed_accounts_cannot_access_either_resource()
+    public async Task Unknown_inactive_and_unconfirmed_accounts_cannot_access_the_summary()
     {
         var inactive = users.AddUser("inactive@example.org", isActive: false);
         var pending = users.AddUser("pending@example.org");
         await users.SetEmailAsync(pending.Id, Email.Create(pending.Email!).Value, false, Token);
-        grants.Codes = [Permissions.Users.Read, Permissions.Roles.Read];
+        grants.Codes = [Permissions.Users.Read];
         var service = Create();
         foreach (var id in new[] { inactive.Id, pending.Id, Guid.CreateVersion7() })
         {
             Assert.Null(await service.ListAsync(id, "arquitecturabase", Token));
-            Assert.False(await service.CanAccessAsync(id, "gestion", Token));
-            Assert.Null(await service.CallAsync(id, "gestion", "items", Empty, Token));
+            Assert.Null(await service.CallAsync(id, "arquitecturabase", "user_summary", Empty, Token));
         }
-        Assert.Equal(0, management.Opens);
     }
 
     [Fact]
-    public async Task Management_requires_its_own_grant_and_does_not_trust_prior_access()
+    public async Task Managing_connections_does_not_grant_access_to_user_counts()
     {
         var user = users.AddUser("reader@example.org");
-        grants.Codes = [McpPermissions.Manage, Permissions.Users.Read];
+        grants.Codes = [McpPermissions.Manage];
         var service = Create();
-        Assert.Null(await service.ListAsync(user.Id, "gestion", Token));
-        Assert.Equal(0, management.Opens);
-        grants.Codes = [McpPermissions.Query];
-        Assert.NotNull(await service.ListAsync(user.Id, "gestion", Token));
-        grants.Codes = [];
-        Assert.Null(await service.CallAsync(user.Id, "gestion", "read_records", Empty, Token));
-        Assert.Null(await service.ListAsync(user.Id, "gestion", Token));
-        Assert.Equal(1, management.Opens);
+        Assert.Null(await service.ListAsync(user.Id, "arquitecturabase", Token));
+        Assert.Null(await service.CallAsync(user.Id, "arquitecturabase", "user_summary", Empty, Token));
     }
 
     [Theory]
-    [InlineData("gestion", "items", """{"select":"private"}""")]
-    [InlineData("gestion", "items", "[]")]
-    [InlineData("gestion", "items", "null")]
-    [InlineData("gestion", "user_summary", "{}")]
+    [InlineData("arquitecturabase", "user_summary", "[]")]
+    [InlineData("arquitecturabase", "user_summary", "null")]
     [InlineData("arquitecturabase", "items", "{}")]
     [InlineData("arquitecturabase", "user_summary", """{"filter":"*"}""")]
-    [InlineData("other", "items", "{}")]
+    [InlineData("other", "user_summary", "{}")]
     public async Task A_caller_cannot_switch_resources_or_supply_arguments(string resource, string tool, string arguments)
     {
         var user = users.AddUser("reader@example.org");
-        grants.Codes = [McpPermissions.Query, Permissions.Users.Read];
+        grants.Codes = [Permissions.Users.Read];
         Assert.Null(await Create().CallAsync(user.Id, resource, tool, JsonSerializer.Deserialize<JsonElement>(arguments), Token));
-        Assert.Equal(0, management.Opens);
-    }
-
-    [Fact]
-    public async Task Management_preserves_native_arguments_and_result()
-    {
-        var user = users.AddUser("reader@example.org");
-        grants.Codes = [McpPermissions.Query];
-        var args = JsonSerializer.SerializeToElement(new { entity = "Items", first = 45, filter = "Id gt 5" });
-        var result = await Create().CallAsync(user.Id, "gestion", "read_records", args, Token);
-        Assert.Equal(Management.Output, result!.Value.GetRawText());
-        Assert.True(JsonElement.DeepEquals(args, management.Arguments));
-        Assert.Equal(1, management.Opens);
-        Assert.Equal(1, management.Calls);
-        Assert.True(management.Closed);
-    }
-
-    [Fact]
-    public async Task Losing_the_permission_during_initialization_prevents_the_data_call()
-    {
-        var user = users.AddUser("reader@example.org");
-        grants.Codes = [McpPermissions.Query];
-        management.OnOpen = () => grants.Codes = [];
-        Assert.Null(await Create().CallAsync(user.Id, "gestion", "read_records", Empty, Token));
-        Assert.Equal(0, management.Calls);
-        Assert.True(management.Closed);
     }
 
     [Theory]
@@ -131,72 +88,40 @@ public sealed class McpPublishedReadServiceTests : IAsyncDisposable
     public async Task Revocation_or_deactivation_during_a_read_withholds_the_result(bool deactivate)
     {
         var user = users.AddUser("reader@example.org");
-        grants.Codes = [McpPermissions.Query];
-        management.OnRead = async () =>
+        grants.Codes = [Permissions.Users.Read];
+        grants.AfterRead = async () =>
         {
             if (deactivate)
                 await users.SetActiveAsync(user.Id, false, Token);
             else
                 grants.Codes = [];
         };
-        Assert.Null(await Create().CallAsync(user.Id, "gestion", "read_records", Empty, Token));
-        Assert.Equal(1, management.Calls);
-        Assert.True(management.Closed);
+        Assert.Null(await Create().CallAsync(user.Id, "arquitecturabase", "user_summary", Empty, Token));
     }
 
     private McpPublishedReadService Create(McpPublishedSettings? settings = null) =>
-        new(users, grants, new PermissionCatalog([new McpPermissionCatalogSource()]), management, Options.Create(new McpSettings
+        new(users, grants, new PermissionCatalog([new McpPermissionCatalogSource()]), Options.Create(new McpSettings
         {
             Published = settings ?? new()
             {
                 UserSummary = true,
-                Management = true,
             },
         }));
 
     private sealed class Grants : IPermissionReader
     {
         public IReadOnlyCollection<string> Codes { get; set; } = [];
-        public Task<IReadOnlyCollection<string>> ListPermissionsForUserAsync(Guid userId, CancellationToken cancellationToken) =>
-            Task.FromResult(Codes);
+        public Func<Task>? AfterRead { get; set; }
+
+        public async Task<IReadOnlyCollection<string>> ListPermissionsForUserAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            var codes = Codes;
+            if (AfterRead is not null)
+                await AfterRead();
+            return codes;
+        }
 
         public Task<IReadOnlyDictionary<Guid, IReadOnlyCollection<string>>> ListPermissionsForUsersAsync(
             IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class Management : IMcpManagementClient, IMcpManagementSession
-    {
-        public const string Output = """{"rows":[],"hasMore":false}""";
-        public int Opens { get; private set; }
-        public int Calls { get; private set; }
-        public bool Closed { get; private set; }
-        public JsonElement Arguments { get; private set; }
-        public Action? OnOpen { get; set; }
-        public Func<Task>? OnRead { get; set; }
-
-        public Task<IMcpManagementSession?> OpenAsync(CancellationToken cancellationToken)
-        {
-            Opens++;
-            OnOpen?.Invoke();
-            return Task.FromResult<IMcpManagementSession?>(this);
-        }
-
-        public Task<JsonElement?> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(new { tools = Array.Empty<object>() }));
-
-        public async Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
-        {
-            Calls++;
-            Arguments = arguments;
-            if (OnRead is not null)
-                await OnRead();
-            return JsonSerializer.Deserialize<JsonElement>(Output);
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            Closed = true;
-            return ValueTask.CompletedTask;
-        }
     }
 }

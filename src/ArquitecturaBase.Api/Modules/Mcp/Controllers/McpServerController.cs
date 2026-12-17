@@ -43,8 +43,7 @@ public sealed class McpServerController(IEnumerable<DelegatedClient> clients, IM
         if (client is null) return NotFound();
         Response.Headers.CacheControl = "no-store";
         var origin = client.Audience.GetLeftPart(UriPartial.Authority);
-        if (Request.Headers.ContainsKey("X-MS-API-ROLE") ||
-            Request.Headers.ContainsKey("Origin") && Request.Headers.Origin.ToString() != origin)
+        if (Request.Headers.ContainsKey("Origin") && Request.Headers.Origin.ToString() != origin)
             return StatusCode(StatusCodes.Status403Forbidden);
 
         if (Request.Query.ContainsKey("access_token") || Request.Headers.Authorization.Count != 1 ||

@@ -12,7 +12,6 @@ namespace ArquitecturaBase.Infrastructure.Modules.Mcp;
 public static class McpInfrastructureRegistration
 {
     public const string ClientName = "McpStreamableHttp";
-    public const string ManagementClientName = "McpLocalManagement";
 
     public static IServiceCollection AddMcpInfrastructure(this IServiceCollection services)
     {
@@ -21,13 +20,10 @@ public static class McpInfrastructureRegistration
         services.TryAddSingleton<McpKeyRing>();
         services.TryAddSingleton<IMcpSecretProtector>(provider => provider.GetRequiredService<McpKeyRing>());
         services.TryAddSingleton<IMcpClient, StreamableHttpMcpClient>();
-        services.TryAddSingleton<IMcpManagementClient, McpManagementClient>();
         services.TryAddScoped<IMcpRepository, McpRepository>();
         services.TryAddScoped<IMcpReader, McpReader>();
         services.AddHttpClient(ClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(McpAddressPolicy.CreateHandler).RemoveAllLoggers();
-        services.AddHttpClient(ManagementClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(McpManagementClient.CreateHandler).RemoveAllLoggers();
         return services;
     }
 }

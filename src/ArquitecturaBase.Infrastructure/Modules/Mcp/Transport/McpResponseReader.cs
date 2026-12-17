@@ -163,9 +163,9 @@ internal static class McpResponseReader
         return result.Clone();
     }
 
-    internal sealed class McpResponseBudget(int maximumBytes = MaximumBytes)
+    internal sealed class McpResponseBudget
     {
-        public int Remaining { get; private set; } = maximumBytes;
+        public int Remaining { get; private set; } = MaximumBytes;
 
         public async ValueTask<int> ReadAsync(Stream stream, Memory<byte> chunk, CancellationToken cancellationToken)
         {

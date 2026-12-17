@@ -3,8 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
-using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Integrations;
-using ArquitecturaBase.Infrastructure.Modules.Mcp;
+using ArquitecturaBase.Application.Modules.Mcp.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.Mcp.Services;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
@@ -16,13 +16,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Mcp;
 public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
 {
     private readonly WebApplicationFactory<Program> published = factory.WithWebHostBuilder(builder =>
-    {
-        builder.UseSetting("Mcp:Published:UserSummary", "true")
-            .UseSetting("Mcp:Published:Management", "true");
-        if (Environment.GetEnvironmentVariable("AB352_SYNTHETIC_DAB") != "1")
-            builder.ConfigureServices(services => services.AddHttpClient(McpInfrastructureRegistration.ManagementClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new McpManagementClientTests.Server()));
-    });
+        builder.UseSetting("Mcp:Published:UserSummary", "true"));
 
     public ValueTask InitializeAsync() => new(published.Services.SeedDatabaseAsync(Ct));
 
@@ -32,12 +26,22 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Audience(string resource) => "https://localhost/mcp/" + resource;
 
-    [Theory]
-    [InlineData("arquitecturabase", "gestion", "user_summary")]
-    [InlineData("gestion", "arquitecturabase", "read_records")]
-    public async Task Consent_issues_a_single_resource_grant_that_cannot_be_replayed_or_widened(
-        string resource, string other, string tool)
+    [Fact]
+    public async Task The_removed_resource_has_no_endpoint_metadata_or_authorization()
     {
+        using var client = published.CreateClient();
+        using var call = await ListAsync(client, "gestion", null);
+        Assert.Equal(HttpStatusCode.NotFound, call.StatusCode);
+        using var metadata = await client.GetAsync("/.well-known/oauth-protected-resource/mcp/gestion", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, metadata.StatusCode);
+        using var authorize = await client.GetAsync(AuthorizeUrl("gestion", Pkce.CreateVerifier()), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, authorize.StatusCode);
+    }
+
+    [Fact]
+    public async Task Consent_issues_a_single_resource_grant_that_cannot_be_replayed_or_widened()
+    {
+        const string resource = "arquitecturabase";
         using var client = published.CreateClient();
         using var challenge = await ListAsync(client, resource, null);
         Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
@@ -80,27 +84,10 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         using var query = await ListAsync(client, resource + "?access_token=" + Uri.EscapeDataString(tokens.AccessToken), null);
         Assert.Equal(HttpStatusCode.Unauthorized, query.StatusCode);
-        using var role = await ListAsync(client, resource, tokens.AccessToken, "admin");
-        Assert.Equal(HttpStatusCode.Forbidden, role.StatusCode);
+        using var foreign = await ListAsync(client, resource, tokens.AccessToken, "https://other.example.org");
+        Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
         var tools = (await list.ReadJsonAsync()).GetProperty("result").GetProperty("tools");
-        Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == tool);
-        if (resource == "gestion")
-        {
-            Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == "aggregate_records");
-            Assert.Contains(tools.EnumerateArray(), item => item.GetProperty("name").GetString() == "describe_entities");
-            using var write = await CallAsync(client, tokens.AccessToken, new { entity = "Products" }, resource, "delete_record");
-            Assert.True((await write.ReadJsonAsync()).TryGetProperty("error", out _));
-        }
-        if (resource == "gestion" && Environment.GetEnvironmentVariable("AB352_SYNTHETIC_DAB") == "1")
-        {
-            using var read = await CallAsync(client, tokens.AccessToken, new { entity = "Products", select = "Name", first = 40 }, resource, tool);
-            var result = (await read.ReadJsonAsync()).GetProperty("result");
-            var projection = result.GetProperty("content")[0].GetProperty("text").GetString();
-            Assert.Contains("Synthetic-AB352", projection, StringComparison.Ordinal);
-            Assert.DoesNotContain("InternalNote", projection, StringComparison.Ordinal);
-        }
-        using var cross = await ListAsync(client, other, tokens.AccessToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, cross.StatusCode);
+        Assert.Equal("user_summary", Assert.Single(tools.EnumerateArray()).GetProperty("name").GetString());
         using var api = await client.GetWithTokenAsync("/test/protected", tokens.AccessToken);
         Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);
         using var info = await client.GetWithTokenAsync("/connect/userinfo", tokens.AccessToken);
@@ -112,7 +99,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
         var rotated = await TokenResponse.ReadAsync(refresh);
         using var broaden = await GrantAsync(client, resource, new()
         {
-            ["grant_type"] = "refresh_token", ["refresh_token"] = rotated.RefreshToken, ["resource"] = Audience(other),
+            ["grant_type"] = "refresh_token", ["refresh_token"] = rotated.RefreshToken, ["resource"] = Audience("other"),
         });
         Assert.Equal(HttpStatusCode.BadRequest, broaden.StatusCode);
         using var revoke = await client.PostAsync("/connect/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -132,7 +119,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
     public async Task Login_cannot_register_a_stranger_or_bypass_permission_or_consent()
     {
         using var client = published.CreateClient();
-        var url = AuthorizeUrl("gestion", Pkce.CreateVerifier());
+        var url = AuthorizeUrl("arquitecturabase", Pkce.CreateVerifier());
         using var login = await client.GetAsync(url, Ct);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         var location = login.Headers.Location!.OriginalString;
@@ -216,7 +203,7 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
     {
         using var client = published.CreateClient();
         var email = TestEmails.Unique("google-delegated");
-        var url = AuthorizeUrl("gestion", Pkce.CreateVerifier());
+        var url = AuthorizeUrl("arquitecturabase", Pkce.CreateVerifier());
         using var login = await client.GetAsync(url, Ct);
         var location = login.Headers.Location!.OriginalString;
         var returnUrl = QueryHelpers.ParseQuery(location[location.IndexOf('?', StringComparison.Ordinal)..])["returnUrl"].ToString();
@@ -227,9 +214,9 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
         await client.SignInWithCodeAsync(factory, ApiFactory.AdminEmail);
         foreach (var invalid in new[]
         {
-            url + "&screen_hint=signup", url + "&resource=" + Uri.EscapeDataString(Audience("arquitecturabase")),
-            url.Replace("gestion.read", "gestion.read%20api", StringComparison.Ordinal),
-            url.Replace("gestion.read", "arquitecturabase.read", StringComparison.Ordinal),
+            url + "&screen_hint=signup", url + "&resource=" + Uri.EscapeDataString(Audience("other")),
+            url.Replace("arquitecturabase.read", "arquitecturabase.read%20api", StringComparison.Ordinal),
+            url.Replace("arquitecturabase.read", "other.read", StringComparison.Ordinal),
             url.Replace("S256", "plain", StringComparison.Ordinal),
         })
         {
@@ -238,85 +225,81 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
         }
     }
 
-    private static async Task<HttpResponseMessage> CallAsync(HttpClient client, string token, object arguments,
-        string resource = "arquitecturabase", string tool = "user_summary")
+    private static async Task<HttpResponseMessage> CallAsync(HttpClient client, string token, object arguments)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Audience(resource))
+        using var request = new HttpRequestMessage(HttpMethod.Post, Audience("arquitecturabase"))
         {
-            Content = JsonContent.Create(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = tool, arguments } }),
+            Content = JsonContent.Create(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = "user_summary", arguments } }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await client.SendAsync(request, Ct);
     }
 
     [Fact]
-    public async Task Disconnect_during_a_read_discards_the_result_and_preserves_the_other_grant()
+    public async Task Disconnect_during_a_read_discards_the_result_and_prevents_refresh()
     {
-        var management = new DelayedRead();
-        await using var host = published.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.AddSingleton<IMcpManagementClient>(management)));
+        const string resource = "arquitecturabase";
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = published.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.AddScoped<McpPublishedReadService>();
+            services.AddScoped<IMcpPublishedReadService>(provider =>
+                new DelayedRead(provider.GetRequiredService<McpPublishedReadService>(), reading, release.Task));
+        }));
         using var client = host.CreateClient();
         await client.SignInWithCodeAsync(factory, ApiFactory.AdminEmail);
-        var own = await ConnectAsync("arquitecturabase");
-        var sql = await ConnectAsync("gestion");
-        var pending = CallAsync(client, sql.AccessToken, new { }, "gestion", "read_records");
+        var verifier = Pkce.CreateVerifier();
+        var url = AuthorizeUrl(resource, verifier);
+        using var consent = await client.GetAsync(url, Ct);
+        using var approved = await DecideAsync(client, url, Ticket(await consent.Content.ReadAsStringAsync(Ct)));
+        using var exchange = await GrantAsync(client, resource, new()
+        {
+            ["grant_type"] = "authorization_code", ["resource"] = Audience(resource),
+            ["code"] = QueryHelpers.ParseQuery(approved.Headers.Location!.Query)["code"].ToString(),
+            ["code_verifier"] = verifier, ["redirect_uri"] = Callback,
+        });
+        var tokens = await TokenResponse.ReadAsync(exchange);
+        var pending = CallAsync(client, tokens.AccessToken, new { });
         try
         {
-            await management.Reading.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
+            await reading.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
             using var revoke = await client.PostAsync("/connect/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["client_id"] = "claude-gestion", ["token"] = sql.AccessToken,
+                ["client_id"] = "claude-" + resource, ["token"] = tokens.AccessToken,
             }), Ct);
             Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
         }
         finally
         {
-            management.Release.TrySetResult();
+            release.TrySetResult();
         }
         using var blocked = await pending;
         Assert.Equal(HttpStatusCode.Unauthorized, blocked.StatusCode);
-        using var refresh = await GrantAsync(client, "gestion", new()
+        using var refresh = await GrantAsync(client, resource, new()
         {
-            ["grant_type"] = "refresh_token", ["refresh_token"] = sql.RefreshToken,
+            ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken,
         });
         Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
-        using var list = await ListAsync(client, "arquitecturabase", own.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-
-        async Task<TokenResponse> ConnectAsync(string resource)
-        {
-            var verifier = Pkce.CreateVerifier();
-            var url = AuthorizeUrl(resource, verifier);
-            using var consent = await client.GetAsync(url, Ct);
-            using var approved = await DecideAsync(client, url, Ticket(await consent.Content.ReadAsStringAsync(Ct)));
-            using var exchange = await GrantAsync(client, resource, new()
-            {
-                ["grant_type"] = "authorization_code", ["resource"] = Audience(resource),
-                ["code"] = QueryHelpers.ParseQuery(approved.Headers.Location!.Query)["code"].ToString(),
-                ["code_verifier"] = verifier, ["redirect_uri"] = Callback,
-            });
-            return await TokenResponse.ReadAsync(exchange);
-        }
     }
 
-    private sealed class DelayedRead : IMcpManagementClient, IMcpManagementSession
+    private sealed class DelayedRead(IMcpPublishedReadService reads, TaskCompletionSource reading, Task release)
+        : IMcpPublishedReadService
     {
-        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<bool> CanAccessAsync(Guid userId, string resource, CancellationToken cancellationToken) =>
+            reads.CanAccessAsync(userId, resource, cancellationToken);
 
-        public Task<IMcpManagementSession?> OpenAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IMcpManagementSession?>(this);
+        public Task<JsonElement?> ListAsync(Guid userId, string resource, CancellationToken cancellationToken) =>
+            reads.ListAsync(userId, resource, cancellationToken);
 
-        public Task<JsonElement?> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public async Task<JsonElement?> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
+        public async Task<JsonElement?> CallAsync(Guid userId, string resource, string toolName, JsonElement arguments,
+            CancellationToken cancellationToken)
         {
-            Reading.TrySetResult();
-            await Release.Task.WaitAsync(cancellationToken);
-            return JsonSerializer.SerializeToElement(new { text = "private" });
+            var result = await reads.CallAsync(userId, resource, toolName, arguments, cancellationToken);
+            reading.TrySetResult();
+            await release.WaitAsync(cancellationToken);
+            return result;
         }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private static string AuthorizeUrl(string resource, string verifier) =>
@@ -351,14 +334,14 @@ public sealed class McpAuthorizationTests(ApiFactory factory) : IAsyncLifetime
         return client.PostAsync("/connect/token", new FormUrlEncodedContent(fields), Ct);
     }
 
-    private static async Task<HttpResponseMessage> ListAsync(HttpClient client, string resource, string? bearer, string? role = null)
+    private static async Task<HttpResponseMessage> ListAsync(HttpClient client, string resource, string? bearer, string? origin = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Audience(resource))
         {
             Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" }),
         };
         if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        if (role is not null) request.Headers.Add("X-MS-API-ROLE", role);
+        if (origin is not null) request.Headers.Add("Origin", origin);
         return await client.SendAsync(request, Ct);
     }
 }
