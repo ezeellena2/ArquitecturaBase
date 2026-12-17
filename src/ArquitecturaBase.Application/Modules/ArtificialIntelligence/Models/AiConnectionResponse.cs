@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 /// <summary>
@@ -7,6 +8,11 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 public sealed record AiConnectionResponse(AiProvider Provider, string Model, bool HasCredential, bool Enabled, long Revision,
     int ConversationRetentionDays, int ConversationRetentionCeilingDays)
 {
+    public int HomeDailyQuota { get; init; }
+    public int DefaultHomeDailyQuota { get; init; }
+    public int InstallationDailyQuota { get; init; }
+    public bool UsesDefaultHomeDailyQuota { get; init; }
+
     private static IReadOnlyCollection<AiProvider> SupportedProviders { get; } = Enum.GetValues<AiProvider>();
     public IReadOnlyCollection<AiProvider> Providers { get; } = SupportedProviders;
 
@@ -27,10 +33,19 @@ public sealed record AiConnectionResponse(AiProvider Provider, string Model, boo
     /// what applies, the saved days never beyond the ceiling, so the screen starts from a valid value if the ceiling was lowered.
     /// </summary>
     public static AiConnectionResponse Of(AiProvider provider, string model, bool hasCredential, bool enabled, long revision,
-        int conversationRetentionDays, int retentionCeilingDays, string? endpoint = null)
+        int conversationRetentionDays, AiAssistantLimits limits, string? endpoint, int? homeDailyQuota)
     {
+        ArgumentNullException.ThrowIfNull(limits);
+        var retentionCeilingDays = limits.RetentionDays;
         var days = Math.Clamp(conversationRetentionDays, 1, retentionCeilingDays);
-        return AiProviders.IsSupported(provider) ? new(provider, model, hasCredential, enabled, revision, days, retentionCeilingDays) { Endpoint = endpoint }
+        AiConnectionResponse response = AiProviders.IsSupported(provider) ? new(provider, model, hasCredential, enabled, revision, days, retentionCeilingDays) { Endpoint = endpoint }
             : new(AiProvider.OpenAI, "", false, false, revision, days, retentionCeilingDays) { UnsupportedProvider = true };
+        return response with
+        {
+            HomeDailyQuota = limits.EffectiveHomeDailyQuota(homeDailyQuota),
+            DefaultHomeDailyQuota = limits.ActorDailyQuota,
+            InstallationDailyQuota = limits.InstallationDailyQuota,
+            UsesDefaultHomeDailyQuota = homeDailyQuota is null,
+        };
     }
 }

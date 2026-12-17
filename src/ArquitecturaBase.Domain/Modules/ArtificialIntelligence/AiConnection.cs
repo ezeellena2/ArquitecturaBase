@@ -17,6 +17,9 @@ public sealed class AiConnection : Entity, IAuditable
     public string? ProtectedApiKey { get; private set; }
     public bool Enabled { get; private set; }
     public long Revision { get; private set; }
+    /// <summary>A quota-only edit advances Revision but keeps the revision sealed by running turns and open Home sessions.</summary>
+    public long? AssistantRevision { get; private set; }
+    public int? HomeDailyQuota { get; private set; }
     public int ConversationRetentionDays { get; private set; } = InitialConversationRetentionDays;
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -30,7 +33,7 @@ public sealed class AiConnection : Entity, IAuditable
     /// </summary>
     public Result Update(AiProvider provider, string model, string? protectedApiKey, bool enabled,
         int conversationRetentionDays = InitialConversationRetentionDays, int conversationRetentionCeilingDays = InitialConversationRetentionDays,
-        string? endpoint = null)
+        string? endpoint = null, int? homeDailyQuota = null, int installationDailyQuota = 0)
     {
         if (!Enum.IsDefined(provider) || model is null) return AiConnectionErrors.Invalid;
         var identifier = AiModelIdentifier.Normalize(provider, model);
@@ -39,7 +42,13 @@ public sealed class AiConnection : Entity, IAuditable
         if (destination.IsFailure) return destination.Error;
         if (conversationRetentionDays < 1 || conversationRetentionDays > conversationRetentionCeilingDays)
             return AiConnectionErrors.RetentionInvalid;
+        if (homeDailyQuota is < 1 || homeDailyQuota > installationDailyQuota) return AiConnectionErrors.HomeDailyQuotaInvalid;
         if (enabled && string.IsNullOrEmpty(protectedApiKey)) return AiConnectionErrors.CredentialRequired;
+        var quotaOnly = HomeDailyQuota != homeDailyQuota && Provider == provider && Model == identifier
+            && Endpoint == destination.Value && ProtectedApiKey == protectedApiKey && Enabled == enabled
+            && ConversationRetentionDays == conversationRetentionDays;
+        AssistantRevision = quotaOnly ? AssistantRevision ?? Revision : null;
+        HomeDailyQuota = homeDailyQuota;
         Provider = provider;
         Model = identifier;
         Endpoint = destination.Value;

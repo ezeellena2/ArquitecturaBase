@@ -6,6 +6,8 @@ public static class AiConnectionErrors
 {
     public static readonly Error Invalid = Error.Validation("Ai.Connection.Invalid", "The connection is invalid.");
     public static readonly Error CredentialRequired = Error.Validation("Ai.Connection.CredentialRequired", "A credential is required.");
+    public static readonly Error HomeDailyQuotaInvalid = Error.Validation("Ai.Connection.HomeDailyQuotaInvalid",
+        "The daily Home quota must be between one and the installation quota.");
     public static readonly Error RetentionInvalid = Error.Validation("Ai.Connection.RetentionInvalid",
         "The days to keep Home conversations go from one to the installation's ceiling.");
     public static readonly Error RegionInvalid = Error.Validation("Ai.Connection.RegionInvalid",

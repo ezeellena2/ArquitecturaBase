@@ -8,6 +8,16 @@ public sealed class AiAssistantChannelQuotaTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_home_override_does_not_limit_another_channels_text_or_audio(bool audio)
+    {
+        var f = new AssistantOperationsFixture(audioQualified: true);
+        f.Store.Connection = f.Store.Connection with { HomeDailyQuota = 1 };
+        await FillAsync(f, 2, f.Context.ChannelId, audio);
+    }
+
     [Fact]
     public async Task Another_channel_does_not_consume_the_current_channels_daily_quota()
     {

@@ -16,6 +16,7 @@ internal sealed class HmacAiChangeFingerprint(AiKeyRing ring) : IAiChangeFingerp
         if (request.ConversationRetentionDays is { } days) { values.Add("home-days:v1"); values.Add(days); }
         // ADR 0046: likewise, the destination joins only when there is one.
         if (request.Endpoint is { } endpoint) { values.Add("endpoint:v1"); values.Add(endpoint.Trim()); }
+        if (request.HomeDailyQuota.HasValue || request.ResetHomeDailyQuota) { values.Add("home-quota:v1"); values.Add(request.HomeDailyQuota); }
         var payload = JsonSerializer.SerializeToUtf8Bytes(values);
         try { return Convert.ToBase64String(HMACSHA256.HashData(key, payload)); }
         finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(payload); }

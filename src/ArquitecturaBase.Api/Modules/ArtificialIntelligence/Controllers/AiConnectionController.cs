@@ -27,7 +27,8 @@ public sealed class AiConnectionController(IAiConnectionService service, IAiMode
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update([FromBody] UpdateAiConnectionHttpRequest request, CancellationToken cancellationToken) =>
         (await service.UpdateAsync(new(request.Provider, request.Model, request.CredentialChange, request.ApiKey,
-            request.Enabled, request.ExpectedRevision, request.RequestId, request.ConversationRetentionDays) { Endpoint = request.Endpoint },
+            request.Enabled, request.ExpectedRevision, request.RequestId, request.ConversationRetentionDays)
+            { Endpoint = request.Endpoint, HomeDailyQuota = request.HomeDailyQuota, ResetHomeDailyQuota = request.ResetHomeDailyQuota },
             cancellationToken)).ToActionResult(this);
     [HttpGet("changes/{requestId:guid}")]
     [HasPermission(ArtificialIntelligencePermissions.Manage)]

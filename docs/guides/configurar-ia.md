@@ -287,6 +287,8 @@ hacer pasar una calificación.
 | `CompletionPersistenceSeconds` | 5; sólo repite persistencia, nunca HTTP |
 | `ProcessInBackground` | true; false permite arneses controlados sin la cola del asistente ni el mantenimiento |
 
+En **Administración → IA y negocio → Inteligencia artificial** (`/configuracion/ia`), dentro de **Límites de uso**, «Consultas diarias por usuario en Inicio» muestra el límite efectivo y el máximo diario que comparten los usuarios de la instalación. Con permiso para administrar la conexión, ingresá un entero desde 1 hasta ese máximo y elegí **Guardar cambios**. Para volver a `Limits:ActorDailyQuota`, elegí **Restaurar predeterminado** y guardá. El cambio rige desde la siguiente consulta sin reiniciar ni desplegar. El consumo del día se conserva aunque bajes el límite. Si lo ampliás, la persona puede volver a enviar su pregunta, siempre que quede cupo compartido.
+
 La cuota del actor se separa entre Inicio, cada canal y la interpretación o normalización de audio; transcribir no consume el cupo textual. El recibo fija canal y propósito, sin FK al contenido: borrarlo no libera cuota. Sólo la devuelve lo que nunca se intentó: un turno que venció sin haber reservado un paso deja de contar, y su recibo sigue deduplicando el UUID (I1). El backfill usa sólo evidencia retenida; una dimensión histórica desconocida cuenta en cada grupo compatible con lo conocido. El cupo global y las capacidades pendientes/en ejecución siguen siendo compartidos.
 
 Startup valida valores positivos, cotas y consistencia de cuotas/capacidades/perfiles. No se

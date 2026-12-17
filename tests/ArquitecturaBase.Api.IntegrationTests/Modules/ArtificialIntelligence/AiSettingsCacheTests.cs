@@ -57,7 +57,7 @@ public sealed class AiSettingsCacheTests(ApiFactory factory)
         var protectedKey = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<AiConnection>().AsNoTracking()
             .Select(row => row.ProtectedApiKey).SingleAsync(Ct));
         var database = other.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-        var connectionKey = new RedisCacheKey("ai:connection:meta:v2").DataKey(prefix);
+        var connectionKey = new RedisCacheKey("ai:connection:meta:v3").DataKey(prefix);
         var businessKey = new RedisCacheKey("ai:business-info:v1").DataKey(prefix);
         var payload = (string?)await database.StringGetAsync(connectionKey);
         Assert.False(string.IsNullOrEmpty(payload));

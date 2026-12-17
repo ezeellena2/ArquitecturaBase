@@ -157,6 +157,24 @@ public sealed class AiAssistantHomeAttachmentTests
         Assert.Equal((0, 0, 0, 0), (host.Reader.Asked.Count, host.Reader.Prepared, host.Files.WriteCount, host.Fixture.Work.Transactions));
     }
 
+    [Fact]
+    public async Task A_home_override_counts_the_business_day_before_reading_the_file_and_at_acceptance()
+    {
+        var host = new Host();
+        var fixture = host.Fixture;
+        fixture.Store.Connection = fixture.Store.Connection with { HomeDailyQuota = 1 };
+        fixture.Clock.SetUtcNow(new DateTimeOffset(2026, 10, 18, 1, 30, 0, TimeSpan.Zero));
+        fixture.SpendQuota(host.ActorId, "home", new DateTime(2026, 10, 17, 23, 0, 0, DateTimeKind.Utc), 1);
+        var request = host.Request();
+        var refused = (await host.Service.SubmitAsync(request, Ct)).Error;
+        Assert.Equal("Ai.Assistant.QuotaExceeded", refused.Code);
+        Assert.Equal(90 * 60, refused.Metadata!["retryAfter"]);
+        Assert.Equal(0, host.Reader.Prepared);
+        Assert.Equal(refused.Code, (await host.AcceptAsync(request.Turn with { Question = "Pedido" })).Error.Code);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(90));
+        Assert.True((await host.AcceptAsync(request.Turn with { Question = "Pedido" })).IsSuccess);
+    }
+
     // I14: with the quota spent or the capacity full, the file is neither read nor kept; the owner is only asked who may attach (review).
     // The same error and retryAfter as the acceptance, which still decides.
     [Theory]

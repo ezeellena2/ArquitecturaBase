@@ -33,6 +33,7 @@ public sealed record AiAssistantLimits
     public int RunningCapacity { get; init; } = 4;
     public int ActorDailyQuota { get; init; } = 10;
     public int InstallationDailyQuota { get; init; } = 100;
+    public int EffectiveHomeDailyQuota(int? saved) => Math.Clamp(saved ?? ActorDailyQuota, 1, InstallationDailyQuota);
     public int RetentionDays { get; init; } = 30;
     public int MaintenanceBatchSize { get; init; } = 100;
     internal int TurnTimeoutSeconds => PendingSeconds + RunningSeconds + LeaseGraceSeconds;

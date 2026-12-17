@@ -1304,6 +1304,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long?>("AssistantRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("ConversationRetentionDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -1321,6 +1324,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<string>("Endpoint")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<int?>("HomeDailyQuota")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Model")
                         .IsRequired()
@@ -1388,6 +1394,9 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("HasCredential")
                         .HasColumnType("boolean");
+
+                    b.Property<int?>("HomeDailyQuota")
+                        .HasColumnType("integer");
 
                     b.Property<string>("KeyId")
                         .IsRequired()

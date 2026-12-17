@@ -109,6 +109,7 @@
   <data name="WhatsApp.Media.Unavailable" xml:space="preserve"><value>No pudimos bajar los archivos de WhatsApp.</value></data>
   <data name="Ai.Connection.Invalid" xml:space="preserve"><value>Revisá el proveedor y el modelo de la conexión.</value></data>
   <data name="Ai.Connection.CredentialRequired" xml:space="preserve"><value>Configurá una clave para usar o probar la conexión.</value></data>
+  <data name="Ai.Connection.HomeDailyQuotaInvalid" xml:space="preserve"><value>Ingresá un número entero entre 1 y el máximo diario compartido de la instalación.</value></data>
   <data name="Ai.Connection.RetentionInvalid" xml:space="preserve"><value>Elegí cuántos días guardar las conversaciones: de 1 al techo de la instalación.</value></data>
   <data name="Ai.Connection.RegionInvalid" xml:space="preserve"><value>Elegí una región de la lista.</value></data>
   <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Ingresá una URL HTTPS pública, sin usuario, clave ni parámetros.</value></data>

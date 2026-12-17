@@ -10,5 +10,8 @@ public sealed record UpdateAiConnectionRequest(AiProvider Provider, string Model
     /// <summary>ADR 0046: the region (Model Studio) or HTTPS URL (compatible service); null for the others.</summary>
     public string? Endpoint { get; init; }
 
+    public int? HomeDailyQuota { get; init; }
+    public bool ResetHomeDailyQuota { get; init; }
+
     public override string ToString() => "UpdateAiConnectionRequest { credential: [REDACTED] }";
 }

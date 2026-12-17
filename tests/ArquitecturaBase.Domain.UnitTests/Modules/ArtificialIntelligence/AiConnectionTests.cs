@@ -5,6 +5,35 @@ namespace ArquitecturaBase.Domain.UnitTests.Modules.ArtificialIntelligence;
 public sealed class AiConnectionTests
 {
     [Fact]
+    public void Only_changing_the_home_quota_keeps_the_assistant_revision_until_the_connection_changes()
+    {
+        var connection = AiConnection.Create();
+        Assert.True(connection.Update(AiProvider.OpenAI, "model", "key", true).IsSuccess);
+        foreach (var quota in new int?[] { 1, 37, null })
+        {
+            Assert.True(connection.Update(AiProvider.OpenAI, "model", "key", true, homeDailyQuota: quota, installationDailyQuota: 37).IsSuccess);
+            Assert.Equal(quota, connection.HomeDailyQuota);
+            Assert.Equal(1, connection.AssistantRevision);
+        }
+        Assert.Equal(4, connection.Revision);
+        Assert.True(connection.Update(AiProvider.OpenAI, "model", "another-key", true, homeDailyQuota: 10, installationDailyQuota: 37).IsSuccess);
+        Assert.Null(connection.AssistantRevision);
+        Assert.Equal(5, connection.Revision);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(38)]
+    public void An_invalid_home_quota_leaves_the_connection_unchanged(int quota)
+    {
+        var connection = AiConnection.Create();
+        var result = connection.Update(AiProvider.OpenAI, "model", null, false, homeDailyQuota: quota, installationDailyQuota: 37);
+        Assert.Equal(AiConnectionErrors.HomeDailyQuotaInvalid, result.Error);
+        Assert.Null(connection.HomeDailyQuota);
+        Assert.Equal(0, connection.Revision);
+    }
+
+    [Fact]
     public void Removing_the_credential_pauses_the_connection_and_advances_one_revision()
     {
         var connection = AiConnection.Create();

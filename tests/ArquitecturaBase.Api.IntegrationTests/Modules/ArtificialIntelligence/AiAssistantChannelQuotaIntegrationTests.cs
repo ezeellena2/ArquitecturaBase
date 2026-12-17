@@ -21,6 +21,80 @@ public sealed class AiAssistantChannelQuotaIntegrationTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Home_quota_changes_apply_to_the_open_session_without_resetting_usage_or_affecting_another_installation()
+    {
+        Task<AiAssistantExecutionScenario> InstallationAsync() =>
+            AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary", services =>
+                services.PostConfigure<AiAssistantOptions>(options =>
+                    options.Limits = options.Limits with { ActorDailyQuota = 17, InstallationDailyQuota = 53 }),
+                host => host.UseSetting("Caching:KeyPrefix", $"home-quota:{Guid.CreateVersion7():N}")
+                    .UseSetting("ArtificialIntelligence:RateLimiting:AssistantSubmitPermitLimit", "30"));
+
+        await using var first = await InstallationAsync();
+        await using var second = await InstallationAsync();
+        var revision = first.ConnectionRevision;
+        async Task SetQuotaAsync(int? quota)
+        {
+            using var saved = await first.Client.PutAsJsonAsync("/api/ai/connection", new
+            {
+                requestId = Guid.NewGuid(), expectedRevision = revision, provider = "OpenAI", model = "fictional-model",
+                credentialChange = "Keep", enabled = true, homeDailyQuota = quota,
+            }, Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            var connection = (await saved.ReadJsonAsync()).GetProperty("connection");
+            Assert.Equal(++revision, connection.GetProperty("revision").GetInt64());
+            Assert.Equal(quota ?? 17, connection.GetProperty("homeDailyQuota").GetInt32());
+            Assert.Equal(53, connection.GetProperty("installationDailyQuota").GetInt32());
+            Assert.Equal(quota is null, connection.GetProperty("usesDefaultHomeDailyQuota").GetBoolean());
+        }
+        async Task BlockedAsync()
+        {
+            using var response = await first.Client.PostAsJsonAsync("/api/ai/assistant/turns", new
+            {
+                requestId = Guid.NewGuid(), question = "Another question", expectedConnectionRevision = first.ConnectionRevision,
+            }, Ct);
+            Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+            Assert.Equal("Ai.Assistant.QuotaExceeded", (await response.ReadJsonAsync()).GetProperty("code").GetString());
+        }
+
+        await SetQuotaAsync(10);
+        for (var n = 0; n < 10; n++)
+        {
+            var id = Guid.NewGuid();
+            await first.SubmitAsync(id, "Question");
+            using var cancel = await first.Client.PostAsync($"/api/ai/assistant/turns/{id}/cancel", null, Ct);
+            Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        }
+        await BlockedAsync();
+        await SetQuotaAsync(50);
+        await first.SubmitAsync(Guid.NewGuid(), "Eleventh question");
+        await SetQuotaAsync(10);
+        await BlockedAsync();
+        Assert.True(await first.ProcessNextAsync());
+
+        using var current = await first.Client.GetAsync("/api/ai/connection", Ct);
+        using var other = await second.Client.GetAsync("/api/ai/connection", Ct);
+        Assert.Equal(10, (await current.ReadJsonAsync()).GetProperty("homeDailyQuota").GetInt32());
+        Assert.Equal(17, (await other.ReadJsonAsync()).GetProperty("homeDailyQuota").GetInt32());
+        await SetQuotaAsync(null);
+        await first.SubmitAsync(Guid.NewGuid(), "With the environment default");
+
+        // The other actors have used all remaining places in this installation.
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        await first.ScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            db.Set<AiAssistantRequestReceipt>().AddRange(Enumerable.Range(0, 41).Select(_ =>
+                AiAssistantRequestReceipt.Create(Guid.CreateVersion7(), Guid.NewGuid(), "fictional", "test",
+                    Guid.NewGuid(), Guid.NewGuid(), now, now.AddDays(1), "another-channel", false)));
+            return await db.SaveChangesAsync(Ct);
+        });
+        await SetQuotaAsync(53);
+        await BlockedAsync();
+        await second.SubmitAsync(Guid.NewGuid(), "An independent budget");
+    }
+
+    [Fact]
     public async Task Real_acceptance_keeps_home_text_and_audio_quotas_separate_after_content_is_deleted()
     {
         await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "fixture.proposal", services =>

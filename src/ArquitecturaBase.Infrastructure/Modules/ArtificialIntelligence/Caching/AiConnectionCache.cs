@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Caching
 internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory scopes, AiAssistantLimits limits,
     ILogger<AiConnectionCache> logger) : IAiConnectionCache
 {
-    private static readonly RedisCacheKey MetadataKey = new("ai:connection:meta:v2");
+    private static readonly RedisCacheKey MetadataKey = new("ai:connection:meta:v3");
     private static readonly TimeSpan MetadataLifetime = TimeSpan.FromSeconds(300);
     private static readonly TimeSpan ModelLifetime = TimeSpan.FromMinutes(15);
     private readonly AiCacheFallbackLog fallback = new(logger);
@@ -24,7 +24,7 @@ internal sealed class AiConnectionCache(RedisCache cache, IServiceScopeFactory s
     {
         var metadata = await ReadMetadataAsync(cancellationToken);
         return AiConnectionResponse.Of(metadata.Provider, metadata.Model, metadata.HasCredential, metadata.Enabled,
-            metadata.Revision, metadata.ConversationRetentionDays, limits.RetentionDays, metadata.Endpoint);
+            metadata.Revision, metadata.ConversationRetentionDays, limits, metadata.Endpoint, metadata.HomeDailyQuota);
     }
 
     private async Task<AiConnectionMetadataRow> ReadMetadataAsync(CancellationToken cancellationToken)

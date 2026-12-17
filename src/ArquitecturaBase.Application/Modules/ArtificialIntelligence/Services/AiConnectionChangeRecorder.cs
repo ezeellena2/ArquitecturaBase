@@ -8,6 +8,8 @@ internal sealed class AiConnectionChangeRecorder(IAiChangeFingerprint fingerprin
     /// <summary>RC1-A: the most days Home conversations can be kept, from the installation's configuration.</summary>
     public int RetentionCeilingDays => limits.RetentionDays;
 
+    public int InstallationDailyQuota => limits.InstallationDailyQuota;
+
     public bool Matches(UpdateAiConnectionRequest request, AiConnectionChange change) =>
         fingerprint.Matches(request, change.KeyId, change.Fingerprint);
     public AiConnectionChange Create(UpdateAiConnectionRequest request, Guid operatorId, AiConnection connection) =>
@@ -15,5 +17,5 @@ internal sealed class AiConnectionChangeRecorder(IAiChangeFingerprint fingerprin
             fingerprint.ActiveKeyId, connection, timeProvider.GetUtcNow().UtcDateTime);
     public AiConnectionChangeResponse Response(AiConnectionChange change) => new(change.RequestId,
         AiConnectionResponse.Of(change.Provider, change.Model, change.HasCredential, change.Enabled, change.Revision,
-            change.ConversationRetentionDays, RetentionCeilingDays, change.Endpoint));
+            change.ConversationRetentionDays, limits, change.Endpoint, change.HomeDailyQuota));
 }

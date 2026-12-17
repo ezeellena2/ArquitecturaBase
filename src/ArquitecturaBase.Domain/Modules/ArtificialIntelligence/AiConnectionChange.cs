@@ -15,6 +15,7 @@ public sealed class AiConnectionChange : Entity
     public string? Endpoint { get; private set; }
     public bool HasCredential { get; private set; }
     public bool Enabled { get; private set; }
+    public int? HomeDailyQuota { get; private set; }
     public int ConversationRetentionDays { get; private set; } = AiConnection.InitialConversationRetentionDays;
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -29,6 +30,7 @@ public sealed class AiConnectionChange : Entity
             RequestId = requestId, OperatorId = operatorId, Fingerprint = fingerprint, KeyId = keyId,
             Revision = connection.Revision, Provider = connection.Provider, Model = connection.Model, Endpoint = connection.Endpoint,
             HasCredential = connection.ProtectedApiKey is not null, Enabled = connection.Enabled,
+            HomeDailyQuota = connection.HomeDailyQuota,
             ConversationRetentionDays = connection.ConversationRetentionDays, CreatedAtUtc = createdAtUtc,
         };
     }

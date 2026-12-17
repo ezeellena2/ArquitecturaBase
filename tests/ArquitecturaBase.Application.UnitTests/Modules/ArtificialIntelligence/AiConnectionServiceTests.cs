@@ -280,7 +280,7 @@ public sealed class AiConnectionServiceTests
     private sealed class Cache(Store store, Protector secrets, Client client) : IAiConnectionCache
     {
         public async Task<AiConnectionResponse> FindMetadataAsync(CancellationToken cancellationToken) =>
-            (await store.FindAsync(cancellationToken)).ToResponse(AiConnection.InitialConversationRetentionDays);
+            (await store.FindAsync(cancellationToken)).ToResponse(new());
 
         public async Task<Result<AiModelCatalog>> ListSavedModelsAsync(AiProvider provider, long revision, CancellationToken cancellationToken)
         {
@@ -313,7 +313,7 @@ public sealed class AiConnectionServiceTests
         public void AddChange(AiConnectionChange change) { Assert.True(InTransaction()); Changes.Add(change); }
         public Task DeleteExpiredChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<AiConnectionRow> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Connection is { } c
-            ? new AiConnectionRow(c.Provider, c.Model, c.ProtectedApiKey, c.Enabled, c.Revision) { Endpoint = c.Endpoint }
+            ? new AiConnectionRow(c.Provider, c.Model, c.ProtectedApiKey, c.Enabled, c.Revision) { Endpoint = c.Endpoint, HomeDailyQuota = c.HomeDailyQuota }
             : new AiConnectionRow(AiProvider.OpenAI, "", null, false, 0));
         public Task<AiConnectionChangeResponse?> FindChangeAsync(Guid operatorId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult<AiConnectionChangeResponse?>(null);

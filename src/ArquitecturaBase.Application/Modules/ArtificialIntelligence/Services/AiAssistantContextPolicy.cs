@@ -34,7 +34,7 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
         if (!await guard.CanReadAsync(claim.OwnerUserId, turn.RequiredPermissions, cancellationToken)) return AiAssistantErrors.ContentBlocked;
         if (turn.ContentExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime || turn.ProtectedQuestion is null) return AiAssistantErrors.Expired;
         var connection = await connections.FindAsync(cancellationToken);
-        if (connection.Revision != turn.ConnectionRevision || connection.Provider != turn.Provider ||
+        if (connection.TurnRevision != turn.ConnectionRevision || connection.Provider != turn.Provider ||
             profile.Value.Purpose == AiAssistantPurpose.Interpret && connection.Model != turn.Model) return AiAssistantErrors.ConnectionChanged;
         if (!connection.Enabled || connection.ProtectedApiKey is null || !guard.IsProfileQualified(profile.Value, connection) ||
             guard.Model(profile.Value, connection) != turn.Model) return AiAssistantErrors.Unavailable;

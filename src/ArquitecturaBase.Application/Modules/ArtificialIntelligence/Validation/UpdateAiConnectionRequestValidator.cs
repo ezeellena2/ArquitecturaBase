@@ -13,6 +13,8 @@ internal sealed class UpdateAiConnectionRequestValidator : AbstractValidator<Upd
         // RC1-A: from one day to the installation's ceiling, with the range in the request's language.
         RuleFor(x => x.ConversationRetentionDays).InclusiveBetween(1, limits.RetentionDays).When(x => x.ConversationRetentionDays.HasValue)
             .WithMessage(_ => ValidationMessages.NumberBetween);
+        RuleFor(x => x.HomeDailyQuota).InclusiveBetween(1, limits.InstallationDailyQuota)
+            .WithMessage(_ => ValidationMessages.NumberBetween);
         RuleFor(x => x.Provider).IsInEnum().WithMessage(_ => ValidationMessages.AiProviderInvalid);
         RuleFor(x => x.Model).Cascade(CascadeMode.Stop).Required()
             .Must((x, model) => AiModelIdentifier.IsValid(AiModelIdentifier.Normalize(x.Provider, model)))

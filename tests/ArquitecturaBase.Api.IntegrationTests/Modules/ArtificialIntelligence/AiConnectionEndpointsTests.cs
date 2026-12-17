@@ -338,6 +338,62 @@ public sealed class AiConnectionEndpointsTests(ApiFactory factory) : IClassFixtu
         }
     }
 
+    [Fact]
+    public async Task OpenApi_exposes_the_home_quota_and_keeps_the_installation_limit_read_only()
+    {
+        var document = await OpenApiTests.ReadDocumentAsync(factory);
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        var input = schemas.GetProperty("UpdateAiConnectionHttpRequest").GetProperty("properties");
+        Assert.True(input.TryGetProperty("homeDailyQuota", out _));
+        Assert.False(input.TryGetProperty("installationDailyQuota", out _));
+        var output = schemas.GetProperty("AiConnectionResponse").GetProperty("properties");
+        foreach (var field in new[] { "homeDailyQuota", "defaultHomeDailyQuota", "usesDefaultHomeDailyQuota", "installationDailyQuota" })
+            Assert.True(output.TryGetProperty(field, out _), field);
+    }
+
+    [Fact]
+    public async Task Home_quota_is_validated_versioned_and_included_in_the_original_receipt()
+    {
+        using var client = await OperatorAsync(ArtificialIntelligencePermissions.All);
+        using var reader = await OperatorAsync([ArtificialIntelligencePermissions.Read]);
+        var before = await ReadAsync(reader);
+        var revision = before.GetProperty("revision").GetInt64();
+        var maximum = before.GetProperty("installationDailyQuota").GetInt32();
+        var id = Guid.NewGuid();
+        var body = new
+        {
+            provider = "OpenAI", model = "fictional-model", credentialChange = "Replace", apiKey = "fixture-key",
+            enabled = true, expectedRevision = revision, requestId = id, homeDailyQuota = 1,
+        };
+        using var denied = await reader.PutAsJsonAsync("/api/ai/connection", body, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        foreach (var invalid in new[] { 0, -1, maximum + 1 })
+        {
+            using var bad = await client.PutAsJsonAsync("/api/ai/connection", body with { homeDailyQuota = invalid }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            Assert.True((await bad.ReadJsonAsync()).GetProperty("errors").TryGetProperty("homeDailyQuota", out _));
+        }
+        using var fraction = await client.PutAsJsonAsync("/api/ai/connection", new { homeDailyQuota = 1.5 }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, fraction.StatusCode);
+        using var saved = await client.PutAsJsonAsync("/api/ai/connection", body, Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        using var reused = await client.PutAsJsonAsync("/api/ai/connection", body with { homeDailyQuota = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
+        using var stale = await client.PutAsJsonAsync("/api/ai/connection", body with { requestId = Guid.NewGuid() }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var kept = await client.PutAsJsonAsync("/api/ai/connection", Payload(revision + 1, Guid.NewGuid(), "fixture-key"), Ct);
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Equal(1, (await ReadAsync(reader)).GetProperty("homeDailyQuota").GetInt32());
+        using var changed = await client.PutAsJsonAsync("/api/ai/connection",
+            body with { requestId = Guid.NewGuid(), expectedRevision = revision + 2, homeDailyQuota = maximum }, Ct);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        using var receipt = await client.GetAsync($"/api/ai/connection/changes/{id}", Ct);
+        using var replay = await client.PutAsJsonAsync("/api/ai/connection", body, Ct);
+        Assert.Equal(1, (await receipt.ReadJsonAsync()).GetProperty("connection").GetProperty("homeDailyQuota").GetInt32());
+        Assert.Equal(1, (await replay.ReadJsonAsync()).GetProperty("connection").GetProperty("homeDailyQuota").GetInt32());
+        Assert.Equal(maximum, (await ReadAsync(reader)).GetProperty("homeDailyQuota").GetInt32());
+    }
+
     private async Task<HttpClient> AdminAsync()
     {
         var client = factory.CreateClient();

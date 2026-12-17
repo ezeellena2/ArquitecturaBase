@@ -10,5 +10,13 @@ public sealed record UpdateAiConnectionHttpRequest(AiProvider Provider, string M
     /// <summary>ADR 0046: the region (AlibabaModelStudio) or HTTPS URL (OpenAICompatible); omitted for the others.</summary>
     public string? Endpoint { get; init; }
 
+    /// <summary>Daily Home questions per user. Omit to keep the saved setting, send null to restore the environment default.</summary>
+    public int? HomeDailyQuota
+    {
+        get;
+        init { field = value; ResetHomeDailyQuota = value is null; }
+    }
+    internal bool ResetHomeDailyQuota { get; private init; }
+
     public override string ToString() => "UpdateAiConnectionHttpRequest { credential: [REDACTED] }";
 }

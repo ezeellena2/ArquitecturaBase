@@ -37,7 +37,7 @@ internal sealed class AiAssistantTextProfilePolicy(IReadOnlyCollection<AiAssista
     {
         var check = await checks.FindLatestAsync(connection.Revision, cancellationToken);
         var observed = check is { State: AiConnectionCheckState.Passed } && check.Provider == connection.Provider && check.Model == connection.Model;
-        return new(Adapter(connection.Provider), connection.Provider.ToString(), connection.Model, connection.Revision,
+        return new(Adapter(connection.Provider), connection.Provider.ToString(), connection.Model, connection.TurnRevision,
             observed ? ToolsObserved : ToolsUnknown);
     }
 
@@ -47,7 +47,7 @@ internal sealed class AiAssistantTextProfilePolicy(IReadOnlyCollection<AiAssista
         if (snapshot.ModelProfileId == ProfileId)
             return snapshot.ModelProfileVersion == ProfileVersion && snapshot.Connection is { } sealedConnection && Serves(connection)
                 && sealedConnection.Provider == connection.Provider.ToString() && sealedConnection.Model == connection.Model
-                && sealedConnection.Revision == connection.Revision && sealedConnection.Adapter == Adapter(connection.Provider);
+                && sealedConnection.Revision == connection.TurnRevision && sealedConnection.Adapter == Adapter(connection.Provider);
         // A turn accepted with a listed profile before ADR 0046 finishes only with that profile still declared, as it did.
         return legacyProfiles.Any(p => p.Id == snapshot.ModelProfileId && p.Version == snapshot.ModelProfileVersion && p.Provider == connection.Provider &&
             p.Model == connection.Model && p.SupportsTools && p.SupportsTerminalAnswer && p.ContextBytes >= limits.ContextBytes &&

@@ -32,7 +32,7 @@ internal sealed class AiAssistantBootstrapPolicy(IAiAssistantReader reader, IAiC
         // I20: only the pending turns, which the index by state answers; measuring the whole table is the worker's.
         if (availability == "available" && await reader.CountPendingAsync(cancellationToken) >= limits.PendingCapacity) availability = "capacityLimited";
         var attach = await attachments.CanAttachAsync(userId, cancellationToken);
-        return new AiAssistantBootstrapResponse(availability, connection.Revision, suggestions,
+        return new AiAssistantBootstrapResponse(availability, connection.TurnRevision, suggestions,
             new AiAssistantPublicLimits(limits.QuestionCharacters, limits.TurnTimeoutSeconds), current.Contains(ArtificialIntelligencePermissions.Read) ? "aiConfiguration" : null)
             { Audio = guard.HearsHomeAudio(connection), Attachments = attach.Spreadsheets, Documents = attach.Documents,
                 DocumentReading = attach.Documents && guard.ReadsDocuments(connection) };

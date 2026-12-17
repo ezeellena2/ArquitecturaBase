@@ -97,9 +97,9 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
 
     // I14: before a Home file is read or kept, the acceptance's refusals that need neither the file nor a lock (the person's and the
     // installation's quotas and the capacity), with the same error and retryAfter. It only saves work: the acceptance still decides.
-    public Task<Error?> PrecheckAsync(Guid userId, string channelId, AiAssistantPurpose purpose, CancellationToken ct) =>
-        admission.RefusalAsync(userId, channelId, purpose == AiAssistantPurpose.NormalizeAudio, purpose == AiAssistantPurpose.ReadDocument,
-            responsePolicy.ServerNowUtc, ct);
+    public async Task<Error?> PrecheckAsync(Guid userId, string channelId, AiAssistantPurpose purpose, CancellationToken ct) =>
+        await admission.RefusalAsync(userId, channelId, purpose == AiAssistantPurpose.NormalizeAudio, purpose == AiAssistantPurpose.ReadDocument,
+            responsePolicy.ServerNowUtc, ct, channelId == "home" ? (await connectionReader.FindAsync(ct)).HomeDailyQuota : null);
 
     // A recording also needs the transcription profile the acceptance captures, which only looks at its type and size.
     public async Task<Error?> PrecheckAudioAsync(AssistantChannelContext context, string mediaType, long size, CancellationToken ct)
@@ -166,7 +166,7 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
             homeDocument = read.Value;
         }
         var connection = await connectionReader.FindAsync(ct);
-        if (home is not null && connection.Revision != home.ExpectedConnectionRevision) return AiAssistantErrors.ConnectionChanged;
+        if (home is not null && connection.TurnRevision != home.ExpectedConnectionRevision) return AiAssistantErrors.ConnectionChanged;
         var normalizes = operation?.Audio is not null;
         var reads = operation?.Document is not null;
         // The technical purposes take the model of their own profile: the text model's qualification does not decide them.
@@ -187,7 +187,7 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         if (channelId != "home" && !normalizes && !reads
             && await repository.GetActiveForActorChannelAsync(userId, channelId, operation?.Context.ChannelConversationId, ct) is not null) return AiAssistantErrors.ActiveTurn;
         if (conversation is not null && await repository.GetActiveForConversationAsync(conversation.Id, ct) is not null) return AiAssistantErrors.ActiveTurn;
-        if (await admission.RefusalAsync(userId, channelId, normalizes, reads, now, ct) is { } refused) return refused;
+        if (await admission.RefusalAsync(userId, channelId, normalizes, reads, now, ct, connection.HomeDailyQuota) is { } refused) return refused;
         // Only after the cheap refusals, under the lock of its conversation, a turn without a file of its own reads the conversation's;
         // one that expires on its own bounds the turn.
         if (attachment is null && conversation is not null)
@@ -212,7 +212,7 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         }
         var ordinal = await repository.CountTurnsAsync(conversation.Id, ct) + 1;
         var turn = AiAssistantTurn.Create(userId, conversation.Id, requestId, ordinal, "", culture,
-            timeZoneId, connection.Provider, guard.Model(snapshot, connection)!, connection.Revision, now, expiresAtUtc, channelId, operation?.Context.ChannelConversationId);
+            timeZoneId, connection.Provider, guard.Model(snapshot, connection)!, connection.TurnRevision, now, expiresAtUtc, channelId, operation?.Context.ChannelConversationId);
         var sealedProfile = turn.SealExecutionProfile(JsonSerializer.Serialize(snapshot, AiAssistantResponsePolicy.JsonOptions),
             AiAssistantChannelPolicy.IsTechnical(snapshot.Purpose));
         if (sealedProfile.IsFailure) return sealedProfile.Error;

@@ -22,12 +22,15 @@ internal sealed class AiAssistantAdmissionPolicy(IAiConnectionRepository connect
         await repository.LockBudgetAsync(ct);
     }
 
-    public async Task<Error?> RefusalAsync(Guid userId, string channelId, bool normalizes, bool reads, DateTime now, CancellationToken ct)
+    public async Task<Error?> RefusalAsync(Guid userId, string channelId, bool normalizes, bool reads, DateTime now, CancellationToken ct,
+        int? homeDailyQuota = null)
     {
         var day = BusinessDay.Of(now, BusinessDay.Zone((await settings.FindPresentationAsync(ct)).DefaultTimeZoneId));
         var budget = await repository.CountBudgetAsync(userId, day.StartUtc, day.EndUtc, channelId, normalizes, reads, ct);
         var (actorQuota, installationQuota) = reads ? (limits.DocumentActorDailyQuota, limits.DocumentInstallationDailyQuota)
             : (limits.ActorDailyQuota, limits.InstallationDailyQuota);
+        if (channelId == "home" && !normalizes && !reads)
+            actorQuota = limits.EffectiveHomeDailyQuota(homeDailyQuota);
         if (budget.ActorAccepted >= actorQuota || budget.InstallationAccepted >= installationQuota)
             return AiAssistantErrors.QuotaExceeded((int)Math.Ceiling((day.EndUtc - now).TotalSeconds));
         return budget.Pending >= limits.PendingCapacity ? AiAssistantErrors.CapacityLimited(limits.PollingAfterSeconds) : null;

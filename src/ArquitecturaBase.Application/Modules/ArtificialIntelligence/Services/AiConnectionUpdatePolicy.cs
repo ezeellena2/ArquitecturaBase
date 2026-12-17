@@ -24,8 +24,10 @@ internal sealed class AiConnectionUpdatePolicy(IAiConnectionRepository repositor
         connection ??= AiConnection.Create();
         // RC1-A: without the days in the request, the saved ones stay, never beyond the installation's ceiling.
         var retentionDays = request.ConversationRetentionDays ?? Math.Min(connection.ConversationRetentionDays, recorder.RetentionCeilingDays);
+        var quota = request.ResetHomeDailyQuota ? null : request.HomeDailyQuota ?? connection.HomeDailyQuota;
         var result = connection.Update(request.Provider, request.Model, credential.Value,
-            request.CredentialChange != AiCredentialChange.Remove && request.Enabled, retentionDays, recorder.RetentionCeilingDays, request.Endpoint);
+            request.CredentialChange != AiCredentialChange.Remove && request.Enabled, retentionDays, recorder.RetentionCeilingDays, request.Endpoint,
+            quota, recorder.InstallationDailyQuota);
         if (result.IsFailure) return result.Error;
         if (created) repository.Add(connection);
         await repository.DeleteExpiredChangesAsync(ct);

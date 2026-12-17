@@ -2,7 +2,7 @@
 
 La exclusividad de una oferta externa se comprueba antes del primer despacho. Solo esas ofertas admiten el plazo específico, siempre acotado por el presupuesto de la capacidad y el tiempo restante del turno.
 
-Casos de uso y políticas de IA. Ver [módulo](../AGENTS.md) y [reglas de IA](../../../../../docs/features/inteligencia-artificial.md).
+[Módulo](../AGENTS.md) y [reglas](../../../../../docs/features/inteligencia-artificial.md).
 
 - Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
 - El aviso de cierre usa el outbox en la misma UoW (ADR 0039). Reenvía ChannelId, RequestId y ChannelConversationId. Reiterar un cierre repite el aviso.
@@ -10,8 +10,8 @@ Casos de uso y políticas de IA. Ver [módulo](../AGENTS.md) y [reglas de IA](..
 
 ## Referencias
 
-- [Pruebas del cierre y su aviso](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantDispatchServiceTests.CompletionSignal.cs).
-- [Normalización y aviso del mismo motor](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantAudioCompletionSignalTests.cs).
+- [Cierre](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantDispatchServiceTests.CompletionSignal.cs).
+- [Audio](../../../../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantAudioCompletionSignalTests.cs).
 - [Robustez proporcional](../../../../../docs/decisions/0018-robustez-proporcional-al-efecto.md).
 
-La reserva activa de interpretación compara OwnerUserId, ChannelId y ChannelConversationId nullable. Replay por UUID se resuelve antes de unicidad/cuotas; Get y Cancel comparan el ámbito sellado; en `home-audio` y `home-document`, sin idioma ni zona (B2). Las cuotas y recibos conservan actor/canal/propósito, sin repartirlas por conversación. NormalizeAudio y ReadDocument conservan su exclusión de la reserva.
+Sólo Interpret reserva OwnerUserId, ChannelId y ChannelConversationId nullable. Replay por UUID antes de unicidad y cuotas. Get y Cancel verifican el ámbito sellado (sin idioma ni zona para `home-audio` y `home-document`, B2). Recibos y cuotas por actor/canal/propósito. HomeDailyQuota sólo rige para Interpret en `home` y conserva TurnRevision.

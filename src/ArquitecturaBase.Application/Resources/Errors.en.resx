@@ -109,6 +109,7 @@
   <data name="WhatsApp.Chat.ReadPositionInvalid" xml:space="preserve"><value>The read position is outside the stored history.</value></data>
   <data name="Ai.Connection.Invalid" xml:space="preserve"><value>Review the connection provider and model.</value></data>
   <data name="Ai.Connection.CredentialRequired" xml:space="preserve"><value>Configure a key to use or test the connection.</value></data>
+  <data name="Ai.Connection.HomeDailyQuotaInvalid" xml:space="preserve"><value>Enter a whole number between 1 and the shared daily limit for the installation.</value></data>
   <data name="Ai.Connection.RetentionInvalid" xml:space="preserve"><value>Choose how many days to keep the conversations: from 1 to the installation ceiling.</value></data>
   <data name="Ai.Connection.RegionInvalid" xml:space="preserve"><value>Choose a region from the list.</value></data>
   <data name="Ai.Connection.EndpointInvalid" xml:space="preserve"><value>Enter a public HTTPS URL, without user, password or parameters.</value></data>

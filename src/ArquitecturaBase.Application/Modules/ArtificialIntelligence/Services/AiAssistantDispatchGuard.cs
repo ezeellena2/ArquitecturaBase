@@ -58,7 +58,7 @@ internal sealed class AiAssistantDispatchGuard(IAiAssistantRepository repository
                 offered.Value.Preloaded.Count != (profile.Value.ChannelContext.PreloadedCapabilities?.Count ?? 0)) return AiAssistantErrors.ContentBlocked;
         }
         var connection = await connectionReader.FindAsync(ct);
-        if (connection.Revision != turn.ConnectionRevision || connection.Provider != turn.Provider ||
+        if (connection.TurnRevision != turn.ConnectionRevision || connection.Provider != turn.Provider ||
             profile.Value.Purpose == AiAssistantPurpose.Interpret && connection.Model != turn.Model) return AiAssistantErrors.ConnectionChanged;
         return connection.Enabled && connection.ProtectedApiKey is not null && guard.IsProfileQualified(profile.Value, connection) &&
             guard.Model(profile.Value, connection) == turn.Model ? null : AiAssistantErrors.Unavailable;
