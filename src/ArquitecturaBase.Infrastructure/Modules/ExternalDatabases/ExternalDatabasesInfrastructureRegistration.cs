@@ -23,6 +23,7 @@ public static class ExternalDatabasesInfrastructureRegistration
         services.TryAddSingleton<ExternalDatabaseTargetPolicy>();
         services.TryAddSingleton<IExternalDatabaseTargetPolicy>(provider => provider.GetRequiredService<ExternalDatabaseTargetPolicy>());
         services.TryAddSingleton<IExternalDatabaseTester, SqlClientExternalDatabaseConnector>();
+        services.TryAddSingleton<ISqlMcpCounter, SqlMcpCounter>();
         services.TryAddScoped<IExternalDatabaseRepository, ExternalDatabaseRepository>();
         services.TryAddScoped<IExternalDatabaseReader, ExternalDatabaseReader>();
         return services;

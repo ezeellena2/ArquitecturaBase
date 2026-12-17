@@ -20,4 +20,8 @@
   <data name="ServerCertificateNotPinned" xml:space="preserve"><value>Upload a certificate only with the «Pin the server certificate» mode.</value></data>
   <data name="HostNotAllowed" xml:space="preserve"><value>Enter a host allowed by this installation.</value></data>
   <data name="TunnelPortNotAllowed" xml:space="preserve"><value>Enter a port between {0} and {1}, the tunnel range for this installation.</value></data>
+  <data name="Permission.externaldatabases.count" xml:space="preserve"><value>Read external counts from Home</value></data>
+  <data name="PermissionDescription.externaldatabases.count" xml:space="preserve"><value>Count records in the source published for the assistant with approved filters.</value></data>
+  <data name="CountAll" xml:space="preserve"><value>grand total</value></data>
+  <data name="CountResult" xml:space="preserve"><value>{0} ({1}) = {2:N0}</value></data>
 </root>

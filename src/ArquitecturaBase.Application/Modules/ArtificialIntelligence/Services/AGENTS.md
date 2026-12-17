@@ -1,5 +1,7 @@
 # Services: coordinación del motor y configuración de IA
 
+La exclusividad de una oferta externa se comprueba antes del primer despacho. Solo esas ofertas admiten el plazo específico, siempre acotado por el presupuesto de la capacidad y el tiempo restante del turno.
+
 Casos de uso y políticas de IA. Ver [módulo](../AGENTS.md) y [reglas de IA](../../../../../docs/features/inteligencia-artificial.md).
 
 - Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.

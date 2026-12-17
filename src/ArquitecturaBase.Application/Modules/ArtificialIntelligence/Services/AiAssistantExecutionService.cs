@@ -127,6 +127,9 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 return verified.IsFailure ? verified.Error : new AiAssistantAdvanceResponse(context, answer.Value, context.PreloadedTools, response.Usage);
             }
             if (context.ToolCalls + response.ToolCalls.Count > limits.ToolCalls) return AiAssistantErrors.LimitExceeded;
+            if (response.ToolCalls.Count > 1 && response.ToolCalls.Any(call =>
+                    context.ExternalTools.Any(offer => offer.RequiresExclusiveCall && offer.Name == call.Name)))
+                return AiAssistantErrors.ToolRejected;
             var evidences = context.Evidences.ToList();
             var observed = context.ObservedTools.ToList();
             var proposals = context.Proposals.ToList();
@@ -284,7 +287,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         var toolName = offer?.Name ?? reference.Id;
         var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
-        var timeoutLimit = TimeSpan.FromSeconds(Math.Min(limits.ToolTimeoutSeconds, definition.Budget.TimeoutSeconds));
+        var ceiling = offer?.RequiresExclusiveCall == true ? limits.ExclusiveToolTimeoutSeconds : limits.ToolTimeoutSeconds;
+        var timeoutLimit = TimeSpan.FromSeconds(Math.Min(ceiling, definition.Budget.TimeoutSeconds));
         using var timeout = new CancellationTokenSource(remaining < timeoutLimit ? remaining : timeoutLimit, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var started = timeProvider.GetTimestamp();

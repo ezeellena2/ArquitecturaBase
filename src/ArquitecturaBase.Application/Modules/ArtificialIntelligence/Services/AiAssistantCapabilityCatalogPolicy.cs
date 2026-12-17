@@ -29,7 +29,8 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             .ThenBy(definition => definition.Version).ToArray();
         highest = Definitions.GroupBy(definition => definition.Id, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Max(definition => definition.Version), StringComparer.Ordinal);
-        OfferedInHome = Definitions.Where(definition => definition.OfferedInHome && definition.RequiredPermissions.Subject.Count == 0)
+        OfferedInHome = Definitions.Where(definition => definition.OfferedInHome && definition.HomeOfferEnabled &&
+                definition.RequiredPermissions.Subject.Count == 0)
             .Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)).ToArray();
     }
 

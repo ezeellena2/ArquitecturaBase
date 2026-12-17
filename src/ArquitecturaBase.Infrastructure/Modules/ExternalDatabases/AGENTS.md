@@ -2,7 +2,7 @@
 
 Persistencia, política de destino, anillo propio y adaptador SqlClient.
 
-El conector sólo ejecuta diagnóstico fijo de permisos. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
+El conector ejecuta el diagnóstico fijo de permisos. El [piloto de conteo](../../../../docs/features/sql-mcp-server.md) reutiliza el destino resuelto, la contraseña del anillo y el certificado fijado. Limitá el proceso hijo a una proyección explícita por stdio, sin heredar el entorno del host ni registrar sus mensajes. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
 
 El diagnóstico recorre el servidor, cada base que el login abre y los servidores vinculados, y acepta sólo los permisos de `IsReadPermission`.
 

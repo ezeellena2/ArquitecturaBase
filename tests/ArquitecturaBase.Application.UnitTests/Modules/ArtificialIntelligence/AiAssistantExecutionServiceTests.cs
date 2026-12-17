@@ -186,6 +186,26 @@ public sealed class AiAssistantExecutionServiceTests
         Assert.Equal(["external_a"], host.Queries.ExternalNames);
     }
 
+    [Theory]
+    [InlineData("external_a", "external_b")]
+    [InlineData("external_b", "external_a")]
+    [InlineData("external_a", "external_a")]
+    public async Task An_exclusive_offer_rejects_the_whole_batch_before_dispatch(string first, string second)
+    {
+        var host = new Host();
+        var context = host.WithExternalTools(aliases: ["external_a", "external_b"]);
+        context = context with
+        {
+            ExternalTools = [context.ExternalTools[0] with { RequiresExclusiveCall = true }, context.ExternalTools[1]]
+        };
+
+        var step = await host.Service.AdvanceAsync(context,
+            new("tools", [new("first", first, "{}"), new("second", second, "{}")], "opaque", null), Ct);
+
+        Assert.True(step.IsFailure);
+        Assert.Empty(host.Queries.ExternalNames);
+    }
+
     [Fact]
     public async Task Two_connections_chosen_in_the_same_batch_run_because_neither_saw_the_other_result()
     {

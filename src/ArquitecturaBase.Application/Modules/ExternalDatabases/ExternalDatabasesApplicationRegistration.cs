@@ -14,6 +14,9 @@ public static class ExternalDatabasesApplicationRegistration
 {
     public static IServiceCollection AddExternalDatabasesApplication(this IServiceCollection services)
     {
+        services.AddOptions<SqlMcpCatalog>().BindConfiguration("ExternalDatabases:SqlMcp")
+            .Validate(x => x.IsValid(), "Configure a valid SQL MCP count source.").ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, SqlMcpCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionCatalogSource, ExternalDatabasesPermissionCatalogSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, ExternalDatabasesClientCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ListExternalDatabasesRequest>, ListExternalDatabasesRequestValidator>());
