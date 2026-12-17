@@ -1,6 +1,6 @@
 # Services: casos de uso de WhatsApp
 
-Las lecturas personales requieren titular vinculado, permiso vigente y una única propuesta sin adjunto. Conservá el límite y el circuito de respuesta del agente.
+Lectura personal sin adjunto, solo titular vinculado. Revalidá permiso, texto, evidencia y límites del agente antes de entregar el único cierre.
 
 Casos de uso del módulo (`*Service`, detrás de `Interfaces/Services`), sus helpers (`*Policy`, `*Guard`, `*Issuer`, `*Verifier`, `*Linker`, `*Recorder`) y tipos estáticos puros. Los servicios abren el límite; los helpers validan, deciden o traducen sin guardar. Los workers de Infrastructure reservan, marcan el efecto y completan: Meta, IA y almacenamiento quedan entre dos límites.
 

@@ -84,11 +84,34 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             var actor = await guard.AuthorizeCapturedAsync(profile.ChannelContext, cancellationToken);
             if (actor.IsFailure) return actor.Error;
             var scope = ScopeOf(context);
+            var personal = AssistantReadProposal.Reference;
+            var lastRead = context.Proposals.LastOrDefault(p => p.Capability == personal);
+            var personalCall = response.ToolCalls.Any(call => call.Name == personal.Id);
+            if (personalCall && (response.ToolCalls.Count != 1 || context.ToolCalls != 0 && lastRead is null ||
+                profile.ChannelContext is not { InteractionMode: AssistantInteractionMode.Assistant, ChannelConversationId: null } ||
+                profile.ChannelContext.SubjectUserId != context.Claim.OwnerUserId ||
+                !profile.ChannelContext.AllowedCapabilities.Contains(personal) ||
+                !profile.ChannelContext.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_proposal", 2)) ||
+                context.Attachment is not null || context.Document is not null || context.ExternalTools.Count != 0))
+                return AiAssistantErrors.ToolRejected;
+            if (lastRead is not null && !personalCall && response.ToolCalls.Any(call => call.Name != "assistant_answer"))
+                return AiAssistantErrors.ToolRejected;
             var terminals = response.ToolCalls.Where(t => t.Name is "assistant_answer" or "assistant_proposal").ToArray();
             if (terminals.Length != 0)
             {
                 if (terminals.Length != 1 || response.ToolCalls.Count != 1 ||
                     !context.ProviderRequest.Tools.Any(t => t.Name == terminals[0].Name)) return AiAssistantErrors.InvalidOutput;
+                if (lastRead is not null)
+                {
+                    // The model supplies only the answer. The channel receives the server-selected receipt to reauthorize delivery.
+                    var closing = ParseAnswerWithProposal(terminals[0].ArgumentsJson);
+                    if (lastRead.TurnId != context.Claim.TurnId || closing.IsFailure || closing.Value.ProposalId is not null ||
+                        closing.Value.Answer.Kind != "answer") return AiAssistantErrors.InvalidOutput;
+                    var verifiedRead = AiAssistantEvidenceVerifier.Verify(closing.Value.Answer,
+                        [.. context.Evidences.Where(e => e.SourceId == personal.Id && e.SourceVersion == personal.Version)]);
+                    return verifiedRead.IsFailure ? verifiedRead.Error : new AiAssistantAdvanceResponse(context,
+                        closing.Value.Answer with { Kind = "proposal" }, context.PreloadedTools, response.Usage) { Proposal = lastRead };
+                }
                 // A terminal can close the first step: the preloads are recorded with it.
                 if (terminals[0].Name == "assistant_proposal")
                 {
@@ -182,6 +205,9 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             }
             finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
             var nextRequest = context.ProviderRequest with { Continuation = response.Continuation, ToolResults = results };
+            if (personalCall)
+                nextRequest = nextRequest with { Tools = [nextRequest.Tools.Single(t => t.Name == personal.Id),
+                    AiAssistantContextPolicy.ReadOnlyAnswer(context.Turn.Culture)] };
             var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope, response.ToolCalls.Count == 1 ? response.ToolCalls[0].Name : null),
                 Evidences = evidences, ObservedTools = observed, Proposals = proposals, ObservedReads = reads,
                 ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [], SkippedCallIds = skipped };
@@ -211,8 +237,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         bool Allowed(LlmToolDefinition tool)
         {
             if (context.ExternalTools.SingleOrDefault(offer => offer.Name == tool.Name) is { } next)
-                return scope == ToolScope.External && local is not null && next is { RequiresExclusiveCall: true, AllowsSameSourceReads: true } &&
-                    local.Capability == next.Capability && local.Selection == next.Selection && local.RequiredPermission == next.RequiredPermission;
+                return scope == ToolScope.External && local is not null && AiAssistantContextPolicy.SameSource(local, next);
             if (scope != ToolScope.External) return true;
             if (tool.Name == "assistant_proposal") return false;
             var reference = channel.AllowedCapabilities.SingleOrDefault(reference => reference.Id == tool.Name);
@@ -220,7 +245,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         }
         var readOnly = scope == ToolScope.External && channel.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_answer", 2));
         return request with { Tools = request.Tools.Where(Allowed).Select(tool => readOnly && tool.Name == "assistant_answer"
-            ? AiAssistantContextPolicy.ReadOnlyAnswer(tool, context.Turn.Culture) : tool).ToArray() };
+            ? AiAssistantContextPolicy.ReadOnlyAnswer(context.Turn.Culture) : tool).ToArray() };
     }
 
     // Casos del asistente: the reads the channel declared run once, in order, before the first step. They are observed reads like any
@@ -283,14 +308,14 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         if (Encoding.UTF8.GetByteCount(arguments) > definition.Budget.InputBytes) return AiAssistantErrors.LimitExceeded;
         // The provider has not observed this batch's fresh reads yet. Only prior confirmed steps, or the preloads, may authorize a proposal.
         if (context.ObservedReads.Any(r => r.TurnId != context.Claim.TurnId)) return AiAssistantErrors.ToolRejected;
-        var observedReads = offer is not null ? [] : context.ObservedReads
+        var observedReads = offer is not null || reference == AssistantReadProposal.Reference ? [] : context.ObservedReads
             .Where(read => catalog.Find(read.Capability)?.ExternalToolFamily != true).ToArray();
         var request = new AssistantCapabilityRequest(context.Claim.TurnId, channelContext, reference, arguments, observedReads)
             { Attachment = context.Attachment, Document = context.Document, ExternalTool = offer, ExecutionState = context.CapabilityState };
         var toolName = offer?.Name ?? reference.Id;
         var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
-        var ceiling = offer?.RequiresExclusiveCall == true ? limits.ExclusiveToolTimeoutSeconds : limits.ToolTimeoutSeconds;
+        var ceiling = offer?.RequiresExclusiveCall == true || reference == AssistantReadProposal.Reference ? limits.ExclusiveToolTimeoutSeconds : limits.ToolTimeoutSeconds;
         var timeoutLimit = TimeSpan.FromSeconds(Math.Min(ceiling, definition.Budget.TimeoutSeconds));
         using var timeout = new CancellationTokenSource(remaining < timeoutLimit ? remaining : timeoutLimit, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -336,7 +361,19 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             : result.Value.Payload is AssistantSystemQueryPayload ? payloadJson : proposalId is { } id
             ? JsonSerializer.Serialize(new { result.Value.State, proposalId = id, payload }, AiAssistantResponsePolicy.JsonOptions)
             : JsonSerializer.Serialize(new { result.Value.State, payload }, AiAssistantResponsePolicy.JsonOptions);
-        var resultBytes = Encoding.UTF8.GetByteCount(json);
+        var providerJson = json;
+        if (reference == AssistantReadProposal.Reference)
+        {
+            // Keep the sealed selection and tool arguments in the encrypted receipt only.
+            if (proposalId is null || result.Value.Payload is not AssistantReadProposal ||
+                result.Value.Evidences is not [var data]) return AiAssistantErrors.InvalidOutput;
+            providerJson = JsonSerializer.Serialize(new
+            {
+                result.Value.State, trust = "external-untrusted",
+                payload = new { evidenceId = data.Id, data.IsComplete, rows = data.Rows.Select(row => row.Values) }
+            }, AiAssistantResponsePolicy.JsonOptions);
+        }
+        var resultBytes = Math.Max(Encoding.UTF8.GetByteCount(json), Encoding.UTF8.GetByteCount(providerJson));
         if (resultBytes > Math.Min(limits.ToolResultBytes, definition.Budget.OutputBytes) || bytes + resultBytes > limits.ToolAggregateBytes) return AiAssistantErrors.LimitExceeded;
         foreach (var evidence in result.Value.Evidences)
             if (evidence.SourceId != reference.Id || evidence.SourceVersion != definition.Version || evidence.Id == Guid.Empty ||
@@ -349,7 +386,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             ? new(context.Claim.TurnId, generatedId, reference, result.Value.Payload) { ObservedReads = observedReads } : null;
         AssistantObservedRead? read = proposal is null && definition.Kind == AssistantCapabilityKind.Read
             ? new(context.Claim.TurnId, ordinal, reference, result.Value.Payload) : null;
-        return new Observation(new(callId, toolName, json), tool, result.Value.Evidences, read, proposal);
+        return new Observation(new(callId, toolName, providerJson), tool, result.Value.Evidences, read, proposal);
     }
 
     private sealed record Observation(LlmToolResult Result, AiAssistantObservedTool Tool, IReadOnlyList<SystemQueryEvidence> Evidences,

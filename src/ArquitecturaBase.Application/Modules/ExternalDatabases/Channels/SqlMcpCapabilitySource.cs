@@ -49,11 +49,11 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
             ReadsSensitiveInternalData = false,
         },
         new(personal.Id, personal.Version, AssistantCapabilityKind.Proposal,
-            "For operational questions about the published data, propose a live read for the authorized employee. " +
-            "Use filter and select without a dollar prefix. For aggregate_records, orderby is only asc or desc, without a field. " +
-            "After success call assistant_proposal with only the returned proposalId in proposalIds. " +
+            "Use this tool to read live published data for the authorized employee, one call at a time. " +
+            "Use filter and select without a dollar prefix. For aggregate_records, orderby is only asc or desc. " +
+            "Read again if needed and finish with assistant_answer citing the evidence. " +
             options.CurrentValue.Description + " Published tables and fields: " + options.CurrentValue.Summary,
-            ProposalInput, ProposalOutput, new([QueryPermission], [QueryPermission]), new(4096, 8192, 1, 5))
+            ProposalInput, ProposalOutput, new([QueryPermission], [QueryPermission]), new(4096, 16384, 10, 25))
             { Attachment = AssistantCapabilityAttachment.NoDocument }
     ];
 
@@ -86,16 +86,28 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
         if (query is null || !await HasPermissionAsync(request.Context.ActorUserId, ct, QueryPermission)) return ExternalDatabaseErrors.Unavailable;
         var row = await reader.FindAsync(source.ConnectionId, ct);
         if (!Readable(row)) return ExternalDatabaseErrors.ReadOnlyNotVerified;
-        return new AssistantCapabilityResponse("complete",
-            new AssistantReadProposal(Selection(source, row!.Revision), query.Tool, query.Arguments), [], 1);
+        var selection = Selection(source, row!.Revision);
+        // A follow-up within this turn may use a previous result only with the same approved projection.
+        if (request.ExecutionState?.Find<string>(personal.Id) is { } prior && prior != selection)
+            return ExternalDatabaseErrors.Unavailable;
+        request.ExecutionState?.Set(personal.Id, selection);
+        var result = await ReadAsync(request.Context, source, null, selection, ct, query);
+        if (result.IsFailure) return result.Error;
+        var response = result.Value;
+        return response with
+        {
+            Payload = new AssistantReadProposal(selection, query.Tool, query.Arguments),
+            Evidences = [.. response.Evidences.Select(e => e with { SourceId = personal.Id, SourceVersion = personal.Version })]
+        };
     }
 
-    public async Task<string?> RenderReadAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken)
+    public async Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken)
     {
         var source = options.CurrentValue;
-        if (!PersonalContext(context) || PersonalQuery(source, proposal.Tool, proposal.Arguments) is not { } query) return null;
-        var result = await ReadAsync(context, source, null, proposal.Selection, cancellationToken, query);
-        return result.IsSuccess && result.Value.Payload is PublishedPayload payload ? payload.Text : null;
+        if (!PersonalContext(context) || PersonalQuery(source, proposal.Tool, proposal.Arguments) is null) return false;
+        var row = await reader.FindAsync(source.ConnectionId, cancellationToken);
+        return Readable(row) && Selection(source, row!.Revision) == proposal.Selection &&
+            await HasPermissionAsync(context.ActorUserId, cancellationToken, QueryPermission);
     }
 
     private async Task<bool> HasPermissionAsync(Guid userId, CancellationToken ct, string permission = Permission) =>

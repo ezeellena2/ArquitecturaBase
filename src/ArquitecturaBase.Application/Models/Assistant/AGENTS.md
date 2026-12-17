@@ -8,7 +8,7 @@ Contexto de servidor con Actor/Subject explícitos, requisitos separados sin her
 
 `ExternalToolFamily` identifica una familia de lecturas externas. Cada `AssistantExternalToolOffer` aporta el alias, la descripción y el esquema aprobados, con la selección y el permiso del dueño reservados por el servidor. Sólo el alias, la descripción y el esquema llegan al modelo. `AssistantCapabilityExecutionState` comparte datos efímeros entre las llamadas secuenciales de un turno, aun en distintos scopes. `ReadsSensitiveInternalData` clasifica las lecturas internas como sensibles por defecto.
 
-Casos del asistente: `PreloadedCapabilities` son lecturas que el motor corre antes del primer paso, nunca herramientas; `DraftsText` marca la capacidad que redacta texto para personas, y `AssistantOperationResponse.Proposals` trae hasta tres propuestas en orden, con la primera en `Proposal`.
+Casos del asistente: `PreloadedCapabilities` son lecturas que el motor corre antes del primer paso, nunca herramientas; `DraftsText` marca la capacidad que redacta texto para personas, y `AssistantOperationResponse.Proposals` trae hasta tres propuestas en orden, con la primera en `Proposal`. `PersonalAnswer` conserva el texto y los valores citados para la comprobación del canal, separados del comprobante privado de lectura.
 
 Operations lleva el vencimiento del contenido original y devuelve procedencia readonly reconstruida del sello (perfil/instrucciones/versiones/instante original). El motor acota contenido a min(retenciónIA, vencimiento del dueño); recibos metadata conservan su retención independiente. Nunca reconstruir procedencia desde configuración vigente ni exponer prompts, snapshots o IDs de continuación por HTTP.
 

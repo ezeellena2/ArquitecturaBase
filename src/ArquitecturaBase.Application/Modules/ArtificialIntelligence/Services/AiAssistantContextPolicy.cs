@@ -17,8 +17,8 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
     private const string AnswerSchemaV2 = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\",\"proposal\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"proposalId\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"kind\",\"text\",\"evidenceIds\",\"proposalId\"],\"additionalProperties\":false}";
     private const string ReadOnlyAnswerSchemaV2 = """{"type":"object","properties":{"kind":{"type":"string","enum":["answer","clarification","unsupported"]},"text":{"type":"string"},"evidenceIds":{"type":"array","items":{"type":"string"}},"proposalId":{"type":"null"}},"required":["kind","text","evidenceIds","proposalId"],"additionalProperties":false}""";
 
-    internal static LlmToolDefinition ReadOnlyAnswer(LlmToolDefinition tool, string culture) =>
-        tool with { Description = AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ParametersJson = ReadOnlyAnswerSchemaV2 };
+    internal static LlmToolDefinition ReadOnlyAnswer(string culture) =>
+        new("assistant_answer", AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ReadOnlyAnswerSchemaV2);
     public async Task<Result<AiAssistantExecutionContextResponse>> PrepareAsync(AiAssistantClaimResponse claim, CancellationToken cancellationToken)
     {
         var turn = await reader.FindTurnAsync(claim.TurnId, cancellationToken);
@@ -105,6 +105,9 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             new ListAiAssistantTurnsRequest { PageSize = limits.HistoryTurns + 1, Sort = "-ordinal" }, cancellationToken);
         var expiredThroughOrdinal = page.Items.Where(t => t.Ordinal < turn.Ordinal &&
             (t.ContentExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime || t.ProtectedQuestion is null)).Select(t => t.Ordinal).DefaultIfEmpty(0).Max();
+        IReadOnlyList<AssistantExternalToolOffer> externalTools = profile.Value.ExternalTools is { Count: > 0 } approved
+            ? await capabilities.ListExternalToolsAsync(profile.Value.ChannelContext, offered.Value, approved, cancellationToken) : [];
+        AssistantExternalToolOffer? followUp = null;
         var history = new List<AiAssistantTurnResponse>();
         var privateTurns = new HashSet<Guid>();
         // A channel conversation has earlier turns only when a message continued its previous operation. Of their spreadsheets, only
@@ -113,8 +116,17 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             [.. page.Items.Where(t => t.Ordinal < turn.Ordinal && t.Ordinal > expiredThroughOrdinal && t.State == AiAssistantTurnState.Completed)], cancellationToken);
         foreach (var previous in earlier)
         {
-            // The person may read the published answer, but future provider steps must not inherit external data as instructions or draft inputs.
-            if (UsedExternalTool(previous)) continue;
+            // Only a contiguous exchange on the same still-authorized local publication can carry its natural answers forward.
+            var external = UsedExternalTool(previous);
+            if (external)
+            {
+                if (history.Count > 0 && followUp is null) continue;
+                var source = SamePublication(previous, externalTools);
+                if (source is null || followUp is not null && !SameSource(followUp, source) ||
+                    !await guard.CanReadAsync(claim.OwnerUserId, previous.RequiredPermissions, cancellationToken)) break;
+                followUp = source;
+            }
+            else if (followUp is not null) break;
             var mapped = responsePolicy.MapReadable(previous, true, limits.PollingAfterSeconds);
             // I8: a turn that cannot be decrypted is skipped as if it had expired: neither it nor the older history goes (newest first),
             // and the response policy logs its id. Anything else that does not read fails the turn, as before (I8, review).
@@ -122,8 +134,9 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             if (mapped.Value.ContentAccess == AiAssistantResponsePolicy.UnavailableAccess) break;
             if (mapped.Value.ContentAccess == "allowed" && (mapped.Value.Answer is not null || mapped.Value.ObservedProposal is not null))
             {
+                if (external && (mapped.Value.InheritedPrivateContext != false || mapped.Value.ObservedProposal is not null)) break;
                 history.Add(mapped.Value);
-                if (UsedPrivateContext(previous, mapped.Value)) privateTurns.Add(previous.Id);
+                if (!external && UsedPrivateContext(previous, mapped.Value)) privateTurns.Add(previous.Id);
             }
         }
         var includedTurns = new HashSet<Guid>();
@@ -151,9 +164,15 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             });
         var system = AssistantTexts.Prompt(profile.Value.InstructionsId != "home-system" ? "Prompt.CapabilitiesV1"
             : profile.Value.InstructionsVersion == AiAssistantChannelPolicy.HomeInstructionsVersion ? "Prompt.SystemV2" : "Prompt.SystemV1", turn.Culture);
-        // Internal follow-ups keep their history, but a model that sees private prior data cannot issue an external call.
-        IReadOnlyList<AssistantExternalToolOffer> externalTools = !inheritedPrivateContext && profile.Value.ExternalTools is { Count: > 0 } approved
-            ? await capabilities.ListExternalToolsAsync(profile.Value.ChannelContext, offered.Value, approved, cancellationToken) : [];
+        if (inheritedPrivateContext) externalTools = [];
+        if (followUp is not null && includedTurns.Count > 0)
+        {
+            externalTools = [.. externalTools.Where(offer => SameSource(followUp, offer))];
+            tools.Clear();
+            tools.Add(ReadOnlyAnswer(turn.Culture));
+        }
+        if (tools.Any(t => t.Name == AssistantReadProposal.Reference.Id))
+            system += "\n\n" + AssistantTexts.Prompt("Prompt.PersonalReads", turn.Culture);
         if (externalTools.Count > 0)
         {
             tools.AddRange(externalTools.Select(offer => new LlmToolDefinition(offer.Name, offer.Description, offer.InputSchemaJson)
@@ -174,6 +193,19 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
         (mapped.InheritedPrivateContext ?? row.Ordinal > 1) ||
         row.ToolResults.Any(tool => capabilities.Find(new(tool.ToolId, tool.Version)) is not
             { ReadsSensitiveInternalData: false, Kind: AssistantCapabilityKind.Read });
+
+    internal static bool SameSource(AssistantExternalToolOffer current, AssistantExternalToolOffer next) =>
+        next is { RequiresExclusiveCall: true, AllowsSameSourceReads: true } && current.Capability == next.Capability &&
+        current.Selection == next.Selection && current.RequiredPermission == next.RequiredPermission;
+
+    private static AssistantExternalToolOffer? SamePublication(AiAssistantTurnRow previous, IReadOnlyList<AssistantExternalToolOffer> offers)
+    {
+        if (previous.AttachmentKey is not null || previous.ChannelId != "home" ||
+            AiAssistantChannelPolicy.Read(previous.ExecutionProfileJson) is not { IsSuccess: true } captured) return null;
+        return offers.FirstOrDefault(offer => offer.RequiresExclusiveCall && offer.AllowsSameSourceReads &&
+            captured.Value.ExternalTools?.Contains(AiAssistantCapabilityCatalogPolicy.Reserve(offer)) == true &&
+            previous.ToolResults.All(t => t.ToolId == offer.Capability.Id && t.Version == offer.Capability.Version));
+    }
 
     private bool UsedExternalTool(AiAssistantTurnRow previous)
     {

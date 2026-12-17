@@ -16,9 +16,11 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed class WhatsAppAssistantReplyTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Only_the_linked_employee_can_receive_a_count_and_the_owner_renders_the_number(bool revoke)
+    [InlineData(false, "El artículo 10 es SOJA GRANEL.", true)]
+    [InlineData(true, "El artículo 10 es SOJA GRANEL.", false)]
+    [InlineData(false, null, false)]
+    [InlineData(false, "El artículo figura en https://example.com", false)]
+    public async Task Personal_answers_use_the_verified_model_text_only_for_the_linked_employee(bool revoke, string? text, bool deliver)
     {
         var arranged = await BuildAsync();
         var context = arranged.Host.Context;
@@ -37,10 +39,14 @@ public sealed class WhatsAppAssistantReplyTests
         context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
         var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);
         if (revoke) context.Permissions.Permissions[context.Subject.Id] = [];
+        arranged.Host.Assistant.Outcome = arranged.Host.Assistant.Outcome.Value with
+        {
+            PersonalAnswer = text is null ? null : new(text, ["codigo = 10, descripcion_1 = SOJA GRANEL"])
+        };
         await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id,
             new AssistantReadProposal("revision", "aggregate_records", "{}"));
-        if (revoke) Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == "People = 42");
-        else Assert.Equal("People = 42", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        if (deliver) Assert.Equal(text, Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+        else Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == text || message.Body == "People = 42");
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

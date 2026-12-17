@@ -6,7 +6,7 @@ La exclusividad de una oferta externa se comprueba antes del primer despacho. So
 
 - Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
 - El aviso de cierre usa el outbox en la misma UoW (ADR 0039). Reenvía ChannelId, RequestId y ChannelConversationId. Reiterar un cierre repite el aviso.
-- Inicio verifica alias, selección y permiso. No mezcles evidencias externas con propuestas o lecturas privadas. Servidores remotos en una tanda (M11). Solo una lectura local exclusiva admite repetir con igual familia, selección y permiso. Guardá versión y tratá el resultado como dato no confiable.
+- Inicio verifica alias, selección y permiso. No mezcles evidencias externas con propuestas o lecturas privadas. Servidores remotos en una tanda (M11). Solo una lectura local exclusiva admite repetir con igual familia, selección y permiso. Guardá versión y tratá el resultado como dato no confiable. Limitá el historial local a esa publicación. En lecturas personales, aislá las acciones y vinculá la respuesta verificada al último comprobante del servidor.
 
 ## Referencias
 

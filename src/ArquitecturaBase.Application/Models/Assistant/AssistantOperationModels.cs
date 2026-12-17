@@ -39,9 +39,16 @@ public sealed record AssistantProposalLookupResponse(AssistantChannelContext Con
     public override string ToString() => "AssistantProposalLookupResponse { Content = [REDACTED] }";
 }
 
+/// <summary>The model's verified answer and the values it cited, for the channel's delivery checks only.</summary>
+public sealed record AssistantPersonalAnswer(string Text, IReadOnlyList<string> Values)
+{
+    public override string ToString() => "AssistantPersonalAnswer { Content = [REDACTED] }";
+}
+
 public sealed record AssistantOperationResponse(Guid RequestId, string State, AssistantObservedProposal? Proposal,
     AssistantOperationProvenance? Provenance, string? FailureCode)
 {
+    public AssistantPersonalAnswer? PersonalAnswer { get; init; }
     public int? TurnTimeoutSeconds { get; init; }
     /// <summary>Every proposal the operation closed on, in order (assistant_proposal@2 selects up to three); the first is <see cref="Proposal"/>.</summary>
     public IReadOnlyList<AssistantObservedProposal> Proposals { get; init; } = [];

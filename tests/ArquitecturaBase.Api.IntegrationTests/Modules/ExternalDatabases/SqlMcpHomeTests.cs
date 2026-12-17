@@ -119,16 +119,18 @@ public sealed class SqlMcpHomeTests(ApiFactory factory)
         }), []);
         var proposal = await owner.ExecuteAsync(request, Ct);
         Assert.True(proposal.IsSuccess);
-        Assert.Equal(1, counter.Calls);
+        Assert.Equal(2, counter.Calls);
+        var evidence = Assert.Single(proposal.Value.Evidences);
+        Assert.Equal(count.Id, evidence.SourceId);
+        Assert.Contains("Cantidad = 2", Assert.Single(Assert.Single(evidence.Rows).Values).Value);
         var pending = Assert.IsType<AssistantReadProposal>(proposal.Value.Payload);
         Assert.True(owner.ParseOutput(count, JsonSerializer.Serialize(pending, JsonSerializerOptions.Web)).IsSuccess);
-        Assert.Null(await owner.RenderReadAsync(context with { SubjectUserId = Guid.NewGuid() }, pending, Ct));
-        Assert.Null(await owner.RenderReadAsync(context with { ChannelId = "whatsapp-manual", InteractionMode = AssistantInteractionMode.Manual }, pending, Ct));
-        Assert.Null(await owner.RenderReadAsync(context, pending with { Selection = "old" }, Ct));
-        Assert.Null(await owner.RenderReadAsync(context, pending with { Tool = "delete_record" }, Ct));
+        Assert.False(await owner.CanDeliverAsync(context with { SubjectUserId = Guid.NewGuid() }, pending, Ct));
+        Assert.False(await owner.CanDeliverAsync(context with { ChannelId = "whatsapp-manual", InteractionMode = AssistantInteractionMode.Manual }, pending, Ct));
+        Assert.False(await owner.CanDeliverAsync(context, pending with { Selection = "old" }, Ct));
+        Assert.False(await owner.CanDeliverAsync(context, pending with { Tool = "delete_record" }, Ct));
         Assert.True((await owner.ExecuteAsync(request with { ArgumentsJson = "{}" }, Ct)).IsFailure);
-        Assert.Equal(1, counter.Calls);
-        Assert.Contains("Cantidad = 2", await owner.RenderReadAsync(context, pending, Ct));
+        Assert.True(await owner.CanDeliverAsync(context, pending, Ct));
         Assert.Equal(2, counter.Calls);
     }
 

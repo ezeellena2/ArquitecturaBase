@@ -208,12 +208,13 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 context.ActorUserId != reference.SubjectUserId || context.ActorUserId != reference.ActorUserId ||
                 !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
                 capabilities.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
-            if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.ExactText) &&
-                await owner.RenderReadAsync(context, read, ct) is { } text && !string.IsNullOrWhiteSpace(text) &&
-                text.Length <= agent.Limits.MaxReplyLength)
+            if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) &&
+                operation.PersonalAnswer is { Values.Count: > 0 } answer &&
+                WhatsAppDraftedReplyPolicy.Problems(answer.Text, context.Culture, agent.Limits.MaxReplyLength, answer.Values).Count == 0 &&
+                await owner.CanDeliverAsync(context, read, ct))
             {
-                steps = [new(selected.Id, new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback,
-                    null, null, "", [selected.Capability.Id], 1, 1), text, null)];
+                steps = [new(selected.Id, new(WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback,
+                    null, null, "", [selected.Capability.Id], 1, 1), answer.Text.Trim(), null)];
                 failure = null;
             }
         }

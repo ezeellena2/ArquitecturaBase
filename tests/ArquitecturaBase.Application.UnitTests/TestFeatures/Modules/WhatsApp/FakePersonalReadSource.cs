@@ -13,8 +13,8 @@ internal sealed class FakePersonalReadSource : IAssistantPersonalReadSource
             new(["reports.read"], ["reports.read"]), new(512, 1024, 1, 5))
     ];
 
-    public Task<string?> RenderReadAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>
-        Task.FromResult<string?>(proposal.Selection == "revision" ? "People = 42" : null);
+    public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>
+        Task.FromResult(proposal.Selection == "revision");
 
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
