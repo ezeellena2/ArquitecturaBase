@@ -7,7 +7,9 @@ public static class ExternalDatabasesPermissions
 
     public const string Count = "externaldatabases.count";
 
-    public static IReadOnlyCollection<string> All { get; } = [Read, Manage, Count];
+    public const string Query = "externaldatabases.query";
+
+    public static IReadOnlyCollection<string> All { get; } = [Read, Manage, Count, Query];
 
     public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> Includes { get; } =
         new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal) { [Manage] = [Read] }.AsReadOnly();

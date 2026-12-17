@@ -24,4 +24,9 @@
   <data name="PermissionDescription.externaldatabases.count" xml:space="preserve"><value>Contar registros en la fuente publicada para el asistente, con los filtros aprobados.</value></data>
   <data name="CountAll" xml:space="preserve"><value>total general</value></data>
   <data name="CountResult" xml:space="preserve"><value>{0} ({1}) = {2:N0}</value></data>
+  <data name="Permission.externaldatabases.query" xml:space="preserve"><value>Consultar datos externos con IA</value></data>
+  <data name="PermissionDescription.externaldatabases.query" xml:space="preserve"><value>Leer los campos y filas publicados, incluidos resultados enviados al proveedor de IA y al canal personal habilitado.</value></data>
+  <data name="PartialPage" xml:space="preserve"><value>Página parcial</value></data>
+  <data name="EmptyPage" xml:space="preserve"><value>Sin registros</value></data>
+  <data name="CountValue" xml:space="preserve"><value>Cantidad = {0:N0}</value></data>
 </root>

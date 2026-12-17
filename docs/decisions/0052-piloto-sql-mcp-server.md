@@ -1,5 +1,13 @@
 # ADR 0052 · Piloto de SQL MCP Server con fuentes de lectura aprobadas
 
+## Ampliación del 17/12/2026
+
+La [publicación de lectura](../features/sql-mcp-server.md) con entidades reemplaza el límite inicial de una tabla al activar explícitamente ese modo. Requiere el permiso independiente `externaldatabases.query`. Los campos viajan al proveedor. El proceso DAB recibe solo las tablas publicadas para descubrir el catálogo y solo la tabla elegida para cada lectura o agregado. El cliente valida el vocabulario de filtros, el tamaño y la proyección de salida. Las consultas y los parámetros se resuelven en DAB.
+
+La excepción a la tanda única se limita al mismo recurso local, permiso, revisión y selección de la oferta exclusiva. No se puede continuar en otro servidor remoto ni iniciar una propuesta a partir de esas filas. En WhatsApp el usuario vinculado puede recibir una lectura propia si la instalación la habilita. La consulta se ejecuta después de elegir una única propuesta, se comprueban permisos y revisión nuevamente y el canal conserva sus límites.
+
+## Alcance inicial
+
 ## Estado
 
 Aceptada para el piloto de desarrollo de Inicio el 17/12/2026. Apagada por defecto. La salida productiva sigue sujeta a la red del [ADR 0041](0041-bases-externas-de-solo-lectura-por-tunel.md).

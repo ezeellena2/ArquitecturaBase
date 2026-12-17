@@ -27,7 +27,7 @@ internal sealed record WhatsAppAssistantReplyPlan(IReadOnlyList<WhatsAppAssistan
 /// </summary>
 internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader agents, IWhatsAppAssistantHistoryReader history,
     WhatsAppAssistantHandoffPolicy handoffs, IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests,
-    IWhatsAppMessageRepository messages, TimeProvider clock)
+    IWhatsAppMessageRepository messages, TimeProvider clock, WhatsAppAssistantCapabilityPolicy capabilities)
 {
     private static readonly AssistantCapabilityReference Reply = new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1);
     private static readonly AssistantCapabilityReference Draft = new(WhatsAppAssistantAgentCapabilitySource.DraftId, 1);
@@ -81,7 +81,8 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public static bool Handles(AssistantOperationResponse operation) =>
         operation.State == "completed" && (Proposals(operation).Any(IsAgent) || Proposals(operation).Count > 1);
 
-    public static bool IsAgent(AssistantObservedProposal proposal) => proposal.Capability == Reply || proposal.Capability == Draft;
+    public static bool IsAgent(AssistantObservedProposal proposal) => proposal.Capability == Reply || proposal.Capability == Draft ||
+        proposal.Capability == AssistantReadProposal.Reference;
 
     public static IReadOnlyList<AssistantObservedProposal> Proposals(AssistantOperationResponse operation) =>
         operation.Proposals.Count != 0 ? operation.Proposals : operation.Proposal is { } proposal ? [proposal] : [];
@@ -201,6 +202,21 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out and it hands off.
         if (proposals.Any(proposal => !IsAgent(proposal))) return HandOff(proposals.FirstOrDefault(IsAgent) ?? proposals[0], agent, context.Culture, "replyNotAllowed");
         var (steps, failure) = Check(proposals, agent, context.Culture);
+        if (proposals is [{ Payload: AssistantReadProposal read } selected] && selected.Capability == AssistantReadProposal.Reference)
+        {
+            if (context.ChannelId != "whatsapp-assistant" || reference.AttachmentMessageId is not null || context.ActorUserId != context.SubjectUserId ||
+                context.ActorUserId != reference.SubjectUserId || context.ActorUserId != reference.ActorUserId ||
+                !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
+                capabilities.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
+            if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.ExactText) &&
+                await owner.RenderReadAsync(context, read, ct) is { } text && !string.IsNullOrWhiteSpace(text) &&
+                text.Length <= agent.Limits.MaxReplyLength)
+            {
+                steps = [new(selected.Id, new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback,
+                    null, null, "", [selected.Capability.Id], 1, 1), text, null)];
+                failure = null;
+            }
+        }
         var replies = Replies(steps);
         if (failure is null && replies > 0)
         {

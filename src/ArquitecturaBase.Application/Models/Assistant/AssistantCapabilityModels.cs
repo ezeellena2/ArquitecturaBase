@@ -102,6 +102,7 @@ public sealed record AssistantExternalToolOffer(AssistantCapabilityReference Cap
     string InputSchemaJson, string RequiredPermission, string Selection)
 {
     public bool RequiresExclusiveCall { get; init; }
+    public bool AllowsSameSourceReads { get; init; }
     public override string ToString() => "AssistantExternalToolOffer { Content = [REDACTED] }";
 }
 

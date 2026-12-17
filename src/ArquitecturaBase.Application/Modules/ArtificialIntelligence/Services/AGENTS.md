@@ -6,7 +6,7 @@ Casos de uso y políticas de IA. Ver [módulo](../AGENTS.md) y [reglas de IA](..
 
 - Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
 - El aviso de cierre usa el outbox en la misma UoW (ADR 0039). Reenvía ChannelId, RequestId y ChannelConversationId. Reiterar un cierre repite el aviso.
-- Inicio sella cada oferta externa (alias, selección y permiso); el motor verifica el sello, no la combina con propuestas ni lecturas internas sensibles (tampoco en precargas y tandas) y todas van en una sola tanda (M11). La observación guarda la referencia versionada de la familia y marca la evidencia externa como no confiable.
+- Inicio sella cada oferta externa (alias, selección y permiso); el motor verifica el sello, no la combina con propuestas ni lecturas internas sensibles (tampoco en precargas y tandas) y las remotas van en una sola tanda (M11). Solo la lectura privada exclusiva puede continuar con el mismo permiso, familia y selección. La observación guarda la referencia versionada de la familia y marca la evidencia externa como no confiable.
 
 ## Referencias
 

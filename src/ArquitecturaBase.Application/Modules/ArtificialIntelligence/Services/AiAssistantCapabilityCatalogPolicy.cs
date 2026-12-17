@@ -130,7 +130,10 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             definition.RequiredPermissions.Subject.All(subjectPermissions.Contains);
         var offered = selected.Where(Admitted).ToArray();
         var preloaded = preloads.Where(Admitted).ToArray();
-        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions)
+        // A personal read is resolved by its owner only after selection. Keep every existing slot, including support.
+        var personalSlot = context.ActorUserId == context.SubjectUserId && attachment == AssistantAttachmentKind.None &&
+            context.AllowedCapabilities.Contains(AssistantReadProposal.Reference) ? 1 : 0;
+        if (offered.Count(definition => !definition.ExternalToolFamily) + context.AllowedTerminals.Count > MaximumDefinitions + personalSlot)
             return AiAssistantErrors.ToolRejected;
         var reserved = offered.Concat(preloaded).ToArray();
         var required = new AssistantPermissionRequirements(

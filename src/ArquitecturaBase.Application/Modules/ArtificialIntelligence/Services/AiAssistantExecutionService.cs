@@ -182,7 +182,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             }
             finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
             var nextRequest = context.ProviderRequest with { Continuation = response.Continuation, ToolResults = results };
-            var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope),
+            var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope, response.ToolCalls.Count == 1 ? response.ToolCalls[0].Name : null),
                 Evidences = evidences, ObservedTools = observed, Proposals = proposals, ObservedReads = reads,
                 ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [], SkippedCallIds = skipped };
             return new AiAssistantAdvanceResponse(next, null, fresh, response.Usage);
@@ -200,16 +200,19 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
     private static bool Conflicts(ToolScope current, ToolScope next) =>
         current != ToolScope.Shared && next != ToolScope.Shared && current != next;
 
-    private LlmConversationRequest WithToolScope(LlmConversationRequest request, AiAssistantExecutionContextResponse context, ToolScope scope)
+    private LlmConversationRequest WithToolScope(LlmConversationRequest request, AiAssistantExecutionContextResponse context, ToolScope scope, string? called = null)
     {
         if (context.ExternalTools.Count == 0 || scope == ToolScope.Shared) return request;
         var channel = context.ExecutionProfile!.ChannelContext;
+        // Only a private, exclusive read may continue, and only against that exact publication.
+        // Remote servers (ADR 0042) remain single-batch and cannot receive earlier results.
+        var local = context.ExternalTools.SingleOrDefault(offer => offer.Name == called &&
+            offer is { RequiresExclusiveCall: true, AllowsSameSourceReads: true });
         bool Allowed(LlmToolDefinition tool)
         {
-            // M11 (ADR 0042): external tools answer in a single batch per turn. Once the model saw an external result, no external
-            // tool is offered again, of that connection or another, so an untrusted result cannot send data or the question to a
-            // server. The calls of one batch were chosen together, before any result.
-            if (context.ExternalTools.Any(offer => offer.Name == tool.Name)) return false;
+            if (context.ExternalTools.SingleOrDefault(offer => offer.Name == tool.Name) is { } next)
+                return scope == ToolScope.External && local is not null && next is { RequiresExclusiveCall: true, AllowsSameSourceReads: true } &&
+                    local.Capability == next.Capability && local.Selection == next.Selection && local.RequiredPermission == next.RequiredPermission;
             if (scope != ToolScope.External) return true;
             if (tool.Name == "assistant_proposal") return false;
             var reference = channel.AllowedCapabilities.SingleOrDefault(reference => reference.Id == tool.Name);

@@ -1,5 +1,7 @@
 # Inteligencia artificial: configuración y motor por canales
 
+Para consultas a bases externas y la excepción a la tanda única de servidores remotos, consultá [SQL MCP Server](sql-mcp-server.md).
+
 Cada instalación es independiente y tiene una conexión compartida, en Administración → Configuración → Inteligencia artificial (`/configuracion/ia`). Información del negocio es un editor aparte (`/configuracion/negocio`) e Inicio (`/`) admite consultas explícitas y privadas. Guardar configuración o hechos nunca genera, y la conexión no activa sugerencias, bot, contactos ni plantillas. Cada instalación elige su proveedor y su modelo de texto ([ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md)): OpenAI, Anthropic/Claude, Google Gemini API, DeepSeek, Alibaba Cloud Model Studio (los modelos Qwen) o un servicio compatible con la API de OpenAI, cada uno por su API y con la clave de la empresa; una sesión de Codex no es una credencial del producto. La UI (cachés, borradores, cooldowns) sigue `ArquitecturaBaseFront/src/features/artificial-intelligence/AGENTS.md`; claves, límites técnicos y runbook, [configurar IA](../guides/configurar-ia.md).
 
 ## Espera, cancelación y recuperación

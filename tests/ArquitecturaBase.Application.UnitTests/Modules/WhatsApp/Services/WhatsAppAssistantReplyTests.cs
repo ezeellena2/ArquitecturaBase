@@ -15,6 +15,34 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// </summary>
 public sealed class WhatsAppAssistantReplyTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_linked_employee_can_receive_a_count_and_the_owner_renders_the_number(bool revoke)
+    {
+        var arranged = await BuildAsync();
+        var context = arranged.Host.Context;
+        context.Agents.Agent = Agent();
+        var owner = new FakePersonalReadSource();
+        context.Sources.Add(owner);
+        var report = AssistantReadProposal.Reference;
+        var denied = await context.Policy.CaptureAsync(context.Contact, null, Ct);
+        Assert.DoesNotContain(report, denied.Value.Context.AllowedCapabilities);
+        context.Permissions.Permissions[context.Subject.Id] = ["reports.read"];
+        var allowed = await context.Policy.CaptureAsync(context.Contact, null, Ct);
+        Assert.Contains(report, allowed.Value.Context.AllowedCapabilities);
+        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.WithDocument(allowed.Value.Context).AllowedCapabilities);
+        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.ForDocument(allowed.Value.Context, true).AllowedCapabilities);
+        Assert.DoesNotContain(report, (await context.Policy.CaptureAsync(context.Contact, null, Ct, spreadsheet: true)).Value.Context.AllowedCapabilities);
+        context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+        var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);
+        if (revoke) context.Permissions.Permissions[context.Subject.Id] = [];
+        await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id,
+            new AssistantReadProposal("revision", "aggregate_records", "{}"));
+        if (revoke) Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == "People = 42");
+        else Assert.Equal("People = 42", Assert.Single(arranged.Host.Conversation.Outgoing).Body);
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly Guid Hours = Guid.Parse("018f0000-0000-7000-8000-000000000101");
     private static readonly Guid Person = Guid.Parse("018f0000-0000-7000-8000-000000000102");

@@ -1,5 +1,7 @@
 # Assistant: contratos neutrales del motor
 
+`AllowsSameSourceReads` permite reutilizar una publicación exclusiva solo dentro del mismo turno. `AssistantReadProposal` conserva la operación y su sello, sin destinatario.
+
 `HomeOfferEnabled` permite registrar un lector antes de ofrecerlo. Una oferta con `RequiresExclusiveCall` se rechaza junto con toda su tanda si hay más de una llamada.
 
 Contexto de servidor con Actor/Subject explícitos, requisitos separados sin herencia, capacidades Read/Proposal versionadas y codec/payload tipado del dueño. Los requisitos efectivos se sellan y se revalidan para cada identidad; el modelo no elige identidad, permisos, cultura, SQL o URL. Sin efectos/UoW. No referencia módulos opcionales. Todo contenido privado redacta ToString (`NeutralModelRedactionTests`, con sus excepciones justificadas). `OfferedInHome` es la decisión del dueño de que Inicio, la conversación propia sin Subject, pueda ofrecer una capacidad.
