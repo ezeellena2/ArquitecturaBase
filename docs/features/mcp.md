@@ -40,6 +40,9 @@ paginar. Varias llamadas en la misma tanda sólo se dan con Gemini o Chat Comple
 
 ## Configuración y prueba local
 
+- Al abrir una conexión, el cliente resuelve el nombre una vez y comprueba todas las direcciones. Si alguna está
+  bloqueada, rechaza el destino completo. Si falla el socket de una dirección pública, intenta la siguiente de esa
+  lista dentro del mismo plazo. El cliente no repite el pedido HTTP ni la operación MCP.
 - `Mcp:MaxEnabledTools` admite de 1 a 4, con 4 por defecto. Cuenta las herramientas habilitadas en la instalación.
   Al bajar el tope, Inicio deja de ofrecerlas mientras la cantidad habilitada supere el nuevo máximo.
 - `Mcp:TimeoutSeconds` admite de 5 a 15, con 10 por defecto. El transporte lee hasta 256 KB por respuesta

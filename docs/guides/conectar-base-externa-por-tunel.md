@@ -202,7 +202,25 @@ codificados en Base64). Entrá a **Administración › Configuración › Bases 
 
 ---
 
-## 7. Qué pasa si se corta internet en la oficina del servidor externo
+## 7. Cómo verificar el recorrido de una consulta
+
+Hacé la comprobación desde el entorno del proceso que abre SQL. En la misma réplica, los contenedores de la
+Container App comparten el acceso local. Otra Container App tiene su propio `127.0.0.1`, incluso en el mismo
+entorno de Azure. Si un servicio independiente abre SQL, necesita una ruta habilitada desde su propia réplica.
+La provisión de la API solo configura la plantilla de esa aplicación. No publiques el puerto TCP para compartirlo.
+
+| Control | Qué confirma | Qué falta comprobar |
+|---|---|---|
+| Revisión con tráfico y réplica lista | El contenedor de la API y el del túnel iniciaron. | Que el proceso escuche donde apunta el consumidor. |
+| Argumentos `access tcp`, escucha local y referencias de los dos secretos | El cliente usa la ruta y el puerto previstos. Revisá el inicio del proceso sin copiar destinos ni credenciales al informe. | La autorización de Access, el conector de la oficina y la llegada a SQL. |
+| **Probar conexión** desde Bases externas | Con la salida de red restringida, valida desde la API el destino de esa revisión, el certificado, el ingreso y los permisos efectivos de lectura. | La conectividad de otro consumidor, su identidad y la exactitud de una consulta de negocio. |
+| Consulta del consumidor final | Una lectura permitida devuelve el mismo dato que el ERP con igual filtro, unidad y período. | Probar revocación y caída en laboratorio, sin interrumpir el servicio real. |
+
+Para un servidor MCP que consulta SQL, verificá también el resultado de la herramienta. El descubrimiento puede
+seguir funcionando con SQL caído y una llamada puede devolver HTTP 200 con `isError: true`. No interpretes
+ninguno de esos casos como una consulta satisfactoria ni como un saldo de cero.
+
+## 8. Qué pasa si se corta internet en la oficina del servidor externo
 
 - El resto de la aplicación en Azure (ingreso, administración, formularios locales, soporte, ARCA, WhatsApp) **sigue funcionando normal**: ningún arranque ni health check general de la Container App depende de la base externa.
 - Las consultas en vivo hacia esa conexión cortan al cumplirse `CommandTimeoutSeconds` (`5–10 s`) con el error controlado `ExternalDatabases.Connection.Unavailable` sin bloquear hilos ni afectar otras conexiones activas.
