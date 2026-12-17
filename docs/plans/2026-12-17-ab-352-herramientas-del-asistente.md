@@ -8,8 +8,10 @@ El motor de IA usa la conexión verificada de [Bases externas](../features/bases
 - [x] Ejecutar en el motor compartido y componer el resultado localmente. Conservar las preguntas en las repreguntas sin enviar las filas al proveedor.
 - [x] Restringir WhatsApp a la cuenta vinculada y volver a verificar permiso y conexión antes de la entrega. Ocultar el resultado en la bandeja.
 - [x] Comparar con un conteo SQL directo en un host de integración con el proveedor OpenRouter y la base real en ambos contextos. Verificar repregunta sin filas, bandeja, permisos revocados, formularios y catálogos con pruebas controladas.
-- [ ] Validar en producción con el proveedor de IA activo y la cuenta vinculada.
-- [ ] Desplegar el paquete validado. Verificar una consulta y una repregunta en la instalación y una respuesta recibida en el teléfono.
+- [x] Validar en producción con OpenAI, la cuenta vinculada y permisos separados. El rol Admin recibió «Consultar datos de la empresa» y User conservó formularios y catálogos sin acceso a la base.
+- [x] Desplegar el paquete de Dev `50163200619` en la corrida `50176614418`. El conteo directo coincidió con la respuesta de Inicio, una repregunta sin nombrar la tabla y el mensaje recibido por WhatsApp. La bandeja ocultó el resultado.
+
+Verificación del 17/12/2026. Compilación limpia, 9.466 pruebas unitarias, 296 de arquitectura y 236 integraciones seleccionadas. La suite de Dev completó los 17 trabajos. La comprobación real cubrió un conteo de registros. La precisión de otros indicadores depende de la estructura y de la interpretación de la pregunta.
 
 ## Funciones independientes de las consultas SQL
 
