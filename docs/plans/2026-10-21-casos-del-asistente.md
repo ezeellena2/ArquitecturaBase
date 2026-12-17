@@ -217,7 +217,7 @@ Quedan dos cosas, que se deciden junto con ese circuito:
 
 ## Consultas a la base de la empresa (CQ), 2026-12-13
 
-**Prioridad del 17/12.** Continuar el [piloto SQL MCP Server](#piloto-sql-mcp-server) en Inicio. CQ-E0 a CQ-E3 describen la alternativa de lecturas definidas. Evitar implementar ambos recorridos para la misma consulta. Para extender el piloto a WhatsApp, resolver primero el alcance y las [pruebas del canal](#límites-entre-conversación-y-consultas-externas).
+**Prioridad inicial del 17/12.** Continuar el [piloto SQL MCP Server](#piloto-sql-mcp-server) en Inicio. CQ-E0 a CQ-E3 describen la alternativa de lecturas definidas. Evitar implementar ambos recorridos para la misma consulta. Para extender el piloto a WhatsApp, resolver primero el alcance y las [pruebas del canal](#límites-entre-conversación-y-consultas-externas). El [plan de herramientas visuales y publicación MCP](#herramientas-visuales-y-publicación-mcp) actualiza esta secuencia a partir del piloto ya ampliado.
 
 **Qué resuelve.** Que el asistente conteste en vivo con datos del ERP de la empresa: «¿cuánto stock hay de este artículo?»,
 «¿qué pedidos abiertos tiene este cliente?». Estos datos se leen en el momento y no se copian. Para copiar una lista está el
@@ -343,6 +343,167 @@ eso pasa a alternar entre familias, una oferta de cada una por vuelta. Contado e
 - [ ] Ejecutar desde la raíz `dotnet build ArquitecturaBase.slnx`, los unitarios y ArchitectureTests completos y la integración afectada. Para el corte de SQL usar `dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class "ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases.ExternalDatabaseSqlServerTests"`. Cierre con cero advertencias, resultados documentados y permisos revocados sin entrega de datos. Separar commits de publicación y ejecución.
 
 **Salida y reversión.** Para el primer corte, autorizar solo el caso simple que iguala SQL y bloquea accesos fuera del alcance. Si cambia el catálogo o falla una verificación, pausar la fuente y retirar su oferta. No poner en producción los cruces del laboratorio, WhatsApp ni las cuatro respuestas comerciales por haber completado la demostración.
+
+## Herramientas visuales y publicación MCP
+
+**Plan de desarrollo del 17/12/2026 · Propuesta sin implementar.** Ampliación de CQ (AB-352). El objetivo es que un administrador convierta una conexión verificada en herramientas de lectura, las pruebe sin código y elija cuáles ofrece en Inicio, WhatsApp y servidores MCP por URL. Una herramienta nueva se publica como configuración de la instalación, sin recompilar ni desplegar. El administrador puede construirla a mano aunque la IA esté apagada.
+
+**Primera entrega útil.** Desde Bases externas crear «Contar clientes por zona» y «Stock de un artículo por depósito», cotejar el resultado con una referencia, habilitarlas en Inicio y conectar Codex por OAuth a un servidor de prueba. Cambiar la descripción y retirar una herramienta sin reiniciar la API. Otra persona con menos permisos debe descubrir menos herramientas y tampoco poder llamar a las ocultas por nombre. WhatsApp conserva su piloto hasta superar las pruebas específicas del canal.
+
+**Arquitectura propuesta.** Un catálogo versionado en PostgreSQL, un ejecutor de lecturas de Bases externas y dos formas de usarlo. Los canales internos usan el mecanismo de capacidades. Un servidor Streamable HTTP ofrece varias publicaciones lógicas a clientes externos. Ambos caminos validan las mismas definiciones y permisos. .NET 10, EF Core, SQL Server por túnel, DAB privado por stdio, OpenIddict, React y TypeScript. Implementar por cortes con la guía `executing-plans` y [validar un cambio](../guides/validar-un-cambio.md).
+
+### Punto de partida y alcance
+
+| Existe al planificar | Qué conservar y qué falta |
+| --- | --- |
+| [Bases externas](../features/bases-externas.md) | Conexión, credencial protegida, prueba de solo lectura, revisión, política de destino, túnel y certificado fijado. Añadir descubrimiento a demanda y aprobación visual de fuentes. Verificar la vigencia de 24 horas y la restricción de salida de red de AB-357 antes de ampliar producción. |
+| [SQL MCP](../features/sql-mcp-server.md) y [ADR 0052](../decisions/0052-piloto-sql-mcp-server.md) | Desde `a0d7ae68c` hay exploración de campos publicados, filas, agregados, repreguntas y varias lecturas sobre la misma publicación en Inicio y para el empleado vinculado en WhatsApp. Mantener también el conteo inicial. Hoy se configura por instalación. El proceso DAB es privado y carece de autenticación para terceros. |
+| [Conexiones MCP](../features/mcp.md) | Consume servidores remotos. Mantener su dirección, permisos, políticas y límite de una tanda. Crear una pantalla diferenciada «Servidores MCP» para publicar operaciones locales. Excluir la reexportación de herramientas remotas. |
+| [Identidad](../features/identidad.md) y [administración](../features/administracion.md) | Reutilizar cuentas, roles, permisos efectivos y OpenIddict. Faltan registro de clientes MCP, autorización por recurso, consentimiento, descubrimiento y revocación comprobada de ese acceso. |
+| [IA](../features/inteligencia-artificial.md) | OpenRouter ya usa Chat Completions. Conservar catálogo, perfil, medición, costos y adaptadores directos. La conexión activa se determina en cada instalación. El servidor MCP responde a Codex sin invocar a otro modelo. |
+
+**Cómo se integra con lo pendiente.** Este orden actualiza la prioridad anterior del piloto y desglosa CQ-E0 a CQ-E3. Tomar CQ1-A como propuesta de interfaz. Compartir con [BX-E1](2026-10-21-catalogos-con-origenes-externos.md#origen-base-externa-bx-2026-12-13) la definición de fuente y la validación del [ADR 0047 en propuesta](../decisions/0047-lecturas-definidas-sobre-bases-externas.md). Coordinar su contrato antes de crear tablas. BX conserva la copia de listas. Este plan cubre consultas en vivo. El permiso de consulta y la publicación por canal se resuelven aquí. CQ2 para clientes externos de WhatsApp sigue pendiente y separado del empleado vinculado.
+
+**Decisiones de arquitectura que exige el primer corte.** Actualizar el alcance propuesto del ADR 0047 para que las operaciones compatibles se traduzcan a DAB. Reservar el constructor SQL de BX para los usos justificados de BX. Documentar en un ADR la publicación remota, el límite entre módulos y el recorrido de autorización antes de abrir rutas. Mantener vigentes las restricciones del [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md) y del [ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md). Una capacidad que el adaptador no soporte se muestra como no disponible. Nunca se reintenta con SQL libre.
+
+### Contrato del diseñador y del ejecutor
+
+| Pantalla | Decisión del administrador | Resultado persistido |
+| --- | --- | --- |
+| Bases externas → Modelo de datos | Elegir conexión, esquema, tabla o vista, clave, campos, tipo, significado, unidad, moneda, sensibilidad y qué representa una fila. | Fuente aprobada con revisión de la conexión y huella de la proyección. Las columnas nuevas quedan excluidas. |
+| Herramientas de IA → Nueva | Definir nombre estable, descripción, listado, conteo o agregado, medida, agrupación, orden, tope, parámetros tipados con obligatoriedad, condiciones fijas y campos de salida. | Borrador editable y esquema de entrada y salida generado. Permiso por consulta del catálogo activo. Cambiar una condición invalida la prueba. |
+| Probar | Elegir argumentos de ejemplo, ver etiquetas, filas, unidades, advertencias y el contrato que recibirá el consumidor. Comparar con el informe del sistema de origen. | Constancia de prueba por revisión, usuario y fecha. Nunca guardar la muestra en la definición. |
+| Servidores MCP | Crear nombre y ruta estable, elegir herramientas y revisiones, previsualizar el catálogo por permiso, publicar, pausar o volver a una revisión. Inicio y WhatsApp se habilitan por separado. | Publicación con servidor, canales y herramientas autorizadas. Un mismo recurso lógico puede compartir una herramienta con otras publicaciones sin copiar su definición. |
+
+**Ejemplo sintético de una definición guardada.** Los nombres comerciales apuntan a identificadores aprobados. El cliente solo envía `{"articulo":10}`. La unidad es parte de la medida aprobada. Si no está definida, el diseñador bloquea la suma.
+
+```json
+{
+  "name": "stock_por_deposito",
+  "description": "Consultá las existencias de un artículo por depósito en kilos.",
+  "source": "existencias",
+  "sourceRevision": 3,
+  "inputs": [{ "name": "articulo", "type": "integer", "required": true }],
+  "filters": [{ "field": "producto", "operator": "eq", "input": "articulo" }],
+  "operation": "sum",
+  "measure": "peso_neto_kg",
+  "groupBy": ["deposito"],
+  "order": ["deposito"],
+  "limit": 10,
+  "output": ["deposito", "peso_neto_kg"]
+}
+```
+
+**Caso de aceptación reproducible.** Cargar en la fuente sintética el artículo 10 con 700 y 500 kg en Norte y 840 kg en Sur, y el 11 con 900 kg en Norte. La prueba y los consumidores autorizados deben devolver dos grupos, Norte 1.200 kg y Sur 840 kg. El total de referencia es 2.040 kg. No sumar páginas incompletas. Probar también ausencia de filas, cero explícito, medida nula, otra unidad, parámetro de texto, propiedad extra y depósito fuera del alcance. Rechazar el parámetro inválido antes de abrir SQL. Si la unidad es heterogénea, exigir agrupación compatible o bloquear la operación.
+
+**Reglas de ejecución.**
+
+1. Resolver instalación, actor, canal, publicación y revisión en el servidor. Cruzar permiso de canal, permiso de consulta, habilitación de herramienta y alcance de filas. Separar administrar la conexión, diseñar, probar con datos, publicar y ejecutar. Ninguna de esas operaciones otorga automáticamente las demás. En la primera entrega admitir únicamente fuentes cuyas filas completas pueda ver cada usuario autorizado, incluidos los agregados. Excluir del editor, las pruebas, Inicio, WhatsApp y el servidor MCP cualquier origen que necesite restringir filas por usuario hasta que el propio origen imponga esa política y se verifique con dos identidades distintas.
+2. Validar contra un esquema cerrado. Combinar mediante `AND` las condiciones obligatorias del servidor, los filtros fijos y los parámetros admitidos. Estos filtros y la clave del vínculo son controles adicionales a la política del origen. Una entrada opcional ausente solo elimina su propio filtro. El solicitante nunca elige conexión, identidad, columnas, expresiones, destino ni límite. Generar la consulta desde identificadores aprobados y valores tipados, sin interpolar texto recibido.
+3. Comprobar permisos actuales, vigencia, firma de la selección y metadatos al ejecutar. Leer fuera de la transacción de PostgreSQL. Acotar tiempo, bytes, concurrencia, filas y grupos. Devolver datos estructurados, unidad, alcance, indicación de resultado incompleto y referencia de evidencia. Distinguir cero, sin coincidencias, dato desconocido y fuente no disponible. Tratar todo texto de la fuente como dato sin autoridad.
+4. Revalidar antes de entregar, con una lectura de permisos fresca incluso si el servicio memoizó el resultado en el mismo pedido. No repetir SQL para entregar. Si cambia una revisión o se revoca un permiso durante la ejecución, descartar la salida. Auditar actor, canal, cliente, identificadores de revisión, duración, cantidad y clase de resultado sin filas, parámetros sensibles, mensajes ni secretos.
+
+### Secuencia de implementación
+
+Cada casilla corresponde a una comprobación o cambio revisable. Primero escribir el caso rojo, ejecutar la prueba focal, implementar y repetirla en verde. Registrar resultado y commit chico en español por corte. Los nombres de archivos nuevos son propuestas. En las rutas abreviadas, `Application/`, `Api/`, `Domain/` e `Infrastructure/` parten de `src/ArquitecturaBase.<capa>/Modules/ExternalDatabases/`, `IT/` de `tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/` y `Front/` de `../ArquitecturaBaseFront/src/features/external-databases/`.
+
+#### MCP-0 · Proteger el piloto y acordar el primer recorrido
+
+- [ ] Inventariar en el registro privado de la instalación piloto la revisión desplegada, conexión, tablas y campos aprobados, permisos, canales, proveedor y modelo, presupuestos, estado de la prueba, certificado y versión de DAB. Contrastar con la publicación de nueve tablas del 17/12. Conservar la configuración previa para volver atrás. En la plantilla usar solo equivalentes ficticios.
+- [ ] Ampliar `harnesses/sql-mcp/cases.json`, `fixture.sql` y `verify.ps1` con el ejemplo anterior, conteo por zona y vendedor, una búsqueda por código seguida de existencia por depósito y una repregunta. Contrastarlos con SQL de referencia independiente. Mantener la expectativa fuera del mensaje del modelo. Probar específicamente que dos columnas de cantidad parecidas no autorizan a inferir «unidades».
+- [ ] En `IT/SqlMcpHomeTests.cs` y `tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AiAssistantExecutionServiceTests.cs` fijar el caso observado de lectura exitosa y fallo `Ai.Assistant.LimitExceeded` al volver al proveedor en WhatsApp. Separar duración, tamaño, pasos, herramientas, consumo y causa de cierre con dobles deterministas. Confirmar la causa en evidencia privada antes de modificar límites. Exigir una única salida válida o derivación controlada, sin cifras inventadas ni reejecución.
+- [ ] Dibujar modelo, editor con vista previa, servidor y consentimiento antes de programar UI. Revisar con los [tableros de Bases externas](../../../ArquitecturaBaseFront/docs/design/bases-externas.md) y [MCP](../../../ArquitecturaBaseFront/docs/design/conexiones-mcp.md). Mostrar conflicto, revocación, fuente vencida y datos que saldrán al destinatario. Registrar las decisiones de ADR indicadas arriba.
+
+**Salida.** Referencia repetible y límites documentados. Ningún cambio de configuración de la instalación por preparar esta etapa.
+
+#### MCP-1 · Descubrir y aprobar fuentes
+
+- [ ] Extender `IT/ExternalDatabaseSqlServerTests.cs` para negar objetos sin lectura efectiva, tipos incompatibles, vista sin clave comprobable, prueba vencida, cambio de tipo y certificado distinto. Incluir una columna nueva que debe permanecer oculta. Confirmar que descubrir no devuelve filas de negocio. Probar dos identidades con filas disjuntas y una credencial compartida sin aislamiento. En este último caso rechazar la aprobación de la fuente restringida incluso cuando el editor proponga filtrar por titular.
+- [ ] Implementar en `Infrastructure/Sql/ExternalDatabaseSchemaReader.cs` la lectura acotada y paginada de metadatos bajo la política SQL actual. En `Application/Services/ExternalDatabaseService.cs` exponerla por el puerto del módulo. Reutilizar la definición común BX-E1. Probar con DAB cada tipo y vista antes de ofrecerlos.
+- [ ] Guardar la proyección aprobada y la revisión en `Domain/ExternalDatabaseRead.cs` y `Infrastructure/Persistence/Configurations/ExternalDatabaseReadConfiguration.cs`. Agregar migración según [la guía](../guides/migracion.md), con el modelo EF presente aunque el módulo esté apagado. Invalidar la aprobación si cambia un campo usado, el destino o la credencial. Bloquear la baja con dependencias activas.
+- [ ] Ampliar `Api/Controllers/ExternalDatabasesController.cs`, `Front/api/externalDatabases.ts` y `Front/pages/ExternalDatabasesPage.tsx`. Agregar explorador con selección explícita y prueba de dos administradores editando la misma revisión. El segundo obtiene 409 y conserva su borrador.
+
+**Salida.** Se puede elegir una fuente verificable sin editar configuración del host ni publicar datos al asistente.
+
+#### MCP-2 · Crear, probar y versionar herramientas
+
+- [ ] Crear `tests/ArquitecturaBase.Application.UnitTests/Modules/ExternalDatabases/ToolDefinitionTests.cs`. Cubrir nombres duplicados, palabras reservadas del asistente, tipos y valores fuera de rango, campos ocultos, filtros fijos, límite de diez, inyección en filtros, monedas mixtas y grupos truncados. Verificar equivalencia entre el esquema mostrado y el validador.
+- [ ] Implementar `Domain/ExternalToolDefinition.cs`, `Application/Services/ExternalToolService.cs` y repositorio, lector y configuración EF del módulo. Separar borrador mutable de versiones publicadas inmutables. Hacer única la combinación servidor y nombre. Usar `IUnitOfWork` y revisión esperada para publicar solo lo probado. Una prueba obsoleta o fallida deja intacta la versión vigente.
+- [ ] En `Application/Models/SqlMcpQuery.cs` y `Application/Services/ExternalToolExecutionService.cs` traducir la definición validada a `read_records` o `aggregate_records` por `ISqlMcpReader`. Reutilizar `Infrastructure/Sql/SqlMcpCounter.cs` y sus controles. Comprobar con `IT/ExternalToolExecutionTests.cs` el agregado, la proyección de salida y el orden soportado. Si DAB solo permite dirección de orden en grupos, ordenar la página completa en el ejecutor y marcar cualquier recorte antes de presentarla.
+- [ ] Registrar permisos siguiendo [permiso nuevo](../guides/permiso-nuevo.md). Implementar `Api/Controllers/ExternalToolsController.cs` con contratos MVC para listar, guardar borrador, probar, publicar, pausar y consultar revisiones bajo `api/external-tools`. La prueba usa el mismo ejecutor, permiso y alcance del operador, sin pasar por el modelo. Contrastar 401, 403, 409, límites y auditoría sin contenido.
+- [ ] Crear `Front/pages/ExternalToolsPage.tsx`, `Front/components/ExternalToolEditor.tsx` y sus pruebas. Parametrizar listas, conteos y agregados admitidos sin texto SQL. Mostrar contrato, valores ficticios, resultado real solo al probar con permiso, advertencias y canales. Confirmar que el editor descarta la prueba al cambiar la entrada y que el servidor lo exige aunque se omita la pantalla.
+
+**Salida.** Crear ambas herramientas del primer recorrido desde cero, sin cambio de código por herramienta. Una revisión nueva se puede pausar o reemplazar por la anterior después de revalidarla.
+
+#### MCP-3 · Integrar Inicio y migrar por consulta
+
+- [ ] En `IT/SqlMcpHomeTests.cs` y `IT/SqlMcpCountTests.cs` mantener el conteo original y la exploración. Repetir la matriz de [consultas externas](#límites-entre-conversación-y-consultas-externas) con revisión cambiada, adjunto, inyección en una fila, revocación y mezcla con MCP remoto. Verificar varias lecturas secuenciales solo dentro de la misma selección autorizada.
+- [ ] Adaptar `Application/Channels/SqlMcpCapabilitySource.cs` y `Application/Models/SqlMcpCatalog.cs` para ofrecer alias de las definiciones publicadas. Respetar el cupo compartido de cuatro externas y dieciséis definiciones totales incluidos los cierres en `src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/Services/AiAssistantCapabilityCatalogPolicy.cs`. Probar la petición final serializada con todos los módulos. Si sobran herramientas, filtrar por permiso y prioridad estable antes de sellar, mostrar cuáles quedaron fuera y preservar las terminales. El cliente MCP externo puede paginar su catálogo por separado.
+- [ ] Crear importación explícita de `ExternalDatabases:SqlMcp` a borradores locales con diferencias de esquema, sin copiar credenciales ni asumir medidas o relaciones. Mantener el origen actual hasta verificar cada reemplazo. Elegir por publicación y canal una sola oferta para cada caso. Si la exploración general permite eludir una restricción de la herramienta, retirarla para ese público antes de habilitar el caso.
+- [ ] Repetir el ejemplo en Inicio con perfil de conversación simulado. Probar una segunda pregunta que requiere evidencia nueva, una lectura parcial y un modelo sin herramientas. Desplegar primero lectores de versiones selladas con oferta apagada y comprobar turnos antiguos antes de activar la nueva versión (I4).
+
+**Salida.** El resultado del editor coincide con Inicio. No se duplican consultas en un turno ni se pierde el historial anterior.
+
+#### MCP-4 · Publicar un servidor para Codex
+
+- [ ] Probar en `IT/McpPublicationTests.cs` dos servidores lógicos dentro de la misma instalación, permisos distintos y una segunda instalación independiente. Una herramienta compartida conserva su identidad y versión. Un token del primer recurso no accede al segundo. Cubrir acceso directo por nombre, publicación pausada, cambio entre descubrimiento y llamada y permiso revocado durante SQL.
+- [ ] Crear `Domain/McpPublication.cs`, `Application/Services/McpPublicationService.cs`, su persistencia y `Api/Controllers/McpPublicationsController.cs` para administración bajo `api/mcp-publications`. Crear `Front/pages/McpPublicationsPage.tsx` con ruta única, selector de revisiones, permisos, prueba de visibilidad, copiar URL, pausar y revertir. Cambios atómicos y auditoría de publicación. Rutas estables por instalación como `/mcp/comercial`.
+- [ ] Antes de exponer el transporte, ampliar `tests/ArquitecturaBase.Api.IntegrationTests/Auth/OpenIddictServerTests.cs`, `src/ArquitecturaBase.Infrastructure/Identity/OpenIddict/OpenIddictRegistration.cs` y `src/ArquitecturaBase.Api/Authentication/OpenIdPrincipalFactory.cs`. Resolver con las extensiones del host la [autorización MCP](https://modelcontextprotocol.io/specification/latest/basic/authorization). Exigir descubrimiento de recurso protegido y emisor, código con PKCE S256, redirecciones validadas, consentimiento explícito, recurso y audiencia exactos, alcance de lectura, expiración y revocación. Probar que la sesión web y el token normal de la API no conceden acceso MCP y viceversa. Mantener la identidad del núcleo independiente del módulo.
+- [ ] Probar primero un cliente registrado explícitamente. Para conectar pegando solo la URL como en el MCP de referencia, probar con Codex el registro dinámico restringido de clientes públicos, límites de alta y redirecciones loopback válidas. Confirmar cancelación, renovación y revocación sin afectar al cliente web. No dar por terminado el flujo de URL hasta probarlo con un perfil limpio. Documentar los requisitos de cada cliente adicional.
+- [ ] Implementar en `Api/Controllers/McpServerController.cs` el borde de protocolo propio, separado del CRUD, con servicios de Application. Evaluar el SDK de C# en el ADR y probar la versión negociada con el cliente. Cubrir inicio, notificaciones, [descubrimiento y ejecución](https://modelcontextprotocol.io/specification/latest/server/tools), cursores ligados a usuario y revisión, errores de protocolo, tipo de contenido, origen, límites y cancelación. Evitar capturar la ruta con la SPA. Aplicar [prefijo de backend](../guides/prefijo-de-backend.md), inventario de rutas y pruebas del proxy. Las llamadas resuelven la definición vigente y su contrato. Un cambio incompatible exige nombre nuevo o retirar el anterior.
+- [ ] En Dev conectar Codex por HTTPS, autorizar, listar, llamar con datos sintéticos y repetir tras pausar y revocar. Comprobar con contadores que no se invoca a OpenRouter, OpenAI ni otro proveedor desde el servidor. Avisar que el cliente autorizado recibe el resultado y puede compartirlo con su propio proveedor. Registrar matriz de clientes y versiones realmente probadas.
+
+**Salida del primer recorrido.** Publicar y retirar desde pantalla sin despliegue. Un operador puede usar las dos consultas según sus permisos y se rechazan las llamadas no autorizadas antes de leer. Mantener apagada la exposición remota en otras instalaciones.
+
+#### MCP-5 · WhatsApp con autorización propia
+
+- [ ] Sobre `Application/Channels/SqlMcpCapabilitySource.cs` y las pruebas de integración de `tests/ArquitecturaBase.Api.IntegrationTests/Modules/WhatsApp/`, repetir el piloto de empleado vinculado con canal automático, mismo actor y titular, permiso de lectura vigente, sin adjunto y con oferta habilitada expresamente. Mantener apagadas las nuevas herramientas por defecto.
+- [ ] Verificar que un cambio a atención manual, un mensaje más reciente, una desvinculación o una herramienta retirada antes del envío impidan entregar evidencia vieja. Probar el peor catálogo con formularios y soporte, el límite 16/17, el tiempo de vuelta al proveedor y la entrega única. Aplicar los controles compartidos con la [conversación natural](#conversación-natural-e-intervención-humana), sin duplicar colas ni reintentos.
+- [ ] Probar con dobles de Meta y del modelo. Dejar separada la prueba real iniciada por un titular autorizado en un entorno aprobado. Para permitir consultas de clientes sobre sus propios datos, resolver CQ2 y su ADR, exigir el vínculo verificado y probar dos titulares cruzados. Hasta entonces denegar ese público.
+
+**Salida.** Mismo cálculo que en el editor, respuesta conversacional sustentada y cero entregas a un destinatario no autorizado. La habilitación de Inicio o Codex no cambia WhatsApp.
+
+#### MCP-6 · Crear borradores en lenguaje natural con OpenRouter y proveedores directos
+
+- [ ] Implementar en `Front/components/ExternalToolEditor.tsx` la opción «Proponer con IA». Mostrar proveedor, modelo, metadatos que saldrán y una vista de diferencias. Pedir, por ejemplo, «Contá los clientes por zona y permitime filtrar por vendedor». Si hay dos medidas posibles, pedir aclaración. Permitir completar a mano cuando la IA esté deshabilitada o falle.
+- [ ] Reutilizar los contratos neutrales de IA y el adaptador `src/ArquitecturaBase.Infrastructure/Modules/ArtificialIntelligence/Providers/ChatCompletions/ChatCompletionsConversationClient.cs` para OpenRouter. Revisar la dependencia opcional mediante un puerto de Application con implementación apagada. Seleccionar la conexión y el perfil calificado de la instalación, conservar proveedores directos y separar credenciales y consumos de Dev y cada empresa. Verificar compatibilidad real del modelo con herramientas, esquema y cierre. No cambiar de proveedor automáticamente ante un error.
+- [ ] Enviar solo el pedido revisado y los alias, tipos y operaciones aprobados necesarios. Excluir muestras, secretos y cadenas de conexión. Validar una propuesta estructurada con el mismo validador del diseñador. Impedir SQL, URL, permisos, publicación, ejecución y campos desconocidos desde la respuesta del modelo. Guardar únicamente como borrador tras revisión del operador. Exigir prueba y publicación explícitas.
+- [ ] Con dobles de Chat Completions y del proveedor directo probar ambigüedad, contenido malicioso, respuesta inválida, modelo incompatible, falta de saldo, timeout, 429 y cancelación. Contabilizar llamadas, tokens y costo por instalación en Consumo. Distinguir estimación de costo de gasto acreditado por proveedor. Calificar en Dev con metadatos sintéticos y presupuesto aprobado antes de habilitar inferencia real.
+
+**Salida.** La propuesta produce el mismo contrato que el editor manual. El modelo carece de autoridad para ampliar acceso. Sin saldo sigue operativo el camino manual y la ejecución MCP externa.
+
+#### MCP-7 · Ampliaciones independientes después del primer recorrido
+
+| Orden | Trabajo y archivos de partida | Condición de aceptación |
+| --- | --- | --- |
+| 7A | [ ] En el editor y `Application/Models/SqlMcpQuery.cs` añadir medidas calculadas con operadores cerrados, precisión y división por cero definidas. Para cruces, empezar con vistas verificadas. Antes de relaciones visuales, ampliar el ADR 0047, registrar claves, cardinalidad y granularidad y calificar un ejecutor compatible. | Una factura con dos renglones no duplica la cabecera. Sin relaciones inferidas ni sumas de unidades incompatibles. Rechazar ciclos, expansión sin tope y campos no autorizados. |
+| 7B | [ ] En `Application/Services/ExternalToolPackageService.cs` y el editor exportar e importar paquetes con versión de formato, mapeos semánticos y casos ficticios. Validar tamaño, referencias, nombres y conflictos. Excluir datos reales, destinos, credenciales, permisos efectivos y autorizaciones. | Importar en otra instalación sin tocar la original. Reasignar fuentes y permisos locales. Solo quedan borradores hasta repetir validación, prueba y publicación. |
+| 7C | [ ] Diseñar en ADR separado una segunda fuente de lectura HTTP. Extraer un contrato común al existir el segundo consumidor. Definir en Configuración destinos previamente aprobados, métodos de lectura, parámetros y proyección de respuesta. Usar la política de salida del servidor y credenciales propias por instalación. | Probar un API simulado, timeout, redirección a red privada, cambio de destino y respuesta excesiva. Bloquear URL del modelo y filtración de credenciales. |
+| 7D | [ ] Tratar acciones y flujos como una etapa separada con primer caso de negocio concreto. Antes de implementar, acordar ADR, puerto del servicio de negocio, permiso específico, vista previa, confirmación explícita ligada a actor, argumentos y vencimiento, idempotencia y conciliación de estado incierto. | Probar doble confirmación, autorización revocada, caída tras el efecto y reanudación. Un único efecto verificable. Mantener SQL externo de solo lectura y acciones deshabilitadas hasta su propia calificación. |
+
+### Verificación y salida por instalación
+
+Ejecutar desde la raíz del backend. Para cada clase nueva sustituir el filtro por su nombre completo. La prueba con SQL efímero requiere Docker. Al implementar el front, ejecutar los comandos en su repositorio.
+
+```powershell
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- pwsh -NoProfile -File harnesses/sql-mcp/run.ps1 -SelfTest
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- pwsh -NoProfile -File harnesses/sql-mcp/run.ps1 -Fixture
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- dotnet build ArquitecturaBase.slnx
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- dotnet test --project tests/ArquitecturaBase.Application.UnitTests/ArquitecturaBase.Application.UnitTests.csproj -- --filter-class "ArquitecturaBase.Application.UnitTests.Modules.ExternalDatabases.SqlMcpCatalogTests"
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class "ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases.SqlMcpHomeTests"
+pwsh -NoProfile -File harnesses/carril/carril.ps1 -- dotnet test --project tests/ArquitecturaBase.ArchitectureTests/ArquitecturaBase.ArchitectureTests.csproj
+Push-Location ../ArquitecturaBaseFront
+try {
+    pwsh -NoProfile -File ../ArquitecturaBase/harnesses/carril/carril.ps1 -- npm run test -- src/features/external-databases
+    pwsh -NoProfile -File ../ArquitecturaBase/harnesses/carril/carril.ps1 -- npm run test:visual -- externalDatabases
+} finally { Pop-Location }
+```
+
+- [ ] **Por corte.** Aplicar [verificación y cierre](../guides/validar-un-cambio.md#verificación-y-cierre). Exigir build sin advertencias, unitarios y arquitectura completos al cerrar, integración afectada, contratos del front, escenas afectadas y corrida diaria según la guía. Revisar migración, prueba con módulo apagado, rutas en `tests/ArquitecturaBase.Api.IntegrationTests/Contracts/ExplicitRouteInventoryTests.cs`, OpenAPI o protocolo propio, ejemplos, textos es/en y límites entre módulos.
+- [ ] **Dev.** Probar fallas de enlace, esquema, permisos y proveedor. Medir duración por tramo, consultas SQL, tamaño, llamadas al modelo y costo frente al piloto. Comprobar que sin uso no hay consultas periódicas. Guardar evidencia anonimizada con revisión, casos y diferencias. Bloquear la salida si hay fugas, resultados falsos, duplicación o regresión de límites sin resolver.
+- [ ] **Instalación piloto.** Con autorización operativa y red verificada, recuperar el inventario de MCP-0. Comparar en una ventana acordada con el mismo corte y filtros del ERP sin duplicar automáticamente tráfico real. Migrar primero conteo, luego stock, primero para una cuenta autorizada. Activar cada canal por separado y registrar aceptación del responsable. No publicar las nueve tablas completas ni trasladar una habilitación a otra empresa por defecto.
+- [ ] **Reversión ensayada.** Pausar la publicación y revocar el acceso externo, descartar entregas pendientes de esa revisión, volver a la última definición aprobada y aún válida o restaurar la oferta anterior solo donde conserve autorización. Si falla la conexión o la autorización, mantener el canal sin esa lectura. Conservar historial y auditoría, sin revertir datos del ERP ni modificar el túnel.
+- [ ] **Cierre documental.** Actualizar ficha, ADR, mapas y pares de instrucciones de las áreas creadas, premisas y [auditoría documental](../guides/auditar-documentacion.md). Pasar a las fuentes canónicas solo los cortes comprobados. Mantener abiertos por separado los de MCP-7 que no se hayan implementado.
 
 ## Tercera etapa: agentes
 
