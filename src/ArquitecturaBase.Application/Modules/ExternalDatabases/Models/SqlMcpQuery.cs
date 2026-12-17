@@ -56,6 +56,9 @@ public sealed partial class SqlMcpCatalog
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
             var data = JsonNode.Parse(args)!.AsObject();
             if (data.Any(pair => pair.Value is null)) return null;
+            // A provider may spell these OData options with '$'. Never discard a conflicting filter or projection.
+            if (data.Remove("$select", out var select) && !data.TryAdd("select", select)) return null;
+            if (data.Remove("$filter", out var predicate) && !data.TryAdd("filter", predicate)) return null;
             if (tool == "describe_entities")
             {
                 if (data.Any(pair => pair.Key is not ("entities" or "nameOnly")) ||

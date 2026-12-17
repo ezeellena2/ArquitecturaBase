@@ -49,7 +49,9 @@ internal sealed class SqlMcpCapabilitySource(IOptionsMonitor<SqlMcpCatalog> opti
             ReadsSensitiveInternalData = false,
         },
         new(personal.Id, personal.Version, AssistantCapabilityKind.Proposal,
-            "For operational questions about the published data, propose a live read for the authorized employee. Return this proposal alone with assistant_proposal. " +
+            "For operational questions about the published data, propose a live read for the authorized employee. " +
+            "Use filter and select without a dollar prefix. For aggregate_records, orderby is only asc or desc, without a field. " +
+            "After success call assistant_proposal with only the returned proposalId in proposalIds. " +
             options.CurrentValue.Description + " Published tables and fields: " + options.CurrentValue.Summary,
             ProposalInput, ProposalOutput, new([QueryPermission], [QueryPermission]), new(4096, 8192, 1, 5))
             { Attachment = AssistantCapabilityAttachment.NoDocument }

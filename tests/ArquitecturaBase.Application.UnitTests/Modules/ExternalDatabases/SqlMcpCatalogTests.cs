@@ -11,6 +11,26 @@ public sealed class SqlMcpCatalogTests
     };
 
     [Fact]
+    public void OData_options_are_normalized_before_checking_the_published_columns()
+    {
+        var source = Catalog();
+        source.Entities["People"] = "Id,RegionId";
+        var read = source.Query("read_records", """{"entity":"People","$select":"Id","$filter":"RegionId eq 3"}""");
+        Assert.NotNull(read);
+        Assert.Equal(source.Query("read_records", """{"entity":"People","select":"Id","filter":"RegionId eq 3"}"""), read);
+        var sum = source.Query("aggregate_records", """{"entity":"People","function":"sum","field":"Id","$filter":"RegionId eq 3"}""");
+        Assert.NotNull(sum);
+        Assert.Contains("\"filter\":\"RegionId eq 3\"", sum.Arguments);
+        Assert.Equal(sum, source.Query(sum.Tool, sum.Arguments));
+        Assert.Null(source.Query("read_records", """{"entity":"People","$select":"Secret"}"""));
+        Assert.Null(source.Query("read_records", """{"entity":"People","$filter":"Secret eq 3"}"""));
+        Assert.Null(source.Query("read_records", """{"entity":"People","filter":"Id eq 1","$filter":"Id eq 2"}"""));
+        Assert.Null(source.Query("read_records", """{"entity":"People","$select":"Id","select":"RegionId"}"""));
+        Assert.Null(source.Query("read_records", """{"entity":"People","$expand":"Other"}"""));
+        Assert.Null(source.Query("aggregate_records", """{"entity":"People","function":"count","$select":"Id"}"""));
+    }
+
+    [Fact]
     public void Published_entities_are_bound_to_the_revision_and_only_read_tools_accept_them()
     {
         var source = Catalog();
