@@ -17,7 +17,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// </summary>
 internal sealed class WhatsAppConversationalLoadStateService(IWhatsAppConversationRepository conversations, IWhatsAppAssistantReader reader,
     IUnitOfWork unitOfWork, WhatsAppAssistantAutomaticPolicy automatic, WhatsAppConversationalLoadPolicy loads, IWhatsAppMessageRepository messages,
-    ILogger<WhatsAppConversationalLoadStateService> logger) : IWhatsAppConversationalLoadStateService
+    IWhatsAppAssistantAgentReader agents, ILogger<WhatsAppConversationalLoadStateService> logger) : IWhatsAppConversationalLoadStateService
 {
     public Task<Result<WhatsAppConversationalLoadTapResponse>> AttendTapAsync(Guid contactId, WhatsAppAssistantChoiceRow tap, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<WhatsAppConversationalLoadTapResponse>>(logger, "AttendWhatsAppConversationalLoadTap", () =>
@@ -60,8 +60,9 @@ internal sealed class WhatsAppConversationalLoadStateService(IWhatsAppConversati
                 if (contact is null || load is null || load.State != WhatsAppConversationalLoadState.Confirming || load.ReceiptId != receiptId)
                     return Result.Success(false);
                 var tap = Tap(load);
-                var gaveUp = loads.RegisterFailure(contact, load, receiptId);
-                // The tap that confirmed is no longer waiting: a person follows the load.
+                var gaveUp = loads.RegisterFailure(load, receiptId);
+                if (gaveUp && WhatsAppAssistantHandoffPolicy.Allowed(await agents.FindMainAsync(ct)))
+                    contact.HandOff(WhatsAppConversationalLoadPolicy.ConfirmFailedHandoff, null, load.UpdatedAtUtc);
                 if (gaveUp && tap is not null) await automatic.MarkChoiceAsync(tap, contactId, ct);
                 return Result.Success(gaveUp);
             }, CommitPolicy.OnSuccess, cancellationToken));

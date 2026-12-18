@@ -76,6 +76,32 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
+    [Fact]
+    public async Task A_database_failure_replies_once_without_transferring_the_conversation_when_handoff_is_disabled()
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        var agent = new
+        {
+            expectedRevision = 0, originalCulture = "es",
+            profile = new { name = "Asistente", introduction = "Soy el asistente.", tone = "Cercano.", does = "Responde consultas.",
+                doesNot = "No inventa datos.", handoffMessage = Es("Te paso con el equipo.") },
+            cases = Array.Empty<object>(),
+            fallback = new { kind = "DraftedReply", instructions = "Preguntá si falta un dato." },
+            limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 2,
+                allowedActions = new[] { "DraftedReply" }, maxSpreadsheetLoads = 3, maxDocumentPages = 10, declinedReofferDays = (int?)null },
+        };
+        using (var saved = await host.SendAsync("PUT", Route, manager, agent)) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync("ana.consulta@example.com", "¿Cuánta facturación tuvimos hoy?");
+
+        await host.FailQueryAsync(contactId);
+
+        var reply = Assert.Single(await host.DispatchAsync(meta, 1));
+        Assert.Contains("volver a intentar", reply.GetProperty("text").GetProperty("body").GetString(), StringComparison.Ordinal);
+        Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
+    }
+
     private static AssistantObservedProposal Reply(string kind, Guid caseId, string title) => new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
         new WhatsAppAssistantReplyPayload(kind, "own", caseId, title, "Lo pidió la persona.", null, null, null, null));
 
@@ -148,6 +174,20 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             Assert.True((await Operations.SubmitAsync(operation, Ct)).IsSuccess);
             Operations.Complete(work.RequestId, first, rest);
             Assert.True((await dispatch.CompleteAsync(contactId, work.RequestId, await Operations.GetAsync(operation.Context, work.RequestId, Ct), Ct)).IsSuccess);
+        }
+
+        public async Task FailQueryAsync(Guid contactId)
+        {
+            await using var scope = App.Services.CreateAsyncScope();
+            var dispatch = scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDispatchService>();
+            var work = (await dispatch.PrepareAsync(contactId, Ct)).Value;
+            Assert.NotNull(work);
+            Assert.True((await Operations.SubmitAsync(Assert.IsType<AssistantOperationRequest>(work.Operation), Ct)).IsSuccess);
+            var failure = new AssistantOperationResponse(work.RequestId, "failed", null, null, "ExternalDatabases.Connection.Unavailable");
+            Assert.True((await dispatch.CompleteAsync(contactId, work.RequestId, failure, Ct)).IsSuccess);
+            var contact = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
+                .SingleAsync(item => item.Id == contactId, Ct);
+            Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
         }
 
         // The outgoing worker as it runs, until Meta got the expected messages or half a minute went by (two messages to one person

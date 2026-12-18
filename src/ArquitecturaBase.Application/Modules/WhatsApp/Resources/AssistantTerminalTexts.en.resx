@@ -203,4 +203,7 @@
   <data name="LoadNoFileQuestion" xml:space="preserve"><value>*{0}* takes no file like this one. It stays in the chat.</value></data>
   <data name="LoadFilesFull" xml:space="preserve"><value>The load already has {0} files, the most it takes. Take one out if you want to add this one.</value></data>
   <data name="LoadAskFilesAtLeast" xml:space="preserve"><value>Send me *{0}* here: at least {1} are needed.</value></data>
+  <data name="AssistantRetry" xml:space="preserve"><value>I couldn't complete your request just now. You can try again in this chat.</value></data>
+  <data name="AssistantClarify" xml:space="preserve"><value>Could you tell me a little more about what you need to know?</value></data>
+  <data name="AssistantLimitReached" xml:space="preserve"><value>Today's limit has been reached. You can try again tomorrow in this chat.</value></data>
 </root>

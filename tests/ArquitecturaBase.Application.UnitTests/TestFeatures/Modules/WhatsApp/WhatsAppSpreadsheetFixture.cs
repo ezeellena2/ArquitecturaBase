@@ -55,7 +55,7 @@ internal sealed class WhatsAppSpreadsheetFixture : IWhatsAppSpreadsheetReader, I
         var replies = new WhatsAppSpreadsheetReplyPolicy(Host.Context.Policy, WhatsAppAssistantAcceptanceFixture.CreateAutomatic(Host),
             Host.Requests,
             new WhatsAppReceivedDocumentReplyPolicy(Host.Context.Policy, WhatsAppAssistantAcceptanceFixture.CreateAutomatic(Host), Host.Requests,
-                new WhatsAppAssistantHandoffPolicy(new Conversations(this), recipientGuard, Host.Context.Clock), Host.Context.Clock), Host.Context.Clock);
+                new WhatsAppAssistantHandoffPolicy(new Conversations(this), recipientGuard, Host.Context.Clock, Host.Agents), Host.Context.Clock), Host.Context.Clock);
         Dispatch = new(this, this, new Conversations(this), preparation, replies, Host.UnitOfWork, Host.Context.Clock,
             NullLogger<WhatsAppSpreadsheetDispatchService>.Instance);
     }

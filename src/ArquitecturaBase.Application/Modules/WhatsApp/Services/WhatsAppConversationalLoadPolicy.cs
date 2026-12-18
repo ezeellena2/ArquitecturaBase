@@ -116,15 +116,14 @@ internal sealed class WhatsAppConversationalLoadPolicy(IWhatsAppConversationRepo
 
     /// <summary>
     /// A confirmation that failed is counted; with five failures and fifteen minutes since the first it gives up: the load pauses with its
-    /// values and its receipt, and the conversation goes to a person, who can discard it. True then.
+    /// values and its receipt. The caller respects the agent's handoff setting. True then.
     /// </summary>
-    public bool RegisterFailure(WhatsAppContact contact, WhatsAppConversationalLoad load, Guid receiptId)
+    public bool RegisterFailure(WhatsAppConversationalLoad load, Guid receiptId)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var failed = load.RegisterConfirmFailure(receiptId, nowUtc);
         if (failed.IsFailure || !failed.Value) return false;
         Expect(load.GiveUpConfirming(receiptId, nowUtc));
-        contact.HandOff(ConfirmFailedHandoff, null, nowUtc);
         return true;
     }
 

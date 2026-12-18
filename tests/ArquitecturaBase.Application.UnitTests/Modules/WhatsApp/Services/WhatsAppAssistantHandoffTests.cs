@@ -130,7 +130,7 @@ public sealed class WhatsAppAssistantHandoffTests
             Repository = new(user.Id, Now.UtcDateTime);
             var parser = new FakePhoneNumberParser();
             var recipients = new WhatsAppFormActionPolicy(users, parser, new FakeWhatsAppAvailability(true, true), Clock);
-            Policy = new(Repository, recipients, Clock);
+            Policy = new(Repository, recipients, Clock, new FakeWhatsAppAssistantAgentReader());
             Service = new(Repository, Messages, new FakeUnitOfWork(), Clock, new WhatsAppOutgoingSendGuard(parser, new(users, new FakePermissionService()), recipients,
                 new WhatsAppAssistantContextFixture().Policy, new FakeWhatsAppAssistantReader(), null!, new FakeAssistantForms(), Clock),
                 NullLogger<WhatsAppChatDispatchService>.Instance);

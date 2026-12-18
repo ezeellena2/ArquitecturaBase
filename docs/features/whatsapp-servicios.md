@@ -115,6 +115,9 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/WhatsApp/Se
 
 ## Asistente
 
+Desde el 18/12/2026, toda derivación automática de un agente configurado requiere que sus acciones permitidas incluyan `Handoff`. Esto incluye las fallas técnicas, las cargas y los documentos. Sin esa acción, el chat sigue en Asistente. La pregunta de aclaración o el aviso de error se procesa por la cola del asistente con los controles de destino habituales.
+
+
 `WhatsAppAssistantService`, `WhatsAppAssistantDispatchService`, `WhatsAppAssistantSuggestionPolicy`, `WhatsAppAssistantAcceptancePolicy`, `WhatsAppAssistantAccessPolicy`, `WhatsAppAssistantAutomaticPolicy`, `WhatsAppAssistantOfferCapacityPolicy`, `WhatsAppAssistantTerminalPolicy`, `WhatsAppAssistantPresentationPolicy`, `WhatsAppAssistantReplyCodec`. IA3-A suma `WhatsAppAssistantAuthoringService`, `WhatsAppAssistantAuthoringPolicy`, `WhatsAppAssistantAuthoringText` y `WhatsAppAssistantAuthoringReplyCodec`; las planillas (IA, Etapa 2), `WhatsAppAssistantSourcePolicy`; la fase 7 de Soporte suma `WhatsAppAssistantSupportService`, `WhatsAppAssistantSupportPolicy`, `WhatsAppAssistantSupportText`, `WhatsAppAssistantSupportReplyCodec` y `WhatsAppAssistantAgentReadPolicy`.
 
 - Una referencia durable por mensaje fuente o captura, con Actor (operador) y Subject (destinatario) separados. En Manual el primer envío aceptado se devuelve a otros operadores; en automático Actor es Subject y no se inventa operador. El canal fija InteractionMode neutral en texto y audio, y comprueba concordancia con su ID privado y tipo durable al revalidar o llamar al dueño; los consumidores reciben el modo sin interpretar el ID.

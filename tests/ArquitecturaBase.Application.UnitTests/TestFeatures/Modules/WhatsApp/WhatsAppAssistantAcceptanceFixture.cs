@@ -38,13 +38,13 @@ internal static class WhatsAppAssistantAcceptanceFixture
     /// <summary>Derivar (AS4) with the chat's own doubles.</summary>
     public static WhatsAppAssistantHandoffPolicy CreateHandoffs(WhatsAppAssistantSuggestionFixture host) =>
         new(host.Conversation, new WhatsAppFormActionPolicy(host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true),
-            host.Context.Clock), host.Context.Clock);
+            host.Context.Clock), host.Context.Clock, host.Agents);
     /// <summary>Casos del asistente: the replies of the agent, with no agent saved unless the test gives one.</summary>
     public static WhatsAppAssistantReplyPolicy CreateReply(WhatsAppAssistantSuggestionFixture host, IWhatsAppAssistantAgentReader? agents = null,
         IWhatsAppAssistantHistoryReader? history = null) =>
         new(agents ?? host.Agents, history ?? new FakeWhatsAppAssistantHistoryReader(),
             new(host.Conversation, new WhatsAppFormActionPolicy(host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true),
-                host.Context.Clock), host.Context.Clock), host.Conversation, host.Requests, host.Messages, host.Context.Clock, host.Context.Capabilities);
+                host.Context.Clock), host.Context.Clock, agents ?? host.Agents), host.Conversation, host.Requests, host.Messages, host.Context.Clock, host.Context.Capabilities);
     public static WhatsAppAssistantAcceptancePolicy Create(WhatsAppAssistantSuggestionFixture host, WhatsAppFormSendPolicy? shared = null)
     {
         var sending = shared ?? CreateSending(host);

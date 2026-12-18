@@ -100,6 +100,18 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     }
 
     [Fact]
+    public async Task An_unknown_answer_cannot_override_the_disabled_handoff_action()
+    {
+        var agent = Agent();
+        var host = new Host(agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] } });
+
+        var result = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.ReplyId,
+            Reply("own", Drafted, "handoff", "unknown", "Falta precisar el período.")), Ct);
+
+        Assert.True(result.IsFailure);
+    }
+
+    [Fact]
     public async Task The_agent_read_has_the_active_cases_in_order_in_the_language_of_the_conversation()
     {
         var host = new Host();

@@ -68,7 +68,7 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
             new FakePublicOrigin(new Uri("https://app.example.com/")), Host.Context.Clock, new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
         var preparation = new WhatsAppReceivedDocumentPreparationPolicy(this, this, Files, Host.Context.Recipients, recipientGuard, this, this, supportPolicy);
         var replies = new WhatsAppReceivedDocumentReplyPolicy(Host.Context.Policy, WhatsAppAssistantAcceptanceFixture.CreateAutomatic(Host), Host.Requests,
-            new WhatsAppAssistantHandoffPolicy(conversations, recipientGuard, Host.Context.Clock), Host.Context.Clock);
+            new WhatsAppAssistantHandoffPolicy(conversations, recipientGuard, Host.Context.Clock, Host.Agents), Host.Context.Clock);
         var reading = new WhatsAppReceivedDocumentReadingPolicy(Host.Context.Users, Host.Context.Recipients, Host.Context.Settings, new FakeWhatsAppSettings(),
             Host.Context.Clock);
         Dispatch = new(this, this, conversations, preparation, replies, reading, Host.UnitOfWork, NullLogger<WhatsAppReceivedDocumentDispatchService>.Instance);

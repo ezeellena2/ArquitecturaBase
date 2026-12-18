@@ -203,4 +203,7 @@
   <data name="LoadNoFileQuestion" xml:space="preserve"><value>*{0}* no admite este archivo. Queda en el chat.</value></data>
   <data name="LoadFilesFull" xml:space="preserve"><value>La carga ya tiene {0} archivos, el máximo. Sacá uno si querés sumar este.</value></data>
   <data name="LoadAskFilesAtLeast" xml:space="preserve"><value>Mandame *{0}* por acá: hacen falta al menos {1}.</value></data>
+  <data name="AssistantRetry" xml:space="preserve"><value>No pude completar la consulta en este momento. Podés volver a intentarlo en este chat.</value></data>
+  <data name="AssistantClarify" xml:space="preserve"><value>¿Me contás un poco más sobre qué necesitás saber?</value></data>
+  <data name="AssistantLimitReached" xml:space="preserve"><value>Se alcanzó el límite de hoy. Podés volver a intentar mañana en este chat.</value></data>
 </root>

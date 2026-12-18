@@ -422,6 +422,59 @@ public sealed class WhatsAppAssistantReplyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => WhatsAppAssistantCaseButtonCodec.Encode(requestId, 3));
     }
 
+    [Fact]
+    public async Task A_database_failure_keeps_the_assistant_available_when_handoff_is_disabled()
+    {
+        var arranged = await PendingAsync(WithoutHandoff());
+
+        Assert.True((await FailAsync(arranged, "failed", "ExternalDatabases.Connection.Unavailable")).IsSuccess);
+
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
+        Assert.Equal(outgoing.Id, Assert.Single(arranged.Host.Requests.Rows).OutgoingId);
+    }
+
+    [Fact]
+    public async Task An_unexpected_handoff_proposal_asks_for_clarification_and_keeps_the_conversation()
+    {
+        var arranged = await PendingAsync(WithoutHandoff());
+
+        await CompleteAsync(arranged, WhatsAppAssistantAgentCapabilitySource.ReplyId,
+            new WhatsAppAssistantReplyPayload("handoff", "own", Drafted, "Consultas generales", "Falta el período.", "Te paso.", null, "unknown", null));
+
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("qué necesitás", outgoing.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_expired_request_without_handoff_leaves_the_assistant_ready_for_the_next_message()
+    {
+        var arranged = await PendingAsync(WithoutHandoff());
+        arranged.Host.Context.Clock.Advance(TimeSpan.FromHours(25));
+
+        await arranged.Dispatch.PrepareAsync(arranged.Host.Context.Contact.Id, Ct);
+
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.NeedsPerson));
+        Assert.Empty(arranged.Host.Conversation.Outgoing);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, Assert.Single(arranged.Host.Requests.Rows).State);
+    }
+
+    private static WhatsAppAssistantAgentRow WithoutHandoff()
+    {
+        var agent = Agent();
+        return agent with
+        {
+            Cases = [.. agent.Cases.Where(c => c.Id == Drafted)],
+            Fallback = new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Preguntá qué dato falta."),
+            Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] },
+        };
+    }
+
     // H5: when the engine does not answer (it failed, could not tell, expired or refused the request for good), a person does: the
     // conversation goes to Atención manual marked «Necesita una persona», with the profile's message while the person can be reached.
     [Theory]

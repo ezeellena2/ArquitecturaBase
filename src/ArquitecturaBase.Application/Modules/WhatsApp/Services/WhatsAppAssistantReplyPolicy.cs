@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Application.Modules.WhatsApp.Resources;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 
@@ -119,12 +120,25 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         return (steps, failure);
     }
 
-    /// <summary>What did not pass does not go out: the conversation goes to a person, with the profile's message.</summary>
+    /// <summary>An invalid proposal never goes out. The agent decides whether a person may take over.</summary>
     public static WhatsAppAssistantReplyPlan HandOff(AssistantObservedProposal first, WhatsAppAssistantAgentRow agent, string culture, string failure)
     {
         var (source, caseId, title) = First(first.Payload);
+        if (!WhatsAppAssistantHandoffPolicy.Allowed(agent)) return Recovery(first.Id, culture, failure);
         return new([new(first.Id, new(WhatsAppAssistantActionKind.Handoff, source, caseId, title, "", [], 1, 1, failure),
             agent.Profile.HandoffMessage.For(culture, agent.OriginalCulture), null)]);
+    }
+
+    private static WhatsAppAssistantReplyPlan Recovery(Guid id, string culture, string code)
+    {
+        var key = code switch
+        {
+            "dailyReplyLimit" or OfferLimitCode => "AssistantLimitReached",
+            "replyNotAllowed" or "replyTooLong" or "button" => "AssistantClarify",
+            _ => "AssistantRetry",
+        };
+        return new([new(id, new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback, null, null,
+            "", [], 1, 1), AssistantTerminalTexts.Get(key, culture), null)]);
     }
 
     /// <summary>The code of a handoff because the engine did not answer (H5): «El asistente no pudo responder».</summary>
@@ -179,6 +193,15 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         ArgumentNullException.ThrowIfNull(row);
         var agent = await agents.FindMainAsync(ct);
         var culture = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)).Culture;
+        if (!WhatsAppAssistantHandoffPolicy.Allowed(agent))
+        {
+            if (contact.Mode == WhatsAppConversationMode.Assistant && !row.IsAlways
+                && WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)
+                && (await ApplyAsync(contact, row, Recovery(row.RequestId, culture, code), ct)).IsSuccess) return;
+            if (!row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime))
+                throw new InvalidOperationException("A failed request could not finish.");
+            return;
+        }
         var why = WhatsAppAssistantReplyRecordCodec.Serialize(new(WhatsAppAssistantActionKind.Handoff, WhatsAppAssistantCaseSource.Fallback, null, null,
             "", [], 1, 1, code));
         var outgoing = await handoffs.HandOffAsync(contact, row.SubjectUserId, row.RequestId, code, null,
@@ -341,6 +364,8 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tap.Id, actor, original.SubjectUserId, WhatsAppAssistantRequestKind.Automatic,
             contact.ModeRevision, contact.LinkRevision, contextJson, nowUtc, nowUtc.AddDays(1));
         requests.Add(row);
+        if (text is null && !WhatsAppAssistantHandoffPolicy.Allowed(agent))
+            return (await ApplyAsync(contact, row, Recovery(row.RequestId, culture, code!), ct)).IsSuccess;
         var why = WhatsAppAssistantReplyRecordCodec.Serialize(new(text is null ? WhatsAppAssistantActionKind.Handoff : WhatsAppAssistantActionKind.ExactText,
             WhatsAppAssistantCaseSource.Own, caseId, record.CaseTitle, "", [], 1, 1, code, code == "button" ? sent.Title : null, sent.Title));
         var reply = text is not null
@@ -362,6 +387,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
 
     private static WhatsAppAssistantReplyStep? FromReply(Guid proposalId, WhatsAppAssistantReplyPayload reply, WhatsAppAssistantAgentRow agent, string culture)
     {
+        if (reply.Kind == "handoff" && !WhatsAppAssistantHandoffPolicy.Allowed(agent)) return null;
         if (Case(reply.CaseSource, reply.CaseId, agent) is not { } found) return null;
         var (source, caseId, title, action) = found;
         var handoffMessage = agent.Profile.HandoffMessage.For(culture, agent.OriginalCulture);
