@@ -6,11 +6,13 @@ El motor de IA usa la conexión verificada de [Bases externas](../features/bases
 
 - [x] Validar una consulta de lectura con ScriptDom y comprobar el lector contra SQL Server descartable.
 - [x] Habilitar corrección de la consulta y nuevas lecturas dentro del turno sobre una misma conexión verificada. Paginar el descubrimiento y entregar el texto personal sin la revisión de borradores generales.
-- [ ] Verificar en ambos canales la redacción directa del proveedor a partir del resultado acotado, sin frases programadas. Conservar las preguntas previas sin reenviar filas ni respuestas.
+- [x] Verificar en ambos canales la redacción directa del proveedor a partir del resultado acotado, sin frases programadas. Conservar las preguntas previas sin reenviar filas ni respuestas.
 - [x] Restringir WhatsApp a la cuenta vinculada y volver a verificar permiso y conexión antes de la entrega. Ocultar el resultado en la bandeja.
 - [x] Comparar con un conteo SQL directo en un host de integración con el proveedor OpenRouter y la base real en ambos contextos. Verificar repregunta sin filas, bandeja, permisos revocados, formularios y catálogos con pruebas controladas.
 - [x] Validar en producción con OpenAI, la cuenta vinculada y permisos separados. El rol Admin recibió «Consultar datos de la empresa» y User conservó formularios y catálogos sin acceso a la base.
 - [x] Desplegar el paquete de Dev `50163200619` en la corrida `50176614418`. El conteo directo coincidió con la respuesta de Inicio, una repregunta sin nombrar la tabla y el mensaje recibido por WhatsApp. La bandeja ocultó el resultado.
+
+Prueba de redacción directa del 17/12/2026. Dev `50193845947` y publicación `50203439157`. Inicio y WhatsApp coincidieron con SQL en el conteo de filas, artículos distintos, filtro de depósito y saldo positivo. Al ampliar el alcance sin repetir el filtro, ambos perdieron el último criterio. Se aclaró la instrucción de seguimiento en ambos idiomas. La prueba de WhatsApp también alcanzó el cupo diario del agente, ajustado en la instalación.
 
 Verificación del 17/12/2026. Compilación limpia, 9.466 pruebas unitarias, 296 de arquitectura y 236 integraciones seleccionadas. La suite de Dev completó los 17 trabajos. La comprobación real cubrió un conteo de registros. La precisión de otros indicadores depende de la estructura y de la interpretación de la pregunta.
 
