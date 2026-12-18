@@ -6,7 +6,7 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
 internal sealed class FakePersonalReadSource : IAssistantPersonalReadSource
 {
-    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["test"]);
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
     [
         new(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, "Count", "{}", "{}",

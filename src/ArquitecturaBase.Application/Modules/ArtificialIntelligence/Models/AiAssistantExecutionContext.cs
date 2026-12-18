@@ -9,6 +9,7 @@ public sealed record AiAssistantClaimResponse(Guid TurnId, Guid OwnerUserId, Gui
 {
     /// <summary>I10: the trace context the turn kept when it was accepted, which the coordinator continues; as stored, unchecked.</summary>
     public string? TraceParent { get; init; }
+    public bool ContinuingPersonalRead { get; init; }
 }
 public sealed record AiAssistantExecutionContextResponse(AiAssistantClaimResponse Claim, AiAssistantTurnRow Turn,
     LlmConversationRequest ProviderRequest, IReadOnlyList<SystemQueryEvidence> Evidences,

@@ -14,6 +14,9 @@ public interface IExternalQuerySession
 
 public sealed class ExternalQueryState
 {
+    public const int ResultBytes = 16384;
+    public string? RetryHint { get; set; }
+    public Dictionary<string, int> Offsets { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Discovered { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Described { get; } = new(StringComparer.Ordinal);
 }

@@ -64,7 +64,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         {
             var granted = await permissions.GetPermissionsAsync(subject, ct);
             if (required.Actor.Concat(required.Subject).All(granted.Contains) &&
-                await capabilities.PersonalReads!.IsAvailableAsync(ct))
+                (await capabilities.PersonalReads!.ListSourceCodesAsync(ct)).Count != 0)
                 context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, AssistantReadProposal.Reference] };
         }
         return new WhatsAppAssistantContextResponse(context, WhatsAppFormRecipientRevision.Create(actorUserId, recipient));

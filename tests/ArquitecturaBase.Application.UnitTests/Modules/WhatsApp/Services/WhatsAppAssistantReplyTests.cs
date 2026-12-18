@@ -19,7 +19,9 @@ public sealed class WhatsAppAssistantReplyTests
     [InlineData(false, "El artículo 10 es SOJA GRANEL.", true)]
     [InlineData(true, "El artículo 10 es SOJA GRANEL.", false)]
     [InlineData(false, null, false)]
-    [InlineData(false, "El artículo figura en https://example.com", false)]
+    [InlineData(false, "El artículo figura en https://example.com", true)]
+    [InlineData(false, "El total es de $ 1.250,50.", true)]
+    [InlineData(false, "The total for this month is 1250.", true)]
     public async Task Personal_answers_use_the_verified_result_only_for_the_linked_employee(bool revoke, string? text, bool deliver)
     {
         var arranged = await BuildAsync();
@@ -41,7 +43,7 @@ public sealed class WhatsAppAssistantReplyTests
         if (revoke) context.Permissions.Permissions[context.Subject.Id] = [];
         arranged.Host.Assistant.Outcome = arranged.Host.Assistant.Outcome.Value with
         {
-            PersonalAnswer = text is null ? null : new(text, ["codigo = 10, descripcion_1 = SOJA GRANEL"])
+            PersonalAnswer = text is null ? null : new(text)
         };
         await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id,
             new AssistantReadProposal(Guid.NewGuid(), 7, []));

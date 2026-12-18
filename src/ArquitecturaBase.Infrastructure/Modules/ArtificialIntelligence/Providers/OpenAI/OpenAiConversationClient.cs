@@ -30,7 +30,7 @@ internal sealed class OpenAiConversationClient(HttpClient client, LlmConversatio
             // Proposal channels cannot consume free text. Require a tool without choosing the action for the model.
             object? choice = request.PreferredToolName is { } preferred
                 ? new { type = "function", name = LlmConversationHttpTransport.PreferredToolName(names, preferred) }
-                : request.Tools.Any(tool => tool.Name == "assistant_proposal") ? "required" : null;
+                : request.Tools.Any(tool => tool.Name is "assistant_proposal" or "business_answer") ? "required" : null;
             message.Content = choice is not null
                 ? JsonContent.Create(new
                 {

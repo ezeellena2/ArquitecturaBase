@@ -74,7 +74,7 @@ internal sealed class AiAssistantOperations(IAiConnectionReader connectionReader
                 var cited = mapped.Value.Evidences.Where(e => e.SourceId == personal.Id && e.SourceVersion == personal.Version &&
                     answer.EvidenceIds.Contains(e.Id)).ToArray();
                 if (cited.Length != answer.EvidenceIds.Count) return AiAssistantErrors.InvalidOutput;
-                personalAnswer = new(answer.Text, [.. cited.SelectMany(e => e.Rows).SelectMany(r => r.Values).Select(v => v.Value)]);
+                personalAnswer = new(answer.Text);
             }
             return new AssistantOperationResponse(requestId, mapped.Value.State, mapped.Value.ObservedProposal, provenance, row.FailureCode)
                 { TurnTimeoutSeconds = submissions.TurnTimeoutSeconds, NormalizedAudio = mapped.Value.NormalizedAudio, Audio = audio, DocumentReading = mapped.Value.DocumentReading, Document = document,

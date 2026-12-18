@@ -1,6 +1,6 @@
 # WhatsApp: detalle de los servicios de Application
 
-Para [consultas personales](bases-externas.md#consultas-personales), el texto del modelo se entrega con un recibo de conexión y revisión. Verificá su vigencia al encolar y al despachar. Filtrá el cuerpo con `CanShare` tanto en el historial como en la bandeja.
+Para [consultas personales](bases-externas.md#consultas-personales), el texto del modelo se entrega con un recibo de conexión y revisión. La respuesta personal se entrega tal como la redactó el modelo, dentro del tamaño admitido por el canal. Las reglas de borradores generales no intervienen. Verificá su vigencia al encolar y al despachar. Filtrá el cuerpo con `CanShare` tanto en el historial como en la bandeja.
 
 Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/WhatsApp/Services/AGENTS.md`](../../src/ArquitecturaBase.Application/Modules/WhatsApp/Services/AGENTS.md). La guía es el índice: tiene las invariantes que cruzan todos los temas y, por tema, un resumen con el enlace a su sección de acá. Antes de tocar ese código, leé la sección de cada tema que toca el cambio; si cambia una regla, se actualiza acá en el mismo cambio.
 

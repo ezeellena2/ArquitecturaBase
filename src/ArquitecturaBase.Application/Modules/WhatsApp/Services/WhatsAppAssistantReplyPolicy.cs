@@ -209,8 +209,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
                 capabilities.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
             if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) &&
-                operation.PersonalAnswer is { } answer &&
-                WhatsAppDraftedReplyPolicy.Problems(answer.Text, context.Culture, agent.Limits.MaxReplyLength, answer.Values).Count == 0 &&
+                operation.PersonalAnswer is { Text.Length: > 0 and <= WhatsAppMessage.MaxBodyLength } answer &&
                 await owner.CanDeliverAsync(context, read, ct))
             {
                 steps = [new(selected.Id, new(WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback,

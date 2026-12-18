@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Application.Modules.ExternalDatabases.Channels;
 
 internal static class ExternalQueryEvidence
 {
-    internal const int OutputBytes = 16384;
+    internal const int OutputBytes = ExternalQueryState.ResultBytes;
 
     internal static (bool Complete, IReadOnlyList<SystemQueryRow> Rows) Read(ExternalQueryResult? result, string culture)
     {

@@ -90,7 +90,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             var personal = AssistantReadProposal.Reference;
             var query = response.ToolCalls.Any(call => call.Name == personal.Id);
             var querying = context.ObservedTools.Any(t => t.ToolId == personal.Id);
-            if (context.ProviderRequest.Tools is [{ Name: "business_answer" }])
+            if (context.ProviderRequest.Tools.Any(t => t.Name == BusinessAnswer.Name) &&
+                response.ToolCalls.Any(c => c.Name == BusinessAnswer.Name))
             {
                 if (response.ToolCalls is not [{ Name: "business_answer" } closing] ||
                     context.ObservedTools is not [.., { Evidence: { } evidence } last] || last.ToolId != personal.Id ||
@@ -154,7 +155,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 var verified = AiAssistantEvidenceVerifier.Verify(answer.Value, context.Evidences);
                 return verified.IsFailure ? verified.Error : new AiAssistantAdvanceResponse(context, answer.Value, context.PreloadedTools, response.Usage);
             }
-            if (context.ToolCalls + response.ToolCalls.Count > limits.ToolCalls) return AiAssistantErrors.LimitExceeded;
+            if (!query && context.ToolCalls + response.ToolCalls.Count > limits.ToolCalls) return AiAssistantErrors.LimitExceeded;
             var evidences = context.Evidences.ToList();
             var observed = context.ObservedTools.ToList();
             var proposals = context.Proposals.ToList();
@@ -209,22 +210,28 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             var nextRequest = context.ProviderRequest with { Continuation = response.Continuation, ToolResults = results };
             if (query)
             {
-                // The receipt stays on the server. After seeing rows the model can only answer this turn.
-                if (proposals.LastOrDefault() is not { Payload: AssistantReadProposal receipt } proposal ||
+                // The model can refine a read only on the same verified source. Other tools stay out of scope.
+                // The protected receipt and SQL diagnostics never go to the model.
+                if (proposals is not [.., { Payload: AssistantReadProposal receipt } proposal] ||
                     proposal.Capability != personal) return AiAssistantErrors.InvalidOutput;
                 var last = fresh[^1];
                 var output = last.Evidence is { } evidence
                     ? JsonSerializer.Serialize(new { last.State, rows = evidence.Rows.Select(row => row.Values) }, AiAssistantResponsePolicy.JsonOptions)
-                    : JsonSerializer.Serialize(new { metadata = receipt.Metadata });
-                if (Encoding.UTF8.GetByteCount(output) > limits.ToolResultBytes) return AiAssistantErrors.LimitExceeded;
+                    : JsonSerializer.Serialize(new { state = last.State, metadata = receipt.Metadata });
+                var outputBytes = Encoding.UTF8.GetByteCount(output);
+                bytes += Math.Max(0, outputBytes - last.Bytes);
+                if (outputBytes > limits.ToolResultBytes || bytes > limits.ToolAggregateBytes) return AiAssistantErrors.LimitExceeded;
+                var readTool = nextRequest.Tools.Single(t => t.Name == personal.Id);
+                var final = last.State is "unavailable" or "clarification";
                 nextRequest = nextRequest with
                 {
-                    Tools = [last.Evidence is null ? nextRequest.Tools.Single(t => t.Name == personal.Id) : BusinessAnswer],
-                    PreferredToolName = last.Evidence is null ? personal.Id : BusinessAnswer.Name,
+                    Tools = final ? [BusinessAnswer] : last.Evidence is null ? [readTool] : [readTool, BusinessAnswer],
+                    PreferredToolName = final ? BusinessAnswer.Name : last.Evidence is null ? personal.Id : null,
                     ToolResults = [new(last.CallId, personal.Id, output)]
                 };
             }
             var next = context with { ProviderRequest = WithToolScope(nextRequest, context, scope),
+                Claim = query ? context.Claim with { ContinuingPersonalRead = true } : context.Claim,
                 Evidences = evidences, ObservedTools = observed, Proposals = proposals, ObservedReads = reads,
                 ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = bytes, PreloadedTools = [], SkippedCallIds = skipped };
             return new AiAssistantAdvanceResponse(next, null, fresh, response.Usage);

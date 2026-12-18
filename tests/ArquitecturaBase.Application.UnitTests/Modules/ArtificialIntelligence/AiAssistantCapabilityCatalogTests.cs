@@ -121,7 +121,7 @@ public sealed class AiAssistantCapabilityCatalogTests
     {
         public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
             [PreparedAssistantCapabilitySource.Definition(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, [])];
-        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["test"]);
         public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public Task<ArquitecturaBase.Domain.Results.Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request,

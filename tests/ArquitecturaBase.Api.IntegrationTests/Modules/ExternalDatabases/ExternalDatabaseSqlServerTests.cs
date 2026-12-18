@@ -194,7 +194,7 @@ public sealed class ExternalDatabaseSqlServerTests
             new(), ["Probe"], cancellationToken));
         Assert.Null(await session.SearchAsync(snapshot with { Id = Guid.CreateVersion7() }, new(), ["Probe"], cancellationToken));
         Assert.Empty((await session.DescribeAsync(snapshot, state, ["dbo.ProbeTable"], cancellationToken))!);
-        var names = await session.SearchAsync(snapshot, state, ["Probe", "x' OR 1=1"], cancellationToken);
+        var names = await session.SearchAsync(snapshot, state, ["absent", "another", "notfound", "nothing", "x' OR 1=1", "Probe"], cancellationToken);
         Assert.Equal("dbo.ProbeTable", Assert.Single(names!));
         Assert.Null(await session.QueryAsync(snapshot, state, sql, cancellationToken));
 
@@ -205,12 +205,16 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.NotNull(result);
         Assert.Equal(["Id", "Value", "Label"], result.Columns);
         Assert.True(result.HasMore);
-        Assert.Equal(100, result.Rows.Count);
-        Assert.Equal(100, result.Rows[^1][0]);
+        Assert.InRange(result.Rows.Count, 1, 100);
+        Assert.Equal(result.Rows.Count, result.Rows[^1][0]);
         Assert.Equal(42, result.Rows[0][1]);
-        Assert.Equal(new string('x', 1200) + "…", result.Rows[0][2]);
+        Assert.Equal(new string('x', 1500), result.Rows[0][2]);
         var one = await session.QueryAsync(snapshot, state, "SELECT TOP (1) Label FROM dbo.ProbeTable", cancellationToken);
-        Assert.True(one?.HasMore);
+        Assert.False(one?.HasMore);
+        var narrow = await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable ORDER BY Id", cancellationToken);
+        Assert.NotNull(narrow);
+        Assert.Equal(101, narrow.Rows.Count);
+        Assert.False(narrow.HasMore);
         Assert.Null(await session.QueryAsync(snapshot, state, "SELECT TOP (1) CAST(Id AS varbinary(8)) FROM dbo.ProbeTable", cancellationToken));
     }
 

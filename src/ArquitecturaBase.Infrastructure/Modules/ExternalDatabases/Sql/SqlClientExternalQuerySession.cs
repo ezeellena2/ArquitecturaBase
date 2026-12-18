@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.SqlTypes;
 using System.Text.Json;
+using System.Xml.Linq;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using Microsoft.Data.SqlClient;
@@ -9,24 +10,24 @@ namespace ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 
 internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseConnector connector) : IExternalQuerySession
 {
-    private const int MaxRows = 100;
-    private const int MaxCharacters = 1200;
-
+    // An offset belongs to a discovery operation in this turn, never to a different user or connection.
     internal static IReadOnlyList<string> Descriptions(Dictionary<string, List<string>> results, ExternalQueryState state) =>
-        BoundMetadata(results.Select(pair => (pair.Key, (List<string>?)pair.Value)), state.Described);
+        Page(results.Select(pair => (pair.Key, (List<string>?)pair.Value)), state, state.Described, "columns");
 
-    // Reserve room for the receipt and a continuation hint within the tool's 16 KiB budget.
-    private static List<string> BoundMetadata(IEnumerable<(string Name, List<string>? Fields)> entries, HashSet<string> exposed)
+    private static List<string> Page(IEnumerable<(string Name, List<string>? Fields)> entries, ExternalQueryState state,
+        HashSet<string> exposed, string key)
     {
         var remaining = 13500;
         var output = new List<string>();
         foreach (var (name, fields) in entries)
         {
+            var cursor = key + ":" + name;
+            var start = state.Offsets.GetValueOrDefault(cursor);
             var size = JsonSerializer.SerializeToUtf8Bytes(name).Length + 6;
             var count = 0;
             if (fields is not null)
             {
-                foreach (var field in fields.Take(250))
+                foreach (var field in fields.Skip(start))
                 {
                     var bytes = JsonSerializer.SerializeToUtf8Bytes(field).Length;
                     if (size + bytes > remaining) break;
@@ -36,49 +37,55 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             }
             if (size > remaining || fields is not null && count == 0)
             {
-                output.Add("Partial metadata. Request fewer names.");
+                output.Add("Partial metadata. Request remaining names separately.");
                 break;
             }
             exposed.Add(name);
-            var partial = fields?.Count > count;
-            output.Add(fields is null ? name : $"{name} ({string.Join(", ", fields.Take(count))})" +
-                (partial ? " [partial columns or tables; describe remaining tables separately]" : ""));
-            if (partial) break;
+            var partial = fields?.Count > start + count;
+            output.Add(fields is null ? name : $"{name} ({string.Join(", ", fields.Skip(start).Take(count))})" +
+                (partial ? " [partial columns; repeat describe for this table]" : ""));
+            if (partial)
+            {
+                state.Offsets[cursor] = start + count;
+                break;
+            }
+            state.Offsets.Remove(cursor);
             remaining -= size;
         }
         return output;
     }
 
-    // Batch all terms in a single round trip through the tunnel. Never return a multipart or system name.
+    // XML parameters also work on databases with a pre-OPENJSON compatibility level.
     private const string Search = """
-        SELECT DISTINCT found.name
-        FROM (VALUES (@a), (@b), (@c), (@d), (@e)) AS terms(term)
+        SELECT s.name + N'.' + o.name
+        FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
         CROSS APPLY (
-            SELECT TOP (12) s.name + N'.' + o.name AS name
-            FROM sys.objects AS o JOIN sys.schemas AS s ON s.schema_id = o.schema_id
-            WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0 AND s.name NOT IN (N'sys', N'INFORMATION_SCHEMA')
-                AND CHARINDEX(N'.', o.name) = 0 AND CHARINDEX(N'.', s.name) = 0
-                AND CHARINDEX(terms.term, o.name COLLATE Latin1_General_CI_AI) > 0
-                AND HAS_PERMS_BY_NAME(QUOTENAME(s.name) + N'.' + QUOTENAME(o.name), 'OBJECT', 'SELECT') = 1
-            ORDER BY CASE WHEN o.name = terms.term THEN 0 WHEN CHARINDEX(terms.term, o.name) = 1 THEN 1 ELSE 2 END,
-                LEN(o.name), o.name, s.name
-        ) AS found
-        ORDER BY found.name;
+            SELECT TOP (1) CASE WHEN o.name = terms.term THEN 0 WHEN CHARINDEX(terms.term, o.name) = 1 THEN 1 ELSE 2 END AS priority
+            FROM (SELECT n.value('.', 'nvarchar(257)') AS term FROM @names.nodes('/names/n') AS t(n)) AS terms
+            WHERE CHARINDEX(terms.term, o.name COLLATE Latin1_General_CI_AI) > 0
+            ORDER BY priority
+        ) AS matches
+        WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0
+            AND s.name NOT IN (N'sys', N'INFORMATION_SCHEMA')
+            AND CHARINDEX(N'.', o.name) = 0 AND CHARINDEX(N'.', s.name) = 0
+            AND HAS_PERMS_BY_NAME(QUOTENAME(s.name) + N'.' + QUOTENAME(o.name), 'OBJECT', 'SELECT') = 1
+        ORDER BY matches.priority, LEN(o.name), o.name, s.name
+        OFFSET @skip ROWS
         """;
 
     private const string Describe = """
         SELECT s.name + N'.' + o.name, fields.column_name, fields.type_name, fields.reference_name
         FROM sys.objects AS o JOIN sys.schemas AS s ON s.schema_id = o.schema_id
         CROSS APPLY (
-            SELECT TOP (251) c.name AS column_name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name,
+            SELECT c.name AS column_name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name,
                 OBJECT_SCHEMA_NAME(f.referenced_object_id) + N'.' + OBJECT_NAME(f.referenced_object_id) + N'.'
                     + COL_NAME(f.referenced_object_id, f.referenced_column_id) AS reference_name
             FROM sys.columns AS c LEFT JOIN sys.foreign_key_columns AS f
                 ON f.parent_object_id = c.object_id AND f.parent_column_id = c.column_id
             WHERE c.object_id = o.object_id
-            ORDER BY c.column_id
         ) AS fields
-        WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0 AND s.name + N'.' + o.name IN (@a, @b, @c, @d, @e)
+        WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0 AND s.name + N'.' + o.name IN
+            (SELECT n.value('.', 'nvarchar(257)') FROM @names.nodes('/names/n') AS t(n))
         ORDER BY s.name, o.name, fields.column_id;
         """;
 
@@ -87,15 +94,27 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         RunAsync<IReadOnlyList<string>>(connection, async (command, token) =>
         {
             command.CommandText = Search;
-            AddParameters(command, terms.Where(term => !string.IsNullOrWhiteSpace(term) && term.Length <= 80));
+            var key = AddNames(command, terms);
+            var skip = state.Offsets.GetValueOrDefault(key);
+            command.Parameters.Add("@skip", SqlDbType.Int).Value = skip;
             await using var reader = await command.ExecuteReaderAsync(token);
             var results = new List<string>();
+            var bytes = 0;
             while (await reader.ReadAsync(token))
             {
-                results.Add(reader.GetString(0));
+                var name = reader.GetString(0);
+                bytes += JsonSerializer.SerializeToUtf8Bytes(name).Length + 1;
+                if (bytes > ExternalQueryState.ResultBytes - 512)
+                {
+                    state.Offsets[key] = skip + results.Count;
+                    results.Add("Partial names. Repeat search with the same terms for more.");
+                    return results;
+                }
+                results.Add(name);
+                state.Discovered.Add(name);
             }
-
-            return BoundMetadata(results.Select(name => (name, (List<string>?)null)), state.Discovered);
+            state.Offsets.Remove(key);
+            return results;
         }, cancellationToken);
 
     public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
@@ -103,7 +122,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         RunAsync<IReadOnlyList<string>>(connection, async (command, token) =>
         {
             command.CommandText = Describe;
-            AddParameters(command, names.Where(state.Discovered.Contains));
+            AddNames(command, names.Where(state.Discovered.Contains));
             await using var reader = await command.ExecuteReaderAsync(token);
             var results = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             while (await reader.ReadAsync(token))
@@ -127,20 +146,21 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             return Descriptions(results, state);
         }, cancellationToken);
 
-    private static void AddParameters(SqlCommand command, IEnumerable<string> values)
+    private static string AddNames(SqlCommand command, IEnumerable<string> values)
     {
-        using var input = values.Distinct(StringComparer.Ordinal).GetEnumerator();
-        foreach (var parameter in new[] { "@a", "@b", "@c", "@d", "@e" })
-        {
-            command.Parameters.Add(parameter, SqlDbType.NVarChar, 257).Value = input.MoveNext() ? input.Current : DBNull.Value;
-        }
+        var xml = new XElement("names", values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(value => new XElement("n", value))).ToString(SaveOptions.DisableFormatting);
+        command.Parameters.Add("@names", SqlDbType.Xml).Value = xml;
+        return xml;
     }
 
     public Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         string sql, CancellationToken cancellationToken)
     {
+        state.RetryHint = null;
         if (!ExternalSqlGuard.Allows(sql, state.Described))
         {
+            state.RetryHint = "Retry one read-only SELECT. Use exact described schema.table names, no hints or external sources.";
             return Task.FromResult<ExternalQueryResult?>(null);
         }
 
@@ -150,31 +170,24 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             await using var transaction = (SqlTransaction)await command.Connection!.BeginTransactionAsync(token);
             command.Transaction = transaction;
             command.CommandText = """
+                SET ROWCOUNT @maxRows;
                 SET LOCK_TIMEOUT 2500;
                 SET DEADLOCK_PRIORITY LOW;
-                SET ROWCOUNT @limit;
                 SET QUOTED_IDENTIFIER ON;
                 EXEC sys.sp_executesql @statement;
                 """;
-            command.Parameters.Add("@limit", SqlDbType.Int).Value = MaxRows + 1;
+            // Every row consumes at least one byte. Read one more to detect a partial result.
+            command.Parameters.Add("@maxRows", SqlDbType.Int).Value = ExternalQueryState.ResultBytes + 1;
             command.Parameters.Add("@statement", SqlDbType.NVarChar, -1).Value = sql;
             await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, token);
-            if (reader.FieldCount is < 1 or > 50)
-            {
-                return null;
-            }
+            if (reader.FieldCount < 1) return null;
 
             var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
             var rows = new List<object?[]>();
-            var buffer = new char[MaxCharacters + 1];
-            var truncated = false;
+            var buffer = new char[ExternalQueryState.ResultBytes + 1];
+            var remaining = ExternalQueryState.ResultBytes;
             while (await reader.ReadAsync(token))
             {
-                if (rows.Count == MaxRows)
-                {
-                    return new(columns, rows, true);
-                }
-
                 var row = new object?[reader.FieldCount];
                 for (var index = 0; index < row.Length; index++)
                 {
@@ -183,13 +196,17 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                         continue;
                     }
 
-                    if (reader.GetFieldType(index) == typeof(byte[])) return null;
+                    if (reader.GetFieldType(index) == typeof(byte[]))
+                    {
+                        state.RetryHint = "Retry without binary columns.";
+                        return null;
+                    }
                     if (reader.GetFieldType(index) == typeof(string))
                     {
                         var count = (int)reader.GetChars(index, 0, buffer, 0, buffer.Length);
-                        truncated |= count > MaxCharacters;
-                        var end = char.IsHighSurrogate(buffer[MaxCharacters - 1]) ? MaxCharacters - 1 : MaxCharacters;
-                        row[index] = count > MaxCharacters ? new string(buffer, 0, end) + "…" : new string(buffer, 0, count);
+                        if (count > remaining) return new(columns, rows, true);
+                        row[index] = new string(buffer, 0, count);
+                        remaining -= count;
                     }
                     else
                     {
@@ -197,15 +214,17 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                     }
                 }
 
+                remaining -= row.Length;
+                if (remaining < 0) return new(columns, rows, true);
                 rows.Add(row);
             }
 
-            return new(columns, rows, truncated);
-        }, cancellationToken);
+            return new(columns, rows, false);
+        }, cancellationToken, state);
     }
 
     private async Task<T?> RunAsync<T>(ExternalDatabaseTestRow connection, Func<SqlCommand, CancellationToken, Task<T?>> read,
-        CancellationToken cancellationToken) where T : class
+        CancellationToken cancellationToken, ExternalQueryState? state = null) where T : class
     {
         try
         {
@@ -224,6 +243,19 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            if (state is not null) state.RetryHint = "Retry with a narrower date range or simpler query. The previous one timed out.";
+            return null;
+        }
+        catch (SqlException ex) when (state is not null && !cancellationToken.IsCancellationRequested)
+        {
+            state.RetryHint = ex.Number switch
+            {
+                207 or 208 or 4104 => "Retry after checking the described table, column names and aliases.",
+                245 or 8114 or 8115 or 8134 => "Retry with corrected types, conversions or division.",
+                8120 => "Retry with the correct GROUP BY and aggregates.",
+                -2 or 1222 => "Retry with a smaller range or simpler query. The previous one timed out.",
+                _ => $"Retry with corrected SQL. SQL Server error number {ex.Number}."
+            };
             return null;
         }
         catch (Exception exception) when (exception is SqlException or SqlTypeException or InvalidOperationException

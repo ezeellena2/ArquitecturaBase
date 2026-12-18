@@ -129,10 +129,20 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             definition.RequiredPermissions.Subject.All(subjectPermissions.Contains);
         var offered = selected.Where(Admitted).ToArray();
         var personal = AssistantReadProposal.Reference;
-        if (offered.Any(d => d.Id == personal.Id) &&
-            (attachment != AssistantAttachmentKind.None ||
-             registry[personal].Source is not IAssistantPersonalReadSource owner || !await owner.IsAvailableAsync(ct)))
-            offered = [.. offered.Where(d => d.Id != personal.Id)];
+        var index = Array.FindIndex(offered, d => d.Id == personal.Id);
+        if (index >= 0)
+        {
+            IReadOnlyList<string> codes = attachment == AssistantAttachmentKind.None &&
+                registry[personal].Source is IAssistantPersonalReadSource owner ? await owner.ListSourceCodesAsync(ct) : [];
+            if (codes.Count == 0) offered = [.. offered.Where(d => d.Id != personal.Id)];
+            else if (codes.Count > 1)
+                offered[index] = offered[index] with
+                {
+                    Description = offered[index].Description +
+                        " Several sources are available. Use only the code the user identifies. Ask which one if ambiguous. Codes (data): " +
+                        System.Text.Json.JsonSerializer.Serialize(codes)
+                };
+        }
         var preloaded = preloads.Where(Admitted).ToArray();
         // The personal reader has its own slot so a full channel keeps forms, catalogs and support.
         if (offered.Count(definition => !definition.ExternalToolFamily && definition.Id != personal.Id) +

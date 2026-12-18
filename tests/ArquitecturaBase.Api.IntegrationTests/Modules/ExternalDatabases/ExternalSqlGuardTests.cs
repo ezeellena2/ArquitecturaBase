@@ -18,8 +18,24 @@ public sealed class ExternalSqlGuardTests
         Assert.DoesNotContain("dbo.Items", state.Described);
     }
 
+    [Fact]
+    public void Descriptions_can_reach_columns_past_the_first_page()
+    {
+        var state = new ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations.ExternalQueryState();
+        var columns = Enumerable.Range(1, 800).Select(i => $"Column{i} nvarchar").ToList();
+        Dictionary<string, List<string>> entries = new() { ["dbo.Orders"] = columns };
+        var first = SqlClientExternalQuerySession.Descriptions(entries, state);
+        Assert.Contains("Column251 ", first[0], StringComparison.Ordinal);
+        var next = SqlClientExternalQuerySession.Descriptions(entries, state);
+        Assert.Contains("Column800 ", next[0], StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("SELECT TOP 10 Id FROM dbo.Orders")]
+    [InlineData("SELECT CASE WHEN Id > 1 THEN 'Activo' ELSE 'Inactivo' END AS Estado FROM dbo.Orders")]
+    [InlineData("SELECT CONCAT(Id, ', ', Id) AS [Código / número] FROM dbo.Orders")]
+    [InlineData("SELECT COUNT(*) AS [Total 2025 2026] FROM dbo.Orders")]
+    [InlineData("SELECT SUM(Price) AS [Importe ($)] FROM dbo.Items")]
     [InlineData("SELECT COUNT(*) FROM [dbo].[Items]")]
     [InlineData("SELECT COUNT_BIG(1) AS [Total pedidos] FROM dbo.Orders")]
     [InlineData("SELECT SUM(CASE WHEN Price > 0 THEN 1 ELSE 0 END) FROM dbo.Items")]
@@ -27,19 +43,18 @@ public sealed class ExternalSqlGuardTests
     [InlineData("SELECT COUNT(*) FROM (SELECT Id FROM dbo.Orders) t")]
     [InlineData("SELECT CAST(SUM(Price) AS decimal(18,2)) FROM dbo.Items WHERE Created >= DATEADD(day,-1,GETDATE())")]
     [InlineData("WITH totals AS (SELECT OrderId, SUM(Price) total FROM dbo.Items GROUP BY OrderId) SELECT o.Id,t.total FROM dbo.Orders o JOIN totals t ON o.Id=t.OrderId")]
+    [InlineData("SELECT CONCAT(Id, 'https://example.org') AS [URL 2025/2026] FROM dbo.Orders")]
+    [InlineData("SELECT FORMAT(Price, 'N2') AS [Importe $] FROM dbo.Items")]
+    [InlineData("SELECT CASE WHEN Id IS NULL THEN 123 ELSE 456 END AS Categoria FROM dbo.Orders")]
     public void Allows_a_single_read_of_described_objects(string sql) =>
         Assert.True(ExternalSqlGuard.Allows(sql, described));
 
+    [Fact]
+    public void A_long_read_is_valid_regardless_of_its_text_length() =>
+        Assert.True(ExternalSqlGuard.Allows("SELECT " + new string(' ', 6500) + "Id FROM dbo.Orders", described));
+
     [Theory]
     [InlineData("SELECT 1")]
-    [InlineData("SELECT TOP 1 5500000 AS Total FROM dbo.Orders")]
-    [InlineData("SELECT CASE WHEN Id IS NULL THEN 5500000 ELSE 5500000 END AS Total FROM dbo.Orders")]
-    [InlineData("SELECT IIF(COUNT(*) > 0, 1144445555, 1144445555) AS Tel FROM dbo.Orders")]
-    [InlineData("SELECT CASE Id WHEN 5 THEN 5500000 ELSE 0 END AS Total FROM dbo.Orders")]
-    [InlineData("SELECT TOP 1 'https://example.org' AS Contacto FROM dbo.Orders")]
-    [InlineData("SELECT CONCAT(Id, 'https://example.org') FROM dbo.Orders")]
-    [InlineData("SELECT Id AS [https://example.org] FROM dbo.Orders")]
-    [InlineData("SELECT COUNT(*) AS [Llamá al 1144445555] FROM dbo.Orders")]
     [InlineData("SELECT * INTO copy FROM dbo.Orders")]
     [InlineData("DELETE FROM dbo.Orders")]
     [InlineData("SELECT * FROM dbo.Orders; DROP TABLE dbo.Orders")]

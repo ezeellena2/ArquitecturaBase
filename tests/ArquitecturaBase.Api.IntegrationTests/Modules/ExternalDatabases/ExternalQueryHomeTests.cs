@@ -77,6 +77,16 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         verified.EnsureSuccessStatusCode();
         if (personal)
         {
+            using var other = await client.PostAsJsonAsync("/api/external-databases", new
+            {
+                code = "other", name = "Other source", password = "fictional", host = "127.0.0.1", port = 14331,
+                databaseName = "other", sqlUserName = "reader", tlsMode = "PinnedServerCertificate", isEnabled = true,
+                serverCertificate = Convert.ToBase64String(TestServerCertificates.File(cert))
+            }, Ct);
+            other.EnsureSuccessStatusCode();
+            var otherId = (await other.ReadJsonAsync()).GetProperty("id").GetGuid();
+            using var tested = await client.PostAsync("/api/external-databases/" + otherId + "/test", null, Ct);
+            tested.EnsureSuccessStatusCode();
             await CheckPersonalAsync(host.Services, provider);
             return;
         }
@@ -98,7 +108,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
                 turn = await response.ReadJsonAsync();
             } while (turn.GetProperty("state").GetString() is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
             Assert.True(turn.GetProperty("state").GetString() == "completed", $"Observed {counter.Calls} reads. {provider.Trace}");
-            Assert.Equal(index + 1, counter.Calls);
+            Assert.Equal((index + 1) * 3, counter.Calls);
             conversationId = turn.GetProperty("conversationId").GetGuid();
             expectedRevision = turn.GetProperty("conversationRevision").GetInt64();
             Assert.Equal(Wording, turn.GetProperty("answer").GetProperty("text").GetString());
@@ -116,7 +126,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             new([], []), [AssistantReadProposal.Reference], [new("assistant_proposal", 2)])
             { InteractionMode = AssistantInteractionMode.Assistant };
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
-        var request = new AssistantOperationRequest(Guid.NewGuid(), context, "How many people in area 3?", now, now.AddMinutes(10));
+        var request = new AssistantOperationRequest(Guid.NewGuid(), context, "How many people in area 3 in fixture?", now, now.AddMinutes(10));
         var submitted = await scope.ServiceProvider.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct);
         Assert.True(submitted.IsSuccess, submitted.IsFailure ? submitted.Error.Code : null);
         var wait = Stopwatch.StartNew();
@@ -131,7 +141,6 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         } while (answer.State is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
         Assert.True(answer.State == "completed", $"{answer.State} {answer.FailureCode} {provider.Trace}");
         Assert.Equal(Wording, answer.PersonalAnswer?.Text);
-        Assert.Equal("42", Assert.Single(answer.PersonalAnswer!.Values));
         var receipt = Assert.IsType<AssistantReadProposal>(answer.Proposal!.Payload);
         var owner = Assert.Single(scope.ServiceProvider.GetServices<IAssistantCapabilitySource>().OfType<IAssistantPersonalReadSource>());
         Assert.True(await owner.CanDeliverAsync(context, receipt, Ct));
@@ -150,6 +159,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             IReadOnlyList<string> terms, CancellationToken cancellationToken)
         {
             Assert.Contains("People", terms);
+            Assert.Equal("fixture", connection.Target.DatabaseName);
             captured = state;
             return Task.FromResult<IReadOnlyList<string>?>(["dbo.People"]);
         }
@@ -166,8 +176,10 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             string sql, CancellationToken cancellationToken)
         {
             Assert.Same(captured, state);
-            Assert.Contains("Area = 3", sql, StringComparison.Ordinal);
             Calls++;
+            if (Calls % 3 == 1) return Task.FromResult<ExternalQueryResult?>(null);
+            if (Calls % 3 == 2) return Task.FromResult<ExternalQueryResult?>(new(["Area"], [[3]], true));
+            Assert.Contains("Area = 3", sql, StringComparison.Ordinal);
             return Task.FromResult<ExternalQueryResult?>(new(["People"], [[42]], false));
         }
     }
@@ -182,19 +194,20 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             var root = json.RootElement;
             var names = root.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();
             Assert.DoesNotContain("People = 42", root.GetRawText(), StringComparison.Ordinal);
-            Assert.True(step < 8);
+            Assert.True(step < 16);
             var input = root.GetProperty("input").GetRawText();
             Assert.DoesNotContain("connectionId", input, StringComparison.Ordinal);
             Assert.DoesNotContain(Wording, input, StringComparison.Ordinal);
-            if (step % 4 == 3)
+            if (step % 8 == 7)
             {
-                Assert.Equal("business_answer", Assert.Single(names));
-                Assert.Equal("business_answer", root.GetProperty("tool_choice").GetProperty("name").GetString());
+                Assert.Contains("business_answer", names);
+                Assert.All(names, n => Assert.True(n is "business_answer" or "business_query"));
+                Assert.Equal("required", root.GetProperty("tool_choice").GetString());
                 Assert.Contains("42", input, StringComparison.Ordinal);
                 step++;
                 return Reply("business_answer", JsonSerializer.Serialize(new { text = Wording }));
             }
-            if (step == 4)
+            if (step == 8)
             {
                 Assert.Contains("How many people in area 3?", root.GetRawText(), StringComparison.Ordinal);
                 Assert.DoesNotContain("People = 42", input, StringComparison.Ordinal);
@@ -202,11 +215,20 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             Trace += string.Join(",", names) + " / ";
             const string name = "business_query";
             Assert.Contains(name, names);
-            if (step % 4 != 0) Assert.Single(names);
-            var arguments = (step++ % 4) switch
+            if (step % 8 == 3) Assert.Contains("retry", input, StringComparison.OrdinalIgnoreCase);
+            if (step % 8 == 5)
             {
-                0 => """{"action":"search","names":["People"],"sql":""}""",
+                Assert.Contains("partial", input, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("business_answer", names);
+                Assert.All(names, n => Assert.True(n is "business_answer" or "business_query"));
+            }
+            var arguments = (step++ % 8) switch
+            {
+                0 => """{"action":"search","source":"fixture","names":["People","areas","sales","inventory","orders","team"],"sql":""}""",
                 1 => """{"action":"describe","names":["dbo.People"],"sql":""}""",
+                2 => """{"action":"query","names":[],"sql":"SELECT Missing FROM dbo.People"}""",
+                4 => """{"action":"query","source":"","names":[],"sql":"SELECT Area FROM dbo.People"}""",
+                3 or 5 => """{"action":"describe","names":["dbo.People"],"sql":""}""",
                 _ => """{"action":"query","names":["dbo.People"],"sql":"SELECT COUNT(*) AS People FROM dbo.People WHERE Area = 3"}""",
             };
             return Reply(name, arguments);

@@ -6,7 +6,7 @@ internal static class ExternalSqlGuard
 {
     internal static bool Allows(string sql, IReadOnlySet<string> described)
     {
-        if (string.IsNullOrWhiteSpace(sql) || sql.Length > 6000 || sql.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(sql) || sql.Contains('\0'))
         {
             return false;
         }
@@ -27,56 +27,7 @@ internal static class ExternalSqlGuard
         return visitor.Valid && visitor.HasSource;
     }
 
-    // A label must not carry a phone, price, URL or another answer supplied by the model.
-    private static bool SafeLabel(string? label) => label is null ||
-        label.Length is > 0 and <= 80 && label.Count(char.IsDigit) <= 4 &&
-        label.All(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '%' or '(' or ')');
-
-    private sealed class ProjectionVisitor : TSqlFragmentVisitor
-    {
-        public bool DependsOnData { get; private set; }
-        public bool Valid { get; private set; } = true;
-
-        public override void Visit(ColumnReferenceExpression node) => DependsOnData = true;
-
-        // A comparison in the condition alone cannot justify an amount supplied in the result.
-        // Keep the conventional conditional aggregates (0/1) and NULL fallbacks.
-        public override void ExplicitVisit(SearchedCaseExpression node) =>
-            CheckBranches(node.WhenClauses.Select(c => c.ThenExpression).Append(node.ElseExpression));
-
-        public override void ExplicitVisit(SimpleCaseExpression node) =>
-            CheckBranches(node.WhenClauses.Select(c => c.ThenExpression).Append(node.ElseExpression));
-
-        public override void ExplicitVisit(IIfCall node) => CheckBranches([node.ThenExpression, node.ElseExpression]);
-
-        private void CheckBranches(IEnumerable<ScalarExpression?> branches)
-        {
-            foreach (var branch in branches)
-            {
-                if (branch is null or NullLiteral) continue;
-                if (branch is IntegerLiteral { Value: "0" or "1" })
-                {
-                    DependsOnData = true;
-                    continue;
-                }
-                var value = new ProjectionVisitor();
-                branch.Accept(value);
-                Valid &= value.Valid && value.DependsOnData;
-                DependsOnData |= value.DependsOnData;
-            }
-        }
-
-        public override void Visit(FunctionCall node)
-        {
-            if (node.FunctionName.Value.Equals("COUNT", StringComparison.OrdinalIgnoreCase) ||
-                node.FunctionName.Value.Equals("COUNT_BIG", StringComparison.OrdinalIgnoreCase)) DependsOnData = true;
-        }
-
-        public override void Visit(StringLiteral node) =>
-            Valid &= node.Value.Length <= 48 && node.Value.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')
-                && node.Value.Count(char.IsDigit) <= 4;
-    }
-
+    // Only the source and the operation affect authorization. SQL labels and values are data.
     private sealed class ReadOnlyVisitor(IReadOnlySet<string> described) : TSqlFragmentVisitor
     {
         private readonly HashSet<string> aliases = new(StringComparer.Ordinal);
@@ -85,7 +36,11 @@ internal static class ExternalSqlGuard
             "YEAR MONTH DAY GETDATE SYSDATETIME DATEADD DATEDIFF DATEDIFF_BIG DATEPART DATENAME DATEFROMPARTS EOMONTH " +
             "UPPER LOWER LEN LTRIM RTRIM TRIM REPLACE SUBSTRING CHARINDEX LEFT RIGHT CONCAT CONCAT_WS ISNULL " +
             "ROW_NUMBER DENSE_RANK RANK NTILE LAG LEAD FIRST_VALUE LAST_VALUE STRING_AGG GROUPING GROUPING_ID " +
-            "ISNUMERIC ISDATE IIF CHOOSE").Split(' '), StringComparer.OrdinalIgnoreCase);
+            "ISNUMERIC ISDATE IIF CHOOSE SQUARE LOG LOG10 EXP PI SIN COS TAN ASIN ACOS ATAN ATN2 DEGREES RADIANS " +
+            "VARP STDEVP CUME_DIST PERCENT_RANK PERCENTILE_CONT PERCENTILE_DISC CHAR ASCII NCHAR UNICODE REVERSE " +
+            "STUFF SPACE REPLICATE TRANSLATE DATALENGTH PATINDEX DIFFERENCE SOUNDEX STR QUOTENAME FORMAT " +
+            "GETUTCDATE SYSUTCDATETIME SYSDATETIMEOFFSET DATETIMEFROMPARTS DATETIME2FROMPARTS TIMEFROMPARTS " +
+            "DATETRUNC DATE_BUCKET SWITCHOFFSET TODATETIMEOFFSET GREATEST LEAST STRING_ESCAPE ISJSON JSON_VALUE JSON_QUERY").Split(' '), StringComparer.OrdinalIgnoreCase);
 
         public bool Valid { get; private set; } = true;
         public bool HasSource { get; private set; }
@@ -101,11 +56,6 @@ internal static class ExternalSqlGuard
         {
             switch (node)
             {
-                case SelectScalarExpression projection:
-                    var dependency = new ProjectionVisitor();
-                    projection.Expression.Accept(dependency);
-                    Valid &= dependency.Valid && dependency.DependsOnData && SafeLabel(projection.ColumnName?.Value);
-                    break;
                 case NamedTableReference table:
                     var parts = table.SchemaObject.Identifiers;
                     if (parts.Count == 1 && aliases.Contains(parts[0].Value))

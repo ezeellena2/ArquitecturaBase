@@ -39,8 +39,8 @@ public sealed record AssistantProposalLookupResponse(AssistantChannelContext Con
     public override string ToString() => "AssistantProposalLookupResponse { Content = [REDACTED] }";
 }
 
-/// <summary>The locally composed answer and its source values, for the channel's delivery checks only.</summary>
-public sealed record AssistantPersonalAnswer(string Text, IReadOnlyList<string> Values)
+/// <summary>The provider's verbatim answer for the authorized recipient.</summary>
+public sealed record AssistantPersonalAnswer(string Text)
 {
     public override string ToString() => "AssistantPersonalAnswer { Content = [REDACTED] }";
 }

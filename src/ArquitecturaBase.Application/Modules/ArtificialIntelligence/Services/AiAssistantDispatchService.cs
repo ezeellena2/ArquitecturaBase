@@ -99,7 +99,9 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                     if (turn.State == AiAssistantTurnState.Running && turn.Fence == claim.Fence) turn.Fail(claim.Fence, access.Code, false, now);
                     return Result.Success(false);
                 }
-                var begun = turn.BeginProviderStep(claim.Fence, now, limits.ProviderSteps);
+                // Personal reads have a variable discovery path. The original deadline, cancellation,
+                // context size, aggregate tool budget and per-step authorization still apply.
+                var begun = turn.BeginProviderStep(claim.Fence, now, claim.ContinuingPersonalRead ? int.MaxValue : limits.ProviderSteps);
                 if (begun.IsFailure)
                 {
                     turn.Fail(claim.Fence, begun.Error.Code, false, now);
