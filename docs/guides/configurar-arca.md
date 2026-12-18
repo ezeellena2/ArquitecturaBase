@@ -3,7 +3,13 @@
 Cómo dejar lista una instalación para el módulo ARCA y conectarla con el certificado de la empresa o por delegación en
 la CUIT de la plataforma. La regla del área está en [ARCA](../features/arca.md) y las decisiones, en los ADR
 [0023](../decisions/0023-arca-como-modulo-opcional.md) y [0027](../decisions/0027-delegacion-guiada-arca.md). Los pasos
-dentro de ARCA los hace cada uno con su clave fiscal: la app nunca la pide.
+dentro de ARCA los hace cada uno en el portal con su clave fiscal en los dos recorridos manuales.
+El [robot opcional](#conectar-con-el-robot) tiene otro tratamiento y queda fuera de las pruebas de homologación.
+
+Para la primera prueba con CUIT personal seguí la [guía de homologación](../plans/2026-12-18-arca-homologacion.md).
+En [WSASS](https://www.arca.gob.ar/ws/WSASS/html/crearcertificado.html) el titular del certificado siempre
+es la persona humana que inició sesión. El pedido debe llevar esa misma CUIT. Si se prueba con una sociedad,
+su CUIT va en [la autorización como representada](https://www.arca.gob.ar/ws/WSASS/html/crearautorizacion.html).
 
 ## El anillo de claves
 
@@ -114,7 +120,7 @@ Con `arca.manage`, en Administración → Configuración → ARCA:
    no llama a ARCA.
 2. **Pedido.** Se descarga el `.csr`. Es un dato público: no contiene la clave.
 3. **En ARCA**, con la clave fiscal:
-   - **Homologación:** en [WSASS](https://wsass-homo.afip.gob.ar/wsass/portal/main.aspx) (el servicio «WSASS -
+   - **Homologación con CUIT propia de persona humana:** en [WSASS](https://wsass-homo.afip.gob.ar/wsass/portal/main.aspx) (el servicio «WSASS -
      Autogestión Certificados Homologación»), «Nuevo certificado» con el alias y el contenido del `.csr`; el certificado
      que devuelve se guarda como `.crt`. Después, «Crear autorización a servicio» para cada servicio elegido (`wsfe`,
      `ws_sr_constancia_inscripcion`), con ese alias y la CUIT representada.
@@ -123,7 +129,8 @@ Con `arca.manage`, en Administración → Configuración → ARCA:
      alias como representante.
 4. **Certificado.** Se sube el `.crt`. La app comprueba que corresponda a la clave que generó, que sea de la CUIT y del
    ambiente de la conexión y que no esté vencido; si pasa, prueba sola cada servicio elegido.
-5. **Punto de venta**, si se eligió Facturación: la lista trae los puntos de venta de web service de la CUIT. Si no hay,
+5. **Punto de venta**, si se eligió Facturación: la lista trae los puntos de venta de web service de la CUIT. En homologación,
+   si la lista está vacía, detené el alta y revisá el entorno y la respuesta con soporte. En producción, si no hay,
    se crea uno de web service en ARCA («Administración de puntos de venta y domicilios») y se vuelve a buscar. Conviene
    uno propio, que no use otro sistema: si lo comparte, ARCA tiene comprobantes que la app no conoce y cada factura pide una
    decisión antes de numerarse. «Activar la conexión» lo guarda y activa la conexión.
@@ -148,7 +155,8 @@ los manuales del [WSAA](https://www.afip.gob.ar/ws/WSAA/WSAAmanualDev.pdf) y de
    - **Producción:** en «Administración de certificados digitales», agregar el alias con el pedido y descargar el
      certificado. En «Administrador de Relaciones de Clave Fiscal», a nombre de la plataforma, una «Nueva Relación» con
      «Constancia de inscripción» y el alias como representante: la plataforma consulta el padrón con su propia CUIT.
-   - **Homologación:** en WSASS, «Nuevo certificado» con el alias y el pedido, y «Crear autorización a servicio» para
+   - **Homologación:** sólo en una instalación de pruebas donde la CUIT configurada de plataforma sea la de la persona
+     que usa WSASS. En WSASS, «Nuevo certificado» con el alias y el pedido, y «Crear autorización a servicio» para
      `ws_sr_constancia_inscripcion` con la CUIT de la plataforma como representada.
 
    Se sube el `.crt`: la app comprueba que sea de la CUIT de la plataforma, del ambiente y de la clave que generó.
