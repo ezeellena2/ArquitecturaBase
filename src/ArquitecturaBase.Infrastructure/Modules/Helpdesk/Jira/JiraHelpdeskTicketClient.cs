@@ -348,6 +348,8 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var jira = Connection();
         var comments = new List<JiraComment>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        int? expectedTotal = null;
         while (true)
         {
             var path = $"rest/api/3/issue/{Uri.EscapeDataString(key)}/comment?startAt={comments.Count.ToString(CultureInfo.InvariantCulture)}"
@@ -355,10 +357,23 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             using var request = jira.Request(HttpMethod.Get, path, content: null);
             var reply = await SendAsync(request, cancellationToken);
             if (reply is Reply.Refused { StatusCode: var status }) return (null, status);
-            if ((reply is Reply.Success { Body: var json } ? Read(json, CommentsPage.Of) : null) is not { } page) return (null, null);
+            if (ValueOf(reply, CommentsPage.Of) is not { } page) return (null, null);
 
-            comments.AddRange(page.Comments);
-            if (page.Comments.Count == 0 || comments.Count >= page.Total) return (comments, null);
+            // Both replacing the history and ruling out a reply marker require every comment, including internal ones.
+            expectedTotal ??= page.Total;
+            if (page.StartAt != comments.Count || page.Total != expectedTotal || page.Comments.Count > page.Total - comments.Count)
+            {
+                return (null, null);
+            }
+
+            foreach (var comment in page.Comments)
+            {
+                if (!ids.Add(comment.Id)) return (null, null);
+                comments.Add(comment);
+            }
+
+            if (comments.Count == page.Total) return (comments, null);
+            if (page.Comments.Count == 0) return (null, null);
         }
     }
 
@@ -460,7 +475,7 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
             using var document = JsonDocument.Parse(json);
             return read(document.RootElement);
         }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
             return null;
         }
@@ -518,13 +533,14 @@ internal sealed class JiraHelpdeskTicketClient(HttpClient httpClient, IOptions<H
         }
     }
 
-    private sealed record CommentsPage(IReadOnlyList<JiraComment> Comments, int Total)
+    private sealed record CommentsPage(IReadOnlyList<JiraComment> Comments, int StartAt, int Total)
     {
         public static CommentsPage Of(JsonElement root) => new(
             [.. root.GetProperty("comments").EnumerateArray().Select(comment => new JiraComment(
                 comment.GetProperty("id").GetString() is { Length: > 0 } id ? id : throw new JsonException("A comment has no id."),
                 comment.TryGetProperty("body", out var body) ? JiraDocument.TextOf(body) : "",
                 JiraTime(comment.GetProperty("created").GetString())))],
+            root.GetProperty("startAt").GetInt32(),
             root.GetProperty("total").GetInt32());
     }
 

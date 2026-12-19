@@ -308,7 +308,10 @@ ticket quieto se ve a más tardar en una hora, o al entrar a «Soporte». Una ro
   devuelve el estado guardado. El aviso SSE `helpdesk.sync` permite leerlo al terminar la ronda. La revisión sube
   junto con los cambios persistidos del ticket y el front la compara antes de invalidar lista y detalle.
 - Si Jira falla, `lastSyncFailed` lo indica y la pantalla avisa. Una búsqueda o lectura de comentarios incompleta
-  deja lo guardado como estaba.
+  deja lo guardado como estaba. Para confirmar el historial o la ausencia de una marca de respuesta, las páginas
+  deben avanzar desde la posición pedida, mantener el mismo total y entregar exactamente esa cantidad de comentarios
+  con ids distintos, incluidos los internos. Una página vacía sólo confirma un historial vacío si el total es cero.
+  Si la lectura queda incierta, el próximo intento vuelve a buscar la marca antes de comentar.
 
 - **Qué pide:** los tickets de `SOP` con la etiqueta de la instalación que cambiaron desde el comienzo de la consulta
   anterior que se guardó, con 5 minutos de margen, porque la búsqueda de Jira tarda en ver lo recién cambiado

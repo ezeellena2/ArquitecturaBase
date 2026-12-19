@@ -106,20 +106,33 @@ public sealed class HelpdeskSyncServiceTests
     }
 
     [Fact]
-    public async Task A_comments_read_that_fails_leaves_every_request_untouched()
+    public async Task An_uncertain_comments_read_preserves_every_request_until_a_complete_refresh()
     {
         var fixture = new Fixture();
         var first = fixture.AddRequest("SOP-1");
         var second = fixture.AddRequest("SOP-2");
+        fixture.Jira.Tickets["SOP-1"] = (HelpdeskTicketStatus.ToDo, []);
+        fixture.Jira.Tickets["SOP-2"] = (HelpdeskTicketStatus.InProgress, [Comment("1", "En revisión")]);
+        Assert.True((await fixture.Service().RefreshAsync(Ct)).IsSuccess);
+
+        fixture.Time.Advance(HelpdeskSync.MinimumInterval);
         fixture.Jira.Tickets["SOP-1"] = (HelpdeskTicketStatus.Done, []);
-        fixture.Jira.Tickets["SOP-2"] = (HelpdeskTicketStatus.Done, []);
+        fixture.Jira.Tickets["SOP-2"] = (HelpdeskTicketStatus.Done, [Comment("1", "Resuelto")]);
         fixture.Jira.CommentsFailFor = "SOP-2";
 
         var result = await fixture.Service().RefreshAsync(Ct);
 
         Assert.Equal(HelpdeskSyncErrors.JiraUnavailable.Code, result.Error.Code);
-        Assert.Null(first.TicketStatus);
-        Assert.Null(second.TicketStatus);
+        Assert.Equal(HelpdeskTicketStatus.ToDo, first.TicketStatus);
+        Assert.Equal(HelpdeskTicketStatus.InProgress, second.TicketStatus);
+        Assert.Equal("En revisión", Assert.Single(second.SupportComments).Text);
+
+        fixture.Time.Advance(HelpdeskSync.MinimumInterval);
+        fixture.Jira.CommentsFailFor = null;
+        Assert.True((await fixture.Service().RefreshAsync(Ct)).IsSuccess);
+        Assert.Equal(HelpdeskTicketStatus.Done, first.TicketStatus);
+        Assert.Equal(HelpdeskTicketStatus.Done, second.TicketStatus);
+        Assert.Equal("Resuelto", Assert.Single(second.SupportComments).Text);
     }
 
     [Fact]
