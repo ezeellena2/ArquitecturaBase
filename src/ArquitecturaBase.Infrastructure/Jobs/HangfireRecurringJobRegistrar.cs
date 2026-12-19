@@ -176,7 +176,7 @@ internal sealed class HangfireRecurringJobsStartup(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!await StartedAsync(stoppingToken))
+        if (!await lifetime.WaitForStartupAsync(stoppingToken))
         {
             return;
         }
@@ -188,22 +188,6 @@ internal sealed class HangfireRecurringJobsStartup(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // The host stopped before registration completed.
-        }
-    }
-
-    private async Task<bool> StartedAsync(CancellationToken stoppingToken)
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var onStarted = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
-        await using var onStopping = stoppingToken.Register(() => started.TrySetCanceled(stoppingToken));
-        try
-        {
-            await started.Task;
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
         }
     }
 }
