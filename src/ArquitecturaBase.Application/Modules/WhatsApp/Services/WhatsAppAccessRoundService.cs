@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Application.Services.Delivery;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
@@ -32,22 +33,12 @@ internal sealed class WhatsAppAccessRoundService(
         var nextDue = await deliveries.FindNextAvailableAtAsync(
             Channel, MessageTypes, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
-        if (nextDue is not { } due)
-        {
-            return null;
-        }
-
-        var wait = due - timeProvider.GetUtcNow().UtcDateTime;
-        if (wait > ShortWait)
-        {
-            return wait;
-        }
-
+        var (wait, nextRound) = DeliveryRoundTiming.Calculate(nextDue, ShortWait, timeProvider);
         if (wait > TimeSpan.Zero)
         {
             await Task.Delay(wait, timeProvider, cancellationToken);
         }
 
-        return TimeSpan.Zero;
+        return nextRound;
     }
 }

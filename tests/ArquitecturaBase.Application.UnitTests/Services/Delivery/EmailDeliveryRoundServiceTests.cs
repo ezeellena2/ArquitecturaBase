@@ -35,27 +35,31 @@ public sealed class EmailDeliveryRoundServiceTests
         Assert.Equal(TimeSpan.Zero, await host.Service.ProcessNextAsync(Ct));
     }
 
-    [Fact]
-    public async Task A_short_retry_waits_in_memory_and_comes_back_at_once()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public async Task A_short_retry_up_to_five_seconds_waits_in_memory_and_comes_back_at_once(int seconds)
     {
         var host = new Host();
-        host.Reader.NextAvailableAt = host.NowUtc.AddSeconds(2);
+        host.Reader.NextAvailableAt = host.NowUtc.AddSeconds(seconds);
 
         var round = host.Service.ProcessNextAsync(Ct);
 
-        Assert.Equal(TimeSpan.FromSeconds(2), await host.Clock.NextTimerAsync(Ct));
+        Assert.Equal(TimeSpan.FromSeconds(seconds), await host.Clock.NextTimerAsync(Ct));
         Assert.False(round.IsCompleted);
-        host.Clock.Advance(TimeSpan.FromSeconds(2));
+        host.Clock.Advance(TimeSpan.FromSeconds(seconds));
         Assert.Equal(TimeSpan.Zero, await round);
     }
 
-    [Fact]
-    public async Task A_longer_retry_comes_back_as_a_delay_to_schedule()
+    [Theory]
+    [InlineData(6)]
+    [InlineData(30)]
+    public async Task A_longer_retry_comes_back_as_a_delay_to_schedule(int seconds)
     {
         var host = new Host();
-        host.Reader.NextAvailableAt = host.NowUtc.AddSeconds(30);
+        host.Reader.NextAvailableAt = host.NowUtc.AddSeconds(seconds);
 
-        Assert.Equal(TimeSpan.FromSeconds(30), await host.Service.ProcessNextAsync(Ct));
+        Assert.Equal(TimeSpan.FromSeconds(seconds), await host.Service.ProcessNextAsync(Ct));
     }
 
     [Fact]
