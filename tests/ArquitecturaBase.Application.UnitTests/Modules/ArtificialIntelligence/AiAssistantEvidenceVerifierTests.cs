@@ -6,6 +6,21 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
 public sealed class AiAssistantEvidenceVerifierTests
 {
+    [Theory]
+    [InlineData("¿Querés consultar local2 o local-12?", true)]
+    [InlineData("Which source should I use?", true)]
+    [InlineData("¿LOCAL2?", true)]
+    [InlineData("¿Consulto «42» o local2?", true)]
+    [InlineData("Consult \"42\"?", true)]
+    [InlineData("¿Consulto «43»?", false)]
+    [InlineData("Hay 42 ventas. ¿Consulto local2?", false)]
+    [InlineData("¿local20 o local-12?", false)]
+    [InlineData("¿Consulto otro-local2?", false)]
+    public void A_source_question_can_only_use_numbers_in_verified_identifiers(string text, bool allowed)
+    {
+        Assert.Equal(allowed, AiAssistantEvidenceVerifier.HasOnlySourceNumbers(text, ["local2", "local-12", "42"]));
+    }
+
     [Fact]
     public void Foreign_or_unknown_evidence_prevents_publication()
     {

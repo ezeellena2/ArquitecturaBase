@@ -201,6 +201,13 @@ public sealed class ExternalDatabaseSqlServerTests
         var fields = await probe.CreateSession().DescribeAsync(snapshot, state, names!, cancellationToken);
         Assert.Equal("dbo.ProbeTable (Id int, Value int, Label nvarchar)", Assert.Single(fields!));
         Assert.Null(await session.QueryAsync(snapshot, state, "SELECT Missing FROM dbo.ProbeTable", cancellationToken));
+        Assert.Contains("column", state.RetryHint, StringComparison.Ordinal);
+        Assert.Null(await session.QueryAsync(snapshot with { Id = Guid.CreateVersion7() }, state, sql, cancellationToken));
+        Assert.Null(state.RetryHint);
+        var empty = await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable WHERE 1 = 0", cancellationToken);
+        Assert.NotNull(empty);
+        Assert.Empty(empty.Rows);
+        Assert.False(empty.HasMore);
         var result = await probe.CreateSession().QueryAsync(snapshot, state, sql, cancellationToken);
         Assert.NotNull(result);
         Assert.Equal(["Id", "Value", "Label"], result.Columns);

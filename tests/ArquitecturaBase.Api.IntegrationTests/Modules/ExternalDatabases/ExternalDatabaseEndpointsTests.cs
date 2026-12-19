@@ -86,10 +86,18 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         var updatedRecord = await context.Set<ExternalDatabaseConnection>().AsNoTracking().SingleAsync(item => item.Id == id, Ct);
         Assert.Equal(persisted.Password.Ciphertext, updatedRecord.Password.Ciphertext);
 
+        using var other = host.CreateClient();
+        await AuthenticateAsync(other, [ExternalDatabasesPermissions.Manage]);
+        var previousRevision = testedRow.GetProperty("revision").GetInt64();
+        using var staleDelete = await other.DeleteAsync($"{path}?expectedRevision={previousRevision}", Ct);
+        Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
+        Assert.Equal(ExternalDatabaseErrors.RevisionConflict.Code, (await staleDelete.ReadJsonAsync()).GetProperty("code").GetString());
+        using var missingRevision = await other.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, missingRevision.StatusCode);
         using var fetched = await client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
         Assert.False((await fetched.ReadJsonAsync()).GetProperty("isEnabled").GetBoolean());
-        using var deleted = await client.DeleteAsync(path, Ct);
+        using var deleted = await client.DeleteAsync($"{path}?expectedRevision={updatedRecord.Revision}", Ct);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         using var gone = await client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
@@ -154,7 +162,8 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         Assert.Equal(replacementPassword, new NetworkCredential(string.Empty, second).Password);
         Assert.NotEqual(Encoding.UTF8.GetBytes(replacementPassword), lastProbe.Password.Ciphertext);
 
-        using var deleted = await client.DeleteAsync(path, Ct);
+        var revision = (await newTest.ReadJsonAsync()).GetProperty("revision").GetInt64();
+        using var deleted = await client.DeleteAsync($"{path}?expectedRevision={revision}", Ct);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
@@ -224,7 +233,8 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, notPinned.StatusCode);
         Assert.NotEmpty((await notPinned.ReadJsonAsync()).GetProperty("errors").GetProperty("serverCertificate").EnumerateArray());
 
-        using var deleted = await client.DeleteAsync(path, Ct);
+        var revision = (await tested.ReadJsonAsync()).GetProperty("revision").GetInt64();
+        using var deleted = await client.DeleteAsync($"{path}?expectedRevision={revision}", Ct);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
@@ -367,7 +377,8 @@ public sealed class ExternalDatabaseEndpointsTests(ApiFactory factory)
         var row = await fetched.ReadJsonAsync();
         Assert.Equal(14331, row.GetProperty("port").GetInt32());
         Assert.Equal("Untested", row.GetProperty("lastTestStatus").GetString());
-        using var deleted = await client.DeleteAsync(path, Ct);
+        var revision = row.GetProperty("revision").GetInt64();
+        using var deleted = await client.DeleteAsync($"{path}?expectedRevision={revision}", Ct);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
