@@ -638,6 +638,48 @@ public sealed class JiraHelpdeskTicketClientTests
     }
 
     [Fact]
+    public async Task An_empty_page_with_zero_total_confirms_an_empty_history_and_an_absent_marker()
+    {
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, CommentPage(0, 0)));
+        var client = Create(handler);
+
+        var result = await client.ListCustomerCommentsAsync("SOP-7", Ct);
+
+        Assert.Empty(Assert.IsType<HelpdeskCustomerCommentsResult.Listed>(result).Comments);
+        Assert.IsType<HelpdeskCommentFindResult.NotFound>(await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct));
+    }
+
+    public static TheoryData<string[]> IncompleteCommentPages => new()
+    {
+        new[] { CommentPage(0, 1) },
+        new[] { CommentPage(0, 2, "1"), CommentPage(1, 2) },
+        new[] { CommentPage(0, 2, "1", "1") },
+        new[] { CommentPage(0, 2, "1"), CommentPage(1, 2, "1") },
+        new[] { CommentPage(0, 2, "1"), CommentPage(0, 2, "2") },
+        new[] { CommentPage(0, 2, "1"), CommentPage(2, 2, "2") },
+        new[] { CommentPage(0, 3, "1"), CommentPage(1, 2, "2") },
+        new[] { CommentPage(0, 1, "1", "2") },
+        new[] { CommentPage(0, -1) },
+        new[] { """{"startAt":0,"maxResults":100,"total":2147483648,"comments":[]}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(IncompleteCommentPages))]
+    public async Task Incomplete_pages_confirm_neither_the_history_nor_the_absence_of_a_marker(string[] pages)
+    {
+        var bodies = new Queue<string>(pages.Concat(pages));
+        using var handler = new FakeJira(_ => Json(HttpStatusCode.OK, bodies.Dequeue()));
+        var client = Create(handler);
+
+        var history = await client.ListCustomerCommentsAsync("SOP-7", Ct);
+        var marker = await client.FindCommentAsync("SOP-7", "respuesta-abc", Ct);
+
+        Assert.IsType<HelpdeskCustomerCommentsResult.Uncertain>(history);
+        Assert.IsType<HelpdeskCommentFindResult.Uncertain>(marker);
+        Assert.Empty(bodies);
+    }
+
+    [Fact]
     public async Task The_text_of_a_comment_is_read_from_its_paragraphs_and_breaks()
     {
         const string Body = """
@@ -1165,6 +1207,12 @@ public sealed class JiraHelpdeskTicketClientTests
         "{\"issues\":[" + string.Join(',', tickets.Select(ticket =>
             "{\"id\":\"1\",\"key\":\"" + ticket.Key + "\",\"fields\":{\"status\":{\"name\":\"X\",\"statusCategory\":{\"key\":\"" + ticket.Category + "\"}}}}"))
         + "],\"isLast\":true}";
+
+    private static string CommentPage(int startAt, int total, params string[] ids)
+    {
+        var comments = string.Join(',', ids.Select(id => CommentJson(id, "nota", "2026-12-02T10:00:00.000+0000")));
+        return $$"""{"startAt":{{startAt}},"maxResults":100,"total":{{total}},"comments":[{{comments}}]}""";
+    }
 
     private static string CommentJson(string id, string text, string created) => JsonSerializer.Serialize(new
     {

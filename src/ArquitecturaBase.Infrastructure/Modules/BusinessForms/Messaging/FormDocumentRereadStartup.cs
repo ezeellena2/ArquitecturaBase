@@ -20,7 +20,7 @@ internal sealed partial class FormDocumentRereadStartup(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!await StartedAsync(stoppingToken))
+        if (!await lifetime.WaitForStartupAsync(stoppingToken))
         {
             return;
         }
@@ -39,22 +39,6 @@ internal sealed partial class FormDocumentRereadStartup(
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
         {
             LogStartupFailed(logger, exception.GetType().Name);
-        }
-    }
-
-    private async Task<bool> StartedAsync(CancellationToken stoppingToken)
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var onStarted = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
-        await using var onStopping = stoppingToken.Register(() => started.TrySetCanceled(stoppingToken));
-        try
-        {
-            await started.Task;
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
         }
     }
 

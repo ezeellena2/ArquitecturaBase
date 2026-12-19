@@ -12,11 +12,17 @@ guardada.
 
 Por el túnel, la conexión usa **Fijar el certificado del servidor**, sólo con `127.0.0.1`. Guarda el certificado que
 presenta el SQL Server, que el administrador exporta del servidor y sube en el diálogo como `.cer`, `.crt` o `.pem`, sin
-la clave privada. La pantalla muestra para quién se emitió, la huella digital que muestra Windows y el vencimiento.
+la clave privada. El archivo original admite hasta 16 KiB (16.384 bytes). La pantalla comprueba el tamaño antes
+de leerlo y codificarlo en Base64. Muestra para quién se emitió, la huella digital que muestra Windows y el vencimiento.
 **Probar conexión** manda la contraseña sólo si el servidor presenta exactamente ese certificado; si presenta otro, da
 «Certificado distinto». Los otros dos modos validan el certificado con una autoridad y el nombre del certificado.
 Una revisión desactualizada devuelve 409. Cambiar el destino, el tiempo límite o la credencial deja la
 conexión sin probar.
+
+Para eliminar se envía `DELETE /api/external-databases/{id}?expectedRevision=...` con la revisión que se vio
+al confirmar. La API la exige (400 si falta) y la compara bajo el bloqueo de la fila. Ante un 409 la pantalla
+vuelve a leer la lista. Para borrar la revisión nueva hay que confirmar otra vez con el nombre y el destino
+actualizados. La API y la interfaz se publican juntas. Una pestaña anterior debe recargarse para poder eliminar.
 
 **Probar conexión** abre SQL Server, lee sus permisos efectivos y guarda el resultado con fecha, duración
 y código de error si falla. Cada operador puede hacer seis pruebas por minuto. Una revisión nueva impide que
@@ -30,6 +36,12 @@ da «Sólo lectura sin verificar». También da «Sólo lectura sin verificar» 
 `VIEW ANY DATABASE`, porque no ve las demás bases, o si una base que puede abrir no responde. Una prueba exitosa
 vence a las 24 horas: lo que lea datos por la conexión exige una prueba vigente.
 
+Al vencer, la consulta pide verificar la revisión que eligió. Si se adelantó otra consulta o una prueba manual,
+se relee la misma conexión. Sólo se admite la revisión inmediata siguiente con una prueba exitosa más reciente
+y vigente, mientras la conexión siga habilitada. Sólo registrar una prueba puede adelantar su fecha. Editar la
+configuración y volver a probarla consume al menos dos revisiones. Si falla la prueba propia, la consulta se
+detiene. Al abrir la conexión y antes de entregar la respuesta se sigue exigiendo la revisión elegida.
+
 La prueba no ve lo otorgado a `public` sobre objetos del sistema de SQL Server: un permiso así, que SQL Server no
 da por defecto, queda bajo la responsabilidad de quien administra el servidor.
 
@@ -39,7 +51,18 @@ Con al menos una conexión activa probada con éxito, `externaldatabases.query` 
 
 El proveedor propone términos, recibe nombres de tablas y descripciones bajo demanda y propone una lectura. El conector valida una única sentencia SELECT contra objetos descritos en ese turno. El proveedor de IA configurado recibe el resultado acotado de la consulta y su estado para redactar la respuesta. Esto puede incluir datos comerciales y personales. Puede corregir el SQL después de un error o afinar la búsqueda en la misma conexión antes de responder. Las páginas de metadatos permiten seguir explorando tablas y columnas. El turno conserva el plazo y los presupuestos de bytes, sin cupos de palabras, tablas por término, caracteres de SQL ni pasos fijos para esta lectura. El recibo de conexión nunca se envía al proveedor. En una repregunta se conserva la pregunta previa sin su respuesta ni las filas. Los formularios y catálogos conservan su recorrido.
 
-El motor verifica la cuenta y la revisión de la conexión. WhatsApp vuelve a comprobarlas al encolar y antes del envío. El cuerpo de esa respuesta queda fuera de la bandeja de operadores y del historial para la IA.
+Si hay varias fuentes y se pide una aclaración sin elegir una, el motor entrega sólo sus códigos verificados.
+No abre SQL ni asigna una conexión al turno. El recibo guarda los códigos sin identificar una conexión.
+El modelo redacta la pregunta. En esa aclaración las cifras sólo pueden pertenecer a códigos ofrecidos
+completos. Un código puramente numérico se cita entre comillas para distinguirlo de una cantidad.
+Si agrega una cifra sin respaldo, se le pide reformular sin ejecutar una consulta.
+Una vez elegida, el motor verifica la cuenta y la revisión de esa conexión. WhatsApp vuelve a comprobar
+los permisos y la lista de códigos o la revisión, según el recibo, al encolar y antes del envío.
+El cuerpo de esa respuesta queda fuera de la bandeja de operadores y del historial para la IA.
+
+Sólo se pide corregir SQL si hay una indicación segura y aplicable a esa consulta. Si falla la apertura
+o la lectura no se puede corregir, se informa indisponibilidad. Una lectura completa sin filas sigue siendo
+un resultado válido. Una lectura parcial permite refinar la consulta.
 
 ## Red
 

@@ -89,12 +89,19 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
             : FieldErrors.On(read.Error, ServerCertificateField);
     }
 
-    public async Task<Result<ExternalDatabaseConnectionResponse>> TestAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<Result<ExternalDatabaseConnectionResponse>> TestAsync(Guid id, CancellationToken cancellationToken,
+        long? expectedRevision = null)
     {
         var snapshot = await reader.FindTestRowAsync(id, cancellationToken);
         if (snapshot is null)
         {
             return ExternalDatabaseErrors.NotFound;
+        }
+
+        // Another request may already have verified the revision selected by the assistant.
+        if (expectedRevision is { } revision && snapshot.Revision != revision)
+        {
+            return ExternalDatabaseErrors.RevisionConflict;
         }
 
         // A slow tunnel never holds a PostgreSQL transaction. Only the exact tested revision receives the result.
@@ -115,6 +122,8 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
 
                 if (current.Revision != snapshot.Revision)
                 {
+                    // A failed automatic probe must stop this read even if another probe succeeded.
+                    if (expectedRevision.HasValue && outcome.IsFailure) return ExternalDatabaseErrors.Unavailable;
                     return ExternalDatabaseErrors.RevisionConflict;
                 }
 
@@ -123,7 +132,7 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
             }, CommitPolicy.OnSuccess, cancellationToken);
     }
 
-    public Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Result> DeleteAsync(Guid id, long expectedRevision, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(async Task<Result> (token) =>
         {
             await repository.LockAsync(id, token);
@@ -131,6 +140,11 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
             if (connection is null)
             {
                 return ExternalDatabaseErrors.NotFound;
+            }
+
+            if (connection.Revision != expectedRevision)
+            {
+                return ExternalDatabaseErrors.RevisionConflict;
             }
 
             repository.Remove(connection);

@@ -23,7 +23,7 @@ internal sealed partial class AiAssistantStartup(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // El arranque espera a que el host complete el registro de servicios.
-        if (!await StartedAsync(stoppingToken))
+        if (!await lifetime.WaitForStartupAsync(stoppingToken))
         {
             return;
         }
@@ -42,22 +42,6 @@ internal sealed partial class AiAssistantStartup(
         {
             // Sin esta lectura, los turnos que esperan siguen con el próximo aviso: no frena el arranque.
             LogStartupFailed(logger, exception);
-        }
-    }
-
-    private async Task<bool> StartedAsync(CancellationToken stoppingToken)
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var onStarted = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
-        await using var onStopping = stoppingToken.Register(() => started.TrySetCanceled(stoppingToken));
-        try
-        {
-            await started.Task;
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
         }
     }
 

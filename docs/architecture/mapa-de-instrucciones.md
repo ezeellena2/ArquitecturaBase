@@ -70,7 +70,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.Infrastructure/Identity/OpenIddict/`](../../src/ArquitecturaBase.Infrastructure/Identity/OpenIddict/AGENTS.md) | Configura protocolo, cliente web, credenciales y revocación. |
 | [`src/ArquitecturaBase.Infrastructure/Jobs/`](../../src/ArquitecturaBase.Infrastructure/Jobs/AGENTS.md) | Hangfire por DI, calendario pasivo con vencimientos y notificaciones, demanda y sanitización de fallas. |
 | [`src/ArquitecturaBase.Infrastructure/LiveNotices/`](../../src/ArquitecturaBase.Infrastructure/LiveNotices/AGENTS.md) | Hub en memoria y outbox post-commit de avisos en vivo por SSE (`LiveNoticeHub`, `LiveNoticeOutbox`), atados a `UnitOfWork` (ADR 0043). |
-| [`src/ArquitecturaBase.Infrastructure/Messaging/`](../../src/ArquitecturaBase.Infrastructure/Messaging/AGENTS.md) | Outbox en la transacción de `UnitOfWork`, RabbitMQ como único transporte, con recibos y recuperación. La escucha de cambios permanece activa durante la reconexión AMQP. |
+| [`src/ArquitecturaBase.Infrastructure/Messaging/`](../../src/ArquitecturaBase.Infrastructure/Messaging/AGENTS.md) | Espera del arranque del host, outbox en la transacción de `UnitOfWork`, RabbitMQ como único transporte, con recibos y recuperación. La escucha de cambios permanece activa durante la reconexión AMQP. |
 | [`src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/`](../../src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/AGENTS.md) | Índice del módulo: clientes de Graph, webhook, cola de acceso, protectores y workers con lease por destino; verifica WABA/número antes de cada efecto y no repite efectos inciertos. |
 | [`src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Persistence/`](../../src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Persistence/AGENTS.md) | Contactos, historial, salida durable, Flows, asistente y audio: índices únicos, orden de locks, predicado compartido de trabajo abierto y retención con el único `ExecuteUpdate`. |
 | [`src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Caching/`](../../src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/Caching/AGENTS.md) | Proyecciones de ajustes y agente, consumo de Meta, claves versionadas, TTL y respaldo. |
@@ -189,7 +189,7 @@ Los [dobles tipados de Application](../../tests/ArquitecturaBase.Application.Uni
 | Carpeta | Responsabilidad |
 | --- | --- |
 | [src/ArquitecturaBase.Domain/Delivery](../../src/ArquitecturaBase.Domain/Delivery/AGENTS.md) | Delivery: estado puro de entrega. |
-| [src/ArquitecturaBase.Application/Services/Delivery](../../src/ArquitecturaBase.Application/Services/Delivery/AGENTS.md) | Delivery: reserva y finalización. |
+| [src/ArquitecturaBase.Application/Services/Delivery](../../src/ArquitecturaBase.Application/Services/Delivery/AGENTS.md) | Reserva, cálculo de espera entre vueltas y finalización de entregas. |
 | [src/ArquitecturaBase.Application/Models/Delivery](../../src/ArquitecturaBase.Application/Models/Delivery/AGENTS.md) | Delivery: respuesta interna. |
 | [src/ArquitecturaBase.Infrastructure/Delivery](../../src/ArquitecturaBase.Infrastructure/Delivery/AGENTS.md) | Delivery: persistencia técnica y consumo. |
 

@@ -53,6 +53,17 @@ public sealed class BackgroundPollingTests
     private static readonly Assembly InfrastructureAssembly = Assembly.Load("ArquitecturaBase.Infrastructure");
     private static readonly Assembly ApiAssembly = Assembly.Load("ArquitecturaBase.Api");
 
+    [Fact]
+    public void Infrastructure_waits_for_application_start_through_one_shared_helper()
+    {
+        var owners = CallSites.Calls(InfrastructureAssembly)
+            .Where(call => call.DeclaringType == typeof(IHostApplicationLifetime).FullName && call.Method == "get_ApplicationStarted")
+            .Select(call => call.Owner)
+            .Distinct(StringComparer.Ordinal);
+
+        Assert.Equal("ArquitecturaBase.Infrastructure.Messaging.HostStartup", Assert.Single(owners));
+    }
+
     private static readonly Assembly[] Production =
     [
         ApplicationAssembly,

@@ -254,7 +254,9 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                 245 or 8114 or 8115 or 8134 => "Retry with corrected types, conversions or division.",
                 8120 => "Retry with the correct GROUP BY and aggregates.",
                 -2 or 1222 => "Retry with a smaller range or simpler query. The previous one timed out.",
-                _ => $"Retry with corrected SQL. SQL Server error number {ex.Number}."
+                102 or 156 or 174 or 195 or 209 or 213 or 241 or 242 or 257 or 306 or 402 or 8116 or 8124 =>
+                    $"Retry with corrected SQL. SQL Server error number {ex.Number}.",
+                _ => null
             };
             return null;
         }

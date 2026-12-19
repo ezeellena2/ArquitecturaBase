@@ -8,6 +8,7 @@ public interface IExternalQuerySession
         IReadOnlyList<string> terms, CancellationToken cancellationToken);
     Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         IReadOnlyList<string> names, CancellationToken cancellationToken);
+    /// <summary>Returns rows (possibly empty), or null on failure. Only a correctable failure sets RetryHint for this call.</summary>
     Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         string sql, CancellationToken cancellationToken);
 }

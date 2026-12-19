@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Services
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArquitecturaBase.Api.Modules.ExternalDatabases.Controllers;
@@ -71,7 +72,9 @@ public sealed class ExternalDatabasesController(IExternalDatabaseService connect
     [HttpDelete("{id:guid}")]
     [HasPermission(ExternalDatabasesPermissions.Manage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
     [ProducesProblem(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-        (await connections.DeleteAsync(id, cancellationToken)).ToActionResult(this);
+    [ProducesProblem(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(Guid id, [FromQuery, BindRequired] long expectedRevision, CancellationToken cancellationToken) =>
+        (await connections.DeleteAsync(id, expectedRevision, cancellationToken)).ToActionResult(this);
 }

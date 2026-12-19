@@ -23,6 +23,11 @@ public sealed class ExternalDatabaseOpenApiTests(ApiFactory factory)
         Assert.True(item.GetProperty("put").GetProperty("responses").TryGetProperty("400", out _));
         Assert.True(item.GetProperty("put").GetProperty("responses").TryGetProperty("409", out _));
         Assert.True(item.GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));
+        var delete = item.GetProperty("delete");
+        Assert.True(delete.GetProperty("responses").TryGetProperty("409", out _));
+        Assert.Contains(delete.GetProperty("parameters").EnumerateArray(), parameter =>
+            parameter.GetProperty("name").GetString() == "expectedRevision" &&
+            parameter.GetProperty("in").GetString() == "query" && parameter.GetProperty("required").GetBoolean());
         Assert.True(test.GetProperty("responses").TryGetProperty("200", out _));
         Assert.True(test.GetProperty("responses").TryGetProperty("429", out _));
         Assert.True(inspection.GetProperty("responses").TryGetProperty("200", out _));

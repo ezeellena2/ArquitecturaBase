@@ -95,7 +95,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             {
                 if (response.ToolCalls is not [{ Name: "business_answer" } closing] ||
                     context.ObservedTools is not [.., { Evidence: { } evidence } last] || last.ToolId != personal.Id ||
-                    context.Proposals is not [.., { Payload: AssistantReadProposal } proposal] ||
+                    context.Proposals is not [.., { Payload: AssistantReadProposal sourceReceipt } proposal] ||
                     proposal.Capability != personal || last.ProposalId != proposal.Id)
                     return AiAssistantErrors.ToolRejected;
                 try
@@ -103,6 +103,25 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                     using var json = JsonDocument.Parse(closing.ArgumentsJson);
                     if (!StrictObject(json.RootElement, ["text"], 1) || json.RootElement.GetProperty("text") is not { ValueKind: JsonValueKind.String } field ||
                         string.IsNullOrWhiteSpace(field.GetString())) return AiAssistantErrors.InvalidOutput;
+                    if (sourceReceipt.ConnectionId is null &&
+                        !AiAssistantEvidenceVerifier.HasOnlySourceNumbers(field.GetString()!, sourceReceipt.Metadata))
+                    {
+                        const string correction = """{"state":"retry","reason":"Ask which source to use. Only exact offered codes may contain digits. Put numeric codes in double quotes. No business data has been read."}""";
+                        var size = Encoding.UTF8.GetByteCount(correction);
+                        if (size > limits.ToolResultBytes || context.ToolBytes + size > limits.ToolAggregateBytes)
+                            return AiAssistantErrors.LimitExceeded;
+                        var retry = context with
+                        {
+                            ProviderRequest = context.ProviderRequest with
+                            {
+                                Continuation = response.Continuation,
+                                ToolResults = [new(closing.CallId, closing.Name, correction)]
+                            },
+                            SkippedCallIds = [.. context.SkippedCallIds, closing.CallId],
+                            ToolBytes = context.ToolBytes + size, ToolCalls = context.ToolCalls + 1, PreloadedTools = []
+                        };
+                        return new AiAssistantAdvanceResponse(retry, null, [], response.Usage);
+                    }
                     var home = profile.ChannelContext.ChannelId == "home";
                     return new AiAssistantAdvanceResponse(context,
                         new AiAssistantAnswer(home ? "answer" : "proposal", field.GetString()!, [evidence.Id]), context.PreloadedTools, response.Usage)

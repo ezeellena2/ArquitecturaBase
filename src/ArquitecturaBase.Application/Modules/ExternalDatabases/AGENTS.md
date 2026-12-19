@@ -6,4 +6,6 @@ Casos de uso, contratos y catálogo de permisos de Bases externas.
 
 La prueba de SQL corre fuera de la transacción de PostgreSQL. Guardá su resultado con la revisión exacta que se probó. Los DTO excluyen la contraseña y el material de cifrado.
 
+Al renovar una verificación vencida, sólo se comparte el éxito vigente de la revisión inmediata siguiente con fecha de prueba posterior. Una edición y una prueba tienen que seguir avanzando la revisión por separado. Ver [Bases externas](../../../../docs/features/bases-externas.md).
+
 - [ADR 0041](../../../../docs/decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
