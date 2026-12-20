@@ -437,6 +437,43 @@ public sealed class WhatsAppAssistantReplyTests
         Assert.Equal(outgoing.Id, Assert.Single(arranged.Host.Requests.Rows).OutgoingId);
     }
 
+    // A limit of the turn or of the provider is not a database failure, but with the handoff disabled it ends the same way: the
+    // conversation stays with the assistant, unmarked, and the person may ask again. Before 3adebb957 a limit moved it to Manual.
+    [Theory]
+    [InlineData("failed", "Ai.Assistant.LimitExceeded")]
+    [InlineData("failed", "Ai.Assistant.ProviderCredentialRejected")]
+    [InlineData("failed", "Ai.Assistant.ProviderLimited")]
+    [InlineData("failed", "Ai.Assistant.ProviderModelRejected")]
+    [InlineData("failed", "Ai.Assistant.ProviderUnavailable")]
+    [InlineData("uncertain", null)]
+    public async Task Any_engine_failure_keeps_the_assistant_and_offers_a_retry_when_handoff_is_disabled(string state, string? code)
+    {
+        var arranged = await PendingAsync(WithoutHandoff());
+
+        Assert.True((await FailAsync(arranged, state, code)).IsSuccess);
+
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false, (string?)null), (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_engine_error_that_is_not_retried_keeps_the_assistant_when_handoff_is_disabled()
+    {
+        var arranged = await PendingAsync(WithoutHandoff());
+
+        await arranged.Dispatch.CompleteAsync(arranged.Host.Context.Contact.Id, arranged.RequestId,
+            Result.Failure<AssistantOperationResponse>(Error.Failure("Ai.Assistant.ProviderUnavailable", "Fictitious provider failure.")), Ct);
+
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_unexpected_handoff_proposal_asks_for_clarification_and_keeps_the_conversation()
     {
