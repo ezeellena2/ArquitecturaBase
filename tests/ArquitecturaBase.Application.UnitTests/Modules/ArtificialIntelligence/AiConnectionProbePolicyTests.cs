@@ -35,6 +35,25 @@ public sealed class AiConnectionProbePolicyTests
         Assert.Contains(AiConnectionProbePolicy.AnswerTool, first.SystemPrompt, StringComparison.Ordinal);
     }
 
+    // AB-330: Chat Completions does not force the tool, so a model that called probe_lookup can still answer its result with text, which
+    // the adapter reads as InvalidOutput. Only the last step fails: the screen tells that unexpected answer from a model without tools.
+    [Fact]
+    public async Task A_text_answer_after_a_valid_lookup_fails_only_the_tool_result_and_is_not_repeated()
+    {
+        var client = new RecordingClient(
+            new LlmConversationResponse("tools", [new("call-1", AiConnectionProbePolicy.LookupTool, """{"code":"ABC-123"}""")], """{"version":1}""", new(8, 3)),
+            AiAssistantErrors.InvalidOutput);
+        var policy = new AiConnectionProbePolicy(client, new AiAssistantLimits());
+        var connection = new AiConnectionRow(AiProvider.DeepSeek, "deepseek-chat", "protected:key", true, 1);
+
+        var outcome = await policy.RunAsync(connection, "fictional-key", Ct);
+
+        Assert.Equal((AiConnectionCheckStep.Passed, AiConnectionCheckStep.Passed, AiConnectionCheckStep.Failed, AiAssistantErrors.InvalidOutput.Code, false, 8L, 3L),
+            (outcome.Connection, outcome.ToolCall, outcome.ToolResult, outcome.FailureCode, outcome.Uncertain, outcome.InputTokens!.Value, outcome.OutputTokens!.Value));
+        Assert.Equal(2, client.Requests.Count);
+        Assert.Equal(AiConnectionProbePolicy.AnswerTool, client.Requests[1].PreferredToolName);
+    }
+
     private sealed class RecordingClient(params Result<LlmConversationResponse>[] answers) : ILlmConversationClient
     {
         private readonly Queue<Result<LlmConversationResponse>> _answers = new(answers);

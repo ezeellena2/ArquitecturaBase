@@ -67,7 +67,7 @@ El [ADR 0038](../decisions/0038-los-workers-esperan-un-aviso.md) fue sustituido 
 | AB-371 | Confirmar número de excepción, esperar la entrada de un lector sin privilegios de administrador y repetir con carga. Esperar ONLINE como `sa` no basta. |
 | [AB-383](https://ezequielellena0003.atlassian.net/browse/AB-383) | AG-01, AG-10, AG-11, AG-13 y Q02. Recuperar ingreso y reenvío, editar OTP, sanear página y tamaño con fallback 20, controlar foco y módulos, validar roles y limpiar búsqueda. En useAssistantSuggestion actualizar now al recibir 429 y cortar al vencer. Probar 60 s de inactividad, espera de 30 s y 5 s adicionales sin renders ni GET. |
 | AB-84, AB-362 y AB-363 | Acreditar recuperación de registro, ingreso, regreso de Google y verificación antes de retirar el plan de mensajes. R5 exige consultas al abrir y de a 20 por consumidor. Picker ya tiene botones onLoadMore. Corregir etiqueta y teclado con AB-408. |
-| AB-330 | Respuesta inesperada de texto en segundo turno, con detección y texto es/en sin afirmar incompatibilidad del modelo. Coordinar con AB-323. |
+| AB-330 | Respuesta inesperada de texto en segundo turno, con detección y texto es/en sin afirmar incompatibilidad del modelo. Coordinar con AB-323. **Hecho el 20/12:** un doble que contesta con texto tras `probe_lookup` deja fallar sólo `toolResult`, y la pantalla lo explica como respuesta inesperada que pide volver a probar, en es/en. |
 
 ### 1B. Integridad, seguridad y concurrencia
 
